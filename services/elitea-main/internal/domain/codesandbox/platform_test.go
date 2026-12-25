@@ -13,7 +13,7 @@ func platformClaimsFixture() PlatformGrantClaims {
 	activation := strings.Repeat("1", 64)
 	dispatch := strings.Repeat("2", 64)
 	fingerprint := strings.Repeat("4", 64)
-	return PlatformGrantClaims{Schema: "elitea.sandbox.code-platform-owner-grant.v1", Purpose: "platform_broker_runtime", TenantID: "7", ProjectID: 7, ExecutionID: execution, OriginalGeneration: 1, ClaimID: "23456789abcdef0123456789abcdef01", ClaimAttempt: 2, LeaseEpoch: 3, FenceSHA256: strings.Repeat("3", 64), ActivationID: activation, Attempt: 1, DispatchActivation: dispatch, JobKey: JobKey(execution, dispatch), RequestDigest: fingerprint, BindingSHA256: strings.Repeat("5", 64), PreparedSHA256: strings.Repeat("6", 64), PreparedFingerprint: fingerprint, PolicySHA256: strings.Repeat("7", 64), MaxCalls: 16, MaxTotalBytes: 1048576, SupervisorAudience: "spiffe://elitea/supervisor/one", RequesterWorkloadIdentity: "spiffe://elitea/main", Operation: "read_retained_runtime", IssuedAtMillis: 1000, ExpiresAtMillis: 21000}
+	return PlatformGrantClaims{Schema: "elitea.sandbox.code-platform-owner-grant.v1", Purpose: "platform_broker_runtime", TenantID: "00000000-0000-0000-0000-000000000007", ProjectID: objectids.ProjectIDFromTestNumber(7), ExecutionID: execution, OriginalGeneration: 1, ClaimID: "23456789abcdef0123456789abcdef01", ClaimAttempt: 2, LeaseEpoch: 3, FenceSHA256: strings.Repeat("3", 64), ActivationID: activation, Attempt: 1, DispatchActivation: dispatch, JobKey: JobKey(execution, dispatch), RequestDigest: fingerprint, BindingSHA256: strings.Repeat("5", 64), PreparedSHA256: strings.Repeat("6", 64), PreparedFingerprint: fingerprint, PolicySHA256: strings.Repeat("7", 64), MaxCalls: 16, MaxTotalBytes: 1048576, SupervisorAudience: "spiffe://elitea/supervisor/one", RequesterWorkloadIdentity: "spiffe://elitea/main", Operation: "read_retained_runtime", IssuedAtMillis: 1000, ExpiresAtMillis: 21000}
 }
 func TestCodePlatformGrantSeparatesFingerprintsPurposeAndClosedOperations(t *testing.T) {
 	valid := platformClaimsFixture()
@@ -92,7 +92,7 @@ func platformCompiledFixture(t *testing.T) (PlatformGrantClaims, PlatformCompile
 		t.Fatal(err)
 	}
 	binding.TenantID = c.TenantID
-	binding.ProjectID = objectids.ProjectIDFromInt64(int64(c.ProjectID))
+	binding.ProjectID = c.ProjectID
 	binding.PolicyRevision = "cargo-broker-execute-v1"
 	binding.BasePreparedRequestSHA256 = c.PreparedFingerprint
 	key, err := binding.Key()
@@ -127,7 +127,9 @@ func TestCodePlatformCompiledGrantUsesOriginalExecuteRelation(t *testing.T) {
 		{"different snapshot", func(c *PlatformGrantClaims, s *PlatformCompiledExecute) {
 			s.SnapshotKeySHA256 = strings.Repeat("c", 64)
 		}},
-		{"foreign project", func(c *PlatformGrantClaims, s *PlatformCompiledExecute) { s.Binding.ProjectID++ }},
+		{"foreign project", func(c *PlatformGrantClaims, s *PlatformCompiledExecute) {
+			s.Binding.ProjectID = objectids.ProjectIDFromTestNumber(8)
+		}},
 		{"different measured module", func(c *PlatformGrantClaims, s *PlatformCompiledExecute) {
 			s.Binding.AdapterSHA256 = strings.Repeat("d", 64)
 		}},

@@ -56,7 +56,7 @@ func TestARemovedUserIsRefused(t *testing.T) {
 		"database error": {err: down, wantErr: down},
 	} {
 		check := deniedIsRefused(func(context.Context, objectids.ProjectID, int64) (bool, error) { return test.allowed, test.err })
-		if allowed, err := check(context.Background(), 1, 11); allowed != test.want || !errors.Is(err, test.wantErr) {
+		if allowed, err := check(context.Background(), objectids.ProjectIDFromTestNumber(1), 11); allowed != test.want || !errors.Is(err, test.wantErr) {
 			t.Errorf("%s: %v, %v", name, allowed, err)
 		}
 	}

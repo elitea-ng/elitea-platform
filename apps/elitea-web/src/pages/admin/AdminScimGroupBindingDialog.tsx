@@ -50,7 +50,7 @@ import {
   type AdminScimGroupBindingDraft,
   type AdminScimGroupBindingMode,
 } from "./api/adminScimGroupBindingsApi";
-import { wireId, parseObjectId } from '@elitea/client-core/ids';
+import { parseObjectId } from '@elitea/client-core/ids';
 
 /**
  * The project picker reads ONE page and filters it in the browser.
@@ -94,7 +94,7 @@ function ProjectTarget({ projectId, roleName, onProject, onRole }: ProjectTarget
   // role listing: it answers a hardcoded admin/editor/viewer for a project that
   // carries no role rows, and a control fed by that offers a role its own save
   // then refuses. See useAdminScimGroupProjectRoles.
-  const rolesQuery = useAdminScimGroupProjectRoles(wireId(projectId));
+  const rolesQuery = useAdminScimGroupProjectRoles(projectId);
   const roles = useMemo(() => rolesQuery.data ?? [], [rolesQuery.data]);
   return (
     <>
@@ -225,7 +225,7 @@ export function AdminScimGroupBindingDialog({
     const administration = editing?.mode === "administration";
     setDisplayName(editing?.display_name ?? "");
     setMode(administration ? "administration" : "project");
-    setProjectId(editing === undefined || administration ? "" : String(editing.project_id));
+    setProjectId(editing === undefined || administration ? "" : editing.project_id ?? "");
     setRoleName(editing?.role_name ?? "");
   }, [open, editing]);
 
@@ -238,7 +238,7 @@ export function AdminScimGroupBindingDialog({
     const next: AdminScimGroupBindingDraft = {
       displayName: displayName.trim(),
       mode,
-      projectId: mode === "project" ? wireId(projectId) : 0,
+      projectId: mode === "project" ? projectId : null,
       roleName: roleName.trim(),
     };
     // `id` is SPREAD IN only when there is one. `exactOptionalPropertyTypes`

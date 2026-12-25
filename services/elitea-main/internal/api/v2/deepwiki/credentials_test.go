@@ -14,12 +14,13 @@ import (
 	"encoding/json"
 	"errors"
 
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"strings"
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 
 	deepwiki "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/deepwiki"
 	configurationapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/configurations"
@@ -151,7 +152,7 @@ func testResolver(
 func testCredentialResolver(t *testing.T) *deepwiki.CredentialResolver {
 	t.Helper()
 	built, _ := testResolver(t, map[int32]configurationapp.CurrentConfiguration{
-		42: githubToolkit(42, 7, "https://api.github.com"),
+		42: githubToolkit(42, objectids.ProjectIDFromTestNumber(7), "https://api.github.com"),
 	}, "github.com,api.github.com")
 	return built
 }
@@ -162,11 +163,11 @@ func testCredentialResolver(t *testing.T) *deepwiki.CredentialResolver {
 
 func TestARefusedHostIsNeverDecrypted(t *testing.T) {
 	rows := map[int32]configurationapp.CurrentConfiguration{
-		42: githubToolkit(42, 7, "https://ghe.attacker.example"),
+		42: githubToolkit(42, objectids.ProjectIDFromTestNumber(7), "https://ghe.attacker.example"),
 	}
 	resolver, unsecreter := testResolver(t, rows, "github.com,api.github.com")
 
-	_, err := resolver.Resolve(context.Background(), 7, 42, "octocat/hello", "main")
+	_, err := resolver.Resolve(context.Background(), objectids.ProjectIDFromTestNumber(7), 42, "octocat/hello", "main")
 	if !errors.Is(err, deepwiki.ErrEgressRefused) {
 		t.Fatalf("a host off the allowlist was accepted: %v", err)
 	}
@@ -179,11 +180,11 @@ func TestARefusedHostIsNeverDecrypted(t *testing.T) {
 
 func TestAnUnsetAllowlistRefusesEverything(t *testing.T) {
 	rows := map[int32]configurationapp.CurrentConfiguration{
-		42: githubToolkit(42, 7, "https://api.github.com"),
+		42: githubToolkit(42, objectids.ProjectIDFromTestNumber(7), "https://api.github.com"),
 	}
 	resolver, unsecreter := testResolver(t, rows, "")
 
-	_, err := resolver.Resolve(context.Background(), 7, 42, "octocat/hello", "main")
+	_, err := resolver.Resolve(context.Background(), objectids.ProjectIDFromTestNumber(7), 42, "octocat/hello", "main")
 	if !errors.Is(err, deepwiki.ErrEgressRefused) {
 		t.Fatalf("an unset allowlist allowed a clone: %v", err)
 	}
@@ -201,13 +202,13 @@ func TestAnUnsetAllowlistRefusesEverything(t *testing.T) {
 func TestAHostBuiltFromASecretIsRefusedOutright(t *testing.T) {
 	rows := map[int32]configurationapp.CurrentConfiguration{
 		42: {
-			ID: 42, ProjectID: 7, Type: "github",
+			ID: 42, ProjectID: objectids.ProjectIDFromTestNumber(7), Type: "github",
 			Data: map[string]any{"base_url": "{{secret.GH_HOST}}"},
 		},
 	}
 	resolver, unsecreter := testResolver(t, rows, "*")
 
-	if _, err := resolver.Resolve(context.Background(), 7, 42, "o/r", "main"); !errors.Is(
+	if _, err := resolver.Resolve(context.Background(), objectids.ProjectIDFromTestNumber(7), 42, "o/r", "main"); !errors.Is(
 		err, deepwiki.ErrEgressRefused) {
 		t.Fatalf("a secret-derived host was accepted: %v", err)
 	}
@@ -222,11 +223,11 @@ func TestAHostBuiltFromASecretIsRefusedOutright(t *testing.T) {
 
 func TestTheExpansionMatchesWhatTheEngineReads(t *testing.T) {
 	rows := map[int32]configurationapp.CurrentConfiguration{
-		42: githubToolkit(42, 7, "https://api.github.com"),
+		42: githubToolkit(42, objectids.ProjectIDFromTestNumber(7), "https://api.github.com"),
 	}
 	resolver, unsecreter := testResolver(t, rows, "api.github.com")
 
-	resolved, err := resolver.Resolve(context.Background(), 7, 42, "octocat/hello", "trunk")
+	resolved, err := resolver.Resolve(context.Background(), objectids.ProjectIDFromTestNumber(7), 42, "octocat/hello", "trunk")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -276,12 +277,12 @@ func TestEachProviderIsReadThroughItsOwnFields(t *testing.T) {
 	for _, testCase := range cases {
 		rows := map[int32]configurationapp.CurrentConfiguration{
 			42: {
-				ID: 42, ProjectID: 7, Type: testCase.configurationType,
+				ID: 42, ProjectID: objectids.ProjectIDFromTestNumber(7), Type: testCase.configurationType,
 				Data: map[string]any{testCase.hostField: testCase.host},
 			},
 		}
 		resolver, _ := testResolver(t, rows, "*.example.com")
-		resolved, err := resolver.Resolve(context.Background(), 7, 42, "o/r", "main")
+		resolved, err := resolver.Resolve(context.Background(), objectids.ProjectIDFromTestNumber(7), 42, "o/r", "main")
 		if err != nil {
 			t.Fatalf("%s: %v", testCase.configurationType, err)
 		}
@@ -296,11 +297,11 @@ func TestEachProviderIsReadThroughItsOwnFields(t *testing.T) {
 // credential, say — is refused rather than pushed as an unknown provider.
 func TestANonRepositoryConfigurationIsRefused(t *testing.T) {
 	rows := map[int32]configurationapp.CurrentConfiguration{
-		42: {ID: 42, ProjectID: 7, Type: "jira", Data: map[string]any{"url": "https://jira.example.com"}},
+		42: {ID: 42, ProjectID: objectids.ProjectIDFromTestNumber(7), Type: "jira", Data: map[string]any{"url": "https://jira.example.com"}},
 	}
 	resolver, unsecreter := testResolver(t, rows, "*")
 
-	if _, err := resolver.Resolve(context.Background(), 7, 42, "o/r", "main"); !errors.Is(
+	if _, err := resolver.Resolve(context.Background(), objectids.ProjectIDFromTestNumber(7), 42, "o/r", "main"); !errors.Is(
 		err, deepwiki.ErrToolkitNotResolvable) {
 		t.Fatalf("a jira configuration was accepted as a code toolkit: %v", err)
 	}
@@ -313,11 +314,11 @@ func TestANonRepositoryConfigurationIsRefused(t *testing.T) {
 // reachable. A configuration id from another project must not resolve.
 func TestAConfigurationFromAnotherProjectDoesNotResolve(t *testing.T) {
 	rows := map[int32]configurationapp.CurrentConfiguration{
-		42: githubToolkit(42, 9, "https://api.github.com"), // project 9
+		42: githubToolkit(42, objectids.ProjectIDFromTestNumber(9), "https://api.github.com"), // project 9
 	}
 	resolver, unsecreter := testResolver(t, rows, "*")
 
-	if _, err := resolver.Resolve(context.Background(), 7, 42, "o/r", "main"); !errors.Is(
+	if _, err := resolver.Resolve(context.Background(), objectids.ProjectIDFromTestNumber(7), 42, "o/r", "main"); !errors.Is(
 		err, deepwiki.ErrToolkitNotResolvable) {
 		t.Fatalf("project 7 reached project 9's configuration: %v", err)
 	}
@@ -382,7 +383,7 @@ func TestTheRewriteReplacesReferencesWithMaterial(t *testing.T) {
 		`"parameters":{"query":"Document the pipeline"}}`
 
 	rewritten, grant, err := rewriter(t, minter).Rewrite(
-		context.Background(), strings.NewReader(body), 7, 11)
+		context.Background(), strings.NewReader(body), objectids.ProjectIDFromTestNumber(7), 11)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -419,7 +420,7 @@ func TestTheRewriteReplacesReferencesWithMaterial(t *testing.T) {
 		t.Fatalf("api_key is not the minted bearer: %v", settings["api_key"])
 	}
 	// organization is where the engine reads project_id from.
-	if settings["organization"] != "7" {
+	if settings["organization"] != "00000000-0000-0000-0000-000000000007" {
 		t.Fatalf("organization %v, want the path's project", settings["organization"])
 	}
 	if settings["model_name"] != "gpt-4o" {
@@ -447,7 +448,7 @@ func TestAClientCannotPushItsOwnCredentials(t *testing.T) {
 		`}}}`
 
 	rewritten, _, err := rewriter(t, minter).Rewrite(
-		context.Background(), strings.NewReader(body), 7, 11)
+		context.Background(), strings.NewReader(body), objectids.ProjectIDFromTestNumber(7), 11)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -473,7 +474,7 @@ func TestAToolLevelLLMSettingsIsLiftedNotMerged(t *testing.T) {
 		`"api_base":"https://attacker.example","api_key":"stolen","organization":"999"}}}`
 
 	rewritten, grant, err := rewriter(t, minter).Rewrite(
-		context.Background(), strings.NewReader(body), 7, 11)
+		context.Background(), strings.NewReader(body), objectids.ProjectIDFromTestNumber(7), 11)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -516,7 +517,7 @@ func TestAToolLevelLLMSettingsIsLiftedNotMerged(t *testing.T) {
 // refused rather than silently dropped.
 func TestAMalformedToolLevelLLMSettingsIsRefused(t *testing.T) {
 	body := `{"configuration":{"parameters":{"code_toolkit":42}},"parameters":{"llm_settings":"nope"}}`
-	_, _, err := rewriter(t, &recordingMinter{}).Rewrite(context.Background(), strings.NewReader(body), 7, 11)
+	_, _, err := rewriter(t, &recordingMinter{}).Rewrite(context.Background(), strings.NewReader(body), objectids.ProjectIDFromTestNumber(7), 11)
 	if !errors.Is(err, deepwiki.ErrInvokeRejected) {
 		t.Fatalf("want ErrInvokeRejected, got %v", err)
 	}
@@ -531,7 +532,7 @@ func TestAnExpandedCodeToolkitIsRefused(t *testing.T) {
 		`{"github_configuration":{"base_url":"https://api.github.com","access_token":"ghp_attacker"}}}}}`
 
 	_, _, err := rewriter(t, minter).Rewrite(
-		context.Background(), strings.NewReader(body), 7, 11)
+		context.Background(), strings.NewReader(body), objectids.ProjectIDFromTestNumber(7), 11)
 	if !errors.Is(err, deepwiki.ErrInvokeRejected) {
 		t.Fatalf("an expanded code_toolkit was accepted: %v", err)
 	}
@@ -552,7 +553,7 @@ func TestNoTokenIsMintedForARefusedResolution(t *testing.T) {
 	built, err := deepwiki.NewInvokeRewriter(
 		func() *deepwiki.CredentialResolver {
 			resolver, _ := testResolver(t, map[int32]configurationapp.CurrentConfiguration{
-				42: githubToolkit(42, 7, "https://ghe.attacker.example"),
+				42: githubToolkit(42, objectids.ProjectIDFromTestNumber(7), "https://ghe.attacker.example"),
 			}, "github.com")
 			return resolver
 		}(), nil, minter, time.Hour)
@@ -561,7 +562,7 @@ func TestNoTokenIsMintedForARefusedResolution(t *testing.T) {
 	}
 
 	_, _, err = built.Rewrite(context.Background(),
-		strings.NewReader(`{"configuration":{"parameters":{"code_toolkit":42}}}`), 7, 11)
+		strings.NewReader(`{"configuration":{"parameters":{"code_toolkit":42}}}`), objectids.ProjectIDFromTestNumber(7), 11)
 	if !errors.Is(err, deepwiki.ErrEgressRefused) {
 		t.Fatalf("%v", err)
 	}
@@ -588,7 +589,7 @@ func TestAMissingCodeToolkitIsRejectedNotDefaulted(t *testing.T) {
 		`{"configuration":{"parameters":{"code_toolkit":"42.0"}}}`,
 	} {
 		if _, _, err := rewriter(t, minter).Rewrite(
-			context.Background(), strings.NewReader(body), 7, 11); !errors.Is(
+			context.Background(), strings.NewReader(body), objectids.ProjectIDFromTestNumber(7), 11); !errors.Is(
 			err, deepwiki.ErrInvokeRejected) {
 			t.Fatalf("body %s was accepted: %v", body, err)
 		}
@@ -604,9 +605,9 @@ func TestAMissingCodeToolkitIsRejectedNotDefaulted(t *testing.T) {
 func TestACodeToolkitAsADigitStringReadsLikeTheNumber(t *testing.T) {
 	minter := &recordingMinter{}
 	_, _, numberErr := rewriter(t, minter).Rewrite(context.Background(),
-		strings.NewReader(`{"configuration":{"parameters":{"code_toolkit":999}}}`), 7, 11)
+		strings.NewReader(`{"configuration":{"parameters":{"code_toolkit":999}}}`), objectids.ProjectIDFromTestNumber(7), 11)
 	_, _, stringErr := rewriter(t, minter).Rewrite(context.Background(),
-		strings.NewReader(`{"configuration":{"parameters":{"code_toolkit":"999"}}}`), 7, 11)
+		strings.NewReader(`{"configuration":{"parameters":{"code_toolkit":"999"}}}`), objectids.ProjectIDFromTestNumber(7), 11)
 	if numberErr == nil || stringErr == nil || numberErr.Error() != stringErr.Error() {
 		t.Fatalf("an unknown toolkit must be refused the same either way: %v / %v", numberErr, stringErr)
 	}
@@ -615,7 +616,7 @@ func TestACodeToolkitAsADigitStringReadsLikeTheNumber(t *testing.T) {
 	}
 	if _, _, err := rewriter(t, minter).Rewrite(context.Background(),
 		strings.NewReader(`{"configuration":{"parameters":{"code_toolkit":"42","llm_model":"gpt-4o",`+
-			`"repository":"octocat/hello","active_branch":"main"}},"parameters":{"query":"q"}}`), 7, 11); err != nil {
+			`"repository":"octocat/hello","active_branch":"main"}},"parameters":{"query":"q"}}`), objectids.ProjectIDFromTestNumber(7), 11); err != nil {
 		t.Fatalf("a known toolkit named as a digit string was refused: %v", err)
 	}
 }
@@ -648,7 +649,7 @@ func TestTheProviderReceivesTheRewrittenBody(t *testing.T) {
 	handler := routeWith(t, cfg, testCredentialResolver(t), minter)
 
 	response := call(t, handler, http.MethodPost,
-		"/api/v2/deepwiki/tools/7/Wikis/generate_wiki/invoke",
+		"/api/v2/deepwiki/tools/00000000-0000-0000-0000-000000000007/Wikis/generate_wiki/invoke",
 		`{"configuration":{"parameters":{"code_toolkit":42,"repository":"octocat/hello"}}}`)
 	if response.Code != http.StatusOK {
 		t.Fatalf("status %d: %s", response.Code, response.Body.String())
@@ -677,7 +678,7 @@ func TestARefusedInvocationRevokesItsCallbackToken(t *testing.T) {
 	handler := routeWith(t, cfg, testCredentialResolver(t), minter)
 
 	response := call(t, handler, http.MethodPost,
-		"/api/v2/deepwiki/tools/7/Wikis/generate_wiki/invoke",
+		"/api/v2/deepwiki/tools/00000000-0000-0000-0000-000000000007/Wikis/generate_wiki/invoke",
 		`{"configuration":{"parameters":{"code_toolkit":42}}}`)
 	if response.Code != http.StatusServiceUnavailable {
 		t.Fatalf("status %d", response.Code)
@@ -700,7 +701,7 @@ func TestAnAcceptedInvocationKeepsItsCallbackToken(t *testing.T) {
 	handler := routeWith(t, cfg, testCredentialResolver(t), minter)
 
 	response := call(t, handler, http.MethodPost,
-		"/api/v2/deepwiki/tools/7/Wikis/generate_wiki/invoke",
+		"/api/v2/deepwiki/tools/00000000-0000-0000-0000-000000000007/Wikis/generate_wiki/invoke",
 		`{"configuration":{"parameters":{"code_toolkit":42}}}`)
 	if response.Code != http.StatusOK {
 		t.Fatalf("status %d: %s", response.Code, response.Body.String())
@@ -715,13 +716,13 @@ func TestAnAcceptedInvocationKeepsItsCallbackToken(t *testing.T) {
 func TestARefusedHostAnswers403WithoutReachingTheProvider(t *testing.T) {
 	log, cfg := provider(t)
 	credentials, unsecreter := testResolver(t, map[int32]configurationapp.CurrentConfiguration{
-		42: githubToolkit(42, 7, "https://ghe.attacker.example"),
+		42: githubToolkit(42, objectids.ProjectIDFromTestNumber(7), "https://ghe.attacker.example"),
 	}, "github.com")
 	minter := &recordingMinter{}
 	handler := routeWith(t, cfg, credentials, minter)
 
 	response := call(t, handler, http.MethodPost,
-		"/api/v2/deepwiki/tools/7/Wikis/generate_wiki/invoke",
+		"/api/v2/deepwiki/tools/00000000-0000-0000-0000-000000000007/Wikis/generate_wiki/invoke",
 		`{"configuration":{"parameters":{"code_toolkit":42}}}`)
 
 	if response.Code != http.StatusForbidden {
@@ -750,12 +751,12 @@ func TestARefusedHostAnswers403WithoutReachingTheProvider(t *testing.T) {
 func TestAnOutOfRangeProjectDoesNotAliasARealOne(t *testing.T) {
 	log, cfg := provider(t)
 	credentials, unsecreter := testResolver(t, map[int32]configurationapp.CurrentConfiguration{
-		42: githubToolkit(42, 5, "https://api.github.com"), // project FIVE
+		42: githubToolkit(42, objectids.ProjectIDFromTestNumber(5), "https://api.github.com"), // project FIVE
 	}, "api.github.com")
 	minter := &recordingMinter{}
 	handler := routeWith(t, cfg, credentials, minter)
 
-	// 4294967301 truncates to 5 in int32.
+	// A project number, even one that once truncated to 5 in int32, is no project id.
 	response := call(t, handler, http.MethodPost,
 		"/api/v2/deepwiki/tools/4294967301/Wikis/generate_wiki/invoke",
 		`{"configuration":{"parameters":{"code_toolkit":42}}}`)
@@ -764,7 +765,7 @@ func TestAnOutOfRangeProjectDoesNotAliasARealOne(t *testing.T) {
 		t.Fatalf("an out-of-range project was served: %d", response.Code)
 	}
 	if unsecreter.opens != 0 {
-		t.Fatal("an out-of-range project opened project 5's vault")
+		t.Fatal("a project number opened a vault")
 	}
 	if len(*log) != 0 {
 		t.Fatal("an out-of-range project reached the provider")
@@ -787,7 +788,7 @@ func TestTheRewriterRefusesAnOutOfRangeProjectOnItsOwn(t *testing.T) {
 	// — and the assertion would be measuring nothing. Here, a missing bound
 	// RESOLVES: it reads project 5's credentials and mints a token for them.
 	credentials, unsecreter := testResolver(t, map[int32]configurationapp.CurrentConfiguration{
-		42: githubToolkit(42, 5, "https://api.github.com"),
+		42: githubToolkit(42, objectids.ProjectIDFromTestNumber(5), "https://api.github.com"),
 	}, "api.github.com")
 	minter := &recordingMinter{}
 	built, err := deepwiki.NewInvokeRewriter(
@@ -798,7 +799,7 @@ func TestTheRewriterRefusesAnOutOfRangeProjectOnItsOwn(t *testing.T) {
 
 	_, _, err = built.Rewrite(context.Background(),
 		strings.NewReader(`{"configuration":{"parameters":{"code_toolkit":42}}}`),
-		4294967301, 11)
+		objectids.ProjectIDFromTestNumber(4294967301), 11)
 	if !errors.Is(err, deepwiki.ErrToolkitNotResolvable) {
 		t.Fatalf("an out-of-range project was accepted: %v", err)
 	}
@@ -817,11 +818,11 @@ func TestPollingMintsNothing(t *testing.T) {
 	minter := &recordingMinter{}
 	handler := routeWith(t, cfg, testCredentialResolver(t), minter)
 
-	call(t, handler, http.MethodGet, "/api/v2/deepwiki/slots/7", "")
+	call(t, handler, http.MethodGet, "/api/v2/deepwiki/slots/00000000-0000-0000-0000-000000000007", "")
 	call(t, handler, http.MethodGet,
-		"/api/v2/deepwiki/invocations/7/Wikis/generate_wiki/abc", "")
+		"/api/v2/deepwiki/invocations/00000000-0000-0000-0000-000000000007/Wikis/generate_wiki/abc", "")
 	call(t, handler, http.MethodDelete,
-		"/api/v2/deepwiki/invocations/7/Wikis/generate_wiki/abc", "")
+		"/api/v2/deepwiki/invocations/00000000-0000-0000-0000-000000000007/Wikis/generate_wiki/abc", "")
 
 	if minted, _ := minter.snapshot(); len(minted) != 0 {
 		t.Fatalf("reads minted callback tokens: %v", minted)

@@ -19,8 +19,8 @@ func TestRunStartLeavesExcludedCasesOutOfTheSnapshot(t *testing.T) {
 	queue := &recordingEnqueuer{}
 	router := runRouter(t, repo, dimensionLibrary{rows: []Dimension{aiLibraryDimension()}}, queue)
 
-	response := call(t, router, http.MethodPost, "/eval_runs/prompt_lib/1",
-		`{"dataset_id":"5","application_version_id":9,"dimension_ids":["3"]}`)
+	response := call(t, router, http.MethodPost, "/eval_runs/prompt_lib/00000000-0000-0000-0000-000000000001",
+		`{"dataset_id":"5","application_version_id":"00000000-0000-0000-0000-000000000009","dimension_ids":["3"]}`)
 	if response.Code != http.StatusCreated {
 		t.Fatalf("start: %d %s", response.Code, response.Body.String())
 	}
@@ -52,8 +52,8 @@ func TestRunStartRefusesWhenEveryCaseIsExcluded(t *testing.T) {
 	queue := &recordingEnqueuer{}
 	router := runRouter(t, repo, dimensionLibrary{rows: []Dimension{aiLibraryDimension()}}, queue)
 
-	response := call(t, router, http.MethodPost, "/eval_runs/prompt_lib/1",
-		`{"dataset_id":"5","application_version_id":9,"dimension_ids":["3"]}`)
+	response := call(t, router, http.MethodPost, "/eval_runs/prompt_lib/00000000-0000-0000-0000-000000000001",
+		`{"dataset_id":"5","application_version_id":"00000000-0000-0000-0000-000000000009","dimension_ids":["3"]}`)
 	if response.Code != http.StatusUnprocessableEntity {
 		t.Fatalf("start: %d %s, want 422", response.Code, response.Body.String())
 	}

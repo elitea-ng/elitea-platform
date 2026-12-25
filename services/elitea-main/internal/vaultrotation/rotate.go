@@ -40,6 +40,7 @@ import (
 	"fmt"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auditexport"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/gatewaygrant"
+	"slices"
 	"strconv"
 
 	"github.com/jackc/pgx/v5"
@@ -78,21 +79,39 @@ var StatelessLabels = []string{governedmcp.ReferenceLabel, mcp.ResumeCursorKeyLa
 	gatewaygrant.KeyInfo}
 
 // Tables is every stored HKDF-derived table, from the store packages that
-// own them.
+// own them, as the converted (GUID) database holds them: a store whose
+// additional data names a project or a toolkit is read with that id as GUID
+// text (decision 7 of ADR-0068). The upgrade itself seals the old forms again
+// (internal/guidswitchstores); this list serves the server after it.
 func Tables() []vaultseal.Table {
 	return []vaultseal.Table{
-		mcpoauth.ClientsTable(),
-		mcpoauth.TokensTable(),
-		provideroauth.GrantsTable(),
-		provideroauth.ConsentStatesTable(),
+		afterSwitch(mcpoauth.ClientsTable(), mcpoauth.ClientsAADAfterSwitch, "project_id"),
+		afterSwitch(mcpoauth.TokensTable(), mcpoauth.TokensAADAfterSwitch, "project_id", "toolkit_id"),
+		afterSwitch(provideroauth.GrantsTable(), provideroauth.GrantsAADAfterSwitch, "tenant_project_id"),
+		afterSwitch(provideroauth.ConsentStatesTable(), provideroauth.ConsentStatesAADAfterSwitch, "tenant_project_id"),
 		microsoftapps.AppsTable(),
 		auditexport.SinkSecretsTable(),
-		microsoftlogin.StatesTable(),
-		microsoftlogin.HandoffsTable(),
-		delegationstore.DelegationsTable(),
+		afterSwitch(microsoftlogin.StatesTable(), microsoftlogin.StatesAADAfterSwitch, "tenant_project_id"),
+		afterSwitch(microsoftlogin.HandoffsTable(), microsoftlogin.HandoffsAADAfterSwitch, "tenant_project_id"),
+		afterSwitch(delegationstore.DelegationsTable(), delegationstore.DelegationsAADAfterSwitch, "tenant_project_id"),
 		delegationstore.SignInsTable(),
 		slots.Table(),
 	}
+}
+
+// afterSwitch gives table the additional data of the converted database: the
+// columns named in moved hold GUIDs there, so they are selected as text, which
+// is the form the additional data writes.
+func afterSwitch(table vaultseal.Table, aad func(column string, fields []any) ([]byte, error), moved ...string) vaultseal.Table {
+	fields := slices.Clone(table.Fields)
+	for i, field := range fields {
+		if slices.Contains(moved, field) {
+			fields[i] = field + "::text"
+		}
+	}
+	table.Fields = fields
+	table.AAD = aad
+	return table
 }
 
 // DB is what the routine needs from a pool.

@@ -17,6 +17,8 @@ import (
 
 	"github.com/elitea-ng/elitea-platform/libs/go/guardrailoutcome"
 	"github.com/elitea-ng/elitea-platform/services/elitea-llm-gateway/internal/signalpub"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 // filteredText is answer text a provider returned with its filter stop: it
@@ -98,7 +100,7 @@ func TestProviderFilterStopGivesTheSignalPerDialect(t *testing.T) {
 					router.chatResp = filteredChat(tc.provider, tc.reason)
 				}
 				h := providerRefusalHandler(t, router, c)
-				req := chatReqWithProject(t, "42", streamed)
+				req := chatReqWithProject(t, "00000000-0000-0000-0000-000000000042", streamed)
 				req.Header.Set(headerUserID, "7")
 				req.Header.Set(headerExecutionID, "exec-1")
 				resp, records := serveRecorded(t, h.Chat, req)
@@ -128,7 +130,7 @@ func TestProviderFilterStopGivesTheSignalPerDialect(t *testing.T) {
 				if labelSet(s) != wantLabels {
 					t.Fatalf("labels = %s, want %s", labelSet(s), wantLabels)
 				}
-				if s.Stage != signalpub.StageOutput || s.ProjectID != 42 || s.UserID != 7 || s.ExecutionID != "exec-1" {
+				if s.Stage != signalpub.StageOutput || s.ProjectID != objectids.ProjectIDFromTestNumber(42) || s.UserID != 7 || s.ExecutionID != "exec-1" {
 					t.Fatalf("signal context = %+v", s)
 				}
 				c.mu.Lock()
@@ -153,7 +155,7 @@ func TestProviderPromptFilterErrorGivesAnInputSignal(t *testing.T) {
 	e.ExtraFields.RoutingInfo.Model = "gpt-4o"
 	router.chatErr = e
 	h := providerRefusalHandler(t, router, c)
-	resp, _ := serveRecorded(t, h.Chat, chatReqWithProject(t, "42", false))
+	resp, _ := serveRecorded(t, h.Chat, chatReqWithProject(t, "00000000-0000-0000-0000-000000000042", false))
 	if resp.Code != http.StatusBadRequest {
 		t.Fatalf("status %d, want the provider's 400 passed on", resp.Code)
 	}
@@ -201,7 +203,7 @@ func TestResponsesFilterResultsAreRecognised(t *testing.T) {
 	h := providerRefusalHandler(t, router, c)
 	req := httptest.NewRequest(http.MethodPost, "/llm/v1/messages", strings.NewReader(`{"model":"anthropic/claude","max_tokens":10,"messages":[{"role":"user","content":"hi"}]}`))
 	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set(headerProjectID, "42")
+	req.Header.Set(headerProjectID, "00000000-0000-0000-0000-000000000042")
 	if resp, _ := serveRecorded(t, h.Messages, req); resp.Code != http.StatusOK {
 		t.Fatalf("messages status %d: %s", resp.Code, resp.Body.String())
 	}
@@ -226,7 +228,7 @@ func TestRetriedRefusalGivesOneSignalPerRequest(t *testing.T) {
 		h.noteAnswerRefusal(ctx, "openai", "gpt-4o", two)
 		w.WriteHeader(http.StatusOK)
 	}
-	if _, records := serveRecorded(t, serve, chatReqWithProject(t, "42", false)); len(records) != 1 {
+	if _, records := serveRecorded(t, serve, chatReqWithProject(t, "00000000-0000-0000-0000-000000000042", false)); len(records) != 1 {
 		t.Fatalf("rows %d", len(records))
 	}
 	waitSignals(t, c, 1)
@@ -244,10 +246,10 @@ func TestNoFilterResultAndNoRequestLogGiveNoSignal(t *testing.T) {
 	router := &trackingRouter{}
 	router.chatResp = filteredChat("openai", "stop")
 	h := providerRefusalHandler(t, router, c)
-	serveRecorded(t, h.Chat, chatReqWithProject(t, "42", false))
+	serveRecorded(t, h.Chat, chatReqWithProject(t, "00000000-0000-0000-0000-000000000042", false))
 	router.chatResp = filteredChat("openai", "content_filter")
 	rec := httptest.NewRecorder()
-	h.Chat(rec, chatReqWithProject(t, "42", false)) // no request log
+	h.Chat(rec, chatReqWithProject(t, "00000000-0000-0000-0000-000000000042", false)) // no request log
 	time.Sleep(50 * time.Millisecond)
 	if got := c.signals(t); len(got) != 0 {
 		t.Fatalf("signals = %+v", got)
@@ -310,7 +312,7 @@ func TestStreamedPromptFilterErrorGivesAnInputSignal(t *testing.T) {
 				router.streamChan = newChunkChan(&schemas.BifrostStreamChunk{BifrostError: azureFilter()})
 			}
 			h := providerRefusalHandler(t, router, c)
-			serveRecorded(t, h.Chat, chatReqWithProject(t, "42", true))
+			serveRecorded(t, h.Chat, chatReqWithProject(t, "00000000-0000-0000-0000-000000000042", true))
 			got := waitSignals(t, c, 1)
 			if len(got) != 1 || got[0].Stage != signalpub.StageInput || labelSet(got[0]) != "reason:content_filter,provider:azure,model:gpt-4o" {
 				t.Fatalf("signals = %+v", got)
@@ -330,7 +332,7 @@ func TestARecognitionWithoutASignalDoesNotUseUpTheClaim(t *testing.T) {
 		h.noteAnswerRefusal(r.Context(), "openai", "gpt-4o", filteredChat("openai", "content_filter"))
 		w.WriteHeader(http.StatusOK)
 	}
-	serveRecorded(t, serve, chatReqWithProject(t, "42", false))
+	serveRecorded(t, serve, chatReqWithProject(t, "00000000-0000-0000-0000-000000000042", false))
 	if got := waitSignals(t, c, 1); len(got) != 1 || got[0].Detector == nil || got[0].Detector.Name != guardrailoutcome.ProviderFilterOpenAI {
 		t.Fatalf("signals = %+v", got)
 	}

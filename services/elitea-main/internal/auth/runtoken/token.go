@@ -100,7 +100,9 @@ const minKeyBytes = 32
 // maxTokenBytes bounds what Verify reads before decoding anything.
 const maxTokenBytes = 4096
 
-const tokenVersion = 2
+// tokenVersion 3 carries the project as a GUID string. A token of version 2
+// named it by number and is refused: a project has no number any more.
+const tokenVersion = 3
 
 // KeyDerivationLabel separates this key from every other use of the root it
 // is derived from. It is stable: changing it refuses every in-flight token.
@@ -128,7 +130,7 @@ func (b Binding) valid() bool {
 		b.Generation > 0 && b.Generation <= math.MaxInt64 &&
 		b.ClaimID != "" && len(b.ClaimID) <= 256 &&
 		len(b.FenceToken) == 32 &&
-		b.ProjectID > 0 && b.UserID > 0 && b.TokenID > 0
+		b.ProjectID.Valid() && b.UserID > 0 && b.TokenID > 0
 }
 
 type claims struct {

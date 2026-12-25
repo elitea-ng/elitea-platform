@@ -41,17 +41,17 @@ func TestArtifactStubRoutesReturn501WithTypedEnvelope(t *testing.T) {
 		// right permission per route (a wrong grant would still 403).
 		perm string
 	}{
-		{http.MethodGet, "/api/v2/artifacts/buckets/1", artifactPermissionView},
-		{http.MethodPost, "/api/v2/artifacts/buckets/1", artifactPermissionCreate},
-		{http.MethodGet, "/api/v2/artifacts/buckets/1/reports", artifactPermissionView},
-		{http.MethodPatch, "/api/v2/artifacts/buckets/1/reports", artifactPermissionEdit},
-		{http.MethodDelete, "/api/v2/artifacts/buckets/1/reports", artifactPermissionDelete},
-		{http.MethodGet, "/api/v2/artifacts/objects/1/reports", artifactPermissionView},
-		{http.MethodPost, "/api/v2/artifacts/objects/1/reports", artifactPermissionCreate},
-		{http.MethodPost, "/api/v2/artifacts/objects/1/reports:batchDelete", artifactPermissionDelete},
-		{http.MethodGet, "/api/v2/artifacts/objects/1/reports/a/b/c.png", artifactPermissionView},
-		{http.MethodHead, "/api/v2/artifacts/objects/1/reports/a/b/c.png", artifactPermissionView},
-		{http.MethodDelete, "/api/v2/artifacts/objects/1/reports/a/b/c.png", artifactPermissionDelete},
+		{http.MethodGet, "/api/v2/artifacts/buckets/00000000-0000-0000-0000-000000000001", artifactPermissionView},
+		{http.MethodPost, "/api/v2/artifacts/buckets/00000000-0000-0000-0000-000000000001", artifactPermissionCreate},
+		{http.MethodGet, "/api/v2/artifacts/buckets/00000000-0000-0000-0000-000000000001/reports", artifactPermissionView},
+		{http.MethodPatch, "/api/v2/artifacts/buckets/00000000-0000-0000-0000-000000000001/reports", artifactPermissionEdit},
+		{http.MethodDelete, "/api/v2/artifacts/buckets/00000000-0000-0000-0000-000000000001/reports", artifactPermissionDelete},
+		{http.MethodGet, "/api/v2/artifacts/objects/00000000-0000-0000-0000-000000000001/reports", artifactPermissionView},
+		{http.MethodPost, "/api/v2/artifacts/objects/00000000-0000-0000-0000-000000000001/reports", artifactPermissionCreate},
+		{http.MethodPost, "/api/v2/artifacts/objects/00000000-0000-0000-0000-000000000001/reports:batchDelete", artifactPermissionDelete},
+		{http.MethodGet, "/api/v2/artifacts/objects/00000000-0000-0000-0000-000000000001/reports/a/b/c.png", artifactPermissionView},
+		{http.MethodHead, "/api/v2/artifacts/objects/00000000-0000-0000-0000-000000000001/reports/a/b/c.png", artifactPermissionView},
+		{http.MethodDelete, "/api/v2/artifacts/objects/00000000-0000-0000-0000-000000000001/reports/a/b/c.png", artifactPermissionDelete},
 		// The SDK's by-filepath alias of the object download (#978). Listed
 		// here rather than in a file of its own because the one thing that
 		// can go wrong with an alias is that it resolves somewhere else:
@@ -59,8 +59,8 @@ func TestArtifactStubRoutesReturn501WithTypedEnvelope(t *testing.T) {
 		// both are indistinguishable from the absent route the SDK used to
 		// meet.
 		{http.MethodGet, "/api/v2/artifacts/artifact/default/1/reports/a/b/c.png", artifactPermissionView},
-		{http.MethodPost, "/api/v2/artifacts/grants/1/reports", artifactPermissionCreate},
-		{http.MethodPost, "/api/v2/artifacts/grants/1/abc123:commit", artifactPermissionCreate},
+		{http.MethodPost, "/api/v2/artifacts/grants/00000000-0000-0000-0000-000000000001/reports", artifactPermissionCreate},
+		{http.MethodPost, "/api/v2/artifacts/grants/00000000-0000-0000-0000-000000000001/abc123:commit", artifactPermissionCreate},
 	}
 
 	for _, tc := range cases {
@@ -140,11 +140,11 @@ func TestArtifactBucketRoutesWireToRealHandlerWhenConfigured(t *testing.T) {
 	})
 
 	cases := []struct{ method, path string }{
-		{http.MethodGet, "/api/v2/artifacts/buckets/1"},
-		{http.MethodPost, "/api/v2/artifacts/buckets/1"},
-		{http.MethodGet, "/api/v2/artifacts/buckets/1/reports"},
-		{http.MethodPatch, "/api/v2/artifacts/buckets/1/reports"},
-		{http.MethodDelete, "/api/v2/artifacts/buckets/1/reports"},
+		{http.MethodGet, "/api/v2/artifacts/buckets/00000000-0000-0000-0000-000000000001"},
+		{http.MethodPost, "/api/v2/artifacts/buckets/00000000-0000-0000-0000-000000000001"},
+		{http.MethodGet, "/api/v2/artifacts/buckets/00000000-0000-0000-0000-000000000001/reports"},
+		{http.MethodPatch, "/api/v2/artifacts/buckets/00000000-0000-0000-0000-000000000001/reports"},
+		{http.MethodDelete, "/api/v2/artifacts/buckets/00000000-0000-0000-0000-000000000001/reports"},
 	}
 
 	for _, tc := range cases {
@@ -197,7 +197,7 @@ func TestArtifactBucketRoutesStayStubbedWithoutObjectStore(t *testing.T) {
 		ArtifactPermissionResolver: fakePermissionResolver{granted: []string{artifactPermissionView}},
 	})
 
-	req := testAuthHeader(httptest.NewRequest(http.MethodGet, "/api/v2/artifacts/buckets/1", nil))
+	req := testAuthHeader(httptest.NewRequest(http.MethodGet, "/api/v2/artifacts/buckets/00000000-0000-0000-0000-000000000001", nil))
 	rec := httptest.NewRecorder()
 	router.ServeHTTP(rec, req)
 
@@ -237,12 +237,12 @@ func TestArtifactObjectRoutesWireToRealHandlerWhenConfigured(t *testing.T) {
 	})
 
 	cases := []struct{ method, path string }{
-		{http.MethodGet, "/api/v2/artifacts/objects/1/reports"},
-		{http.MethodPost, "/api/v2/artifacts/objects/1/reports"},
-		{http.MethodPost, "/api/v2/artifacts/objects/1/reports:batchDelete"},
-		{http.MethodGet, "/api/v2/artifacts/objects/1/reports/a/b/c.png"},
-		{http.MethodHead, "/api/v2/artifacts/objects/1/reports/a/b/c.png"},
-		{http.MethodDelete, "/api/v2/artifacts/objects/1/reports/a/b/c.png"},
+		{http.MethodGet, "/api/v2/artifacts/objects/00000000-0000-0000-0000-000000000001/reports"},
+		{http.MethodPost, "/api/v2/artifacts/objects/00000000-0000-0000-0000-000000000001/reports"},
+		{http.MethodPost, "/api/v2/artifacts/objects/00000000-0000-0000-0000-000000000001/reports:batchDelete"},
+		{http.MethodGet, "/api/v2/artifacts/objects/00000000-0000-0000-0000-000000000001/reports/a/b/c.png"},
+		{http.MethodHead, "/api/v2/artifacts/objects/00000000-0000-0000-0000-000000000001/reports/a/b/c.png"},
+		{http.MethodDelete, "/api/v2/artifacts/objects/00000000-0000-0000-0000-000000000001/reports/a/b/c.png"},
 		{http.MethodGet, "/api/v2/artifacts/artifact/default/1/reports/a/b/c.png"},
 	}
 
@@ -303,7 +303,7 @@ func TestArtifactRouteReturnsInternalCodeWhenBackendFails(t *testing.T) {
 		ArtifactPermissionResolver: fakePermissionResolver{granted: []string{artifactPermissionView}},
 	})
 
-	req := testAuthHeader(httptest.NewRequest(http.MethodGet, "/api/v2/artifacts/buckets/1", nil))
+	req := testAuthHeader(httptest.NewRequest(http.MethodGet, "/api/v2/artifacts/buckets/00000000-0000-0000-0000-000000000001", nil))
 	rec := httptest.NewRecorder()
 	router.ServeHTTP(rec, req)
 

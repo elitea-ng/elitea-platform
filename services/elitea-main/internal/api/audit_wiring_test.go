@@ -107,8 +107,8 @@ func TestProductionRouterDoesNotAuditContentTraffic(t *testing.T) {
 	router := auditWiringRouter(recorder)
 
 	for _, target := range []string{
-		"/api/v2/elitea_core/pin/prompt_lib/1/agent/2",
-		"/api/v2/notifications/notifications/prompt_lib/1",
+		"/api/v2/elitea_core/pin/prompt_lib/00000000-0000-0000-0000-000000000001/agent/00000000-0000-0000-0000-000000000002",
+		"/api/v2/notifications/notifications/prompt_lib/00000000-0000-0000-0000-000000000001",
 	} {
 		response := httptest.NewRecorder()
 		router.ServeHTTP(response, testAuthHeader(httptest.NewRequest(http.MethodPost, target, nil)))

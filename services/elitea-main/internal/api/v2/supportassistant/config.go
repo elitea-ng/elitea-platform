@@ -37,7 +37,7 @@ type ConfigResponse struct {
 	// SupportProjectID is echoed so the widget can subscribe to the execution
 	// event stream, whose URL is project-scoped. It is NOT an input anywhere:
 	// every route resolves the project itself and ignores what a client sends.
-	SupportProjectID objectids.ProjectID `json:"support_project_id"`
+	SupportProjectID objectids.ProjectID `json:"support_project_id,omitzero"`
 	// User is the CALLER's own identity, for the avatar beside their messages.
 	User ConfigUser `json:"user"`
 }

@@ -17,7 +17,7 @@
  */
 import { useState } from 'react';
 
-type Created = { readonly id?: string | number; readonly uuid?: string };
+type Created = { readonly id?: string; readonly uuid?: string };
 
 function screenConversationKey(
   conversationUuid: string | undefined,

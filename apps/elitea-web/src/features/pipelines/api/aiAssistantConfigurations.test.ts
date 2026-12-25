@@ -56,9 +56,9 @@ describe('getAvailableConfigurationsType', () => {
 
 describe('buildConfigurationsListUrl', () => {
   it('builds the query string with defaults', () => {
-    const url = buildConfigurationsListUrl({ projectId: 7, section: 'service_prompts' });
+    const url = buildConfigurationsListUrl({ projectId: '00000007-0000-4000-8001-000000000000', section: 'service_prompts' });
     expect(url).toBe(
-      '/configurations/configurations/7?include_shared=false&shared_offset=0&shared_limit=20&limit=20&offset=0&sort_by=created_at&sort_order=desc&query=&section=service_prompts',
+      '/configurations/configurations/00000007-0000-4000-8001-000000000000?include_shared=false&shared_offset=0&shared_limit=20&limit=20&offset=0&sort_by=created_at&sort_order=desc&query=&section=service_prompts',
     );
   });
 
@@ -75,7 +75,7 @@ describe('buildConfigurationsListUrl', () => {
   });
 
   it('always sends sort_by/sort_order/query — matching A7\'s (features/credentials/api/configurations.ts) byte-for-byte URL contract, and the baseline RTK Query endpoint\'s own default extraParams (apps/elitea-ui/src/api/configurations.js)', () => {
-    const url = buildConfigurationsListUrl({ projectId: 7, section: 'service_prompts' });
+    const url = buildConfigurationsListUrl({ projectId: '00000007-0000-4000-8001-000000000000', section: 'service_prompts' });
     expect(url).toContain('sort_by=created_at');
     expect(url).toContain('sort_order=desc');
     expect(url).toContain('query=');
@@ -83,7 +83,7 @@ describe('buildConfigurationsListUrl', () => {
 
   it('lets a caller override sort_by/sort_order/query via the params object, same as A7', () => {
     const url = buildConfigurationsListUrl({
-      projectId: 7,
+      projectId: '00000007-0000-4000-8001-000000000000',
       section: 'service_prompts',
       params: { sort_by: 'elitea_title', sort_order: 'asc', query: 'mermaid' },
     });
@@ -97,12 +97,12 @@ describe('getConfigurationsList', () => {
   it('GETs the project configurations list and unwraps the envelope', async () => {
     configureGeneratedClient({ baseUrl: BASE });
     server.use(
-      http.get(`${BASE}/configurations/configurations/7`, () =>
+      http.get(`${BASE}/configurations/configurations/00000007-0000-4000-8001-000000000000`, () =>
         HttpResponse.json({ items: [{ type: 'service_prompt', data: { key: 'llm_task_assistant', prompt: 'hi' } }], total: 1 }),
       ),
     );
 
-    const result = await getConfigurationsList({ projectId: 7, section: 'service_prompts', includeShared: true });
+    const result = await getConfigurationsList({ projectId: '00000007-0000-4000-8001-000000000000', section: 'service_prompts', includeShared: true });
 
     expect(result.total).toBe(1);
     expect(result.items[0]?.data?.prompt).toBe('hi');

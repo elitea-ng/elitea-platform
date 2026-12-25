@@ -38,51 +38,52 @@ CREATE TABLE IF NOT EXISTS public.auth_core__token (
 INSERT INTO auth_core__user (email, name) VALUES ('grant-owner@autotest.local', 'Owner') RETURNING id`).Scan(&owner))
 	require.NoError(t, pool.QueryRow(ctx, `
 INSERT INTO auth_core__user (email, name) VALUES ('grant-stranger@autotest.local', 'Stranger') RETURNING id`).Scan(&stranger))
-	project, otherProject := int64(10), int64(11)
+	project, otherProject := objectids.ProjectIDFromTestNumber(10), objectids.ProjectIDFromTestNumber(11)
 
-	token := func(uuid string, expires *time.Time, bound int64) int64 {
+	token := func(uuid string, expires *time.Time, bound objectids.ProjectID) int64 {
 		var id int64
 		require.NoError(t, pool.QueryRow(ctx, `
 INSERT INTO auth_core__token (uuid, expires, user_id, name)
 VALUES ($1, $2, $3, 'inventory callback (project 10)') RETURNING id`,
 			uuid, expires, owner).Scan(&id))
 		_, err := pool.Exec(ctx, `
-INSERT INTO elitea_identity.token_project_binding (token_id, project_id) VALUES ($1, $2)`, id, bound)
+INSERT INTO elitea_identity.token_project_binding (token_id, project_id) VALUES ($1, $2)`, id, bound.String())
 		require.NoError(t, err)
 		return id
 	}
 	record := func(uuid string, tool string, sources ...objectids.ToolkitID) {
 		require.NoError(t, grants.Record(ctx, CallbackTokenGrant{
-			TokenUUID: uuid, OwnerID: owner, ProjectID: objectids.ProjectID(project),
-			Provider: "inventory", Tool: tool, OwnerToolkitID: 7, SourceToolkitIDs: sources,
+			TokenUUID: uuid, OwnerID: owner, ProjectID: project,
+			Provider: "inventory", Tool: tool, OwnerToolkitID: objectids.ToolkitIDFromTestNumber(7), SourceToolkitIDs: sources,
 		}))
 	}
 	later, past := time.Now().UTC().Add(10*time.Minute), time.Now().UTC().Add(-time.Minute)
 	live := token("a1111111-1111-4111-8111-111111111111", &later, project)
-	record("a1111111-1111-4111-8111-111111111111", "investigate", 101, 103)
+	record("a1111111-1111-4111-8111-111111111111", "investigate", objectids.ToolkitIDFromTestNumber(101), objectids.ToolkitIDFromTestNumber(103))
 	expired := token("a2222222-2222-4222-8222-222222222222", &past, project)
-	record("a2222222-2222-4222-8222-222222222222", "investigate", 101)
+	record("a2222222-2222-4222-8222-222222222222", "investigate", objectids.ToolkitIDFromTestNumber(101))
 	wrongTool := token("a3333333-3333-4333-8333-333333333333", &later, project)
-	record("a3333333-3333-4333-8333-333333333333", "smart_normalize_types", 101)
+	record("a3333333-3333-4333-8333-333333333333", "smart_normalize_types", objectids.ToolkitIDFromTestNumber(101))
 	pat := token("a4444444-4444-4444-8444-444444444444", &later, project)
 
 	// Record refuses a token bound elsewhere, owned by somebody else, or absent.
 	elsewhere := "a5555555-5555-4555-8555-555555555555"
 	token(elsewhere, &later, otherProject)
 	for name, grant := range map[string]CallbackTokenGrant{
-		"bound to another project": {TokenUUID: elsewhere, OwnerID: owner, ProjectID: objectids.ProjectID(project)},
-		"another owner":            {TokenUUID: "a1111111-1111-4111-8111-111111111111", OwnerID: stranger, ProjectID: objectids.ProjectID(project)},
-		"no such token":            {TokenUUID: "a9999999-9999-4999-8999-999999999999", OwnerID: owner, ProjectID: objectids.ProjectID(project)},
+		"bound to another project": {TokenUUID: elsewhere, OwnerID: owner, ProjectID: project},
+		"another owner":            {TokenUUID: "a1111111-1111-4111-8111-111111111111", OwnerID: stranger, ProjectID: project},
+		"no such token":            {TokenUUID: "a9999999-9999-4999-8999-999999999999", OwnerID: owner, ProjectID: project},
 	} {
-		grant.Provider, grant.Tool, grant.OwnerToolkitID = "inventory", "investigate", 7
+		grant.Provider, grant.Tool, grant.OwnerToolkitID = "inventory", "investigate", objectids.ToolkitIDFromTestNumber(7)
 		require.True(t, errors.Is(grants.Record(ctx, grant), ErrCallbackGrantNotRecorded), name)
 	}
 
 	cases := []struct {
-		name                       string
-		project, user, token, tool int64
-		toolName                   string
-		want                       bool
+		name              string
+		project           objectids.ProjectID
+		user, token, tool int64
+		toolName          string
+		want              bool
 	}{
 		{"the recorded grant, a listed source", project, owner, live, 101, "investigate", true},
 		{"the other listed source", project, owner, live, 103, "investigate", true},
@@ -95,7 +96,7 @@ INSERT INTO elitea_identity.token_project_binding (token_id, project_id) VALUES 
 		{"a malformed id", project, owner, 0, 101, "investigate", false},
 	}
 	for _, tc := range cases {
-		got, err := grants.AdmitsSourceTool(ctx, objectids.ProjectID(tc.project), tc.user, tc.token, objectids.ToolkitID(tc.tool), "inventory", tc.toolName)
+		got, err := grants.AdmitsSourceTool(ctx, tc.project, tc.user, tc.token, objectids.ToolkitIDFromTestNumber(uint64(tc.tool)), "inventory", tc.toolName)
 		require.NoError(t, err, tc.name)
 		require.Equal(t, tc.want, got, tc.name)
 	}
@@ -103,7 +104,7 @@ INSERT INTO elitea_identity.token_project_binding (token_id, project_id) VALUES 
 	// A deleted grant (a revoked token cascades to it) admits nothing.
 	_, err = pool.Exec(ctx, `DELETE FROM elitea_identity.callback_token_grant WHERE token_id = $1`, live)
 	require.NoError(t, err)
-	got, err := grants.AdmitsSourceTool(ctx, objectids.ProjectID(project), owner, live, 101, "inventory", "investigate")
+	got, err := grants.AdmitsSourceTool(ctx, project, owner, live, objectids.ToolkitIDFromTestNumber(101), "inventory", "investigate")
 	require.NoError(t, err)
 	require.False(t, got, "a deleted grant still admits")
 }

@@ -213,7 +213,7 @@ func (r Rule) Retryable(request Request) bool {
 // re-renders the request with the rule that produced it.
 func (r Rule) PolicyWire() []byte {
 	return canonicalValue(map[string]any{
-		"schema_version": RuleSchema, "id": ruleNumber(r.ID), "project_id": ruleNumber(r.ProjectID.Int64()), "revision": ruleNumber(r.Revision),
+		"schema_version": RuleSchema, "id": ruleNumber(r.ID), "project_id": r.ProjectID.String(), "revision": ruleNumber(r.Revision),
 		"name": r.Name, "origin": r.Origin, "path_template": r.PathTemplate, "method": r.Method,
 		"query_names": stringsAny(r.QueryNames), "configuration_id": ruleNumber(int64(r.ConfigurationID)),
 		"toolkit": r.Toolkit, "tool": r.Tool, "output_bucket": r.OutputBucket, "replay": r.Replay, "enabled": r.Enabled,
@@ -245,7 +245,7 @@ func DecodePolicyWire(wire []byte) (Rule, error) {
 	}
 	rule := stored.Rule
 	rule.ID, rule.ProjectID, rule.Revision = stored.ID, stored.ProjectID, stored.Revision
-	if rule.ID <= 0 || rule.ProjectID <= 0 || rule.Revision <= 0 || rule.Validate() != nil || !bytes.Equal(rule.PolicyWire(), wire) {
+	if rule.ID <= 0 || !rule.ProjectID.Valid() || rule.Revision <= 0 || rule.Validate() != nil || !bytes.Equal(rule.PolicyWire(), wire) {
 		return Rule{}, ErrInvalid
 	}
 	return rule, nil

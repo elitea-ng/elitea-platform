@@ -46,7 +46,7 @@ type CurrentAdhocTurn struct {
 }
 
 func (turn CurrentAdhocTurn) Validate() error {
-	if turn.ProjectID <= 0 || turn.ActorUserID <= 0 || turn.TargetParticipantID <= 0 ||
+	if !turn.ProjectID.Valid() || turn.ActorUserID <= 0 || turn.TargetParticipantID <= 0 ||
 		!validUUID(turn.ConversationUUID) || !validUUID(turn.QuestionID) ||
 		!validUUID(turn.QuestionItemID) || !validUUID(turn.ResponseMessageID) ||
 		!validCurrentAgentText(turn.UserInput, maxCurrentAgentUserInputBytes) ||
@@ -152,7 +152,7 @@ func (request CurrentAdhocStartRequest) mentionRequest() CurrentApplicationStart
 }
 
 func (request CurrentAdhocStartRequest) Validate() error {
-	if request.ProjectID <= 0 || request.ActorUserID <= 0 || request.TargetParticipantID < 0 ||
+	if !request.ProjectID.Valid() || request.ActorUserID <= 0 || request.TargetParticipantID < 0 ||
 		(request.OrchestratorEnabled && request.OrchestratorExplicitlyDisabled) ||
 		!request.TriggerOrigin.Valid() ||
 		!validUUID(request.ConversationUUID) || !validUUID(request.QuestionID) ||
@@ -174,7 +174,7 @@ func (service *CurrentApplicationStartService) StartCurrentAdhoc(
 	if err != nil {
 		logExecutionFault(ctx, faults.ExecutionLaunchFailed, err,
 			slog.String("operation", "Admitting adhoc model execution turn"),
-			slog.Int64("project_id", request.ProjectID.Int64()),
+			slog.String("project_id", request.ProjectID.String()),
 			slog.String("conversation_uuid", request.ConversationUUID),
 			slog.Int64("target_participant_id", request.TargetParticipantID),
 			slog.String("question_id", request.QuestionID),
@@ -229,7 +229,7 @@ func (service *CurrentApplicationStartService) startCurrentAdhoc(
 	if err != nil {
 		return CurrentApplicationStartOutcome{}, fmt.Errorf("resolve current ad-hoc target: %w", err)
 	}
-	if request.ProjectID > math.MaxInt32 || request.ActorUserID > math.MaxInt32 ||
+	if request.ActorUserID > math.MaxInt32 ||
 		target.TargetParticipantID <= 0 || target.TargetParticipantID > math.MaxInt32 ||
 		!validJSONObject(target.LLMSettings) || !validJSONArray(target.Tools) ||
 		!validJSONArray(target.ChatHistory) || !validJSONObject(target.ConversationMeta) {
@@ -249,7 +249,7 @@ func (service *CurrentApplicationStartService) startCurrentAdhoc(
 	if err != nil {
 		return CurrentApplicationStartOutcome{}, fmt.Errorf("build current ad-hoc snapshot: %w", err)
 	}
-	if err = service.captureAdhocSource(ctx, request.ProjectID.Int64(), request.ActorUserID, &target, snapshot); err != nil {
+	if err = service.captureAdhocSource(ctx, request.ProjectID, request.ActorUserID, &target, snapshot); err != nil {
 		return CurrentApplicationStartOutcome{}, err
 	}
 	// Orchestrator core tools (`ask_user`, `run_code`, skills package)
@@ -259,12 +259,12 @@ func (service *CurrentApplicationStartService) startCurrentAdhoc(
 	frozen, contextSettings, err := service.freezeVersionWithContext(
 		ctx,
 		CurrentApplicationVersionFreezeRequest{
-			ProjectID: objectids.ProjectIDFromInt64(int64(int32(request.ProjectID))), ActorUserID: int32(request.ActorUserID),
+			ProjectID: request.ProjectID, ActorUserID: int32(request.ActorUserID),
 			VersionDetails: snapshot,
 			InternalTools:  currentAdhocConversationInternalTools(target.ConversationMeta),
 		},
 		request.ConversationUUID,
-		0,
+		objectids.ApplicationID{},
 	)
 	if err != nil {
 		return CurrentApplicationStartOutcome{}, fmt.Errorf("freeze current ad-hoc snapshot: %w", err)
@@ -275,7 +275,7 @@ func (service *CurrentApplicationStartService) startCurrentAdhoc(
 	}
 	attachments, err := currentTurnAttachmentsWithImages(
 		ctx,
-		objectids.ProjectIDFromInt64(int64(request.ProjectID)),
+		request.ProjectID,
 		service.attachmentImages,
 		request.QuestionID,
 		request.ConversationUUID,
@@ -352,7 +352,7 @@ func (service *CurrentApplicationStartService) startCurrentAdhoc(
 	if request.UnattendedContinuation != nil {
 		questionMeta = markContinuedAutomatically(questionMeta)
 	}
-	projectID := strconv.FormatInt(request.ProjectID.Int64(), 10)
+	projectID := request.ProjectID.String()
 	actorID := strconv.FormatInt(request.ActorUserID, 10)
 	outcome, err := service.admissions.Submit(ctx, SubmitRequest{
 		Unattended: chain,
@@ -366,7 +366,7 @@ func (service *CurrentApplicationStartService) startCurrentAdhoc(
 		TriggerOrigin:     request.TriggerOrigin,
 		HandoffCompletion: request.HandoffCompletion.Clone(),
 		CloudThread:       target.CloudWorkspace,
-		RunPolicy:         request.ThreadRun.snapshot(objectids.ProjectIDFromInt64(int64(request.ProjectID)), request.ConversationUUID, request.TriggerOrigin),
+		RunPolicy:         request.ThreadRun.snapshot(request.ProjectID, request.ConversationUUID, request.TriggerOrigin),
 		CurrentAdhocTurn: &CurrentAdhocTurn{
 			ProjectID: request.ProjectID, ActorUserID: request.ActorUserID,
 			ConversationUUID: request.ConversationUUID, TargetParticipantID: target.TargetParticipantID,
@@ -392,7 +392,7 @@ func (service *CurrentApplicationStartService) startCurrentAdhoc(
 	service.beginRunBrief(ctx, chain, outcome.ExecutionID, request.UserInput)
 	logExecutionAction(withExecutionSupportRef(ctx, outcome.ExecutionID),
 		"Admitting adhoc model execution turn",
-		slog.Int64("project_id", request.ProjectID.Int64()),
+		slog.String("project_id", request.ProjectID.String()),
 		slog.String("conversation_uuid", request.ConversationUUID),
 		slog.String("execution_id", outcome.ExecutionID),
 		slog.String("command_id", outcome.CommandID),
@@ -520,11 +520,11 @@ func validateAdhocLLMSettingField(key string, value any) (any, bool) {
 		}
 		return model, true
 	case "model_project_id":
-		integer, ok := positiveCurrentAgentJSONInteger(value)
+		project, ok := jsonAnyID[objectids.ProjectID](value)
 		if !ok {
 			return nil, false
 		}
-		return integer, true
+		return project.String(), true
 	case "max_tokens":
 		integer, ok := currentAgentJSONInteger(value)
 		if !ok || integer == 0 || integer < -1 || integer > math.MaxInt32 {

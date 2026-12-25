@@ -1,5 +1,6 @@
 use std::collections::HashSet;
 
+use elitea_object_ids::ApplicationId;
 use prost::Message;
 use serde_json::{Map, Value};
 
@@ -92,6 +93,7 @@ pub(crate) fn request_with_attachments_from(
 
 #[cfg(test)]
 mod credential_reference_tests {
+    use elitea_object_ids::ToolkitId;
 
     use super::*;
     use crate::protocol::elitea::runtime::v1::McpTokenReferenceV1;
@@ -110,7 +112,7 @@ mod credential_reference_tests {
             resource: "https://mcp.example.invalid/".to_owned(),
             reference: "a".repeat(43),
             revision: 1,
-            toolkit_id: 7,
+            toolkit_id: ToolkitId::from_test_number(7).to_string(),
         });
         let error = parse_agent_execution_input(&message.encode_to_vec())
             .expect_err("an unresolved reference is refused");
@@ -353,7 +355,7 @@ mod subagent_policy_tests {
 
     fn model(name: &str) -> SubAgentModelV1 {
         SubAgentModelV1 {
-            llm_settings: format!(r#"{{"model_name":"{name}","model_project_id":3}}"#).into_bytes(),
+            llm_settings: format!(r#"{{"model_name":"{name}","model_project_id": "00000000-0000-0000-0000-000000000003"}}"#).into_bytes(),
             model_context_limits: Some(ModelContextLimitsV1 {
                 context_window_tokens: 32_000,
                 max_output_tokens: 4_000,
@@ -387,7 +389,8 @@ mod subagent_policy_tests {
         let mut no_limits = model("small");
         no_limits.model_context_limits = None;
         let mut no_name = model("small");
-        no_name.llm_settings = br#"{"model_project_id":3}"#.to_vec();
+        no_name.llm_settings =
+            br#"{"model_project_id": "00000000-0000-0000-0000-000000000003"}"#.to_vec();
         for refused in [
             SubAgentPolicyV1 {
                 max_depth: elitea_agent_runtime::subagents::MAX_DEPTH + 1,
@@ -1275,10 +1278,8 @@ fn string_list(raw: &[u8], shape_error: &'static str) -> Result<Vec<String>, Age
 fn validate_application_identity(
     application: &Map<String, Value>,
 ) -> Result<(), AgentProtocolError> {
-    let ids_present = application.get("id").is_some_and(is_positive_integer)
-        && application
-            .get("version_id")
-            .is_some_and(is_positive_integer);
+    let ids_present = application.get("id").and_then(guid_value).is_some()
+        && application.get("version_id").and_then(guid_value).is_some();
     if !ids_present
         && !application
             .get("version_details")
@@ -1291,14 +1292,20 @@ fn validate_application_identity(
     Ok(())
 }
 
-fn is_positive_integer(value: &Value) -> bool {
-    let Value::Number(value) = value else {
-        return false;
-    };
-    let text = value.to_string();
-    !text.starts_with('-')
-        && text != "0"
-        && !text.bytes().any(|byte| matches!(byte, b'.' | b'e' | b'E'))
+/// Whether `text` is a canonical GUID: lower case, with dashes, not all zero.
+fn guid_text(text: &str) -> bool {
+    text.parse::<ApplicationId>()
+        .is_ok_and(ApplicationId::is_valid)
+}
+
+/// The text of an id that the JSON holds as a canonical GUID: lower case, with
+/// dashes, not the all-zero GUID. A number or any other text is not an id.
+pub(crate) fn guid_value(value: &Value) -> Option<&str> {
+    let text = value.as_str()?;
+    text.parse::<ApplicationId>()
+        .ok()
+        .filter(|id| id.is_valid())
+        .map(|_| text)
 }
 
 fn model_name(llm: &Map<String, Value>) -> Option<&str> {
@@ -1636,6 +1643,16 @@ fn validate_skill_execution_item(
             "the agent skill trust state is invalid",
         ));
     }
+    // An id is empty (none) or a canonical GUID: lower case, with dashes.
+    let canonical = |text: &str| text.is_empty() || guid_text(text);
+    if !canonical(&item.skill_id)
+        || !canonical(&item.skill_version_id)
+        || !canonical(&item.publisher_project_id)
+    {
+        return Err(AgentProtocolError::InvalidInput(
+            "the agent skill item names an id that is not a GUID",
+        ));
+    }
     if !item.manifest_sha256.is_empty() && !is_lower_hex_sha256(&item.manifest_sha256) {
         return Err(AgentProtocolError::InvalidInput(
             "the agent skill manifest digest is invalid",
@@ -1709,7 +1726,7 @@ fn new_skill_snapshot_from_item(
 ) -> Value {
     let mut obj = Map::new();
     let revision = elitea_agent_runtime::instruction_authority::content_digest(&item.instructions);
-    let id = if item.skill_id > 0 && item.skill_version_id > 0 {
+    let id = if !item.skill_id.is_empty() && !item.skill_version_id.is_empty() {
         format!("skill:{}:version:{}", item.skill_id, item.skill_version_id)
     } else {
         format!("skill:{}", item.name)
@@ -1733,8 +1750,8 @@ fn new_skill_snapshot_from_item(
         "instructions".to_owned(),
         Value::String(item.instructions.clone()),
     );
-    if item.skill_id > 0 {
-        obj.insert("skill_id".to_owned(), Value::from(item.skill_id));
+    if !item.skill_id.is_empty() {
+        obj.insert("skill_id".to_owned(), Value::String(item.skill_id.clone()));
     }
     enrich_skill_object_from_item(&mut obj, item);
     Value::Object(obj)
@@ -1761,8 +1778,8 @@ fn merge_skill_execution_items(
                 let Some(obj) = entry.as_object_mut() else {
                     continue;
                 };
-                let same_id = item.skill_id > 0
-                    && obj.get("skill_id").and_then(Value::as_i64) == Some(item.skill_id);
+                let same_id = !item.skill_id.is_empty()
+                    && obj.get("skill_id").and_then(Value::as_str) == Some(item.skill_id.as_str());
                 let same_name = obj
                     .get("name")
                     .and_then(Value::as_str)
@@ -1787,16 +1804,16 @@ fn enrich_skill_object_from_item(
     obj: &mut Map<String, Value>,
     item: &crate::protocol::elitea::runtime::v1::SkillExecutionItemV1,
 ) {
-    if item.skill_version_id > 0 && !obj.contains_key("skill_version_id") {
+    if !item.skill_version_id.is_empty() && !obj.contains_key("skill_version_id") {
         obj.insert(
             "skill_version_id".to_owned(),
-            Value::from(item.skill_version_id),
+            Value::String(item.skill_version_id.clone()),
         );
     }
-    if item.publisher_project_id > 0 && !obj.contains_key("publisher_project_id") {
+    if !item.publisher_project_id.is_empty() && !obj.contains_key("publisher_project_id") {
         obj.insert(
             "publisher_project_id".to_owned(),
-            Value::from(item.publisher_project_id),
+            Value::String(item.publisher_project_id.clone()),
         );
     }
     if item.trust_state != "trusted" {

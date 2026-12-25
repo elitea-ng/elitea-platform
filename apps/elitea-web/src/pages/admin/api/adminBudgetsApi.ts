@@ -239,10 +239,10 @@ export function useProjectBudget(
   projectId: ProjectId | undefined,
 ): UseQueryResult<ProjectBudget, Error> {
   return useQuery({
-    queryKey: adminBudgetsKeys.project(projectId ?? 0),
+    queryKey: adminBudgetsKeys.project(projectId ?? ''),
     enabled: projectId !== undefined,
     queryFn: async (): Promise<ProjectBudget> =>
-      unwrapBody(await eliteaFetch<unknown>(projectBudgetUrl(projectId ?? 0))) as ProjectBudget,
+      unwrapBody(await eliteaFetch<unknown>(projectBudgetUrl(projectId ?? ''))) as ProjectBudget,
   });
 }
 
@@ -250,10 +250,10 @@ export function useMemberBudgets(
   projectId: ProjectId | undefined,
 ): UseQueryResult<MemberBudgetListing, Error> {
   return useQuery({
-    queryKey: adminBudgetsKeys.members(projectId ?? 0),
+    queryKey: adminBudgetsKeys.members(projectId ?? ''),
     enabled: projectId !== undefined,
     queryFn: async (): Promise<MemberBudgetListing> => {
-      const response = await eliteaFetch<unknown>(memberBudgetListUrl(projectId ?? 0));
+      const response = await eliteaFetch<unknown>(memberBudgetListUrl(projectId ?? ''));
       const { rows, total } = unwrapListPage<MemberBudgetRow>(response, 'adminMemberBudgets');
       return { rows, total };
     },

@@ -4,6 +4,7 @@ import { Db, type SqlExecutor } from '@/db/sql';
 import { DeltaShapeError, type DeltaPage } from '@/sync/deltaApi';
 import { FULL_SYNC_CURSOR, syncScope, type ScopeSpec } from '@/sync/engine';
 import { openNodeSqlite } from '@/test/nodeSqlite';
+import { gid } from '@/test/ids';
 
 /** A minimal list over the notifications table: rows `{id, v}`. */
 type Row = { id: number; v: string };
@@ -19,7 +20,7 @@ function spec(fetch: (cursor: string) => Promise<DeltaPage<Row>>, hooks: { failA
   return {
     calls,
     scope: 'test:7',
-    projectId: 7,
+    projectId: gid(7),
     fetch: (cursor) => {
       calls.push(cursor);
       return fetch(cursor);

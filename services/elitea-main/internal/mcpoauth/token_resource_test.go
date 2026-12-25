@@ -2,6 +2,7 @@ package mcpoauth_test
 
 import (
 	"context"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/mcpoauth"
 	"github.com/stretchr/testify/require"
 	"strings"
@@ -48,7 +49,7 @@ func TestToolkitResourceRejectsUnboundOrUnsafeEndpoints(t *testing.T) {
 
 func TestAbsentDelegatedStoreFailsClosed(t *testing.T) {
 	var store *mcpoauth.Tokens
-	binding := mcpoauth.TokenBinding{ProjectID: 1, ActorID: 2, ToolkitID: 3, Resource: "https://example.test"}
+	binding := mcpoauth.TokenBinding{ProjectID: objectids.ProjectIDFromTestNumber(1), ActorID: 2, ToolkitID: objectids.ToolkitIDFromTestNumber(3), Resource: "https://example.test"}
 	_, err := store.Validate(context.Background(), strings.Repeat("a", 43), binding)
 	require.ErrorIs(t, err, mcpoauth.ErrTokenUnavailable)
 	_, err = store.Load(context.Background(), strings.Repeat("a", 43), binding)

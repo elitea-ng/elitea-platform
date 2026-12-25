@@ -6,7 +6,6 @@ import (
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"reflect"
-	"strconv"
 
 	"github.com/jackc/pgx/v5"
 
@@ -56,16 +55,15 @@ func releaseActorID(r *http.Request) int64 {
 // recordPublishedRelease records the release of the version a publish
 // created, in the publish transaction. It answers 0 when the deployment
 // records no releases.
-func (h *Handler) recordPublishedRelease(ctx context.Context, tx pgx.Tx, actorID int64, projectID string, applicationID objectids.ApplicationID, versionID objectids.ApplicationVersionID, sourceVersionID, name string) (int64, error) {
+func (h *Handler) recordPublishedRelease(ctx context.Context, tx pgx.Tx, actorID int64, projectID string, applicationID objectids.ApplicationID, versionID, sourceVersionID objectids.ApplicationVersionID, name string) (int64, error) {
 	if h.releases == nil {
 		return 0, nil
 	}
-	project, err := strconv.ParseInt(projectID, 10, 64)
-	if err != nil || project <= 0 {
-		return 0, fmt.Errorf("project id %q is not a number", projectID)
+	project, ok := objectids.Param[objectids.ProjectID](projectID)
+	if !ok {
+		return 0, fmt.Errorf("project id %q is not a project GUID", projectID)
 	}
-	source, _ := strconv.ParseInt(sourceVersionID, 10, 64)
-	return h.releases.RecordPublishedTx(ctx, tx, objectids.ProjectIDFromInt64(project), objectids.ApplicationIDFromInt64(int64(applicationID)), objectids.ApplicationVersionIDFromInt64(int64(versionID)), objectids.ApplicationVersionIDFromInt64(source), name, actorID)
+	return h.releases.RecordPublishedTx(ctx, tx, project, applicationID, versionID, sourceVersionID, name, actorID)
 }
 
 // withdrawReleases withdraws the releases of the versions an unpublish
@@ -74,9 +72,9 @@ func (h *Handler) withdrawReleases(ctx context.Context, tx pgx.Tx, r *http.Reque
 	if h.releases == nil || len(versionIDs) == 0 {
 		return nil
 	}
-	project, err := strconv.ParseInt(projectID, 10, 64)
-	if err != nil || project <= 0 {
-		return fmt.Errorf("project id %q is not a number", projectID)
+	project, ok := objectids.Param[objectids.ProjectID](projectID)
+	if !ok {
+		return fmt.Errorf("project id %q is not a project GUID", projectID)
 	}
-	return h.releases.WithdrawVersionsTx(ctx, tx, objectids.ProjectIDFromInt64(project), versionIDs, releaseActorID(r))
+	return h.releases.WithdrawVersionsTx(ctx, tx, project, versionIDs, releaseActorID(r))
 }

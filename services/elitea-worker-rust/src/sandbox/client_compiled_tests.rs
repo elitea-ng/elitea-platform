@@ -452,7 +452,13 @@ fn rebound() -> (PreparedJob, SelectedSnapshot) {
     let original = selected();
     let profile =
         crate::sandbox::compiled_snapshot::SnapshotProfile::new(original.control.binding).unwrap();
-    let binding = profile.binding(&job, "tenant", 2).unwrap();
+    let binding = profile
+        .binding(
+            &job,
+            "tenant",
+            elitea_object_ids::ProjectId::from_test_number(2),
+        )
+        .unwrap();
     let mut descriptor = original.descriptor;
     descriptor.binding = binding.clone();
     descriptor.snapshot_key_sha256 = binding.key().unwrap();
@@ -661,7 +667,11 @@ fn native_rebound() -> (
         .clone_from(&native.record.execution_policy_revision);
     let binding = crate::sandbox::compiled_snapshot::SnapshotProfile::new(template)
         .unwrap()
-        .binding(&job, "tenant", 2)
+        .binding(
+            &job,
+            "tenant",
+            elitea_object_ids::ProjectId::from_test_number(2),
+        )
         .unwrap();
     let mut descriptor = original.descriptor;
     descriptor.binding = binding.clone();

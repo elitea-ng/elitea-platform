@@ -53,7 +53,7 @@ function installPresenceRoute(editors: readonly { user_id: string; user_name: st
       const body = (await request.json()) as { state?: string };
       beats.push({ state: body.state ?? 'viewing', url: new URL(request.url).pathname });
       return HttpResponse.json({
-        project_id: '7',
+        project_id: '00000007-0000-4000-8001-000000000000',
         entity_id: CANVAS_UUID,
         entity_type: 'canvas',
         action: 'editors',
@@ -96,7 +96,7 @@ describe('CanvasEditor — presence composition (#622)', () => {
   it('joins the canvas socket room it emits edits into', async () => {
     installPresenceRoute([]);
     renderWithTheme(
-      withSocket(<CanvasEditor selectedCodeBlockInfo={BLOCK} projectId="7" onCloseCanvasEditor={vi.fn()} />),
+      withSocket(<CanvasEditor selectedCodeBlockInfo={BLOCK} projectId={'00000007-0000-4000-8001-000000000000'} onCloseCanvasEditor={vi.fn()} />),
     );
 
     await waitFor(() => {
@@ -104,14 +104,14 @@ describe('CanvasEditor — presence composition (#622)', () => {
     });
     expect(client.getEmitted('chat_canvas_join')[0]?.payload).toMatchObject({
       canvas_uuid: CANVAS_UUID,
-      project_id: '7',
+      project_id: '00000007-0000-4000-8001-000000000000',
     });
   });
 
   it('leaves the canvas room on unmount', async () => {
     installPresenceRoute([]);
     const { unmount } = renderWithTheme(
-      withSocket(<CanvasEditor selectedCodeBlockInfo={BLOCK} projectId="7" onCloseCanvasEditor={vi.fn()} />),
+      withSocket(<CanvasEditor selectedCodeBlockInfo={BLOCK} projectId={'00000007-0000-4000-8001-000000000000'} onCloseCanvasEditor={vi.fn()} />),
     );
     await waitFor(() => {
       expect(client.getEmitted('chat_canvas_join')).toHaveLength(1);
@@ -124,7 +124,7 @@ describe('CanvasEditor — presence composition (#622)', () => {
   it('sends the presence heartbeat on the canvas it is editing', async () => {
     const { beats } = installPresenceRoute([]);
     renderWithTheme(
-      withSocket(<CanvasEditor selectedCodeBlockInfo={BLOCK} projectId="7" onCloseCanvasEditor={vi.fn()} />),
+      withSocket(<CanvasEditor selectedCodeBlockInfo={BLOCK} projectId={'00000007-0000-4000-8001-000000000000'} onCloseCanvasEditor={vi.fn()} />),
     );
 
     await waitFor(() => {
@@ -132,10 +132,10 @@ describe('CanvasEditor — presence composition (#622)', () => {
     });
     expect(beats[0]).toEqual({
       state: 'editing',
-      url: `/api/v2/elitea_core/canvas/prompt_lib/7/${CANVAS_UUID}/presence`,
+      url: `/api/v2/elitea_core/canvas/prompt_lib/00000007-0000-4000-8001-000000000000/${CANVAS_UUID}/presence`,
     });
     // And it subscribed to the PROJECT stream for everybody else's beats.
-    expect(registry.getSources()[0]?.url).toBe('/api/v2/elitea_core/events/prompt_lib/7');
+    expect(registry.getSources()[0]?.url).toBe('/api/v2/elitea_core/events/prompt_lib/00000007-0000-4000-8001-000000000000');
   });
 
   it('renders the other editor and goes read-only for them', async () => {
@@ -144,7 +144,7 @@ describe('CanvasEditor — presence composition (#622)', () => {
       withSocket(
         <CanvasEditor
           selectedCodeBlockInfo={BLOCK}
-          projectId="7"
+          projectId={'00000007-0000-4000-8001-000000000000'}
           viewer={{ id: '1', name: 'ada@example.com' }}
           onCloseCanvasEditor={vi.fn()}
         />,
@@ -174,7 +174,7 @@ describe('CanvasEditor — presence composition (#622)', () => {
       withSocket(
         <CanvasEditor
           selectedCodeBlockInfo={BLOCK}
-          projectId="7"
+          projectId={'00000007-0000-4000-8001-000000000000'}
           viewer={{ id: '1', name: 'ada@example.com' }}
           onCloseCanvasEditor={vi.fn()}
         />,
@@ -210,7 +210,7 @@ describe('CanvasEditor — presence composition (#622)', () => {
       withSocket(
         <CanvasEditor
           selectedCodeBlockInfo={BLOCK}
-          projectId="7"
+          projectId={'00000007-0000-4000-8001-000000000000'}
           viewer={{ id: '1' }}
           onCloseCanvasEditor={vi.fn()}
         />,
@@ -235,7 +235,7 @@ describe('CanvasEditor — presence composition (#622)', () => {
     // refusing is how one tab locked itself out.
     const { beats } = installPresenceRoute([{ user_id: '9', user_name: 'someone@example.com' }]);
     const { container } = renderWithTheme(
-      withSocket(<CanvasEditor selectedCodeBlockInfo={BLOCK} projectId="7" onCloseCanvasEditor={vi.fn()} />),
+      withSocket(<CanvasEditor selectedCodeBlockInfo={BLOCK} projectId={'00000007-0000-4000-8001-000000000000'} onCloseCanvasEditor={vi.fn()} />),
     );
 
     await waitFor(() => {
@@ -263,7 +263,7 @@ describe('CanvasEditor — presence composition (#622)', () => {
      */
     const user = userEvent.setup({ delay: 60 });
     const { container } = renderWithTheme(
-      withSocket(<CanvasEditor selectedCodeBlockInfo={BLOCK} projectId="7" onCloseCanvasEditor={vi.fn()} />),
+      withSocket(<CanvasEditor selectedCodeBlockInfo={BLOCK} projectId={'00000007-0000-4000-8001-000000000000'} onCloseCanvasEditor={vi.fn()} />),
     );
 
     await user.click(getContent(container));

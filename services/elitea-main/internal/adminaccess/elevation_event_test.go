@@ -80,7 +80,7 @@ func TestTheElevationEventCarriesNoText(t *testing.T) {
 // reason codes and end reasons, and the event's sources: a value added on one
 // side only fails here, not in a SIEM that validates the export.
 func TestTheExportSchemaListsTheLedgerValues(t *testing.T) {
-	raw, err := os.ReadFile("../../../../libs/jsonschema/audit/v1/event.schema.json")
+	raw, err := os.ReadFile("../../../../libs/jsonschema/audit/v2/event.schema.json")
 	if err != nil {
 		t.Fatal(err)
 	}

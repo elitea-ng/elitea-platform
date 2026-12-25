@@ -100,7 +100,7 @@ function detail(
   } = {},
 ) {
   return {
-    id: '42',
+    id: '00000042-0000-4000-8001-000000000000',
     name: 'My Agent',
     description: 'A helpful agent',
     icon: '',
@@ -108,7 +108,7 @@ function detail(
     created_at: '2026-01-01T00:00:00Z',
     versions: overrides.versions ?? [
       {
-        id: '1',
+        id: '00000001-0000-4000-8001-000000000000',
         name: 'base',
         status: 'draft',
         agent_type: 'classic',
@@ -116,8 +116,8 @@ function detail(
       },
     ],
     version_details: {
-      id: '1',
-      application_id: '42',
+      id: '00000001-0000-4000-8001-000000000000',
+      application_id: '00000042-0000-4000-8001-000000000000',
       name: 'base',
       status: 'draft',
       instructions: 'Be helpful.',
@@ -152,7 +152,7 @@ function detailWithTools() {
       tools: [
         {
           id: 5,
-          tool_id: 77,
+          tool_id: '00000077-0000-4000-8001-000000000000',
           entity_type: 'agent',
           name: 'Github',
           type: 'github',
@@ -173,8 +173,8 @@ function detailWithTools() {
  */
 const CATALOGUE = {
   items: [
-    { name: 'gpt-4o', display_name: 'GPT-4o', project_id: '9', default: true },
-    { name: 'qwen3.5', display_name: 'Qwen 3.5', project_id: '9' },
+    { name: 'gpt-4o', display_name: 'GPT-4o', project_id: '00000009-0000-4000-8001-000000000000', default: true },
+    { name: 'qwen3.5', display_name: 'Qwen 3.5', project_id: '00000009-0000-4000-8001-000000000000' },
   ],
   default_model_name: 'gpt-4o',
 };
@@ -184,9 +184,9 @@ function captureVersionSave(sink: Record<string, unknown>[]): void {
   server.use(
     http.put('*/elitea_core/version/prompt_lib/:projectId/:applicationId/:versionId', async ({ request }) => {
       sink.push((await request.json()) as Record<string, unknown>);
-      return HttpResponse.json({ id: '1', application_id: '42', name: 'base', status: 'draft' }, { status: 201 });
+      return HttpResponse.json({ id: '00000001-0000-4000-8001-000000000000', application_id: '00000042-0000-4000-8001-000000000000', name: 'base', status: 'draft' }, { status: 201 });
     }),
-    http.put('*/elitea_core/application/prompt_lib/:projectId/:id', () => HttpResponse.json({ id: '42' }, { status: 201 })),
+    http.put('*/elitea_core/application/prompt_lib/:projectId/:id', () => HttpResponse.json({ id: '00000042-0000-4000-8001-000000000000' }, { status: 201 })),
   );
 }
 
@@ -234,8 +234,8 @@ afterEach(() => {
 describe('EditApplication', () => {
   it('names the page after the application in the shell title row once it loads', async () => {
     server.use(getGetApplicationMockHandler(detail()));
-    renderAgentsRoute(withShell(<EditApplication />), '/agents/all/42', {
-      projectId: '9',
+    renderAgentsRoute(withShell(<EditApplication />), '/agents/all/00000042-0000-4000-8001-000000000000', {
+      projectId: '00000009-0000-4000-8001-000000000000',
     });
 
     // The configuration panel renders the real `CreateAgentForm` (several MUI
@@ -248,8 +248,8 @@ describe('EditApplication', () => {
 
   it('renders the configuration tab panel with the real agent fields in it', async () => {
     server.use(getGetApplicationMockHandler(detail()));
-    renderAgentsRoute(withShell(<EditApplication />), '/agents/all/42', {
-      projectId: '9',
+    renderAgentsRoute(withShell(<EditApplication />), '/agents/all/00000042-0000-4000-8001-000000000000', {
+      projectId: '00000009-0000-4000-8001-000000000000',
     });
 
     // Asserting the panel is `toBeInTheDocument()` is what let this page ship a
@@ -264,8 +264,8 @@ describe('EditApplication', () => {
 
   it('shows the not-found state when the URL version is not in the versions list', async () => {
     server.use(getGetApplicationMockHandler(detail()));
-    renderAgentsRoute(withShell(<EditApplication />), '/agents/all/42/999', {
-      projectId: '9',
+    renderAgentsRoute(withShell(<EditApplication />), '/agents/all/00000042-0000-4000-8001-000000000000/00000999-0000-4000-8001-000000000000', {
+      projectId: '00000009-0000-4000-8001-000000000000',
     });
 
     // The not-found state renders only after the detail fetch settles and
@@ -283,12 +283,12 @@ describe('EditApplication', () => {
     // `createMemoryHistory`'s `initialEntries` parses a combined path+query
     // string, which this fixture found does NOT reliably populate
     // `location.search` for a cold `initialEntries` string.
-    const { router } = renderAgentsRoute(withShell(<EditApplication />), '/agents/all/42/999', { projectId: '9' });
+    const { router } = renderAgentsRoute(withShell(<EditApplication />), '/agents/all/00000042-0000-4000-8001-000000000000/00000999-0000-4000-8001-000000000000', { projectId: '00000009-0000-4000-8001-000000000000' });
     await waitFor(() => expect(screen.getByText('Version not found')).toBeInTheDocument());
 
     await router.navigate({
       to: '/agents/$tab/$agentId/$version',
-      params: { tab: 'all', agentId: '42', version: '999' },
+      params: { tab: 'all', agentId: '00000042-0000-4000-8001-000000000000', version: '00000999-0000-4000-8001-000000000000' },
       search: { isFromCreation: 'true' },
       replace: true,
     });
@@ -304,10 +304,10 @@ describe('EditApplication', () => {
    */
   it('shows the agent test chat beside the form and the agent name in the crumbs right after creation', async () => {
     server.use(getGetApplicationMockHandler(detail()));
-    const { router } = renderAgentsRoute(withShell(<EditApplication />), '/agents/all/42', { projectId: '9' });
+    const { router } = renderAgentsRoute(withShell(<EditApplication />), '/agents/all/00000042-0000-4000-8001-000000000000', { projectId: '00000009-0000-4000-8001-000000000000' });
     await router.navigate({
       to: '/agents/$tab/$agentId',
-      params: { tab: 'all', agentId: '42' },
+      params: { tab: 'all', agentId: '00000042-0000-4000-8001-000000000000' },
       search: { isFromCreation: 'true' },
       replace: true,
     });
@@ -319,9 +319,9 @@ describe('EditApplication', () => {
   });
 
   it('keeps the form full width, with no test chat, for a read-only public view', async () => {
-    setPublicProjectId('9');
+    setPublicProjectId('00000009-0000-4000-8001-000000000000');
     server.use(getGetApplicationMockHandler(detail()));
-    renderAgentsRoute(withShell(<EditApplication />), '/agents/all/42', { projectId: '9' });
+    renderAgentsRoute(withShell(<EditApplication />), '/agents/all/00000042-0000-4000-8001-000000000000', { projectId: '00000009-0000-4000-8001-000000000000' });
 
     await screen.findByTestId('edit-application-configuration-tab-panel');
     expect(screen.queryByTestId('edit-application-test-pane')).not.toBeInTheDocument();
@@ -329,8 +329,8 @@ describe('EditApplication', () => {
 
   it('renders the Save/Discard bar once loaded', async () => {
     server.use(getGetApplicationMockHandler(detail()));
-    renderAgentsRoute(withShell(<EditApplication />), '/agents/all/42', {
-      projectId: '9',
+    renderAgentsRoute(withShell(<EditApplication />), '/agents/all/00000042-0000-4000-8001-000000000000', {
+      projectId: '00000009-0000-4000-8001-000000000000',
     });
 
     expect(await screen.findByTestId('agent-save-button')).toBeInTheDocument();
@@ -352,7 +352,7 @@ describe('EditApplication', () => {
         detail({
           versions: [
             {
-              id: '1',
+              id: '00000001-0000-4000-8001-000000000000',
               name: 'base',
               status: 'draft',
               agent_type: 'classic',
@@ -370,8 +370,8 @@ describe('EditApplication', () => {
       ),
     );
     const user = userEvent.setup();
-    renderAgentsRoute(withShell(<EditApplication />), '/agents/all/42', {
-      projectId: '9',
+    renderAgentsRoute(withShell(<EditApplication />), '/agents/all/00000042-0000-4000-8001-000000000000', {
+      projectId: '00000009-0000-4000-8001-000000000000',
     });
 
     await user.click(await screen.findByTestId('version-selector-trigger'));
@@ -399,15 +399,15 @@ describe('EditApplication', () => {
 
   it('mounts "Save As Version" for an owner and withholds it from a read-only viewer', async () => {
     server.use(getGetApplicationMockHandler(detail()));
-    const owner = renderAgentsRoute(withShell(<EditApplication />), '/agents/all/42', {
-      projectId: '9',
+    const owner = renderAgentsRoute(withShell(<EditApplication />), '/agents/all/00000042-0000-4000-8001-000000000000', {
+      projectId: '00000009-0000-4000-8001-000000000000',
     });
     expect(await owner.findByRole('button', { name: /save as version/i })).toBeInTheDocument();
     owner.unmount();
 
-    setPublicProjectId('9');
-    const viewer = renderAgentsRoute(withShell(<EditApplication />), '/agents/all/42', {
-      projectId: '9',
+    setPublicProjectId('00000009-0000-4000-8001-000000000000');
+    const viewer = renderAgentsRoute(withShell(<EditApplication />), '/agents/all/00000042-0000-4000-8001-000000000000', {
+      projectId: '00000009-0000-4000-8001-000000000000',
     });
     await viewer.findByTestId('version-selector-trigger');
     expect(viewer.queryByRole('button', { name: /save as version/i })).not.toBeInTheDocument();
@@ -417,8 +417,8 @@ describe('EditApplication', () => {
   it('issue 3396: Discard stays disabled until something changes, and the page stays mounted', async () => {
     server.use(getGetApplicationMockHandler(detail()));
     const user = userEvent.setup();
-    renderAgentsRoute(withShell(<EditApplication />), '/agents/all/42', {
-      projectId: '9',
+    renderAgentsRoute(withShell(<EditApplication />), '/agents/all/00000042-0000-4000-8001-000000000000', {
+      projectId: '00000009-0000-4000-8001-000000000000',
     });
 
     const discard = await screen.findByTestId('discard-button');
@@ -430,10 +430,10 @@ describe('EditApplication', () => {
   });
 
   it('hides the Save/Discard bar for a read-only viewer of a public agent (viewing under the public project)', async () => {
-    setPublicProjectId('42');
+    setPublicProjectId('00000042-0000-4000-8001-000000000000');
     server.use(getGetApplicationMockHandler(detail()));
-    renderAgentsRoute(withShell(<EditApplication />), '/agents/latest/42', {
-      projectId: '42',
+    renderAgentsRoute(withShell(<EditApplication />), '/agents/latest/00000042-0000-4000-8001-000000000000', {
+      projectId: '00000042-0000-4000-8001-000000000000',
     });
 
     await screen.findByText('My Agent');
@@ -442,10 +442,10 @@ describe('EditApplication', () => {
   });
 
   it('still renders the Save/Discard bar for the same agent when the selected project is NOT the public project', async () => {
-    setPublicProjectId('42');
+    setPublicProjectId('00000042-0000-4000-8001-000000000000');
     server.use(getGetApplicationMockHandler(detail()));
-    renderAgentsRoute(withShell(<EditApplication />), '/agents/all/42', {
-      projectId: '9',
+    renderAgentsRoute(withShell(<EditApplication />), '/agents/all/00000042-0000-4000-8001-000000000000', {
+      projectId: '00000009-0000-4000-8001-000000000000',
     });
 
     expect(await screen.findByTestId('agent-save-button')).toBeInTheDocument();
@@ -458,8 +458,8 @@ describe('EditApplication', () => {
         HttpResponse.json({ error: 'not found' }, { status: 404 }),
       ),
     );
-    renderAgentsRoute(withShell(<EditApplication />), '/agents/all/999', {
-      projectId: '9',
+    renderAgentsRoute(withShell(<EditApplication />), '/agents/all/00000999-0000-4000-8001-000000000000', {
+      projectId: '00000009-0000-4000-8001-000000000000',
     });
 
     expect(await screen.findByText('Agent not found')).toBeInTheDocument();
@@ -469,8 +469,8 @@ describe('EditApplication', () => {
 
   it('shows a save-error banner (instead of nothing) when a save attempt fails', async () => {
     server.use(getGetApplicationMockHandler(detail()));
-    renderAgentsRoute(withShell(<EditApplication />), '/agents/all/42', {
-      projectId: '9',
+    renderAgentsRoute(withShell(<EditApplication />), '/agents/all/00000042-0000-4000-8001-000000000000', {
+      projectId: '00000009-0000-4000-8001-000000000000',
     });
     const user = userEvent.setup();
 
@@ -509,12 +509,12 @@ describe('EditApplication', () => {
     server.use(
       http.put('*/elitea_core/version/prompt_lib/:projectId/:applicationId/:versionId', async ({ request }) => {
         versionBodies.push((await request.json()) as Record<string, unknown>);
-        return HttpResponse.json({ id: '1', application_id: '42', name: 'base', status: 'draft' }, { status: 201 });
+        return HttpResponse.json({ id: '00000001-0000-4000-8001-000000000000', application_id: '00000042-0000-4000-8001-000000000000', name: 'base', status: 'draft' }, { status: 201 });
       }),
-      http.put('*/elitea_core/application/prompt_lib/:projectId/:id', () => HttpResponse.json({ id: '42' }, { status: 201 })),
+      http.put('*/elitea_core/application/prompt_lib/:projectId/:id', () => HttpResponse.json({ id: '00000042-0000-4000-8001-000000000000' }, { status: 201 })),
     );
-    renderAgentsRoute(withShell(<EditApplication />), '/agents/all/42', {
-      projectId: '9',
+    renderAgentsRoute(withShell(<EditApplication />), '/agents/all/00000042-0000-4000-8001-000000000000', {
+      projectId: '00000009-0000-4000-8001-000000000000',
     });
     const user = userEvent.setup();
 
@@ -541,15 +541,15 @@ describe('EditApplication', () => {
     const applicationBodies: Record<string, unknown>[] = [];
     server.use(
       http.put('*/elitea_core/version/prompt_lib/:projectId/:applicationId/:versionId', () =>
-        HttpResponse.json({ id: '1', application_id: '42', name: 'base', status: 'draft' }, { status: 201 }),
+        HttpResponse.json({ id: '00000001-0000-4000-8001-000000000000', application_id: '00000042-0000-4000-8001-000000000000', name: 'base', status: 'draft' }, { status: 201 }),
       ),
       http.put('*/elitea_core/application/prompt_lib/:projectId/:id', async ({ request }) => {
         applicationBodies.push((await request.json()) as Record<string, unknown>);
-        return HttpResponse.json({ id: '42' }, { status: 201 });
+        return HttpResponse.json({ id: '00000042-0000-4000-8001-000000000000' }, { status: 201 });
       }),
     );
-    renderAgentsRoute(withShell(<EditApplication />), '/agents/all/42', {
-      projectId: '9',
+    renderAgentsRoute(withShell(<EditApplication />), '/agents/all/00000042-0000-4000-8001-000000000000', {
+      projectId: '00000009-0000-4000-8001-000000000000',
     });
     const user = userEvent.setup();
 
@@ -589,12 +589,12 @@ describe('EditApplication', () => {
     server.use(
       http.put('*/elitea_core/version/prompt_lib/:projectId/:applicationId/:versionId', async ({ request }) => {
         versionBodies.push((await request.json()) as Record<string, unknown>);
-        return HttpResponse.json({ id: '1', application_id: '42', name: 'base', status: 'draft' }, { status: 201 });
+        return HttpResponse.json({ id: '00000001-0000-4000-8001-000000000000', application_id: '00000042-0000-4000-8001-000000000000', name: 'base', status: 'draft' }, { status: 201 });
       }),
-      http.put('*/elitea_core/application/prompt_lib/:projectId/:id', () => HttpResponse.json({ id: '42' }, { status: 201 })),
+      http.put('*/elitea_core/application/prompt_lib/:projectId/:id', () => HttpResponse.json({ id: '00000042-0000-4000-8001-000000000000' }, { status: 201 })),
     );
-    renderAgentsRoute(withShell(<EditApplication />), '/agents/all/42', {
-      projectId: '9',
+    renderAgentsRoute(withShell(<EditApplication />), '/agents/all/00000042-0000-4000-8001-000000000000', {
+      projectId: '00000009-0000-4000-8001-000000000000',
     });
     const user = userEvent.setup();
 
@@ -618,12 +618,12 @@ describe('EditApplication', () => {
     server.use(
       http.put('*/elitea_core/version/prompt_lib/:projectId/:applicationId/:versionId', async ({ request }) => {
         versionBodies.push((await request.json()) as Record<string, unknown>);
-        return HttpResponse.json({ id: '1', application_id: '42', name: 'base', status: 'draft' }, { status: 201 });
+        return HttpResponse.json({ id: '00000001-0000-4000-8001-000000000000', application_id: '00000042-0000-4000-8001-000000000000', name: 'base', status: 'draft' }, { status: 201 });
       }),
-      http.put('*/elitea_core/application/prompt_lib/:projectId/:id', () => HttpResponse.json({ id: '42' }, { status: 201 })),
+      http.put('*/elitea_core/application/prompt_lib/:projectId/:id', () => HttpResponse.json({ id: '00000042-0000-4000-8001-000000000000' }, { status: 201 })),
     );
-    renderAgentsRoute(withShell(<EditApplication />), '/agents/all/42', {
-      projectId: '9',
+    renderAgentsRoute(withShell(<EditApplication />), '/agents/all/00000042-0000-4000-8001-000000000000', {
+      projectId: '00000009-0000-4000-8001-000000000000',
     });
     const user = userEvent.setup();
 
@@ -645,8 +645,8 @@ describe('EditApplication', () => {
    */
   it('mounts the export, delete and version-delete controls for a writer', async () => {
     server.use(getGetApplicationMockHandler(detail()));
-    renderAgentsRoute(withShell(<EditApplication />), '/agents/all/42', {
-      projectId: '9',
+    renderAgentsRoute(withShell(<EditApplication />), '/agents/all/00000042-0000-4000-8001-000000000000', {
+      projectId: '00000009-0000-4000-8001-000000000000',
     });
 
     // Test ids, not role or label queries: those walk the whole tree on every
@@ -670,10 +670,10 @@ describe('EditApplication', () => {
   // it while correct.
 
   it('hides the export, delete and version-delete controls from a read-only viewer of a public agent', async () => {
-    setPublicProjectId('42');
+    setPublicProjectId('00000042-0000-4000-8001-000000000000');
     server.use(getGetApplicationMockHandler(detail()));
-    renderAgentsRoute(withShell(<EditApplication />), '/agents/latest/42', {
-      projectId: '42',
+    renderAgentsRoute(withShell(<EditApplication />), '/agents/latest/00000042-0000-4000-8001-000000000000', {
+      projectId: '00000042-0000-4000-8001-000000000000',
     });
 
     await screen.findByText('My Agent');
@@ -694,8 +694,8 @@ describe('EditApplication', () => {
    */
   it("mounts the Tools panel inside the configuration panel, with the version's attached tools on screen", async () => {
     server.use(getGetApplicationMockHandler(detailWithTools()));
-    renderAgentsRoute(withShell(<EditApplication />), '/agents/all/42', {
-      projectId: '9',
+    renderAgentsRoute(withShell(<EditApplication />), '/agents/all/00000042-0000-4000-8001-000000000000', {
+      projectId: '00000009-0000-4000-8001-000000000000',
     });
 
     const card = await screen.findByTestId('agent-toolkit-card');
@@ -720,8 +720,8 @@ describe('EditApplication', () => {
    */
   it("mounts the tag editor in the configuration panel with the version's stored tags on screen", async () => {
     server.use(getGetApplicationMockHandler(detailWithTags()));
-    renderAgentsRoute(withShell(<EditApplication />), '/agents/all/42', {
-      projectId: '9',
+    renderAgentsRoute(withShell(<EditApplication />), '/agents/all/00000042-0000-4000-8001-000000000000', {
+      projectId: '00000009-0000-4000-8001-000000000000',
     });
 
     const panel = await screen.findByTestId('edit-application-configuration-tab-panel');
@@ -739,12 +739,12 @@ describe('EditApplication', () => {
     server.use(
       http.put('*/elitea_core/version/prompt_lib/:projectId/:applicationId/:versionId', async ({ request }) => {
         versionBodies.push((await request.json()) as Record<string, unknown>);
-        return HttpResponse.json({ id: '1', application_id: '42', name: 'base', status: 'draft' }, { status: 201 });
+        return HttpResponse.json({ id: '00000001-0000-4000-8001-000000000000', application_id: '00000042-0000-4000-8001-000000000000', name: 'base', status: 'draft' }, { status: 201 });
       }),
-      http.put('*/elitea_core/application/prompt_lib/:projectId/:id', () => HttpResponse.json({ id: '42' }, { status: 201 })),
+      http.put('*/elitea_core/application/prompt_lib/:projectId/:id', () => HttpResponse.json({ id: '00000042-0000-4000-8001-000000000000' }, { status: 201 })),
     );
-    renderAgentsRoute(withShell(<EditApplication />), '/agents/all/42', {
-      projectId: '9',
+    renderAgentsRoute(withShell(<EditApplication />), '/agents/all/00000042-0000-4000-8001-000000000000', {
+      projectId: '00000009-0000-4000-8001-000000000000',
     });
     const user = userEvent.setup();
 
@@ -767,8 +767,8 @@ describe('EditApplication', () => {
     server.use(getGetApplicationMockHandler(detailWithTags()));
     const versionBodies: Record<string, unknown>[] = [];
     captureVersionSave(versionBodies);
-    renderAgentsRoute(withShell(<EditApplication />), '/agents/all/42', {
-      projectId: '9',
+    renderAgentsRoute(withShell(<EditApplication />), '/agents/all/00000042-0000-4000-8001-000000000000', {
+      projectId: '00000009-0000-4000-8001-000000000000',
     });
     const user = userEvent.setup();
 
@@ -786,10 +786,10 @@ describe('EditApplication', () => {
   });
 
   it('offers a read-only viewer neither tool control (no attach menu, remove disabled)', async () => {
-    setPublicProjectId('42');
+    setPublicProjectId('00000042-0000-4000-8001-000000000000');
     server.use(getGetApplicationMockHandler(detailWithTools()));
-    renderAgentsRoute(withShell(<EditApplication />), '/agents/latest/42', {
-      projectId: '42',
+    renderAgentsRoute(withShell(<EditApplication />), '/agents/latest/00000042-0000-4000-8001-000000000000', {
+      projectId: '00000042-0000-4000-8001-000000000000',
     });
 
     await screen.findByTestId('agent-toolkit-card');
@@ -806,8 +806,8 @@ describe('EditApplication', () => {
    */
   it('mounts the model picker, showing the project default for a version that pins none', async () => {
     server.use(getGetApplicationMockHandler(detail()));
-    renderAgentsRoute(withShell(<EditApplication />), '/agents/all/42', {
-      projectId: '9',
+    renderAgentsRoute(withShell(<EditApplication />), '/agents/all/00000042-0000-4000-8001-000000000000', {
+      projectId: '00000009-0000-4000-8001-000000000000',
     });
 
     await waitFor(() => {
@@ -826,27 +826,27 @@ describe('EditApplication', () => {
           ...base.version_details,
           llm_settings: {
             model_name: 'qwen3.5',
-            model_project_id: 9,
+            model_project_id: '00000009-0000-4000-8001-000000000000',
             max_tokens: -1,
             temperature: 0.6,
           },
         },
       }),
     );
-    renderAgentsRoute(withShell(<EditApplication />), '/agents/all/42', {
-      projectId: '9',
+    renderAgentsRoute(withShell(<EditApplication />), '/agents/all/00000042-0000-4000-8001-000000000000', {
+      projectId: '00000009-0000-4000-8001-000000000000',
     });
 
     // Two views of one setting: the form's picker and the test chat's composer both show the stored model.
     await waitFor(() => expect(screen.getAllByText('Qwen 3.5')).toHaveLength(2));
   });
 
-  it('sends a newly picked model in the version PUT body, with a NUMERIC model_project_id', async () => {
+  it('sends a newly picked model in the version PUT body, with the model project as a GUID', async () => {
     server.use(getGetApplicationMockHandler(detail()));
     const bodies: Record<string, unknown>[] = [];
     captureVersionSave(bodies);
-    renderAgentsRoute(withShell(<EditApplication />), '/agents/all/42', {
-      projectId: '9',
+    renderAgentsRoute(withShell(<EditApplication />), '/agents/all/00000042-0000-4000-8001-000000000000', {
+      projectId: '00000009-0000-4000-8001-000000000000',
     });
     const user = userEvent.setup();
 
@@ -860,16 +860,16 @@ describe('EditApplication', () => {
     await waitFor(() => expect(bodies).toHaveLength(1));
     const settings = bodies[0]?.['llm_settings'] as Record<string, unknown> | undefined;
     expect(settings?.['model_name']).toBe('qwen3.5');
-    expect(settings?.['model_project_id']).toBe(9);
-    expect(typeof settings?.['model_project_id']).toBe('number');
+    expect(settings?.['model_project_id']).toBe('00000009-0000-4000-8001-000000000000');
+    expect(typeof settings?.['model_project_id']).toBe('string');
   });
 
   it('leaves llm_settings off the PUT body for a version that names no model and was not re-pointed', async () => {
     server.use(getGetApplicationMockHandler(detail()));
     const bodies: Record<string, unknown>[] = [];
     captureVersionSave(bodies);
-    renderAgentsRoute(withShell(<EditApplication />), '/agents/all/42', {
-      projectId: '9',
+    renderAgentsRoute(withShell(<EditApplication />), '/agents/all/00000042-0000-4000-8001-000000000000', {
+      projectId: '00000009-0000-4000-8001-000000000000',
     });
     const user = userEvent.setup();
 
@@ -891,8 +891,8 @@ describe('EditApplication', () => {
 
   it('arms the unsaved-changes guard when only the model is changed (#133)', async () => {
     server.use(getGetApplicationMockHandler(detail()));
-    renderAgentsRoute(withShell(<EditApplication />), '/agents/all/42', {
-      projectId: '9',
+    renderAgentsRoute(withShell(<EditApplication />), '/agents/all/00000042-0000-4000-8001-000000000000', {
+      projectId: '00000009-0000-4000-8001-000000000000',
     });
     const user = userEvent.setup();
 
@@ -921,7 +921,7 @@ describe('EditApplication', () => {
    */
   it('mounts the Information section inside the configuration panel, showing the ids the detail read carries', async () => {
     server.use(getGetApplicationMockHandler(detail()));
-    renderAgentsRoute(withShell(<EditApplication />), '/agents/all/42', { projectId: '9' });
+    renderAgentsRoute(withShell(<EditApplication />), '/agents/all/00000042-0000-4000-8001-000000000000', { projectId: '00000009-0000-4000-8001-000000000000' });
 
     const panel = await screen.findByTestId('edit-application-configuration-tab-panel');
     const information = await screen.findByTestId('agent-information-section');
@@ -940,8 +940,8 @@ describe('EditApplication', () => {
     // knew and never waits for the one the panel is being tested for.
     expect(await within(information).findByText('Version ID:')).toBeInTheDocument();
     expect(within(information).getByText('Agent ID:')).toBeInTheDocument();
-    expect(within(information).getByTestId('copy-id')).toHaveTextContent('42');
-    expect(within(information).getByText('1')).toBeInTheDocument();
+    expect(within(information).getByTestId('copy-id')).toHaveTextContent('00000042-0000-4000-8001-000000000000');
+    expect(within(information).getByText('00000001-0000-4000-8001-000000000000')).toBeInTheDocument();
 
     // An agent is not a pipeline: the trigger rows and the "Show pipeline"
     // link stay off, and no `pipeline_trigger` request is made (msw runs with
@@ -958,15 +958,15 @@ describe('EditApplication', () => {
         // Answering both reads from one handler is what proves the panel asks
         // for the parent at all: a panel that passed its own ids would read
         // back "My Agent" and fail the assertion below.
-        params['applicationId'] === '7'
-          ? HttpResponse.json({ id: '7', name: 'Origin Agent', versions: [], version_details: { id: '3', application_id: '7', name: 'base', status: 'draft' } })
+        params['applicationId'] === '00000007-0000-4000-8001-000000000000'
+          ? HttpResponse.json({ id: '00000007-0000-4000-8001-000000000000', name: 'Origin Agent', versions: [], version_details: { id: '3', application_id: '00000007-0000-4000-8001-000000000000', name: 'base', status: 'draft' } })
           : HttpResponse.json({
               ...forked,
-              version_details: { ...forked.version_details, meta: { parent_project_id: '5', parent_entity_id: '7' } },
+              version_details: { ...forked.version_details, meta: { parent_project_id: '00000005-0000-4000-8001-000000000000', parent_entity_id: '00000007-0000-4000-8001-000000000000' } },
             }),
       ),
     );
-    renderAgentsRoute(withShell(<EditApplication />), '/agents/all/42', { projectId: '9' });
+    renderAgentsRoute(withShell(<EditApplication />), '/agents/all/00000042-0000-4000-8001-000000000000', { projectId: '00000009-0000-4000-8001-000000000000' });
 
     const information = await screen.findByTestId('agent-information-section');
     expect(await within(information).findByText('Forked from:')).toBeInTheDocument();
@@ -984,7 +984,7 @@ describe('leaving the editor', () => {
   it('confirming the discard dialog navigates back to the agents list', async () => {
     server.use(getGetApplicationMockHandler(detail()));
     const user = userEvent.setup();
-    const { router } = renderAgentsRoute(withShell(<EditApplication />), '/agents/all/42', { projectId: '9' });
+    const { router } = renderAgentsRoute(withShell(<EditApplication />), '/agents/all/00000042-0000-4000-8001-000000000000', { projectId: '00000009-0000-4000-8001-000000000000' });
 
     // Wait for the toolbar first: it renders once the detail has loaded, and the
     // load resets the form, so an edit typed before it would be wiped and leave
@@ -1014,7 +1014,7 @@ describe('leaving the editor', () => {
   it('dismissing the discard dialog stays on the edit page', async () => {
     server.use(getGetApplicationMockHandler(detail()));
     const user = userEvent.setup();
-    const { router } = renderAgentsRoute(withShell(<EditApplication />), '/agents/all/42', { projectId: '9' });
+    const { router } = renderAgentsRoute(withShell(<EditApplication />), '/agents/all/00000042-0000-4000-8001-000000000000', { projectId: '00000009-0000-4000-8001-000000000000' });
 
     // The form's inputs render before the detail fetch settles, but the
     // toolbar (and its Discard) waits for `!isFetching` — await the BUTTON,
@@ -1031,7 +1031,7 @@ describe('leaving the editor', () => {
     const dialog = question.closest('[role="dialog"]') as HTMLElement;
     await user.click(within(dialog).getByText('Cancel', { selector: 'button' }));
 
-    expect(router.state.location.pathname).toBe('/agents/all/42');
+    expect(router.state.location.pathname).toBe('/agents/all/00000042-0000-4000-8001-000000000000');
   });
 });
 
@@ -1053,7 +1053,7 @@ describe('talking to the agent', () => {
       // mock that pre-wraps lands DOUBLE-wrapped and the client reads
       // `conversation.id === undefined` — the #132 shape, from the other side.
       http.post('*/elitea_core/conversations/prompt_lib/:projectId', () =>
-        HttpResponse.json({ id: '7', name: 'My Agent' }, { status: 201 }),
+        HttpResponse.json({ id: '00000007-0000-4000-8001-000000000000', name: 'My Agent' }, { status: 201 }),
       ),
       http.post('*/elitea_core/participants/prompt_lib/:projectId/:conversationId', async ({ request, params }) => {
         participantBodies.push({
@@ -1064,7 +1064,7 @@ describe('talking to the agent', () => {
       }),
     );
     const user = userEvent.setup();
-    const { router } = renderAgentsRoute(withShell(<EditApplication />), '/agents/all/42', { projectId: '9' });
+    const { router } = renderAgentsRoute(withShell(<EditApplication />), '/agents/all/00000042-0000-4000-8001-000000000000', { projectId: '00000009-0000-4000-8001-000000000000' });
 
     await user.click(await screen.findByTestId('chat-with-agent-button'));
 
@@ -1072,13 +1072,13 @@ describe('talking to the agent', () => {
       expect(participantBodies).toHaveLength(1);
     });
     await waitFor(() => {
-      expect(router.state.location.pathname).toBe('/9/chat/7');
+      expect(router.state.location.pathname).toBe('/00000009-0000-4000-8001-000000000000/chat/00000007-0000-4000-8001-000000000000');
     });
     const captured = participantBodies[0] as {
       conversationId: string;
       body: readonly Record<string, unknown>[];
     };
-    expect(captured.conversationId).toBe('7');
+    expect(captured.conversationId).toBe('00000007-0000-4000-8001-000000000000');
     // TWO entries, user first: nothing server-side creates the user mapping
     // on the REST path, and the resolver's author join refuses a
     // conversation without it — the same pair the adhoc send posts.
@@ -1089,8 +1089,8 @@ describe('talking to the agent', () => {
     });
     expect(captured.body[1]).toMatchObject({
       entity_name: 'application',
-      entity_meta: { id: '42', project_id: '9' },
-      entity_settings: { version_id: '1' },
+      entity_meta: { id: '00000042-0000-4000-8001-000000000000', project_id: '00000009-0000-4000-8001-000000000000' },
+      entity_settings: { version_id: '00000001-0000-4000-8001-000000000000' },
     });
   });
 
@@ -1102,12 +1102,12 @@ describe('talking to the agent', () => {
       http.post('*/elitea_core/participants/prompt_lib/:projectId/:conversationId', () => HttpResponse.json({ error: reason }, { status: 400 })),
     );
     const user = userEvent.setup();
-    const { router } = renderAgentsRoute(withShell(<EditApplication />), '/agents/all/42', { projectId: '9' });
+    const { router } = renderAgentsRoute(withShell(<EditApplication />), '/agents/all/00000042-0000-4000-8001-000000000000', { projectId: '00000009-0000-4000-8001-000000000000' });
 
     await user.click(await screen.findByTestId('chat-with-agent-button'));
 
     expect(await screen.findByText(reason)).toBeInTheDocument();
-    expect(router.state.location.pathname).toBe('/agents/all/42');
+    expect(router.state.location.pathname).toBe('/agents/all/00000042-0000-4000-8001-000000000000');
   });
 
   it('a failed conversation create surfaces an error and stays on the page', async () => {
@@ -1116,12 +1116,12 @@ describe('talking to the agent', () => {
       http.post('*/elitea_core/conversations/prompt_lib/:projectId', () => HttpResponse.json({}, { status: 500 })),
     );
     const user = userEvent.setup();
-    const { router } = renderAgentsRoute(withShell(<EditApplication />), '/agents/all/42', { projectId: '9' });
+    const { router } = renderAgentsRoute(withShell(<EditApplication />), '/agents/all/00000042-0000-4000-8001-000000000000', { projectId: '00000009-0000-4000-8001-000000000000' });
 
     await user.click(await screen.findByTestId('chat-with-agent-button'));
 
     expect(await screen.findByText('Failed to open a chat with this agent.')).toBeInTheDocument();
-    expect(router.state.location.pathname).toBe('/agents/all/42');
+    expect(router.state.location.pathname).toBe('/agents/all/00000042-0000-4000-8001-000000000000');
   });
 
   /**
@@ -1138,7 +1138,7 @@ describe('talking to the agent', () => {
     server.use(
       getGetApplicationMockHandler(detail()),
       http.post('*/elitea_core/conversations/prompt_lib/:projectId', () =>
-        HttpResponse.json({ id: '7', name: 'My Agent' }, { status: 201 }),
+        HttpResponse.json({ id: '00000007-0000-4000-8001-000000000000', name: 'My Agent' }, { status: 201 }),
       ),
       http.post('*/elitea_core/participants/prompt_lib/:projectId/:conversationId', () => HttpResponse.json([], { status: 200 })),
     );
@@ -1152,8 +1152,8 @@ describe('talking to the agent', () => {
         <EditApplication />
         <NavBlockerDialog />
       </>,
-      '/agents/all/42',
-      { projectId: '9' },
+      '/agents/all/00000042-0000-4000-8001-000000000000',
+      { projectId: '00000009-0000-4000-8001-000000000000' },
     );
 
     await waitFor(() => expect(screen.getAllByText('GPT-4o')).toHaveLength(2));
@@ -1170,7 +1170,7 @@ describe('talking to the agent', () => {
     await waitFor(() => expect(screen.queryByTestId('nav-blocker-dialog')).not.toBeInTheDocument());
 
     // Still on the edit page — the guard did its job.
-    expect(router.state.location.pathname).toBe('/agents/all/42');
+    expect(router.state.location.pathname).toBe('/agents/all/00000042-0000-4000-8001-000000000000');
     // The button must recover rather than stay wedged on "Opening chat…"
     // forever. A short window is enough: nothing further is ever scheduled
     // to resolve the old code's stuck state, so if this hasn't flipped by

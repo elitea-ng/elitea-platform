@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/unattended"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/workspacestore"
 )
@@ -57,13 +58,13 @@ func continueService(t *testing.T, row Handoff) (*Service, *completeRepo, *audit
 
 func completeWith(next *Continue, takeBack bool) CompleteRequest {
 	return CompleteRequest{
-		ProjectID: 1, HandoffID: continueHandoff, ActorUserID: 7, Epoch: 3, HandoffRef: workspacestore.RefHandoff1,
+		ProjectID: objectids.ProjectIDFromTestNumber(1), HandoffID: continueHandoff, ActorUserID: 7, Epoch: 3, HandoffRef: workspacestore.RefHandoff1,
 		SHA: strings.Repeat("a", 40), AuditRoute: "/complete", TakeBackWhenDone: takeBack, Continue: next,
 	}
 }
 
 func TestCompleteStoresTakeBackWhenDone(t *testing.T) {
-	service, repo, _, _ := continueService(t, Handoff{ProjectID: 1, ConversationUUID: forgeThread,
+	service, repo, _, _ := continueService(t, Handoff{ProjectID: objectids.ProjectIDFromTestNumber(1), ConversationUUID: forgeThread,
 		State: workspacestore.StateCloudIdle, Epoch: 4, TakeBackWhenDone: true})
 	if _, err := service.Complete(context.Background(), completeWith(nil, true)); err != nil {
 		t.Fatal(err)
@@ -74,7 +75,7 @@ func TestCompleteStoresTakeBackWhenDone(t *testing.T) {
 }
 
 func TestCompleteWithContinueStartsTheCloudTurn(t *testing.T) {
-	running := Handoff{ProjectID: 1, ConversationUUID: forgeThread, OwnerUserID: 7,
+	running := Handoff{ProjectID: objectids.ProjectIDFromTestNumber(1), ConversationUUID: forgeThread, OwnerUserID: 7,
 		State: workspacestore.StateCloudRunning, Epoch: 4, TakeBackWhenDone: true}
 	service, repo, recorder, events := continueService(t, running)
 	// Without a starter, nothing changes.
@@ -167,7 +168,7 @@ func TestCompleteRefusesAContinueInPlanMode(t *testing.T) {
 // none; with continue the field is ignored.
 func TestCompleteEndsTheStoppedChainOnlyWithoutContinue(t *testing.T) {
 	const root = "9f8e7d6c5b4a39281706f5e4d3c2b1a0"
-	service, repo, recorder, _ := continueService(t, Handoff{ProjectID: 1, ConversationUUID: forgeThread,
+	service, repo, recorder, _ := continueService(t, Handoff{ProjectID: objectids.ProjectIDFromTestNumber(1), ConversationUUID: forgeThread,
 		State: workspacestore.StateCloudIdle, Epoch: 4, StoppedChainEnded: true})
 	request := completeWith(nil, false)
 	request.StoppedChainRootExecutionID = root
@@ -222,10 +223,10 @@ func TestStateAnswersTheLastCloudRunWhileTheCloudOwnsTheThread(t *testing.T) {
 		{workspacestore.StateCloudIdle, true}, {workspacestore.StateCloudRunning, true},
 		{workspacestore.StateHandingOff, false}, {workspacestore.StateReclaiming, false},
 	} {
-		service, _, _, _ := continueService(t, Handoff{ProjectID: 1, ConversationUUID: forgeThread, State: test.state, Epoch: 2,
+		service, _, _, _ := continueService(t, Handoff{ProjectID: objectids.ProjectIDFromTestNumber(1), ConversationUUID: forgeThread, State: test.state, Epoch: 2,
 			TakeBackWhenDone: true})
 		service.WithCloudRuns(runs)
-		view, err := service.State(context.Background(), Thread{ProjectID: 1, ConversationUUID: forgeThread})
+		view, err := service.State(context.Background(), Thread{ProjectID: objectids.ProjectIDFromTestNumber(1), ConversationUUID: forgeThread})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -235,10 +236,10 @@ func TestStateAnswersTheLastCloudRunWhileTheCloudOwnsTheThread(t *testing.T) {
 	}
 	// An unreadable run never fails the banner.
 	runs.err = errors.New("down")
-	service, _, _, _ := continueService(t, Handoff{ProjectID: 1, ConversationUUID: forgeThread,
+	service, _, _, _ := continueService(t, Handoff{ProjectID: objectids.ProjectIDFromTestNumber(1), ConversationUUID: forgeThread,
 		State: workspacestore.StateCloudIdle, Epoch: 2, TakeBackWhenDone: true})
 	service.WithCloudRuns(runs)
-	if view, err := service.State(context.Background(), Thread{ProjectID: 1, ConversationUUID: forgeThread}); err != nil || view.LastCloudRun != nil {
+	if view, err := service.State(context.Background(), Thread{ProjectID: objectids.ProjectIDFromTestNumber(1), ConversationUUID: forgeThread}); err != nil || view.LastCloudRun != nil {
 		t.Fatalf("state with an unreadable run = %+v, %v", view, err)
 	}
 }
@@ -247,10 +248,10 @@ func TestStateAnswersTheLastCloudRunWhileTheCloudOwnsTheThread(t *testing.T) {
 // the last cloud run.
 func TestStateReadsTheLastCloudRunOnlyForATakeBack(t *testing.T) {
 	runs := &fixedCloudRuns{run: &CloudRun{Outcome: CloudRunCompleted, ExecutionID: "e", FinishedAt: time.Now()}}
-	service, _, _, _ := continueService(t, Handoff{ProjectID: 1, ConversationUUID: forgeThread,
+	service, _, _, _ := continueService(t, Handoff{ProjectID: objectids.ProjectIDFromTestNumber(1), ConversationUUID: forgeThread,
 		State: workspacestore.StateCloudIdle, Epoch: 2})
 	service.WithCloudRuns(runs)
-	view, err := service.State(context.Background(), Thread{ProjectID: 1, ConversationUUID: forgeThread})
+	view, err := service.State(context.Background(), Thread{ProjectID: objectids.ProjectIDFromTestNumber(1), ConversationUUID: forgeThread})
 	if err != nil {
 		t.Fatal(err)
 	}

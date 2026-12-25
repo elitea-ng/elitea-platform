@@ -5,9 +5,12 @@ import type { ConversationSkillPin } from '@/entities/conversation-skill';
 import type { ProjectSkillEntry } from './useProjectSkillList';
 import { untrustedSkillIds } from './useSkillPickerTrust';
 
-function pin(skillId: number, state: 'trusted' | 'untrusted'): ConversationSkillPin {
+const sid = (n: number): string => `${String(n).padStart(8, '0')}-0000-4000-8001-000000000000`;
+
+function pin(skillNumber: number, state: 'trusted' | 'untrusted'): ConversationSkillPin {
+  const skillId = sid(skillNumber);
   return {
-    id: skillId,
+    id: skillNumber,
     kind: 'project',
     skill_id: skillId,
     name: `skill ${String(skillId)}`,
@@ -20,14 +23,14 @@ function pin(skillId: number, state: 'trusted' | 'untrusted'): ConversationSkill
 }
 
 function entry(id: number, untrusted?: boolean): ProjectSkillEntry {
-  return { id: String(id), name: `skill ${String(id)}`, ...(untrusted === undefined ? {} : { untrusted }) };
+  return { id: sid(id), name: `skill ${String(id)}`, ...(untrusted === undefined ? {} : { untrusted }) };
 }
 
 describe('untrustedSkillIds', () => {
   it("takes a pinned skill's state from its pin and the others from their listing rows", () => {
     const ids = untrustedSkillIds([pin(1, 'untrusted'), pin(3, 'trusted')], [entry(1), entry(2, true), entry(3, true), entry(4, false), entry(5)]);
     // 3 is pinned as trusted: the pin answers, not the row. 4 and 5 are not marked.
-    expect([...ids].sort()).toEqual(['1', '2']);
+    expect([...ids].sort()).toEqual([sid(1), sid(2)]);
   });
 
   it('marks nothing for rows that carry no trust state (a server before 1.63)', () => {

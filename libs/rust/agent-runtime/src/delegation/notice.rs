@@ -63,10 +63,10 @@ impl DelegationEvidence {
             "kind": context.edge_kind,
         });
         if let Some(found) = self.edge {
-            if found.caller != 0 {
-                edge["caller_id"] = json!(found.caller);
+            if let Some(caller) = found.caller {
+                edge["caller_id"] = json!(caller.to_string());
             }
-            edge["callee_id"] = json!(found.callee);
+            edge["callee_id"] = json!(found.callee.to_string());
         }
         if let Some(caller) = context.caller_name {
             edge["caller_name"] = json!(caller);

@@ -3,6 +3,7 @@ package repos
 import (
 	"context"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"testing"
 	"time"
 
@@ -67,23 +68,23 @@ func TestPostgresCurrentStartReResolvesWhenTheResponseSettlesUnderIt(t *testing.
 		"execution-settle-race",
 	)
 
-	repository, err := NewCurrentAgentStartRepository(pool, 1)
+	repository, err := NewCurrentAgentStartRepository(pool, objectids.ProjectIDFromTestNumber(1))
 	if err != nil {
 		t.Fatal(err)
 	}
 
 	resolveParams := sqlcgen.ResolveCurrentApplicationTurnParams{
 		ActorUserID: 11, TargetParticipantID: 21,
-		QuestionID:       mustCurrentPGUUID(t, "50000000-0000-4000-8000-000000000031"),
-		ConversationUuid: conversationUUID, ProjectID: 1,
+		QuestionID:     mustCurrentPGUUID(t, "50000000-0000-4000-8000-000000000031"),
+		ConversationID: objectids.ConversationID(conversationUUID.Bytes), ProjectID: objectids.PG(objectids.ProjectIDFromTestNumber(1)),
 	}
 
 	attempts := 0
 	settled := false
 	outcome := repository.resolveAfterCurrentResponseSettles(
 		t.Context(),
-		1,
-		conversationUUID,
+		objectids.ProjectIDFromTestNumber(1),
+		objectids.ConversationID(conversationUUID.Bytes),
 		func() error {
 			attempts++
 			resolveErr := resolvePostgresCurrentApplicationTurn(t, pool, resolveParams)
@@ -135,21 +136,21 @@ func TestPostgresCurrentStartStillRefusesAResponseThatNeverSettles(t *testing.T)
 		"execution-never-settles",
 	)
 
-	repository, err := NewCurrentAgentStartRepository(pool, 1)
+	repository, err := NewCurrentAgentStartRepository(pool, objectids.ProjectIDFromTestNumber(1))
 	if err != nil {
 		t.Fatal(err)
 	}
 	resolveParams := sqlcgen.ResolveCurrentApplicationTurnParams{
 		ActorUserID: 11, TargetParticipantID: 21,
-		QuestionID:       mustCurrentPGUUID(t, "50000000-0000-4000-8000-000000000031"),
-		ConversationUuid: conversationUUID, ProjectID: 1,
+		QuestionID:     mustCurrentPGUUID(t, "50000000-0000-4000-8000-000000000031"),
+		ConversationID: objectids.ConversationID(conversationUUID.Bytes), ProjectID: objectids.PG(objectids.ProjectIDFromTestNumber(1)),
 	}
 
 	started := time.Now()
 	outcome := repository.resolveAfterCurrentResponseSettles(
 		t.Context(),
-		1,
-		conversationUUID,
+		objectids.ProjectIDFromTestNumber(1),
+		objectids.ConversationID(conversationUUID.Bytes),
 		func() error { return resolvePostgresCurrentApplicationTurn(t, pool, resolveParams) },
 		nil,
 	)
@@ -196,7 +197,7 @@ func TestPostgresCurrentApplicationTurnResolvesAfterAHITLResume(t *testing.T) {
 	// carrying the ids of the interrupts the user decided.
 	if _, err := pool.Exec(t.Context(), `
 WITH response_group AS (
-    UPDATE p_1.chat_message_group
+    UPDATE p_00000000000000000000000000000001.chat_message_group
     SET is_streaming = FALSE,
         meta = (meta - 'hitl_interrupt' - 'hitl_interrupts')
             || jsonb_build_object(
@@ -210,12 +211,12 @@ WITH response_group AS (
     WHERE uuid = $1
     RETURNING id
 ), response_item AS (
-    INSERT INTO p_1.chat_message_items (uuid, item_type, order_index, meta, message_group_id, created_at)
+    INSERT INTO p_00000000000000000000000000000001.chat_message_items (uuid, item_type, order_index, meta, message_group_id, created_at)
     SELECT gen_random_uuid(), 'text_message', 0, '{}'::jsonb, response_group.id, now() AT TIME ZONE 'UTC'
     FROM response_group
     RETURNING id
 )
-INSERT INTO p_1.chat_messages_text (id, content)
+INSERT INTO p_00000000000000000000000000000001.chat_messages_text (id, content)
 SELECT response_item.id, 'MOCK: resumed "User answered: Staging"'
 FROM response_item`, responseID); err != nil {
 		t.Fatal(err)
@@ -223,8 +224,8 @@ FROM response_item`, responseID); err != nil {
 
 	if err := resolvePostgresCurrentApplicationTurn(t, pool, sqlcgen.ResolveCurrentApplicationTurnParams{
 		ActorUserID: 11, TargetParticipantID: 21,
-		QuestionID:       mustCurrentPGUUID(t, "50000000-0000-4000-8000-000000000031"),
-		ConversationUuid: conversationUUID, ProjectID: 1,
+		QuestionID:     mustCurrentPGUUID(t, "50000000-0000-4000-8000-000000000031"),
+		ConversationID: objectids.ConversationID(conversationUUID.Bytes), ProjectID: objectids.PG(objectids.ProjectIDFromTestNumber(1)),
 	}); err != nil {
 		t.Fatalf("the turn after an answered clarification was refused: %v", err)
 	}
@@ -245,7 +246,7 @@ FROM response_item`, responseID); err != nil {
 	)
 	if _, err := pool.Exec(t.Context(), `
 WITH response_group AS (
-    UPDATE p_1.chat_message_group
+    UPDATE p_00000000000000000000000000000001.chat_message_group
     SET is_streaming = FALSE,
         meta = (meta - 'hitl_interrupt' - 'hitl_interrupts')
             || jsonb_build_object(
@@ -255,12 +256,12 @@ WITH response_group AS (
     WHERE uuid = $1
     RETURNING id
 ), response_item AS (
-    INSERT INTO p_1.chat_message_items (uuid, item_type, order_index, meta, message_group_id, created_at)
+    INSERT INTO p_00000000000000000000000000000001.chat_message_items (uuid, item_type, order_index, meta, message_group_id, created_at)
     SELECT gen_random_uuid(), 'text_message', 0, '{}'::jsonb, response_group.id, now() AT TIME ZONE 'UTC'
     FROM response_group
     RETURNING id
 )
-INSERT INTO p_1.chat_messages_text (id, content)
+INSERT INTO p_00000000000000000000000000000001.chat_messages_text (id, content)
 SELECT response_item.id, 'MOCK: resumed "User answered: Staging"'
 FROM response_item`, adhocResponse); err != nil {
 		t.Fatal(err)
@@ -270,8 +271,8 @@ FROM response_item`, adhocResponse); err != nil {
 			t.Context(),
 			sqlcgen.ResolveCurrentAdhocTurnParams{
 				ActorUserID: 11, TargetParticipantID: 23,
-				QuestionID:       mustCurrentPGUUID(t, "51000000-0000-4000-8000-000000000032"),
-				ConversationUuid: adhocConversation, ProjectID: 1,
+				QuestionID:     mustCurrentPGUUID(t, "51000000-0000-4000-8000-000000000032"),
+				ConversationID: objectids.ConversationID(adhocConversation.Bytes), ProjectID: objectids.PG(objectids.ProjectIDFromTestNumber(1)),
 			},
 		)
 		return resolveErr
@@ -296,7 +297,7 @@ func withPostgresCurrentProjectTx(t *testing.T, pool *pgxpool.Pool, fn func(pgx.
 			_ = tx.Rollback(context.Background())
 		}
 	}()
-	if err := tenant.BindProject(t.Context(), tx, tenant.Project{ID: 1}); err != nil {
+	if err := tenant.BindProject(t.Context(), tx, tenant.Project{ID: objectids.ProjectIDFromTestNumber(1)}); err != nil {
 		t.Fatal(err)
 	}
 	if err := fn(tx); err != nil {
@@ -358,7 +359,7 @@ func commitPostgresCurrentStreamingAdhocTurn(
 func settlePostgresCurrentResponse(t *testing.T, pool *pgxpool.Pool, responseID pgtype.UUID) {
 	t.Helper()
 	if _, err := pool.Exec(t.Context(), `
-UPDATE p_1.chat_message_group
+UPDATE p_00000000000000000000000000000001.chat_message_group
 SET is_streaming = FALSE,
     updated_at = clock_timestamp() AT TIME ZONE 'UTC'
 WHERE uuid = $1`, responseID); err != nil {
@@ -380,7 +381,7 @@ func resolvePostgresCurrentApplicationTurn(
 		t.Fatal(err)
 	}
 	defer func() { _ = tx.Rollback(context.Background()) }()
-	if err := tenant.BindProject(t.Context(), tx, tenant.Project{ID: 1}); err != nil {
+	if err := tenant.BindProject(t.Context(), tx, tenant.Project{ID: objectids.ProjectIDFromTestNumber(1)}); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := sqlcgen.New(tx).ResolveCurrentApplicationTurn(t.Context(), params); err != nil {

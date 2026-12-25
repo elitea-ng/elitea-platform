@@ -17,6 +17,7 @@ use super::runtime_context::ClaimScopedEliteaContext;
 use crate::agents::assembly::{OrdinaryModelProvider, SummaryModelProfile};
 use crate::agents::runtime::NativeAgentAssemblyError;
 use crate::agents::session::{BoundOrdinaryAgentModel, DurableModelCompletion};
+use elitea_object_ids::ProjectId;
 
 pub(crate) use super::openai_compatible_facade::{
     ModelFacadeError, ModelFacadeInvocation as ModelInvocation,
@@ -135,7 +136,7 @@ impl ModelFacade {
         &self,
         adapter: ModelAdapterKind,
         context: &ClaimScopedEliteaContext,
-        model_project_id: u32,
+        model_project_id: ProjectId,
         invocation: ModelInvocation,
     ) -> Result<BoundModelFacade, ModelFacadeError> {
         let primary = match adapter {
@@ -160,7 +161,7 @@ impl ModelFacade {
         &self,
         adapter: ModelAdapterKind,
         context: &ClaimScopedEliteaContext,
-        model_project_id: u32,
+        model_project_id: ProjectId,
         invocation: ModelInvocation,
         summary: Option<&SummaryModelProfile>,
     ) -> Result<BoundModelFacade, ModelFacadeError> {

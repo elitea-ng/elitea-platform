@@ -1,8 +1,11 @@
 package changesync
 
 import (
+	"encoding/json"
+
 	"encoding/base64"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"math"
 	"net/url"
 	"strings"
@@ -75,9 +78,9 @@ func TestDecodeFullSync(t *testing.T) {
 func TestDecodeRefusesForeignCursors(t *testing.T) {
 	valid := Encode(Cursor{Stream: StreamConversations, Scope: "1/abc", Rows: Position{At: dbNow}, Tombs: Position{At: dbNow}})
 	wrongVersion := base64.RawURLEncoding.EncodeToString(
-		[]byte(`{"v":2,"s":"conv","scope":"1/abc","t":"2026-10-04T12:00:00Z","i":0,"dt":"2026-10-04T12:00:00Z","di":0}`))
+		[]byte(`{"v":3,"s":"conv","scope":"1/abc","t":"2026-10-04T12:00:00Z","i":0,"dt":"2026-10-04T12:00:00Z","di":0}`))
 	badTime := base64.RawURLEncoding.EncodeToString(
-		[]byte(`{"v":1,"s":"conv","scope":"1/abc","t":"yesterday","i":0,"dt":"2026-10-04T12:00:00Z","di":0}`))
+		[]byte(`{"v":2,"s":"conv","scope":"1/abc","t":"yesterday","i":0,"dt":"2026-10-04T12:00:00Z","di":0}`))
 	cases := map[string]struct{ raw, stream, scope string }{
 		"wrong stream":  {valid, StreamMessages, "1/abc"},
 		"wrong scope":   {valid, StreamConversations, "2/abc"},
@@ -118,7 +121,8 @@ func TestCheckExpiryBoundary(t *testing.T) {
 
 func TestAdvanceSettleClamp(t *testing.T) {
 	bound := SettleBound(dbNow)
-	ceiling := Position{At: bound, ID: math.MaxInt64}
+	ceiling := Position{At: bound, ID: math.MaxInt64, Chat: objectids.ConversationID{
+		0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff}}
 	start := Position{At: bound.Add(-time.Hour), ID: 5}
 
 	// Drained: the cursor moves to the settle bound, not to the last row.
@@ -198,5 +202,52 @@ func TestHTTPError(t *testing.T) {
 	}
 	if _, _, ok := HTTPError(errors.New("db down")); ok {
 		t.Fatal("an unrelated error must not map to a cursor refusal")
+	}
+}
+
+// A conversation cursor names a chat by its GUID and round-trips it; a
+// cursor of the old form (version 1, a chat number) is invalid, so the client
+// starts again.
+func TestConversationCursorChatGUID(t *testing.T) {
+	chat := objectids.ConversationIDFromTestNumber(42)
+	in := Cursor{
+		Stream: StreamConversations,
+		Scope:  "p/x/member",
+		Rows:   Position{At: dbNow.Add(-time.Minute), Chat: chat},
+		Tombs:  Position{At: dbNow.Add(-time.Minute), ID: 4},
+	}
+	out, err := Decode(Encode(in), StreamConversations, "p/x/member")
+	if err != nil || out.Rows.Chat != chat || out.Tombs.ID != 4 || !out.Tombs.Chat.IsZero() {
+		t.Fatalf("round trip: got %+v, %v; want %+v", out, err, in)
+	}
+	old := base64.RawURLEncoding.EncodeToString([]byte(
+		`{"v":1,"s":"conv","scope":"p/x/member","t":"2026-10-04T11:59:00Z","i":9,"dt":"2026-10-04T11:59:00Z","di":0}`))
+	if _, err := Decode(old, StreamConversations, "p/x/member"); !errors.Is(err, ErrInvalidCursor) {
+		t.Fatalf("a cursor that held a chat number: err = %v, want ErrInvalidCursor", err)
+	}
+}
+
+// Two rows stamped at the same instant come in the GUID order of PostgreSQL.
+func TestPositionOrdersChatsByGUID(t *testing.T) {
+	low := Position{At: dbNow, Chat: objectids.ConversationIDFromTestNumber(1)}
+	high := Position{At: dbNow, Chat: objectids.ConversationIDFromTestNumber(2)}
+	if !high.After(low) || low.After(high) {
+		t.Fatalf("equal stamps must order by chat GUID")
+	}
+}
+
+// A removed chat is written as its GUID in `id` and `uuid`; a message or a
+// notification keeps its number.
+func TestTombstoneJSON(t *testing.T) {
+	chat := objectids.ConversationIDFromTestNumber(7)
+	got, err := json.Marshal(Tombstone{Chat: chat, Reason: ReasonDeleted, DeletedAt: "x"})
+	want := `{"id":"00000000-0000-0000-0000-000000000007","uuid":"00000000-0000-0000-0000-000000000007","reason":"deleted","deleted_at":"x"}`
+	if err != nil || string(got) != want {
+		t.Fatalf("chat tombstone = %s, %v; want %s", got, err, want)
+	}
+	got, err = json.Marshal(Tombstone{ID: 5, Reason: ReasonDeleted, DeletedAt: "x"})
+	want = `{"id":5,"uuid":null,"reason":"deleted","deleted_at":"x"}`
+	if err != nil || string(got) != want {
+		t.Fatalf("number tombstone = %s, %v; want %s", got, err, want)
 	}
 }

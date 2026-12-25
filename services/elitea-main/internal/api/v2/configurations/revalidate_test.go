@@ -22,6 +22,7 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	configurationapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/configurations"
 )
 
@@ -81,7 +82,7 @@ func revalidateRequest(t *testing.T, handler *Handler, target string) *httptest.
 func TestRevalidateRefusesWhenNoAdmissionIsComposed(t *testing.T) {
 	handler := NewHandler(revalidateClosedPool(t))
 
-	recorder := revalidateRequest(t, handler, "/revalidate/7/11")
+	recorder := revalidateRequest(t, handler, "/revalidate/00000000-0000-0000-0000-000000000007/11")
 
 	if recorder.Code != http.StatusServiceUnavailable {
 		t.Fatalf("status = %d, want %d. A build that cannot revalidate must say so.",
@@ -93,7 +94,7 @@ func TestRevalidateRefusesWhenNoAdmissionIsComposed(t *testing.T) {
 func TestRevalidateRefusesWithoutADatabase(t *testing.T) {
 	handler := NewHandler(nil, WithProviderAdmission(&recordingAdmission{}))
 
-	recorder := revalidateRequest(t, handler, "/revalidate/7/11")
+	recorder := revalidateRequest(t, handler, "/revalidate/00000000-0000-0000-0000-000000000007/11")
 
 	if recorder.Code != http.StatusServiceUnavailable {
 		t.Fatalf("status = %d, want %d", recorder.Code, http.StatusServiceUnavailable)
@@ -119,7 +120,7 @@ func TestRevalidateRefusesAProjectIDThatIsNotAProjectID(t *testing.T) {
 func TestRevalidateDoesNotReportAFailedReadAsAMissingRow(t *testing.T) {
 	handler := NewHandler(revalidateClosedPool(t), WithProviderAdmission(&recordingAdmission{}))
 
-	recorder := revalidateRequest(t, handler, "/revalidate/7/11")
+	recorder := revalidateRequest(t, handler, "/revalidate/00000000-0000-0000-0000-000000000007/11")
 
 	if recorder.Code == http.StatusNotFound {
 		t.Fatal("a failed statement answered 404; absence and failure must not be the same answer")
@@ -169,7 +170,7 @@ func TestRevalidationLeavesTheStoredStatusAloneWhenTheDecisionDoesNotOwnIt(t *te
 		t.Run(name, func(t *testing.T) {
 			handler := NewHandler(revalidateClosedPool(t), WithProviderAdmission(testCase.admission))
 			snapshot, ok := configurationAdmissionSnapshot(
-				11, "11111111-1111-4111-8111-111111111111", 7, "OpenAI", "open_ai", "ai_credentials",
+				11, "11111111-1111-4111-8111-111111111111", objectids.ProjectIDFromTestNumber(7), "OpenAI", "open_ai", "ai_credentials",
 				map[string]any{}, nil,
 			)
 			if !ok {
@@ -194,7 +195,7 @@ func TestRevalidationReportsWhyARowIsNotUsable(t *testing.T) {
 	}}
 	handler := NewHandler(revalidateClosedPool(t), WithProviderAdmission(admission))
 	snapshot, ok := configurationAdmissionSnapshot(
-		11, "11111111-1111-4111-8111-111111111111", 7, "OpenAI", "open_ai", "ai_credentials",
+		11, "11111111-1111-4111-8111-111111111111", objectids.ProjectIDFromTestNumber(7), "OpenAI", "open_ai", "ai_credentials",
 		map[string]any{}, nil,
 	)
 	if !ok {
@@ -213,7 +214,7 @@ func TestRevalidationReportsWhyARowIsNotUsable(t *testing.T) {
 func TestRevalidationSurvivesATypedNilAdmission(t *testing.T) {
 	handler := NewHandler(revalidateClosedPool(t), WithProviderAdmission((*recordingAdmission)(nil)))
 	snapshot, ok := configurationAdmissionSnapshot(
-		11, "11111111-1111-4111-8111-111111111111", 7, "OpenAI", "open_ai", "ai_credentials",
+		11, "11111111-1111-4111-8111-111111111111", objectids.ProjectIDFromTestNumber(7), "OpenAI", "open_ai", "ai_credentials",
 		map[string]any{}, nil,
 	)
 	if !ok {

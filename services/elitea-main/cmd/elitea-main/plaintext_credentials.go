@@ -6,8 +6,8 @@ package main
 //
 // Usage:
 //
-//	elitea-main plaintext-credentials report [--project N] [--json]
-//	elitea-main plaintext-credentials seal   [--project N] [--json] [--apply]
+//	elitea-main plaintext-credentials report [--project GUID] [--json]
+//	elitea-main plaintext-credentials seal   [--project GUID] [--json] [--apply]
 //
 // It reads DATABASE_URL, and for `seal --apply` SECRETS_MASTER_KEY (or the
 // vault key ring), from the environment, as the service does.
@@ -96,7 +96,7 @@ const (
 type plaintextFinding struct {
 	ProjectID objectids.ProjectID `json:"project_id"`
 	Table     string              `json:"table"`
-	RowID     int64               `json:"row_id"`
+	RowID     plaintextRowID      `json:"row_id"`
 	Type      string              `json:"type"`
 	Field     string              `json:"field"`
 	Reason    string              `json:"reason"`
@@ -192,9 +192,9 @@ func sealingProperties(table, rowType string, properties, data map[string]any) m
 
 // classifyPlaintextRow lists the findings of one decoded row. It is pure:
 // the report and the seal both use it, and the tests drive it directly.
-func classifyPlaintextRow(project int64, table string, rowID int64, rowType string, data map[string]any, schemas plaintextSchemas) []plaintextFinding {
+func classifyPlaintextRow(project objectids.ProjectID, table string, rowID plaintextRowID, rowType string, data map[string]any, schemas plaintextSchemas) []plaintextFinding {
 	finding := func(field, reason, action string) plaintextFinding {
-		return plaintextFinding{ProjectID: objectids.ProjectIDFromInt64(project), Table: table, RowID: rowID, Type: rowType,
+		return plaintextFinding{ProjectID: project, Table: table, RowID: rowID, Type: rowType,
 			Field: field, Reason: reason, Action: action}
 	}
 	var properties map[string]any
@@ -268,7 +268,7 @@ type plaintextSealer interface {
 type plaintextRun struct {
 	pool    *pgxpool.Pool
 	schemas plaintextSchemas
-	project int64
+	project objectids.ProjectID
 	seal    bool
 	apply   bool
 	// section, when set, limits the configuration table to the rows of that
@@ -284,7 +284,7 @@ type plaintextRun struct {
 }
 
 func runPlaintextCredentials(ctx context.Context, args []string, lookup func(string) (string, bool), stdout, stderr io.Writer) int {
-	usage := "usage: elitea-main plaintext-credentials report|seal [--project N] [--json] [--apply]"
+	usage := "usage: elitea-main plaintext-credentials report|seal [--project GUID] [--json] [--apply]"
 	if len(args) == 0 || (args[0] != plaintextReportSubcommand && args[0] != plaintextSealSubcommand) {
 		_, _ = fmt.Fprintln(stderr, usage)
 		return 2
@@ -292,15 +292,19 @@ func runPlaintextCredentials(ctx context.Context, args []string, lookup func(str
 	sub := args[0]
 	flags := flag.NewFlagSet(plaintextCredentialsCommand+" "+sub, flag.ContinueOnError)
 	flags.SetOutput(stderr)
-	project := flags.Int64("project", 0, "one tenant project id (default: every project)")
+	project := flags.String("project", "", "the GUID of one tenant project (default: every project)")
 	asJSON := flags.Bool("json", false, "print one JSON object per finding per line")
 	apply := flags.Bool("apply", false, "seal: write the sealed rows and the vault entries (default: dry run)")
 	if err := flags.Parse(args[1:]); err != nil || flags.NArg() != 0 {
 		return 2
 	}
-	if *project < 0 {
-		_, _ = fmt.Fprintln(stderr, "--project must be a project id")
-		return 2
+	var projectID objectids.ProjectID
+	if text := strings.TrimSpace(*project); text != "" {
+		var ok bool
+		if projectID, ok = objectids.Param[objectids.ProjectID](text); !ok {
+			_, _ = fmt.Fprintln(stderr, "--project must be the GUID of a project")
+			return 2
+		}
 	}
 	if *apply && sub != plaintextSealSubcommand {
 		_, _ = fmt.Fprintln(stderr, "--apply applies to seal only")
@@ -324,7 +328,7 @@ func runPlaintextCredentials(ctx context.Context, args []string, lookup func(str
 		return 1
 	}
 	defer pool.Close()
-	run := &plaintextRun{pool: pool, schemas: schemas, project: *project,
+	run := &plaintextRun{pool: pool, schemas: schemas, project: projectID,
 		seal: sub == plaintextSealSubcommand, apply: *apply, newID: newPlaintextSecretID}
 	if run.apply {
 		sealer, err := plaintextSealerFromEnv(lookup, pool)
@@ -369,15 +373,16 @@ func newPlaintextSecretID() (string, error) {
 	return hex.EncodeToString(raw[:]), nil
 }
 
-func (r *plaintextRun) projects(ctx context.Context) ([]int64, error) {
-	if r.project > 0 {
-		return []int64{r.project}, nil
+func (r *plaintextRun) projects(ctx context.Context) ([]objectids.ProjectID, error) {
+	if r.project.Valid() {
+		return []objectids.ProjectID{r.project}, nil
 	}
-	rows, err := r.pool.Query(ctx, `SELECT id::bigint FROM centry.project ORDER BY id`)
+	// The order is only a stable walk through the projects, nobody reads it.
+	rows, err := r.pool.Query(ctx, `SELECT id FROM centry.project ORDER BY id`)
 	if err != nil {
 		return nil, fmt.Errorf("list projects: %w", err)
 	}
-	return pgx.CollectRows(rows, pgx.RowTo[int64])
+	return pgx.CollectRows(rows, pgx.RowTo[objectids.ProjectID])
 }
 
 func (r *plaintextRun) run(ctx context.Context) ([]plaintextFinding, error) {
@@ -401,7 +406,7 @@ func (r *plaintextRun) run(ctx context.Context) ([]plaintextFinding, error) {
 			findings, err := r.table(ctx, project, table)
 			all = append(all, findings...)
 			if err != nil {
-				failures = append(failures, fmt.Errorf("project %d %s: %w", project, table, err))
+				failures = append(failures, fmt.Errorf("project %s %s: %w", project, table, err))
 			}
 			if ctx.Err() != nil {
 				return all, errors.Join(failures...)
@@ -412,20 +417,40 @@ func (r *plaintextRun) run(ctx context.Context) ([]plaintextFinding, error) {
 }
 
 type plaintextRow struct {
-	id      int64
+	id      plaintextRowID
 	rowType string
 	data    map[string]any
 	ok      bool
 }
 
-func (r *plaintextRun) tableExists(ctx context.Context, project int64, table string) (bool, error) {
-	name, err := tenantschema.Name(strconv.FormatInt(project, 10))
+func (r *plaintextRun) tableExists(ctx context.Context, project objectids.ProjectID, table string) (bool, error) {
+	name, err := tenantschema.Name(project.String())
 	if err != nil {
 		return false, nil
 	}
 	var found bool
 	err = r.pool.QueryRow(ctx, `SELECT to_regclass(quote_ident($1) || '.' || $2) IS NOT NULL`, name, table).Scan(&found)
 	return found, err
+}
+
+// plaintextRowID is the id of a row as text: a number for a configuration
+// (the id of that table stays a number), a GUID for a toolkit. In JSON a
+// configuration id stays a number and a toolkit id is a string.
+type plaintextRowID string
+
+func (id plaintextRowID) MarshalJSON() ([]byte, error) {
+	if _, err := strconv.ParseInt(string(id), 10, 64); err == nil {
+		return []byte(id), nil
+	}
+	return json.Marshal(string(id))
+}
+
+// plaintextIDType is the PostgreSQL type of the id column of a table.
+func plaintextIDType(table string) string {
+	if table == plaintextTableToolkit {
+		return "uuid"
+	}
+	return "bigint"
 }
 
 // column is the JSON column of each table.
@@ -446,11 +471,11 @@ func decodePlaintextObject(raw string) (map[string]any, bool) {
 	return object, true
 }
 
-func (r *plaintextRun) table(ctx context.Context, project int64, table string) ([]plaintextFinding, error) {
+func (r *plaintextRun) table(ctx context.Context, project objectids.ProjectID, table string) ([]plaintextFinding, error) {
 	if ok, err := r.tableExists(ctx, project, table); err != nil || !ok {
 		return nil, err
 	}
-	schema, err := tenantschema.QuoteInt(project)
+	schema, err := tenantschema.Quote(project.String())
 	if err != nil {
 		return nil, err
 	}
@@ -463,7 +488,7 @@ func (r *plaintextRun) table(ctx context.Context, project int64, table string) (
 		where = ` WHERE type = 'mcp' OR type LIKE 'mcp\_%'`
 	}
 	rows, err := r.pool.Query(ctx, fmt.Sprintf(
-		`SELECT id::bigint, COALESCE(type, ''), COALESCE(%s::text, 'null') FROM %s.%s%s ORDER BY id`,
+		`SELECT id::text, COALESCE(type, ''), COALESCE(%s::text, 'null') FROM %s.%s%s ORDER BY id`,
 		plaintextColumn(table), schema, table, where), args...)
 	if err != nil {
 		return nil, fmt.Errorf("read rows: %w", err)
@@ -498,7 +523,7 @@ func (r *plaintextRun) table(ctx context.Context, project int64, table string) (
 			} else {
 				sealed, err := r.sealRow(ctx, project, schema, table, row.id)
 				if err != nil {
-					failures = append(failures, fmt.Errorf("row %d: %w", row.id, err))
+					failures = append(failures, fmt.Errorf("row %s: %w", row.id, err))
 					if ctx.Err() != nil {
 						return append(findings, rowFindings...), errors.Join(failures...)
 					}
@@ -531,7 +556,7 @@ var errPlaintextSealerMissing = errors.New("no project vault writer is configure
 // UPDATE, so a concurrent edit is never overwritten, and it seals what it
 // reads then: a field sealed since the scan is a reference and is skipped.
 // false means the row needed nothing any more.
-func (r *plaintextRun) sealRow(ctx context.Context, project int64, schema, table string, rowID int64) (bool, error) {
+func (r *plaintextRun) sealRow(ctx context.Context, project objectids.ProjectID, schema, table string, rowID plaintextRowID) (bool, error) {
 	if r.sealer == nil {
 		return false, errPlaintextSealerMissing
 	}
@@ -546,8 +571,8 @@ func (r *plaintextRun) sealRow(ctx context.Context, project int64, schema, table
 		raw     string
 	)
 	err = tx.QueryRow(ctx, fmt.Sprintf(
-		`SELECT COALESCE(type, ''), COALESCE(%s::text, 'null') FROM %s.%s WHERE id = $1 FOR UPDATE`,
-		column, schema, table), rowID).Scan(&rowType, &raw)
+		`SELECT COALESCE(type, ''), COALESCE(%s::text, 'null') FROM %s.%s WHERE id = $1::%s FOR UPDATE`,
+		column, schema, table, plaintextIDType(table)), string(rowID)).Scan(&rowType, &raw)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return false, nil
 	}
@@ -566,11 +591,11 @@ func (r *plaintextRun) sealRow(ctx context.Context, project int64, schema, table
 	if err != nil {
 		return false, err
 	}
-	if _, err := tx.Exec(ctx, fmt.Sprintf(`UPDATE %s.%s SET %s = $1::jsonb WHERE id = $2`, schema, table, column),
-		string(encoded), rowID); err != nil {
+	if _, err := tx.Exec(ctx, fmt.Sprintf(`UPDATE %s.%s SET %s = $1::jsonb WHERE id = $2::%s`, schema, table, column, plaintextIDType(table)),
+		string(encoded), string(rowID)); err != nil {
 		return false, err
 	}
-	if err := r.sealer.SealProjectHiddenSecrets(ctx, tx, objectids.ProjectIDFromInt64(project), mutations); err != nil {
+	if err := r.sealer.SealProjectHiddenSecrets(ctx, tx, project, mutations); err != nil {
 		return false, fmt.Errorf("write the project vault: %w", err)
 	}
 	return true, tx.Commit(ctx)
@@ -605,7 +630,7 @@ func printPlaintextFindings(w io.Writer, findings []plaintextFinding, asJSON boo
 	table := tabwriter.NewWriter(w, 0, 4, 2, ' ', 0)
 	_, _ = fmt.Fprintln(table, "PROJECT\tTABLE\tROW\tTYPE\tFIELD\tREASON\tACTION")
 	for _, f := range findings {
-		_, _ = fmt.Fprintf(table, "%d\t%s\t%d\t%s\t%s\t%s\t%s\n",
+		_, _ = fmt.Fprintf(table, "%s\t%s\t%s\t%s\t%s\t%s\t%s\n",
 			f.ProjectID, f.Table, f.RowID, dash(f.Type), dash(f.Field), f.Reason, f.Action)
 	}
 	_ = table.Flush()

@@ -4,133 +4,30 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"io"
-	"os"
 	"sync"
 	"testing"
 	"time"
 
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/testpg"
-
-	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	schedulingapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/scheduling"
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/migrate"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/dbtest"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/repos"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/storage"
-	platformmigrations "github.com/elitea-ng/elitea-platform/services/elitea-main/migrations"
 )
 
-const artifactRetentionPostgresIntegrationDatabaseURL = "ELITEA_TEST_DATABASE_URL"
-
+// newArtifactRetentionPostgresPool is a private converted (GUID) database: the
+// migrations and the conversion are already applied (dbtest).
 func newArtifactRetentionPostgresPool(t *testing.T) *pgxpool.Pool {
 	t.Helper()
-	databaseURL := testpg.DSN(os.Getenv(artifactRetentionPostgresIntegrationDatabaseURL))
-	if databaseURL == "" {
-		t.Skipf("set %s to run the artifact retention sweep PostgreSQL integration tests", artifactRetentionPostgresIntegrationDatabaseURL)
-	}
-
-	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
-	defer cancel()
-
-	adminConfig, err := pgxpool.ParseConfig(databaseURL)
-	if err != nil {
-		t.Fatalf("parse %s: %v", artifactRetentionPostgresIntegrationDatabaseURL, err)
-	}
-	adminConfig.MaxConns = 2
-	adminPool, err := pgxpool.NewWithConfig(ctx, adminConfig)
-	if err != nil {
-		t.Fatalf("open PostgreSQL admin pool: %v", err)
-	}
-	if err := adminPool.Ping(ctx); err != nil {
-		adminPool.Close()
-		t.Fatalf("ping PostgreSQL: %v", err)
-	}
-
-	databaseName := fmt.Sprintf("elitea_artifact_retention_it_%d_%d", os.Getpid(), time.Now().UnixNano())
-	quotedDatabase := pgx.Identifier{databaseName}.Sanitize()
-	if _, err := adminPool.Exec(ctx, "CREATE DATABASE "+quotedDatabase); err != nil {
-		adminPool.Close()
-		t.Fatalf("create isolated PostgreSQL integration database: %v", err)
-	}
-
-	testConfig := adminConfig.Copy()
-	testConfig.ConnConfig.Database = databaseName
-	testConfig.MaxConns = 6
-	pool, err := pgxpool.NewWithConfig(ctx, testConfig)
-	if err != nil {
-		_, _ = adminPool.Exec(context.Background(), "DROP DATABASE "+quotedDatabase+" WITH (FORCE)")
-		adminPool.Close()
-		t.Fatalf("open isolated PostgreSQL integration database: %v", err)
-	}
-	if err := pool.Ping(ctx); err != nil {
-		pool.Close()
-		_, _ = adminPool.Exec(context.Background(), "DROP DATABASE "+quotedDatabase+" WITH (FORCE)")
-		adminPool.Close()
-		t.Fatalf("ping isolated PostgreSQL integration database: %v", err)
-	}
-
-	t.Cleanup(func() {
-		pool.Close()
-		// 120 s, not the old 20 s to 30 s. This DROP queues behind the
-		// CREATE DATABASE calls of every package that `go test ./...` runs at
-		// the same time, so the wait is server load and not a hang. Two full
-		// runs failed here with "drop isolated ... database: timeout" (#409).
-		dropCtx, dropCancel := context.WithTimeout(context.Background(), 120*time.Second)
-		defer dropCancel()
-		if _, err := adminPool.Exec(dropCtx, "DROP DATABASE "+quotedDatabase+" WITH (FORCE)"); err != nil {
-			t.Errorf("drop isolated PostgreSQL integration database: %v", err)
-		}
-		adminPool.Close()
-	})
-	return pool
-}
-
-// applyArtifactRetentionSharedMigrations applies every embedded shared
-// migration plus the minimum externally-owned-table stubs elitea-main
-// itself never creates: centry.project (id, owner_id, create_success,
-// suspended — see internal/application/artifactbootstrap's S13 integration
-// test for the create_success/suspended half of this) and
-// centry.notifications (see internal/db/schema/notifications_baseline.sql,
-// which documents that table as owned by the platform schema lifecycle,
-// not a runtime migration).
-func applyArtifactRetentionSharedMigrations(t *testing.T, pool *pgxpool.Pool) {
-	t.Helper()
-	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
-	defer cancel()
-	if _, err := pool.Exec(ctx, `
-CREATE SCHEMA centry;
-CREATE TABLE centry.project (
-    id INTEGER PRIMARY KEY,
-    owner_id INTEGER NOT NULL,
-    create_success BOOLEAN NOT NULL DEFAULT TRUE,
-    suspended BOOLEAN NOT NULL DEFAULT FALSE
-);
-CREATE TABLE centry.notifications (
-    id serial PRIMARY KEY,
-    uuid uuid NOT NULL UNIQUE,
-    is_seen boolean NOT NULL,
-    project_id integer,
-    user_id integer NOT NULL,
-    meta jsonb NOT NULL,
-    event_type varchar NOT NULL,
-    created_at timestamptz NOT NULL DEFAULT now(),
-    updated_at timestamptz
-);`); err != nil {
-		t.Fatalf("stub centry.project/centry.notifications: %v", err)
-	}
-	runner := migrate.New(pool, platformmigrations.Files)
-	if err := runner.ApplyShared(ctx); err != nil {
-		t.Fatalf("apply embedded shared migrations: %v", err)
-	}
+	return dbtest.New(t).Pool
 }
 
 func newArtifactRetentionPostgresSweep(t *testing.T) (*artifactRetentionSweep, *repos.ArtifactBucketsRepository, *repos.ArtifactObjectsRepository, *pgxpool.Pool, *artifactRetentionIntegrationFakeStore) {
 	t.Helper()
 	pool := newArtifactRetentionPostgresPool(t)
-	applyArtifactRetentionSharedMigrations(t, pool)
 
 	buckets, err := repos.NewArtifactBucketsRepository(pool)
 	if err != nil {
@@ -158,10 +55,10 @@ func newArtifactRetentionPostgresSweep(t *testing.T) (*artifactRetentionSweep, *
 
 func TestArtifactRetentionSweepDeletesExpiredObjectAndMetadataAgainstRealPostgres(t *testing.T) {
 	sweep, buckets, objects, _, store := newArtifactRetentionPostgresSweep(t)
-	const projectID = int64(9101)
+	projectID := objectids.ProjectIDFromTestNumber(9101)
 
 	bucket, err := buckets.CreateBucket(t.Context(), repos.NewBucketInput{
-		ProjectID: objectids.ProjectIDFromInt64(projectID), Name: "reports", DisplayName: "reports", BucketType: "local",
+		ProjectID: projectID, Name: "reports", DisplayName: "reports", BucketType: "local",
 	})
 	if err != nil {
 		t.Fatalf("CreateBucket: %v", err)
@@ -172,7 +69,7 @@ func TestArtifactRetentionSweepDeletesExpiredObjectAndMetadataAgainstRealPostgre
 	}); err != nil {
 		t.Fatalf("seed UpsertObject: %v", err)
 	}
-	store.seed(fmt.Sprintf("p/%d/b/reports/o/old.png", projectID))
+	store.seed(fmt.Sprintf("p/%s/b/reports/o/old.png", projectID))
 
 	outcome, err := sweep.Execute(t.Context(), artifactRetentionOccurrence(time.Now()))
 	if err != nil || outcome != schedulingapp.OutcomeLocalCompleted {
@@ -186,24 +83,25 @@ func TestArtifactRetentionSweepDeletesExpiredObjectAndMetadataAgainstRealPostgre
 	if len(remaining) != 0 {
 		t.Errorf("expected no object metadata rows after the sweep, got %d: %+v", len(remaining), remaining)
 	}
-	if store.exists(fmt.Sprintf("p/%d/b/reports/o/old.png", projectID)) {
+	if store.exists(fmt.Sprintf("p/%s/b/reports/o/old.png", projectID)) {
 		t.Error("expected the expired object's physical bytes to be deleted")
 	}
 }
 
 func TestArtifactRetentionSweepNotifiesAndMarksBucketAgainstRealPostgres(t *testing.T) {
 	sweep, buckets, _, pool, _ := newArtifactRetentionPostgresSweep(t)
-	const projectID = int64(9102)
-	const ownerUserID = int64(4242)
-
+	projectID := objectids.ProjectIDFromTestNumber(9102)
+	database := dbtest.On(pool)
+	database.CreateProject(t, projectID, "reports")
+	ownerUserID := database.SeedUser(t, "owner@example.test", "Owner")
 	if _, err := pool.Exec(t.Context(),
-		"INSERT INTO centry.project (id, owner_id) VALUES ($1, $2)", projectID, ownerUserID,
+		"UPDATE centry.project SET owner_id = $2 WHERE id = $1", projectID, ownerUserID,
 	); err != nil {
 		t.Fatalf("seed centry.project: %v", err)
 	}
 
 	bucket, err := buckets.CreateBucket(t.Context(), repos.NewBucketInput{
-		ProjectID: objectids.ProjectIDFromInt64(projectID), Name: "reports", DisplayName: "reports", BucketType: "local",
+		ProjectID: projectID, Name: "reports", DisplayName: "reports", BucketType: "local",
 		RetentionDays: int32ptr(1),
 		ExpiresAt:     timeptr(time.Now().Add(2 * time.Hour)), // within the 24h notify window
 	})
@@ -216,7 +114,7 @@ func TestArtifactRetentionSweepNotifiesAndMarksBucketAgainstRealPostgres(t *test
 		t.Fatalf("outcome=%q error=%v", outcome, err)
 	}
 
-	updated, err := buckets.GetBucket(t.Context(), objectids.ProjectIDFromInt64(projectID), "reports")
+	updated, err := buckets.GetBucket(t.Context(), projectID, "reports")
 	if err != nil {
 		t.Fatalf("GetBucket: %v", err)
 	}
@@ -225,9 +123,10 @@ func TestArtifactRetentionSweepNotifiesAndMarksBucketAgainstRealPostgres(t *test
 	}
 
 	var (
-		gotProjectID, gotUserID int64
-		gotEventType            string
-		gotMeta                 []byte
+		gotProjectID objectids.ProjectID
+		gotUserID    int64
+		gotEventType string
+		gotMeta      []byte
 	)
 	row := pool.QueryRow(t.Context(),
 		"SELECT project_id, user_id, event_type, meta FROM centry.notifications WHERE project_id = $1", projectID,
@@ -236,7 +135,7 @@ func TestArtifactRetentionSweepNotifiesAndMarksBucketAgainstRealPostgres(t *test
 		t.Fatalf("query centry.notifications: %v", err)
 	}
 	if gotProjectID != projectID || gotUserID != ownerUserID || gotEventType != "artifact_bucket_expiring" {
-		t.Fatalf("notification row = (project=%d user=%d event=%q), want (project=%d user=%d event=artifact_bucket_expiring)",
+		t.Fatalf("notification row = (project=%s user=%d event=%q), want (project=%s user=%d event=artifact_bucket_expiring)",
 			gotProjectID, gotUserID, gotEventType, projectID, ownerUserID)
 	}
 	var meta map[string]any

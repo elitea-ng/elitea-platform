@@ -17,7 +17,7 @@ func (s SuiteConfig) Validate() error {
 	invalid := func(format string, args ...any) error {
 		return fmt.Errorf("%w: %s", ErrInvalidConfig, fmt.Sprintf(format, args...))
 	}
-	if s.ApplicationID <= 0 || s.DatasetID <= 0 {
+	if !s.ApplicationID.Valid() || s.DatasetID <= 0 {
 		return invalid("the agent and the dataset are required")
 	}
 	if len(s.Criteria) == 0 {

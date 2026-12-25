@@ -11,6 +11,7 @@ use adk_rust::{
     BaseEventsSummarizer as _, Content, Event, agent::LlmEventSummarizer, futures::StreamExt as _,
 };
 use bytes::Bytes;
+use elitea_object_ids::ProjectId;
 use http_body_util::Full;
 use serde_json::{Map, Value, json};
 use tonic::body::Body;
@@ -20,7 +21,7 @@ fn selection(native: bool) -> SummaryModelProfile {
         &SummaryModelSnapshot {
             llm_settings:
                 json!({"model_name": if native { "claude-sonnet-4-5" } else { "summary-model" },
-            "model_project_id":23,"max_tokens":512,"temperature":null,"openai_compatible":!native})
+            "model_project_id": "00000000-0000-0000-0000-000000000023","max_tokens":512,"temperature":null,"openai_compatible":!native})
                 .as_object()
                 .unwrap()
                 .clone(),
@@ -49,6 +50,14 @@ fn response(native: bool) -> TestModelGatewayOutcome {
     ))))
 }
 
+fn assert_fixture_headers(headers: &http::HeaderMap) {
+    assert_eq!(
+        headers["x-project-id"],
+        "00000000-0000-0000-0000-000000000017"
+    );
+    assert_eq!(headers["authorization"], "Bearer summary-fixture-token");
+}
+
 #[tokio::test]
 async fn dedicated_summary_uses_its_own_adapter_and_keeps_execution_billing_and_chat_completion() {
     for summary_native in [false, true] {
@@ -71,7 +80,7 @@ async fn dedicated_summary_uses_its_own_adapter_and_keeps_execution_billing_and_
             .bind_with_summary(
                 adapter,
                 &ClaimScopedEliteaContext::fixture(17, "summary-fixture-token"),
-                17,
+                ProjectId::from_test_number(17),
                 invocation,
                 Some(&selection(summary_native)),
             )
@@ -117,11 +126,7 @@ async fn dedicated_summary_uses_its_own_adapter_and_keeps_execution_billing_and_
         let requests = captured.lock().unwrap();
         assert_eq!(requests.len(), 2);
         for request in requests.iter() {
-            assert_eq!(request.headers["x-project-id"], "17");
-            assert_eq!(
-                request.headers["authorization"],
-                "Bearer summary-fixture-token"
-            );
+            assert_fixture_headers(&request.headers);
         }
         assert_eq!(
             requests[0].headers["x-elitea-execution-id"],
@@ -165,7 +170,7 @@ async fn dedicated_summary_enforces_its_smaller_input_limit_before_dispatch() {
         .bind_with_summary(
             ModelAdapterKind::OpenAiCompatible,
             &ClaimScopedEliteaContext::fixture(17, "fixture"),
-            17,
+            ProjectId::from_test_number(17),
             test_model_facade_invocation(),
             Some(&profile),
         )

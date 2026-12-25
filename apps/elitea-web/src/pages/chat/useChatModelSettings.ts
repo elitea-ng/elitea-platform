@@ -18,7 +18,7 @@ import { type ProjectId, parseObjectId } from '@elitea/client-core/ids';
 type ActiveConversation = NonNullable<ChatBoxProps['conversation']>['active'];
 
 interface ParticipantWire {
-  readonly id?: string | number;
+  readonly id?: string;
   readonly entity_name?: unknown;
   readonly entity_meta?: Readonly<Record<string, unknown>>;
   readonly entity_settings?: Readonly<Record<string, unknown>>;

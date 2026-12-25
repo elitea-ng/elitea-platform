@@ -60,7 +60,7 @@ type groupState struct {
 func newGroupState() *groupState {
 	return &groupState{bindings: map[int64]*fakeBinding{
 		7: {group: scimdirectory.Group{
-			ID: 7, DisplayName: "Platform Team", ProjectID: 12,
+			ID: 7, DisplayName: "Platform Team", ProjectID: otherProject,
 			ProjectName: "Platform", RoleName: "editor",
 			CreatedAt: time.Unix(1, 0), UpdatedAt: time.Unix(2, 0),
 		}},
@@ -273,7 +273,7 @@ func TestAPushOfABoundGroupBindsAndReplacesItsMembership(t *testing.T) {
 	require.Equal(t, "7", body["id"])
 	grant, ok := body[schemaProjectGrant].(map[string]any)
 	require.True(t, ok, "the project grant extension is returned on every group")
-	require.EqualValues(t, 12, grant["projectId"])
+	require.Equal(t, otherProject.String(), grant["projectId"])
 	require.Equal(t, "editor", grant["role"])
 }
 

@@ -2456,7 +2456,7 @@ export type likeApplicationResponse =
 
 export const getLikeApplicationUrl = (
   projectId: string,
-  applicationId: number,
+  applicationId: string,
 ) => {
   return `/social/like/prompt_lib/${projectId}/application/${applicationId}`;
 };
@@ -2471,7 +2471,7 @@ export const getLikeApplicationUrl = (
  */
 export const likeApplication = async (
   projectId: string,
-  applicationId: number,
+  applicationId: string,
   options?: Parameters<typeof eliteaFetch>[1],
 ): Promise<likeApplicationResponse> => {
   return eliteaFetch<likeApplicationResponse>(
@@ -2485,7 +2485,7 @@ export const likeApplication = async (
 
 export const getLikeApplicationQueryKey = (
   projectId: string,
-  applicationId: number,
+  applicationId: string,
 ) => {
   return [
     "POST",
@@ -2498,7 +2498,7 @@ export const getLikeApplicationQueryOptions = <
   TError = N401Response | N403Response | SocialActionErrorResponse,
 >(
   projectId: string,
-  applicationId: number,
+  applicationId: string,
   options?: {
     query?: Partial<
       UseQueryOptions<
@@ -2548,7 +2548,7 @@ export function useLikeApplication<
   TError = N401Response | N403Response | SocialActionErrorResponse,
 >(
   projectId: string,
-  applicationId: number,
+  applicationId: string,
   options: {
     query: Partial<
       UseQueryOptions<
@@ -2576,7 +2576,7 @@ export function useLikeApplication<
   TError = N401Response | N403Response | SocialActionErrorResponse,
 >(
   projectId: string,
-  applicationId: number,
+  applicationId: string,
   options?: {
     query?: Partial<
       UseQueryOptions<
@@ -2604,7 +2604,7 @@ export function useLikeApplication<
   TError = N401Response | N403Response | SocialActionErrorResponse,
 >(
   projectId: string,
-  applicationId: number,
+  applicationId: string,
   options?: {
     query?: Partial<
       UseQueryOptions<
@@ -2628,7 +2628,7 @@ export function useLikeApplication<
   TError = N401Response | N403Response | SocialActionErrorResponse,
 >(
   projectId: string,
-  applicationId: number,
+  applicationId: string,
   options?: {
     query?: Partial<
       UseQueryOptions<
@@ -2693,7 +2693,7 @@ export type unlikeApplicationResponse =
 
 export const getUnlikeApplicationUrl = (
   projectId: string,
-  applicationId: number,
+  applicationId: string,
 ) => {
   return `/social/like/prompt_lib/${projectId}/application/${applicationId}`;
 };
@@ -2706,7 +2706,7 @@ export const getUnlikeApplicationUrl = (
  */
 export const unlikeApplication = async (
   projectId: string,
-  applicationId: number,
+  applicationId: string,
   options?: Parameters<typeof eliteaFetch>[1],
 ): Promise<unlikeApplicationResponse> => {
   return eliteaFetch<unlikeApplicationResponse>(
@@ -2720,7 +2720,7 @@ export const unlikeApplication = async (
 
 export const getUnlikeApplicationQueryKey = (
   projectId: string,
-  applicationId: number,
+  applicationId: string,
 ) => {
   return [
     "DELETE",
@@ -2733,7 +2733,7 @@ export const getUnlikeApplicationQueryOptions = <
   TError = N401Response | N403Response | SocialActionErrorResponse,
 >(
   projectId: string,
-  applicationId: number,
+  applicationId: string,
   options?: {
     query?: Partial<
       UseQueryOptions<
@@ -2783,7 +2783,7 @@ export function useUnlikeApplication<
   TError = N401Response | N403Response | SocialActionErrorResponse,
 >(
   projectId: string,
-  applicationId: number,
+  applicationId: string,
   options: {
     query: Partial<
       UseQueryOptions<
@@ -2811,7 +2811,7 @@ export function useUnlikeApplication<
   TError = N401Response | N403Response | SocialActionErrorResponse,
 >(
   projectId: string,
-  applicationId: number,
+  applicationId: string,
   options?: {
     query?: Partial<
       UseQueryOptions<
@@ -2839,7 +2839,7 @@ export function useUnlikeApplication<
   TError = N401Response | N403Response | SocialActionErrorResponse,
 >(
   projectId: string,
-  applicationId: number,
+  applicationId: string,
   options?: {
     query?: Partial<
       UseQueryOptions<
@@ -2863,7 +2863,7 @@ export function useUnlikeApplication<
   TError = N401Response | N403Response | SocialActionErrorResponse,
 >(
   projectId: string,
-  applicationId: number,
+  applicationId: string,
   options?: {
     query?: Partial<
       UseQueryOptions<
@@ -2927,7 +2927,7 @@ export type likeEntityResponse =
 export const getLikeEntityUrl = (
   projectId: string,
   entityType: string,
-  entityId: number,
+  entityId: string,
 ) => {
   return `/social/like/prompt_lib/${projectId}/${entityType}/${entityId}`;
 };
@@ -2941,7 +2941,7 @@ export const getLikeEntityUrl = (
 export const likeEntity = async (
   projectId: string,
   entityType: string,
-  entityId: number,
+  entityId: string,
   options?: Parameters<typeof eliteaFetch>[1],
 ): Promise<likeEntityResponse> => {
   return eliteaFetch<likeEntityResponse>(
@@ -2956,7 +2956,7 @@ export const likeEntity = async (
 export const getLikeEntityQueryKey = (
   projectId: string,
   entityType: string,
-  entityId: number,
+  entityId: string,
 ) => {
   return [
     "POST",
@@ -2970,7 +2970,7 @@ export const getLikeEntityQueryOptions = <
 >(
   projectId: string,
   entityType: string,
-  entityId: number,
+  entityId: string,
   options?: {
     query?: Partial<
       UseQueryOptions<Awaited<ReturnType<typeof likeEntity>>, TError, TData>
@@ -3019,7 +3019,7 @@ export function useLikeEntity<
 >(
   projectId: string,
   entityType: string,
-  entityId: number,
+  entityId: string,
   options: {
     query: Partial<
       UseQueryOptions<Awaited<ReturnType<typeof likeEntity>>, TError, TData>
@@ -3044,7 +3044,7 @@ export function useLikeEntity<
 >(
   projectId: string,
   entityType: string,
-  entityId: number,
+  entityId: string,
   options?: {
     query?: Partial<
       UseQueryOptions<Awaited<ReturnType<typeof likeEntity>>, TError, TData>
@@ -3069,7 +3069,7 @@ export function useLikeEntity<
 >(
   projectId: string,
   entityType: string,
-  entityId: number,
+  entityId: string,
   options?: {
     query?: Partial<
       UseQueryOptions<Awaited<ReturnType<typeof likeEntity>>, TError, TData>
@@ -3090,7 +3090,7 @@ export function useLikeEntity<
 >(
   projectId: string,
   entityType: string,
-  entityId: number,
+  entityId: string,
   options?: {
     query?: Partial<
       UseQueryOptions<Awaited<ReturnType<typeof likeEntity>>, TError, TData>
@@ -3151,7 +3151,7 @@ export type unlikeEntityResponse =
 export const getUnlikeEntityUrl = (
   projectId: string,
   entityType: string,
-  entityId: number,
+  entityId: string,
 ) => {
   return `/social/like/prompt_lib/${projectId}/${entityType}/${entityId}`;
 };
@@ -3164,7 +3164,7 @@ export const getUnlikeEntityUrl = (
 export const unlikeEntity = async (
   projectId: string,
   entityType: string,
-  entityId: number,
+  entityId: string,
   options?: Parameters<typeof eliteaFetch>[1],
 ): Promise<unlikeEntityResponse> => {
   return eliteaFetch<unlikeEntityResponse>(
@@ -3179,7 +3179,7 @@ export const unlikeEntity = async (
 export const getUnlikeEntityQueryKey = (
   projectId: string,
   entityType: string,
-  entityId: number,
+  entityId: string,
 ) => {
   return [
     "DELETE",
@@ -3193,7 +3193,7 @@ export const getUnlikeEntityQueryOptions = <
 >(
   projectId: string,
   entityType: string,
-  entityId: number,
+  entityId: string,
   options?: {
     query?: Partial<
       UseQueryOptions<Awaited<ReturnType<typeof unlikeEntity>>, TError, TData>
@@ -3245,7 +3245,7 @@ export function useUnlikeEntity<
 >(
   projectId: string,
   entityType: string,
-  entityId: number,
+  entityId: string,
   options: {
     query: Partial<
       UseQueryOptions<Awaited<ReturnType<typeof unlikeEntity>>, TError, TData>
@@ -3270,7 +3270,7 @@ export function useUnlikeEntity<
 >(
   projectId: string,
   entityType: string,
-  entityId: number,
+  entityId: string,
   options?: {
     query?: Partial<
       UseQueryOptions<Awaited<ReturnType<typeof unlikeEntity>>, TError, TData>
@@ -3295,7 +3295,7 @@ export function useUnlikeEntity<
 >(
   projectId: string,
   entityType: string,
-  entityId: number,
+  entityId: string,
   options?: {
     query?: Partial<
       UseQueryOptions<Awaited<ReturnType<typeof unlikeEntity>>, TError, TData>
@@ -3316,7 +3316,7 @@ export function useUnlikeEntity<
 >(
   projectId: string,
   entityType: string,
-  entityId: number,
+  entityId: string,
   options?: {
     query?: Partial<
       UseQueryOptions<Awaited<ReturnType<typeof unlikeEntity>>, TError, TData>
@@ -3403,7 +3403,7 @@ export type pinEntityResponse =
 export const getPinEntityUrl = (
   projectId: string,
   entityType: string,
-  entityId: number,
+  entityId: string,
 ) => {
   return `/social/pin/prompt_lib/${projectId}/${entityType}/${entityId}`;
 };
@@ -3427,7 +3427,7 @@ export const getPinEntityUrl = (
 export const pinEntity = async (
   projectId: string,
   entityType: string,
-  entityId: number,
+  entityId: string,
   options?: Parameters<typeof eliteaFetch>[1],
 ): Promise<pinEntityResponse> => {
   return eliteaFetch<pinEntityResponse>(
@@ -3442,7 +3442,7 @@ export const pinEntity = async (
 export const getPinEntityQueryKey = (
   projectId: string,
   entityType: string,
-  entityId: number,
+  entityId: string,
 ) => {
   return [
     "POST",
@@ -3462,7 +3462,7 @@ export const getPinEntityQueryOptions = <
 >(
   projectId: string,
   entityType: string,
-  entityId: number,
+  entityId: string,
   options?: {
     query?: Partial<
       UseQueryOptions<Awaited<ReturnType<typeof pinEntity>>, TError, TData>
@@ -3520,7 +3520,7 @@ export function usePinEntity<
 >(
   projectId: string,
   entityType: string,
-  entityId: number,
+  entityId: string,
   options: {
     query: Partial<
       UseQueryOptions<Awaited<ReturnType<typeof pinEntity>>, TError, TData>
@@ -3551,7 +3551,7 @@ export function usePinEntity<
 >(
   projectId: string,
   entityType: string,
-  entityId: number,
+  entityId: string,
   options?: {
     query?: Partial<
       UseQueryOptions<Awaited<ReturnType<typeof pinEntity>>, TError, TData>
@@ -3582,7 +3582,7 @@ export function usePinEntity<
 >(
   projectId: string,
   entityType: string,
-  entityId: number,
+  entityId: string,
   options?: {
     query?: Partial<
       UseQueryOptions<Awaited<ReturnType<typeof pinEntity>>, TError, TData>
@@ -3609,7 +3609,7 @@ export function usePinEntity<
 >(
   projectId: string,
   entityType: string,
-  entityId: number,
+  entityId: string,
   options?: {
     query?: Partial<
       UseQueryOptions<Awaited<ReturnType<typeof pinEntity>>, TError, TData>
@@ -3696,7 +3696,7 @@ export type unpinEntityResponse =
 export const getUnpinEntityUrl = (
   projectId: string,
   entityType: string,
-  entityId: number,
+  entityId: string,
 ) => {
   return `/social/pin/prompt_lib/${projectId}/${entityType}/${entityId}`;
 };
@@ -3714,7 +3714,7 @@ export const getUnpinEntityUrl = (
 export const unpinEntity = async (
   projectId: string,
   entityType: string,
-  entityId: number,
+  entityId: string,
   options?: Parameters<typeof eliteaFetch>[1],
 ): Promise<unpinEntityResponse> => {
   return eliteaFetch<unpinEntityResponse>(
@@ -3729,7 +3729,7 @@ export const unpinEntity = async (
 export const getUnpinEntityQueryKey = (
   projectId: string,
   entityType: string,
-  entityId: number,
+  entityId: string,
 ) => {
   return [
     "DELETE",
@@ -3749,7 +3749,7 @@ export const getUnpinEntityQueryOptions = <
 >(
   projectId: string,
   entityType: string,
-  entityId: number,
+  entityId: string,
   options?: {
     query?: Partial<
       UseQueryOptions<Awaited<ReturnType<typeof unpinEntity>>, TError, TData>
@@ -3809,7 +3809,7 @@ export function useUnpinEntity<
 >(
   projectId: string,
   entityType: string,
-  entityId: number,
+  entityId: string,
   options: {
     query: Partial<
       UseQueryOptions<Awaited<ReturnType<typeof unpinEntity>>, TError, TData>
@@ -3840,7 +3840,7 @@ export function useUnpinEntity<
 >(
   projectId: string,
   entityType: string,
-  entityId: number,
+  entityId: string,
   options?: {
     query?: Partial<
       UseQueryOptions<Awaited<ReturnType<typeof unpinEntity>>, TError, TData>
@@ -3871,7 +3871,7 @@ export function useUnpinEntity<
 >(
   projectId: string,
   entityType: string,
-  entityId: number,
+  entityId: string,
   options?: {
     query?: Partial<
       UseQueryOptions<Awaited<ReturnType<typeof unpinEntity>>, TError, TData>
@@ -3898,7 +3898,7 @@ export function useUnpinEntity<
 >(
   projectId: string,
   entityType: string,
-  entityId: number,
+  entityId: string,
   options?: {
     query?: Partial<
       UseQueryOptions<Awaited<ReturnType<typeof unpinEntity>>, TError, TData>

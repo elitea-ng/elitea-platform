@@ -18,7 +18,7 @@ import { BASE_URL, STORAGE_STATE } from '../../playwright.config';
 import { fillComposer } from '../fixtures/api';
 
 const CHAT_PERSONA = 'e2e-chat@autotest.local';
-const START_RE = /\/elitea_core\/messages\/prompt_lib\/(\d+)\/[0-9a-f-]+/;
+const START_RE = /\/elitea_core\/messages\/prompt_lib\/([0-9a-f-]{36})\/[0-9a-f-]+/;
 const MODEL_NAME = process.env['E2E_CHAT_MODEL'] || 'E2E-MOCK-MODEL';
 
 test('a chat turn shows up as a model call in the User activity summary', async ({ page, browser }) => {

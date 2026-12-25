@@ -3,6 +3,15 @@ package api
 import (
 	"context"
 	"errors"
+	"log/slog"
+	"net/http"
+	"net/url"
+	"os"
+	"reflect"
+	"slices"
+	"strings"
+	"time"
+
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/libs/go/routines"
 	refreshapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/inventoryrefresh"
@@ -10,15 +19,6 @@ import (
 	safetyapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/safety"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/chainlink"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/emailsettings"
-	"log/slog"
-	"net/http"
-	"net/url"
-	"os"
-	"reflect"
-	"slices"
-	"strconv"
-	"strings"
-	"time"
 
 	"github.com/go-chi/chi/v5"
 	chimw "github.com/go-chi/chi/v5/middleware"
@@ -258,7 +258,8 @@ type RouterConfig struct {
 	// platform_settings rows of Pool, for the maintenance gate, the
 	// platform_settings flag read and GET /admin/maintenance alike, on every
 	// request and uncached. Nil,
-	// which cmd/elitea-main always leaves it, reads Pool. It is the seam the
+	// which the service always leaves it (only its self-check command of the
+	// upgrade sets it, on a router that never listens), reads Pool. It is the seam the
 	// administration surface helper (internal/api/adminsurface) opens a
 	// window through, because its pool reaches no database.
 	MaintenanceState func(context.Context) (platformconfig.Maintenance, error)
@@ -1290,7 +1291,7 @@ type supportProjectProvisioner struct {
 
 func (p supportProjectProvisioner) Provision(
 	ctx context.Context, request v2support.ProvisionRequest,
-) (int64, error) {
+) (objectids.ProjectID, error) {
 	result, err := p.provisioner.Provision(ctx, projectprovisioning.Request{
 		Name:    request.Name,
 		OwnerID: request.OwnerID,
@@ -1303,9 +1304,9 @@ func (p supportProjectProvisioner) Provision(
 		Limits:      projectprovisioning.DefaultLimits(),
 	})
 	if err != nil {
-		return 0, err
+		return objectids.ProjectID{}, err
 	}
-	return result.ProjectID.Int64(), nil
+	return result.ProjectID, nil
 }
 
 // PlatformModelDefaults is what the router needs from the platform default
@@ -2558,7 +2559,7 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 			v2configs.WithProviderAdmission(cfg.ConfigProviderAdmission),
 			v2configs.WithStoredConfigurationResolver(cfg.ConfigStoredResolver),
 			v2configs.WithSecretSealer(configurationSecretSealer(cfg.Pool)),
-			v2configs.WithPublicProjectID(objectids.ProjectIDFromInt64(int64(apimw.PublicProjectID()))),
+			v2configs.WithPublicProjectID(apimw.PublicProjectID()),
 			v2configs.WithOAuthDiscoveryGuard(mcpAuthorizationEgressGuard(cfg)),
 			v2configs.WithModelDefaults(cfg.PlatformModelDefaults),
 			v2configs.WithCredentialChanges(cfg.CredentialChanges),
@@ -4695,7 +4696,7 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 				// every committed write is announced to the gateway's
 				// credential cache (issue #3501).
 				governanceHandler := gateway.NewGovernanceHandler(cfg.Pool, gateway.WithGovernanceAudit(mustGovernanceAudit()),
-					gateway.WithGovernanceCredentialChanges(cfg.CredentialChanges, objectids.ProjectIDFromInt64(int64(apimw.PublicProjectID()))))
+					gateway.WithGovernanceCredentialChanges(cfg.CredentialChanges, apimw.PublicProjectID()))
 				// The LLM Proxy surface: the gateway's enforcement status and
 				// the model price catalogue, joined to the usage that makes the
 				// catalogue actionable. The status, usage and logs are usage
@@ -4994,8 +4995,12 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 				if runCaps.checker != nil {
 					tierCaps = runCaps.checker
 				}
+				tierCapsHandler := v2runcaps.NewTierCapsHandler(tierCaps)
 				r.With(projectPermission("models.applications.application.details")).
-					Get(v2runcaps.TierCapsPath, v2runcaps.NewTierCapsHandler(tierCaps).Read)
+					Get(v2runcaps.TierCapsPath, tierCapsHandler.Read)
+				// An agent that has no id yet (getNewAgentRunCaps).
+				r.With(projectPermission("models.applications.application.details")).
+					Get(v2runcaps.TierCapsNewAgentPath, tierCapsHandler.Read)
 				r.With(projectPermission(overrideCapPermission)).
 					Post(v2runcaps.ProjectPath, runCaps.override.Grant)
 				if cfg.AppsRepo != nil {
@@ -6093,7 +6098,7 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 					approver := apimw.HoldsPermissionIn(permissionResolver, platformauth.PermissionModeAdministration, connectorapproval.ApprovePermission)
 					connectors := v2connectorrequests.NewHandler(connectorRequests, connectorGate).WithRequestScope(v2connectorrequests.RequestScope{
 						InProject: func(r *http.Request, projectID objectids.ProjectID) (bool, error) {
-							return inProject(r, strconv.FormatInt(projectID.Int64(), 10))
+							return inProject(r, projectID.String())
 						},
 						// Central modes ignore the project id.
 						PlatformWide: func(r *http.Request) (bool, error) { return approver(r, "") },
@@ -6700,7 +6705,7 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 				// permission, in a personal project too, like the project's
 				// name and icon above.
 				{
-					templates := v2chattemplates.NewHandler(dbrepos.NewChatTemplates(cfg.Pool), objectids.ProjectIDFromInt64(int64(apimw.PublicProjectID())))
+					templates := v2chattemplates.NewHandler(dbrepos.NewChatTemplates(cfg.Pool), apimw.PublicProjectID())
 					r.With(requireProjectContextView).Get(v2chattemplates.TemplatesPath, templates.List)
 					r.With(requireProjectSettingsEdit).Post(v2chattemplates.TemplatesPath, templates.Create)
 					r.With(requireProjectSettingsEdit).Put(v2chattemplates.TemplatePath, templates.Update)

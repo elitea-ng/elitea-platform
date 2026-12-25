@@ -4,6 +4,7 @@ import (
 	"context"
 	"testing"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	agentexecutionapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/agentexecution"
 	executionapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/execution"
 	indexingapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/indexing"
@@ -65,8 +66,8 @@ func job(project string) executiondomain.Admission {
 func TestSuspensionGuardsRefuseCoveredRunsBeforeTheStore(t *testing.T) {
 	t.Parallel()
 	gate, err := safety.NewGate(fixedSuspensions{
-		{ID: 1, Target: safety.Target{Scope: safety.ScopeAgent, ProjectID: 7, ApplicationID: 3}},
-		{ID: 2, Target: safety.Target{Scope: safety.ScopeProject, ProjectID: 9}},
+		{ID: 1, Target: safety.Target{Scope: safety.ScopeAgent, ProjectID: objectids.ProjectIDFromTestNumber(7), ApplicationID: objectids.ApplicationIDFromTestNumber(3)}},
+		{ID: 2, Target: safety.Target{Scope: safety.ScopeProject, ProjectID: objectids.ProjectIDFromTestNumber(9)}},
 		{ID: 3, Target: safety.Target{Scope: safety.ScopeToolkitType, ToolkitType: "github"}},
 	}, safety.GateOptions{})
 	if err != nil {
@@ -88,40 +89,40 @@ func TestSuspensionGuardsRefuseCoveredRunsBeforeTheStore(t *testing.T) {
 	}
 
 	_, err = agents.AdmitAgentExecution(ctx, agentexecutionapp.Admission{
-		Record: job("7"), CurrentTurn: &agentexecutionapp.CurrentApplicationTurn{ApplicationID: 3},
+		Record: job(objectids.ProjectIDFromTestNumber(7).String()), CurrentTurn: &agentexecutionapp.CurrentApplicationTurn{ApplicationID: objectids.ApplicationIDFromTestNumber(3)},
 	})
 	refused("agent start", err, 1)
 	_, err = agents.AdmitAgentExecution(ctx, agentexecutionapp.Admission{
-		Record: job("7"), CurrentContinueTurn: &agentexecutionapp.CurrentContinueTurn{ApplicationID: 3},
+		Record: job(objectids.ProjectIDFromTestNumber(7).String()), CurrentContinueTurn: &agentexecutionapp.CurrentContinueTurn{ApplicationID: objectids.ApplicationIDFromTestNumber(3)},
 	})
 	refused("agent continue", err, 1)
 	_, err = agents.AdmitAgentExecution(ctx, agentexecutionapp.Admission{
-		Record: job("7"), CurrentRegenerateTurn: &agentexecutionapp.CurrentRegenerateTurn{ApplicationID: 3},
+		Record: job(objectids.ProjectIDFromTestNumber(7).String()), CurrentRegenerateTurn: &agentexecutionapp.CurrentRegenerateTurn{ApplicationID: objectids.ApplicationIDFromTestNumber(3)},
 	})
 	refused("agent regenerate", err, 1)
 	if _, err := agents.AdmitAgentExecution(ctx, agentexecutionapp.Admission{
-		Record: job("7"), CurrentTurn: &agentexecutionapp.CurrentApplicationTurn{ApplicationID: 4},
+		Record: job(objectids.ProjectIDFromTestNumber(7).String()), CurrentTurn: &agentexecutionapp.CurrentApplicationTurn{ApplicationID: objectids.ApplicationIDFromTestNumber(4)},
 	}); err != nil {
 		t.Errorf("another agent of the project: %v", err)
 	}
-	_, err = agents.AdmitAgentExecution(ctx, agentexecutionapp.Admission{Record: job("9")})
+	_, err = agents.AdmitAgentExecution(ctx, agentexecutionapp.Admission{Record: job(objectids.ProjectIDFromTestNumber(9).String())})
 	refused("ad hoc chat in a suspended project", err, 2)
 
-	_, err = index.AdmitIndexIngest(ctx, indexingapp.Admission{Record: job("9")})
+	_, err = index.AdmitIndexIngest(ctx, indexingapp.Admission{Record: job(objectids.ProjectIDFromTestNumber(9).String())})
 	refused("index ingest", err, 2)
-	if _, err := index.AdmitIndexIngest(ctx, indexingapp.Admission{Record: job("7")}); err != nil {
+	if _, err := index.AdmitIndexIngest(ctx, indexingapp.Admission{Record: job(objectids.ProjectIDFromTestNumber(7).String())}); err != nil {
 		t.Errorf("index ingest of project 7: %v", err)
 	}
 
-	_, err = execute.AdmitToolkitExecuteRead(ctx, toolkitexecutionapp.Admission{Record: job("9")})
+	_, err = execute.AdmitToolkitExecuteRead(ctx, toolkitexecutionapp.Admission{Record: job(objectids.ProjectIDFromTestNumber(9).String())})
 	refused("direct read", err, 2)
 
 	_, err = callTool.AdmitToolkitCallTool(ctx, toolkitcalltoolapp.Admission{
-		Record: job("1"), Binding: executiondomain.ToolkitCallToolBinding{ToolkitType: "GitHub"},
+		Record: job(objectids.ProjectIDFromTestNumber(1).String()), Binding: executiondomain.ToolkitCallToolBinding{ToolkitType: "GitHub"},
 	})
 	refused("tool run of a suspended type", err, 3)
 	if _, err := callTool.AdmitToolkitCallTool(ctx, toolkitcalltoolapp.Admission{
-		Record: job("1"), Binding: executiondomain.ToolkitCallToolBinding{ToolkitType: "jira"},
+		Record: job(objectids.ProjectIDFromTestNumber(1).String()), Binding: executiondomain.ToolkitCallToolBinding{ToolkitType: "jira"},
 	}); err != nil {
 		t.Errorf("tool run of another type: %v", err)
 	}
@@ -132,9 +133,9 @@ func TestSuspensionGuardsRefuseCoveredRunsBeforeTheStore(t *testing.T) {
 	// Every admitted call carries its subject to the store, which re-checks
 	// it inside the admission transaction (safety/fence.go).
 	want := []safety.Subject{
-		{ProjectID: 7, ApplicationID: 4},
-		{ProjectID: 7},
-		{ProjectID: 1, ToolkitType: "jira"},
+		{ProjectID: objectids.ProjectIDFromTestNumber(7), ApplicationID: objectids.ApplicationIDFromTestNumber(4)},
+		{ProjectID: objectids.ProjectIDFromTestNumber(7)},
+		{ProjectID: objectids.ProjectIDFromTestNumber(1), ToolkitType: "jira"},
 	}
 	if len(stores.subjects) != len(want) {
 		t.Fatalf("fenced subjects = %+v, want %+v", stores.subjects, want)

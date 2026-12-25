@@ -28,11 +28,9 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/testpg"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"net/http/httptest"
-	"os"
-	"path/filepath"
 	"strconv"
 	"strings"
 	"sync"
@@ -40,7 +38,6 @@ import (
 	"time"
 
 	"github.com/go-chi/chi/v5"
-	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/pipelinetriggers"
@@ -49,33 +46,17 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	executiondomain "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/execution"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/dbtest"
-	platformmigrations "github.com/elitea-ng/elitea-platform/services/elitea-main/migrations"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/tenantschema"
 )
 
 const (
-	homeProject  = "1"
-	homeSchema   = "p_1"
-	otherProject = "2"
-	otherSchema  = "p_2"
+	homeProject  = "00000000-0000-0000-0000-000000000001"
+	homeSchema   = "p_00000000000000000000000000000001"
+	otherProject = "00000000-0000-0000-0000-000000000002"
+	otherSchema  = "p_00000000000000000000000000000002"
 
 	ownerUserID = int64(41)
 )
-
-// tenantMigrations are applied as the SHIPPED FILES, not as a copy of their
-// DDL, so a change to one that these tests do not expect fails here rather
-// than passing against a stale duplicate. In ledger order, which is the order
-// a real deployment applies them in: 0138 ALTERs the table 0133 creates.
-var tenantMigrations = []string{
-	"tenant/0133_pipeline_triggers_and_schedules.sql",
-	"tenant/0138_pipeline_trigger_auth_mode.sql",
-	"tenant/0139_pipeline_trigger_gitlab_modes.sql",
-	"tenant/0140_pipeline_trigger_deliveries.sql",
-	"tenant/0142_pipeline_trigger_agent_controls.sql",
-	"tenant/0159_workspace_thread_targets.sql",
-	"tenant/0261_pipeline_schedule_timezone.sql",
-	"tenant/0263_pipeline_trigger_external_condition_recheck.sql",
-	"tenant/0272_inbound_webhooks.sql",
-}
 
 /* ── doubles ───────────────────────────────────────────────────────────── */
 
@@ -328,11 +309,11 @@ func decode(t *testing.T, recorder *httptest.ResponseRecorder) map[string]any {
 
 // mintTrigger creates a pipeline version and its trigger, and returns the
 // version id and the secret the caller was shown once.
-func (h *harness) mintTrigger(t *testing.T, project, schema, name string, owner int64) (int64, string, string) {
+func (h *harness) mintTrigger(t *testing.T, project, schema, name string, owner int64) (objectids.ApplicationVersionID, string, string) {
 	t.Helper()
 	versionID := seedPipeline(t, h.pool, schema, name, owner)
 	response := h.do(t, http.MethodPost,
-		fmt.Sprintf("/api/v2/pipeline_triggers/prompt_lib/%s/%d", project, versionID), "", nil)
+		fmt.Sprintf("/api/v2/pipeline_triggers/prompt_lib/%s/%s", project, versionID), "", nil)
 	if response.Code != http.StatusOK {
 		t.Fatalf("mint trigger: status = %d, body = %s", response.Code, response.Body.String())
 	}
@@ -366,7 +347,7 @@ func TestInboundTriggerAdmitsTheSameRunAChatStartWouldHave(t *testing.T) {
 	if body["execution_id"] != "execution-1" {
 		t.Fatalf("execution_id = %v, want the admitted execution", body["execution_id"])
 	}
-	if body["events_url"] != "/api/v2/executions/1/execution-1/events" {
+	if body["events_url"] != "/api/v2/executions/"+homeProject+"/execution-1/events" {
 		t.Fatalf("events_url = %v — issue 192 asks the answer to name the stream the caller follows",
 			body["events_url"])
 	}
@@ -379,8 +360,8 @@ func TestInboundTriggerAdmitsTheSameRunAChatStartWouldHave(t *testing.T) {
 	// (internal/api/v2/agentexecution/route.go): same project, same actor, a
 	// conversation uuid, a participant id, a question uuid, and the caller's
 	// text. Nothing extra and nothing missing.
-	if request.ProjectID != 1 {
-		t.Fatalf("ProjectID = %d, want 1", request.ProjectID)
+	if request.ProjectID != objectids.ProjectIDFromTestNumber(1) {
+		t.Fatalf("ProjectID = %s, want 1", request.ProjectID)
 	}
 	if request.ActorUserID != ownerUserID {
 		t.Fatalf("ActorUserID = %d, want the trigger's creator %d — the run identity must come "+
@@ -402,18 +383,18 @@ func TestInboundTriggerAdmitsTheSameRunAChatStartWouldHave(t *testing.T) {
 	// The rows are ones the RUNTIME RESOLVER can use: the agent participant is
 	// mapped to this conversation and its mapping carries the version. This is
 	// the join ResolveCurrentApplicationTurn performs.
-	var mappedVersion int64
+	var mappedVersion objectids.ApplicationVersionID
 	err := h.pool.QueryRow(context.Background(), fmt.Sprintf(`
-SELECT (mapping.entity_settings ->> 'version_id')::bigint
+SELECT (mapping.entity_settings ->> 'version_id')::uuid
   FROM %[1]s.chat_participant_mapping AS mapping
   JOIN %[1]s.chat_conversations AS conversation ON conversation.id = mapping.conversation_id
- WHERE conversation.uuid = $1::uuid AND mapping.participant_id = $2`, homeSchema),
+ WHERE conversation.id = $1::uuid AND mapping.participant_id = $2`, homeSchema),
 		request.ConversationUUID, request.TargetParticipantID).Scan(&mappedVersion)
 	if err != nil {
 		t.Fatalf("the admitted turn's participant mapping is not resolvable: %v", err)
 	}
 	if mappedVersion != versionID {
-		t.Fatalf("mapped version = %d, want %d — the run must be pinned to the trigger's version",
+		t.Fatalf("mapped version = %s, want %s — the run must be pinned to the trigger's version",
 			mappedVersion, versionID)
 	}
 
@@ -422,7 +403,7 @@ SELECT (mapping.entity_settings ->> 'version_id')::bigint
 	// owner.
 	var source string
 	if err := h.pool.QueryRow(context.Background(), fmt.Sprintf(
-		`SELECT source FROM %s.chat_conversations WHERE uuid = $1::uuid`, homeSchema),
+		`SELECT source FROM %s.chat_conversations WHERE id = $1::uuid`, homeSchema),
 		request.ConversationUUID).Scan(&source); err != nil {
 		t.Fatalf("read the run conversation: %v", err)
 	}
@@ -560,7 +541,7 @@ func TestInboundTriggerRefusesEveryUnusableCredential(t *testing.T) {
 
 	// Revoke the FIRST trigger so the revoked row can be exercised.
 	revoke := h.do(t, http.MethodDelete,
-		fmt.Sprintf("/api/v2/pipeline_triggers/prompt_lib/%s/%d", homeProject, versionID), "", nil)
+		fmt.Sprintf("/api/v2/pipeline_triggers/prompt_lib/%s/%s", homeProject, versionID), "", nil)
 	if revoke.Code != http.StatusOK {
 		t.Fatalf("revoke: status = %d, body = %s", revoke.Code, revoke.Body.String())
 	}
@@ -739,7 +720,7 @@ func TestRotationInvalidatesThePreviousSecretImmediately(t *testing.T) {
 	versionID, tokenID, secret := h.mintTrigger(t, homeProject, homeSchema, "Nightly report", ownerUserID)
 
 	rotate := h.do(t, http.MethodPost,
-		fmt.Sprintf("/api/v2/pipeline_triggers/prompt_lib/%s/%d", homeProject, versionID), "", nil)
+		fmt.Sprintf("/api/v2/pipeline_triggers/prompt_lib/%s/%s", homeProject, versionID), "", nil)
 	if rotate.Code != http.StatusOK {
 		t.Fatalf("rotate: status = %d, body = %s", rotate.Code, rotate.Body.String())
 	}
@@ -779,7 +760,7 @@ func TestTheReadDoesNotCarryTheSecretAndTheRevealDoes(t *testing.T) {
 	versionID, _, secret := h.mintTrigger(t, homeProject, homeSchema, "Nightly report", ownerUserID)
 
 	read := decode(t, h.do(t, http.MethodGet,
-		fmt.Sprintf("/api/v2/pipeline_triggers/prompt_lib/%s/%d", homeProject, versionID), "", nil))
+		fmt.Sprintf("/api/v2/pipeline_triggers/prompt_lib/%s/%s", homeProject, versionID), "", nil))
 	if _, present := read["secret"]; present {
 		t.Fatal("the plain read carries the credential; a view-only member could copy a working URL")
 	}
@@ -791,7 +772,7 @@ func TestTheReadDoesNotCarryTheSecretAndTheRevealDoes(t *testing.T) {
 	}
 
 	revealed := decode(t, h.do(t, http.MethodGet,
-		fmt.Sprintf("/api/v2/pipeline_triggers/secret/prompt_lib/%s/%d", homeProject, versionID), "", nil))
+		fmt.Sprintf("/api/v2/pipeline_triggers/secret/prompt_lib/%s/%s", homeProject, versionID), "", nil))
 	if revealed["secret"] != secret {
 		t.Fatalf("reveal returned %v, want the stored credential", revealed["secret"])
 	}
@@ -807,12 +788,12 @@ func TestAPipelineWithNoTriggerAnswers200(t *testing.T) {
 	versionID := seedPipeline(t, h.pool, homeSchema, "Untriggered", ownerUserID)
 
 	trigger := h.do(t, http.MethodGet,
-		fmt.Sprintf("/api/v2/pipeline_triggers/prompt_lib/%s/%d", homeProject, versionID), "", nil)
+		fmt.Sprintf("/api/v2/pipeline_triggers/prompt_lib/%s/%s", homeProject, versionID), "", nil)
 	if trigger.Code != http.StatusOK || decode(t, trigger)["configured"] != false {
 		t.Fatalf("trigger read: status = %d, body = %s", trigger.Code, trigger.Body.String())
 	}
 	schedule := h.do(t, http.MethodGet,
-		fmt.Sprintf("/api/v2/pipeline_schedules/prompt_lib/%s/%d", homeProject, versionID), "", nil)
+		fmt.Sprintf("/api/v2/pipeline_schedules/prompt_lib/%s/%s", homeProject, versionID), "", nil)
 	if schedule.Code != http.StatusOK || decode(t, schedule)["configured"] != false {
 		t.Fatalf("schedule read: status = %d, body = %s", schedule.Code, schedule.Body.String())
 	}
@@ -833,7 +814,7 @@ func TestSettingsWorkWithoutTheExecutionRuntime(t *testing.T) {
 	versionID := seedPipeline(t, h.pool, homeSchema, "Runtime-less", ownerUserID)
 
 	created := h.do(t, http.MethodPost,
-		fmt.Sprintf("/api/v2/pipeline_triggers/prompt_lib/%s/%d", homeProject, versionID), "", nil)
+		fmt.Sprintf("/api/v2/pipeline_triggers/prompt_lib/%s/%s", homeProject, versionID), "", nil)
 	if created.Code != http.StatusOK {
 		t.Fatalf("create trigger: status = %d, body = %s", created.Code, created.Body.String())
 	}
@@ -845,7 +826,7 @@ func TestSettingsWorkWithoutTheExecutionRuntime(t *testing.T) {
 	}
 
 	saved := h.do(t, http.MethodPut,
-		fmt.Sprintf("/api/v2/pipeline_schedules/prompt_lib/%s/%d", homeProject, versionID),
+		fmt.Sprintf("/api/v2/pipeline_schedules/prompt_lib/%s/%s", homeProject, versionID),
 		`{"cron":"0 9 * * 1","active":true}`, nil)
 	if saved.Code != http.StatusOK || decode(t, saved)["configured"] != true {
 		t.Fatalf("save schedule: status = %d, body = %s", saved.Code, saved.Body.String())
@@ -866,7 +847,7 @@ func TestSettingsWorkWithoutTheExecutionRuntime(t *testing.T) {
 func TestScheduleWriteRefusesAnExpressionTheRunnerCannotParse(t *testing.T) {
 	h := newHarness(t)
 	versionID := seedPipeline(t, h.pool, homeSchema, "Nightly report", ownerUserID)
-	target := fmt.Sprintf("/api/v2/pipeline_schedules/prompt_lib/%s/%d", homeProject, versionID)
+	target := fmt.Sprintf("/api/v2/pipeline_schedules/prompt_lib/%s/%s", homeProject, versionID)
 
 	for _, expression := range []string{"", "@daily", "* * *", "not a cron", "99 * * * *"} {
 		body, _ := json.Marshal(map[string]any{"cron": expression, "active": true})
@@ -893,21 +874,21 @@ func TestScheduleWriteRefusesAnExpressionTheRunnerCannotParse(t *testing.T) {
 
 /* ── the schedule tick ─────────────────────────────────────────────────── */
 
-func (h *harness) saveSchedule(t *testing.T, versionID int64, cron string, active bool) {
+func (h *harness) saveSchedule(t *testing.T, versionID objectids.ApplicationVersionID, cron string, active bool) {
 	t.Helper()
 	body, _ := json.Marshal(map[string]any{"cron": cron, "active": active, "input": "scheduled"})
 	response := h.do(t, http.MethodPut,
-		fmt.Sprintf("/api/v2/pipeline_schedules/prompt_lib/%s/%d", homeProject, versionID),
+		fmt.Sprintf("/api/v2/pipeline_schedules/prompt_lib/%s/%s", homeProject, versionID),
 		string(body), nil)
 	if response.Code != http.StatusOK {
 		t.Fatalf("save schedule: status = %d, body = %s", response.Code, response.Body.String())
 	}
 }
 
-func (h *harness) readSchedule(t *testing.T, versionID int64) map[string]any {
+func (h *harness) readSchedule(t *testing.T, versionID objectids.ApplicationVersionID) map[string]any {
 	t.Helper()
 	return decode(t, h.do(t, http.MethodGet,
-		fmt.Sprintf("/api/v2/pipeline_schedules/prompt_lib/%s/%d", homeProject, versionID), "", nil))
+		fmt.Sprintf("/api/v2/pipeline_schedules/prompt_lib/%s/%s", homeProject, versionID), "", nil))
 }
 
 // TestScheduleTickDispatchesAndStampsOnlyOnDispatch covers three of the four
@@ -987,7 +968,7 @@ func TestAScheduleWithNoInputDispatches(t *testing.T) {
 	versionID := seedPipeline(t, h.pool, homeSchema, "Nightly report", ownerUserID)
 	body, _ := json.Marshal(map[string]any{"cron": "*/5 * * * *", "active": true, "input": ""})
 	response := h.do(t, http.MethodPut,
-		fmt.Sprintf("/api/v2/pipeline_schedules/prompt_lib/%s/%d", homeProject, versionID), string(body), nil)
+		fmt.Sprintf("/api/v2/pipeline_schedules/prompt_lib/%s/%s", homeProject, versionID), string(body), nil)
 	if response.Code != http.StatusOK {
 		t.Fatalf("save schedule: status = %d, body = %s", response.Code, response.Body.String())
 	}
@@ -1157,106 +1138,42 @@ func TestAnInactiveScheduleNeverFires(t *testing.T) {
 
 func newPool(t *testing.T) *pgxpool.Pool {
 	t.Helper()
+	// A converted database: every migration, then the conversion of a fresh
+	// install, so the tables hold GUIDs as a running deployment does (the shipped
+	// tenant files alone would make number columns).
+	database := dbtest.New(t)
+	database.CreateProject(t, objectids.ProjectIDFromTestNumber(2), "Other")
+	return database.Pool
+}
 
-	const environment = "ELITEA_TEST_DATABASE_URL"
-	databaseURL := testpg.DSN(os.Getenv(environment))
-	if databaseURL == "" {
-		t.Skipf("set %s to run the PostgreSQL service-integration test", environment)
+// projectOfSchema is the project that a tenant schema belongs to: the owner of
+// its applications and toolkits is the project.
+func projectOfSchema(t *testing.T, schema string) objectids.ProjectID {
+	t.Helper()
+	text, ok := tenantschema.ProjectID(schema)
+	if !ok {
+		t.Fatalf("%q is not a tenant schema", schema)
 	}
-
-	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
-	defer cancel()
-	adminConfig, err := pgxpool.ParseConfig(databaseURL)
+	project, err := objectids.ParseProjectID(text)
 	if err != nil {
-		t.Fatalf("parse %s: %v", environment, err)
-	}
-	adminConfig.MaxConns = 2
-	adminPool, err := pgxpool.NewWithConfig(ctx, adminConfig)
-	if err != nil {
-		t.Fatalf("open PostgreSQL admin pool: %v", err)
-	}
-	if err := adminPool.Ping(ctx); err != nil {
-		adminPool.Close()
-		t.Fatalf("ping PostgreSQL: %v", err)
-	}
-
-	databaseName := fmt.Sprintf("elitea_pt_it_%d_%d", os.Getpid(), time.Now().UnixNano())
-	quotedDatabase := pgx.Identifier{databaseName}.Sanitize()
-	if _, err := adminPool.Exec(ctx, "CREATE DATABASE "+quotedDatabase); err != nil {
-		adminPool.Close()
-		t.Fatalf("create isolated PostgreSQL integration database: %v", err)
-	}
-
-	testConfig := adminConfig.Copy()
-	testConfig.ConnConfig.Database = databaseName
-	testConfig.MaxConns = 4
-	pool, err := pgxpool.NewWithConfig(ctx, testConfig)
-	if err != nil {
-		if _, dropErr := adminPool.Exec(context.Background(), "DROP DATABASE "+quotedDatabase+" WITH (FORCE)"); dropErr != nil {
-			t.Errorf("drop database after pool open failure: %v", dropErr)
-		}
-		adminPool.Close()
-		t.Fatalf("open isolated PostgreSQL integration database: %v", err)
-	}
-	t.Cleanup(func() {
-		pool.Close()
-		dropCtx, dropCancel := context.WithTimeout(context.Background(), 120*time.Second)
-		defer dropCancel()
-		if _, err := adminPool.Exec(dropCtx, "DROP DATABASE "+quotedDatabase+" WITH (FORCE)"); err != nil {
-			t.Errorf("drop isolated PostgreSQL integration database: %v", err)
-		}
-		adminPool.Close()
-	})
-
-	initial, err := os.ReadFile(filepath.Join("..", "..", "..", "infra", "db", "migrations", "001_initial.sql"))
-	if err != nil {
-		t.Fatalf("read 001_initial.sql: %v", err)
-	}
-	if _, err := pool.Exec(ctx, string(initial)); err != nil {
-		t.Fatalf("apply 001_initial.sql: %v", err)
-	}
-	if _, err := pool.Exec(ctx, `SELECT create_tenant_schema($1)`, otherSchema); err != nil {
-		t.Fatalf("create second project schema: %v", err)
-	}
-
-	// The SHIPPED migration file, applied with the search_path the real runner
-	// pins (internal/infra/db/migrate/runner.go), because its table names are
-	// unqualified.
-	for _, name := range tenantMigrations {
-		migration, err := platformmigrations.Files.ReadFile(name)
-		if err != nil {
-			t.Fatalf("read %s: %v", name, err)
-		}
-		for _, schema := range []string{homeSchema, otherSchema} {
-			if _, err := pool.Exec(ctx,
-				fmt.Sprintf("SET search_path TO %s; %s", pgx.Identifier{schema}.Sanitize(), string(migration)),
-			); err != nil {
-				t.Fatalf("apply %s to %s: %v", name, schema, err)
-			}
-		}
-	}
-	// The naive-clock probe the dbtest template installs, after the last
-	// schema statement: a writer that stores the session-local clock in a
-	// `timestamp` WITHOUT time zone column fails instead of passing unread.
-	if err := dbtest.InstallNaiveClockProbe(ctx, pool); err != nil {
 		t.Fatal(err)
 	}
-	return pool
+	return project
 }
 
 // seedPipeline writes one application and one PIPELINE version, and returns the
 // version id. The `agent_type` matters: both entry points refuse a version that
 // is not a pipeline.
-func seedPipeline(t *testing.T, pool *pgxpool.Pool, schema, name string, owner int64) int64 {
+func seedPipeline(t *testing.T, pool *pgxpool.Pool, schema, name string, owner int64) objectids.ApplicationVersionID {
 	t.Helper()
 	ctx := context.Background()
-	var applicationID int64
+	var applicationID objectids.ApplicationID
 	if err := pool.QueryRow(ctx, fmt.Sprintf(
 		`INSERT INTO %s.applications (name, description, owner_id, created_at, updated_at) VALUES ($1, '', $2, now() AT TIME ZONE 'UTC', now() AT TIME ZONE 'UTC') RETURNING id`, schema),
-		name, owner).Scan(&applicationID); err != nil {
+		name, projectOfSchema(t, schema)).Scan(&applicationID); err != nil {
 		t.Fatalf("seed application: %v", err)
 	}
-	var versionID int64
+	var versionID objectids.ApplicationVersionID
 	if err := pool.QueryRow(ctx, fmt.Sprintf(`
 INSERT INTO %s.application_versions (application_id, name, status, author_id, agent_type, llm_settings, created_at)
 VALUES ($1, 'latest', 'published', $2, 'pipeline', '{}'::jsonb, now() AT TIME ZONE 'UTC')
@@ -1274,7 +1191,7 @@ INSERT INTO %[1]s.chat_message_group (uuid, conversation_id, author_participant_
 SELECT gen_random_uuid(), conversation.id, mapping.participant_id, TRUE, '{}'::jsonb, now() AT TIME ZONE 'UTC'
   FROM %[1]s.chat_conversations AS conversation
   JOIN %[1]s.chat_participant_mapping AS mapping ON mapping.conversation_id = conversation.id
- WHERE conversation.uuid = $1::uuid
+ WHERE conversation.id = $1::uuid
  LIMIT 1`, schema), conversationUUID); err != nil {
 		t.Fatalf("seed a streaming response group: %v", err)
 	}
@@ -1302,11 +1219,11 @@ ON CONFLICT (section, key) DO UPDATE SET value = EXCLUDED.value`, value); err !=
 // settings route handed out — which is the ONE url a sender is given.
 func (h *harness) mintSignedTrigger(
 	t *testing.T, project, schema, name string, owner int64, body string,
-) (int64, string, string, string) {
+) (objectids.ApplicationVersionID, string, string, string) {
 	t.Helper()
 	versionID := seedPipeline(t, h.pool, schema, name, owner)
 	response := h.do(t, http.MethodPost,
-		fmt.Sprintf("/api/v2/pipeline_triggers/prompt_lib/%s/%d", project, versionID), body, nil)
+		fmt.Sprintf("/api/v2/pipeline_triggers/prompt_lib/%s/%s", project, versionID), body, nil)
 	if response.Code != http.StatusOK {
 		t.Fatalf("mint signed trigger: status = %d, body = %s", response.Code, response.Body.String())
 	}
@@ -1359,7 +1276,7 @@ func TestGitHubTriggerAcceptsItsOwnSignature(t *testing.T) {
 	// The stored row says what the settings tab renders, and the plain read
 	// carries it: which header the sender must be configured with.
 	read := h.do(t, http.MethodGet,
-		fmt.Sprintf("/api/v2/pipeline_triggers/prompt_lib/%s/%d", homeProject, versionID), "", nil)
+		fmt.Sprintf("/api/v2/pipeline_triggers/prompt_lib/%s/%s", homeProject, versionID), "", nil)
 	stored := decode(t, read)
 	if stored["auth_mode"] != pipelinetriggers.AuthModeHMACSHA256 {
 		t.Fatalf("auth_mode = %v, want %q", stored["auth_mode"], pipelinetriggers.AuthModeHMACSHA256)
@@ -1478,7 +1395,7 @@ func TestBearerTriggerIsUnchangedByTheSignatureMode(t *testing.T) {
 	versionID, tokenID, secret := h.mintTrigger(t, homeProject, homeSchema, "Nightly report", ownerUserID)
 
 	read := h.do(t, http.MethodGet,
-		fmt.Sprintf("/api/v2/pipeline_triggers/prompt_lib/%s/%d", homeProject, versionID), "", nil)
+		fmt.Sprintf("/api/v2/pipeline_triggers/prompt_lib/%s/%s", homeProject, versionID), "", nil)
 	stored := decode(t, read)
 	if stored["auth_mode"] != pipelinetriggers.AuthModeToken {
 		t.Fatalf("auth_mode = %v, want %q for a create with no body", stored["auth_mode"], pipelinetriggers.AuthModeToken)
@@ -1530,7 +1447,7 @@ func TestRotatingATriggerRewritesItsMode(t *testing.T) {
 	}
 
 	rotated := h.do(t, http.MethodPost,
-		fmt.Sprintf("/api/v2/pipeline_triggers/prompt_lib/%s/%d", homeProject, versionID), `{"type":"custom"}`, nil)
+		fmt.Sprintf("/api/v2/pipeline_triggers/prompt_lib/%s/%s", homeProject, versionID), `{"type":"custom"}`, nil)
 	if rotated.Code != http.StatusOK {
 		t.Fatalf("rotate: status = %d, body = %s", rotated.Code, rotated.Body.String())
 	}
@@ -1557,7 +1474,7 @@ func TestRotatingATriggerRewritesItsMode(t *testing.T) {
 func TestSignatureModeRefusesAModeThisServiceDoesNotImplement(t *testing.T) {
 	h := newHarness(t)
 	versionID := seedPipeline(t, h.pool, homeSchema, "Repository webhook", ownerUserID)
-	target := fmt.Sprintf("/api/v2/pipeline_triggers/prompt_lib/%s/%d", homeProject, versionID)
+	target := fmt.Sprintf("/api/v2/pipeline_triggers/prompt_lib/%s/%s", homeProject, versionID)
 
 	for _, body := range []string{
 		// `gitlab` is a supported preset since legacy issue 6664
@@ -1650,7 +1567,7 @@ func TestABodylessRotateKeepsTheStoredSignatureMode(t *testing.T) {
 
 	// THE ROTATION THE PRODUCT ACTUALLY SENDS: no body at all.
 	rotated := h.do(t, http.MethodPost,
-		fmt.Sprintf("/api/v2/pipeline_triggers/prompt_lib/%s/%d", homeProject, versionID), "", nil)
+		fmt.Sprintf("/api/v2/pipeline_triggers/prompt_lib/%s/%s", homeProject, versionID), "", nil)
 	if rotated.Code != http.StatusOK {
 		t.Fatalf("rotate: status = %d, body = %s", rotated.Code, rotated.Body.String())
 	}

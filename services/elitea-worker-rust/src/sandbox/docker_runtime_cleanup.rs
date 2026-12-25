@@ -371,6 +371,7 @@ mod tests {
     use crate::sandbox::ledger::JobLedger;
     use crate::sandbox::runtime::CodeJobRuntime;
     use adk_sandbox::{SandboxError, workspace::Manifest};
+    use elitea_object_ids::ProjectId;
     use std::sync::Arc;
     use std::sync::atomic::{AtomicUsize, Ordering};
 
@@ -429,7 +430,13 @@ mod tests {
     }
 
     fn test_scope(seed: u8) -> JobScope {
-        JobScope::new("tenant-a".into(), 1, [seed; 32], [seed.wrapping_add(1); 32]).unwrap()
+        JobScope::new(
+            "tenant-a".into(),
+            ProjectId::from_test_number(1),
+            [seed; 32],
+            [seed.wrapping_add(1); 32],
+        )
+        .unwrap()
     }
 
     fn test_supervisor(runtime: Arc<FlakyCleanupRuntime>) -> DockerSupervisor {
@@ -546,7 +553,13 @@ mod tests {
         for i in 0..(MAX_PENDING_RUNTIME_CLEANUPS + 50) {
             let mut key = [0_u8; 32];
             key[..8].copy_from_slice(&(i as u64).to_be_bytes());
-            let s = JobScope::new("tenant-a".into(), 1, key, [9; 32]).unwrap();
+            let s = JobScope::new(
+                "tenant-a".into(),
+                ProjectId::from_test_number(1),
+                key,
+                [9; 32],
+            )
+            .unwrap();
             let id = s.runtime_identity().unwrap();
             queue.record_pending(s, id, None, now);
         }
@@ -604,9 +617,27 @@ mod tests {
         let queue = PendingRuntimeCleanups::default();
         let now = Instant::now();
         let shared_key = [42_u8; 32];
-        let scope_b = JobScope::new("tenant-b".into(), 2, shared_key, [1; 32]).unwrap();
-        let scope_a = JobScope::new("tenant-a".into(), 1, shared_key, [2; 32]).unwrap();
-        let scope_c = JobScope::new("tenant-c".into(), 3, [9_u8; 32], [3; 32]).unwrap();
+        let scope_b = JobScope::new(
+            "tenant-b".into(),
+            ProjectId::from_test_number(2),
+            shared_key,
+            [1; 32],
+        )
+        .unwrap();
+        let scope_a = JobScope::new(
+            "tenant-a".into(),
+            ProjectId::from_test_number(1),
+            shared_key,
+            [2; 32],
+        )
+        .unwrap();
+        let scope_c = JobScope::new(
+            "tenant-c".into(),
+            ProjectId::from_test_number(3),
+            [9_u8; 32],
+            [3; 32],
+        )
+        .unwrap();
 
         queue.record_pending(
             scope_b.clone(),
@@ -633,17 +664,17 @@ mod tests {
             vec![
                 ExcludedRuntimeCleanupScope {
                     tenant_id: "tenant-a".into(),
-                    project_id: 1,
+                    project_id: ProjectId::from_test_number(1),
                     job_key: shared_key.to_vec(),
                 },
                 ExcludedRuntimeCleanupScope {
                     tenant_id: "tenant-b".into(),
-                    project_id: 2,
+                    project_id: ProjectId::from_test_number(2),
                     job_key: shared_key.to_vec(),
                 },
                 ExcludedRuntimeCleanupScope {
                     tenant_id: "tenant-c".into(),
-                    project_id: 3,
+                    project_id: ProjectId::from_test_number(3),
                     job_key: vec![9_u8; 32],
                 },
             ]

@@ -12,9 +12,11 @@
 // elitea-main also attaches the call's scope token (issue #3501) as the
 // metadata x-elitea-credential-scope: the model the call is for, "no
 // credential", or the whole project, bound to the grant. The gateway forwards
-// it in the request's grant_scope field, and elitea-main verifies it. The
-// grant itself keeps its version 1 bytes, so a gateway and an elitea-main of
-// the release before keep working with it during a rolling upgrade.
+// it in the request's grant_scope field, and elitea-main verifies it.
+//
+// The project of a grant and of a scope token is the 16 bytes of its GUID,
+// so both are version 2 (ADR-0068). Version 1 held the project as a number
+// and is refused.
 //
 // The gateway reads two fields of the grant payload and the binding of the
 // scope token, without the MAC check, for one purpose only: to scope its
@@ -28,8 +30,9 @@ package credentialgrant
 import (
 	"context"
 	"encoding/base64"
-	"strconv"
 	"time"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 // MetadataKey is the gRPC metadata key of the grant on a GatewayService call.
@@ -48,11 +51,12 @@ const MaxScopeEncodedBytes = 512
 // longer value too (gatewaygrant.MaxEncodedBytes).
 const MaxEncodedBytes = 256
 
-// The payload layout of version 1 (gatewaygrant): version (1), not_after
-// unix ms (8), project (8), user (8), call id (16), then the MAC (32).
+// The payload layout of version 2 (gatewaygrant): version (1), not_after
+// unix ms (8), project GUID bytes (16), user (8), call id (16), then the MAC
+// (32).
 const (
-	version1   = 1
-	payloadLen = 1 + 8 + 8 + 8 + 16
+	version2   = 2
+	payloadLen = 1 + 8 + 16 + 8 + 16
 	grantLen   = payloadLen + 32
 )
 
@@ -107,11 +111,12 @@ const (
 	BindingModelPrefix = "model:"
 )
 
-// The scope token layout (gatewaygrant scope.go): version (1), project (8),
-// call id (16), scope (1), model length (1), model, then the MAC (32).
+// The scope token layout (gatewaygrant scope.go), version 2: version (1),
+// project GUID bytes (16), call id (16), scope (1), model length (1), model,
+// then the MAC (32).
 const (
-	scopeVersion  = 1
-	scopeFixedLen = 1 + 8 + 16 + 1 + 1
+	scopeVersion  = 2
+	scopeFixedLen = 1 + 16 + 16 + 1 + 1
 	scopeMACLen   = 32
 	scopeProject  = 1
 	scopeModel    = 2
@@ -134,16 +139,16 @@ func ParseBinding(grant, token string) (string, bool) {
 		return "", false
 	}
 	payload := raw[:len(raw)-scopeMACLen]
-	if payload[0] != scopeVersion || len(payload) != scopeFixedLen+int(payload[26]) {
+	if payload[0] != scopeVersion || len(payload) != scopeFixedLen+int(payload[34]) {
 		return "", false
 	}
 	// The token must name the grant it travels with.
 	g, err := base64.RawURLEncoding.Strict().DecodeString(grant)
-	if err != nil || len(g) != grantLen || string(g[9:17]) != string(payload[1:9]) || string(g[25:41]) != string(payload[9:25]) {
+	if err != nil || len(g) != grantLen || string(g[9:25]) != string(payload[1:17]) || string(g[33:49]) != string(payload[17:33]) {
 		return "", false
 	}
 	model := string(payload[scopeFixedLen:])
-	switch payload[25] {
+	switch payload[33] {
 	case scopeProject:
 		return BindingProject, model == ""
 	case scopeNone:
@@ -165,21 +170,25 @@ type Scope struct {
 	Binding string
 }
 
-// ParseScope reads the project and the expiry of a version 1 grant. ok is
-// false for a value that does not have the version 1 shape.
+// ParseScope reads the project and the expiry of a version 2 grant. ok is
+// false for any other shape, an old version 1 grant included, an expiry that
+// is not positive and the nil GUID.
 func ParseScope(grant string) (Scope, bool) {
 	if grant == "" || len(grant) > MaxEncodedBytes {
 		return Scope{}, false
 	}
 	raw, err := base64.RawURLEncoding.Strict().DecodeString(grant)
-	if err != nil || len(raw) != grantLen || raw[0] != version1 {
+	if err != nil || len(raw) != grantLen || raw[0] != version2 {
 		return Scope{}, false
 	}
-	notAfter, project := bigEndian(raw[1:9]), bigEndian(raw[9:17])
-	if notAfter <= 0 || project <= 0 {
+	notAfter := bigEndian(raw[1:9])
+	var bytes [16]byte
+	copy(bytes[:], raw[9:25])
+	project := objectids.ProjectID(bytes)
+	if notAfter <= 0 || !project.Valid() {
 		return Scope{}, false
 	}
-	return Scope{ProjectID: strconv.FormatInt(project, 10), NotAfter: time.UnixMilli(notAfter)}, true
+	return Scope{ProjectID: project.String(), NotAfter: time.UnixMilli(notAfter)}, true
 }
 
 // bigEndian reads 8 bytes as a signed big-endian integer. A value with the

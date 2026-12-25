@@ -1,7 +1,7 @@
 import type { Participant } from '@/entities/participant';
 
 import type { EditorOpenInfo } from '../model/useEditorMutex';
-import type { ProjectId, VersionId } from '@elitea/client-core/ids';
+import { parseObjectId, type ProjectId, type VersionId } from '@elitea/client-core/ids';
 
 /**
  * Pure adapter functions converting `entities/participant`'s `Participant`
@@ -77,8 +77,15 @@ import type { ProjectId, VersionId } from '@elitea/client-core/ids';
 
 // ── Small per-field narrowing helpers, shared by every builder below ──────
 
-function readIdLike(value: unknown): string | number | undefined {
-  return typeof value === 'string' || typeof value === 'number' ? value : undefined;
+/** A participant or person id: a number on the wire, held as text. */
+function readIdLike(value: unknown): string | undefined {
+  if (typeof value === 'number') return String(value);
+  return typeof value === 'string' ? value : undefined;
+}
+
+/** A project, agent, version or toolkit id: a GUID, or nothing. */
+function readObjectId(value: unknown): string | undefined {
+  return parseObjectId(value) ?? undefined;
 }
 
 function readStringField(value: unknown): string | undefined {
@@ -133,13 +140,13 @@ function readAgentVariables(value: unknown): readonly AgentVariableLike[] | unde
  */
 export interface AgentParticipantSnapshot {
   readonly id?: string | number;
-  readonly entity_meta?: { readonly id?: string | number; readonly project_id?: ProjectId };
+  readonly entity_meta?: { readonly id?: string; readonly project_id?: ProjectId };
   readonly entity_settings?: {
     readonly version_id?: VersionId;
     readonly variables?: readonly AgentVariableLike[];
     readonly llm_settings?: unknown;
   };
-  readonly meta?: { readonly id?: string | number; readonly name?: string };
+  readonly meta?: { readonly id?: string; readonly name?: string };
 }
 
 function buildAgentEntityMeta(entityMeta: Participant['entityMeta']): AgentParticipantSnapshot['entity_meta'] {
@@ -156,9 +163,9 @@ function buildAgentEntitySettings(entitySettings: Participant['entitySettings'])
   };
 }
 
-function buildParticipantMeta(meta: Participant['meta']): { readonly id?: string | number; readonly name?: string } | undefined {
+function buildParticipantMeta(meta: Participant['meta']): { readonly id?: string; readonly name?: string } | undefined {
   if (!meta) return undefined;
-  return { ...optField('id', meta.id), ...optField('name', meta.name) };
+  return { ...optField('id', readObjectId(meta.id)), ...optField('name', meta.name) };
 }
 
 /** `Participant` -> `AgentParticipantSnapshot` — feeds both `useEditAgent`'s `onShowAgentEditor`/state and `<AgentEditor agent={...}>`. */
@@ -174,23 +181,23 @@ export function toAgentParticipantSnapshot(participant: Participant): AgentParti
 function readAgentEntityMeta(wire: Record<string, unknown> | undefined): AgentParticipantSnapshot['entity_meta'] {
   const entityMeta = readRecord(wire?.['entity_meta']);
   if (!entityMeta) return undefined;
-  return { ...optField('id', readIdLike(entityMeta['id'])), ...optField('project_id', readIdLike(entityMeta['project_id'])) };
+  return { ...optField('id', readObjectId(entityMeta['id'])), ...optField('project_id', readObjectId(entityMeta['project_id'])) };
 }
 
 function readAgentEntitySettings(wire: Record<string, unknown> | undefined): AgentParticipantSnapshot['entity_settings'] {
   const entitySettings = readRecord(wire?.['entity_settings']);
   if (!entitySettings) return undefined;
   return {
-    ...optField('version_id', readIdLike(entitySettings['version_id'])),
+    ...optField('version_id', readObjectId(entitySettings['version_id'])),
     ...optField('variables', readAgentVariables(entitySettings['variables'])),
     ...optField('llm_settings', entitySettings['llm_settings']),
   };
 }
 
-function readSnapshotMeta(wire: Record<string, unknown> | undefined): { readonly id?: string | number; readonly name?: string } | undefined {
+function readSnapshotMeta(wire: Record<string, unknown> | undefined): { readonly id?: string; readonly name?: string } | undefined {
   const meta = readRecord(wire?.['meta']);
   if (!meta) return undefined;
-  return { ...optField('id', readIdLike(meta['id'])), ...optField('name', readStringField(meta['name'])) };
+  return { ...optField('id', readObjectId(meta['id'])), ...optField('name', readStringField(meta['name'])) };
 }
 
 /** `EditorOpenInfo` -> `AgentParticipantSnapshot` — the mutex-queue-replay reverse direction. `undefined` when `info` doesn't carry an `id` (nothing real to open). */
@@ -218,9 +225,9 @@ export function readAgentParticipantSnapshot(info: EditorOpenInfo): AgentPartici
  */
 export interface PipelineParticipantSnapshot {
   readonly id?: string | number;
-  readonly entity_meta?: { readonly id?: string | number; readonly project_id?: ProjectId };
+  readonly entity_meta?: { readonly id?: string; readonly project_id?: ProjectId };
   readonly entity_settings?: { readonly version_id?: VersionId };
-  readonly meta?: { readonly id?: string | number; readonly name?: string };
+  readonly meta?: { readonly id?: string; readonly name?: string };
   readonly participantType?: string;
 }
 
@@ -249,7 +256,7 @@ export function readPipelineParticipantSnapshot(info: EditorOpenInfo): PipelineP
   return {
     id,
     ...optField('entity_meta', readAgentEntityMeta(wire)),
-    ...optField('entity_settings', entitySettings ? { ...optField('version_id', readIdLike(entitySettings['version_id'])) } : undefined),
+    ...optField('entity_settings', entitySettings ? { ...optField('version_id', readObjectId(entitySettings['version_id'])) } : undefined),
     ...optField('meta', readSnapshotMeta(wire)),
     ...optField('participantType', readStringField(wire['participantType'])),
   };
@@ -270,8 +277,8 @@ export interface ToolkitParticipantSnapshot {
   readonly isCreating?: boolean;
   readonly isMCP?: boolean;
   readonly id?: string | number;
-  readonly entity_meta?: { readonly id?: string | number; readonly project_id?: ProjectId; readonly name?: string };
-  readonly meta?: { readonly id?: string | number; readonly mcp?: boolean; readonly name?: string };
+  readonly entity_meta?: { readonly id?: string; readonly project_id?: ProjectId; readonly name?: string };
+  readonly meta?: { readonly id?: string; readonly mcp?: boolean; readonly name?: string };
   readonly name?: string;
 }
 
@@ -310,8 +317,8 @@ export function readToolkitParticipantSnapshot(info: EditorOpenInfo): ToolkitPar
       'entity_meta',
       entityMeta
         ? {
-            ...optField('id', readIdLike(entityMeta['id'])),
-            ...optField('project_id', readIdLike(entityMeta['project_id'])),
+            ...optField('id', readObjectId(entityMeta['id'])),
+            ...optField('project_id', readObjectId(entityMeta['project_id'])),
             ...optField('name', readStringField(entityMeta['name'])),
           }
         : undefined,
@@ -319,7 +326,7 @@ export function readToolkitParticipantSnapshot(info: EditorOpenInfo): ToolkitPar
     ...optField(
       'meta',
       meta
-        ? { ...optField('id', readIdLike(meta['id'])), ...optField('mcp', readBooleanField(meta['mcp'])), ...optField('name', readStringField(meta['name'])) }
+        ? { ...optField('id', readObjectId(meta['id'])), ...optField('mcp', readBooleanField(meta['mcp'])), ...optField('name', readStringField(meta['name'])) }
         : undefined,
     ),
     ...optField('name', readStringField(wire['name'])),

@@ -29,7 +29,7 @@ import {
 } from '@/shared/api/generated/auth/auth';
 
 import type { PersonalAccessToken, TokenExpirationRequest } from '../model/types';
-import { wireId, type ProjectId } from '@elitea/client-core/ids';
+import { type ProjectId } from '@elitea/client-core/ids';
 
 /*
  * `eliteaFetch` — and so every generated fetcher built on it — resolves the
@@ -107,7 +107,7 @@ export interface CreatedTokenResponse {
  */
 export async function createToken(params: CreateTokenParams): Promise<CreatedTokenResponse> {
   const { admin_scopes: scopes, project_id: project, ...rest } = params;
-  const response = await createPersonalTokenRequest({ ...rest, ...(project === undefined || project === null ? {} : { project_id: wireId(project) }), ...(scopes === undefined ? {} : { admin_scopes: [...scopes] }) });
+  const response = await createPersonalTokenRequest({ ...rest, ...(project === undefined || project === null ? {} : { project_id: project }), ...(scopes === undefined ? {} : { admin_scopes: [...scopes] }) });
   return (response as { data: CreatedTokenResponse }).data;
 }
 

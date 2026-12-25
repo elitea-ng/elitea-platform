@@ -10,6 +10,7 @@ package repos
 
 import (
 	"context"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"strings"
 	"testing"
 	"time"
@@ -22,7 +23,7 @@ import (
 
 // seedLedgerRow writes one ledger row the way the writer shapes it: a
 // decision by a person when actor > 0, else a system pause.
-func seedLedgerRow(t *testing.T, pool *pgxpool.Pool, projectID int64, executionID, interruptID, outcome string, actor int64) {
+func seedLedgerRow(t *testing.T, pool *pgxpool.Pool, projectID objectids.ProjectID, executionID, interruptID, outcome string, actor int64) {
 	t.Helper()
 	phase, kind, actorArg := "pause", "system", any(nil)
 	if outcome != "paused" {
@@ -68,14 +69,14 @@ func inTx(ctx context.Context, pool *pgxpool.Pool, statements ...string) error {
 func TestApprovalLedgerGuardAdmitsOnlyTheNamedPaths(t *testing.T) {
 	pool := newMigratedPostgresIntegrationPool(t)
 	ctx := context.Background()
-	seedLedgerRow(t, pool, 61, "exec-guard-a", "i-1", "approved", 7)
-	seedLedgerRow(t, pool, 61, "exec-guard-b", "i-1", "rejected", 8)
-	seedLedgerRow(t, pool, 62, "exec-guard-c", "i-1", "approved", 7)
+	seedLedgerRow(t, pool, objectids.ProjectIDFromTestNumber(61), "exec-guard-a", "i-1", "approved", 7)
+	seedLedgerRow(t, pool, objectids.ProjectIDFromTestNumber(61), "exec-guard-b", "i-1", "rejected", 8)
+	seedLedgerRow(t, pool, objectids.ProjectIDFromTestNumber(62), "exec-guard-c", "i-1", "approved", 7)
 
 	refused := map[string][]string{
 		"a plain delete":              {`DELETE FROM elitea_runtime.approval_ledger`},
 		"a delete of another run":     {`SELECT set_config('elitea.approval_ledger_delete', 'run:exec-guard-a', true)`, `DELETE FROM elitea_runtime.approval_ledger WHERE execution_id = 'exec-guard-b'`},
-		"a delete of another project": {`SELECT set_config('elitea.approval_ledger_delete', 'project:61', true)`, `DELETE FROM elitea_runtime.approval_ledger WHERE project_id = 62`},
+		"a delete of another project": {`SELECT set_config('elitea.approval_ledger_delete', 'project:00000000-0000-0000-0000-000000000061', true)`, `DELETE FROM elitea_runtime.approval_ledger WHERE project_id = '00000000-0000-0000-0000-000000000062'`},
 		"a plain update":              {`UPDATE elitea_runtime.approval_ledger SET outcome = 'rejected' WHERE execution_id = 'exec-guard-a'`},
 		"an update of another column under the erasure setting": {`SELECT set_config('elitea.approval_ledger_erasure', 'user:7', true)`, `UPDATE elitea_runtime.approval_ledger SET outcome = 'rejected' WHERE actor_user_id = 7`},
 		"an erasure that also changes another column":           {`SELECT set_config('elitea.approval_ledger_erasure', 'user:7', true)`, `UPDATE elitea_runtime.approval_ledger SET actor_kind = 'erased', actor_user_id = NULL, tool_name = 'x' WHERE actor_user_id = 7`},
@@ -108,8 +109,8 @@ func TestApprovalLedgerGuardAdmitsOnlyTheNamedPaths(t *testing.T) {
 		t.Fatalf("the delete of the named run: %v", err)
 	}
 	if err := inTx(ctx, pool,
-		`SELECT set_config('elitea.approval_ledger_delete', 'project:62', true)`,
-		`DELETE FROM elitea_runtime.approval_ledger WHERE project_id = 62`); err != nil {
+		`SELECT set_config('elitea.approval_ledger_delete', 'project:00000000-0000-0000-0000-000000000062', true)`,
+		`DELETE FROM elitea_runtime.approval_ledger WHERE project_id = '00000000-0000-0000-0000-000000000062'`); err != nil {
 		t.Fatalf("the delete of the named project: %v", err)
 	}
 	if got := ledgerCount(t, pool, `true`); got != 1 {
@@ -126,25 +127,25 @@ func TestApprovalLedgerGuardAdmitsOnlyTheNamedPaths(t *testing.T) {
 func TestApprovalLedgerFollowsTheRunRetention(t *testing.T) {
 	pool, store, service, content := setUpRunSteps(t)
 	ctx := context.Background()
-	seedEgressExecution(t, pool, "exec-al-old", 3, 31)
-	seedEgressExecution(t, pool, "exec-al-held", 3, 32)
+	seedEgressExecution(t, pool, "exec-al-old", objectids.ProjectIDFromTestNumber(3), objectids.ApplicationIDFromTestNumber(31))
+	seedEgressExecution(t, pool, "exec-al-held", objectids.ProjectIDFromTestNumber(3), objectids.ApplicationIDFromTestNumber(32))
 	for _, run := range []string{"exec-al-old", "exec-al-held"} {
 		if _, err := service.Report(ctx, run, 1, twoToolsAndARetrieval()); err != nil {
 			t.Fatal(err)
 		}
-		seedLedgerRow(t, pool, 3, run, "i-1", "paused", 0)
-		seedLedgerRow(t, pool, 3, run, "i-2", "approved", 7)
+		seedLedgerRow(t, pool, objectids.ProjectIDFromTestNumber(3), run, "i-1", "paused", 0)
+		seedLedgerRow(t, pool, objectids.ProjectIDFromTestNumber(3), run, "i-2", "approved", 7)
 	}
 	// A run whose steps were never recorded keeps its rows: no run delete
 	// names it.
-	seedLedgerRow(t, pool, 3, "exec-al-unrecorded", "i-1", "approved", 7)
+	seedLedgerRow(t, pool, objectids.ProjectIDFromTestNumber(3), "exec-al-unrecorded", "i-1", "approved", 7)
 	old := time.Now().Add(-10 * 24 * time.Hour)
 	asReplica(t, pool, `UPDATE elitea_runtime.run_steps SET recorded_at = $1`, old)
 	if _, err := pool.Exec(ctx, `UPDATE elitea_runtime.run_step_heads SET updated_at = $1`, old); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := pool.Exec(ctx, `
-INSERT INTO elitea_runtime.legal_holds (scope, project_id, agent_id, reason, created_by) VALUES ('agent', 3, 32, 'litigation', 1)`); err != nil {
+INSERT INTO elitea_runtime.legal_holds (scope, project_guid, agent_guid, reason, created_by) VALUES ('agent', '00000000-0000-0000-0000-000000000003', '00000000-0000-0000-0000-000000000032', 'litigation', 1)`); err != nil {
 		t.Fatal(err)
 	}
 	for class, days := range map[string]int{"step_content": 1, "step_record": 7} {
@@ -187,10 +188,8 @@ func TestApprovalLedgerPurgesReleasedRowsOfDeletedProjects(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	const deleted, live = 7701, 7702
-	if _, err := pool.Exec(ctx, `INSERT INTO centry.project (id) VALUES ($1)`, live); err != nil {
-		t.Fatal(err)
-	}
+	deleted, live := objectids.ProjectIDFromTestNumber(7701), objectids.ProjectIDFromTestNumber(7702)
+	seedBareProject(t, pool, live)
 	if _, err := pool.Exec(ctx, `
 INSERT INTO centry.project_deletions (project_id, cleanup) VALUES ($1, '{}'::jsonb), ($2, '{}'::jsonb)`, deleted, live); err != nil {
 		t.Fatal(err)
@@ -233,7 +232,7 @@ INSERT INTO elitea_runtime.legal_holds (scope, user_id, reason, created_by) VALU
 func TestEraseApprovalActorsKeepsTheRowsCounted(t *testing.T) {
 	pool := newMigratedPostgresIntegrationPool(t)
 	ctx := context.Background()
-	const project, application = 3, 4401
+	project, application := objectids.ProjectIDFromTestNumber(3), objectids.ApplicationIDFromTestNumber(4401)
 	seedEgressExecution(t, pool, "exec-er-1", project, application)
 	if _, err := pool.Exec(ctx, `
 INSERT INTO elitea_lifecycle.agent_registry (tenant_project_id, application_id, risk_tier) VALUES ($1, $2, 'low')`, project, application); err != nil {
@@ -246,6 +245,7 @@ INSERT INTO elitea_lifecycle.agent_registry (tenant_project_id, application_id, 
 	if err != nil {
 		t.Fatal(err)
 	}
+	defer func() { _ = tx.Rollback(context.WithoutCancel(t.Context())) }()
 	erased, err := EraseApprovalActors(ctx, tx, []int64{7, 12345})
 	if err != nil || erased != 1 {
 		_ = tx.Rollback(ctx)
@@ -287,7 +287,8 @@ INSERT INTO elitea_lifecycle.agent_registry (tenant_project_id, application_id, 
 	defer rows.Close()
 	found := false
 	for rows.Next() {
-		var p, a int64
+		var p objectids.ProjectID
+		var a objectids.ApplicationID
 		var state string
 		var runs, failed, capped, trips, rejections, hits int
 		var spend float64
@@ -306,7 +307,7 @@ INSERT INTO elitea_lifecycle.agent_registry (tenant_project_id, application_id, 
 		t.Fatal(err)
 	}
 	if !found {
-		t.Fatalf("no scorecard row for agent %d", application)
+		t.Fatalf("no scorecard row for agent %s", application)
 	}
 }
 
@@ -320,7 +321,7 @@ func TestApprovalLedgerPurgeIsNotStarvedByFullyHeldProjects(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	const heldProject, releasedProject = 7801, 7802
+	heldProject, releasedProject := objectids.ProjectIDFromTestNumber(7801), objectids.ProjectIDFromTestNumber(7802)
 	if _, err := pool.Exec(ctx, `
 INSERT INTO centry.project_deletions (project_id, cleanup) VALUES ($1, '{}'::jsonb), ($2, '{}'::jsonb)`, heldProject, releasedProject); err != nil {
 		t.Fatal(err)
@@ -328,7 +329,7 @@ INSERT INTO centry.project_deletions (project_id, cleanup) VALUES ($1, '{}'::jso
 	seedLedgerRow(t, pool, heldProject, "exec-st-1", "i-1", "approved", 9101)
 	seedLedgerRow(t, pool, releasedProject, "exec-st-2", "i-1", "approved", 9102)
 	if _, err := pool.Exec(ctx, `
-INSERT INTO elitea_runtime.legal_holds (scope, project_id, reason, created_by) VALUES ('project', $1, 'case', 1)`, heldProject); err != nil {
+INSERT INTO elitea_runtime.legal_holds (scope, project_guid, reason, created_by) VALUES ('project', $1, 'case', 1)`, heldProject); err != nil {
 		t.Fatal(err)
 	}
 	if purged, err := store.PurgeDeletedProjectApprovals(ctx, 1); err != nil || purged != 1 {
@@ -355,7 +356,7 @@ func TestEraseApprovalActorsWaitsForAUserHold(t *testing.T) {
 	}
 	const heldPerson, freeA, freeB = 9201, 9202, 9203
 	for i, actor := range []int64{heldPerson, freeA, freeB} {
-		seedLedgerRow(t, pool, 5, "exec-uh", "i-"+string(rune('a'+i)), "approved", actor)
+		seedLedgerRow(t, pool, objectids.ProjectIDFromTestNumber(5), "exec-uh", "i-"+string(rune('a'+i)), "approved", actor)
 	}
 	var hold int64
 	if err := pool.QueryRow(ctx, `
@@ -372,6 +373,7 @@ INSERT INTO elitea_runtime.legal_holds (scope, user_id, reason, created_by) VALU
 	if err != nil {
 		t.Fatal(err)
 	}
+	defer func() { _ = tx.Rollback(context.WithoutCancel(t.Context())) }()
 	erased, err := EraseApprovalActors(ctx, tx, []int64{heldPerson, freeA, freeB})
 	if err != nil || erased != 2 {
 		_ = tx.Rollback(ctx)

@@ -47,7 +47,7 @@ import { eliteaFetch } from '@/shared/api/generated/mutator';
 import { unwrapBody, unwrapListPage } from '@/shared/api/unwrap';
 
 import { keepWhilePaging } from './keepWhilePaging';
-import { wireId, type ProjectId } from '@elitea/client-core/ids';
+import { type ProjectId } from '@elitea/client-core/ids';
 
 /** Only `administration` has a handler, server-side as in the legacy API. */
 export const ADMIN_MODE = 'administration';
@@ -78,7 +78,7 @@ export type ProjectStatus = 'active' | 'suspended' | 'failed';
  * declare them.
  */
 export interface AdminProjectRow {
-  readonly id: number;
+  readonly id: string;
   readonly name: string;
   readonly owner_id: number;
   /** The owner's display name, falling back to their email. `''` if unknown. */
@@ -379,7 +379,7 @@ export function useProjectUserActivity(
   dateTo: string,
 ): UseQueryResult<ProjectUserActivityRow[], unknown> {
   const params: ListProjectUserActivityParams = {
-    project_id: wireId(projectId),
+    project_id: projectId,
     ...(dateFrom ? { date_from: dateFrom } : {}),
     ...(dateTo ? { date_to: dateTo } : {}),
   };

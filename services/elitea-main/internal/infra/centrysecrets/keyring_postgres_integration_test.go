@@ -27,6 +27,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/libs/go/vaultkey"
 	v2secrets "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/secrets"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/idforms"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/centrysecrets"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/migrate"
 	bootstrapschema "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/migrations"
@@ -118,8 +119,9 @@ func storedKeyID(t *testing.T, pool *pgxpool.Pool, vaultID string) *string {
 func TestKeyRingRowStaysReadableAcrossAnActiveKidChange(t *testing.T) {
 	pool := newKeyringDatabase(t)
 	ctx := context.Background()
-	const project = int64(41)
-	projectID := fmt.Sprint(project)
+	project := objectids.ProjectIDFromTestNumber(41)
+	projectID := project.String()
+	other := objectids.ProjectIDFromTestNumber(42)
 
 	// 1. Kid a is active: the handler mints the project's vault and records a.
 	ringA := keyringRing(t, "a", "a", "legacy")
@@ -127,7 +129,7 @@ func TestKeyRingRowStaysReadableAcrossAnActiveKidChange(t *testing.T) {
 	if err := writerA.StoreSecret(ctx, nil, projectID, "api_key", "value-under-a"); err != nil {
 		t.Fatalf("store under kid a: %v", err)
 	}
-	if kid := storedKeyID(t, pool, "project-"+projectID); kid == nil || *kid != "a" {
+	if kid := storedKeyID(t, pool, idforms.ProjectVaultRowID(projectID)); kid == nil || *kid != "a" {
 		t.Fatalf("the key row records %v; want the active kid a", kid)
 	}
 
@@ -139,7 +141,7 @@ func TestKeyRingRowStaysReadableAcrossAnActiveKidChange(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer loader.Destroy()
-	vault, err := loader.LoadProjectVault(ctx, objectids.ProjectID(project))
+	vault, err := loader.LoadProjectVault(ctx, project)
 	if err != nil {
 		t.Fatalf("load the vault written under a with b active: %v", err)
 	}
@@ -155,19 +157,19 @@ func TestKeyRingRowStaysReadableAcrossAnActiveKidChange(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer repository.Destroy()
-	if err := repository.MutateProject(ctx, objectids.ProjectID(project), []centrysecrets.Mutation{
+	if err := repository.MutateProject(ctx, project, []centrysecrets.Mutation{
 		{Collection: centrysecrets.HiddenSecrets, Name: "second", Value: "written-with-b-active"},
 	}); err != nil {
 		t.Fatalf("rewrite the vault with b active: %v", err)
 	}
-	if kid := storedKeyID(t, pool, "project-"+projectID); kid == nil || *kid != "a" {
+	if kid := storedKeyID(t, pool, idforms.ProjectVaultRowID(projectID)); kid == nil || *kid != "a" {
 		t.Fatalf("a rewrite moved the key row to %v; the row's kid changes only with a re-wrap", kid)
 	}
 	// A vault minted now is wrapped under b.
-	if err := writerB.StoreSecret(ctx, nil, "42", "fresh", "value-under-b"); err != nil {
+	if err := writerB.StoreSecret(ctx, nil, other.String(), "fresh", "value-under-b"); err != nil {
 		t.Fatalf("store under kid b: %v", err)
 	}
-	if kid := storedKeyID(t, pool, "project-42"); kid == nil || *kid != "b" {
+	if kid := storedKeyID(t, pool, idforms.ProjectVaultRowID(other.String())); kid == nil || *kid != "b" {
 		t.Fatalf("a new key row records %v; want the active kid b", kid)
 	}
 
@@ -175,7 +177,7 @@ func TestKeyRingRowStaysReadableAcrossAnActiveKidChange(t *testing.T) {
 	// naming a, and the row is left as it is.
 	ringB := keyringRing(t, "b", "b", "legacy")
 	var before []byte
-	if err := pool.QueryRow(ctx, `SELECT data FROM centry.secrets_data WHERE id = 'project-41'`).Scan(&before); err != nil {
+	if err := pool.QueryRow(ctx, `SELECT data FROM centry.secrets_data WHERE id = $1`, idforms.ProjectVaultRowID(projectID)).Scan(&before); err != nil {
 		t.Fatal(err)
 	}
 	var keyRow []byte
@@ -183,7 +185,7 @@ func TestKeyRingRowStaysReadableAcrossAnActiveKidChange(t *testing.T) {
 	var dataRow []byte
 	if err := pool.QueryRow(ctx, `
 SELECT k.data, k.key_id, d.data FROM centry.secrets_key k JOIN centry.secrets_data d ON d.id = k.id
-WHERE k.id = 'project-41'`).Scan(&keyRow, &keyID, &dataRow); err != nil {
+WHERE k.id = $1`, idforms.ProjectVaultRowID(projectID)).Scan(&keyRow, &keyID, &dataRow); err != nil {
 		t.Fatal(err)
 	}
 	_, err = centrysecrets.OpenWithRing(ringB, keyID, keyRow, dataRow)
@@ -198,7 +200,7 @@ WHERE k.id = 'project-41'`).Scan(&keyRow, &keyID, &dataRow); err != nil {
 		t.Fatal(err)
 	}
 	defer repositoryB.Destroy()
-	err = repositoryB.MutateProject(ctx, objectids.ProjectID(project), []centrysecrets.Mutation{
+	err = repositoryB.MutateProject(ctx, project, []centrysecrets.Mutation{
 		{Collection: centrysecrets.HiddenSecrets, Name: "third", Value: "never-written"},
 	})
 	assertUnknownKid(t, "the current-vault repository", err, "a")
@@ -208,11 +210,11 @@ WHERE k.id = 'project-41'`).Scan(&keyRow, &keyID, &dataRow); err != nil {
 		t.Fatal(err)
 	}
 	defer loaderB.Destroy()
-	if _, err := loaderB.LoadProjectVault(ctx, objectids.ProjectID(project)); !errors.Is(err, storage.ErrContentUnavailable) || errors.Is(err, storage.ErrVaultAbsent) {
+	if _, err := loaderB.LoadProjectVault(ctx, project); !errors.Is(err, storage.ErrContentUnavailable) || errors.Is(err, storage.ErrVaultAbsent) {
 		t.Fatalf("loader with a removed = %v; want unavailable, never absent", err)
 	}
 	var after []byte
-	if err := pool.QueryRow(ctx, `SELECT data FROM centry.secrets_data WHERE id = 'project-41'`).Scan(&after); err != nil {
+	if err := pool.QueryRow(ctx, `SELECT data FROM centry.secrets_data WHERE id = $1`, idforms.ProjectVaultRowID(projectID)).Scan(&after); err != nil {
 		t.Fatal(err)
 	}
 	if string(after) != string(before) {

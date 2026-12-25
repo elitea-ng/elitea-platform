@@ -24,7 +24,7 @@ it('lists an invited person in a new chat, with no way to remove a row the serve
   const Root = (): ReactElement => (
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
       <ThemeProvider theme={theme} defaultMode={DEFAULT_COLOR_SCHEME}>
-        <ChatParticipantsPanel activeConversation={{ isNew: true }} invitedPeople={INVITED} activeParticipant={undefined} projectId="5" isMcpVisible={false} handlers={handlers} />
+        <ChatParticipantsPanel activeConversation={{ isNew: true }} invitedPeople={INVITED} activeParticipant={undefined} projectId={'00000005-0000-4000-8001-000000000000'} isMcpVisible={false} handlers={handlers} />
       </ThemeProvider>
     </QueryClientProvider>
   );

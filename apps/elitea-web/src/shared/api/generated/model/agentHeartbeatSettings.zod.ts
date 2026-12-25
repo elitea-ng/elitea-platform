@@ -46,7 +46,7 @@ import { AgentHeartbeatRelease } from "./agentHeartbeatRelease.zod";
 
 export const AgentHeartbeatSettings = zod
   .object({
-    application_id: zod.int(),
+    application_id: zod.uuid(),
     configured: zod
       .boolean()
       .describe("false when nobody turned the heartbeat on yet."),

@@ -2180,7 +2180,7 @@ fn pending_wait_events(arguments: Value) -> Vec<Event> {
     }
     events[1].provider_metadata.insert(
         super::external_wait::EXTERNAL_WAIT_METADATA_KEY.to_owned(),
-        json!({"wait_id": "0b6f0e0a-1d6e-4a55-9a59-5d5d4d2b6a10", "toolkit_name": "gh", "toolkit_id": 3})
+        json!({"wait_id": "0b6f0e0a-1d6e-4a55-9a59-5d5d4d2b6a10", "toolkit_name": "gh", "toolkit_id": "00000000-0000-0000-0000-000000000003"})
             .to_string(),
     );
     events

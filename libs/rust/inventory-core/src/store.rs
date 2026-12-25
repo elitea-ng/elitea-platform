@@ -17,6 +17,7 @@ use elitea_object_ids::{ProjectId, ToolkitId};
 use serde_json::{Map, Value};
 use std::collections::BTreeMap;
 use std::future::Future;
+use uuid::Uuid;
 
 /// Which graph: the platform project and the Inventory toolkit
 /// (`application_id`), as the sub-application host sends them.
@@ -27,8 +28,7 @@ pub struct GraphKey {
     pub application_id: ToolkitId,
 }
 
-/// A graph address that is not a pair of positive integers; the message
-/// says which.
+/// A graph address that is not a pair of GUIDs; the message says which.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct InvalidKey(pub String);
 
@@ -43,49 +43,60 @@ impl std::error::Error for InvalidKey {}
 impl GraphKey {
     /// The one graph of a store that holds a single graph (the desktop's
     /// index of one workspace folder).
+    ///
+    /// The ids are fixed GUIDs of this crate: they name no object of a
+    /// platform, they only fill the key columns of the store.
     pub const LOCAL: Self = Self {
-        project_id: ProjectId::from_i64(1),
-        application_id: ToolkitId::from_i64(1),
+        project_id: ProjectId::from_uuid(Uuid::from_u128(1)),
+        application_id: ToolkitId::from_uuid(Uuid::from_u128(1)),
     };
 
-    /// A key from two positive ids.
+    /// A key from the project and the toolkit.
     ///
     /// # Errors
     ///
-    /// [`InvalidKey`] for an id below 1.
-    pub fn new(project_id: i64, application_id: i64) -> Result<Self, InvalidKey> {
-        if project_id < 1 || application_id < 1 {
-            return Err(InvalidKey(format!(
-                "a graph is addressed by a positive project id and toolkit id, got {project_id} and {application_id}"
-            )));
+    /// [`InvalidKey`] for the nil GUID, which names no object.
+    pub fn new(project_id: ProjectId, application_id: ToolkitId) -> Result<Self, InvalidKey> {
+        if !project_id.is_valid() || !application_id.is_valid() {
+            return Err(InvalidKey(
+                "a graph is addressed by a project id and a toolkit id, and neither may be the nil GUID"
+                    .to_owned(),
+            ));
         }
         Ok(Self {
-            project_id: ProjectId::from_i64(project_id),
-            application_id: ToolkitId::from_i64(application_id),
+            project_id,
+            application_id,
         })
     }
 
     /// The key of a call's `project_id` and `application_id` arguments:
-    /// integers, or strings of one (the host forwards what the request
-    /// carried).
+    /// strings in the canonical GUID form (the host forwards what the
+    /// request carried). A number or any other text names no graph.
     ///
     /// # Errors
     ///
     /// [`InvalidKey`] naming the missing or malformed argument.
     pub fn from_arguments(arguments: &Map<String, Value>) -> Result<Self, InvalidKey> {
-        let id = |name: &str| -> Result<i64, InvalidKey> {
-            let parsed = match arguments.get(name) {
-                Some(Value::Number(number)) => number.as_i64(),
-                Some(Value::String(text)) => text.trim().parse().ok(),
-                _ => None,
-            };
-            parsed.ok_or_else(|| {
-                InvalidKey(format!(
-                    "the call carries no integer {name}, so it names no graph"
-                ))
-            })
+        let text = |name: &str| -> Result<&str, InvalidKey> {
+            match arguments.get(name) {
+                Some(Value::String(text)) => Ok(text.as_str()),
+                _ => Err(InvalidKey(format!(
+                    "the call carries no GUID {name}, so it names no graph"
+                ))),
+            }
         };
-        Self::new(id("project_id")?, id("application_id")?)
+        let malformed = |name: &str| {
+            InvalidKey(format!(
+                "the call's {name} is not a canonical GUID, so it names no graph"
+            ))
+        };
+        let project_id = text("project_id")?
+            .parse::<ProjectId>()
+            .map_err(|_| malformed("project_id"))?;
+        let application_id = text("application_id")?
+            .parse::<ToolkitId>()
+            .map_err(|_| malformed("application_id"))?;
+        Self::new(project_id, application_id)
     }
 }
 
@@ -349,22 +360,33 @@ mod tests {
     use serde_json::json;
 
     #[test]
-    fn keys_are_positive_integers_from_numbers_or_digit_strings() {
+    fn keys_are_canonical_guids_from_strings() {
         let key = |arguments: Value| {
             GraphKey::from_arguments(arguments.as_object().unwrap_or(&Map::new()))
         };
+        let project = "0b6a3c9e-7f1d-4c52-9a8e-2d4f6b1c3e57";
+        let toolkit = "5e0f2c14-9d3a-4b68-8c71-a3b4d5e6f708";
+        let ok = key(json!({"project_id": project, "application_id": toolkit})).ok();
         assert_eq!(
-            key(json!({"project_id": 3, "application_id": "17"})).ok(),
-            GraphKey::new(3, 17).ok()
+            ok.map(|key| (key.project_id.to_string(), key.application_id.to_string())),
+            Some((project.to_owned(), toolkit.to_owned()))
         );
         for refused in [
-            json!({"project_id": 3}),
-            json!({"project_id": "x", "application_id": 1}),
-            json!({"project_id": 0, "application_id": 1}),
-            json!({"project_id": 1.5, "application_id": 1}),
+            json!({"project_id": project}),
+            json!({"project_id": "x", "application_id": toolkit}),
+            json!({"project_id": 3, "application_id": toolkit}),
+            json!({"project_id": "3", "application_id": toolkit}),
+            json!({"project_id": project.to_uppercase(), "application_id": toolkit}),
+            json!({"project_id": format!(" {project}"), "application_id": toolkit}),
+            json!({"project_id": "00000000-0000-0000-0000-000000000000", "application_id": toolkit}),
+            json!({"project_id": project, "application_id": null}),
         ] {
             assert!(key(refused.clone()).is_err(), "{refused}");
         }
-        assert_eq!(GraphKey::new(1, 1).ok(), Some(GraphKey::LOCAL));
+        assert_eq!(
+            GraphKey::new(GraphKey::LOCAL.project_id, GraphKey::LOCAL.application_id).ok(),
+            Some(GraphKey::LOCAL)
+        );
+        assert!(GraphKey::new(ProjectId::default(), GraphKey::LOCAL.application_id).is_err());
     }
 }

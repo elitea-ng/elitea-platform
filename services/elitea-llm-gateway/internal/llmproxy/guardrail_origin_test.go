@@ -93,7 +93,7 @@ func serveOriginWith(t *testing.T, assembler, body string, digests bool, row pol
 	h := newTestHandler(router, nil, trustSecret, opts...)
 	req := guardPost("/llm/v1/chat/completions", body)
 	if assembler == "v2" {
-		SignIdentityHeaders(req.Header, trustSecret, "42", "7", "", "exec-1")
+		SignIdentityHeaders(req.Header, trustSecret, "00000000-0000-0000-0000-000000000042", "7", "", "exec-1")
 	} else {
 		SignIdentityHeadersWithAssembler(req.Header, trustSecret, "42", "7", "", "exec-1", assembler)
 	}

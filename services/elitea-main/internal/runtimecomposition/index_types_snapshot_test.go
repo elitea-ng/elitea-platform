@@ -6,12 +6,12 @@ import (
 	"encoding/json"
 	"errors"
 
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"os"
 	"strings"
 	"sync"
 	"testing"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	indextypesapi "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/indextypes"
 )
 
@@ -38,7 +38,7 @@ func TestPinnedCurrentIndexTypesSnapshotMatchesCurrentWorkerSDKProjection(
 		t.Fatalf("digest=%x", snapshot.Digest())
 	}
 
-	result, err := snapshot.GetCurrentIndexTypes(context.Background(), 7)
+	result, err := snapshot.GetCurrentIndexTypes(context.Background(), objectids.ProjectIDFromTestNumber(7))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -81,7 +81,7 @@ func TestCurrentIndexTypesSnapshotReturnsDetachedConcurrentResponses(
 	if err != nil {
 		t.Fatal(err)
 	}
-	first, err := snapshot.GetCurrentIndexTypes(context.Background(), 1)
+	first, err := snapshot.GetCurrentIndexTypes(context.Background(), objectids.ProjectIDFromTestNumber(1))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -89,7 +89,7 @@ func TestCurrentIndexTypesSnapshotReturnsDetachedConcurrentResponses(
 	delete(first.ImageTypes, ".png")
 	first.CodeTypes[".new"] = "text/plain"
 
-	again, err := snapshot.GetCurrentIndexTypes(context.Background(), 2)
+	again, err := snapshot.GetCurrentIndexTypes(context.Background(), objectids.ProjectIDFromTestNumber(2))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -108,14 +108,14 @@ func TestCurrentIndexTypesSnapshotReturnsDetachedConcurrentResponses(
 			defer wait.Done()
 			result, getErr := snapshot.GetCurrentIndexTypes(
 				context.Background(),
-				objectids.ProjectIDFromInt64(int64(projectID)),
+				projectID,
 			)
 			if getErr != nil {
-				t.Errorf("project %d: %v", projectID, getErr)
+				t.Errorf("project %s: %v", projectID, getErr)
 				return
 			}
 			result.CodeTypes[".go"] = "caller/local"
-		}(objectids.ProjectIDFromInt64(int64(index + 1)))
+		}(objectids.ProjectIDFromTestNumber(uint64(index + 1)))
 	}
 	wait.Wait()
 }
@@ -249,12 +249,12 @@ func TestCurrentIndexTypesSnapshotRejectsInvalidOrCanceledRequests(t *testing.T)
 		ctx       context.Context
 		projectID objectids.ProjectID
 	}{
-		{ctx: nil, projectID: 1},
-		{ctx: context.Background(), projectID: 0},
+		{ctx: nil, projectID: objectids.ProjectIDFromTestNumber(1)},
+		{ctx: context.Background(), projectID: objectids.ProjectID{}},
 	} {
 		if _, err := snapshot.GetCurrentIndexTypes(
 			request.ctx,
-			objectids.ProjectIDFromInt64(int64(request.projectID)),
+			request.projectID,
 		); !errors.Is(err, ErrCurrentIndexTypesSnapshotInvalid) {
 			t.Fatalf("request=%+v error=%v", request, err)
 		}
@@ -263,7 +263,7 @@ func TestCurrentIndexTypesSnapshotRejectsInvalidOrCanceledRequests(t *testing.T)
 	cancel()
 	if _, err := snapshot.GetCurrentIndexTypes(
 		canceled,
-		1,
+		objectids.ProjectIDFromTestNumber(1),
 	); !errors.Is(err, context.Canceled) {
 		t.Fatalf("canceled error=%v", err)
 	}
@@ -271,7 +271,7 @@ func TestCurrentIndexTypesSnapshotRejectsInvalidOrCanceledRequests(t *testing.T)
 	var nilSnapshot *CurrentIndexTypesSnapshot
 	if _, err := nilSnapshot.GetCurrentIndexTypes(
 		context.Background(),
-		1,
+		objectids.ProjectIDFromTestNumber(1),
 	); !errors.Is(err, ErrCurrentIndexTypesSnapshotInvalid) {
 		t.Fatalf("nil snapshot error=%v", err)
 	}

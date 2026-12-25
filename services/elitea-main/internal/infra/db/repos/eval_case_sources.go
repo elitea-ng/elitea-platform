@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"strconv"
 	"strings"
 
 	"github.com/jackc/pgx/v5"
@@ -144,8 +143,8 @@ func evalConversationKind(kind string, runs, none int) string {
 // evalAgentIs matches an agent participant to an agent of THIS project. A
 // published agent of another project can have the same numeric id. A
 // participant stored without a project is this project's.
-func evalAgentIs(project int) string {
-	return fmt.Sprintf(`COALESCE(NULLIF(agent.entity_meta ->> 'project_id', ''), $%[1]d::text) = $%[1]d::text`, project)
+func evalAgentIs(projectArg int) string {
+	return fmt.Sprintf(`COALESCE(NULLIF(agent.entity_meta ->> 'project_id', ''), $%[1]d::text) = $%[1]d::text`, projectArg)
 }
 
 // ListCaseTurns lists one agent's turns, newest first, that the actor in ctx
@@ -163,7 +162,7 @@ func (r *EvalDatasetsRepo) ListCaseTurns(
 	if err != nil {
 		return evaluation.CaseTurnPage{}, err
 	}
-	args := []any{projectID, strconv.Itoa(int(filter.ApplicationID.Int64())), evalRunSources, evalNoCaseSources, filter.Limit + 1, filter.Offset}
+	args := []any{projectID, filter.ApplicationID.String(), evalRunSources, evalNoCaseSources, filter.Limit + 1, filter.Offset}
 	visible, visibleArgs := access.Predicate(schema, "c", len(args)+1, chatauthority.Detail)
 	args = append(args, visibleArgs...)
 	where := []string{
@@ -186,7 +185,7 @@ func (r *EvalDatasetsRepo) ListCaseTurns(
 			ORDER BY answer.created_at DESC, answer.id DESC
 			LIMIT $5 OFFSET $6
 		)
-		SELECT answer.uuid::text, COALESCE(c.uuid::text, ''), COALESCE(c.name, ''), c.is_private, answer.created_at,
+		SELECT answer.uuid::text, COALESCE(c.id::text, ''), COALESCE(c.name, ''), c.is_private, answer.created_at,
 		       ` + evalTurnText(schema, "question") + `, ` + evalTurnText(schema, "answer") + fmt.Sprintf(`
 		FROM page
 		JOIN %[1]s.chat_message_group AS answer ON answer.id = page.answer_id
@@ -265,7 +264,7 @@ func (r *EvalDatasetsRepo) AddCaseFromTurn(
 				evalConversationKind(evaluation.CaseTurnKindRuns, 3, 4) + ")",
 		}
 		if applicationID != nil {
-			args = append(args, strconv.FormatInt(applicationID.Int64(), 10))
+			args = append(args, applicationID.String())
 			where = append(where, fmt.Sprintf(`agent.entity_meta ->> 'id' = $%d`, len(args)))
 		}
 		var question, answer string

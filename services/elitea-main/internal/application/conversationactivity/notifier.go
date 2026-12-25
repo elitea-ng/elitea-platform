@@ -108,7 +108,7 @@ type Notifier struct {
 	slots  chan struct{}
 	// mu guards sent: per conversation, the last state frame published.
 	mu   sync.Mutex
-	sent map[int64]Frame
+	sent map[objectids.ConversationID]Frame
 	// sync runs the reads on the caller's goroutine (tests).
 	sync bool
 }
@@ -128,7 +128,7 @@ func New(store Store, bus Bus, logger *slog.Logger, opts ...Option) *Notifier {
 	if logger == nil {
 		logger = slog.Default()
 	}
-	n := &Notifier{store: store, bus: bus, logger: logger, slots: make(chan struct{}, maxInFlight), sent: map[int64]Frame{}}
+	n := &Notifier{store: store, bus: bus, logger: logger, slots: make(chan struct{}, maxInFlight), sent: map[objectids.ConversationID]Frame{}}
 	for _, opt := range opts {
 		opt(n)
 	}
@@ -137,7 +137,7 @@ func New(store Store, bus Bus, logger *slog.Logger, opts ...Option) *Notifier {
 
 // ConversationChanged: a turn of the conversation was admitted (it runs).
 func (n *Notifier) ConversationChanged(ctx context.Context, projectID objectids.ProjectID, conversationUUID string) {
-	if n == nil || projectID <= 0 || conversationUUID == "" {
+	if n == nil || !projectID.Valid() || conversationUUID == "" {
 		return
 	}
 	n.run(ctx, "conversation", func(ctx context.Context) (Snapshot, bool, error) {
@@ -158,7 +158,7 @@ func (n *Notifier) ExecutionChanged(ctx context.Context, executionID string) {
 
 // MessageChanged: the turn that answers with the message group was stopped.
 func (n *Notifier) MessageChanged(ctx context.Context, projectID objectids.ProjectID, messageUUID string) {
-	if n == nil || projectID <= 0 || messageUUID == "" {
+	if n == nil || !projectID.Valid() || messageUUID == "" {
 		return
 	}
 	n.run(ctx, "message", func(ctx context.Context) (Snapshot, bool, error) {
@@ -169,7 +169,7 @@ func (n *Notifier) MessageChanged(ctx context.Context, projectID objectids.Proje
 // Read tells the reader's other devices that the reader read the
 // conversation up to readAt. Synchronous: the read route already wrote it.
 func (n *Notifier) Read(ctx context.Context, projectID objectids.ProjectID, readerID int64, conversationID objectids.ConversationID, conversationUUID string, readAt string) {
-	if n == nil || projectID <= 0 || readerID <= 0 || conversationID <= 0 {
+	if n == nil || !projectID.Valid() || readerID <= 0 || !conversationID.Valid() {
 		return
 	}
 	read := false
@@ -188,7 +188,7 @@ func (n *Notifier) run(ctx context.Context, kind string, read func(context.Conte
 			n.logger.WarnContext(readCtx, "conversation activity: read failed", "kind", kind, "err", err)
 			return
 		}
-		if !found || snapshot.Hidden || snapshot.ProjectID <= 0 {
+		if !found || snapshot.Hidden || !snapshot.ProjectID.Valid() {
 			return
 		}
 		frame := snapshot.Frame
@@ -240,13 +240,13 @@ func sameTransition(a, b Frame) bool {
 func (n *Notifier) remember(frame Frame) bool {
 	n.mu.Lock()
 	defer n.mu.Unlock()
-	if last, ok := n.sent[frame.ConversationID.Int64()]; ok && sameTransition(last, frame) {
+	if last, ok := n.sent[frame.ConversationID]; ok && sameTransition(last, frame) {
 		return false
 	}
 	if len(n.sent) >= maxRemembered {
 		clear(n.sent)
 	}
-	n.sent[frame.ConversationID.Int64()] = frame
+	n.sent[frame.ConversationID] = frame
 	return true
 }
 
@@ -255,7 +255,7 @@ func (n *Notifier) remember(frame Frame) bool {
 func (n *Notifier) forget(frame Frame) {
 	n.mu.Lock()
 	defer n.mu.Unlock()
-	if last, ok := n.sent[frame.ConversationID.Int64()]; ok && sameTransition(last, frame) {
-		delete(n.sent, frame.ConversationID.Int64())
+	if last, ok := n.sent[frame.ConversationID]; ok && sameTransition(last, frame) {
+		delete(n.sent, frame.ConversationID)
 	}
 }

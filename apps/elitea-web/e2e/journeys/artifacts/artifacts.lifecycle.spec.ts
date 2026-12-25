@@ -30,7 +30,7 @@
  * an E2E-stack gap, not an app defect. The seed now grants all four
  * `configuration.artifacts.artifacts.*` strings that
  * `mountArtifactRoutes` (router.go:255-262) gates on; measured before/after,
- * DELETE /api/v2/artifacts/buckets/1/<name> went 403 -> 204.
+ * DELETE /api/v2/artifacts/buckets/00000001-0000-4000-8001-000000000000/<name> went 403 -> 204.
  *
  * The two buckets this spec touches still use FIXED names and are reused
  * across runs (rather than one per run): `seedBucketWithFiles` is idempotent

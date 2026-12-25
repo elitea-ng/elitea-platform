@@ -29,8 +29,8 @@ import {
 } from '../fixtures/api';
 
 const MODEL_NAME = process.env['E2E_CHAT_MODEL'] || 'E2E-MOCK-MODEL';
-const CONVERSATIONS_RE = /\/elitea_core\/conversations\/prompt_lib\/(\d+)$/;
-const START_RE = /\/elitea_core\/messages\/prompt_lib\/\d+\/[0-9a-f-]+/;
+const CONVERSATIONS_RE = /\/elitea_core\/conversations\/prompt_lib\/([0-9a-f-]{36})$/;
+const START_RE = /\/elitea_core\/messages\/prompt_lib\/[0-9a-f-]{36}\/[0-9a-f-]+/;
 
 /** Where chat-stream-e2e.sh reads the handoff (relative to apps/elitea-web). */
 const HANDOFF_FILE = path.join('playwright-results', 'chat-trace-handoff.json');

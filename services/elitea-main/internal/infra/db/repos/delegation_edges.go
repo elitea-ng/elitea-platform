@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"slices"
 	"sort"
-	"strconv"
 	"strings"
 
 	"github.com/jackc/pgx/v5"
@@ -94,17 +93,21 @@ type DelegationEdgeResult struct {
 	Grants   []dg.Grant
 }
 
+// edgeGUIDPattern is the SQL literal a tool row's application and version ids
+// must match before they are cast to uuid.
+const edgeGUIDPattern = `'^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'`
+
 // edgeCandidate is one stored attachment of a callee to a version of a caller.
 type edgeCandidate struct {
-	callerID        int64
+	callerID        objectids.ApplicationID
 	callerVersionID objectids.ApplicationVersionID
-	calleeID        int64
+	calleeID        objectids.ApplicationID
 	calleeVersionID objectids.ApplicationVersionID
 	pipeline        bool
 	alias           string
 }
 
-type edgePair struct{ caller, callee int64 }
+type edgePair struct{ caller, callee objectids.ApplicationID }
 
 // DelegationEdges is the migration and the sync.
 type DelegationEdges struct{ grants *DelegationGrants }
@@ -122,7 +125,7 @@ func NewDelegationEdges(grants *DelegationGrants) (*DelegationEdges, error) {
 // whose callee exceeds its caller and that has none.
 func (e *DelegationEdges) Run(ctx context.Context, projectID objectids.ProjectID, options DelegationEdgeOptions) (DelegationEdgeResult, error) {
 	var result DelegationEdgeResult
-	schema, err := tenantSchema(strconv.FormatInt(projectID.Int64(), 10))
+	schema, err := tenantSchema(projectID.String())
 	if err != nil {
 		return result, err
 	}
@@ -244,7 +247,7 @@ func (e *DelegationEdges) Run(ctx context.Context, projectID objectids.ProjectID
 				continue
 			}
 			if err != nil {
-				return fmt.Errorf("delegation edges: propose the edge %d to %d: %w", p.pair.caller, p.pair.callee, err)
+				return fmt.Errorf("delegation edges: propose the edge %s to %s: %w", p.pair.caller, p.pair.callee, err)
 			}
 			result.Created++
 			result.Grants = append(result.Grants, grant)
@@ -290,38 +293,42 @@ func (e *DelegationEdges) candidates(ctx context.Context, schema string) ([]edge
 	// since does not make an edge. A tool row that pins no callee version runs
 	// the callee's newest.
 	query := fmt.Sprintf(`
-SELECT DISTINCT version.application_id::bigint, version.id::bigint, COALESCE(version.agent_type, '') = 'pipeline',
-       callee.id::bigint,
-       CASE WHEN (%[2]s) ~ '^[0-9]{1,18}$' THEN (%[2]s)::bigint
-            ELSE (SELECT max(newest.id)::bigint FROM %[1]s.application_versions AS newest WHERE newest.application_id = callee.id) END,
+SELECT DISTINCT version.application_id, version.id, COALESCE(version.agent_type, '') = 'pipeline',
+       callee.id,
+       CASE WHEN (%[2]s) ~ %[3]s THEN (%[2]s)::uuid
+            ELSE (SELECT newest.id FROM %[1]s.application_versions AS newest WHERE newest.application_id = callee.id ORDER BY newest.created_at DESC, newest.id DESC LIMIT 1) END,
        COALESCE(tool.name, '')
 FROM %[1]s.entity_tool_mapping AS mapping
 JOIN %[1]s.elitea_tools AS tool ON tool.id = mapping.tool_id
 JOIN %[1]s.application_versions AS version ON version.id = mapping.entity_version_id
-JOIN %[1]s.applications AS callee ON callee.id = (tool.settings->>'application_id')::bigint
+JOIN %[1]s.applications AS callee ON callee.id = CASE WHEN tool.settings->>'application_id' ~ %[3]s THEN (tool.settings->>'application_id')::uuid END
 WHERE mapping.entity_type = 'agent' AND tool.type = 'application'
-  AND tool.settings->>'application_id' ~ '^[0-9]{1,18}$'
+  AND tool.settings->>'application_id' ~ %[3]s
   AND version.application_id <> callee.id
-  AND (version.status = 'published' OR version.id = (SELECT max(latest.id) FROM %[1]s.application_versions AS latest WHERE latest.application_id = version.application_id))`, schema, ApplicationToolSettingsVersionSQL)
+  AND (version.status = 'published' OR version.id = (SELECT latest.id FROM %[1]s.application_versions AS latest WHERE latest.application_id = version.application_id ORDER BY latest.created_at DESC, latest.id DESC LIMIT 1))`, schema, ApplicationToolSettingsVersionSQL, edgeGUIDPattern)
 	legacy, err := legacyApplicationToolsExists(ctx, pgxReader{e.grants.pool}, schema)
 	if err != nil {
 		return nil, err
 	}
 	if legacy {
+		// The legacy table keeps the numbers it was written with, and the switch
+		// leaves it alone: its version ids are compared as text, so a row names
+		// a version only when its text is that version's GUID, and never fails
+		// the read.
 		query += fmt.Sprintf(`
 UNION
-SELECT DISTINCT version.application_id::bigint, version.id::bigint, COALESCE(version.agent_type, '') = 'pipeline',
-       callee.id::bigint,
-       CASE WHEN (%[2]s) ~ '^[0-9]{1,18}$' THEN (%[2]s)::bigint
-            ELSE (SELECT max(newest.id)::bigint FROM %[1]s.application_versions AS newest WHERE newest.application_id = callee.id) END,
+SELECT DISTINCT version.application_id, version.id, COALESCE(version.agent_type, '') = 'pipeline',
+       callee.id,
+       CASE WHEN (%[2]s) ~ %[3]s THEN (%[2]s)::uuid
+            ELSE (SELECT newest.id FROM %[1]s.application_versions AS newest WHERE newest.application_id = callee.id ORDER BY newest.created_at DESC, newest.id DESC LIMIT 1) END,
        COALESCE(tool.name, '')
 FROM %[1]s.application_tools AS tool
-JOIN %[1]s.application_versions AS version ON version.id = tool.application_version_id
-JOIN %[1]s.applications AS callee ON callee.id = (tool.settings->>'application_id')::bigint
+JOIN %[1]s.application_versions AS version ON version.id::text = tool.application_version_id::text
+JOIN %[1]s.applications AS callee ON callee.id = CASE WHEN tool.settings->>'application_id' ~ %[3]s THEN (tool.settings->>'application_id')::uuid END
 WHERE tool.type = 'application'
-  AND tool.settings->>'application_id' ~ '^[0-9]{1,18}$'
+  AND tool.settings->>'application_id' ~ %[3]s
   AND version.application_id <> callee.id
-  AND (version.status = 'published' OR version.id = (SELECT max(latest.id) FROM %[1]s.application_versions AS latest WHERE latest.application_id = version.application_id))`, schema, ApplicationToolSettingsVersionSQL)
+  AND (version.status = 'published' OR version.id = (SELECT latest.id FROM %[1]s.application_versions AS latest WHERE latest.application_id = version.application_id ORDER BY latest.created_at DESC, latest.id DESC LIMIT 1))`, schema, ApplicationToolSettingsVersionSQL, edgeGUIDPattern)
 	}
 	rows, err := e.grants.pool.Query(ctx, query)
 	if err != nil {
@@ -351,7 +358,7 @@ WHERE tool.type = 'application'
 		return nil, err
 	}
 	for i := range out {
-		if out[i].pipeline && !aliases[out[i].callerVersionID.Int64()][out[i].alias] {
+		if out[i].pipeline && !aliases[out[i].callerVersionID][out[i].alias] {
 			out[i].alias = "" // attached, but no Agent node of its YAML runs it
 		}
 	}
@@ -361,21 +368,21 @@ WHERE tool.type = 'application'
 // nodeAliases reads the tool aliases the Agent nodes of each pipeline version's
 // YAML run. A definition the save-time admission refuses or that does not parse
 // has none (applicationcomposition.ReadPipeline).
-func (e *DelegationEdges) nodeAliases(ctx context.Context, schema string, versionIDs []objectids.ApplicationVersionID) (map[int64]map[string]bool, error) {
-	out := map[int64]map[string]bool{}
+func (e *DelegationEdges) nodeAliases(ctx context.Context, schema string, versionIDs []objectids.ApplicationVersionID) (map[objectids.ApplicationVersionID]map[string]bool, error) {
+	out := map[objectids.ApplicationVersionID]map[string]bool{}
 	if len(versionIDs) == 0 {
 		return out, nil
 	}
 	rows, err := e.grants.pool.Query(ctx, fmt.Sprintf(`
-SELECT id::bigint, instructions FROM %s.application_versions
-WHERE id = ANY($1::bigint[]) AND octet_length(COALESCE(instructions, '')) <= $2`, schema),
+SELECT id, instructions FROM %s.application_versions
+WHERE id = ANY($1::uuid[]) AND octet_length(COALESCE(instructions, '')) <= $2`, schema),
 		versionIDs, pipelinelimits.MaxInstructionsBytes)
 	if err != nil {
 		return nil, fmt.Errorf("delegation edges: read the pipeline definitions: %w", err)
 	}
 	defer rows.Close()
 	for rows.Next() {
-		var id int64
+		var id objectids.ApplicationVersionID
 		var instructions *string
 		if err := rows.Scan(&id, &instructions); err != nil {
 			return nil, fmt.Errorf("delegation edges: scan a pipeline definition: %w", err)
@@ -417,11 +424,12 @@ func groupEdges(candidates []edgeCandidate) ([]edgePair, map[edgePair]dg.EdgeKin
 	for pair := range versions {
 		pairs = append(pairs, pair)
 	}
+	// The order only has to be stable: nobody reads it as a time.
 	sort.Slice(pairs, func(i, j int) bool {
-		if pairs[i].caller != pairs[j].caller {
-			return pairs[i].caller < pairs[j].caller
+		if c := pairs[i].caller.Compare(pairs[j].caller); c != 0 {
+			return c < 0
 		}
-		return pairs[i].callee < pairs[j].callee
+		return pairs[i].callee.Compare(pairs[j].callee) < 0
 	})
 	return pairs, kinds, versions
 }
@@ -458,14 +466,14 @@ func (e *DelegationEdges) exceeding(ctx context.Context, projectID objectids.Pro
 		exceed bool
 	)
 	for _, attachment := range attachments {
-		callee, err := e.grants.callees.Snapshot(ctx, projectID, objectids.ApplicationIDFromInt64(pair.callee), attachment.calleeVersionID)
+		callee, err := e.grants.callees.Snapshot(ctx, projectID, pair.callee, attachment.calleeVersionID)
 		if errors.Is(err, dg.ErrCalleeNotFound) {
 			continue // a deleted version holds nothing
 		}
 		if err != nil {
 			return dg.Callee{}, false, err
 		}
-		caller, err := e.grants.callees.Snapshot(ctx, projectID, objectids.ApplicationIDFromInt64(pair.caller), attachment.callerVersionID)
+		caller, err := e.grants.callees.Snapshot(ctx, projectID, pair.caller, attachment.callerVersionID)
 		if errors.Is(err, dg.ErrCalleeNotFound) {
 			continue
 		}
@@ -476,7 +484,7 @@ func (e *DelegationEdges) exceeding(ctx context.Context, projectID objectids.Pro
 		if missing == 0 {
 			continue
 		}
-		if !exceed || missing > most || (missing == most && callee.VersionID > best.VersionID) {
+		if !exceed || missing > most || (missing == most && callee.VersionID.Compare(best.VersionID) > 0) {
 			best, most, exceed = callee, missing, true
 		}
 	}
@@ -485,7 +493,7 @@ func (e *DelegationEdges) exceeding(ctx context.Context, projectID objectids.Pro
 
 // lastAuthor is the person who last wrote a version of the caller, the proposer
 // of a governed legacy grant: the maker whose approval another person checks.
-func (e *DelegationEdges) lastAuthor(ctx context.Context, schema string, callerID int64) (int64, error) {
+func (e *DelegationEdges) lastAuthor(ctx context.Context, schema string, callerID objectids.ApplicationID) (int64, error) {
 	return lastAuthorOf(ctx, e.grants.pool, schema, callerID)
 }
 
@@ -494,8 +502,8 @@ func (e *DelegationEdges) lastAuthor(ctx context.Context, schema string, callerI
 // this run, so a run that finds nothing new repeats nothing and a later run
 // that finds a new edge is a new notice.
 func (e *DelegationEdges) notifyCallers(ctx context.Context, tx pgx.Tx, schema string, projectID objectids.ProjectID, grants []dg.Grant) (int, error) {
-	byCaller := map[int64][]dg.Grant{}
-	var order []int64
+	byCaller := map[objectids.ApplicationID][]dg.Grant{}
+	var order []objectids.ApplicationID
 	for _, grant := range grants {
 		caller := grant.Edge.CallerEntityID
 		if _, seen := byCaller[caller]; !seen {
@@ -510,7 +518,7 @@ func (e *DelegationEdges) notifyCallers(ctx context.Context, tx pgx.Tx, schema s
 		if err != nil {
 			return 0, err
 		}
-		callerName := agentName(ctx, tx, schema, objectids.ApplicationIDFromInt64(caller))
+		callerName := agentName(ctx, tx, schema, caller)
 		meta := map[string]any{
 			"message":               legacyMessage(ctx, tx, schema, callerName, group),
 			"project_id":            projectID,
@@ -523,7 +531,7 @@ func (e *DelegationEdges) notifyCallers(ctx context.Context, tx pgx.Tx, schema s
 		}
 		meta["grant_ids"] = ids
 		for _, person := range people {
-			key := fmt.Sprintf("delegation-legacy-%d-%d-%d-%d", projectID, caller, group[0].ID, person)
+			key := fmt.Sprintf("delegation-legacy-%s-%s-%d-%d", projectID, caller, group[0].ID, person)
 			if err := marketplace.Notify(ctx, tx, key, projectID, person, NotifyLegacyPending, meta); err != nil {
 				return 0, err
 			}
@@ -543,7 +551,7 @@ func legacyMessage(ctx context.Context, q grantQuerier, schema, callerName strin
 		if index > 0 {
 			names += ", "
 		}
-		names += agentName(ctx, q, schema, objectids.ApplicationIDFromInt64(grant.Edge.CalleeEntityID))
+		names += agentName(ctx, q, schema, grant.Edge.CalleeEntityID)
 	}
 	return fmt.Sprintf("Delegations awaiting review: %s calls %s, which hold more than it does. Nothing was approved, "+
 		"and the agent keeps what it could use before. Review each delegation so %s can use what it brings.",
@@ -580,7 +588,7 @@ func (s *DelegationGrants) ReviewQueue(ctx context.Context) ([]DelegationProject
 SELECT p.id, COALESCE(to_jsonb(p)->>'name', '')
 FROM centry.project AS p
 WHERE to_regclass(format('%I.delegation_grants', `+tenantschema.SQLName("p.id")+`)) IS NOT NULL
-ORDER BY p.id`)
+ORDER BY COALESCE(to_jsonb(p)->>'name', ''), p.id`)
 	if undefinedTable(err) {
 		return []DelegationProjectQueue{}, nil
 	}
@@ -608,14 +616,14 @@ ORDER BY p.id`)
 		batch := projects[start:end]
 		var union strings.Builder
 		for index, project := range batch {
-			schema, err := tenantSchema(strconv.FormatInt(project.ProjectID.Int64(), 10))
+			schema, err := tenantSchema(project.ProjectID.String())
 			if err != nil {
 				continue
 			}
 			if index > 0 && union.Len() > 0 {
 				union.WriteString(" UNION ALL ")
 			}
-			fmt.Fprintf(&union, `SELECT %d::bigint AS project_id,
+			fmt.Fprintf(&union, `SELECT '%s'::uuid AS project_id,
        count(*) FILTER (WHERE state = 'pending')::int AS pending,
        count(*) FILTER (WHERE state = 'pending' AND legacy)::int AS legacy,
        count(*) FILTER (WHERE state = 'stale')::int AS stale
@@ -628,21 +636,21 @@ FROM %s.delegation_grants WHERE state IN ('pending', 'stale')`, project.ProjectI
 		if err != nil {
 			return nil, fmt.Errorf("delegation review: count the projects: %w", err)
 		}
-		byProject := map[int64]DelegationProjectQueue{}
+		byProject := map[objectids.ProjectID]DelegationProjectQueue{}
 		for counts.Next() {
 			var counted DelegationProjectQueue
 			if err := counts.Scan(&counted.ProjectID, &counted.Pending, &counted.Legacy, &counted.Stale); err != nil {
 				counts.Close()
 				return nil, err
 			}
-			byProject[counted.ProjectID.Int64()] = counted
+			byProject[counted.ProjectID] = counted
 		}
 		counts.Close()
 		if err := counts.Err(); err != nil {
 			return nil, err
 		}
 		for _, project := range batch {
-			counted, ok := byProject[project.ProjectID.Int64()]
+			counted, ok := byProject[project.ProjectID]
 			if !ok || counted.Pending+counted.Stale == 0 {
 				continue
 			}
@@ -664,7 +672,7 @@ const queueBatch = 100
 // queueCallers lists the calling agents of a project with the most delegations
 // to review.
 func (s *DelegationGrants) queueCallers(ctx context.Context, projectID objectids.ProjectID) ([]DelegationQueueCaller, error) {
-	schema, err := tenantSchema(strconv.FormatInt(projectID.Int64(), 10))
+	schema, err := tenantSchema(projectID.String())
 	if err != nil {
 		return nil, err
 	}
@@ -675,10 +683,10 @@ FROM %[1]s.delegation_grants AS grants
 LEFT JOIN %[1]s.applications AS application ON application.id = grants.caller_entity_id
 WHERE grants.state IN ('pending', 'stale')
 GROUP BY grants.caller_entity_id, application.name
-ORDER BY count(*) DESC, grants.caller_entity_id
+ORDER BY count(*) DESC, COALESCE(application.name, ''), grants.caller_entity_id
 LIMIT %[2]d`, schema, maxQueueCallers))
 	if err != nil {
-		return nil, fmt.Errorf("delegation review: list the callers of project %d: %w", projectID, err)
+		return nil, fmt.Errorf("delegation review: list the callers of project %s: %w", projectID, err)
 	}
 	defer rows.Close()
 	var callers []DelegationQueueCaller

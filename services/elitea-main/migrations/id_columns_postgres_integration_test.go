@@ -11,6 +11,8 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"testing"
@@ -20,8 +22,8 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/stretchr/testify/require"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/tenantschema"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/migrate"
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/tenantschema"
 	migrations "github.com/elitea-ng/elitea-platform/services/elitea-main/migrations"
 )
 
@@ -56,6 +58,7 @@ type idColumn struct {
 	Object    string `json:"object"`
 	Decision  string `json:"decision"`
 	OnDeleted string `json:"on_deleted"`
+	Provider  string `json:"provider"`
 }
 
 func (c idColumn) key() string { return c.Scope + " " + c.Table + "." + c.Column }
@@ -88,6 +91,11 @@ func TestIDColumnListMatchesTheMigratedDatabase(t *testing.T) {
 	var problems []string
 	for _, entry := range entries {
 		column, exists := catalogue[entry.key()]
+		if !exists && entry.Provider != "" {
+			// A service makes its own tables, and the test reads them with the
+			// history of that service (TestProviderLinesMatchTheServiceSchemas).
+			continue
+		}
 		if !exists {
 			problems = append(problems, "in the list and not in the database, remove the line: "+entry.key())
 			continue
@@ -120,6 +128,94 @@ func TestIDColumnListMatchesTheMigratedDatabase(t *testing.T) {
 	require.Empty(t, problems, "services/elitea-main/migrations/%s; see docs/contributing/ci.md, \"Numeric ids only shrink\"", idColumnsPath)
 }
 
+const idStatementsPath = "id_statements.json"
+
+// idStatement says that a jsonb column holds no id of an object, and why.
+type idStatement struct {
+	Scope  string `json:"scope"`
+	Table  string `json:"table"`
+	Column string `json:"column"`
+	Holds  string `json:"holds"`
+	Reason string `json:"reason"`
+}
+
+func (s idStatement) key() string { return s.Scope + " " + s.Table + "." + s.Column }
+
+// jsonColumnsOfAnotherStory are jsonb columns whose ids the security signal and run
+// step stories (F1) list or declare. Remove a column from here when that story
+// lists it or writes its statement: the test fails while it is in both.
+var jsonColumnsOfAnotherStory = map[string]bool{
+	"shared elitea_runtime.run_steps.retrieval":                             true,
+	"shared elitea_runtime.run_steps.summary":                               true,
+	"shared elitea_runtime.security_signal_notification_deliveries.payload": true,
+	"shared elitea_runtime.security_signal_notification_digests.payload":    true,
+	"shared elitea_runtime.security_signal_rules.params":                    true,
+	"shared elitea_runtime.security_signal_rules.responses":                 true,
+}
+
+// TestEveryJSONColumnSaysWhetherItHoldsIDs: a jsonb column can hold the id of an
+// object at any path, and the integer test above cannot see it. So every jsonb
+// column has lines in id_columns.json (one for each path that holds an id), or a
+// statement in id_statements.json that it holds none. A new jsonb column without
+// either fails here, and the author has to look at what the code writes into it.
+func TestEveryJSONColumnSaysWhetherItHoldsIDs(t *testing.T) {
+	pool := newMigratedPool(t)
+	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+	defer cancel()
+
+	var entries []idColumn
+	raw, err := os.ReadFile(idColumnsPath)
+	require.NoError(t, err)
+	require.NoError(t, json.Unmarshal(raw, &entries))
+	var statements []idStatement
+	raw, err = os.ReadFile(idStatementsPath)
+	require.NoError(t, err)
+	require.NoError(t, json.Unmarshal(raw, &statements))
+
+	catalogue := readCatalogue(t, ctx, pool, idScopeShared)
+	for key, column := range readCatalogue(t, ctx, newAgentStatePool(t, ctx, pool), idScopeAgentState) {
+		catalogue[key] = column
+	}
+	withLines := map[string]bool{}
+	for _, entry := range entries {
+		if entry.Type == "jsonb" {
+			withLines[entry.key()] = true
+		}
+	}
+	stated := map[string]bool{}
+	var problems []string
+	for _, statement := range statements {
+		column, exists := catalogue[statement.key()]
+		switch {
+		case !exists:
+			problems = append(problems, "a statement for a column that is not in the database, remove it: "+statement.key())
+		case column.Type != "jsonb":
+			problems = append(problems, "a statement for a column that is not jsonb: "+statement.key())
+		case statement.Holds != "no object id" || strings.TrimSpace(statement.Reason) == "":
+			problems = append(problems, `a statement needs holds "no object id" and a reason: `+statement.key())
+		case withLines[statement.key()]:
+			problems = append(problems, "the column has lines in the list and a statement that it holds no id; remove one: "+statement.key())
+		case stated[statement.key()]:
+			problems = append(problems, "two statements for the column: "+statement.key())
+		}
+		stated[statement.key()] = true
+	}
+	for key, column := range catalogue {
+		if column.Type != "jsonb" {
+			continue
+		}
+		switch {
+		case jsonColumnsOfAnotherStory[key] && (withLines[key] || stated[key]):
+			problems = append(problems, "the column is listed or stated now, remove it from jsonColumnsOfAnotherStory: "+key)
+		case jsonColumnsOfAnotherStory[key], withLines[key], stated[key]:
+		default:
+			problems = append(problems, "a jsonb column without a line in id_columns.json or a statement in id_statements.json (read what the code writes into it): "+key)
+		}
+	}
+	sort.Strings(problems)
+	require.Empty(t, problems, "services/elitea-main/migrations/%s and %s", idColumnsPath, idStatementsPath)
+}
+
 // needsIDEntry reports whether the column holds the integer id of some object.
 func needsIDEntry(column catalogueColumn) bool {
 	if !column.Integer {
@@ -143,7 +239,7 @@ func needsIDEntry(column catalogueColumn) bool {
 // scope "project" and lose the schema name; the others get scope.
 func readCatalogue(t *testing.T, ctx context.Context, pool *pgxpool.Pool, scope string) map[string]catalogueColumn {
 	t.Helper()
-	projectSchema, err := tenantschema.NameInt(1)
+	projectSchema, err := tenantschema.LegacyNameInt(1)
 	require.NoError(t, err)
 	rows, err := pool.Query(ctx, `
 SELECT n.nspname, c.relname, a.attname, format_type(a.atttypid, a.atttypmod),
@@ -198,4 +294,127 @@ func newAgentStatePool(t *testing.T, ctx context.Context, pool *pgxpool.Pool) *p
 	})
 	require.NoError(t, migrate.New(statePool, migrations.Files).ApplyAgentState(ctx))
 	return statePool
+}
+
+// providerHistories are the migrations of the services that keep their tables
+// in the platform database or in one of their own. The two files that give the
+// columns the uuid type are not part of the history of the old release, so a
+// database that ran the rest has the columns that the upgrade converts.
+var providerHistories = map[string]string{
+	"deepwiki":  "../../elitea-deepwiki-engine/migrations",
+	"inventory": "../../elitea-inventory-engine/migrations",
+}
+
+// providerSchemas are the schemas that a service owns. DeepWiki shares public
+// with the platform; its tables are named in the list.
+var providerSchemas = map[string][]string{
+	"deepwiki":  {"public", "deepwiki_build"},
+	"inventory": {"inventory_graph"},
+}
+
+// newProviderPool applies the history of one service, without the migration that
+// gives its id columns the uuid type, to an empty database. With withGUIDs it
+// applies that migration too, as a new install does.
+func newProviderPool(t *testing.T, ctx context.Context, admin *pgxpool.Pool, provider string, withGUIDs bool) *pgxpool.Pool {
+	t.Helper()
+	name := fmt.Sprintf("elitea_provider_%s_%d_%d", provider, os.Getpid(), time.Now().UnixNano())
+	quoted := pgx.Identifier{name}.Sanitize()
+	_, err := admin.Exec(ctx, "CREATE DATABASE "+quoted)
+	require.NoError(t, err)
+	config := admin.Config()
+	config.ConnConfig.Database = name
+	pool, err := pgxpool.NewWithConfig(ctx, config)
+	require.NoError(t, err)
+	t.Cleanup(func() {
+		pool.Close()
+		dropCtx, cancel := context.WithTimeout(context.Background(), 120*time.Second)
+		defer cancel()
+		if _, err := admin.Exec(dropCtx, "DROP DATABASE "+quoted+" WITH (FORCE)"); err != nil {
+			t.Errorf("drop the %s database: %v", provider, err)
+		}
+	})
+	files, err := filepath.Glob(filepath.Join(providerHistories[provider], "*.sql"))
+	require.NoError(t, err)
+	sort.Strings(files)
+	require.NotEmpty(t, files)
+	for _, file := range files {
+		if strings.HasSuffix(file, "_guid_ids.sql") && !withGUIDs {
+			continue
+		}
+		text, err := os.ReadFile(file)
+		require.NoError(t, err)
+		_, err = pool.Exec(ctx, string(text))
+		require.NoErrorf(t, err, "apply %s", filepath.Base(file))
+	}
+	return pool
+}
+
+// TestProviderLinesMatchTheServiceSchemas holds the lines of the services in the
+// list to the schemas that the services make: every integer id column of their
+// tables is listed with the right type, every line names a column that exists,
+// and after the service's own migration every listed id column is a uuid (the
+// new install).
+func TestProviderLinesMatchTheServiceSchemas(t *testing.T) {
+	admin := newMigratedPool(t)
+	ctx, cancel := context.WithTimeout(context.Background(), 120*time.Second)
+	defer cancel()
+
+	raw, err := os.ReadFile(idColumnsPath)
+	require.NoError(t, err)
+	var entries []idColumn
+	require.NoError(t, json.Unmarshal(raw, &entries))
+
+	for provider, schemas := range providerSchemas {
+		listed := map[string]idColumn{}
+		for _, entry := range entries {
+			if entry.Provider == provider {
+				listed[entry.key()] = entry
+			}
+		}
+		require.NotEmpty(t, listed, provider)
+		// DeepWiki shares the schema public with the platform, so only the tables that
+		// the list names are its own there.
+		owned := map[string]bool{}
+		for _, entry := range listed {
+			owned[entry.Table] = true
+		}
+
+		old := readCatalogue(t, ctx, newProviderPool(t, ctx, admin, provider, false), idScopeShared)
+		for key, entry := range listed {
+			column, exists := old[key]
+			require.Truef(t, exists, "the list has a line for a column that the %s history does not make: %s", provider, key)
+			require.Equalf(t, column.Type, entry.Type, "%s", key)
+		}
+		for key, column := range old {
+			schema, _, _ := strings.Cut(column.Table, ".")
+			if !slices.Contains(schemas, schema) || (schema == "public" && !owned[column.Table]) || !needsIDEntry(column) {
+				continue
+			}
+			_, ok := listed[key]
+			require.Truef(t, ok, "an integer id column of %s without a line in the list: %s", provider, key)
+		}
+		for _, schema := range schemas {
+			require.True(t, hasSchema(old, schema), "the %s history makes nothing in the schema %s", provider, schema)
+		}
+
+		fresh := readCatalogue(t, ctx, newProviderPool(t, ctx, admin, provider, true), idScopeShared)
+		for key, entry := range listed {
+			column, exists := fresh[key]
+			require.Truef(t, exists, "%s", key)
+			want := "uuid"
+			if entry.Type == "text" {
+				want = "text"
+			}
+			require.Equalf(t, want, column.Type, "a new install of %s makes the column %s with this type", provider, key)
+		}
+	}
+}
+
+func hasSchema(columns map[string]catalogueColumn, schema string) bool {
+	for _, c := range columns {
+		if strings.HasPrefix(c.Table, schema+".") {
+			return true
+		}
+	}
+	return false
 }

@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"math"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/analytics"
 )
 
@@ -23,7 +24,7 @@ const stepFigures = `count(*)::bigint,
 // evaluationSteps reads the coverage, the tools and the health rows of the
 // steps. $1 is the project: a step of another project is never read.
 func evaluationSteps(
-	ctx context.Context, q analyticsQuerier, project int64, schema string, run int64, found evalCaseRunSources,
+	ctx context.Context, q analyticsQuerier, project objectids.ProjectID, schema string, run int64, found evalCaseRunSources,
 	into *analytics.EvaluationRunAnalytics,
 ) error {
 	if !found.caseRuns {
@@ -49,7 +50,7 @@ LEFT JOIN elitea_runtime.run_step_heads AS h ON h.run_id = m.execution_id AND h.
 
 	ofRun := `
 FROM elitea_runtime.run_steps AS s
-WHERE s.project_id = $1
+WHERE EXISTS (SELECT 1 FROM elitea_runtime.run_step_heads h WHERE h.run_id = s.run_id AND h.project_id = $1)
   AND s.run_id IN (SELECT m.execution_id FROM (` + executions + `) AS m)
   AND s.kind `
 	tools, err := q.Query(ctx, `

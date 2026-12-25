@@ -20,6 +20,7 @@ use adk_sandbox::{
     SandboxError,
     workspace::{Manifest, docker::CodeJobIdentity},
 };
+use elitea_object_ids::ProjectId;
 use prost::Message as _;
 use ring::signature::{Ed25519KeyPair, KeyPair as _};
 use sqlx::PgPool;
@@ -71,6 +72,7 @@ async fn database() -> IsolatedPostgres {
             .await
             .unwrap();
     }
+    crate::test_agentstate::install_session_state(&database.pool).await;
     database
 }
 
@@ -88,7 +90,11 @@ fn request() -> PreparedJob {
 
 fn scope(request: &PreparedJob, key: u8) -> JobScope {
     request
-        .scope("hydration-tenant".into(), 2, [key; 32])
+        .scope(
+            "hydration-tenant".into(),
+            ProjectId::from_test_number(2),
+            [key; 32],
+        )
         .unwrap()
 }
 
@@ -350,7 +356,7 @@ impl DeliveryFixture {
             revision: 1,
             cancel_only: false,
             tenant_id: "hydration-tenant".into(),
-            project_id: 2,
+            project_id: ProjectId::from_test_number(2).to_string(),
             execution_id: "execution".into(),
             activation_id: "hydration-1".into(),
             request_digest: request.fingerprint().unwrap().to_vec(),

@@ -10,7 +10,7 @@ CREATE TABLE elitea_runtime.input_bundles (
     input_bundle_id text PRIMARY KEY,
     immutable_version text NOT NULL,
     media_type text NOT NULL,
-    resource_project_id integer NOT NULL REFERENCES centry.project(id),
+    resource_project_id uuid NOT NULL REFERENCES centry.project(id),
     manifest_digest bytea NOT NULL,
     manifest_size bigint NOT NULL,
     manifest_bytes bytea NOT NULL,
@@ -39,8 +39,8 @@ CREATE TABLE elitea_runtime.execution_jobs (
     generation bigint NOT NULL,
     command_id text NOT NULL UNIQUE,
     tenant_id text NOT NULL,
-    resource_project_id integer NOT NULL REFERENCES centry.project(id),
-    projection_project_id integer NOT NULL REFERENCES centry.project(id),
+    resource_project_id uuid NOT NULL REFERENCES centry.project(id),
+    projection_project_id uuid NOT NULL REFERENCES centry.project(id),
     actor_id text NOT NULL,
     principal_ref text NOT NULL,
     capability_id text NOT NULL,
@@ -66,7 +66,7 @@ CREATE TABLE elitea_runtime.execution_jobs (
     -- shared/0140_execution_trigger_origin.sql
     trigger_origin text NOT NULL DEFAULT 'manual',
     -- shared/0166_vector_claim_tokens_memory_source.sql
-    memory_toolkit_ids bigint[] NOT NULL DEFAULT '{}',
+    memory_toolkit_ids uuid[] NOT NULL DEFAULT '{}',
     PRIMARY KEY (execution_id, generation),
     UNIQUE (idempotency_scope, idempotency_key),
     UNIQUE (execution_id, generation, capability_id, input_bundle_id)
@@ -186,7 +186,7 @@ CREATE TABLE elitea_runtime.index_ingest_jobs (
     index_manual_cleanup_next_attempt_at timestamptz,
     index_manual_cleanup_last_error_code text,
     index_manual_cleanup_resolved_at timestamptz,
-    toolkit_id integer NOT NULL,
+    toolkit_id uuid NOT NULL,
     index_name text NOT NULL,
     initiator text NOT NULL,
     PRIMARY KEY (execution_id, generation),
@@ -256,7 +256,7 @@ CREATE TABLE elitea_runtime.execution_replay_events (
     event_id text NOT NULL UNIQUE,
     execution_id text NOT NULL,
     generation bigint NOT NULL,
-    projection_project_id integer NOT NULL REFERENCES centry.project(id),
+    projection_project_id uuid NOT NULL REFERENCES centry.project(id),
     event_type text NOT NULL,
     event_bytes bytea NOT NULL,
     event_digest bytea NOT NULL,
@@ -268,7 +268,7 @@ CREATE TABLE elitea_runtime.execution_replay_events (
 CREATE TABLE elitea_runtime.execution_replay_state (
     execution_id text NOT NULL,
     generation bigint NOT NULL,
-    projection_project_id integer NOT NULL REFERENCES centry.project(id),
+    projection_project_id uuid NOT NULL REFERENCES centry.project(id),
     last_node_sequence bigint NOT NULL DEFAULT 0,
     last_node_event_id text,
     last_node_event_bytes bytea,
@@ -284,8 +284,8 @@ CREATE TABLE elitea_runtime.execution_replay_state (
 );
 
 CREATE TABLE elitea_runtime.index_generation_counters (
-    resource_project_id integer NOT NULL REFERENCES centry.project(id),
-    toolkit_id integer NOT NULL,
+    resource_project_id uuid NOT NULL REFERENCES centry.project(id),
+    toolkit_id uuid NOT NULL,
     index_name text NOT NULL,
     last_generation bigint NOT NULL,
     updated_at timestamptz NOT NULL,
@@ -297,7 +297,7 @@ CREATE TABLE elitea_runtime.index_result_artifacts (
     immutable_version text NOT NULL,
     execution_id text NOT NULL,
     generation bigint NOT NULL,
-    resource_project_id integer NOT NULL REFERENCES centry.project(id),
+    resource_project_id uuid NOT NULL REFERENCES centry.project(id),
     media_type text NOT NULL,
     byte_length bigint NOT NULL,
     digest bytea NOT NULL,
@@ -339,7 +339,7 @@ CREATE TABLE elitea_runtime.index_ingest_results (
 
 CREATE TABLE elitea_runtime.configuration_lifecycle_outbox (
     event_id uuid PRIMARY KEY,
-    resource_project_id integer NOT NULL,
+    resource_project_id uuid NOT NULL,
     configuration_uuid uuid NOT NULL,
     revision bigint NOT NULL,
     operation text NOT NULL,

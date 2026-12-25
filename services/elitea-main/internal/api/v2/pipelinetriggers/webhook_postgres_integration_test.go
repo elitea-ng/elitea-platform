@@ -35,7 +35,6 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/accesssignal/accesssignaltest"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/pipelinetriggers"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
-	platformmigrations "github.com/elitea-ng/elitea-platform/services/elitea-main/migrations"
 )
 
 const (
@@ -52,28 +51,16 @@ const (
 
 func hookTarget(id string) string { return "/api/v2/hooks/" + id }
 
-// newWebhookHarness is the harness with the shared directory table of shared
-// 0419, applied from the shipped file.
-func newWebhookHarness(t *testing.T) *harness {
-	t.Helper()
-	h := newHarness(t)
-	installWebhookDirectory(t, h.pool)
-	return h
-}
+// newWebhookHarness is the harness on the converted database, which holds the
+// shared directory of shared 0419 and the webhook tables of every project.
+func newWebhookHarness(t *testing.T) *harness { t.Helper(); return newHarness(t) }
 
-func installWebhookDirectory(t *testing.T, pool *pgxpool.Pool) {
-	t.Helper()
-	migration, err := platformmigrations.Files.ReadFile("shared/0419_inbound_webhook_directory.sql")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := pool.Exec(context.Background(), "CREATE SCHEMA IF NOT EXISTS elitea_runtime"); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := pool.Exec(context.Background(), string(migration)); err != nil {
-		t.Fatalf("apply shared 0419: %v", err)
-	}
-}
+// The projects of these tests, and one that has no schema.
+var (
+	homeProjectID  = objectids.ProjectIDFromTestNumber(1)
+	otherProjectID = objectids.ProjectIDFromTestNumber(2)
+	goneProjectID  = objectids.ProjectIDFromTestNumber(987654)
+)
 
 // webhookSeed is one webhook on a fresh pipeline version.
 type webhookSeed struct {
@@ -82,7 +69,7 @@ type webhookSeed struct {
 	authMode           string
 	kind               string
 	onApprovalRequired string
-	version            objectids.ApplicationVersionID // 0 seeds a new pipeline version
+	version            objectids.ApplicationVersionID // the zero id seeds a new pipeline version
 }
 
 type seededWebhook struct {
@@ -98,8 +85,8 @@ func (h *harness) seedWebhook(t *testing.T, seed webhookSeed) seededWebhook {
 	if seed.owner == 0 {
 		seed.owner = ownerUserID
 	}
-	if seed.version == 0 {
-		seed.version = seedPipelineVersion(t, h.pool, homeSchema, "Report "+uuid.NewString(), seed.owner)
+	if !seed.version.Valid() {
+		seed.version = seedPipeline(t, h.pool, homeSchema, "Report "+uuid.NewString(), seed.owner)
 	}
 	var application objectids.ApplicationID
 	if err := h.pool.QueryRow(context.Background(), fmt.Sprintf(
@@ -107,7 +94,7 @@ func (h *harness) seedWebhook(t *testing.T, seed webhookSeed) seededWebhook {
 		t.Fatalf("read the application of the version: %v", err)
 	}
 	created, err := h.handler.CreateWebhookForTest(context.Background(), pipelinetriggers.WebhookForTest{
-		ProjectID: 1, ApplicationID: application, VersionID: seed.version, Name: seed.name,
+		ProjectID: homeProjectID, ApplicationID: application, VersionID: seed.version, Name: seed.name,
 		TargetKind: seed.kind, OwnerID: seed.owner, AuthMode: seed.authMode,
 		OnApprovalRequired: seed.onApprovalRequired,
 	})
@@ -158,11 +145,11 @@ func TestAWebhookAndItsDirectoryRowAreWrittenTogether(t *testing.T) {
 	h := newWebhookHarness(t)
 	first := h.seedWebhook(t, webhookSeed{name: "Alerts"})
 
-	var project int64
+	var project objectids.ProjectID
 	if err := h.pool.QueryRow(context.Background(),
 		`SELECT project_id FROM elitea_runtime.inbound_webhook_directory WHERE webhook_id = $1::uuid`, first.id,
-	).Scan(&project); err != nil || project != 1 {
-		t.Fatalf("directory row of the new webhook: project %d, err %v", project, err)
+	).Scan(&project); err != nil || project != homeProjectID {
+		t.Fatalf("directory row of the new webhook: project %s, err %v", project, err)
 	}
 	// The id is a random version 4 uuid, and the row starts as the ADR says.
 	var version, state, mode string
@@ -196,7 +183,7 @@ func TestTheNameOfAWebhookIsUniquePerVersionAmongTheOnesThatAreNotRevoked(t *tes
 	secrets := h.vault.size()
 
 	_, err := h.handler.CreateWebhookForTest(context.Background(), pipelinetriggers.WebhookForTest{
-		ProjectID: 1, ApplicationID: 1, VersionID: first.version, Name: "alerts", OwnerID: ownerUserID,
+		ProjectID: homeProjectID, ApplicationID: objectids.ApplicationIDFromTestNumber(1), VersionID: first.version, Name: "alerts", OwnerID: ownerUserID,
 	})
 	if !errors.Is(err, pipelinetriggers.ErrWebhookNameTakenForTest) {
 		t.Fatalf("a second webhook named like the first (case aside): err = %v, want the name-taken refusal", err)
@@ -224,7 +211,7 @@ func TestACreateThatFailsLeavesNoDirectoryRowAndNoSecret(t *testing.T) {
 	h := newWebhookHarness(t)
 	// The project has no tenant schema, so the webhook row cannot be written.
 	_, err := h.handler.CreateWebhookForTest(context.Background(), pipelinetriggers.WebhookForTest{
-		ProjectID: 987654, ApplicationID: 1, VersionID: 1, Name: "Alerts", OwnerID: ownerUserID,
+		ProjectID: goneProjectID, ApplicationID: objectids.ApplicationIDFromTestNumber(1), VersionID: objectids.ApplicationVersionIDFromTestNumber(1), Name: "Alerts", OwnerID: ownerUserID,
 	})
 	if err == nil {
 		t.Fatal("a webhook was created in a project that has no schema")
@@ -263,7 +250,7 @@ func TestTheBootCheckFailsOnADisagreementOfTheTwoSides(t *testing.T) {
 		h := newWebhookHarness(t)
 		h.seedWebhook(t, webhookSeed{})
 		if _, err := h.pool.Exec(ctx,
-			`INSERT INTO elitea_runtime.inbound_webhook_directory (webhook_id, project_id) VALUES (gen_random_uuid(), 1)`); err != nil {
+			`INSERT INTO elitea_runtime.inbound_webhook_directory (webhook_id, project_id) VALUES (gen_random_uuid(), $1)`, homeProjectID); err != nil {
 			t.Fatal(err)
 		}
 		if failure := check(h); failure.DirectoryWithoutWebhook != 1 || failure.WithoutDirectoryRow != 0 {
@@ -273,7 +260,7 @@ func TestTheBootCheckFailsOnADisagreementOfTheTwoSides(t *testing.T) {
 	t.Run("a directory row for a project that is gone", func(t *testing.T) {
 		h := newWebhookHarness(t)
 		if _, err := h.pool.Exec(ctx,
-			`INSERT INTO elitea_runtime.inbound_webhook_directory (webhook_id, project_id) VALUES (gen_random_uuid(), 987654)`); err != nil {
+			`INSERT INTO elitea_runtime.inbound_webhook_directory (webhook_id, project_id) VALUES (gen_random_uuid(), $1)`, goneProjectID); err != nil {
 			t.Fatal(err)
 		}
 		if failure := check(h); failure.DirectoryWithoutWebhook != 1 {
@@ -284,7 +271,7 @@ func TestTheBootCheckFailsOnADisagreementOfTheTwoSides(t *testing.T) {
 		h := newWebhookHarness(t)
 		hook := h.seedWebhook(t, webhookSeed{})
 		if _, err := h.pool.Exec(ctx,
-			`UPDATE elitea_runtime.inbound_webhook_directory SET project_id = 2 WHERE webhook_id = $1::uuid`, hook.id); err != nil {
+			`UPDATE elitea_runtime.inbound_webhook_directory SET project_id = $2 WHERE webhook_id = $1::uuid`, hook.id, otherProjectID); err != nil {
 			t.Fatal(err)
 		}
 		// The webhook is in project 1 and the directory says 2: the route would
@@ -307,7 +294,7 @@ func TestTheDeliveryListKeepsTheLast100AndDropsWhatIsOlderThan30Days(t *testing.
 	h := newWebhookHarness(t)
 	hook := h.seedWebhook(t, webhookSeed{})
 	ctx := context.Background()
-	if err := h.handler.RecordDeliveriesForTest(ctx, 1, hook.id, 105); err != nil {
+	if err := h.handler.RecordDeliveriesForTest(ctx, homeProjectID, hook.id, 105); err != nil {
 		t.Fatal(err)
 	}
 	rows := fmt.Sprintf(`SELECT count(*) FROM %s.inbound_webhook_deliveries WHERE webhook_id = $1::uuid`, homeSchema)
@@ -319,7 +306,7 @@ func TestTheDeliveryListKeepsTheLast100AndDropsWhatIsOlderThan30Days(t *testing.
 		   SELECT id FROM %[1]s.inbound_webhook_deliveries ORDER BY id LIMIT 10)`, homeSchema)); err != nil {
 		t.Fatal(err)
 	}
-	if err := h.handler.RecordDeliveriesForTest(ctx, 1, hook.id, 1); err != nil {
+	if err := h.handler.RecordDeliveriesForTest(ctx, homeProjectID, hook.id, 1); err != nil {
 		t.Fatal(err)
 	}
 	if got := h.count(t, rows, hook.id); got != 91 {
@@ -347,11 +334,11 @@ VALUES ('approvals', 'unattended_default', '"notify_and_wait"', now() AT TIME ZO
 	if response.Code != http.StatusAccepted {
 		t.Fatalf("status = %d, want 202; body = %s", response.Code, response.Body.String())
 	}
-	if body := decode(t, response); body["execution_id"] != "execution-1" || body["events_url"] != "/api/v2/executions/1/execution-1/events" {
+	if body := decode(t, response); body["execution_id"] != "execution-1" || body["events_url"] != "/api/v2/executions/"+homeProject+"/execution-1/events" {
 		t.Fatalf("answer = %v", body)
 	}
 	request, ok := h.start.last()
-	if !ok || request.ActorUserID != ownerUserID || request.ProjectID != 1 || request.UserInput != "run it" {
+	if !ok || request.ActorUserID != ownerUserID || request.ProjectID != homeProjectID || request.UserInput != "run it" {
 		t.Fatalf("dispatch = %+v (%v)", request, ok)
 	}
 
@@ -363,8 +350,8 @@ VALUES ('approvals', 'unattended_default', '"notify_and_wait"', now() AT TIME ZO
 	// The approval action is the webhook's own, copied before the run starts.
 	var action string
 	if err := h.pool.QueryRow(context.Background(),
-		`SELECT on_approval_required FROM elitea_runtime.unattended_run_policies WHERE project_id = 1 AND conversation_uuid = $1::uuid`,
-		request.ConversationUUID).Scan(&action); err != nil || action != "fail" {
+		`SELECT on_approval_required FROM elitea_runtime.unattended_run_policies WHERE project_id = $2 AND conversation_uuid = $1::uuid`,
+		request.ConversationUUID, homeProjectID).Scan(&action); err != nil || action != "fail" {
 		t.Fatalf("run snapshot = %q (%v), want the webhook's fail", action, err)
 	}
 	h.start.mu.Lock()
@@ -376,8 +363,8 @@ VALUES ('approvals', 'unattended_default', '"notify_and_wait"', now() AT TIME ZO
 	}
 	request, _ = h.start.last()
 	if err := h.pool.QueryRow(context.Background(),
-		`SELECT on_approval_required FROM elitea_runtime.unattended_run_policies WHERE project_id = 1 AND conversation_uuid = $1::uuid`,
-		request.ConversationUUID).Scan(&action); err != nil || action != "notify_and_wait" {
+		`SELECT on_approval_required FROM elitea_runtime.unattended_run_policies WHERE project_id = $2 AND conversation_uuid = $1::uuid`,
+		request.ConversationUUID, homeProjectID).Scan(&action); err != nil || action != "notify_and_wait" {
 		t.Fatalf("second webhook's run snapshot = %q (%v), want notify_and_wait", action, err)
 	}
 
@@ -409,7 +396,7 @@ SELECT outcome, http_status, signature_result, body_bytes, sender_delivery_id, e
 
 func TestAnAgentWebhookRunsAnAgentAndAWebhookIsCountedByItsUUID(t *testing.T) {
 	h := newWebhookHarness(t)
-	agentVersion := seedAgentVersion(t, h.pool, homeSchema, "Reader", ownerUserID)
+	agentVersion := seedAgent(t, h.pool, homeSchema, "Reader", ownerUserID)
 	hook := h.seedWebhook(t, webhookSeed{kind: "agent", version: agentVersion})
 
 	for i := 0; i < 4; i++ {
@@ -492,7 +479,7 @@ func TestEveryAddressThatCannotBeUsedGetsTheSameAnswer(t *testing.T) {
 	h.setWebhookState(t, pending.id, "pending_acceptance")
 	h.setWebhookState(t, suspended.id, "suspended")
 	orphan, gone := uuid.NewString(), uuid.NewString()
-	for id, project := range map[string]int64{orphan: 1, gone: 987654} {
+	for id, project := range map[string]objectids.ProjectID{orphan: homeProjectID, gone: goneProjectID} {
 		if _, err := h.pool.Exec(context.Background(),
 			`INSERT INTO elitea_runtime.inbound_webhook_directory (webhook_id, project_id) VALUES ($1::uuid, $2)`, id, project); err != nil {
 			t.Fatal(err)
@@ -577,7 +564,7 @@ func TestACallWithNoCredentialRaisesNoSignal(t *testing.T) {
 		if got := post(h.router, sink, target, nil); got.Code != http.StatusUnauthorized {
 			t.Fatalf("%s: %d", target, got.Code)
 		}
-		expectOne(t, sink, "", 0)
+		expectOne(t, sink, "", objectids.ProjectID{})
 	}
 }
 
@@ -610,27 +597,36 @@ func TestNothingTheCallerSendsSelectsTheProjectOrTheIdentity(t *testing.T) {
 		t.Fatalf("status = %d %s", response.Code, response.Body.String())
 	}
 	request, _ := h.start.last()
-	if request.ProjectID != 1 || request.ActorUserID != ownerUserID {
-		t.Fatalf("run = project %d, actor %d; the stored row decides", request.ProjectID, request.ActorUserID)
+	if request.ProjectID != homeProjectID || request.ActorUserID != ownerUserID {
+		t.Fatalf("run = project %s, actor %d; the stored row decides", request.ProjectID, request.ActorUserID)
 	}
 }
 
 /* ── story 4: the owner ────────────────────────────────────────────────── */
 
 // seedProjectMembers writes the people the notice goes to and the ones it does
-// not: shared 0419 and the legacy auth tables of 001_initial.sql.
+// not, into the project of the converted database and its legacy auth tables.
 func seedProjectMembers(t *testing.T, pool *pgxpool.Pool) {
 	t.Helper()
 	for _, statement := range []string{
-		`INSERT INTO centry.project (id, name, owner_id) VALUES (1, 'Home', 52) ON CONFLICT (id) DO UPDATE SET owner_id = 52`,
+		`UPDATE centry.project SET owner_id = 52 WHERE id = $1`,
 		`INSERT INTO public.auth_core__user (id, email, name) VALUES
 		   (51, 'admin@example.test', 'Admin'), (52, 'owner@example.test', 'Owner'),
 		   (53, 'member@example.test', 'Member'), (54, 'system@centry.user', 'System')
 		 ON CONFLICT (id) DO NOTHING`,
-		`INSERT INTO public.auth_core__project_role (id, project_id, name) VALUES (1, 1, 'admin'), (2, 1, 'viewer') ON CONFLICT DO NOTHING`,
-		`INSERT INTO public.auth_core__project_user_role (project_id, user_id, role_id) VALUES (1, 51, 1), (1, 53, 2), (1, 54, 1) ON CONFLICT DO NOTHING`,
+		`INSERT INTO public.auth_core__project_role (project_id, name) SELECT $1, name FROM (VALUES ('admin'), ('viewer')) AS role (name)
+		 WHERE NOT EXISTS (SELECT 1 FROM public.auth_core__project_role WHERE project_id = $1 AND name = role.name)`,
+		`INSERT INTO public.auth_core__project_user_role (project_id, user_id, role_id)
+		 SELECT $1, member.user_id, role.id
+		   FROM (VALUES (51, 'admin'), (53, 'viewer'), (54, 'admin')) AS member (user_id, role_name)
+		   JOIN public.auth_core__project_role AS role ON role.project_id = $1 AND role.name = member.role_name
+		 ON CONFLICT DO NOTHING`,
 	} {
-		if _, err := pool.Exec(context.Background(), statement); err != nil {
+		args := []any{}
+		if strings.Contains(statement, "$1") {
+			args = append(args, homeProjectID)
+		}
+		if _, err := pool.Exec(context.Background(), statement, args...); err != nil {
 			t.Fatalf("seed the members: %v\n%s", err, statement)
 		}
 	}
@@ -780,8 +776,8 @@ VALUES ('approvals', 'unattended_default', '"fail"', now() AT TIME ZONE 'UTC')`)
 	request, _ := h.start.last()
 	var action string
 	if err := h.pool.QueryRow(context.Background(),
-		`SELECT on_approval_required FROM elitea_runtime.unattended_run_policies WHERE project_id = 1 AND conversation_uuid = $1::uuid`,
-		request.ConversationUUID).Scan(&action); err != nil || action != "fail" {
+		`SELECT on_approval_required FROM elitea_runtime.unattended_run_policies WHERE project_id = $2 AND conversation_uuid = $1::uuid`,
+		request.ConversationUUID, homeProjectID).Scan(&action); err != nil || action != "fail" {
 		t.Fatalf("run snapshot = %q (%v), want the platform default fail", action, err)
 	}
 }
@@ -805,16 +801,4 @@ func TestALargeBodyWithoutTheSecretIsRefusedLikeAnUnknownAddress(t *testing.T) {
 	if withSecret.Code != http.StatusRequestEntityTooLarge {
 		t.Fatalf("with the secret: %d, want 413", withSecret.Code)
 	}
-}
-
-// seedPipelineVersion is seedPipeline with the version as the typed id.
-func seedPipelineVersion(t *testing.T, pool *pgxpool.Pool, schema, name string, owner int64) objectids.ApplicationVersionID {
-	t.Helper()
-	return objectids.ApplicationVersionIDFromInt64(seedPipeline(t, pool, schema, name, owner))
-}
-
-// seedAgentVersion is seedAgent with the version as the typed id.
-func seedAgentVersion(t *testing.T, pool *pgxpool.Pool, schema, name string, owner int64) objectids.ApplicationVersionID {
-	t.Helper()
-	return objectids.ApplicationVersionIDFromInt64(seedAgent(t, pool, schema, name, owner))
 }

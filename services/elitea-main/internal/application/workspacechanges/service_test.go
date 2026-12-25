@@ -21,7 +21,7 @@ const (
 	abandoned    = "4444444444444444444444444444444444444444"
 )
 
-var thread = workspacehandoff.Thread{ProjectID: 7, ConversationUUID: conversation}
+var thread = workspacehandoff.Thread{ProjectID: objectids.ProjectIDFromTestNumber(7), ConversationUUID: conversation}
 
 type memoryRepo struct {
 	records map[string]workspacechanges.Record
@@ -79,7 +79,7 @@ func harness(t *testing.T) (*workspacechanges.Service, *memoryRepo, *handoffs, *
 	t.Helper()
 	repo := newRepo()
 	rows := &handoffs{row: workspacehandoff.Handoff{
-		ProjectID: 7, ConversationUUID: conversation, HandoffID: handoffID, HandoffSHA: sha(snapshot),
+		ProjectID: objectids.ProjectIDFromTestNumber(7), ConversationUUID: conversation, HandoffID: handoffID, HandoffSHA: sha(snapshot),
 		Excluded: []string{"config/local.yaml"}, RunningResponseID: "answer-1",
 	}}
 	policy := &policies{policy: workspacehandoff.Policy{Exclusions: []string{".env", "*.pem"}, PathDeny: []string{"secrets/"}}}

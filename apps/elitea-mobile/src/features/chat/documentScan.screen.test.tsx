@@ -7,6 +7,7 @@ import ThreadScreen from '@/app/(app)/c/[id]';
 import { clearLiveTurns } from '@/features/chat/turnController';
 import { __resetSessionForTests, setCredential, setSession } from '@/state/session';
 import { FAKE_ORIGIN, fakeServer, type FakeServer } from '@/test/fakeServer';
+import { gid } from '@/test/ids';
 
 let mockParams: Record<string, string> = {};
 jest.mock('expo-router', () => ({ useIsFocused: () => true,
@@ -107,7 +108,7 @@ jest.mock('@/features/chat/attachments/scan/scanner', () => ({
   documentScanner: () => mockScanner,
 }));
 
-const P = 90107;
+const P = gid(90107);
 const UUID = '7cbc0244-366e-40b9-ba65-35fcbfb50ce1';
 const MODEL = 'vllm/E2E-MOCK-MODEL';
 const UPLOAD = `/elitea_core/attachments/prompt_lib/${P}/${UUID}`;
@@ -116,10 +117,10 @@ const SEND = `/elitea_core/messages/prompt_lib/${P}/${UUID}`;
 function installServer(): FakeServer {
   const server = fakeServer();
   globalThis.fetch = ((input: RequestInfo, init?: RequestInit) => server.fetch(new Request(input, init))) as typeof fetch;
-  server.on('GET', `/elitea_core/conversation/prompt_lib/${P}/3`, {
+  server.on('GET', `/elitea_core/conversation/prompt_lib/${P}/${gid(3)}`, {
     status: 200,
     body: {
-      id: '3',
+      id: gid(3),
       uuid: UUID,
       project_id: String(P),
       name: 'files',
@@ -164,7 +165,7 @@ beforeEach(() => {
   fs.__disk.clear();
   fs.__removedDirs.splice(0);
   jest.clearAllMocks();
-  mockParams = { id: '3' };
+  mockParams = { id: gid(3) };
   setSession({ hydrated: true, serverOrigin: FAKE_ORIGIN, projectId: P });
   setCredential({ kind: 'pat', token: 't' });
   jest.spyOn(console, 'warn').mockImplementation(() => {});

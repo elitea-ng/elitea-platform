@@ -63,7 +63,7 @@ import { NotFoundPage } from './__404';
  *
  * NOT reproduced: the old app read the segment with `parseInt`, so `12abc`,
  * and a GUID such as `3f2a…`, opened project 12 or 3. Here the segment is a
- * whole number or a whole GUID (`isAddressId`); any other is "not found".
+ * whole GUID (`isAddressId`); any other, an old number too, is "not found".
  *
  * PROJECT STATE — zustand per the spec's state decision (replacing
  * `slices/settings.js`'s `setProject`). R2's app-wide bootstrap
@@ -106,7 +106,7 @@ import { NotFoundPage } from './__404';
  * ---------------------------------------------------------------------- */
 
 interface SelectedProject {
-  readonly id: number;
+  readonly id: string;
   readonly name: string;
 }
 
@@ -149,7 +149,7 @@ export function resetProjectStoreForTests(): void {
  * ---------------------------------------------------------------------- */
 
 export interface ProjectListItem {
-  readonly id: number;
+  readonly id: string;
   readonly name: string;
 }
 

@@ -27,7 +27,7 @@ const BASE = getGetSecuritySignalResponseMock();
 
 const SIGNAL: SecuritySignalDetail = {
   ...BASE,
-  project_id: 7,
+  project_id: '00000007-0000-4000-8001-000000000000',
   derived: false,
   correlation: { execution_id: 'exec-1', conversation_id: null, trace_id: null },
   signal: { ...BASE.signal, locator: { step_ref: `${STEP}:inputs` }, evidence: { ref: REFERENCE } },
@@ -55,7 +55,7 @@ function serveResolve(answer: EvidenceReferenceContent = getResolveCentralEviden
 
 /** The caller's own permissions in project 7: a non-member gets []. */
 function servePermissions(names: readonly string[]): void {
-  server.use(http.get('*/auth/permissions/prompt_lib/7', () => HttpResponse.json(names.map((name) => ({ name, enabled: true })))));
+  server.use(http.get('*/auth/permissions/prompt_lib/00000007-0000-4000-8001-000000000000', () => HttpResponse.json(names.map((name) => ({ name, enabled: true })))));
 }
 
 function render(detail: SecuritySignalDetail = SIGNAL, projectView = false) {
@@ -64,7 +64,7 @@ function render(detail: SecuritySignalDetail = SIGNAL, projectView = false) {
 
 function serveSteps(nextAfterSeq: number | null, stepId: string = STEP): void {
   server.use(
-    http.get('*/elitea_core/run_steps/prompt_lib/7/exec-1', () =>
+    http.get('*/elitea_core/run_steps/prompt_lib/00000007-0000-4000-8001-000000000000/exec-1', () =>
       HttpResponse.json({
         run: {},
         next_after_seq: nextAfterSeq,
@@ -129,7 +129,7 @@ describe('the evidence link', () => {
     servePermissions(['runs.evidence.read']);
     const reads = serveResolve();
     server.use(
-      http.get('*/elitea_core/run_steps/prompt_lib/7/exec-1', () =>
+      http.get('*/elitea_core/run_steps/prompt_lib/00000007-0000-4000-8001-000000000000/exec-1', () =>
         HttpResponse.json({
           run: {},
           next_after_seq: null,
@@ -150,7 +150,7 @@ describe('the evidence link', () => {
     expect(step).not.toHaveTextContent('tool_result');
     fireEvent.click(screen.getByTestId('security-signal-evidence-open'));
     await waitFor(() => expect(reads).toHaveLength(1));
-    expect(reads[0]).toEqual({ url: '/elitea_core/evidence_references/prompt_lib/7/resolve', query: '', body: { reference: REFERENCE } });
+    expect(reads[0]).toEqual({ url: '/elitea_core/evidence_references/prompt_lib/00000007-0000-4000-8001-000000000000/resolve', query: '', body: { reference: REFERENCE } });
     expect(screen.queryByTestId('security-signal-evidence-dialog')).not.toBeInTheDocument();
   });
 
@@ -188,7 +188,7 @@ describe('the evidence link', () => {
   it('keeps the link off while the membership is not known', async () => {
     let answer: (() => void) | undefined;
     server.use(
-      http.get('*/auth/permissions/prompt_lib/7', () => new Promise<Response>((resolve) => {
+      http.get('*/auth/permissions/prompt_lib/00000007-0000-4000-8001-000000000000', () => new Promise<Response>((resolve) => {
         answer = () => resolve(HttpResponse.json([{ name: 'runs.evidence.read', enabled: true }]));
       })),
     );
@@ -204,7 +204,7 @@ describe('the evidence link', () => {
 
   it('uses the project route with no dialog in the project view, and never reads the console document', async () => {
     let selfReads = 0;
-    server.use(http.get('*/auth/permissions/prompt_lib/7', () => { selfReads += 1; return HttpResponse.json([]); }));
+    server.use(http.get('*/auth/permissions/prompt_lib/00000007-0000-4000-8001-000000000000', () => { selfReads += 1; return HttpResponse.json([]); }));
     setActions([]);
     // The project view (E5.11, issue 2413) calls no central route.
     let consoleReads = 0;
@@ -216,7 +216,7 @@ describe('the evidence link', () => {
     await waitFor(() => expect(open).toBeEnabled());
     fireEvent.click(open);
     await waitFor(() => expect(reads).toHaveLength(1));
-    expect(reads[0]?.url).toBe('/elitea_core/evidence_references/prompt_lib/7/resolve');
+    expect(reads[0]?.url).toBe('/elitea_core/evidence_references/prompt_lib/00000007-0000-4000-8001-000000000000/resolve');
     expect(screen.queryByTestId('security-signal-evidence-dialog')).not.toBeInTheDocument();
     expect(selfReads).toBe(0);
     expect(consoleReads).toBe(0);
@@ -264,7 +264,7 @@ describe('the evidence link', () => {
 
   it('asks nothing about membership for a signal with no reference', async () => {
     let selfReads = 0;
-    server.use(http.get('*/auth/permissions/prompt_lib/7', () => { selfReads += 1; return HttpResponse.json([]); }));
+    server.use(http.get('*/auth/permissions/prompt_lib/00000007-0000-4000-8001-000000000000', () => { selfReads += 1; return HttpResponse.json([]); }));
     render({ ...SIGNAL, signal: { ...SIGNAL.signal, evidence: { digest: 'sha256:abc' } } });
     expect(await screen.findByTestId('security-signal-evidence-none')).toHaveTextContent('could not be prepared');
     await new Promise((resolve) => setTimeout(resolve, 50));

@@ -14,6 +14,7 @@ import (
 	"sync/atomic"
 	"testing"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/eliteacore"
 	toolkitexecutionapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/toolkitexecution"
 )
@@ -160,7 +161,7 @@ func TestMCPOAuthProtocolTLSGrantsAndProtectedOpenAPI(t *testing.T) {
 				}
 				return decodeObj(t, recorder)
 			}
-			grant := map[string]any{"token_endpoint": issuer.URL + "/token", "toolkit_id": 19,
+			grant := map[string]any{"token_endpoint": issuer.URL + "/token", "toolkit_id": "00000000-0000-0000-0000-000000000019",
 				"code": "issued-test-code", "redirect_uri": callback, "code_verifier": verifier}
 			if mode.dcr {
 				method := "none"
@@ -261,7 +262,7 @@ func TestMCPOAuthProtocolTLSGrantsAndProtectedOpenAPI(t *testing.T) {
 			if mode.dcr && resolver.calls != 0 {
 				t.Error("DCR loaded a stored OpenAPI client credential")
 			}
-			if !mode.dcr && (resolver.calls == 0 || resolver.projectID != 7 || resolver.actorID != 11 || resolver.toolkitID != 19) {
+			if !mode.dcr && (resolver.calls == 0 || resolver.projectID != objectids.ProjectIDFromTestNumber(7) || resolver.actorID != 11 || resolver.toolkitID != objectids.ToolkitIDFromTestNumber(19)) {
 				t.Error("stored credential lookup lost project, actor, or toolkit identity")
 			}
 		})

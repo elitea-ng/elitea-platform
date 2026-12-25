@@ -559,7 +559,7 @@ mod tests {
                 .toolset(&GovernedToolkitSpec::new(
                     "governed",
                     "jira",
-                    Some(31),
+                    Some(elitea_object_ids::ToolkitId::from_test_number(31)),
                     &settings("jira_configuration"),
                     &policy,
                 ))

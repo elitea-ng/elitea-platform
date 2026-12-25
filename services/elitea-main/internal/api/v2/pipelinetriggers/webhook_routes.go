@@ -62,13 +62,12 @@ const (
 // entity stays the version the webhook runs, as the entries of the trigger
 // and schedule routes have it; those routes keep using annotate.
 func (h *Handler) annotateWebhook(r *http.Request, action string, hook webhookRow, projectID objectids.ProjectID) {
-	versionID := hook.VersionID.Int64()
 	audit.Annotate(r.Context(), audit.Annotation{
 		Action:     action,
 		EntityType: auditEntityType(hook.TargetKind),
-		EntityID:   audit.ID(versionID),
+		EntityGUID: audit.GUID(hook.VersionID),
 		EntityName: hook.ID.String(),
-		ProjectID:  audit.ID(projectID),
+		ProjectID:  &projectID,
 	})
 }
 
@@ -84,14 +83,15 @@ func (h *Handler) routeProject(w http.ResponseWriter, r *http.Request) (webhookR
 		writeError(w, http.StatusServiceUnavailable, "webhooks are not available on this deployment")
 		return webhookRoute{}, false
 	}
-	projectID, err := objectids.ParseProjectID(chi.URLParam(r, "projectID"))
-	if err != nil || !projectID.Valid() {
-		writeError(w, http.StatusBadRequest, "invalid project id")
+	// A number, other text or the nil GUID is answered like a GUID nobody has.
+	projectID, ok := objectids.Param[objectids.ProjectID](chi.URLParam(r, "projectID"))
+	if !ok {
+		writeError(w, http.StatusNotFound, "not found")
 		return webhookRoute{}, false
 	}
-	schema, err := tenantschema.QuoteInt(projectID.Int64())
+	schema, err := tenantschema.Quote(projectID.String())
 	if err != nil {
-		writeError(w, http.StatusBadRequest, "invalid project id")
+		writeError(w, http.StatusNotFound, "not found")
 		return webhookRoute{}, false
 	}
 	return webhookRoute{schema: schema, projectID: projectID}, true
@@ -99,10 +99,10 @@ func (h *Handler) routeProject(w http.ResponseWriter, r *http.Request) (webhookR
 
 // routeVersion reads the version of the path.
 func routeVersion(w http.ResponseWriter, r *http.Request) (objectids.ApplicationVersionID, bool) {
-	versionID, err := objectids.ParseApplicationVersionID(chi.URLParam(r, "versionID"))
-	if err != nil || !versionID.Valid() {
-		writeError(w, http.StatusBadRequest, "invalid version id")
-		return 0, false
+	versionID, ok := objectids.Param[objectids.ApplicationVersionID](chi.URLParam(r, "versionID"))
+	if !ok {
+		writeError(w, http.StatusNotFound, "not found")
+		return objectids.ApplicationVersionID{}, false
 	}
 	return versionID, true
 }
@@ -209,7 +209,7 @@ func (h *Handler) ListProjectWebhooks(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	h.writeWebhookList(w, r, route, 0, actorID, false)
+	h.writeWebhookList(w, r, route, objectids.ApplicationVersionID{}, actorID, false)
 }
 
 // ListVersionWebhooks lists the webhooks of one version.

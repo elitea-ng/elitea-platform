@@ -51,11 +51,11 @@ CREATE TABLE IF NOT EXISTS public.auth_core__user (
 );
 CREATE TABLE IF NOT EXISTS public.auth_core__project_role (
     id SERIAL PRIMARY KEY,
-    project_id INTEGER NOT NULL,
+    project_id UUID NOT NULL,
     name TEXT NOT NULL
 );
 CREATE TABLE IF NOT EXISTS public.auth_core__project_user_role (
-    project_id INTEGER NOT NULL,
+    project_id UUID NOT NULL,
     user_id INTEGER NOT NULL,
     role_id INTEGER NOT NULL
 )`); err != nil {
@@ -63,13 +63,32 @@ CREATE TABLE IF NOT EXISTS public.auth_core__project_user_role (
 	}
 }
 
+// seedBareProject writes the project row alone, with no tenant schema: what a
+// test needs when another table points at the project.
+func seedBareProject(t testing.TB, pool *pgxpool.Pool, id objectids.ProjectID) {
+	t.Helper()
+	if _, err := pool.Exec(t.Context(), `
+INSERT INTO centry.project (id, name, owner_id, create_success, suspended)
+VALUES ($1::uuid, 'bare ' || $1::text, 1, TRUE, FALSE) ON CONFLICT (id) DO NOTHING`, id); err != nil {
+		t.Fatalf("seed project %s: %v", id, err)
+	}
+}
+
 // seedProjectAdmin makes userID an `admin` of projectID.
-func seedProjectAdmin(t *testing.T, pool *pgxpool.Pool, projectID, userID int64) {
+func seedProjectAdmin(t *testing.T, pool *pgxpool.Pool, projectID objectids.ProjectID, userID int64) {
 	t.Helper()
 	var roleID int64
+	// The member is a user of the platform: the assignment points at one.
+	if _, err := pool.Exec(t.Context(), `
+INSERT INTO public.auth_core__user (id, email, name) VALUES ($1, 'bucket-admin-' || $1::int || '@example.test', 'Admin')
+ON CONFLICT (id) DO NOTHING`, userID); err != nil {
+		t.Fatalf("seed the member: %v", err)
+	}
+	// A converted project already has its admin role; the table keeps one per
+	// project and name.
 	if err := pool.QueryRow(t.Context(), `
 INSERT INTO public.auth_core__project_role (project_id, name)
-VALUES ($1, 'admin') RETURNING id`, projectID).Scan(&roleID); err != nil {
+VALUES ($1, 'admin') ON CONFLICT (project_id, name) DO UPDATE SET name = EXCLUDED.name RETURNING id`, projectID).Scan(&roleID); err != nil {
 		t.Fatalf("seed the project role: %v", err)
 	}
 	if _, err := pool.Exec(t.Context(), `
@@ -81,7 +100,7 @@ VALUES ($1, $2, $3)`, projectID, userID, roleID); err != nil {
 
 func TestArtifactBucketPermissions_AbsentRowIsNotAnException(t *testing.T) {
 	repo, _ := newBucketPermissionsRepo(t)
-	permissions, found, err := repo.GetBucketPermission(t.Context(), 1, 7, "reports")
+	permissions, found, err := repo.GetBucketPermission(t.Context(), objectids.ProjectIDFromTestNumber(1), 7, "reports")
 	if err != nil {
 		t.Fatalf("GetBucketPermission: %v", err)
 	}
@@ -92,13 +111,13 @@ func TestArtifactBucketPermissions_AbsentRowIsNotAnException(t *testing.T) {
 
 func TestArtifactBucketPermissions_EmptyArrayIsStoredAndReadBackAsNoAccess(t *testing.T) {
 	repo, _ := newBucketPermissionsRepo(t)
-	if err := repo.ReplaceUserBucketPermissions(t.Context(), 1, 7, map[string][]string{
+	if err := repo.ReplaceUserBucketPermissions(t.Context(), objectids.ProjectIDFromTestNumber(1), 7, map[string][]string{
 		"reports": {},
 	}); err != nil {
 		t.Fatalf("ReplaceUserBucketPermissions: %v", err)
 	}
 
-	permissions, found, err := repo.GetBucketPermission(t.Context(), 1, 7, "reports")
+	permissions, found, err := repo.GetBucketPermission(t.Context(), objectids.ProjectIDFromTestNumber(1), 7, "reports")
 	if err != nil {
 		t.Fatalf("GetBucketPermission: %v", err)
 	}
@@ -115,24 +134,24 @@ func TestArtifactBucketPermissions_EmptyArrayIsStoredAndReadBackAsNoAccess(t *te
 
 func TestArtifactBucketPermissions_ReplaceDeletesTheEntriesItOmits(t *testing.T) {
 	repo, _ := newBucketPermissionsRepo(t)
-	if err := repo.ReplaceUserBucketPermissions(t.Context(), 1, 7, map[string][]string{
+	if err := repo.ReplaceUserBucketPermissions(t.Context(), objectids.ProjectIDFromTestNumber(1), 7, map[string][]string{
 		"reports":  {"read"},
 		"datasets": {"read", "write"},
 	}); err != nil {
 		t.Fatalf("seed ReplaceUserBucketPermissions: %v", err)
 	}
-	if err := repo.ReplaceUserBucketPermissions(t.Context(), 1, 7, map[string][]string{
+	if err := repo.ReplaceUserBucketPermissions(t.Context(), objectids.ProjectIDFromTestNumber(1), 7, map[string][]string{
 		"datasets": {"read"},
 	}); err != nil {
 		t.Fatalf("ReplaceUserBucketPermissions: %v", err)
 	}
 
-	if _, found, err := repo.GetBucketPermission(t.Context(), 1, 7, "reports"); err != nil {
+	if _, found, err := repo.GetBucketPermission(t.Context(), objectids.ProjectIDFromTestNumber(1), 7, "reports"); err != nil {
 		t.Fatalf("GetBucketPermission: %v", err)
 	} else if found {
 		t.Error("the omitted exception survived the replace")
 	}
-	permissions, found, err := repo.GetBucketPermission(t.Context(), 1, 7, "datasets")
+	permissions, found, err := repo.GetBucketPermission(t.Context(), objectids.ProjectIDFromTestNumber(1), 7, "datasets")
 	if err != nil {
 		t.Fatalf("GetBucketPermission: %v", err)
 	}
@@ -147,16 +166,16 @@ func TestArtifactBucketPermissions_ReplaceIsScopedToOneMemberInOneProject(t *tes
 	repo, _ := newBucketPermissionsRepo(t)
 	seed := map[string][]string{"reports": {"read"}}
 	for _, member := range []struct{ projectID, userID int64 }{{1, 7}, {1, 8}, {2, 7}} {
-		if err := repo.ReplaceUserBucketPermissions(t.Context(), objectids.ProjectID(member.projectID), member.userID, seed); err != nil {
+		if err := repo.ReplaceUserBucketPermissions(t.Context(), objectids.ProjectIDFromTestNumber(uint64(member.projectID)), member.userID, seed); err != nil {
 			t.Fatalf("seed ReplaceUserBucketPermissions: %v", err)
 		}
 	}
-	if err := repo.ReplaceUserBucketPermissions(t.Context(), 1, 7, map[string][]string{}); err != nil {
+	if err := repo.ReplaceUserBucketPermissions(t.Context(), objectids.ProjectIDFromTestNumber(1), 7, map[string][]string{}); err != nil {
 		t.Fatalf("ReplaceUserBucketPermissions: %v", err)
 	}
 
 	for _, member := range []struct{ projectID, userID int64 }{{1, 8}, {2, 7}} {
-		_, found, err := repo.GetBucketPermission(t.Context(), objectids.ProjectID(member.projectID), member.userID, "reports")
+		_, found, err := repo.GetBucketPermission(t.Context(), objectids.ProjectIDFromTestNumber(uint64(member.projectID)), member.userID, "reports")
 		if err != nil {
 			t.Fatalf("GetBucketPermission: %v", err)
 		}
@@ -169,20 +188,20 @@ func TestArtifactBucketPermissions_ReplaceIsScopedToOneMemberInOneProject(t *tes
 
 func TestArtifactBucketPermissions_DeleteReportsWhetherARowWasThere(t *testing.T) {
 	repo, _ := newBucketPermissionsRepo(t)
-	if err := repo.ReplaceUserBucketPermissions(t.Context(), 1, 7, map[string][]string{
+	if err := repo.ReplaceUserBucketPermissions(t.Context(), objectids.ProjectIDFromTestNumber(1), 7, map[string][]string{
 		"reports": {"read"},
 	}); err != nil {
 		t.Fatalf("seed ReplaceUserBucketPermissions: %v", err)
 	}
 
-	removed, err := repo.DeleteUserBucketPermission(t.Context(), 1, 7, "reports")
+	removed, err := repo.DeleteUserBucketPermission(t.Context(), objectids.ProjectIDFromTestNumber(1), 7, "reports")
 	if err != nil {
 		t.Fatalf("DeleteUserBucketPermission: %v", err)
 	}
 	if !removed {
 		t.Error("the first delete reported no row")
 	}
-	removed, err = repo.DeleteUserBucketPermission(t.Context(), 1, 7, "reports")
+	removed, err = repo.DeleteUserBucketPermission(t.Context(), objectids.ProjectIDFromTestNumber(1), 7, "reports")
 	if err != nil {
 		t.Fatalf("DeleteUserBucketPermission: %v", err)
 	}
@@ -194,19 +213,19 @@ func TestArtifactBucketPermissions_DeleteReportsWhetherARowWasThere(t *testing.T
 func TestArtifactBucketPermissions_ListGroupsByMember(t *testing.T) {
 	repo, pool := newBucketPermissionsRepo(t)
 	seedAuthCoreTables(t, pool)
-	if err := repo.ReplaceUserBucketPermissions(t.Context(), 1, 7, map[string][]string{
+	if err := repo.ReplaceUserBucketPermissions(t.Context(), objectids.ProjectIDFromTestNumber(1), 7, map[string][]string{
 		"reports":  {"read"},
 		"datasets": {},
 	}); err != nil {
 		t.Fatalf("seed ReplaceUserBucketPermissions: %v", err)
 	}
-	if err := repo.ReplaceUserBucketPermissions(t.Context(), 2, 7, map[string][]string{
+	if err := repo.ReplaceUserBucketPermissions(t.Context(), objectids.ProjectIDFromTestNumber(2), 7, map[string][]string{
 		"other": {"read"},
 	}); err != nil {
 		t.Fatalf("seed ReplaceUserBucketPermissions: %v", err)
 	}
 
-	rows, err := repo.ListBucketPermissions(t.Context(), 1)
+	rows, err := repo.ListBucketPermissions(t.Context(), objectids.ProjectIDFromTestNumber(1))
 	if err != nil {
 		t.Fatalf("ListBucketPermissions: %v", err)
 	}
@@ -229,7 +248,7 @@ func TestArtifactBucketPermissions_ListGroupsByMember(t *testing.T) {
 // rule with a hole in it for every other writer.
 func TestArtifactBucketPermissions_TableRefusesAnUnknownVerb(t *testing.T) {
 	repo, _ := newBucketPermissionsRepo(t)
-	err := repo.ReplaceUserBucketPermissions(t.Context(), 1, 7, map[string][]string{
+	err := repo.ReplaceUserBucketPermissions(t.Context(), objectids.ProjectIDFromTestNumber(1), 7, map[string][]string{
 		"reports": {"admin"},
 	})
 	if err == nil {
@@ -244,7 +263,7 @@ func TestArtifactBucketPermissions_IsProjectAdminReadsTheProjectRole(t *testing.
 	repo, pool := newBucketPermissionsRepo(t)
 	seedAuthCoreTables(t, pool)
 
-	isAdmin, err := repo.IsProjectAdmin(t.Context(), 1, 7)
+	isAdmin, err := repo.IsProjectAdmin(t.Context(), objectids.ProjectIDFromTestNumber(1), 7)
 	if err != nil {
 		t.Fatalf("IsProjectAdmin: %v", err)
 	}
@@ -252,8 +271,8 @@ func TestArtifactBucketPermissions_IsProjectAdminReadsTheProjectRole(t *testing.
 		t.Fatal("a member with no role reported as a project admin")
 	}
 
-	seedProjectAdmin(t, pool, 1, 7)
-	if isAdmin, err = repo.IsProjectAdmin(t.Context(), 1, 7); err != nil {
+	seedProjectAdmin(t, pool, objectids.ProjectIDFromTestNumber(1), 7)
+	if isAdmin, err = repo.IsProjectAdmin(t.Context(), objectids.ProjectIDFromTestNumber(1), 7); err != nil {
 		t.Fatalf("IsProjectAdmin: %v", err)
 	} else if !isAdmin {
 		t.Error("an assigned project admin did not read back as one")
@@ -261,7 +280,7 @@ func TestArtifactBucketPermissions_IsProjectAdminReadsTheProjectRole(t *testing.
 
 	// The role is per project. The same member in another project is not an
 	// admin there.
-	if isAdmin, err = repo.IsProjectAdmin(t.Context(), 2, 7); err != nil {
+	if isAdmin, err = repo.IsProjectAdmin(t.Context(), objectids.ProjectIDFromTestNumber(2), 7); err != nil {
 		t.Fatalf("IsProjectAdmin: %v", err)
 	} else if isAdmin {
 		t.Error("a project admin in project 1 read as an admin of project 2")

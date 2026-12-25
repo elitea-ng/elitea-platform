@@ -21,11 +21,11 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/runbrief"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/unattended"
 )
@@ -165,7 +165,8 @@ func continueRunChain(ctx context.Context, tx pgx.Tx, request unattended.ChainCo
 // classifyRefusedContinuation names why the chain statement wrote nothing.
 func classifyRefusedContinuation(ctx context.Context, tx pgx.Tx, request unattended.ChainContinue) error {
 	var (
-		owner, project                 int64
+		owner                          int64
+		project                        objectids.ProjectID
 		grantID, conversation          string
 		endState                       *string
 		continuations, maxContinuation int
@@ -185,7 +186,7 @@ FROM elitea_runtime.run_chains WHERE root_execution_id = $1`, request.RootExecut
 		return fmt.Errorf("unattended chain: read refused chain: %w", err)
 	}
 	switch {
-	case owner != request.OwnerUserID || objectids.ProjectIDFromInt64(project) != request.ProjectID || conversation != request.ConversationUUID:
+	case owner != request.OwnerUserID || project != request.ProjectID || conversation != request.ConversationUUID:
 		// The same answer as a chain that does not exist: a caller learns
 		// nothing about another person's chain.
 		return unattended.Refused("chain_root_execution_id", "", unattended.RefusedChainNotFound)

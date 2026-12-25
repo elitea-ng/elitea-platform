@@ -44,9 +44,9 @@ import * as zod from "zod";
 
 export const WorkerEgressReachedHost = zod
   .object({
-    project_id: zod.int(),
+    project_id: zod.uuid(),
     agent_id: zod
-      .int()
+      .uuid()
       .nullable()
       .describe(
         "The agent (application) of the runs. Null for runs of no agent: an ad hoc chat, a direct toolkit call, a tool discovery or an index run.\n",

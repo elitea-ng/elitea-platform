@@ -67,13 +67,13 @@ func (s serviceSuspender) SuspendAgent(ctx context.Context, actorUserID int64, p
 // announceYank tells the people of every holder of a yanked version, and
 // suspends the installed agents when asked. It logs and carries on: the yank is
 // already recorded, and a notification that fails must not undo it.
-func (h *Handler) announceYank(ctx context.Context, listingID int64, versionID objectids.ApplicationVersionID, reason string, actor int64, suspend bool) {
-	holders, err := marketplace.HoldersOf(ctx, h.pool, listingID, versionID.Int64())
+func (h *Handler) announceYank(ctx context.Context, listingID int64, versionID objectids.ObjectID, reason string, actor int64, suspend bool) {
+	holders, err := marketplace.HoldersOf(ctx, h.pool, listingID, versionID)
 	if err != nil {
 		slog.ErrorContext(ctx, "marketplace yank: list the holders failed", "listing_id", listingID, "error", err)
 		return
 	}
-	version, err := marketplace.LoadVersion(ctx, h.pool, listingID, versionID.Int64())
+	version, err := marketplace.LoadVersion(ctx, h.pool, listingID, versionID)
 	if err != nil {
 		slog.ErrorContext(ctx, "marketplace yank: read the version failed", "listing_id", listingID, "error", err)
 		return
@@ -93,7 +93,7 @@ func (h *Handler) announceYank(ctx context.Context, listingID int64, versionID o
 			"listing_id": listingID, "version_id": versionID, "mode": holder.Mode,
 		}
 		for _, person := range marketplace.OwnersOf(ctx, h.pool, holder.ProjectID, holder.EntityID, holder.InstalledBy) {
-			key := fmt.Sprintf("yank-%d-%d-%d-%d-%d", listingID, versionID, holder.ProjectID, holder.EntityID, person)
+			key := fmt.Sprintf("yank-%d-%s-%s-%s-%d", listingID, versionID, holder.ProjectID, holder.EntityID, person)
 			if err := marketplace.Notify(ctx, h.pool, key, holder.ProjectID, person, marketplace.NotifyVersionYanked, meta); err != nil {
 				slog.WarnContext(ctx, "marketplace yank: notify failed", "project_id", holder.ProjectID, "error", err)
 			}
@@ -104,7 +104,7 @@ func (h *Handler) announceYank(ctx context.Context, listingID int64, versionID o
 		text := fmt.Sprintf("%s: %s %s was yanked from the Marketplace.%s", SuspensionReasonListingYanked, version.ListingName, version.Name, why)
 		if err := h.suspender.SuspendAgent(ctx, actor, holder.ProjectID, holder.EntityID, text); err != nil {
 			slog.ErrorContext(ctx, "marketplace yank: suspend the agent failed",
-				"project_id", holder.ProjectID.Int64(), "application_id", holder.EntityID.Int64(), "error", err)
+				"project_id", holder.ProjectID, "application_id", holder.EntityID, "error", err)
 		}
 	}
 }

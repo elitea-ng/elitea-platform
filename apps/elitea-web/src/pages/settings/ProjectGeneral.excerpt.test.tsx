@@ -39,7 +39,7 @@ function grant(permissions: readonly string[]) {
 function mount() {
   renderWithTheme(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-      <ProjectGeneral projectId="7" projectName="Team Alpha" />
+      <ProjectGeneral projectId={'00000007-0000-4000-8001-000000000000'} projectName="Team Alpha" />
     </QueryClientProvider>,
   );
 }

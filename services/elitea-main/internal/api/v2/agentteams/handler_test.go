@@ -20,7 +20,7 @@ import (
 )
 
 type fakeStore struct {
-	teams    map[int64]agentteams.Stored
+	teams    map[objectids.AgentTeamID]agentteams.Stored
 	created  *agentteams.Team
 	roster   []agentteams.Member
 	lead     int
@@ -39,7 +39,7 @@ func (s *fakeStore) ListTeams(_ context.Context, _ objectids.ProjectID, _ string
 }
 
 func (s *fakeStore) GetTeam(_ context.Context, _ objectids.ProjectID, teamID objectids.AgentTeamID) (agentteams.Stored, error) {
-	team, ok := s.teams[teamID.Int64()]
+	team, ok := s.teams[teamID]
 	if !ok {
 		return agentteams.Stored{}, agentteams.ErrNotFound
 	}
@@ -48,25 +48,25 @@ func (s *fakeStore) GetTeam(_ context.Context, _ objectids.ProjectID, teamID obj
 
 func (s *fakeStore) CreateTeam(_ context.Context, projectID objectids.ProjectID, actorID int64, team agentteams.Team) (agentteams.Stored, error) {
 	s.created = &team
-	return agentteams.Stored{Team: team, ID: 9, ProjectID: projectID, CreatedBy: actorID}, nil
+	return agentteams.Stored{Team: team, ID: objectids.AgentTeamIDFromTestNumber(9), ProjectID: projectID, CreatedBy: actorID}, nil
 }
 
 func (s *fakeStore) UpdateTeam(_ context.Context, projectID objectids.ProjectID, teamID objectids.AgentTeamID, team agentteams.Team) (agentteams.Stored, error) {
-	if _, ok := s.teams[teamID.Int64()]; !ok {
+	if _, ok := s.teams[teamID]; !ok {
 		return agentteams.Stored{}, agentteams.ErrNotFound
 	}
-	return agentteams.Stored{Team: team, ID: teamID.Int64(), ProjectID: projectID}, nil
+	return agentteams.Stored{Team: team, ID: teamID, ProjectID: projectID}, nil
 }
 
 func (s *fakeStore) DeleteTeam(_ context.Context, _ objectids.ProjectID, teamID objectids.AgentTeamID) error {
-	if _, ok := s.teams[teamID.Int64()]; !ok {
+	if _, ok := s.teams[teamID]; !ok {
 		return agentteams.ErrNotFound
 	}
 	return nil
 }
 
-func (s *fakeStore) ConversationRoster(_ context.Context, _ objectids.ProjectID, conversationID string) ([]agentteams.Member, int, error) {
-	s.rosterOf = conversationID
+func (s *fakeStore) ConversationRoster(_ context.Context, _ objectids.ProjectID, conversationID objectids.ConversationID) ([]agentteams.Member, int, error) {
+	s.rosterOf = conversationID.String()
 	return s.roster, s.lead, nil
 }
 
@@ -117,19 +117,19 @@ func serve(router chi.Router, method, path, body string) (int, map[string]any) {
 }
 
 func leadTeam() agentteams.Stored {
-	return agentteams.Stored{ID: 3, ProjectID: 1, Team: agentteams.Team{
+	return agentteams.Stored{ID: objectids.AgentTeamIDFromTestNumber(3), ProjectID: objectids.ProjectIDFromTestNumber(1), Team: agentteams.Team{
 		Name: "Release crew", Policy: turntaking.PolicyLead, Lead: 2,
 		Members: []agentteams.Member{
-			{ApplicationID: 5, ProjectID: 1, VersionID: 50, Name: "Mira"},
-			{ApplicationID: 6, ProjectID: 2, VersionID: 60, Name: "CI Doctor"},
+			{ApplicationID: objectids.ApplicationIDFromTestNumber(5), ProjectID: objectids.ProjectIDFromTestNumber(1), VersionID: objectids.ApplicationVersionIDFromTestNumber(50), Name: "Mira"},
+			{ApplicationID: objectids.ApplicationIDFromTestNumber(6), ProjectID: objectids.ProjectIDFromTestNumber(2), VersionID: objectids.ApplicationVersionIDFromTestNumber(60), Name: "CI Doctor"},
 		},
 	}}
 }
 
 func TestStartAddsTheTeamsAgentsThroughTheOrdinaryCreate(t *testing.T) {
-	store := &fakeStore{teams: map[int64]agentteams.Stored{3: leadTeam()}}
+	store := &fakeStore{teams: map[objectids.AgentTeamID]agentteams.Stored{objectids.AgentTeamIDFromTestNumber(3): leadTeam()}}
 	chat := &fakeChat{}
-	code, body := serve(newRouter(store, chat), http.MethodPost, "/agent_team_conversation/prompt_lib/1/3", `{}`)
+	code, body := serve(newRouter(store, chat), http.MethodPost, "/agent_team_conversation/prompt_lib/00000000-0000-0000-0000-000000000001/00000000-0000-0000-0000-000000000003", `{}`)
 	if code != http.StatusCreated {
 		t.Fatalf("status = %d, body %v", code, body)
 	}
@@ -138,27 +138,27 @@ func TestStartAddsTheTeamsAgentsThroughTheOrdinaryCreate(t *testing.T) {
 		t.Fatalf("created = %+v", conv)
 	}
 	second := conv.Participants[1]
-	if second.EntityName != "application" || second.EntityMeta["id"] != int64(6) || second.EntityMeta["project_id"] != int64(2) ||
-		second.EntitySettings["version_id"] != int64(60) {
+	if second.EntityName != "application" || second.EntityMeta["id"] != objectids.ApplicationIDFromTestNumber(6).String() || second.EntityMeta["project_id"] != objectids.ProjectIDFromTestNumber(2).String() ||
+		second.EntitySettings["version_id"] != objectids.ApplicationVersionIDFromTestNumber(60).String() {
 		t.Fatalf("participant = %+v", second)
 	}
 }
 
 func TestStartRefusesWhatTheParticipantPathRefuses(t *testing.T) {
-	store := &fakeStore{teams: map[int64]agentteams.Stored{3: leadTeam()}}
+	store := &fakeStore{teams: map[objectids.AgentTeamID]agentteams.Stored{objectids.AgentTeamIDFromTestNumber(3): leadTeam()}}
 	// The participant path refuses an agent of a project the caller is not a
 	// member of; the team must not get around it.
 	chat := &fakeChat{createErr: apierr.NotFound("The agent or pipeline was not found.")}
-	code, _ := serve(newRouter(store, chat), http.MethodPost, "/agent_team_conversation/prompt_lib/1/3", `{}`)
+	code, _ := serve(newRouter(store, chat), http.MethodPost, "/agent_team_conversation/prompt_lib/00000000-0000-0000-0000-000000000001/00000000-0000-0000-0000-000000000003", `{}`)
 	if code != http.StatusNotFound {
 		t.Fatalf("status = %d, want the participant path's 404", code)
 	}
 }
 
 func TestStartNamesAMissingMember(t *testing.T) {
-	store := &fakeStore{teams: map[int64]agentteams.Stored{3: leadTeam()}, missing: 1}
+	store := &fakeStore{teams: map[objectids.AgentTeamID]agentteams.Stored{objectids.AgentTeamIDFromTestNumber(3): leadTeam()}, missing: 1}
 	chat := &fakeChat{}
-	code, body := serve(newRouter(store, chat), http.MethodPost, "/agent_team_conversation/prompt_lib/1/3", `{"name": "x"}`)
+	code, body := serve(newRouter(store, chat), http.MethodPost, "/agent_team_conversation/prompt_lib/00000000-0000-0000-0000-000000000001/00000000-0000-0000-0000-000000000003", `{"name": "x"}`)
 	if code != http.StatusUnprocessableEntity || body["code"] != "team_member_unavailable" || body["position"] != float64(1) {
 		t.Fatalf("status = %d, body %v", code, body)
 	}
@@ -168,20 +168,20 @@ func TestStartNamesAMissingMember(t *testing.T) {
 }
 
 func TestCreateFromConversationReadsTheRosterAfterTheChatRule(t *testing.T) {
-	roster := []agentteams.Member{{ApplicationID: 5, ProjectID: 1, VersionID: 50}, {ApplicationID: 6, ProjectID: 1, VersionID: 60}}
+	roster := []agentteams.Member{{ApplicationID: objectids.ApplicationIDFromTestNumber(5), ProjectID: objectids.ProjectIDFromTestNumber(1), VersionID: objectids.ApplicationVersionIDFromTestNumber(50)}, {ApplicationID: objectids.ApplicationIDFromTestNumber(6), ProjectID: objectids.ProjectIDFromTestNumber(1), VersionID: objectids.ApplicationVersionIDFromTestNumber(60)}}
 	store := &fakeStore{roster: roster, lead: 2}
 	code, body := serve(newRouter(store, &fakeChat{}), http.MethodPost,
-		"/agent_team_from_conversation/prompt_lib/1/12", `{"name": "Crew"}`)
+		"/agent_team_from_conversation/prompt_lib/00000000-0000-0000-0000-000000000001/00000000-0000-0000-0000-000000000012", `{"name": "Crew"}`)
 	if code != http.StatusCreated || body["floor_policy"] != "lead" || body["lead_position"] != float64(2) {
 		t.Fatalf("status = %d, body %v", code, body)
 	}
-	if store.rosterOf != "12" || store.created == nil || len(store.created.Members) != 2 {
+	if store.rosterOf != objectids.ConversationIDFromTestNumber(12).String() || store.created == nil || len(store.created.Members) != 2 {
 		t.Fatalf("store = %+v", store)
 	}
 
 	denied := &fakeStore{roster: roster}
 	code, _ = serve(newRouter(denied, &fakeChat{authorizeErr: apierr.NotFound("conversation not found")}), http.MethodPost,
-		"/agent_team_from_conversation/prompt_lib/1/12", `{"name": "Crew"}`)
+		"/agent_team_from_conversation/prompt_lib/00000000-0000-0000-0000-000000000001/00000000-0000-0000-0000-000000000012", `{"name": "Crew"}`)
 	if code != http.StatusNotFound || denied.rosterOf != "" {
 		t.Fatalf("status = %d, roster read %q; a conversation the caller cannot read must not be read", code, denied.rosterOf)
 	}
@@ -189,7 +189,7 @@ func TestCreateFromConversationReadsTheRosterAfterTheChatRule(t *testing.T) {
 
 func TestCreateFromAConversationWithoutAgentsIsInvalid(t *testing.T) {
 	code, body := serve(newRouter(&fakeStore{}, &fakeChat{}), http.MethodPost,
-		"/agent_team_from_conversation/prompt_lib/1/12", `{"name": "Crew"}`)
+		"/agent_team_from_conversation/prompt_lib/00000000-0000-0000-0000-000000000001/00000000-0000-0000-0000-000000000012", `{"name": "Crew"}`)
 	if code != http.StatusUnprocessableEntity || body["code"] != "team_invalid" {
 		t.Fatalf("status = %d, body %v", code, body)
 	}
@@ -197,26 +197,26 @@ func TestCreateFromAConversationWithoutAgentsIsInvalid(t *testing.T) {
 
 func TestCreateValidatesAndRefusesUnknownFields(t *testing.T) {
 	router := newRouter(&fakeStore{}, &fakeChat{})
-	code, body := serve(router, http.MethodPost, "/agent_teams/prompt_lib/1",
-		`{"name": "Crew", "floor_policy": "lead", "lead_position": 3, "members": [{"application_id": 1, "project_id": 1, "version_id": 1}]}`)
+	code, body := serve(router, http.MethodPost, "/agent_teams/prompt_lib/00000000-0000-0000-0000-000000000001",
+		`{"name": "Crew", "floor_policy": "lead", "lead_position": 3, "members": [{"application_id":"00000000-0000-0000-0000-000000000001", "project_id":"00000000-0000-0000-0000-000000000001", "version_id":"00000000-0000-0000-0000-000000000001"}]}`)
 	if code != http.StatusUnprocessableEntity || body["code"] != "team_invalid" {
 		t.Fatalf("status = %d, body %v", code, body)
 	}
-	code, _ = serve(router, http.MethodPost, "/agent_teams/prompt_lib/1", `{"name": "Crew", "grants": ["x"]}`)
+	code, _ = serve(router, http.MethodPost, "/agent_teams/prompt_lib/00000000-0000-0000-0000-000000000001", `{"name": "Crew", "grants": ["x"]}`)
 	if code != http.StatusBadRequest {
 		t.Fatalf("status = %d, want 400 for an unknown field", code)
 	}
-	code, body = serve(router, http.MethodPost, "/agent_teams/prompt_lib/1",
-		`{"name": "Crew", "members": [{"application_id": 1, "project_id": 1, "version_id": 1, "name": "A"}]}`)
+	code, body = serve(router, http.MethodPost, "/agent_teams/prompt_lib/00000000-0000-0000-0000-000000000001",
+		`{"name": "Crew", "members": [{"application_id":"00000000-0000-0000-0000-000000000001", "project_id":"00000000-0000-0000-0000-000000000001", "version_id":"00000000-0000-0000-0000-000000000001", "name": "A"}]}`)
 	if code != http.StatusCreated || body["floor_policy"] != "addressed" || body["lead_position"] != nil {
 		t.Fatalf("status = %d, body %v", code, body)
 	}
 }
 
 func TestUnknownTeamIsNotFound(t *testing.T) {
-	router := newRouter(&fakeStore{teams: map[int64]agentteams.Stored{}}, &fakeChat{})
+	router := newRouter(&fakeStore{teams: map[objectids.AgentTeamID]agentteams.Stored{}}, &fakeChat{})
 	for _, method := range []string{http.MethodGet, http.MethodDelete} {
-		if code, body := serve(router, method, "/agent_team/prompt_lib/1/4", ""); code != http.StatusNotFound || body["code"] != "not_found" {
+		if code, body := serve(router, method, "/agent_team/prompt_lib/00000000-0000-0000-0000-000000000001/00000000-0000-0000-0000-000000000004", ""); code != http.StatusNotFound || body["code"] != "not_found" {
 			t.Fatalf("%s status = %d, body %v", method, code, body)
 		}
 	}
@@ -233,20 +233,20 @@ func TestNilStoreAnswers503(t *testing.T) {
 
 // The keyset position of a page (issue 1955): both halves or neither.
 func TestListReadsTheKeysetCursor(t *testing.T) {
-	store := &fakeStore{teams: map[int64]agentteams.Stored{}}
+	store := &fakeStore{teams: map[objectids.AgentTeamID]agentteams.Stored{}}
 	router := newRouter(store, &fakeChat{})
-	if code, _ := serve(router, http.MethodGet, "/agent_teams/prompt_lib/1?after_name=Release%20crew&after_id=3", ""); code != http.StatusOK {
+	if code, _ := serve(router, http.MethodGet, "/agent_teams/prompt_lib/00000000-0000-0000-0000-000000000001?after_name=Release%20crew&after_id=00000000-0000-0000-0000-000000000003", ""); code != http.StatusOK {
 		t.Fatalf("status = %d", code)
 	}
-	if store.after == nil || store.after.Name != "Release crew" || store.after.ID != 3 {
+	if store.after == nil || store.after.Name != "Release crew" || store.after.ID != objectids.AgentTeamIDFromTestNumber(3) {
 		t.Fatalf("cursor = %+v", store.after)
 	}
 	store.after = nil
-	if code, _ := serve(router, http.MethodGet, "/agent_teams/prompt_lib/1", ""); code != http.StatusOK || store.after != nil {
+	if code, _ := serve(router, http.MethodGet, "/agent_teams/prompt_lib/00000000-0000-0000-0000-000000000001", ""); code != http.StatusOK || store.after != nil {
 		t.Fatalf("no cursor: status = %d, cursor = %+v", code, store.after)
 	}
-	for _, query := range []string{"after_name=x", "after_id=3", "after_name=x&after_id=0", "after_name=x&after_id=nope"} {
-		if code, _ := serve(router, http.MethodGet, "/agent_teams/prompt_lib/1?"+query, ""); code != http.StatusBadRequest {
+	for _, query := range []string{"after_name=x", "after_id=00000000-0000-0000-0000-000000000003", "after_name=x&after_id=00000000-0000-0000-0000-000000000000", "after_name=x&after_id=nope"} {
+		if code, _ := serve(router, http.MethodGet, "/agent_teams/prompt_lib/00000000-0000-0000-0000-000000000001?"+query, ""); code != http.StatusBadRequest {
 			t.Fatalf("%s: status = %d, want 400", query, code)
 		}
 	}

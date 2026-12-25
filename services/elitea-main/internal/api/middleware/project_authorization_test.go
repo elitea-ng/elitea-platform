@@ -10,6 +10,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 )
 
@@ -35,7 +36,7 @@ func TestRequireProjectAccess(t *testing.T) {
 			r.With(requireProjectAccess(querier)).Get("/projects/{projectID}", func(w http.ResponseWriter, _ *http.Request) {
 				w.WriteHeader(http.StatusNoContent)
 			})
-			req := httptest.NewRequest(http.MethodGet, "/projects/12", nil)
+			req := httptest.NewRequest(http.MethodGet, "/projects/"+pid(12).String(), nil)
 			if tc.user.ID != "" {
 				req = req.WithContext(auth.ContextWithUser(req.Context(), tc.user))
 			}
@@ -59,7 +60,7 @@ func TestRequireProjectAccess_NilPool(t *testing.T) {
 	r.With(RequireProjectAccess(nilPool)).Get("/projects/{projectID}", func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusNoContent)
 	})
-	req := httptest.NewRequest(http.MethodGet, "/projects/12", nil)
+	req := httptest.NewRequest(http.MethodGet, "/projects/"+pid(12).String(), nil)
 	req = req.WithContext(auth.ContextWithUser(req.Context(), auth.User{ID: "7"}))
 	res := httptest.NewRecorder()
 
@@ -95,7 +96,7 @@ func TestRequireProjectAccessAdmitsOnlyTheAdministrationModeSuperAdmin(t *testin
 	r.With(requireProjectAccess(querier)).Get("/projects/{projectID}", func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusNoContent)
 	})
-	req := httptest.NewRequest(http.MethodGet, "/projects/12", nil)
+	req := httptest.NewRequest(http.MethodGet, "/projects/"+pid(12).String(), nil)
 	req = req.WithContext(auth.ContextWithUser(req.Context(), auth.User{ID: "7"}))
 	r.ServeHTTP(httptest.NewRecorder(), req)
 
@@ -116,7 +117,7 @@ func TestRequireProjectAccessAdmitsOnlyTheAdministrationModeSuperAdmin(t *testin
 // request therefore reached a handler that built the schema name `p_<id>`.
 // That handler failed with SQLSTATE 3F000 (invalid_schema_name). Every such
 // handler reported that as a
-// generic 500 — for example GET /api/v2/social/feedbacks/default/999999 — so a
+// generic 500 — for example GET /api/v2/social/feedbacks/default/<unknown project> — so a
 // deleted or unknown project was indistinguishable from a broken server.
 func TestRequireProjectAccessAnswers404ForAnAbsentProject(t *testing.T) {
 	querier := &fakeQuerier{handler: func(string, ...any) pgx.Row {
@@ -130,15 +131,71 @@ func TestRequireProjectAccessAnswers404ForAnAbsentProject(t *testing.T) {
 		reached = true
 		w.WriteHeader(http.StatusNoContent)
 	})
-	req := httptest.NewRequest(http.MethodGet, "/projects/999999", nil)
+	req := httptest.NewRequest(http.MethodGet, "/projects/"+pid(999999).String(), nil)
 	req = req.WithContext(auth.ContextWithUser(req.Context(), auth.User{ID: "7"}))
 	res := httptest.NewRecorder()
 	r.ServeHTTP(res, req)
 
 	if reached {
-		t.Fatal("the handler ran for a project that does not exist; it now builds p_999999 and answers 500")
+		t.Fatal("the handler ran for a project that does not exist; it now builds p_<id> and answers 500")
 	}
 	if res.Code != http.StatusNotFound {
 		t.Fatalf("status = %d, want 404", res.Code)
+	}
+}
+
+// A project address that is not a GUID is an unknown GUID, and the gate answers
+// it exactly as it answers a project nobody has (ADR-0068, decision 5): no 400
+// of its own, the same status and body, and the query runs with the nil GUID,
+// which no project holds. A caller who is not a member reads 403, a central
+// administrator 404.
+func TestRequireProjectAccessAnswersANumberAsAnUnknownGUID(t *testing.T) {
+	type answer struct {
+		code int
+		body string
+	}
+	serve := func(t *testing.T, row fakeRow, target string) (answer, []any) {
+		t.Helper()
+		var args []any
+		querier := &fakeQuerier{handler: func(_ string, a ...any) pgx.Row {
+			args = a
+			return row
+		}}
+		reached := false
+		r := chi.NewRouter()
+		r.With(requireProjectAccess(querier)).Get("/projects/{projectID}", func(w http.ResponseWriter, _ *http.Request) {
+			reached = true
+			w.WriteHeader(http.StatusNoContent)
+		})
+		req := httptest.NewRequest(http.MethodGet, "/projects/"+target, nil)
+		req = req.WithContext(auth.ContextWithUser(req.Context(), auth.User{ID: "7"}))
+		res := httptest.NewRecorder()
+		r.ServeHTTP(res, req)
+		if reached {
+			t.Fatalf("%q reached the handler", target)
+		}
+		return answer{res.Code, res.Body.String()}, args
+	}
+
+	unknown := pid(31).String()
+	for name, row := range map[string]fakeRow{
+		"non member":            {vals: []any{false, false}},
+		"central administrator": {vals: []any{true, false}},
+	} {
+		want, _ := serve(t, row, unknown)
+		for _, target := range []string{"7", "12", "0", "-1", "007", "9999999999999", "abc",
+			"00000000-0000-0000-0000-000000000000", "0B7C6F9E-2A4D-4D38-9A51-6F1D3C2B7E10",
+			"0b7c6f9e2a4d4d389a516f1d3c2b7e10"} {
+			got, args := serve(t, row, target)
+			if got != want {
+				t.Errorf("%s, %q: answered %d %q, want what an unknown GUID gets: %d %q", name, target, got.code, got.body, want.code, want.body)
+			}
+			if len(args) != 2 || args[0] != (objectids.ProjectID{}) {
+				t.Errorf("%s, %q: the query ran with %v, want the zero id, which names no project", name, target, args)
+			}
+		}
+	}
+	if want, _ := serve(t, fakeRow{vals: []any{false, false}}, unknown); want.code != http.StatusForbidden {
+		t.Errorf("an unknown GUID read %d for a non-member, want 403", want.code)
 	}
 }

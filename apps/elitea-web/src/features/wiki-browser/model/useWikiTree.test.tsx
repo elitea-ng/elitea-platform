@@ -53,7 +53,7 @@ describe('useWikiTree', () => {
       { key: 'w/wiki_pages/setup/a.md', size_bytes: 10 },
       { key: 'w/wiki_pages/setup/b.md', size_bytes: 0 },
     ];
-    const { result } = renderHook(() => useWikiTree(7, WIKI, objects), { wrapper });
+    const { result } = renderHook(() => useWikiTree('00000007-0000-4000-8001-000000000000', WIKI, objects), { wrapper });
     // Before the file answers, the file names stand in.
     expect(result.current.order.map((page) => page.title)).toEqual(['A', 'B']);
     await waitFor(() => {

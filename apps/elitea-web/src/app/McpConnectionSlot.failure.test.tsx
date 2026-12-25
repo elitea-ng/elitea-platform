@@ -16,7 +16,7 @@ describe('McpConnectionSlot when the MCP chunk fails to load', () => {
     );
     render(
       <McpConnectionContext.Provider value={slot}>
-        <McpConnection mcp={{ id: 1, type: 'mcp', settings: { url: 'https://slot.example.com/mcp' } }}>
+        <McpConnection mcp={{ id: '00000001-0000-4000-8001-000000000000', type: 'mcp', settings: { url: 'https://slot.example.com/mcp' } }}>
           {(state) => <span data-testid="connected">{String(state.isConnected)}</span>}
         </McpConnection>
       </McpConnectionContext.Provider>,

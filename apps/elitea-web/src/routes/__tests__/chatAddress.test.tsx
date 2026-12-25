@@ -48,32 +48,34 @@ ChatLayout.update({
 });
 
 /** Chat number 7 exists in both projects. The first GUID starts with 3. */
+const P3 = '00000003-0000-4000-8001-000000000000';
+const P5 = '00000005-0000-4000-8001-000000000000';
 const IN_THREE = '3f2a6c1e-0d4b-4e55-9a77-1b2c3d4e5f60';
 const IN_FIVE = '5b1d7a90-6c2f-4f11-8d3e-0a9b8c7d6e5f';
 const CHATS = [
-  { project: '3', id: 7, uuid: IN_THREE, name: 'Plan of three' },
-  { project: '5', id: 7, uuid: IN_FIVE, name: 'Plan of five' },
+  { project: P3, id: 7, uuid: IN_THREE, name: 'Plan of three' },
+  { project: P5, id: 7, uuid: IN_FIVE, name: 'Plan of five' },
 ];
 
 const globals = globalThis as unknown as Record<string, unknown>;
 let queryClient: QueryClient;
 let detailReads: string[];
-let projects: { id: number; name: string; suspended: boolean }[];
+let projects: { id: string; name: string; suspended: boolean }[];
 
 beforeEach(() => {
   resetConfigForTests();
-  globals['elitea_ui_config'] = { vite_server_url: 'https://elitea.example', vite_base_uri: '/', vite_public_project_id: '1' };
+  globals['elitea_ui_config'] = { vite_server_url: 'https://elitea.example', vite_base_uri: '/', vite_public_project_id: '00000001-0000-4000-8001-000000000000' };
   configureGeneratedClient({ baseUrl: '/api/v2' });
   queryClient = createAppQueryClient();
   pageMounts.count = 0;
   detailReads = [];
   projects = [
-    { id: 3, name: 'Three', suspended: false },
-    { id: 5, name: 'Five', suspended: false },
+    { id: P3, name: 'Three', suspended: false },
+    { id: P5, name: 'Five', suspended: false },
   ];
   server.use(
     http.get('*/projects/project/*', () => HttpResponse.json(projects)),
-    http.get('*/social/author/*', () => HttpResponse.json({ id: '1', name: 'Ana', personal_project_id: '5' })),
+    http.get('*/social/author/*', () => HttpResponse.json({ id: '1', name: 'Ana', personal_project_id: '00000005-0000-4000-8001-000000000000' })),
     http.get('*/elitea_core/conversation/prompt_lib/:projectId/:id', ({ params }) => {
       detailReads.push(`${String(params['projectId'])}/${String(params['id'])}`);
       const row = CHATS.find((chat) => chat.project === params['projectId'] && (chat.uuid === String(params['id']).toLowerCase() || String(chat.id) === params['id']));
@@ -92,15 +94,15 @@ afterEach(() => {
   sessionStorage.clear();
 });
 
-function open(path: string, selected = '5') {
-  writePersistedProject({ id: selected, name: selected === '5' ? 'Five' : 'Three' });
+function open(path: string, selected = P5) {
+  writePersistedProject({ id: selected, name: selected === P5 ? 'Five' : 'Three' });
   const history = createMemoryHistory({ initialEntries: ['/onboarding', path], initialIndex: 1 });
   const router = createRouter({
     routeTree,
     history,
     context: {
       auth: {
-        getUser: () => ({ id: '1', personal_project_id: '5', permissions: ['models.chat.folders.get'], permissionsProjectId: selected }),
+        getUser: () => ({ id: '1', personal_project_id: '00000005-0000-4000-8001-000000000000', permissions: ['models.chat.folders.get'], permissionsProjectId: selected }),
         getSelectedProjectId: () => readPersistedProject()?.id,
       },
     } satisfies RouterContext,
@@ -117,71 +119,60 @@ function open(path: string, selected = '5') {
 
 const shown = (text: string) => waitFor(() => expect(screen.getByTestId('page')).toHaveTextContent(text), { timeout: 5000 });
 
-/** The chats held in the query cache, by the id they are held under. */
-function cachedIds(): unknown[] {
-  return queryClient
-    .getQueryCache()
-    .findAll({ queryKey: ['conversation', 'details'] })
-    .filter((query) => query.state.data !== undefined)
-    .map((query) => query.queryKey[3]);
-}
-
 describe('the full address', () => {
   it('opens the chat of the selected project and stays as it is', async () => {
-    const { router } = open(`/5/chat/${IN_FIVE}`);
-    await shown(`5|${IN_FIVE}|Plan of five`);
-    expect(router.state.location.pathname).toBe(`/5/chat/${IN_FIVE}`);
-    expect(detailReads).toEqual([`5/${IN_FIVE}`]);
+    const { router } = open(`/${P5}/chat/${IN_FIVE}`);
+    await shown(`${P5}|${IN_FIVE}|Plan of five`);
+    expect(router.state.location.pathname).toBe(`/${P5}/chat/${IN_FIVE}`);
+    expect(detailReads).toEqual([`${P5}/${IN_FIVE}`]);
   });
 
   it('selects the project it names when another one is selected', async () => {
-    const { router } = open(`/3/chat/${IN_THREE}`);
-    await shown(`3|${IN_THREE}|Plan of three`);
-    expect(router.state.location.pathname).toBe(`/3/chat/${IN_THREE}`);
-    expect(readPersistedProject()).toEqual({ id: '3', name: 'Three' });
-    expect(detailReads).toEqual([`3/${IN_THREE}`]);
+    const { router } = open(`/${P3}/chat/${IN_THREE}`);
+    await shown(`${P3}|${IN_THREE}|Plan of three`);
+    expect(router.state.location.pathname).toBe(`/${P3}/chat/${IN_THREE}`);
+    expect(readPersistedProject()).toEqual({ id: P3, name: 'Three' });
+    expect(detailReads).toEqual([`${P3}/${IN_THREE}`]);
   });
 
   it('says there is no access to a project that is not the caller\'s, and asks nothing of it', async () => {
-    projects = [{ id: 5, name: 'Five', suspended: false }];
-    open(`/3/chat/${IN_THREE}`);
+    projects = [{ id: P5, name: 'Five', suspended: false }];
+    open(`/${P3}/chat/${IN_THREE}`);
     expect(await screen.findByTestId('chat-address-no-project', {}, { timeout: 5000 })).toHaveTextContent('You do not have access to this project');
     expect(detailReads).toEqual([]);
-    expect(readPersistedProject()?.id).toBe('5');
+    expect(readPersistedProject()?.id).toBe(P5);
   });
 
   it('finds a project the caller joined after the list was read', async () => {
-    projects = [{ id: 5, name: 'Five', suspended: false }];
+    projects = [{ id: P5, name: 'Five', suspended: false }];
     let reads = 0;
     server.use(
       http.get('*/projects/project/*', () => {
         reads += 1;
-        return HttpResponse.json(reads === 1 ? projects : [...projects, { id: 3, name: 'Three', suspended: false }]);
+        return HttpResponse.json(reads === 1 ? projects : [...projects, { id: P3, name: 'Three', suspended: false }]);
       }),
     );
-    open(`/3/chat/${IN_THREE}`);
-    await shown(`3|${IN_THREE}|Plan of three`);
+    open(`/${P3}/chat/${IN_THREE}`);
+    await shown(`${P3}|${IN_THREE}|Plan of three`);
   });
 
   it('offers another try, and claims nothing, when the project list cannot be read', async () => {
     server.use(http.get('*/projects/project/*', () => HttpResponse.json({ error: 'refused' }, { status: 400 })));
-    open(`/3/chat/${IN_THREE}`);
+    open(`/${P3}/chat/${IN_THREE}`);
     expect(await screen.findByTestId('chat-address-failed', {}, { timeout: 5000 })).toBeVisible();
     expect(screen.queryByTestId('chat-address-no-project')).toBeNull();
   });
 
   it('says the chat is not available when the project has no such chat', async () => {
-    open(`/5/chat/${IN_THREE}`);
+    open(`/${P5}/chat/${IN_THREE}`);
     expect(await screen.findByTestId('chat-address-no-chat', {}, { timeout: 5000 })).toHaveTextContent('This chat is not available');
   });
 });
 
 describe('older addresses', () => {
   it.each([
-    ['a number of the selected project', '/chat/7', '5', IN_FIVE],
-    ['a number with its project', '/3/chat/7', '3', IN_THREE],
-    ['a GUID without a project', `/chat/${IN_FIVE}`, '5', IN_FIVE],
-    ['a GUID in upper case', `/5/chat/${IN_FIVE.toUpperCase()}`, '5', IN_FIVE],
+    ['a GUID without a project', `/chat/${IN_FIVE}`, P5, IN_FIVE],
+    ['a GUID in upper case', `/${P5}/chat/${IN_FIVE.toUpperCase()}`, P5, IN_FIVE],
   ])('%s becomes the full address', async (_what, path, project, guid) => {
     const { router, history } = open(`${path}?message_id=m1&name=Plan#end`);
     await waitFor(() => expect(router.state.location.pathname).toBe(`/${project}/chat/${guid}`), { timeout: 5000 });
@@ -194,31 +185,24 @@ describe('older addresses', () => {
     await waitFor(() => expect(router.state.location.pathname).toBe('/onboarding'));
   });
 
-  it('a chat opened by its number is read once and held under its GUID only', async () => {
-    open('/chat/7');
-    await shown(`5|${IN_FIVE}|Plan of five`);
-    await waitFor(() => expect(cachedIds()).toEqual([IN_FIVE]));
-    expect(detailReads.filter((read) => read === '5/7')).toHaveLength(1);
-  });
-
   it('keeps the page mounted, with its running answer, while a GUID gets its project', async () => {
     const { router } = open(`/chat/${IN_FIVE}`);
-    await waitFor(() => expect(router.state.location.pathname).toBe(`/5/chat/${IN_FIVE}`), { timeout: 5000 });
-    await shown(`5|${IN_FIVE}|Plan of five`);
+    await waitFor(() => expect(router.state.location.pathname).toBe(`/${P5}/chat/${IN_FIVE}`), { timeout: 5000 });
+    await shown(`${P5}|${IN_FIVE}|Plan of five`);
     expect(pageMounts.count).toBe(1);
   });
 
   it('keeps the page mounted when a new chat gets its address', async () => {
     const { router } = open('/chat');
-    await shown('5|new|-');
-    await act(() => router.navigate({ to: '/$projectId/chat/$conversationId', params: { projectId: '5', conversationId: IN_FIVE } }));
-    await shown(`5|${IN_FIVE}|Plan of five`);
+    await shown(`${P5}|new|-`);
+    await act(() => router.navigate({ to: '/$projectId/chat/$conversationId', params: { projectId: '00000005-0000-4000-8001-000000000000', conversationId: IN_FIVE } }));
+    await shown(`${P5}|${IN_FIVE}|Plan of five`);
     expect(pageMounts.count).toBe(1);
   });
 
   it('the query form of older links opens the chat it names', async () => {
     const { router, history } = open(`/chat?conversation=${IN_FIVE}&message_id=m1`);
-    await waitFor(() => expect(router.state.location.pathname).toBe(`/5/chat/${IN_FIVE}`), { timeout: 5000 });
+    await waitFor(() => expect(router.state.location.pathname).toBe(`/${P5}/chat/${IN_FIVE}`), { timeout: 5000 });
     expect(router.state.location.search).toMatchObject({ message_id: 'm1' });
     expect((router.state.location.search as { conversation?: string }).conversation).toBeUndefined();
     expect(history.length).toBe(2);
@@ -228,11 +212,13 @@ describe('older addresses', () => {
 describe('what is not an address', () => {
   it.each([
     ['a project that only starts with a number', `/3f2a/chat/${IN_THREE}`],
-    // `/3/chat/7abc` is `/3/…` of any page: the project is selected, and this address is what is left.
+    // `/${P3}/chat/7abc` is `/3/…` of any page: the project is selected, and this address is what is left.
     ['a chat that only starts with a number', '/chat/7abc'],
     ['a part of a GUID', '/chat/3f2a6c1e'],
+    ['an old number of a chat', '/chat/7'],
+    ['an old number of a project and a chat', '/3/chat/7'],
   ])('%s is not found', async (_what, path) => {
-    open(path, '3');
+    open(path, P3);
     expect(await screen.findByTestId('not-found-page', {}, { timeout: 5000 })).toBeVisible();
     expect(detailReads).toEqual([]);
   });
@@ -245,17 +231,17 @@ describe('what is not an address', () => {
 
 describe('the person selects another project while a chat is open', () => {
   it('opens a new chat there: the address does not put the old project back', async () => {
-    const { router } = open(`/5/chat/${IN_FIVE}`);
-    await shown(`5|${IN_FIVE}|Plan of five`);
+    const { router } = open(`/${P5}/chat/${IN_FIVE}`);
+    await shown(`${P5}|${IN_FIVE}|Plan of five`);
     act(() => {
-      writePersistedProject({ id: '3', name: 'Three' });
-      useSelectedProjectStore.setState({ project: { id: '3', name: 'Three' } });
+      writePersistedProject({ id: P3, name: 'Three' });
+      useSelectedProjectStore.setState({ project: { id: P3, name: 'Three' } });
     });
     await waitFor(() => expect(router.state.location.pathname).toBe('/chat'));
-    await shown('3|new|-');
+    await shown(`${P3}|new|-`);
     // Back opens the chat again, in its project.
     act(() => router.history.back());
-    await shown(`5|${IN_FIVE}|Plan of five`);
-    expect(readPersistedProject()?.id).toBe('5');
+    await shown(`${P5}|${IN_FIVE}|Plan of five`);
+    expect(readPersistedProject()?.id).toBe(P5);
   });
 });

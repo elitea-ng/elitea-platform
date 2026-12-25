@@ -21,8 +21,8 @@ SELECT id,
        updated_at,
        false AS is_pinned
 FROM configuration
-WHERE id = sqlc.arg('configuration_id')::integer
-  AND project_id = sqlc.arg('project_id')::integer
+WHERE id = sqlc.arg(configuration_id)::integer
+  AND project_id = sqlc.arg(project_id)
 FOR UPDATE;
 
 -- The project vault row serializes configuration mutations for one project,
@@ -31,8 +31,8 @@ FOR UPDATE;
 -- name: GetLatestConfigurationLifecycleRevision :one
 SELECT revision
 FROM elitea_runtime.configuration_lifecycle_outbox
-WHERE resource_project_id = sqlc.arg('project_id')::integer
-  AND configuration_uuid = sqlc.arg('configuration_uuid')::text::uuid
+WHERE resource_project_id = sqlc.arg(project_id)
+  AND configuration_uuid = sqlc.arg(configuration_uuid)::text::uuid
 ORDER BY revision DESC
 LIMIT 1;
 
@@ -47,14 +47,14 @@ INSERT INTO elitea_runtime.configuration_lifecycle_outbox (
     sanitized_snapshot,
     snapshot_digest
 ) VALUES (
-    sqlc.arg('event_id')::text::uuid,
-    sqlc.arg('project_id')::integer,
-    sqlc.arg('configuration_uuid')::text::uuid,
-    sqlc.arg('revision')::bigint,
-    sqlc.arg('operation')::text,
-    sqlc.arg('actor_id')::integer,
-    sqlc.arg('sanitized_snapshot')::json,
-    sqlc.arg('snapshot_digest')::bytea
+    sqlc.arg(event_id)::text::uuid,
+    sqlc.arg(project_id),
+    sqlc.arg(configuration_uuid)::text::uuid,
+    sqlc.arg(revision)::bigint,
+    sqlc.arg(operation)::text,
+    sqlc.arg(actor_id)::integer,
+    sqlc.arg(sanitized_snapshot)::json,
+    sqlc.arg(snapshot_digest)::bytea
 );
 
 -- Claim only the oldest unfinished revision for each configuration. A lower
@@ -75,7 +75,7 @@ exhausted_locked AS MATERIALIZED (
       AND exhausted.attempt_count = 1000
       AND exhausted.lease_expires_at <= authority_clock.observed_at
     ORDER BY exhausted.lease_expires_at, exhausted.event_id
-    LIMIT sqlc.arg('claim_limit')::integer
+    LIMIT sqlc.arg(claim_limit)::integer
     FOR UPDATE OF exhausted SKIP LOCKED
 ),
 exhausted AS (
@@ -121,7 +121,7 @@ locked AS MATERIALIZED (
             AND blocker.state IN ('PENDING', 'RETRY', 'PROCESSING', 'DEAD')
       )
     ORDER BY candidate.available_at, candidate.created_at, candidate.event_id
-    LIMIT sqlc.arg('claim_limit')::integer
+    LIMIT sqlc.arg(claim_limit)::integer
     FOR UPDATE OF candidate SKIP LOCKED
 ),
 claimed AS (
@@ -129,9 +129,9 @@ claimed AS (
     SET state = 'PROCESSING',
         attempt_count = outbox.attempt_count + 1,
         last_attempt_at = authority_clock.observed_at,
-        lease_owner = sqlc.arg('lease_token')::text,
+        lease_owner = sqlc.arg(lease_token)::text,
         lease_expires_at = authority_clock.observed_at
-            + (sqlc.arg('lease_ttl_millis')::bigint * interval '1 millisecond'),
+            + (sqlc.arg(lease_ttl_millis)::bigint * interval '1 millisecond'),
         delivered_at = NULL,
         dead_at = NULL,
         last_error_code = NULL,
@@ -175,26 +175,26 @@ SET state = 'DELIVERED',
     last_error_code = NULL,
     updated_at = authority_clock.observed_at
 FROM (SELECT clock_timestamp() AS observed_at) AS authority_clock
-WHERE outbox.event_id = sqlc.arg('event_id')::text::uuid
+WHERE outbox.event_id = sqlc.arg(event_id)::text::uuid
   AND outbox.state = 'PROCESSING'
-  AND outbox.lease_owner = sqlc.arg('lease_token')::text
+  AND outbox.lease_owner = sqlc.arg(lease_token)::text
   AND outbox.lease_expires_at > authority_clock.observed_at;
 
 -- name: MarkConfigurationLifecycleRetry :execrows
 UPDATE elitea_runtime.configuration_lifecycle_outbox AS outbox
 SET state = 'RETRY',
     available_at = authority_clock.observed_at
-        + (sqlc.arg('retry_delay_millis')::bigint * interval '1 millisecond'),
+        + (sqlc.arg(retry_delay_millis)::bigint * interval '1 millisecond'),
     lease_owner = NULL,
     lease_expires_at = NULL,
     delivered_at = NULL,
     dead_at = NULL,
-    last_error_code = sqlc.arg('error_code')::text,
+    last_error_code = sqlc.arg(error_code)::text,
     updated_at = authority_clock.observed_at
 FROM (SELECT clock_timestamp() AS observed_at) AS authority_clock
-WHERE outbox.event_id = sqlc.arg('event_id')::text::uuid
+WHERE outbox.event_id = sqlc.arg(event_id)::text::uuid
   AND outbox.state = 'PROCESSING'
-  AND outbox.lease_owner = sqlc.arg('lease_token')::text
+  AND outbox.lease_owner = sqlc.arg(lease_token)::text
   AND outbox.lease_expires_at > authority_clock.observed_at;
 
 -- name: MarkConfigurationLifecycleDead :execrows
@@ -204,10 +204,10 @@ SET state = 'DEAD',
     lease_expires_at = NULL,
     delivered_at = NULL,
     dead_at = authority_clock.observed_at,
-    last_error_code = sqlc.arg('error_code')::text,
+    last_error_code = sqlc.arg(error_code)::text,
     updated_at = authority_clock.observed_at
 FROM (SELECT clock_timestamp() AS observed_at) AS authority_clock
-WHERE outbox.event_id = sqlc.arg('event_id')::text::uuid
+WHERE outbox.event_id = sqlc.arg(event_id)::text::uuid
   AND outbox.state = 'PROCESSING'
-  AND outbox.lease_owner = sqlc.arg('lease_token')::text
+  AND outbox.lease_owner = sqlc.arg(lease_token)::text
   AND outbox.lease_expires_at > authority_clock.observed_at;

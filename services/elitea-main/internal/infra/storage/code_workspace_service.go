@@ -66,15 +66,15 @@ func NewCodeWorkspaceService(visits OriginalCodeVisitConsumer, toolkits toolkite
 
 // This digest identifies exact saved references before credential redemption.
 func CodeWorkspaceToolkitReferenceSHA256(toolkit toolkitexecution.CurrentMCPToolkitSnapshot, references map[string]any) (string, error) {
-	if toolkit.ID <= 0 || toolkit.Type == "" || toolkit.Name == "" || references == nil || toolkit.Meta == nil {
+	if !toolkit.ID.Valid() || toolkit.Type == "" || toolkit.Name == "" || references == nil || toolkit.Meta == nil {
 		return "", ErrCodeWorkspaceInvalid
 	}
 	canonical, err := sandboxJSON(struct {
-		ID       int32          `json:"id"`
-		Type     string         `json:"type"`
-		Name     string         `json:"name"`
-		Settings map[string]any `json:"settings"`
-		Meta     map[string]any `json:"meta"`
+		ID       objectids.ToolkitID `json:"id"`
+		Type     string              `json:"type"`
+		Name     string              `json:"name"`
+		Settings map[string]any      `json:"settings"`
+		Meta     map[string]any      `json:"meta"`
 	}{toolkit.ID, toolkit.Type, toolkit.Name, references, toolkit.Meta})
 	if err != nil || len(canonical) > toolkitexecution.MaxCurrentReadToolSnapshotBytes {
 		return "", ErrCodeWorkspaceInvalid
@@ -84,7 +84,7 @@ func CodeWorkspaceToolkitReferenceSHA256(toolkit toolkitexecution.CurrentMCPTool
 
 func (s *CodeWorkspaceService) requestKey(visit OriginalCodeVisit, job CodePreparedRequest) (CodeWorkspaceReceiptKey, CodeWorkspaceSelection, error) {
 	empty := CodeWorkspaceReceiptKey{}
-	if s == nil || visit.Reference.Validate() != nil || visit.ExecutionID == "" || visit.OriginalGeneration == 0 || visit.ResourceProjectID <= 0 || visit.ResourceProjectID > math.MaxInt32 || visit.ActorID <= 0 || visit.ActorID > math.MaxInt32 || visit.TenantID == "" || !workspaceHex(visit.ActivationID, 64) || job.Workspace != nil {
+	if s == nil || visit.Reference.Validate() != nil || visit.ExecutionID == "" || visit.OriginalGeneration == 0 || !visit.ResourceProjectID.Valid() || visit.ActorID <= 0 || visit.ActorID > math.MaxInt32 || visit.TenantID == "" || !workspaceHex(visit.ActivationID, 64) || job.Workspace != nil {
 		return empty, CodeWorkspaceSelection{}, ErrContentUnauthorized
 	}
 	if job.Language != visit.Language || workspaceContentSHA256([]byte(job.Source)) != visit.SourceSHA256 || workspaceContentSHA256(job.Input) != visit.InputSHA256 || job.ImageDigest != visit.ImageDigest || job.PolicyRevision != visit.PolicyRevision || job.TimeoutSeconds != visit.TimeoutSeconds {
@@ -159,12 +159,12 @@ func (s *CodeWorkspaceService) Resolve(ctx context.Context, claim ContentClaim, 
 	if err != nil {
 		return nil, err
 	}
-	project, actor := objectids.ProjectIDFromInt64(int64(visit.ResourceProjectID)), int32(visit.ActorID)
+	project, actor := visit.ResourceProjectID, int32(visit.ActorID)
 	toolkit, found, err := s.toolkits.GetCurrentMCPToolkit(ctx, project, actor, selection.ToolkitID)
 	if err != nil {
 		return nil, ErrCodeWorkspaceUnavailable
 	}
-	if !found || objectids.ToolkitIDFromInt64(int64(toolkit.ID)) != selection.ToolkitID {
+	if !found || toolkit.ID != selection.ToolkitID {
 		return nil, ErrContentUnauthorized
 	}
 	references, err := s.settings.Resolve(ctx, configurationapp.CurrentToolkitSettingsRequest{ToolkitType: toolkit.Type, Settings: toolkit.Settings, ProjectID: project, UserID: actor, Mode: configurationapp.CurrentToolkitSettingsReferenceMode})
@@ -182,7 +182,7 @@ func (s *CodeWorkspaceService) Resolve(ctx context.Context, claim ContentClaim, 
 	if err := capability.Preflight(ctx, references); err != nil {
 		return nil, err
 	}
-	scope, err := NewSandboxBundleScope(visit.TenantID, int32(project.Int64()))
+	scope, err := NewSandboxBundleScope(visit.TenantID, project)
 	if err != nil {
 		return nil, err
 	}

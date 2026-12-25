@@ -24,7 +24,7 @@ use std::sync::Arc;
 use adk_core::{AdkError, ErrorCategory, Tool, ToolContext};
 use async_trait::async_trait;
 use bytes::Bytes;
-use elitea_object_ids::ProjectId;
+use elitea_object_ids::{ProjectId, ToolkitId};
 use elitea_platform_rpc::internal_tools::{InternalToolClient, ToolCallError};
 use elitea_platform_rpc::provider_tools::{InvokeProviderTool, ProviderToolListing};
 use elitea_platform_rpc::{Bearer, InternalRunToken, scrub_internal_obo_tokens};
@@ -147,7 +147,7 @@ pub(crate) async fn build_provider_toolset(
     host: &ProviderToolHost,
     toolkit_name: &str,
     toolkit_type: &str,
-    toolkit_id: u64,
+    toolkit_id: ToolkitId,
     settings: &Map<String, Value>,
     policy: &Arc<ToolAdmissionPolicy>,
     allowed: Option<&[&str]>,

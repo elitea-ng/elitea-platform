@@ -6,23 +6,22 @@
 -- Keep this projection aligned with the deployed PostgreSQL shape.
 
 CREATE TABLE applications (
-    id serial PRIMARY KEY,
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
     name varchar(128) NOT NULL,
     description varchar(2304),
-    owner_id integer NOT NULL,
+    owner_id uuid NOT NULL,
     updated_at timestamp NOT NULL DEFAULT now()
 );
 
 CREATE TABLE application_versions (
-    id serial PRIMARY KEY,
-    application_id integer NOT NULL,
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    application_id uuid NOT NULL,
     name varchar(128) NOT NULL,
     status varchar NOT NULL,
     author_id integer NOT NULL,
-    uuid uuid NOT NULL UNIQUE,
     created_at timestamp NOT NULL DEFAULT now(),
-    shared_owner_id integer,
-    shared_id integer,
+    shared_owner_id uuid,
+    shared_id uuid,
     llm_settings json NOT NULL,
     instructions varchar,
     conversation_starters json NOT NULL,
@@ -47,7 +46,7 @@ CREATE TABLE application_versions (
 -- projection's comment for the rule.
 CREATE TABLE application_variables (
     id serial PRIMARY KEY,
-    application_version_id integer NOT NULL REFERENCES application_versions(id) ON DELETE CASCADE,
+    application_version_id uuid NOT NULL REFERENCES application_versions(id) ON DELETE CASCADE,
     name varchar NOT NULL,
     value varchar,
     created_at timestamp NOT NULL DEFAULT now(),

@@ -8,6 +8,7 @@
 
 #![allow(dead_code)] // Production registration remains capability-gated.
 
+use elitea_object_ids::{ApplicationId, ApplicationVersionId, ProjectId};
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::future::Future;
 use std::pin::Pin;
@@ -313,7 +314,7 @@ pub(crate) const PIPELINE_APPLICATION_LEGACY_ARGUMENTS_KEY: &str =
 pub(crate) const PIPELINE_APPLICATION_NODE_METADATA_KEY: &str =
     "elitea.pipeline.application_node.v1";
 
-type ApplicationIdentity = (u64, u64);
+type ApplicationIdentity = (ApplicationId, ApplicationVersionId);
 type ApplicationFuture<'a> = Pin<
     Box<dyn Future<Output = Result<AssembledApplication, NativeAgentAssemblyError>> + Send + 'a>,
 >;
@@ -4037,8 +4038,8 @@ async fn materialize_pipeline_children(
             }
             Err(error) => {
                 tracing::warn!(
-                    application_id = reference.identity.0,
-                    version_id = reference.identity.1,
+                    application_id = %reference.identity.0,
+                    version_id = %reference.identity.1,
                     error_code = error.code().as_str(),
                     cause = error
                         .cause()
@@ -4269,8 +4270,8 @@ impl ApplicationAssemblyState<'_> {
             let identity = reference.identity;
             let span = tracing::info_span!(
                 "agent.nested_application.assemble",
-                application_id = identity.0,
-                version_id = identity.1,
+                application_id = %identity.0,
+                version_id = %identity.1,
                 tier,
                 cache_hit = tracing::field::Empty,
                 stage = tracing::field::Empty,
@@ -4780,7 +4781,7 @@ impl ApplicationAssemblyState<'_> {
                 .map_err(|_| invalid_configuration())?;
             tools.push(entry.tool);
         }
-        let name = format!("elitea_nested_{}_{}", parent_identity.0, parent_identity.1);
+        let name = format!("elitea_nested_{}", application_key(parent_identity));
         Ok((
             Some(Arc::new(BasicToolset::new(name, tools))),
             presentations,
@@ -4900,7 +4901,7 @@ pub(in crate::agents) fn narrow_version(
     version: &mut Map<String, Value>,
     data_classes: &BTreeSet<String>,
     egress: &elitea_agent_runtime::egress::RunEgress,
-    target_id: Option<u64>,
+    target_id: Option<ApplicationId>,
 ) -> Result<Result<Delegation, RefusedDelegation>, NativeAgentAssemblyError> {
     let tools = version
         .get_mut("tools")
@@ -5003,8 +5004,8 @@ fn refused_application(
 ) -> Result<AssembledApplication, NativeAgentAssemblyError> {
     tracing::warn!(
         event = "delegation_refused",
-        application_id = reference.identity.0,
-        version_id = reference.identity.1,
+        application_id = %reference.identity.0,
+        version_id = %reference.identity.1,
         code = refused.refusal.code(),
         "a delegated saved agent needs a grant its caller does not hold, or is past the depth"
     );
@@ -5059,8 +5060,8 @@ fn refused_pipeline_tool(
 ) -> MaterializedApplicationTool {
     tracing::warn!(
         event = "delegation_refused",
-        application_id = reference.identity.0,
-        version_id = reference.identity.1,
+        application_id = %reference.identity.0,
+        version_id = %reference.identity.1,
         code = refused.refusal.code(),
         "a delegated saved pipeline needs a grant its caller does not hold, or is past the depth"
     );
@@ -5218,7 +5219,7 @@ struct ApplicationReference {
     name: String,
     description: Option<String>,
     agent_type: String,
-    project_id: Option<u64>,
+    project_id: Option<ProjectId>,
 }
 
 /// One attached application child this worker cannot build, kept so the run
@@ -5383,8 +5384,29 @@ fn configured_capabilities(snapshot: &AdmittedToolSnapshot<'_>) -> Vec<String> {
         .collect()
 }
 
+/// A short, stable key of one saved application version. The two GUIDs are
+/// 72 characters of text, which does not fit the 64 characters that model
+/// providers allow in a tool name, so the key is the head of a SHA-256 over
+/// their canonical text (96 bits).
+fn application_key(identity: ApplicationIdentity) -> String {
+    let mut context = ring::digest::Context::new(&ring::digest::SHA256);
+    context.update(b"elitea.application-tool-key.v1\0");
+    context.update(identity.0.to_string().as_bytes());
+    context.update(identity.1.to_string().as_bytes());
+    context
+        .finish()
+        .as_ref()
+        .iter()
+        .take(12)
+        .fold(String::with_capacity(24), |mut key, byte| {
+            use std::fmt::Write as _;
+            let _ = write!(key, "{byte:02x}");
+            key
+        })
+}
+
 pub(crate) fn application_tool_name(identity: ApplicationIdentity) -> String {
-    format!("elitea_agent_{}_v_{}", identity.0, identity.1)
+    format!("elitea_agent_{}", application_key(identity))
 }
 
 fn application_description(reference: &ApplicationReference, capabilities: &[String]) -> String {
@@ -5909,8 +5931,8 @@ impl Tool for ApplicationAgentTool {
     ) -> adk_rust::Result<Value> {
         let span = tracing::info_span!(
             "agent.nested_application.invoke",
-            application_id = self.identity.0,
-            version_id = self.identity.1,
+            application_id = %self.identity.0,
+            version_id = %self.identity.1,
             invocation_id = %ctx.invocation_id(),
             function_call_id = %ctx.function_call_id(),
             outcome = tracing::field::Empty,
@@ -6169,8 +6191,8 @@ impl ApplicationAgentTool {
                     ) {
                         tracing::error!(
                             event = "nested_application_failed",
-                            application_id = self.identity.0,
-                            version_id = self.identity.1,
+                            application_id = %self.identity.0,
+                            version_id = %self.identity.1,
                             invocation_id = %ctx.invocation_id(),
                             function_call_id = %ctx.function_call_id(),
                             error_code = error.code,
@@ -7771,20 +7793,31 @@ mod tests {
     /// the inspect step share, distinct per parent session, call and agent.
     #[test]
     fn the_child_session_is_derived_from_parent_call_and_agent() {
-        let id = child_instruction_session_id("root", "call-1", "elitea_agent_3_v_4");
+        let id =
+            child_instruction_session_id("root", "call-1", "elitea_agent_51a94c5a8a50dbba37972889");
         assert!(id.starts_with("elitea-child-"));
         assert_eq!(
             id,
-            child_instruction_session_id("root", "call-1", "elitea_agent_3_v_4")
+            child_instruction_session_id("root", "call-1", "elitea_agent_51a94c5a8a50dbba37972889")
         );
         for other in [
-            child_instruction_session_id("other", "call-1", "elitea_agent_3_v_4"),
-            child_instruction_session_id("root", "call-2", "elitea_agent_3_v_4"),
-            child_instruction_session_id("root", "call-1", "elitea_agent_3_v_5"),
+            child_instruction_session_id(
+                "other",
+                "call-1",
+                "elitea_agent_51a94c5a8a50dbba37972889",
+            ),
+            child_instruction_session_id("root", "call-2", "elitea_agent_51a94c5a8a50dbba37972889"),
+            child_instruction_session_id("root", "call-1", "elitea_agent_b562d9a80db4aba3e90bd74d"),
         ] {
             assert_ne!(id, other);
         }
-        assert_eq!(application_tool_name((3, 4)), "elitea_agent_3_v_4");
+        assert_eq!(
+            application_tool_name((
+                ApplicationId::from_test_number(3),
+                ApplicationVersionId::from_test_number(4)
+            )),
+            "elitea_agent_51a94c5a8a50dbba37972889"
+        );
     }
 
     // These fixtures exercise only the retained envelope's local integrity checks.
@@ -7795,14 +7828,14 @@ mod tests {
             "parent-invocation",
             APPLICATION_BRANCH_ROOT,
             "pipeline-call",
-            "elitea_agent_41_v_51",
+            "elitea_agent_2a12439b2d7df1208ad67ed1",
         );
         RetainedPipelinePause {
             schema: APPLICATION_RETAINED_PIPELINE_KEY.to_owned(),
             batch_event_id: original_call.id.clone(),
             ordinal: 1,
             parent_call_id: "pipeline-call".to_owned(),
-            tool_name: "elitea_agent_41_v_51".to_owned(),
+            tool_name: "elitea_agent_2a12439b2d7df1208ad67ed1".to_owned(),
             arguments_digest: application_arguments_digest(original_call.tool_calls()[0].args)
                 .unwrap(),
             checkpoint_thread_id: "pipeline-thread".to_owned(),
@@ -8211,14 +8244,14 @@ mod tests {
             "root-invocation",
             APPLICATION_BRANCH_ROOT,
             "call-orchestrator",
-            "elitea_agent_31_v_41",
+            "elitea_agent_b8da75fd4ad41254fab02070",
         );
         let mut child = application_call_event(
             "child-call-event",
             "orchestrator-invocation",
             &format!("{APPLICATION_BRANCH_ROOT}.application_1"),
             "call-resolver",
-            "elitea_agent_32_v_42",
+            "elitea_agent_2fff8df93d84de7cd81251b2",
         );
         child.provider_metadata.insert(
             DESCENDANT_CONTAINER_INVOCATION_KEY.to_owned(),
@@ -8284,7 +8317,7 @@ mod tests {
             turn,
             APPLICATION_BRANCH_ROOT,
             "pipeline:override_call:0",
-            "elitea_agent_31_v_41",
+            "elitea_agent_b8da75fd4ad41254fab02070",
         );
         let mut child = Event::with_id(format!("{call_event_id}-child"), child_invocation);
         child.branch = format!("{APPLICATION_BRANCH_ROOT}.application_1");
@@ -8370,7 +8403,7 @@ mod live_nested_events_tests {
         event.llm_response.content = Some(Content {
             role: "model".to_owned(),
             parts: vec![Part::FunctionCall {
-                name: "elitea_agent_31_v_41".to_owned(),
+                name: "elitea_agent_b8da75fd4ad41254fab02070".to_owned(),
                 args: json!({}),
                 id: Some("call_child".to_owned()),
                 thought_signature: None,
@@ -8609,7 +8642,7 @@ mod pipeline_call_lineage_transport_tests {
         event.llm_response.content = Some(Content {
             role: "model".to_owned(),
             parts: vec![Part::FunctionCall {
-                name: "elitea_agent_5_v_6".to_owned(),
+                name: "elitea_agent_ea20acc06a6ce2bf73c1a6c4".to_owned(),
                 args: json!({"task": format!("topic {index}")}),
                 id: Some(format!("call-{index}")),
                 thought_signature: None,

@@ -10,6 +10,7 @@ import (
 	"testing/iotest"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	runtimedomain "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/runtime"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/repos"
 )
@@ -38,7 +39,7 @@ func testFence() runtimedomain.Fence {
 func TestClaimTokenIssuerStoresOnlyTheHashOfTheBearerItReturns(t *testing.T) {
 	expires := time.Now().Add(time.Hour).UTC().Truncate(time.Millisecond)
 	store := &recordingStore{answer: repos.VectorClaimTokenMinted{
-		Minted: true, ProjectID: 7, ActorID: 42, Sources: []string{"toolkit_index"}, ExpiresAt: expires,
+		Minted: true, ProjectID: objectids.ProjectIDFromTestNumber(7), ActorID: 42, Sources: []string{"toolkit_index"}, ExpiresAt: expires,
 	}}
 	issuer, err := NewClaimTokenIssuer(store)
 	if err != nil {

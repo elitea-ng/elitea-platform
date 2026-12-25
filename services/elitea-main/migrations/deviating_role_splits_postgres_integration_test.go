@@ -64,10 +64,10 @@ var avatarStrings = []string{
 // Before 0083 the secrets page answered 403 to a viewer, so the screen was empty
 // for ever with no statement of why.
 func TestAViewerResolvesTheSecretListing(t *testing.T) {
-	pool := newMigratedPool(t)
+	pool := newConvertedPool(t)
 	seedRoleMembership(t, pool, 4021, "viewer", 1)
 
-	resolution := resolveDefaultModeFor(t, pool, "1", "1")
+	resolution := resolveDefaultModeFor(t, pool, "1", projectOne)
 
 	if !slices.Contains(resolution.Permissions, "configuration.secrets.secret.list") {
 		t.Errorf("a viewer does not resolve configuration.secrets.secret.list.\n" +
@@ -83,10 +83,10 @@ func TestAViewerResolvesTheSecretListing(t *testing.T) {
 // migration that gave the viewer `unsecret` would pass every other assertion in
 // this package that mentions a viewer.
 func TestAViewerIsRefusedEverySecretValueString(t *testing.T) {
-	pool := newMigratedPool(t)
+	pool := newConvertedPool(t)
 	seedRoleMembership(t, pool, 4022, "viewer", 1)
 
-	resolution := resolveDefaultModeFor(t, pool, "1", "1")
+	resolution := resolveDefaultModeFor(t, pool, "1", projectOne)
 
 	for _, permission := range secretValueStrings {
 		if slices.Contains(resolution.Permissions, permission) {
@@ -106,10 +106,10 @@ func TestAViewerIsRefusedEverySecretValueString(t *testing.T) {
 func TestAnEditorAndAViewerResolveTheOwnAvatarRoutes(t *testing.T) {
 	for _, roleName := range []string{"editor", "viewer"} {
 		t.Run(roleName, func(t *testing.T) {
-			pool := newMigratedPool(t)
+			pool := newConvertedPool(t)
 			seedRoleMembership(t, pool, 4023, roleName, 1)
 
-			resolution := resolveDefaultModeFor(t, pool, "1", "1")
+			resolution := resolveDefaultModeFor(t, pool, "1", projectOne)
 
 			for _, permission := range avatarStrings {
 				if !slices.Contains(resolution.Permissions, permission) {
@@ -129,15 +129,15 @@ func TestAnEditorAndAViewerResolveTheOwnAvatarRoutes(t *testing.T) {
 // has no row to fall back from. It is also the reason 0083 widens the grant
 // rather than removing the gate: the gate is what refuses this caller.
 func TestANonMemberIsRefusedTheOwnAvatarRoutes(t *testing.T) {
-	pool := newMigratedPool(t)
+	pool := newConvertedPool(t)
 	seedRoleMembership(t, pool, 4024, "admin", 1)
 
 	// User 402 holds no role in project 1. User 1 does, which proves the
 	// project itself resolves and that the refusal below is about the caller.
 	seedOutsider(t, pool, 402)
 
-	member := resolveDefaultModeFor(t, pool, "1", "1")
-	outsider := resolveDefaultModeFor(t, pool, "402", "1")
+	member := resolveDefaultModeFor(t, pool, "1", projectOne)
+	outsider := resolveDefaultModeFor(t, pool, "402", projectOne)
 
 	for _, permission := range avatarStrings {
 		if !slices.Contains(member.Permissions, permission) {

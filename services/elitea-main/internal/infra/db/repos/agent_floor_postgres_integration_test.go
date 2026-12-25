@@ -9,6 +9,7 @@ package repos
 import (
 	"context"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"testing"
 
 	"github.com/jackc/pgx/v5"
@@ -33,25 +34,22 @@ func newFloorHarness(t *testing.T) *floorHarness {
 		t.Fatal(err)
 	}
 	f := &floorHarness{interruptHarness: h, floors: floors}
-	if err := h.pool.QueryRow(t.Context(), `SELECT uuid::text FROM p_1.chat_conversations WHERE id = $1`,
-		h.conversationID).Scan(&f.conversation); err != nil {
-		t.Fatal(err)
-	}
-	if err := h.pool.QueryRow(t.Context(), `
-SELECT participant.id FROM p_1.chat_participants participant
-JOIN p_1.chat_participant_mapping mapping ON mapping.participant_id = participant.id AND mapping.conversation_id = $1
-WHERE participant.entity_name = 'application'`, h.conversationID).Scan(&f.agents[0]); err != nil {
+	f.conversation = h.conversationID.String()
+	if err := h.pool.QueryRow(t.Context(), tq(`
+SELECT participant.id FROM p_00000000000000000000000000000001.chat_participants participant
+JOIN p_00000000000000000000000000000001.chat_participant_mapping mapping ON mapping.participant_id = participant.id AND mapping.conversation_id = $1
+WHERE participant.entity_name = 'application'`), h.conversationID).Scan(&f.agents[0]); err != nil {
 		t.Fatal(err)
 	}
 	for index, name := range []string{"Bo", "Cy"} {
-		if err := h.pool.QueryRow(t.Context(), `
+		if err := h.pool.QueryRow(t.Context(), tq(`
 WITH participant AS (
-  INSERT INTO p_1.chat_participants (uuid, entity_name, entity_meta, meta)
+  INSERT INTO p_00000000000000000000000000000001.chat_participants (uuid, entity_name, entity_meta, meta)
   VALUES (gen_random_uuid(), 'application', '{"id": 2}'::jsonb, json_build_object('name', $2::text)) RETURNING id),
 mapped AS (
-  INSERT INTO p_1.chat_participant_mapping (conversation_id, participant_id, created_at)
+  INSERT INTO p_00000000000000000000000000000001.chat_participant_mapping (conversation_id, participant_id, created_at)
   SELECT $1, id, now() AT TIME ZONE 'UTC' FROM participant)
-SELECT id FROM participant`, h.conversationID, name).Scan(&f.agents[index+1]); err != nil {
+SELECT id FROM participant`), h.conversationID, name).Scan(&f.agents[index+1]); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -62,7 +60,7 @@ func (f *floorHarness) admitExchange(questionID string, first int64, queued ...i
 	f.t.Helper()
 	err := pgx.BeginFunc(f.t.Context(), f.pool, func(tx pgx.Tx) error {
 		return admitFloor(f.t.Context(), tx, agentexecutionapp.CurrentApplicationTurn{
-			ProjectID: 1, ConversationUUID: f.conversation, TargetParticipantID: first,
+			ProjectID: objectids.ProjectIDFromTestNumber(1), ConversationUUID: f.conversation, TargetParticipantID: first,
 		}, &agentexecutionapp.FloorAdmission{Exchange: &agentexecutionapp.FloorExchange{
 			QuestionID: questionID, OwnerUserID: 8, TriggerOrigin: "manual", FirstParticipantID: first, Queued: queued,
 		}}, "")
@@ -106,7 +104,7 @@ const (
 
 func TestAgentFloorExchangeQueuesAndSupersedes(t *testing.T) {
 	f := newFloorHarness(t)
-	floor, err := f.floors.ConversationFloor(t.Context(), 1, f.conversation)
+	floor, err := f.floors.ConversationFloor(t.Context(), objectids.ProjectIDFromTestNumber(1), f.conversation)
 	if err != nil || len(floor.Agents) != 3 || floor.Agents[1].Name != "Bo" || floor.Settings != turntaking.Default {
 		t.Fatalf("floor=%+v err=%v", floor, err)
 	}
@@ -115,7 +113,7 @@ func TestAgentFloorExchangeQueuesAndSupersedes(t *testing.T) {
 	if got := f.turnStates(floorQuestion1); len(got) != 2 || got[0] != "QUEUED" || got[1] != "QUEUED" {
 		t.Fatalf("turns = %v", got)
 	}
-	pending, err := f.floors.PendingFloorTurns(t.Context(), 1, f.conversation, "")
+	pending, err := f.floors.PendingFloorTurns(t.Context(), objectids.ProjectIDFromTestNumber(1), f.conversation, "")
 	if err != nil || !pending {
 		t.Fatalf("pending=%v err=%v", pending, err)
 	}
@@ -123,7 +121,7 @@ func TestAgentFloorExchangeQueuesAndSupersedes(t *testing.T) {
 	start := func() error {
 		return pgx.BeginFunc(t.Context(), f.pool, func(tx pgx.Tx) error {
 			return admitFloor(t.Context(), tx, agentexecutionapp.CurrentApplicationTurn{
-				ProjectID: 1, ConversationUUID: f.conversation, TargetParticipantID: f.agents[1],
+				ProjectID: objectids.ProjectIDFromTestNumber(1), ConversationUUID: f.conversation, TargetParticipantID: f.agents[1],
 			}, &agentexecutionapp.FloorAdmission{
 				StartTurnQuestionID: agentexecutionapp.FloorTurnQuestionID(floorQuestion1, 1),
 			}, "0123456789abcdef0123456789abcdef")
@@ -145,7 +143,7 @@ func TestAgentFloorExchangeQueuesAndSupersedes(t *testing.T) {
 func TestAgentFloorHandQueuesThenTheGuardStops(t *testing.T) {
 	f := newFloorHarness(t)
 	f.admitExchange(floorQuestion1, f.agents[0])
-	run := storage.HandFloorRun{ProjectID: 1, ConversationUUID: f.conversation, ParticipantID: f.agents[0],
+	run := storage.HandFloorRun{ProjectID: objectids.ProjectIDFromTestNumber(1), ConversationUUID: f.conversation, ParticipantID: f.agents[0],
 		ExecutionID: f.runOf(f.agents[0], floorQuestion1)}
 	hand := func(run storage.HandFloorRun, to int64) storage.FloorExchangeView {
 		var seen storage.FloorExchangeView
@@ -178,7 +176,7 @@ func TestAgentFloorHandQueuesThenTheGuardStops(t *testing.T) {
 	}
 	// Bo's turn runs and hands back; Ada hands to Bo again: Bo's third turn
 	// passes the two-turns guard and stops the exchange.
-	bo := storage.HandFloorRun{ProjectID: 1, ConversationUUID: f.conversation, ParticipantID: f.agents[1],
+	bo := storage.HandFloorRun{ProjectID: objectids.ProjectIDFromTestNumber(1), ConversationUUID: f.conversation, ParticipantID: f.agents[1],
 		ExecutionID: f.runOf(f.agents[1], agentexecutionapp.FloorTurnQuestionID(floorQuestion1, 1))}
 	f.exec(`UPDATE elitea_runtime.agent_floor_turns SET state = 'STARTED', execution_id = $1 WHERE position = 1`, bo.ExecutionID)
 	hand(bo, f.agents[2])
@@ -195,10 +193,10 @@ func TestAgentFloorHandQueuesThenTheGuardStops(t *testing.T) {
 	if got := f.turnStates(floorQuestion1); len(got) != 3 || got[1] != "SKIPPED:consecutive_turns" || got[2] != "SKIPPED:consecutive_turns" {
 		t.Fatalf("turns = %v", got)
 	}
-	if messages := f.count(`
-SELECT count(*) FROM p_1.chat_message_group message
-JOIN p_1.chat_participants author ON author.id = message.author_participant_id
-WHERE message.conversation_id = $1 AND author.entity_name = 'system' AND author.entity_meta ->> 'kind' = 'turn_taking'`,
+	if messages := f.count(tq(`
+SELECT count(*) FROM p_00000000000000000000000000000001.chat_message_group message
+JOIN p_00000000000000000000000000000001.chat_participants author ON author.id = message.author_participant_id
+WHERE message.conversation_id = $1 AND author.entity_name = 'system' AND author.entity_meta ->> 'kind' = 'turn_taking'`),
 		f.conversationID); messages != 1 {
 		t.Fatalf("system messages = %d", messages)
 	}
@@ -230,7 +228,7 @@ func TestAgentFloorSettlePreCheckAndHandingName(t *testing.T) {
 	}
 
 	f.admitExchange(floorQuestion1, f.agents[0])
-	run := storage.HandFloorRun{ProjectID: 1, ConversationUUID: f.conversation, ParticipantID: f.agents[0],
+	run := storage.HandFloorRun{ProjectID: objectids.ProjectIDFromTestNumber(1), ConversationUUID: f.conversation, ParticipantID: f.agents[0],
 		ExecutionID: f.runOf(f.agents[0], floorQuestion1)}
 	if exists, err := f.floorRunHasExchange(run.ExecutionID); err != nil || !exists {
 		t.Fatalf("pre-check of the exchange's first run: %v %v", exists, err)
@@ -241,15 +239,15 @@ func TestAgentFloorSettlePreCheckAndHandingName(t *testing.T) {
 		t.Fatal(err)
 	}
 	// The handing agent's persona name wins over its participant name.
-	f.exec(`UPDATE p_1.chat_participant_mapping SET persona = '{"display_name": "Ada Lead"}'::jsonb
-WHERE participant_id = $1`, f.agents[0])
+	f.exec(tq(`UPDATE p_00000000000000000000000000000001.chat_participant_mapping SET persona = '{"display_name": "Ada Lead"}'::jsonb
+WHERE participant_id = $1`), f.agents[0])
 	view, found, err := f.floors.FloorSettle(t.Context(), run.ExecutionID)
 	if err != nil || !found || view.Next == nil || view.Next.ToParticipantID != f.agents[2] ||
 		view.Next.FromParticipantID != f.agents[0] || view.Next.FromName != "Ada Lead" {
 		t.Fatalf("view=%+v next=%+v found=%v err=%v", view, view.Next, found, err)
 	}
 	// An agent that is not in the conversation has no name.
-	name, err := readFloorAgentName(t.Context(), f.pool, 1, f.conversation, 999999)
+	name, err := readFloorAgentName(t.Context(), f.pool, objectids.ProjectIDFromTestNumber(1), f.conversation, 999999)
 	if err != nil || name != "" {
 		t.Fatalf("name of a non-member = %q %v", name, err)
 	}

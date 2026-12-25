@@ -25,7 +25,6 @@ package adminaccess
 // access.roles.view, which is what may see who holds a role (decision 6).
 
 import (
-	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -578,14 +577,14 @@ SELECT EXISTS (SELECT 1 FROM public.auth_core__role WHERE mode = $1 AND name = $
 // token, owner alias owner) by who issued it: 'platform' for a row an
 // earlier release wrote for its own use (the actor PAT,
 // identityrepo.ActorPATName; a project system token 'api', owned by a
-// system_user_<n>@centry.user identity; a provider callback token
+// system_user_<id>@centry.user identity (a number or a GUID); a provider callback token
 // "<provider> callback (project <n>)"), 'user' for every other row. It reads
 // the token name, which is caller text: it serves this administrator's count
 // only and never a principal. The credential validator classifies by the
 // owner's address and the purpose column alone (authsvc.patIssuer).
 const TokenIssuerSQL = `(CASE
         WHEN token.name = 'Auto-issued at first sign-in (revocable)' THEN 'platform'
-        WHEN token.name = 'api' AND owner.email ~ '^system_user_[0-9]+@centry[.]user$' THEN 'platform'
+        WHEN token.name = 'api' AND owner.email ~ '^system_user_([0-9]+|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})@centry[.]user$' THEN 'platform'
         WHEN token.name LIKE '% callback (project %)' THEN 'platform'
         ELSE 'user'
     END)`
@@ -648,13 +647,13 @@ func checkPlaintextProviderCredentials(ctx context.Context, s PostureSources) (P
 	if len(counts) == 0 {
 		return PostureFinding{Pass: true, Text: "No AI provider credential is stored in plain text."}, nil
 	}
-	slices.SortFunc(counts, func(a, b PlaintextCredentialCount) int { return cmp.Compare(a.ProjectID, b.ProjectID) })
+	slices.SortFunc(counts, func(a, b PlaintextCredentialCount) int { return a.ProjectID.Compare(b.ProjectID) })
 	total := 0
 	listed := make([]string, 0, min(len(counts), plaintextProjectsListed))
 	for i, c := range counts {
 		total += c.Rows
 		if i < plaintextProjectsListed {
-			listed = append(listed, fmt.Sprintf("project %d: %d", c.ProjectID, c.Rows))
+			listed = append(listed, fmt.Sprintf("project %s: %d", c.ProjectID, c.Rows))
 		}
 	}
 	text := counted(total, "AI provider credential row holds", "AI provider credential rows hold") +

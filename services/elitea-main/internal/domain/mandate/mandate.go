@@ -190,8 +190,8 @@ func New(id string, req Request, policy TTLPolicy, policyRevisionID, issuedBy st
 	if _, err := uuid.Parse(id); err != nil {
 		return Mandate{}, fmt.Errorf("%w: id must be a uuid", ErrInvalidMandate)
 	}
-	if req.TenantProjectID <= 0 {
-		return Mandate{}, fmt.Errorf("%w: tenant_project_id must be positive", ErrInvalidMandate)
+	if !req.TenantProjectID.Valid() {
+		return Mandate{}, fmt.Errorf("%w: tenant_project_id must be a GUID", ErrInvalidMandate)
 	}
 	if !req.Kind.Valid() {
 		return Mandate{}, fmt.Errorf("%w: unknown kind", ErrInvalidMandate)

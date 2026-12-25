@@ -3,7 +3,7 @@
  * by privacy officers. It must not fall behind the export envelope or the
  * erasure exceptions:
  *
- * - every property of libs/jsonschema/audit/v1/event.schema.json marked
+ * - every property of libs/jsonschema/audit/v2/event.schema.json marked
  *   `"x-personal": true` has a row in the page's field table. The list is
  *   read from the schema, never from a second copy here;
  * - the page has the section that states the limit of the pseudonymous mode
@@ -26,7 +26,7 @@ const read = (relative) => readFileSync(fileURLToPath(new URL(relative, import.m
 
 const PAGE = read('../src/content/docs/admin/enterprise-controls/data-protection.mdx');
 const EXCEPTIONS_PAGE = read('../src/content/docs/admin/enterprise-controls/erasure-and-standing-exceptions.mdx');
-const SCHEMA = JSON.parse(read('../../../libs/jsonschema/audit/v1/event.schema.json'));
+const SCHEMA = JSON.parse(read('../../../libs/jsonschema/audit/v2/event.schema.json'));
 const DISCLOSURE_GO = read('../../../services/elitea-main/internal/platformconfig/securitysignals.go');
 
 const EXCEPTIONS_LINK = '/admin/enterprise-controls/erasure-and-standing-exceptions';

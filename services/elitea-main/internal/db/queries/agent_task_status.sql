@@ -31,9 +31,9 @@ JOIN elitea_runtime.execution_jobs AS job
  AND job.generation = binding.generation
  AND job.capability_id = binding.capability_id
 WHERE response.uuid = sqlc.arg(response_message_id)::uuid
-  AND job.tenant_id = sqlc.arg(project_id)::integer::text
-  AND job.resource_project_id = sqlc.arg(project_id)::integer
-  AND job.projection_project_id = sqlc.arg(project_id)::integer
+  AND job.tenant_id = job.resource_project_id::text
+  AND job.resource_project_id = sqlc.arg(project_id)
+  AND job.projection_project_id = sqlc.arg(project_id)
   AND job.capability_id IN (
       'agent.execute.application.v1',
       'agent.execute.adhoc.v1'
@@ -42,7 +42,7 @@ WHERE response.uuid = sqlc.arg(response_message_id)::uuid
       conversation.author_id = sqlc.arg(actor_user_id)::bigint
       OR (
           question_author.entity_meta ->> 'id' ~ '^[1-9][0-9]*$'
-          AND (question_author.entity_meta ->> 'id')::bigint
-              = sqlc.arg(actor_user_id)::bigint
+          AND question_author.entity_meta ->> 'id'
+              = sqlc.arg(actor_user_id)::bigint::text
       )
   );

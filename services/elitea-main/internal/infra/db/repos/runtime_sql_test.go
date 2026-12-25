@@ -161,11 +161,11 @@ func (s *scriptedStore) WithinTx(ctx context.Context, _ pgx.TxOptions, fn func(s
 }
 
 type scriptedProjectStore struct {
-	projectID int64
+	projectID objectids.ProjectID
 	*scriptedExecutor
 }
 
 func (s *scriptedProjectStore) WithinProjectTx(ctx context.Context, projectID objectids.ProjectID, _ pgx.TxOptions, fn func(sqlExecutor) error) error {
-	s.projectID = projectID.Int64()
+	s.projectID = projectID
 	return fn(s.scriptedExecutor)
 }

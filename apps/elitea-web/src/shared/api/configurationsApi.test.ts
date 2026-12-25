@@ -36,7 +36,7 @@ afterEach(() => {
 describe('getConfigurationsList', () => {
   it('resolves the response body, not the transport envelope', async () => {
     server.use(
-      http.get(`${BASE}/configurations/configurations/1`, () =>
+      http.get(`${BASE}/configurations/configurations/00000001-0000-4000-8001-000000000000`, () =>
         HttpResponse.json({
           items: [{ id: 7, elitea_title: 'my creds', label: 'my creds', type: 'open_ai', section: 'ai_credentials' }],
           total: 1,
@@ -46,7 +46,7 @@ describe('getConfigurationsList', () => {
       ),
     );
 
-    const response = await getConfigurationsList({ projectId: '1', section: 'ai_credentials' });
+    const response = await getConfigurationsList({ projectId: '00000001-0000-4000-8001-000000000000', section: 'ai_credentials' });
 
     expect(response.items).toHaveLength(1);
     expect(response.items[0]?.elitea_title).toBe('my creds');
@@ -56,13 +56,13 @@ describe('getConfigurationsList', () => {
   it('sends the section, paging and sort parameters the list route expects', async () => {
     let seen: URLSearchParams | undefined;
     server.use(
-      http.get(`${BASE}/configurations/configurations/1`, ({ request }) => {
+      http.get(`${BASE}/configurations/configurations/00000001-0000-4000-8001-000000000000`, ({ request }) => {
         seen = new URL(request.url).searchParams;
         return HttpResponse.json({ items: [], total: 0, offset: 0, limit: 200 });
       }),
     );
 
-    await getConfigurationsList({ projectId: '1', section: 'llm', includeShared: true, pageSize: 200 });
+    await getConfigurationsList({ projectId: '00000001-0000-4000-8001-000000000000', section: 'llm', includeShared: true, pageSize: 200 });
 
     expect(seen?.get('section')).toBe('llm');
     expect(seen?.get('include_shared')).toBe('true');
@@ -99,19 +99,19 @@ describe('listModels', () => {
     // passing on a plausible-looking empty list.
     let credentialsRouteCalled = false;
     server.use(
-      http.get(`${BASE}/configurations/configurations/1`, () => {
+      http.get(`${BASE}/configurations/configurations/00000001-0000-4000-8001-000000000000`, () => {
         credentialsRouteCalled = true;
         return HttpResponse.json({ items: [{ id: 7, elitea_title: 'creds', section: 'models' }], total: 1 });
       }),
-      http.get(`${BASE}/configurations/models/1`, () =>
+      http.get(`${BASE}/configurations/models/00000001-0000-4000-8001-000000000000`, () =>
         HttpResponse.json({
-          items: [{ name: 'vllm/E2E-MOCK-MODEL', display_name: 'Mock', project_id: '1' }],
+          items: [{ name: 'vllm/E2E-MOCK-MODEL', display_name: 'Mock', project_id: '00000001-0000-4000-8001-000000000000' }],
           default_model_name: 'gpt-4o',
         }),
       ),
     );
 
-    const response = await listModels({ projectId: '1' });
+    const response = await listModels({ projectId: '00000001-0000-4000-8001-000000000000' });
 
     expect(credentialsRouteCalled, 'listModels must not read the credentials route').toBe(false);
     expect(response.default_model_name).toBe('gpt-4o');
@@ -122,13 +122,13 @@ describe('listModels', () => {
   it('passes include_shared through', async () => {
     let seenUrl = '';
     server.use(
-      http.get(`${BASE}/configurations/models/1`, ({ request }) => {
+      http.get(`${BASE}/configurations/models/00000001-0000-4000-8001-000000000000`, ({ request }) => {
         seenUrl = request.url;
         return HttpResponse.json({ items: [], default_model_name: '' });
       }),
     );
 
-    await listModels({ projectId: '1', include_shared: true });
+    await listModels({ projectId: '00000001-0000-4000-8001-000000000000', include_shared: true });
 
     expect(new URL(seenUrl).searchParams.get('include_shared')).toBe('true');
   });
@@ -154,14 +154,14 @@ describe('updateConfiguration', () => {
         listPathCalled = true;
         return HttpResponse.json({ ok: true });
       }),
-      http.put(`${BASE}/configurations/configuration/1/42`, async ({ request }) => {
+      http.put(`${BASE}/configurations/configuration/00000001-0000-4000-8001-000000000000/42`, async ({ request }) => {
         seenBody = await request.json();
         return HttpResponse.json({ ok: true });
       }),
     );
 
     await updateConfiguration({
-      projectId: '1',
+      projectId: '00000001-0000-4000-8001-000000000000',
       configId: '42',
       body: { label: 'env', shared: false, data: { KEY: 'value' } },
     });

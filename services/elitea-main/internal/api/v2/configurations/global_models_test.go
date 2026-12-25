@@ -21,6 +21,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 // rewriteModel runs one body through the model rewrite and returns what would
@@ -53,7 +55,7 @@ func rewriteModel(t *testing.T, handler *Handler, method, body string, requireTy
 // looking complete in the admin list — so the section is derived, and a caller
 // that sent a wrong one has it overwritten rather than honoured.
 func TestTheSectionIsDerivedFromTheType(t *testing.T) {
-	handler := &Handler{publicProjectID: 1}
+	handler := &Handler{publicProjectID: objectids.ProjectIDFromTestNumber(1)}
 
 	for modelType, wantSection := range map[string]string{
 		"llm_model":              "llm",
@@ -88,7 +90,7 @@ func TestTheSectionIsDerivedFromTheType(t *testing.T) {
 // surface's type check makes: without it this route writes any row into a
 // schema every tenant reads.
 func TestOnlyADispatchableModelTypeIsAdmitted(t *testing.T) {
-	handler := &Handler{publicProjectID: 1}
+	handler := &Handler{publicProjectID: objectids.ProjectIDFromTestNumber(1)}
 	for _, modelType := range []string{"open_ai", "github", "realtime_model", "project_context", ""} {
 		body := `{"elitea_title":"x","type":"` + modelType + `"}`
 		if modelType == "" {
@@ -114,7 +116,7 @@ func TestNoRealtimeModelTypeExists(t *testing.T) {
 
 // TestAPlatformModelIsAlwaysShared.
 func TestAPlatformModelIsAlwaysShared(t *testing.T) {
-	handler := &Handler{publicProjectID: 1}
+	handler := &Handler{publicProjectID: objectids.ProjectIDFromTestNumber(1)}
 	body, recorder, ok := rewriteModel(t, handler, http.MethodPost,
 		`{"elitea_title":"x","type":"llm_model"}`, true)
 	if !ok {
@@ -137,7 +139,7 @@ func TestAPlatformModelIsAlwaysShared(t *testing.T) {
 // The section is then left alone too: deriving one from an absent type would
 // write the wrong pair.
 func TestAnUpdateMayOmitTheModelType(t *testing.T) {
-	handler := &Handler{publicProjectID: 1}
+	handler := &Handler{publicProjectID: objectids.ProjectIDFromTestNumber(1)}
 	body, recorder, ok := rewriteModel(t, handler, http.MethodPut,
 		`{"elitea_title":"renamed"}`, false)
 	if !ok {
@@ -415,7 +417,7 @@ func TestANeverUpdatedModelDoesNotBreakTheWholeListing(t *testing.T) {
 // looking at a type this platform does not dispatch, and a bare "invalid" would
 // not say which ones it does.
 func TestTheRefusalNamesTheAdmittedModelTypes(t *testing.T) {
-	handler := &Handler{publicProjectID: 1}
+	handler := &Handler{publicProjectID: objectids.ProjectIDFromTestNumber(1)}
 	_, recorder, ok := rewriteModel(t, handler, http.MethodPost,
 		`{"elitea_title":"x","type":"realtime_model"}`, true)
 	if ok {

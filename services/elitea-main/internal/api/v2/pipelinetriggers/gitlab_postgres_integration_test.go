@@ -16,6 +16,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/pipelinetriggers"
 )
 
@@ -54,7 +55,7 @@ func TestGitLabSecretTokenTriggerStartsARun(t *testing.T) {
 		t.Fatalf("url = %q, want the /gitlab suffix", url)
 	}
 	stored := decode(t, h.do(t, http.MethodGet,
-		fmt.Sprintf("/api/v2/pipeline_triggers/prompt_lib/%s/%d", homeProject, mustVersion(t, h, tokenID)), "", nil))
+		fmt.Sprintf("/api/v2/pipeline_triggers/prompt_lib/%s/%s", homeProject, mustVersion(t, h, tokenID)), "", nil))
 	if stored["auth_mode"] != pipelinetriggers.AuthModeToken || stored["provider"] != pipelinetriggers.ProviderGitLab {
 		t.Fatalf("stored mode = %v / %v, want token / gitlab", stored["auth_mode"], stored["provider"])
 	}
@@ -166,9 +167,9 @@ func TestTheWidenedConstraintsStillRefuseUnknownValues(t *testing.T) {
 }
 
 // mustVersion finds the version a trigger belongs to.
-func mustVersion(t *testing.T, h *harness, tokenID string) int64 {
+func mustVersion(t *testing.T, h *harness, tokenID string) objectids.ApplicationVersionID {
 	t.Helper()
-	var versionID int64
+	var versionID objectids.ApplicationVersionID
 	if err := h.pool.QueryRow(context.Background(), fmt.Sprintf(
 		`SELECT version_id FROM %s.pipeline_triggers WHERE token_id = $1`, homeSchema), tokenID).Scan(&versionID); err != nil {
 		t.Fatalf("find the trigger's version: %v", err)

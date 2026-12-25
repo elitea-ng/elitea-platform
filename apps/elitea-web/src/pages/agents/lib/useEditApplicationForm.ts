@@ -9,7 +9,7 @@ import type { ApplicationDetail, ApplicationVersionDetail } from '@/shared/api/g
 
 import { EMPTY_FORM_VALUES, toFormValues, toVersionSaveBody } from './editApplicationMappers';
 import type { EditApplicationVersionFieldsState } from './useEditApplicationVersionFields';
-import { wireId, type AgentId } from '@elitea/client-core/ids';
+import { type AgentId } from '@elitea/client-core/ids';
 
 export interface EditApplicationFormState {
   readonly form: ReturnType<typeof useForm<ApplicationCreationInput>>;
@@ -78,7 +78,7 @@ export function useEditApplicationForm(
   // Subscribe now, before the Save bar exists: see `isValid` above.
   const { isValid } = form.formState;
 
-  const versionId = activeVersion ? wireId(activeVersion.id) : undefined;
+  const versionId = activeVersion ? activeVersion.id : undefined;
   /*
    * #307 — this used to call `entities/application-form`'s
    * `useSaveApplicationVersion`, which issues the version PUT alone and,

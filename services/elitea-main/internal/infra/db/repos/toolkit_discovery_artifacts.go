@@ -8,7 +8,6 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
-	"strconv"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -68,21 +67,21 @@ func discoveryArtifactIdentity(claim storage.ContentClaim) string {
 	return hex.EncodeToString(digest[:])
 }
 
-func lockDiscoveryArtifactClaim(ctx context.Context, tx pgx.Tx, claim storage.ContentClaim) (int64, error) {
+func lockDiscoveryArtifactClaim(ctx context.Context, tx pgx.Tx, claim storage.ContentClaim) (objectids.ProjectID, error) {
 	identity, err := workloadidentity.Certificate(claim.PeerCertificate)
 	if err != nil {
-		return 0, storage.ErrContentUnauthorized
+		return objectids.ProjectID{}, storage.ErrContentUnauthorized
 	}
 	args := []any{claim.ClaimID, claim.ExecutionID, claim.Generation, identity, claim.FenceToken, claim.ContentID, claim.ImmutableVersion}
 	var projectID objectids.ProjectID
 	if err = tx.QueryRow(ctx, discoveryArtifactAuthoritySQL, args...).Scan(&projectID); err != nil {
-		return 0, discoveryArtifactError(ctx, err)
+		return objectids.ProjectID{}, discoveryArtifactError(ctx, err)
 	}
 	// Expiry can pass while waiting for a preceding holder of the row locks.
 	if err = tx.QueryRow(ctx, discoveryArtifactAuthoritySQL, args...).Scan(&projectID); err != nil {
-		return 0, discoveryArtifactError(ctx, err)
+		return objectids.ProjectID{}, discoveryArtifactError(ctx, err)
 	}
-	return projectID.Int64(), nil
+	return projectID, nil
 }
 
 func discoveryArtifactError(ctx context.Context, err error) error {
@@ -138,13 +137,13 @@ func (r *ToolkitDiscoveryArtifactRepository) PutToolkitDiscoveryArtifact(ctx con
 	existing, lookupErr := findDiscoveryArtifact(ctx, tx, claim)
 	_ = tx.Rollback(ctx)
 	if lookupErr == nil {
-		return matchDiscoveryArtifact(existing, wanted, objectids.ProjectIDFromInt64(projectID))
+		return matchDiscoveryArtifact(existing, wanted, projectID)
 	}
 	if !errors.Is(lookupErr, pgx.ErrNoRows) {
 		return nil, discoveryArtifactError(ctx, lookupErr)
 	}
-	wanted.projectID = objectids.ProjectIDFromInt64(projectID)
-	bucket, err := requireIndexArtifactBucket(ctx, r.buckets, objectids.ProjectIDFromInt64(projectID))
+	wanted.projectID = projectID
+	bucket, err := requireIndexArtifactBucket(ctx, r.buckets, projectID)
 	if errors.Is(err, storage.ErrSystemBucketNameTaken) {
 		return nil, err // 409 at the content route, WARN already logged
 	}
@@ -157,7 +156,7 @@ func (r *ToolkitDiscoveryArtifactRepository) PutToolkitDiscoveryArtifact(ctx con
 	}
 	// A unique attempt suffix makes orphan deletion independent of retry uploads.
 	key := discoveryObjectPrefix + wanted.id + "/" + wanted.version + "/" + wanted.storageID
-	ref, err := storage.NewObjectRef(strconv.FormatInt(projectID, 10), bucket.Name, key)
+	ref, err := storage.NewObjectRef(projectID.String(), bucket.Name, key)
 	if err != nil {
 		return nil, storage.ErrContentUnavailable
 	}
@@ -196,7 +195,7 @@ func (r *ToolkitDiscoveryArtifactRepository) PutToolkitDiscoveryArtifact(ctx con
 	}
 	existing, err = findDiscoveryArtifact(ctx, tx, claim)
 	if err == nil {
-		return matchDiscoveryArtifact(existing, wanted, objectids.ProjectIDFromInt64(projectID))
+		return matchDiscoveryArtifact(existing, wanted, projectID)
 	}
 	if !errors.Is(err, pgx.ErrNoRows) {
 		return nil, discoveryArtifactError(ctx, err)
@@ -255,7 +254,7 @@ func (r *ToolkitDiscoveryArtifactRepository) openDiscoveryArtifact(ctx context.C
 	if key != discoveryObjectPrefix+a.id+"/"+a.version+"/"+a.storageID {
 		return nil, storage.ErrContentRejected
 	}
-	ref, err := storage.NewObjectRef(strconv.FormatInt(a.projectID.Int64(), 10), bucket, key)
+	ref, err := storage.NewObjectRef(a.projectID.String(), bucket, key)
 	if err != nil {
 		return nil, storage.ErrContentRejected
 	}
@@ -281,7 +280,7 @@ func (r *ToolkitDiscoveryArtifactRepository) GetToolkitDiscoveryArtifact(ctx con
 	if err != nil {
 		return nil, discoveryArtifactError(ctx, err)
 	}
-	if a.projectID != objectids.ProjectIDFromInt64(projectID) {
+	if a.projectID != projectID {
 		return nil, storage.ErrContentUnauthorized
 	}
 	// End the transaction before I/O; do not occupy a second pooled connection.
@@ -290,7 +289,7 @@ func (r *ToolkitDiscoveryArtifactRepository) GetToolkitDiscoveryArtifact(ctx con
 }
 
 func (r *ToolkitDiscoveryArtifactRepository) ReadToolkitDiscoveryResult(ctx context.Context, projectID objectids.ProjectID, executionID string, generation uint64, reference *runtimev1.ToolkitAvailableToolsArtifactReferenceV1) ([]byte, error) {
-	if projectID <= 0 || executionID == "" || generation == 0 || generation > 1<<62 || reference == nil || reference.Digest == nil || reference.Digest.Algorithm != runtimev1.DigestAlgorithmV1_DIGEST_ALGORITHM_V1_SHA256 || reference.MediaType != storage.ToolkitDiscoveryArtifactMediaType || reference.Classification != "tenant-confidential" {
+	if !projectID.Valid() || executionID == "" || generation == 0 || generation > 1<<62 || reference == nil || reference.Digest == nil || reference.Digest.Algorithm != runtimev1.DigestAlgorithmV1_DIGEST_ALGORITHM_V1_SHA256 || reference.MediaType != storage.ToolkitDiscoveryArtifactMediaType || reference.Classification != "tenant-confidential" {
 		return nil, storage.ErrContentRejected
 	}
 	ctx, cancel := context.WithTimeout(ctx, discoveryArtifactTimeout)
@@ -347,7 +346,7 @@ func (r *ToolkitDiscoveryArtifactRepository) SweepOrphanToolkitDiscoveryArtifact
 			_ = tx.Rollback(ctx)
 			return deleted, storage.ErrContentRejected
 		}
-		ref, err := storage.NewObjectRef(strconv.FormatInt(projectID.Int64(), 10), bucket, key)
+		ref, err := storage.NewObjectRef(projectID.String(), bucket, key)
 		if err == nil {
 			err = r.objects.Delete(ctx, ref)
 		}

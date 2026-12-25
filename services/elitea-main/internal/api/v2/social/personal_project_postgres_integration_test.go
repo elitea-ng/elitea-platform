@@ -21,7 +21,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/testpg"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -30,6 +29,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/testpg"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
@@ -69,11 +71,6 @@ var (
 // and returns the same answer — or the same error — to every later caller.
 func personalProjectSocialTemplateName(databaseURL string) (string, error) {
 	personalProjectSocialTemplateOnce.Do(func() {
-		bootstrap, err := os.ReadFile(personalProjectSocialBootstrap)
-		if err != nil {
-			personalProjectSocialTemplateErr = fmt.Errorf("read bootstrap schema: %w", err)
-			return
-		}
 		ctx, cancel := dbtest.BuildContext(context.Background())
 		defer cancel()
 		adminPool, err := pgxpool.New(ctx, databaseURL)
@@ -83,11 +80,7 @@ func personalProjectSocialTemplateName(databaseURL string) (string, error) {
 		}
 		defer adminPool.Close()
 		personalProjectSocialTemplate, personalProjectSocialTemplateErr = dbtest.EnsureTemplate(
-			ctx, adminPool, dbtest.Spec{
-				Files:   platformmigrations.Files,
-				Seed:    string(bootstrap),
-				Tenants: []int64{1},
-			})
+			ctx, adminPool, dbtest.ConvertedSpec())
 	})
 	return personalProjectSocialTemplate, personalProjectSocialTemplateErr
 }
@@ -161,14 +154,14 @@ func TestGetAuthorProvisionsTheMissingPersonalProject(t *testing.T) {
 	var name string
 	var ownerID int64
 	var created bool
-	projectID, err := strconv.ParseInt(resolved, 10, 64)
-	if err != nil {
-		t.Fatalf("personal_project_id %q is not an id: %v", resolved, err)
+	projectID, idOK := objectids.Param[objectids.ProjectID](resolved)
+	if !idOK {
+		t.Fatalf("personal_project_id %q is not a project GUID", resolved)
 	}
 	if err := pool.QueryRow(ctx,
 		`SELECT name, owner_id, create_success FROM centry.project WHERE id = $1`, projectID,
 	).Scan(&name, &ownerID, &created); err != nil {
-		t.Fatalf("read the reported project %d: %v", projectID, err)
+		t.Fatalf("read the reported project %s: %v", projectID, err)
 	}
 	if want := personalproject.Name(userID); name != want {
 		t.Fatalf("the reported project is named %q, want %q", name, want)
@@ -243,8 +236,8 @@ func TestTwoConcurrentFirstReadsAgreeOnThePersonalProject(t *testing.T) {
 		}
 		// A failed request is reported through this same slice, because a test
 		// goroutine may not call Fatalf. An answer that is not an id is one.
-		if _, err := strconv.ParseInt(answer, 10, 64); err != nil {
-			t.Fatalf("request %d did not answer an id: %s", index, answer)
+		if _, idOK := objectids.Param[objectids.ProjectID](answer); !idOK {
+			t.Fatalf("request %d did not answer a project GUID: %s", index, answer)
 		}
 	}
 	if answers[0] != answers[1] {

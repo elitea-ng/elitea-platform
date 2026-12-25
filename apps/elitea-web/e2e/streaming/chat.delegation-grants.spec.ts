@@ -105,7 +105,7 @@ interface Toolkit {
 
 interface Grant {
   readonly id: number;
-  readonly callee_application_id: number;
+  readonly callee_application_id: string;
   readonly state: string;
   readonly digest: string;
   readonly drift?: { readonly added?: readonly { readonly kind: string; readonly name: string }[] };
@@ -230,7 +230,7 @@ async function createToolkit(page: Page, projectId: string, label: string, tag: 
 
 async function attachToolkit(page: Page, projectId: string, toolkit: Toolkit, agent: Agent): Promise<void> {
   const attached = await page.request.patch(`${API}/elitea_core/tool/prompt_lib/${projectId}/${toolkit.id}`, {
-    data: { entity_version_id: Number(agent.versionId), entity_id: Number(agent.id), entity_type: 'agent', has_relation: true },
+    data: { entity_version_id: agent.versionId, entity_id: agent.id, entity_type: 'agent', has_relation: true },
   });
   expect(attached.status(), `the toolkit attach was refused: ${(await attached.text()).slice(0, 300)}`).toBeLessThan(300);
 }
@@ -239,7 +239,7 @@ async function attachToolkit(page: Page, projectId: string, toolkit: Toolkit, ag
 async function attachChild(page: Page, projectId: string, parent: Agent, child: Agent): Promise<void> {
   const attached = await page.request.patch(
     `${API}/elitea_core/application_relation/prompt_lib/${projectId}/${child.id}/${child.versionId}`,
-    { data: { application_id: Number(parent.id), version_id: Number(parent.versionId), has_relation: true } },
+    { data: { application_id: parent.id, version_id: parent.versionId, has_relation: true } },
   );
   expect(attached.status(), `the child must attach: ${(await attached.text()).slice(0, 300)}`).toBeLessThan(300);
 }
@@ -282,7 +282,7 @@ async function createConversation(page: Page, projectId: string, caller: { reado
       { entity_name: 'user', entity_meta: { id: Number(caller.id) } },
       {
         entity_name: 'application',
-        entity_meta: { id: root.id, project_id: Number(projectId), name: root.name },
+        entity_meta: { id: root.id, project_id: projectId, name: root.name },
         entity_settings: { version_id: root.versionId },
       },
     ],
@@ -319,7 +319,7 @@ async function runTurn(
     `${API}/elitea_core/messages/prompt_lib/${projectId}/${conversation.uuid}?execution_contract=${APPLICATION_CONTRACT}`,
     {
       data: {
-        project_id: Number(projectId),
+        project_id: projectId,
         conversation_uuid: conversation.uuid,
         participant_id: Number(conversation.participantId),
         question_id: randomUUID(),
@@ -452,8 +452,8 @@ test('J1: asking the parent for the specialist\'s toolkit is refused with Review
     const notice = refused.notices.find((row) => row.kind === 'refused');
     expect(notice, 'the answer must carry the refusal notice').toBeDefined();
     expect(notice, `the stored notice: ${JSON.stringify(notice)}`).toMatchObject({ kind: 'refused', reason: 'no_grant', code: REFUSAL_CODE, can_review: true });
-    expect(notice?.edge.caller_id).toBe(Number(parent.id));
-    expect(notice?.edge.callee_id).toBe(Number(specialist.id));
+    expect(notice?.edge.caller_id).toBe(parent.id);
+    expect(notice?.edge.callee_id).toBe(specialist.id);
     expect(notice?.missing.map((item) => item.kind)).toContain('toolkit');
     const refusedSteps = await delegationStepsOf(page, projectId, refused.conversation);
     expect(
@@ -623,8 +623,8 @@ test('J3: approving the first edge does not carry to the specialist\'s own sub-a
     expect(await requestForTask(page, deepTask), 'the deep agent ran without an approved edge').toBeUndefined();
     const notice = refused.notices.find((row) => row.kind === 'refused');
     expect(notice, `the refusal must be shown, naming the second edge: ${JSON.stringify(refused.notices)}`).toBeDefined();
-    expect(notice?.edge.caller_id, 'the refused edge starts at the middle agent, not at the top one').toBe(Number(middle.id));
-    expect(notice?.edge.callee_id).toBe(Number(deep.id));
+    expect(notice?.edge.caller_id, 'the refused edge starts at the middle agent, not at the top one').toBe(middle.id);
+    expect(notice?.edge.callee_id).toBe(deep.id);
 
     // Its own approval, and the same chain runs.
     await approveByApi(page, projectId, middle, deep);

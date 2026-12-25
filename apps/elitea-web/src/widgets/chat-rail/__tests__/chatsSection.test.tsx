@@ -28,15 +28,15 @@ import { ChatsSection } from '../ui/ChatsSection';
 
 const globals = globalThis as unknown as Record<string, unknown>;
 const at = new Date().toISOString();
-const row = (id: string, name: string, extra: Record<string, unknown> = {}) => ({ id: Number(id), name, author_id: 3, updated_at: at, created_at: at, ...extra });
+const row = (id: string, name: string, extra: Record<string, unknown> = {}) => ({ id: /^\d+$/.test(id) ? `${id.padStart(8, '0')}-0000-4000-8001-000000000000` : id, name, author_id: 3, updated_at: at, created_at: at, ...extra });
 
 const LISTING = {
   pinned: { conversations: [row('81', 'Release checklist')] },
   folders: [],
   date_groups: [
-    { name: 'Today', total: 2, offset: 2, conversations: [row('72', 'quick overview'), row('73', 'local thread', { source: 'local_work' })] },
-    { name: 'Yesterday', total: 1, offset: 1, conversations: [row('75', 'Postgres connection math')] },
-    { name: 'This week', total: 1, offset: 1, conversations: [row('77', 'Helm values')] },
+    { name: 'Today', total: 2, offset: 2, conversations: [row('00000072-0000-4000-8001-000000000000', 'quick overview'), row('73', 'local thread', { source: 'local_work' })] },
+    { name: 'Yesterday', total: 1, offset: 1, conversations: [row('00000075-0000-4000-8001-000000000000', 'Postgres connection math')] },
+    { name: 'This week', total: 1, offset: 1, conversations: [row('00000077-0000-4000-8001-000000000000', 'Helm values')] },
   ],
   total_folders: 0,
 };
@@ -50,14 +50,14 @@ function Section({ canArchive = true, canDeleteFolder = false }: { readonly canA
       <button type="button" onClick={() => setShown((current) => !current)}>
         toggle list
       </button>
-      {shown && <ChatsSection projectId="42" pathname={location.pathname} canArchive={canArchive} canDeleteFolder={canDeleteFolder} />}
+      {shown && <ChatsSection projectId={'00000042-0000-4000-8001-000000000000'} pathname={location.pathname} canArchive={canArchive} canDeleteFolder={canDeleteFolder} />}
       <p data-testid="where">{location.pathname}</p>
       <Outlet />
     </>
   );
 }
 
-function mount(path = '/chat/72', canArchive = true, canDeleteFolder = false) {
+function mount(path = '/chat/00000072-0000-4000-8001-000000000000', canArchive = true, canDeleteFolder = false) {
   const rootRoute = createRootRoute({ component: () => <Section canArchive={canArchive} canDeleteFolder={canDeleteFolder} /> });
   const page = () => null;
   const router = createRouter({
@@ -82,7 +82,7 @@ let forked: { readonly id: string; readonly body: unknown }[];
 
 beforeEach(() => {
   resetConfigForTests();
-  globals['elitea_ui_config'] = { vite_server_url: 'https://elitea.example', vite_base_uri: '/', vite_public_project_id: '1' };
+  globals['elitea_ui_config'] = { vite_server_url: 'https://elitea.example', vite_base_uri: '/', vite_public_project_id: '00000001-0000-4000-8001-000000000000' };
   configureGeneratedClient({ baseUrl: '/api/v2' });
   clearNamespace();
   archived = [];
@@ -106,7 +106,7 @@ beforeEach(() => {
     http.get('*/elitea_core/conversations/prompt_lib/:projectId', () => HttpResponse.json({ rows: [], total: 0 })),
     http.post('*/elitea_core/conversation_fork/prompt_lib/:projectId/:conversationId', async ({ params, request }) => {
       forked.push({ id: String(params['conversationId']), body: await request.json().catch(() => null) });
-      return HttpResponse.json({ id: 90, uuid: '00000000-0000-4000-8000-000000000090', name: 'Helm values (fork)', source: 'elitea', created_at: at, updated_at: at, duration: -1, message_groups_count: 2, is_pinned: false, is_archived: false, forked_from: { conversation_id: 77 } }, { status: 201 });
+      return HttpResponse.json({ id: '00000090-0000-4000-8001-000000000000', name: 'Helm values (fork)', source: 'elitea', created_at: at, updated_at: at, duration: -1, message_groups_count: 2, is_pinned: false, is_archived: false, forked_from: { conversation_id: '00000077-0000-4000-8001-000000000000' } }, { status: 201 });
     }),
   );
 });
@@ -179,7 +179,7 @@ describe('ChatsSection', () => {
 
   it('opens a closed group that holds the open conversation, keeps it selected after the list is read again, and lets the person close the group', async () => {
     const user = userEvent.setup();
-    mount('/chat/77');
+    mount('/chat/00000077-0000-4000-8001-000000000000');
     const open = await screen.findByText('Helm values');
     expect(open.closest('button')).toHaveAttribute('aria-current', 'page');
     expect(caption('Previous 7 days')).toHaveAttribute('aria-expanded', 'true');
@@ -202,13 +202,13 @@ describe('ChatsSection', () => {
 
   it('highlights the open conversation and opens another on click', async () => {
     const user = userEvent.setup();
-    const router = mount('/chat/72');
+    const router = mount('/chat/00000072-0000-4000-8001-000000000000');
     const open = await screen.findByText('quick overview');
     expect(open.closest('button')).toHaveAttribute('aria-current', 'page');
     await user.click(caption('Previous 7 days'));
     expect(screen.getByText('Helm values').closest('button')).not.toHaveAttribute('aria-current');
     await user.click(screen.getByText('Helm values'));
-    await waitFor(() => expect(router.state.location.pathname).toBe('/42/chat/77'));
+    await waitFor(() => expect(router.state.location.pathname).toBe('/00000042-0000-4000-8001-000000000000/chat/00000077-0000-4000-8001-000000000000'));
   });
 
   it('archives from the ⋯ menu after a confirmation, and the row leaves the list', async () => {
@@ -224,7 +224,7 @@ describe('ChatsSection', () => {
     expect(dialog).toHaveTextContent('everyone in the project');
     await user.click(within(dialog).getByRole('button', { name: 'Archive' }));
     await waitFor(() => expect(screen.queryByText('Postgres connection math')).not.toBeInTheDocument());
-    expect(archived).toEqual(['75']);
+    expect(archived).toEqual(['00000075-0000-4000-8001-000000000000']);
   });
 
   it('tells the person when a folder cannot be deleted, and keeps the folder (issue 3702)', async () => {
@@ -235,7 +235,7 @@ describe('ChatsSection', () => {
       http.delete('*/elitea_core/folder/prompt_lib/:projectId/:folderId', () => HttpResponse.json({ error: 'the folder could not be deleted' }, { status: 409 })),
     );
     const user = userEvent.setup();
-    mount('/chat/72', true, true);
+    mount('/chat/00000072-0000-4000-8001-000000000000', true, true);
     const folder = await screen.findByTestId('shell-chats-folder');
     await user.click(within(folder).getByTestId('shell-chats-folder-more'));
     await user.click(await screen.findByRole('menuitem', { name: 'Delete…' }));
@@ -247,7 +247,7 @@ describe('ChatsSection', () => {
 
   it('disables Archive without the archive right (the server would answer 403)', async () => {
     const user = userEvent.setup();
-    mount('/chat/72', false);
+    mount('/chat/00000072-0000-4000-8001-000000000000', false);
     await screen.findByText('quick overview');
     await user.click(caption('Yesterday'));
     await screen.findByText('Postgres connection math');
@@ -267,7 +267,7 @@ describe('ChatsSection', () => {
     await user.click(await screen.findByRole('menuitem', { name: 'Archive' }));
     await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Archive' }));
     await waitFor(() => expect(screen.queryByText('Postgres connection math')).not.toBeInTheDocument());
-    expect(archived).toEqual(['75']);
+    expect(archived).toEqual(['00000075-0000-4000-8001-000000000000']);
 
     await user.click(screen.getByRole('button', { name: 'toggle list' }));
     expect(screen.queryByTestId('shell-chats')).not.toBeInTheDocument();
@@ -285,8 +285,8 @@ describe('ChatsSection', () => {
     const target = screen.getAllByTestId('shell-conversation').find((node) => node.textContent?.includes('Helm'));
     await user.click(within(target as HTMLElement).getByTestId('shell-conversation-more'));
     await user.click(await screen.findByRole('menuitem', { name: 'Fork' }));
-    await waitFor(() => expect(router.state.location.pathname).toBe('/42/chat/00000000-0000-4000-8000-000000000090'));
-    expect(forked).toEqual([{ id: '77', body: {} }]);
+    await waitFor(() => expect(router.state.location.pathname).toBe('/00000042-0000-4000-8001-000000000000/chat/00000090-0000-4000-8001-000000000000'));
+    expect(forked).toEqual([{ id: '00000077-0000-4000-8001-000000000000', body: {} }]);
   });
 
   const quickOverview = (): HTMLElement => screen.getAllByTestId('shell-conversation').find((node) => node.textContent?.includes('quick overview')) as HTMLElement;
@@ -308,7 +308,7 @@ describe('ChatsSection', () => {
         HttpResponse.json([{ name: 'models.chat.folders.get', enabled: true }, { name: 'models.teams.create', enabled: true }])),
       http.post('*/elitea_core/agent_team_from_conversation/prompt_lib/:projectId/:conversationId', async ({ params, request }) => {
         saved = { id: String(params['conversationId']), body: await request.json() };
-        return HttpResponse.json({ id: 3, project_id: 42, name: 'Crew', description: '', floor_policy: 'addressed', lead_position: 0, members: [] }, { status: 201 });
+        return HttpResponse.json({ id: 3, project_id: '00000042-0000-4000-8001-000000000000', name: 'Crew', description: '', floor_policy: 'addressed', lead_position: 0, members: [] }, { status: 201 });
       }),
     );
     mount();
@@ -320,7 +320,7 @@ describe('ChatsSection', () => {
     await user.clear(name);
     await user.type(name, 'Crew');
     await user.click(screen.getByRole('button', { name: 'Save' }));
-    await waitFor(() => expect(saved).toEqual({ id: '72', body: { name: 'Crew', description: '' } }));
+    await waitFor(() => expect(saved).toEqual({ id: '00000072-0000-4000-8001-000000000000', body: { name: 'Crew', description: '' } }));
   });
 
   it('opens the archived chats page from the trailing Archived row, and marks it there', async () => {
@@ -345,8 +345,8 @@ describe('ChatsSection', () => {
             pinned: { conversations: [row('81', 'Release checklist', act('idle', false))], needs_you: 0 },
             folders: [],
             date_groups: [
-              { name: 'Today', total: 2, offset: 2, needs_you: 1, conversations: [row('72', 'quick overview', act('running', false)), row('74', 'waiting on me', act('needs_you', true))] },
-              { name: 'Yesterday', total: 1, offset: 1, needs_you: 0, conversations: [row('75', 'Postgres connection math', act('idle', true))] },
+              { name: 'Today', total: 2, offset: 2, needs_you: 1, conversations: [row('00000072-0000-4000-8001-000000000000', 'quick overview', act('running', false)), row('74', 'waiting on me', act('needs_you', true))] },
+              { name: 'Yesterday', total: 1, offset: 1, needs_you: 0, conversations: [row('00000075-0000-4000-8001-000000000000', 'Postgres connection math', act('idle', true))] },
             ],
             total_folders: 0,
           }),
@@ -367,15 +367,15 @@ describe('ChatsSection', () => {
       expect(screen.getAllByTestId('activity-needs-you').map((node) => node.textContent)).toEqual(['1 needs you']);
 
       // The turn finishes while the person looks at the list: the row turns unread, without a refetch.
-      await waitFor(() => expect(registry.getOpen().some((source) => source.url === 'https://elitea.example/events/prompt_lib/42')).toBe(true));
-      registry.emit('conversation_activity', JSON.stringify({ conversation_id: 72, state: 'idle', since: later, last_activity_at: later, unread_hint: true }));
+      await waitFor(() => expect(registry.getOpen().some((source) => source.url === 'https://elitea.example/events/prompt_lib/00000042-0000-4000-8001-000000000000')).toBe(true));
+      registry.emit('conversation_activity', JSON.stringify({ conversation_id: '00000072-0000-4000-8001-000000000000', state: 'idle', since: later, last_activity_at: later, unread_hint: true }));
       await waitFor(() => expect(glyphOf('quick overview')).toHaveAttribute('data-kind', 'unread'));
       expect(screen.getByText('quick overview')).toHaveAttribute('data-unread', 'true');
       // Another turn pauses: the group counts it at once.
-      registry.emit('conversation_activity', JSON.stringify({ conversation_id: 75, state: 'needs_you', since: later, last_activity_at: later, unread_hint: true }));
+      registry.emit('conversation_activity', JSON.stringify({ conversation_id: '00000075-0000-4000-8001-000000000000', state: 'needs_you', since: later, last_activity_at: later, unread_hint: true }));
       await waitFor(() => expect(screen.getAllByTestId('activity-needs-you').map((node) => node.textContent)).toEqual(['1 needs you', '1 needs you']));
       // The person read it on another device.
-      registry.emit('conversation_activity', JSON.stringify({ conversation_id: 72, unread_hint: false, read_at: new Date(Date.now() + 10_000).toISOString() }));
+      registry.emit('conversation_activity', JSON.stringify({ conversation_id: '00000072-0000-4000-8001-000000000000', unread_hint: false, read_at: new Date(Date.now() + 10_000).toISOString() }));
       await waitFor(() => expect(glyphOf('quick overview')).toHaveAttribute('data-kind', 'done'));
     } finally {
       registry.restore();
@@ -405,12 +405,12 @@ describe('ChatsSection — "N needs you" finds the chats (issue 3915)', () => {
     );
 
   it('opens the one chat that needs the person, from a closed group', async () => {
-    server.use(listing([row('72', 'quick overview', idle)], [row('75', 'waiting on me', waiting), row('76', 'old notes', idle)]));
+    server.use(listing([row('00000072-0000-4000-8001-000000000000', 'quick overview', idle)], [row('00000075-0000-4000-8001-000000000000', 'waiting on me', waiting), row('76', 'old notes', idle)]));
     const user = userEvent.setup();
     const router = mount('/chat');
     const button = await screen.findByRole('button', { name: '1 needs you' });
     await user.click(button);
-    await waitFor(() => expect(router.state.location.pathname).toBe('/42/chat/75'));
+    await waitFor(() => expect(router.state.location.pathname).toBe('/00000042-0000-4000-8001-000000000000/chat/00000075-0000-4000-8001-000000000000'));
   });
 
   it('loads the next page instead of showing an empty filter when none of the waiting chats is loaded yet', async () => {
@@ -420,12 +420,12 @@ describe('ChatsSection — "N needs you" finds the chats (issue 3915)', () => {
         const url = new URL(request.url);
         if (url.searchParams.has('date_group')) {
           pages.push(url.searchParams.get('date_group') ?? '');
-          return HttpResponse.json({ conversations: [row('77', 'paged-in wait', waiting)], total: 3 });
+          return HttpResponse.json({ conversations: [row('00000077-0000-4000-8001-000000000000', 'paged-in wait', waiting)], total: 3 });
         }
         return HttpResponse.json({
           pinned: { conversations: [], needs_you: 0 },
           folders: [],
-          date_groups: [{ name: 'Today', total: 3, offset: 2, needs_you: 1, conversations: [row('72', 'first idle', idle), row('73', 'second idle', idle)] }],
+          date_groups: [{ name: 'Today', total: 3, offset: 2, needs_you: 1, conversations: [row('00000072-0000-4000-8001-000000000000', 'first idle', idle), row('73', 'second idle', idle)] }],
           total_folders: 0,
         });
       }),
@@ -441,7 +441,7 @@ describe('ChatsSection — "N needs you" finds the chats (issue 3915)', () => {
   });
 
   it('shows only the chats that need the person, and all of them again on "Show all chats"', async () => {
-    server.use(listing([row('72', 'first wait', waiting), row('73', 'just chatting', idle), row('74', 'second wait', waiting)], []));
+    server.use(listing([row('00000072-0000-4000-8001-000000000000', 'first wait', waiting), row('73', 'just chatting', idle), row('74', 'second wait', waiting)], []));
     const user = userEvent.setup();
     const router = mount('/chat');
     await screen.findByText('just chatting');
@@ -520,7 +520,7 @@ describe('ChatsSection — a folder\'s "N needs you" (issue 3965)', () => {
     const user = userEvent.setup();
     const router = mount('/chat');
     await user.click(await screen.findByRole('button', { name: '1 needs you' }));
-    await waitFor(() => expect(router.state.location.pathname).toBe('/42/chat/90'));
+    await waitFor(() => expect(router.state.location.pathname).toBe('/00000042-0000-4000-8001-000000000000/chat/00000090-0000-4000-8001-000000000000'));
   });
 
   it('draws no control for a folder with nothing waiting', async () => {

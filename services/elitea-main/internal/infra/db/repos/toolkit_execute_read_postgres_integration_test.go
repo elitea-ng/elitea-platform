@@ -2,6 +2,7 @@ package repos
 
 import (
 	"context"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"strings"
 	"testing"
 	"time"
@@ -56,12 +57,12 @@ func TestPostgresToolkitExecuteReadMigrationAdmitsInputAndOutput(t *testing.T) {
 
 	outcome, err := service.Submit(context.Background(), toolkitexecutionapp.SubmitRequest{
 		Identity: executionapp.AdmissionIdentity{
-			TenantID: "1", ResourceProjectID: "1", ProjectionProjectID: "1", ActorID: "7",
+			TenantID: objectids.ProjectIDFromTestNumber(1).String(), ResourceProjectID: objectids.ProjectIDFromTestNumber(1).String(), ProjectionProjectID: objectids.ProjectIDFromTestNumber(1).String(), ActorID: "7",
 		},
 		IdempotencyKey: "toolkit-read-upgrade-proof",
 		Frozen: toolkitexecutionapp.FrozenCurrentReadTool{
 			ToolkitType: "openapi", ToolkitName: "echo", ToolName: "echo_marker",
-			ToolkitJSON:    []byte(`{"id":20,"type":"openapi","toolkit_name":"echo","settings":{"selected_tools":["echo_marker"]}}`),
+			ToolkitJSON:    []byte(`{"id":"00000000-0000-0000-0000-000000000020","type":"openapi","toolkit_name":"echo","settings":{"selected_tools":["echo_marker"]}}`),
 			ArgumentsJSON:  []byte(`{"marker":"safe-proof"}`),
 			GuardrailsJSON: []byte(`{"blocked_toolkits":[],"blocked_tools":{},"sensitive_tools":{},"sensitive_action_company_name":"","sensitive_action_message_template":""}`),
 		},

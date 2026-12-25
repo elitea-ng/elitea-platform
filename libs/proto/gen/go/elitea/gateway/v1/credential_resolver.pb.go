@@ -175,12 +175,112 @@ func (CredentialRefusal) EnumDescriptor() ([]byte, []int) {
 	return file_elitea_gateway_v1_credential_resolver_proto_rawDescGZIP(), []int{1}
 }
 
+type GetPublicProjectRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// value is ELITEA_AI_PROJECT_ID as the gateway read it, "" when unset.
+	Value         string `protobuf:"bytes,1,opt,name=value,proto3" json:"value,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetPublicProjectRequest) Reset() {
+	*x = GetPublicProjectRequest{}
+	mi := &file_elitea_gateway_v1_credential_resolver_proto_msgTypes[0]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetPublicProjectRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetPublicProjectRequest) ProtoMessage() {}
+
+func (x *GetPublicProjectRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_elitea_gateway_v1_credential_resolver_proto_msgTypes[0]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetPublicProjectRequest.ProtoReflect.Descriptor instead.
+func (*GetPublicProjectRequest) Descriptor() ([]byte, []int) {
+	return file_elitea_gateway_v1_credential_resolver_proto_rawDescGZIP(), []int{0}
+}
+
+func (x *GetPublicProjectRequest) GetValue() string {
+	if x != nil {
+		return x.Value
+	}
+	return ""
+}
+
+type GetPublicProjectResponse struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// project_id is the GUID of the public project, "" when the platform has none.
+	ProjectId string `protobuf:"bytes,1,opt,name=project_id,json=projectId,proto3" json:"project_id,omitempty"`
+	// note is a plain sentence for the log of the gateway, "" when there is nothing to say.
+	Note          string `protobuf:"bytes,2,opt,name=note,proto3" json:"note,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetPublicProjectResponse) Reset() {
+	*x = GetPublicProjectResponse{}
+	mi := &file_elitea_gateway_v1_credential_resolver_proto_msgTypes[1]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetPublicProjectResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetPublicProjectResponse) ProtoMessage() {}
+
+func (x *GetPublicProjectResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_elitea_gateway_v1_credential_resolver_proto_msgTypes[1]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetPublicProjectResponse.ProtoReflect.Descriptor instead.
+func (*GetPublicProjectResponse) Descriptor() ([]byte, []int) {
+	return file_elitea_gateway_v1_credential_resolver_proto_rawDescGZIP(), []int{1}
+}
+
+func (x *GetPublicProjectResponse) GetProjectId() string {
+	if x != nil {
+		return x.ProjectId
+	}
+	return ""
+}
+
+func (x *GetPublicProjectResponse) GetNote() string {
+	if x != nil {
+		return x.Note
+	}
+	return ""
+}
+
 // ProviderCredentialRef names one row: the project whose schema holds it and
 // its configuration id (the row's uuid, or its numeric id when it has none:
-// COALESCE(uuid::text, id::text)).
+// COALESCE(uuid::text, id::text)). The project id is an object id (see
+// "Object ids" in elitea/runtime/v1/common.proto).
 type ProviderCredentialRef struct {
 	state           protoimpl.MessageState `protogen:"open.v1"`
-	OwnerProjectId  int64                  `protobuf:"varint,1,opt,name=owner_project_id,json=ownerProjectId,proto3" json:"owner_project_id,omitempty"`
+	OwnerProjectId  string                 `protobuf:"bytes,3,opt,name=owner_project_id,json=ownerProjectId,proto3" json:"owner_project_id,omitempty"`
 	ConfigurationId string                 `protobuf:"bytes,2,opt,name=configuration_id,json=configurationId,proto3" json:"configuration_id,omitempty"`
 	unknownFields   protoimpl.UnknownFields
 	sizeCache       protoimpl.SizeCache
@@ -188,7 +288,7 @@ type ProviderCredentialRef struct {
 
 func (x *ProviderCredentialRef) Reset() {
 	*x = ProviderCredentialRef{}
-	mi := &file_elitea_gateway_v1_credential_resolver_proto_msgTypes[0]
+	mi := &file_elitea_gateway_v1_credential_resolver_proto_msgTypes[2]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -200,7 +300,7 @@ func (x *ProviderCredentialRef) String() string {
 func (*ProviderCredentialRef) ProtoMessage() {}
 
 func (x *ProviderCredentialRef) ProtoReflect() protoreflect.Message {
-	mi := &file_elitea_gateway_v1_credential_resolver_proto_msgTypes[0]
+	mi := &file_elitea_gateway_v1_credential_resolver_proto_msgTypes[2]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -213,14 +313,14 @@ func (x *ProviderCredentialRef) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ProviderCredentialRef.ProtoReflect.Descriptor instead.
 func (*ProviderCredentialRef) Descriptor() ([]byte, []int) {
-	return file_elitea_gateway_v1_credential_resolver_proto_rawDescGZIP(), []int{0}
+	return file_elitea_gateway_v1_credential_resolver_proto_rawDescGZIP(), []int{2}
 }
 
-func (x *ProviderCredentialRef) GetOwnerProjectId() int64 {
+func (x *ProviderCredentialRef) GetOwnerProjectId() string {
 	if x != nil {
 		return x.OwnerProjectId
 	}
-	return 0
+	return ""
 }
 
 func (x *ProviderCredentialRef) GetConfigurationId() string {
@@ -246,7 +346,7 @@ type ResolveProviderCredentialsRequest struct {
 
 func (x *ResolveProviderCredentialsRequest) Reset() {
 	*x = ResolveProviderCredentialsRequest{}
-	mi := &file_elitea_gateway_v1_credential_resolver_proto_msgTypes[1]
+	mi := &file_elitea_gateway_v1_credential_resolver_proto_msgTypes[3]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -258,7 +358,7 @@ func (x *ResolveProviderCredentialsRequest) String() string {
 func (*ResolveProviderCredentialsRequest) ProtoMessage() {}
 
 func (x *ResolveProviderCredentialsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_elitea_gateway_v1_credential_resolver_proto_msgTypes[1]
+	mi := &file_elitea_gateway_v1_credential_resolver_proto_msgTypes[3]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -271,7 +371,7 @@ func (x *ResolveProviderCredentialsRequest) ProtoReflect() protoreflect.Message 
 
 // Deprecated: Use ResolveProviderCredentialsRequest.ProtoReflect.Descriptor instead.
 func (*ResolveProviderCredentialsRequest) Descriptor() ([]byte, []int) {
-	return file_elitea_gateway_v1_credential_resolver_proto_rawDescGZIP(), []int{1}
+	return file_elitea_gateway_v1_credential_resolver_proto_rawDescGZIP(), []int{3}
 }
 
 func (x *ResolveProviderCredentialsRequest) GetGrant() string {
@@ -314,7 +414,7 @@ type ResolvedProviderCredential struct {
 
 func (x *ResolvedProviderCredential) Reset() {
 	*x = ResolvedProviderCredential{}
-	mi := &file_elitea_gateway_v1_credential_resolver_proto_msgTypes[2]
+	mi := &file_elitea_gateway_v1_credential_resolver_proto_msgTypes[4]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -326,7 +426,7 @@ func (x *ResolvedProviderCredential) String() string {
 func (*ResolvedProviderCredential) ProtoMessage() {}
 
 func (x *ResolvedProviderCredential) ProtoReflect() protoreflect.Message {
-	mi := &file_elitea_gateway_v1_credential_resolver_proto_msgTypes[2]
+	mi := &file_elitea_gateway_v1_credential_resolver_proto_msgTypes[4]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -339,7 +439,7 @@ func (x *ResolvedProviderCredential) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ResolvedProviderCredential.ProtoReflect.Descriptor instead.
 func (*ResolvedProviderCredential) Descriptor() ([]byte, []int) {
-	return file_elitea_gateway_v1_credential_resolver_proto_rawDescGZIP(), []int{2}
+	return file_elitea_gateway_v1_credential_resolver_proto_rawDescGZIP(), []int{4}
 }
 
 func (x *ResolvedProviderCredential) GetCredential() *ProviderCredentialRef {
@@ -374,7 +474,7 @@ type ResolveProviderCredentialsResponse struct {
 
 func (x *ResolveProviderCredentialsResponse) Reset() {
 	*x = ResolveProviderCredentialsResponse{}
-	mi := &file_elitea_gateway_v1_credential_resolver_proto_msgTypes[3]
+	mi := &file_elitea_gateway_v1_credential_resolver_proto_msgTypes[5]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -386,7 +486,7 @@ func (x *ResolveProviderCredentialsResponse) String() string {
 func (*ResolveProviderCredentialsResponse) ProtoMessage() {}
 
 func (x *ResolveProviderCredentialsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_elitea_gateway_v1_credential_resolver_proto_msgTypes[3]
+	mi := &file_elitea_gateway_v1_credential_resolver_proto_msgTypes[5]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -399,7 +499,7 @@ func (x *ResolveProviderCredentialsResponse) ProtoReflect() protoreflect.Message
 
 // Deprecated: Use ResolveProviderCredentialsResponse.ProtoReflect.Descriptor instead.
 func (*ResolveProviderCredentialsResponse) Descriptor() ([]byte, []int) {
-	return file_elitea_gateway_v1_credential_resolver_proto_rawDescGZIP(), []int{3}
+	return file_elitea_gateway_v1_credential_resolver_proto_rawDescGZIP(), []int{5}
 }
 
 func (x *ResolveProviderCredentialsResponse) GetGrantStatus() CredentialGrantStatus {
@@ -435,7 +535,7 @@ type ResolveGuardrailSecretRequest struct {
 
 func (x *ResolveGuardrailSecretRequest) Reset() {
 	*x = ResolveGuardrailSecretRequest{}
-	mi := &file_elitea_gateway_v1_credential_resolver_proto_msgTypes[4]
+	mi := &file_elitea_gateway_v1_credential_resolver_proto_msgTypes[6]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -447,7 +547,7 @@ func (x *ResolveGuardrailSecretRequest) String() string {
 func (*ResolveGuardrailSecretRequest) ProtoMessage() {}
 
 func (x *ResolveGuardrailSecretRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_elitea_gateway_v1_credential_resolver_proto_msgTypes[4]
+	mi := &file_elitea_gateway_v1_credential_resolver_proto_msgTypes[6]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -460,7 +560,7 @@ func (x *ResolveGuardrailSecretRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ResolveGuardrailSecretRequest.ProtoReflect.Descriptor instead.
 func (*ResolveGuardrailSecretRequest) Descriptor() ([]byte, []int) {
-	return file_elitea_gateway_v1_credential_resolver_proto_rawDescGZIP(), []int{4}
+	return file_elitea_gateway_v1_credential_resolver_proto_rawDescGZIP(), []int{6}
 }
 
 func (x *ResolveGuardrailSecretRequest) GetGrant() string {
@@ -512,7 +612,7 @@ type ResolveGuardrailSecretResponse struct {
 
 func (x *ResolveGuardrailSecretResponse) Reset() {
 	*x = ResolveGuardrailSecretResponse{}
-	mi := &file_elitea_gateway_v1_credential_resolver_proto_msgTypes[5]
+	mi := &file_elitea_gateway_v1_credential_resolver_proto_msgTypes[7]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -524,7 +624,7 @@ func (x *ResolveGuardrailSecretResponse) String() string {
 func (*ResolveGuardrailSecretResponse) ProtoMessage() {}
 
 func (x *ResolveGuardrailSecretResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_elitea_gateway_v1_credential_resolver_proto_msgTypes[5]
+	mi := &file_elitea_gateway_v1_credential_resolver_proto_msgTypes[7]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -537,7 +637,7 @@ func (x *ResolveGuardrailSecretResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ResolveGuardrailSecretResponse.ProtoReflect.Descriptor instead.
 func (*ResolveGuardrailSecretResponse) Descriptor() ([]byte, []int) {
-	return file_elitea_gateway_v1_credential_resolver_proto_rawDescGZIP(), []int{5}
+	return file_elitea_gateway_v1_credential_resolver_proto_rawDescGZIP(), []int{7}
 }
 
 func (x *ResolveGuardrailSecretResponse) GetGrantStatus() CredentialGrantStatus {
@@ -565,10 +665,16 @@ var File_elitea_gateway_v1_credential_resolver_proto protoreflect.FileDescriptor
 
 const file_elitea_gateway_v1_credential_resolver_proto_rawDesc = "" +
 	"\n" +
-	"+elitea/gateway/v1/credential_resolver.proto\x12\x11elitea.gateway.v1\"l\n" +
+	"+elitea/gateway/v1/credential_resolver.proto\x12\x11elitea.gateway.v1\"/\n" +
+	"\x17GetPublicProjectRequest\x12\x14\n" +
+	"\x05value\x18\x01 \x01(\tR\x05value\"M\n" +
+	"\x18GetPublicProjectResponse\x12\x1d\n" +
+	"\n" +
+	"project_id\x18\x01 \x01(\tR\tprojectId\x12\x12\n" +
+	"\x04note\x18\x02 \x01(\tR\x04note\"r\n" +
 	"\x15ProviderCredentialRef\x12(\n" +
-	"\x10owner_project_id\x18\x01 \x01(\x03R\x0eownerProjectId\x12)\n" +
-	"\x10configuration_id\x18\x02 \x01(\tR\x0fconfigurationId\"\xa6\x01\n" +
+	"\x10owner_project_id\x18\x03 \x01(\tR\x0eownerProjectId\x12)\n" +
+	"\x10configuration_id\x18\x02 \x01(\tR\x0fconfigurationIdJ\x04\b\x01\x10\x02\"\xa6\x01\n" +
 	"!ResolveProviderCredentialsRequest\x12\x14\n" +
 	"\x05grant\x18\x01 \x01(\tR\x05grant\x12J\n" +
 	"\vcredentials\x18\x02 \x03(\v2(.elitea.gateway.v1.ProviderCredentialRefR\vcredentials\x12\x1f\n" +
@@ -606,10 +712,11 @@ const file_elitea_gateway_v1_credential_resolver_proto_rawDesc = "" +
 	"\x1cCREDENTIAL_REFUSAL_NOT_FOUND\x10\x01\x12$\n" +
 	" CREDENTIAL_REFUSAL_NOT_PERMITTED\x10\x02\x12%\n" +
 	"!CREDENTIAL_REFUSAL_SECRET_MISSING\x10\x03\x12&\n" +
-	"\"CREDENTIAL_REFUSAL_LITERAL_REFUSED\x10\x042\xa6\x02\n" +
+	"\"CREDENTIAL_REFUSAL_LITERAL_REFUSED\x10\x042\x93\x03\n" +
 	"\x19ProviderCredentialService\x12\x89\x01\n" +
 	"\x1aResolveProviderCredentials\x124.elitea.gateway.v1.ResolveProviderCredentialsRequest\x1a5.elitea.gateway.v1.ResolveProviderCredentialsResponse\x12}\n" +
-	"\x16ResolveGuardrailSecret\x120.elitea.gateway.v1.ResolveGuardrailSecretRequest\x1a1.elitea.gateway.v1.ResolveGuardrailSecretResponseBTZRgithub.com/elitea-ng/elitea-platform/libs/proto/gen/go/elitea/gateway/v1;gatewayv1b\x06proto3"
+	"\x16ResolveGuardrailSecret\x120.elitea.gateway.v1.ResolveGuardrailSecretRequest\x1a1.elitea.gateway.v1.ResolveGuardrailSecretResponse\x12k\n" +
+	"\x10GetPublicProject\x12*.elitea.gateway.v1.GetPublicProjectRequest\x1a+.elitea.gateway.v1.GetPublicProjectResponseBTZRgithub.com/elitea-ng/elitea-platform/libs/proto/gen/go/elitea/gateway/v1;gatewayv1b\x06proto3"
 
 var (
 	file_elitea_gateway_v1_credential_resolver_proto_rawDescOnce sync.Once
@@ -624,33 +731,37 @@ func file_elitea_gateway_v1_credential_resolver_proto_rawDescGZIP() []byte {
 }
 
 var file_elitea_gateway_v1_credential_resolver_proto_enumTypes = make([]protoimpl.EnumInfo, 2)
-var file_elitea_gateway_v1_credential_resolver_proto_msgTypes = make([]protoimpl.MessageInfo, 7)
+var file_elitea_gateway_v1_credential_resolver_proto_msgTypes = make([]protoimpl.MessageInfo, 9)
 var file_elitea_gateway_v1_credential_resolver_proto_goTypes = []any{
 	(CredentialGrantStatus)(0),                 // 0: elitea.gateway.v1.CredentialGrantStatus
 	(CredentialRefusal)(0),                     // 1: elitea.gateway.v1.CredentialRefusal
-	(*ProviderCredentialRef)(nil),              // 2: elitea.gateway.v1.ProviderCredentialRef
-	(*ResolveProviderCredentialsRequest)(nil),  // 3: elitea.gateway.v1.ResolveProviderCredentialsRequest
-	(*ResolvedProviderCredential)(nil),         // 4: elitea.gateway.v1.ResolvedProviderCredential
-	(*ResolveProviderCredentialsResponse)(nil), // 5: elitea.gateway.v1.ResolveProviderCredentialsResponse
-	(*ResolveGuardrailSecretRequest)(nil),      // 6: elitea.gateway.v1.ResolveGuardrailSecretRequest
-	(*ResolveGuardrailSecretResponse)(nil),     // 7: elitea.gateway.v1.ResolveGuardrailSecretResponse
-	nil,                                        // 8: elitea.gateway.v1.ResolvedProviderCredential.MaterialEntry
+	(*GetPublicProjectRequest)(nil),            // 2: elitea.gateway.v1.GetPublicProjectRequest
+	(*GetPublicProjectResponse)(nil),           // 3: elitea.gateway.v1.GetPublicProjectResponse
+	(*ProviderCredentialRef)(nil),              // 4: elitea.gateway.v1.ProviderCredentialRef
+	(*ResolveProviderCredentialsRequest)(nil),  // 5: elitea.gateway.v1.ResolveProviderCredentialsRequest
+	(*ResolvedProviderCredential)(nil),         // 6: elitea.gateway.v1.ResolvedProviderCredential
+	(*ResolveProviderCredentialsResponse)(nil), // 7: elitea.gateway.v1.ResolveProviderCredentialsResponse
+	(*ResolveGuardrailSecretRequest)(nil),      // 8: elitea.gateway.v1.ResolveGuardrailSecretRequest
+	(*ResolveGuardrailSecretResponse)(nil),     // 9: elitea.gateway.v1.ResolveGuardrailSecretResponse
+	nil,                                        // 10: elitea.gateway.v1.ResolvedProviderCredential.MaterialEntry
 }
 var file_elitea_gateway_v1_credential_resolver_proto_depIdxs = []int32{
-	2,  // 0: elitea.gateway.v1.ResolveProviderCredentialsRequest.credentials:type_name -> elitea.gateway.v1.ProviderCredentialRef
-	2,  // 1: elitea.gateway.v1.ResolvedProviderCredential.credential:type_name -> elitea.gateway.v1.ProviderCredentialRef
+	4,  // 0: elitea.gateway.v1.ResolveProviderCredentialsRequest.credentials:type_name -> elitea.gateway.v1.ProviderCredentialRef
+	4,  // 1: elitea.gateway.v1.ResolvedProviderCredential.credential:type_name -> elitea.gateway.v1.ProviderCredentialRef
 	1,  // 2: elitea.gateway.v1.ResolvedProviderCredential.refusal:type_name -> elitea.gateway.v1.CredentialRefusal
-	8,  // 3: elitea.gateway.v1.ResolvedProviderCredential.material:type_name -> elitea.gateway.v1.ResolvedProviderCredential.MaterialEntry
+	10, // 3: elitea.gateway.v1.ResolvedProviderCredential.material:type_name -> elitea.gateway.v1.ResolvedProviderCredential.MaterialEntry
 	0,  // 4: elitea.gateway.v1.ResolveProviderCredentialsResponse.grant_status:type_name -> elitea.gateway.v1.CredentialGrantStatus
-	4,  // 5: elitea.gateway.v1.ResolveProviderCredentialsResponse.credentials:type_name -> elitea.gateway.v1.ResolvedProviderCredential
+	6,  // 5: elitea.gateway.v1.ResolveProviderCredentialsResponse.credentials:type_name -> elitea.gateway.v1.ResolvedProviderCredential
 	0,  // 6: elitea.gateway.v1.ResolveGuardrailSecretResponse.grant_status:type_name -> elitea.gateway.v1.CredentialGrantStatus
 	1,  // 7: elitea.gateway.v1.ResolveGuardrailSecretResponse.refusal:type_name -> elitea.gateway.v1.CredentialRefusal
-	3,  // 8: elitea.gateway.v1.ProviderCredentialService.ResolveProviderCredentials:input_type -> elitea.gateway.v1.ResolveProviderCredentialsRequest
-	6,  // 9: elitea.gateway.v1.ProviderCredentialService.ResolveGuardrailSecret:input_type -> elitea.gateway.v1.ResolveGuardrailSecretRequest
-	5,  // 10: elitea.gateway.v1.ProviderCredentialService.ResolveProviderCredentials:output_type -> elitea.gateway.v1.ResolveProviderCredentialsResponse
-	7,  // 11: elitea.gateway.v1.ProviderCredentialService.ResolveGuardrailSecret:output_type -> elitea.gateway.v1.ResolveGuardrailSecretResponse
-	10, // [10:12] is the sub-list for method output_type
-	8,  // [8:10] is the sub-list for method input_type
+	5,  // 8: elitea.gateway.v1.ProviderCredentialService.ResolveProviderCredentials:input_type -> elitea.gateway.v1.ResolveProviderCredentialsRequest
+	8,  // 9: elitea.gateway.v1.ProviderCredentialService.ResolveGuardrailSecret:input_type -> elitea.gateway.v1.ResolveGuardrailSecretRequest
+	2,  // 10: elitea.gateway.v1.ProviderCredentialService.GetPublicProject:input_type -> elitea.gateway.v1.GetPublicProjectRequest
+	7,  // 11: elitea.gateway.v1.ProviderCredentialService.ResolveProviderCredentials:output_type -> elitea.gateway.v1.ResolveProviderCredentialsResponse
+	9,  // 12: elitea.gateway.v1.ProviderCredentialService.ResolveGuardrailSecret:output_type -> elitea.gateway.v1.ResolveGuardrailSecretResponse
+	3,  // 13: elitea.gateway.v1.ProviderCredentialService.GetPublicProject:output_type -> elitea.gateway.v1.GetPublicProjectResponse
+	11, // [11:14] is the sub-list for method output_type
+	8,  // [8:11] is the sub-list for method input_type
 	8,  // [8:8] is the sub-list for extension type_name
 	8,  // [8:8] is the sub-list for extension extendee
 	0,  // [0:8] is the sub-list for field type_name
@@ -667,7 +778,7 @@ func file_elitea_gateway_v1_credential_resolver_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_elitea_gateway_v1_credential_resolver_proto_rawDesc), len(file_elitea_gateway_v1_credential_resolver_proto_rawDesc)),
 			NumEnums:      2,
-			NumMessages:   7,
+			NumMessages:   9,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

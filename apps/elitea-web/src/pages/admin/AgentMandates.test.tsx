@@ -36,6 +36,8 @@ afterEach(() => {
   signInAs(undefined);
 });
 
+const PROJECT = '00000007-0000-4000-8001-000000000000';
+
 describe('AdminAgentMandates', () => {
   it('lists the mandates with their authority, and filters by state', async () => {
     const reads = serveList(LIST, [{ ...MANDATE, kind: 'delegated_background', subject_user_id: 41 }]);
@@ -100,10 +102,10 @@ describe('AdminAgentMandates', () => {
     const dialog = await screen.findByTestId('agent-mandate-create');
     const send = within(dialog).getByRole('button', { name: 'Send for approval' });
     expect(identities).toEqual([]);
-    setField('agent-mandate-project', '7');
+    setField('agent-mandate-project', PROJECT);
     await waitFor(() => expect(identities).toHaveLength(1));
     await userEvent.click(within(dialog).getByRole('combobox', { name: /Agent identity/ }));
-    await userEvent.click(await screen.findByRole('option', { name: /Agent 31/ }));
+    await userEvent.click(await screen.findByRole('option', { name: /Agent 00000031-0000-4000-8001-000000000000/ }));
     setField('agent-mandate-kind', 'delegated_background');
     setField('agent-mandate-operations', 'jira.issue.read, jira.issue.read');
     const until = tomorrow();
@@ -118,7 +120,7 @@ describe('AdminAgentMandates', () => {
     await userEvent.click(send);
     await waitFor(() => expect(writes).toHaveLength(1));
     expect(writes[0]?.body).toEqual({
-      tenant_project_id: 7,
+      tenant_project_id: PROJECT,
       kind: 'delegated_background',
       agent_binding_id: BINDING_ID,
       subject_user_id: 41,

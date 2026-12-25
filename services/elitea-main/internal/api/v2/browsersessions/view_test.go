@@ -35,7 +35,7 @@ var testSessionID = browsersession.NameFor(testExecution)
 
 func testSession(state browsersession.State) browsersession.Session {
 	return browsersession.Session{
-		SessionID: testSessionID, ExecutionID: testExecution, Generation: 3, TenantID: "1", ProjectID: 5,
+		SessionID: testSessionID, ExecutionID: testExecution, Generation: 3, TenantID: objectids.ProjectIDFromTestNumber(5).String(), ProjectID: objectids.ProjectIDFromTestNumber(5),
 		OwnerActorID: ownerID, ConversationUUID: testConversation, SupervisorAudience: "dns:elitea-sandbox-browser",
 		Spec: browsersession.Spec{
 			Revision: 1, Name: testSessionID, Engine: 1, CPUMillis: 1000, MemoryBytes: 1 << 30, WallSeconds: 600, MaxPages: 3,
@@ -75,14 +75,14 @@ func (c conversations) MayReadConversation(_ context.Context, project objectids.
 	if c.err != nil {
 		return false, c.err
 	}
-	return project == 5 && conversation == testConversation && (principal.UserID == participantID || principal.UserID == readerID), nil
+	return project == objectids.ProjectIDFromTestNumber(5) && conversation == testConversation && (principal.UserID == participantID || principal.UserID == readerID), nil
 }
 
 // permissions: everyone is a member; the participant and the owner may chat.
 type permissions struct{}
 
 func (permissions) ResolvePermissions(_ context.Context, principal auth.User, _ string, project string) (auth.PermissionResolution, error) {
-	if project != "5" {
+	if project != objectids.ProjectIDFromTestNumber(5).String() {
 		return auth.PermissionResolution{}, auth.ErrPermissionDenied
 	}
 	switch principal.UserID {
@@ -131,7 +131,7 @@ func TestAuthorizeMatrix(t *testing.T) {
 		})
 	}
 	other := session
-	other.ProjectID = 6
+	other.ProjectID = objectids.ProjectIDFromTestNumber(6)
 	if got, _ := handler.Authorize(context.Background(), other, user(ownerID)); got != (Access{}) {
 		t.Fatalf("the owner who is no longer a member of the project kept access: %+v", got)
 	}
@@ -1030,7 +1030,7 @@ func TestDrivingAndTakingOverAreAudited(t *testing.T) {
 	first, second := recorder.events[0], recorder.events[1]
 	if !strings.HasPrefix(first.Action, "Open a driving browser view; session "+testSessionID) ||
 		!strings.HasPrefix(second.Action, "Take over the browser; session "+testSessionID) ||
-		first.EventType != "agent" || first.HTTPRoute != ViewPath || *first.ProjectID != 5 || *first.UserID != 7 ||
+		first.EventType != "agent" || first.HTTPRoute != ViewPath || *first.ProjectID != objectids.ProjectIDFromTestNumber(5) || *first.UserID != 7 ||
 		first.EntityType != "browser_session" || first.EntityName != testSessionID {
 		t.Fatalf("events=%+v", recorder.events)
 	}

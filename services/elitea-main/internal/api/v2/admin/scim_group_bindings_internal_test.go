@@ -152,8 +152,8 @@ func TestAnUnwiredBindingSurfaceRefusesRatherThanReportingNoBindings(t *testing.
 	handler := NewHandler(nil)
 	for _, call := range []struct{ method, target, body string }{
 		{http.MethodGet, "/bindings", ""},
-		{http.MethodPost, "/bindings", `{"display_name":"Team","project_id":1,"role_name":"editor"}`},
-		{http.MethodPut, "/bindings/7", `{"display_name":"Team","project_id":1,"role_name":"editor"}`},
+		{http.MethodPost, "/bindings", `{"display_name":"Team","project_id":"00000000-0000-0000-0000-000000000001","role_name":"editor"}`},
+		{http.MethodPut, "/bindings/7", `{"display_name":"Team","project_id":"00000000-0000-0000-0000-000000000001","role_name":"editor"}`},
 		{http.MethodDelete, "/bindings/7", ""},
 	} {
 		recorder := serveBinding(t, handler, call.method, call.target, call.body)
@@ -166,9 +166,9 @@ func TestABindingIsRefusedWhenItNamesNoProjectOrNoRole(t *testing.T) {
 	handler := NewHandler(nil, WithSCIMGroupBindings(store))
 
 	for _, body := range []string{
-		`{"display_name":"","project_id":1,"role_name":"editor"}`,
+		`{"display_name":"","project_id":"00000000-0000-0000-0000-000000000001","role_name":"editor"}`,
 		`{"display_name":"Team","role_name":"editor"}`,
-		`{"display_name":"Team","project_id":1,"role_name":"  "}`,
+		`{"display_name":"Team","project_id":"00000000-0000-0000-0000-000000000001","role_name":"  "}`,
 	} {
 		recorder := serveBinding(t, handler, http.MethodPost, "/bindings", body)
 		require.Equal(t, http.StatusBadRequest, recorder.Code, body)
@@ -186,16 +186,16 @@ func TestTheStoresRefusalsAreNamedOnTheWire(t *testing.T) {
 		status   int
 		contains string
 	}{
-		{"unknown project", scimdirectory.UnknownProjectError{ProjectID: 42},
+		{"unknown project", scimdirectory.UnknownProjectError{ProjectID: objectids.ProjectIDFromTestNumber(42)},
 			http.StatusBadRequest, "42"},
-		{"missing role", scimdirectory.RoleMissingError{ProjectID: 7, RoleName: "auditor"},
+		{"missing role", scimdirectory.RoleMissingError{ProjectID: objectids.ProjectIDFromTestNumber(7), RoleName: "auditor"},
 			http.StatusBadRequest, "auditor"},
 		{"duplicate name", scimdirectory.ErrConflict, http.StatusConflict, "already uses"},
 	} {
 		t.Run(testCase.name, func(t *testing.T) {
 			handler := NewHandler(nil, WithSCIMGroupBindings(&stubBindingStore{err: testCase.err}))
 			recorder := serveBinding(t, handler, http.MethodPost, "/bindings",
-				`{"display_name":"Team","project_id":7,"role_name":"auditor"}`)
+				`{"display_name":"Team","project_id":"00000000-0000-0000-0000-000000000007","role_name":"auditor"}`)
 
 			require.Equal(t, testCase.status, recorder.Code)
 			require.Contains(t, bindingBody(t, recorder)["error"], testCase.contains)
@@ -205,7 +205,7 @@ func TestTheStoresRefusalsAreNamedOnTheWire(t *testing.T) {
 
 func TestAListingReportsWhoTheGroupGrantedAndWhoItMerelyFound(t *testing.T) {
 	store := &stubBindingStore{groups: []scimdirectory.Group{{
-		ID: 7, DisplayName: "Platform Team", ProjectID: 12, ProjectName: "Platform",
+		ID: 7, DisplayName: "Platform Team", ProjectID: objectids.ProjectIDFromTestNumber(12), ProjectName: "Platform",
 		RoleName: "editor",
 		Members: []scimdirectory.GroupMember{
 			{UserID: 1, UserName: "alice@corp.com", Granted: true},
@@ -278,12 +278,12 @@ func TestTheProjectRolesRouteAnswersWhatTheProjectHas(t *testing.T) {
 	store := &stubBindingStore{roles: []string{"admin", "editor", "viewer", "system"}}
 	handler := NewHandler(nil, WithSCIMGroupBindings(store))
 
-	recorder := serveBinding(t, handler, http.MethodGet, "/bindings/project_roles/12", "")
+	recorder := serveBinding(t, handler, http.MethodGet, "/bindings/project_roles/"+objectids.ProjectIDFromTestNumber(12).String(), "")
 	require.Equal(t, http.StatusOK, recorder.Code)
 	require.Equal(t, []any{"admin", "editor", "viewer", "system"}, bindingBody(t, recorder)["roles"])
 
 	empty := NewHandler(nil, WithSCIMGroupBindings(&stubBindingStore{}))
-	recorder = serveBinding(t, empty, http.MethodGet, "/bindings/project_roles/12", "")
+	recorder = serveBinding(t, empty, http.MethodGet, "/bindings/project_roles/"+objectids.ProjectIDFromTestNumber(12).String(), "")
 	require.Equal(t, http.StatusOK, recorder.Code)
 	require.Empty(t, bindingBody(t, recorder)["roles"],
 		"a project with no roles answers an empty list, never a default set")
@@ -291,13 +291,16 @@ func TestTheProjectRolesRouteAnswersWhatTheProjectHas(t *testing.T) {
 
 func TestTheProjectRolesRouteRefusesAnUnusableProjectId(t *testing.T) {
 	handler := NewHandler(nil, WithSCIMGroupBindings(&stubBindingStore{}))
-	for _, target := range []string{"/bindings/project_roles/0", "/bindings/project_roles/-1"} {
+	for _, target := range []string{
+		"/bindings/project_roles/0", "/bindings/project_roles/-1", "/bindings/project_roles/42",
+		"/bindings/project_roles/00000000-0000-0000-0000-000000000000",
+	} {
 		require.Equal(t, http.StatusNotFound,
 			serveBinding(t, handler, http.MethodGet, target, "").Code, target)
 	}
 
 	unknown := NewHandler(nil, WithSCIMGroupBindings(
-		&stubBindingStore{err: scimdirectory.UnknownProjectError{ProjectID: 42}}))
+		&stubBindingStore{err: scimdirectory.UnknownProjectError{ProjectID: objectids.ProjectIDFromTestNumber(42)}}))
 	require.Equal(t, http.StatusNotFound,
-		serveBinding(t, unknown, http.MethodGet, "/bindings/project_roles/42", "").Code)
+		serveBinding(t, unknown, http.MethodGet, "/bindings/project_roles/"+objectids.ProjectIDFromTestNumber(42).String(), "").Code)
 }

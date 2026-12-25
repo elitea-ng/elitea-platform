@@ -2,8 +2,11 @@ package securityaudit
 
 import (
 	"fmt"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"strconv"
+
+	"github.com/google/uuid"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 // TypeAdminAccessChanged is a change of who holds what on the administration
@@ -301,8 +304,9 @@ type AdminAccessChanged struct {
 	// "identity_provider"/<key>, "scim_client"/<id>.
 	SubjectType string
 	SubjectID   string
-	// TenantProjectID is the chain partition: 0 (the platform) for every
-	// kind but a project membership, which is the project's.
+	// TenantProjectID is the chain partition: the zero value (the platform
+	// chain, the nil GUID) for every kind but a project membership, which is the
+	// project's. The event is on the chain that is named by a GUID.
 	TenantProjectID objectids.ProjectID
 	// AuthenticationRef is the session or token row behind the change, never
 	// the credential value.
@@ -322,7 +326,6 @@ func NewAdminAccessChanged(c AdminAccessChanged) SecurityEvent {
 	}
 	return SecurityEvent{
 		Type:              TypeAdminAccessChanged,
-		TenantProjectID:   c.TenantProjectID,
 		Action:            change.Kind.Action(),
 		Effect:            EffectAllow,
 		Reasons:           []string{"kind:" + string(change.Kind)},
@@ -332,5 +335,5 @@ func NewAdminAccessChanged(c AdminAccessChanged) SecurityEvent {
 		ResourceID:        c.SubjectID,
 		CorrelationID:     c.CorrelationID,
 		Access:            &change,
-	}
+	}.InProject(uuid.UUID(c.TenantProjectID))
 }

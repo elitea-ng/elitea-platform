@@ -54,13 +54,13 @@ export const ConversationParticipant = zod
     entity_meta: zod
       .object({
         id: zod
-          .int()
+          .union([zod.int(), zod.uuid()])
           .optional()
           .describe(
-            "The entity id (user, application, pipeline or toolkit). Absent for `llm` and `dummy`.",
+            "The entity id. A `user` participant carries the user id (a number); an application, pipeline or toolkit carries a GUID. Absent for `llm` and `dummy`.",
           ),
         project_id: zod
-          .int()
+          .uuid()
           .optional()
           .describe(
             "The project that owns an application, pipeline or toolkit.",
@@ -77,7 +77,7 @@ export const ConversationParticipant = zod
     entity_settings: zod
       .object({
         version_id: zod
-          .int()
+          .uuid()
           .optional()
           .describe(
             "The application or pipeline version a chat send to this participant runs.",

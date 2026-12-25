@@ -78,34 +78,34 @@ func newReview2Provisioner(
 	return projectprovisioning.New(pool, migrate.New(pool, platformmigrations.Files), logger, options...)
 }
 
-func schemaExists(ctx context.Context, t *testing.T, pool *pgxpool.Pool, projectID int64) bool {
+func schemaExists(ctx context.Context, t *testing.T, pool *pgxpool.Pool, projectID objectids.ProjectID) bool {
 	t.Helper()
 	var exists bool
 	if err := pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM pg_namespace WHERE nspname = $1)`,
-		fmt.Sprintf("p_%d", projectID)).Scan(&exists); err != nil {
+		projectSchemaName(projectID)).Scan(&exists); err != nil {
 		t.Fatal(err)
 	}
 	return exists
 }
 
-func openJournalRow(ctx context.Context, t *testing.T, pool *pgxpool.Pool, projectID int64, cleanup string) {
+func openJournalRow(ctx context.Context, t *testing.T, pool *pgxpool.Pool, projectID objectids.ProjectID, cleanup string) {
 	t.Helper()
 	if _, err := pool.Exec(ctx,
 		`INSERT INTO centry.project_deletions (project_id, cleanup) VALUES ($1, $2::jsonb)`, projectID, cleanup); err != nil {
-		t.Fatalf("open a journal row for %d: %v", projectID, err)
+		t.Fatalf("open a journal row for %s: %v", projectID, err)
 	}
 }
 
-func insertBareProject(ctx context.Context, t *testing.T, pool *pgxpool.Pool, id int64) {
+func insertBareProject(ctx context.Context, t *testing.T, pool *pgxpool.Pool, id objectids.ProjectID) {
 	t.Helper()
 	if _, err := pool.Exec(ctx,
 		`INSERT INTO centry.project (id, name, owner_id, plugins, create_success) VALUES ($1, $2, 1, '{}', true)`,
-		id, fmt.Sprintf("Bare %d", id)); err != nil {
-		t.Fatalf("insert project %d: %v", id, err)
+		id, fmt.Sprintf("Bare %s", id)); err != nil {
+		t.Fatalf("insert project %s: %v", id, err)
 	}
 }
 
-func assertSuperseded(ctx context.Context, t *testing.T, pool *pgxpool.Pool, projectID int64) {
+func assertSuperseded(ctx context.Context, t *testing.T, pool *pgxpool.Pool, projectID objectids.ProjectID) {
 	t.Helper()
 	entry := readJournal(ctx, t, pool, projectID)
 	if !entry.Completed || entry.Leased || entry.Cleanup["superseded"] != true {
@@ -122,7 +122,7 @@ func TestReusedIdIsNeverCleanedUnderALiveProject(t *testing.T) {
 
 	t.Run("journal open, project live: no step runs", func(t *testing.T) {
 		var drops atomic.Int32
-		store := scriptedRemoverFunc(func(context.Context, int64) (string, error) {
+		store := scriptedRemoverFunc(func(context.Context, objectids.ProjectID) (string, error) {
 			drops.Add(1)
 			return "", nil
 		})
@@ -132,7 +132,7 @@ func TestReusedIdIsNeverCleanedUnderALiveProject(t *testing.T) {
 		projectID := provisionPlain(ctx, t, provisioner, "Live Under An Old Journal")
 		openJournalRow(ctx, t, pool, projectID, `{"apps":["inventory"],"done":{}}`)
 
-		completed, err := provisioner.ResumeDeletion(ctx, objectids.ProjectIDFromInt64(projectID))
+		completed, err := provisioner.ResumeDeletion(ctx, projectID)
 		if err != nil || !completed {
 			t.Fatalf("resume = completed %v, err %v; want the row closed", completed, err)
 		}
@@ -149,10 +149,10 @@ func TestReusedIdIsNeverCleanedUnderALiveProject(t *testing.T) {
 	})
 
 	t.Run("the project appears between two steps", func(t *testing.T) {
-		const id = 9300
+		id := objectids.ProjectIDFromTestNumber(9300)
 		buckets := &hookBuckets{}
 		provisioner := newReview2Provisioner(t, pool, nil, buckets, nil)
-		if _, err := pool.Exec(ctx, `SELECT create_tenant_schema($1)`, fmt.Sprintf("p_%d", id)); err != nil {
+		if _, err := pool.Exec(ctx, `SELECT create_tenant_schema($1)`, projectSchemaName(id)); err != nil {
 			t.Fatal(err)
 		}
 		openJournalRow(ctx, t, pool, id, `{"done":{}}`)
@@ -172,59 +172,6 @@ func TestReusedIdIsNeverCleanedUnderALiveProject(t *testing.T) {
 	})
 }
 
-// The other side of the race: Provision never builds on an id whose cleanup is
-// still owed.
-func TestProvisionRefusesAnIdTheJournalStillOwns(t *testing.T) {
-	pool := newProvisioningPool(t)
-	ctx, cancel := context.WithTimeout(context.Background(), 120*time.Second)
-	defer cancel()
-	provisioner := newReview2Provisioner(t, pool, nil, nil, nil)
-
-	var sequence string
-	if err := pool.QueryRow(ctx, `SELECT pg_get_serial_sequence('centry.project', 'id')`).Scan(&sequence); err != nil {
-		t.Fatal(err)
-	}
-	var next int64
-	if err := pool.QueryRow(ctx, `SELECT nextval($1)`, sequence).Scan(&next); err != nil {
-		t.Fatal(err)
-	}
-	rewind := func() {
-		if _, err := pool.Exec(ctx, `SELECT setval($1, $2)`, sequence, next-1); err != nil {
-			t.Fatal(err)
-		}
-	}
-	rewind()
-	openJournalRow(ctx, t, pool, next, `{"done":{}}`)
-
-	result, err := provisioner.Provision(ctx, projectprovisioning.Request{
-		Name: "Reused", OwnerID: 1, Limits: projectprovisioning.DefaultLimits(),
-	})
-	if !errors.Is(err, projectprovisioning.ErrProjectIDInCleanup) {
-		t.Fatalf("provision = %v, want ErrProjectIDInCleanup", err)
-	}
-	if projectRowCount(ctx, t, pool, next) != 0 || schemaExists(ctx, t, pool, next) {
-		t.Fatal("a refused provision left a project row or a schema behind")
-	}
-	if entry := readJournal(ctx, t, pool, next); entry.Completed || entry.Attempts != 0 {
-		t.Fatalf("the refused provision changed the journal: %+v (%+v)", entry, result)
-	}
-
-	// The id is consumed; the next create draws another and succeeds.
-	other := provisionPlain(ctx, t, provisioner, "Next Id")
-	if other == next {
-		t.Fatalf("the next create drew the refused id %d", next)
-	}
-
-	// A COMPLETE row does not block: the earlier life is fully cleaned.
-	if _, err := pool.Exec(ctx, `UPDATE centry.project_deletions SET completed_at = now() WHERE project_id = $1`, next); err != nil {
-		t.Fatal(err)
-	}
-	rewind()
-	if got := provisionPlain(ctx, t, provisioner, "Reuse After Clean"); got != next {
-		t.Fatalf("provision drew %d, want the reusable id %d", got, next)
-	}
-}
-
 // A DELETE that finds no project row still cleans up what the id left behind,
 // when no journal row says it was already handled.
 func TestDeleteAdoptsTheLeftoversOfAProjectWithNoJournal(t *testing.T) {
@@ -234,10 +181,10 @@ func TestDeleteAdoptsTheLeftoversOfAProjectWithNoJournal(t *testing.T) {
 
 	// gone makes a project whose row and journal are both gone, as an older
 	// build leaves it, and returns its id.
-	gone := func(t *testing.T, provisioner *projectprovisioning.Provisioner, name string) int64 {
+	gone := func(t *testing.T, provisioner *projectprovisioning.Provisioner, name string) objectids.ProjectID {
 		t.Helper()
 		id := provisionPlain(ctx, t, provisioner, name)
-		if _, err := provisioner.Deprovision(ctx, objectids.ProjectIDFromInt64(id)); err != nil {
+		if _, err := provisioner.Deprovision(ctx, id); err != nil {
 			t.Fatalf("premise delete: %v", err)
 		}
 		if _, err := pool.Exec(ctx, `DELETE FROM centry.project_deletions WHERE project_id = $1`, id); err != nil {
@@ -249,11 +196,11 @@ func TestDeleteAdoptsTheLeftoversOfAProjectWithNoJournal(t *testing.T) {
 	t.Run("a tenant schema", func(t *testing.T) {
 		provisioner := newReview2Provisioner(t, pool, nil, nil, nil)
 		id := gone(t, provisioner, "Schema Leftover")
-		if _, err := pool.Exec(ctx, `SELECT create_tenant_schema($1)`, fmt.Sprintf("p_%d", id)); err != nil {
+		if _, err := pool.Exec(ctx, `SELECT create_tenant_schema($1)`, projectSchemaName(id)); err != nil {
 			t.Fatal(err)
 		}
 
-		result, err := provisioner.Deprovision(ctx, objectids.ProjectIDFromInt64(id))
+		result, err := provisioner.Deprovision(ctx, id)
 		if err != nil || len(result.Pending) != 0 {
 			t.Fatalf("delete = %v (pending %v), want the leftovers adopted and cleaned", err, result.Pending)
 		}
@@ -265,7 +212,7 @@ func TestDeleteAdoptsTheLeftoversOfAProjectWithNoJournal(t *testing.T) {
 			t.Fatalf("journal = %+v, want an adopted, completed row", entry)
 		}
 		// A second delete is the ordinary 404: the journal row is the record.
-		if _, err := provisioner.Deprovision(ctx, objectids.ProjectIDFromInt64(id)); !errors.Is(err, projectprovisioning.ErrProjectNotFound) {
+		if _, err := provisioner.Deprovision(ctx, id); !errors.Is(err, projectprovisioning.ErrProjectNotFound) {
 			t.Fatalf("second delete = %v, want ErrProjectNotFound", err)
 		}
 	})
@@ -285,7 +232,7 @@ func TestDeleteAdoptsTheLeftoversOfAProjectWithNoJournal(t *testing.T) {
 			}
 		}
 
-		if result, err := provisioner.Deprovision(ctx, objectids.ProjectIDFromInt64(id)); err != nil || len(result.Pending) != 0 {
+		if result, err := provisioner.Deprovision(ctx, id); err != nil || len(result.Pending) != 0 {
 			t.Fatalf("delete = %v (pending %v), want the bucket adopted and purged", err, result.Pending)
 		}
 		if buckets.teardowns.Load() != 1 {
@@ -298,10 +245,10 @@ func TestDeleteAdoptsTheLeftoversOfAProjectWithNoJournal(t *testing.T) {
 
 	t.Run("nothing left: 404 and no journal row", func(t *testing.T) {
 		provisioner := newReview2Provisioner(t, pool, nil, nil, nil)
-		if _, err := provisioner.Deprovision(ctx, 777001); !errors.Is(err, projectprovisioning.ErrProjectNotFound) {
+		if _, err := provisioner.Deprovision(ctx, objectids.ProjectIDFromTestNumber(777001)); !errors.Is(err, projectprovisioning.ErrProjectNotFound) {
 			t.Fatalf("delete = %v, want ErrProjectNotFound", err)
 		}
-		if journalRows(ctx, t, pool, 777001) != 0 {
+		if journalRows(ctx, t, pool, objectids.ProjectIDFromTestNumber(777001)) != 0 {
 			t.Fatal("a delete of an id that never existed wrote a journal row")
 		}
 	})
@@ -319,10 +266,10 @@ func TestAJournalRowFromBeforeThePgvectorRetirementStillOwesTheDrop(t *testing.T
 	ctx, cancel := context.WithTimeout(context.Background(), 120*time.Second)
 	defer cancel()
 	unwired := newReview2Provisioner(t, pool, nil, nil, nil)
-	wired := newReview2Provisioner(t, pool, nil, nil, nil, projectprovisioning.WithLegacyVectorDatabases(legacyDropper(t)))
+	wired := newReview2Provisioner(t, pool, nil, nil, nil, projectprovisioning.WithLegacyVectorDatabases(legacyDropper(t, pool)))
 
 	t.Run("only the drop was left", func(t *testing.T) {
-		const id = 9400
+		id := objectids.ProjectIDFromTestNumber(9400)
 		openJournalRow(ctx, t, pool, id, `{"had_vector_store":true,"vector_database":"project_9400",`+
 			`"quiet_drop_failures":2,"done":{"artifact_buckets":true,"project_schema":true}}`)
 		completed, err := unwired.ResumeDeletion(ctx, id)
@@ -343,14 +290,14 @@ func TestAJournalRowFromBeforeThePgvectorRetirementStillOwesTheDrop(t *testing.T
 		if !entry.Completed || entry.LastError != nil || entry.Leased || !entry.done(projectprovisioning.StepProjectPgvectorDrop) {
 			t.Fatalf("journal = %+v, want completed with the drop done, no error, unleased", entry)
 		}
-		if note := journalNotes(entry)[projectprovisioning.StepProjectPgvectorDrop]; note != "no legacy PgVector database or role to drop" {
+		if note := journalNotes(entry)[projectprovisioning.StepProjectPgvectorDrop]; note != "no legacy PgVector database: the project had no number before the switch to GUIDs" {
 			t.Fatalf("note = %v", note)
 		}
 	})
 
 	t.Run("the schema and the drop were left", func(t *testing.T) {
-		const id = 9401
-		if _, err := pool.Exec(ctx, `SELECT create_tenant_schema($1)`, fmt.Sprintf("p_%d", id)); err != nil {
+		id := objectids.ProjectIDFromTestNumber(9401)
+		if _, err := pool.Exec(ctx, `SELECT create_tenant_schema($1)`, projectSchemaName(id)); err != nil {
 			t.Fatal(err)
 		}
 		openJournalRow(ctx, t, pool, id, `{"had_vector_store":true,"vector_database":"project_9401",`+
@@ -387,7 +334,7 @@ func TestBudgetedDeleteContinuesInTheBackgroundWithoutTheReconciler(t *testing.T
 			projectID := provisionPlain(ctx, t, provisioner, "Background "+name)
 
 			started := time.Now()
-			result, err := provisioner.Deprovision(ctx, objectids.ProjectIDFromInt64(projectID), option)
+			result, err := provisioner.Deprovision(ctx, projectID, option)
 			if err != nil {
 				t.Fatalf("deprovision: %v", err)
 			}
@@ -438,7 +385,7 @@ func TestBlockedCascadeFailsTheDecisionCleanly(t *testing.T) {
 			provisioner := newReview2Provisioner(t, pool, nil, nil, nil, options)
 			projectID := provisionPlain(ctx, t, provisioner, "Cascade Blocked "+name)
 			if _, err := pool.Exec(ctx, fmt.Sprintf(
-				`INSERT INTO p_%d.skills (name, description, owner_id, author_id, created_at) VALUES ('s', 'd', $1, 1, now() AT TIME ZONE 'UTC')`, projectID), projectID); err != nil {
+				`INSERT INTO %s.skills (name, description, owner_id, author_id, created_at) VALUES ('s', 'd', $1, 1, now() AT TIME ZONE 'UTC')`, projectSchemaName(projectID)), projectID); err != nil {
 				t.Fatalf("seed a tenant row: %v", err)
 			}
 			holder, err := pool.Begin(ctx)
@@ -446,12 +393,12 @@ func TestBlockedCascadeFailsTheDecisionCleanly(t *testing.T) {
 				t.Fatal(err)
 			}
 			defer func() { _ = holder.Rollback(context.WithoutCancel(ctx)) }()
-			if _, err := holder.Exec(ctx, fmt.Sprintf(`SELECT 1 FROM p_%d.skills FOR UPDATE`, projectID)); err != nil {
+			if _, err := holder.Exec(ctx, fmt.Sprintf(`SELECT 1 FROM %s.skills FOR UPDATE`, projectSchemaName(projectID))); err != nil {
 				t.Fatal(err)
 			}
 
 			started := time.Now()
-			result, err := provisioner.Deprovision(ctx, objectids.ProjectIDFromInt64(projectID))
+			result, err := provisioner.Deprovision(ctx, projectID)
 			if !errors.Is(err, projectprovisioning.ErrProjectNotRemoved) {
 				t.Fatalf("delete = %v, want ErrProjectNotRemoved", err)
 			}
@@ -464,7 +411,7 @@ func TestBlockedCascadeFailsTheDecisionCleanly(t *testing.T) {
 			if projectRowCount(ctx, t, pool, projectID) != 1 || journalRows(ctx, t, pool, projectID) != 0 {
 				t.Fatal("a failed decision changed the project or wrote a journal row")
 			}
-			email := fmt.Sprintf("system_user_%d@centry.user", projectID)
+			email := fmt.Sprintf("system_user_%s@centry.user", projectID)
 			if got := countRows(ctx, t, pool, `SELECT count(*) FROM public.auth_core__user WHERE email = $1`, email); got != 1 {
 				t.Fatalf("the system user count = %d, want the identity intact", got)
 			}
@@ -473,7 +420,7 @@ func TestBlockedCascadeFailsTheDecisionCleanly(t *testing.T) {
 			if err := holder.Rollback(ctx); err != nil {
 				t.Fatal(err)
 			}
-			if _, err := provisioner.Deprovision(ctx, objectids.ProjectIDFromInt64(projectID)); err != nil {
+			if _, err := provisioner.Deprovision(ctx, projectID); err != nil {
 				t.Fatalf("retry: %v", err)
 			}
 			if projectRowCount(ctx, t, pool, projectID) != 0 {
@@ -494,7 +441,7 @@ func TestTheRunGetsItsFullLeaseWhenItStarts(t *testing.T) {
 	provisioner := newReview2Provisioner(t, pool, nil, buckets, nil)
 	projectID := provisionPlain(ctx, t, provisioner, "Lease Restamp")
 	if _, err := pool.Exec(ctx, fmt.Sprintf(
-		`INSERT INTO p_%d.skills (name, description, owner_id, author_id, created_at) VALUES ('s', 'd', $1, 1, now() AT TIME ZONE 'UTC')`, projectID), projectID); err != nil {
+		`INSERT INTO %s.skills (name, description, owner_id, author_id, created_at) VALUES ('s', 'd', $1, 1, now() AT TIME ZONE 'UTC')`, projectSchemaName(projectID)), projectID); err != nil {
 		t.Fatal(err)
 	}
 	holder, err := pool.Begin(ctx)
@@ -502,13 +449,13 @@ func TestTheRunGetsItsFullLeaseWhenItStarts(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer func() { _ = holder.Rollback(context.WithoutCancel(ctx)) }()
-	if _, err := holder.Exec(ctx, fmt.Sprintf(`SELECT 1 FROM p_%d.skills FOR UPDATE`, projectID)); err != nil {
+	if _, err := holder.Exec(ctx, fmt.Sprintf(`SELECT 1 FROM %s.skills FOR UPDATE`, projectSchemaName(projectID))); err != nil {
 		t.Fatal(err)
 	}
 
 	errs := make(chan error, 1)
 	go func() {
-		_, err := provisioner.Deprovision(ctx, objectids.ProjectIDFromInt64(projectID), projectprovisioning.WithCleanupBudget(200*time.Millisecond))
+		_, err := provisioner.Deprovision(ctx, projectID, projectprovisioning.WithCleanupBudget(200*time.Millisecond))
 		errs <- err
 	}()
 	// The decision has inserted its journal row and is now parked on the tenant
@@ -553,7 +500,7 @@ func TestShutdownReleasesTheLeaseWithoutGrowingTheBackoff(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 120*time.Second)
 	defer cancel()
 
-	assertInterrupted := func(t *testing.T, projectID int64) {
+	assertInterrupted := func(t *testing.T, projectID objectids.ProjectID) {
 		t.Helper()
 		entry := readJournal(ctx, t, pool, projectID)
 		if entry.Completed || entry.Attempts != 0 || entry.Leased || entry.BackedOff ||
@@ -570,7 +517,7 @@ func TestShutdownReleasesTheLeaseWithoutGrowingTheBackoff(t *testing.T) {
 		provisioner := newReview2Provisioner(t, pool, nil, buckets, nil, projectprovisioning.WithLifecycleContext(lifecycle))
 		projectID := provisionPlain(ctx, t, provisioner, "Shutdown During A Step")
 
-		result, err := provisioner.Deprovision(ctx, objectids.ProjectIDFromInt64(projectID), projectprovisioning.WithCleanupBudget(100*time.Millisecond))
+		result, err := provisioner.Deprovision(ctx, projectID, projectprovisioning.WithCleanupBudget(100*time.Millisecond))
 		if err != nil || len(result.Pending) == 0 {
 			t.Fatalf("deprovision = %v (pending %v), want a pending answer", err, result.Pending)
 		}
@@ -585,11 +532,11 @@ func TestShutdownReleasesTheLeaseWithoutGrowingTheBackoff(t *testing.T) {
 	})
 
 	t.Run("a resumed run", func(t *testing.T) {
-		const id = 9400
+		id := objectids.ProjectIDFromTestNumber(9400)
 		entered := make(chan struct{}, 1)
 		buckets := &hookBuckets{gate: make(chan struct{}), onTeardown: func(context.Context) { entered <- struct{}{} }}
 		provisioner := newReview2Provisioner(t, pool, nil, buckets, nil)
-		if _, err := pool.Exec(ctx, `SELECT create_tenant_schema($1)`, fmt.Sprintf("p_%d", id)); err != nil {
+		if _, err := pool.Exec(ctx, `SELECT create_tenant_schema($1)`, projectSchemaName(id)); err != nil {
 			t.Fatal(err)
 		}
 		openJournalRow(ctx, t, pool, id, `{"done":{}}`)

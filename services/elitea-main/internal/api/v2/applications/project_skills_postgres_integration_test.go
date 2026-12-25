@@ -37,7 +37,7 @@ func TestUpdateVersionAuditsOnlyAChangeOfTheStoredSetting(t *testing.T) {
 	r.Put("/version/prompt_lib/{projectID}/{applicationID}/{versionID}", h.UpdateVersion)
 
 	// A new agent's first draft is on (the server's default).
-	recorder, created := do(t, r, http.MethodPost, "/applications/prompt_lib/1", map[string]any{
+	recorder, created := do(t, r, http.MethodPost, "/applications/prompt_lib/00000000-0000-0000-0000-000000000001", map[string]any{
 		"name": "skills-agent", "description": "agent", "type": "interface",
 		"versions": []any{map[string]any{"name": "base", "agent_type": "agent", "instructions": "Help."}},
 	})
@@ -49,7 +49,7 @@ func TestUpdateVersionAuditsOnlyAChangeOfTheStoredSetting(t *testing.T) {
 	base := len(sink.events)
 
 	// Saving the stored value again is not a change.
-	path := "/version/prompt_lib/1/" + appID + "/" + versionID
+	path := "/version/prompt_lib/00000000-0000-0000-0000-000000000001/" + appID + "/" + versionID
 	if rec, body := do(t, r, http.MethodPut, path, map[string]any{"meta": map[string]any{projectskills.MetaKey: true}}); rec.Code >= 300 {
 		t.Fatalf("update: %d %v", rec.Code, body)
 	}
@@ -64,13 +64,13 @@ func TestUpdateVersionAuditsOnlyAChangeOfTheStoredSetting(t *testing.T) {
 
 	// A new version that keeps the latest's value (off) is not a change;
 	// one that turns it on is.
-	if rec, body := do(t, r, http.MethodPost, "/versions/prompt_lib/1/"+appID, map[string]any{"name": "v2", "meta": map[string]any{projectskills.MetaKey: false}}); rec.Code != http.StatusCreated {
+	if rec, body := do(t, r, http.MethodPost, "/versions/prompt_lib/00000000-0000-0000-0000-000000000001/"+appID, map[string]any{"name": "v2", "meta": map[string]any{projectskills.MetaKey: false}}); rec.Code != http.StatusCreated {
 		t.Fatalf("create version: %d %v", rec.Code, body)
 	}
 	if len(sink.events) != base+1 {
 		t.Fatalf("a copy that keeps the value was audited: %+v", sink.events[base+1:])
 	}
-	do(t, r, http.MethodPost, "/versions/prompt_lib/1/"+appID, map[string]any{"name": "v3", "meta": map[string]any{projectskills.MetaKey: true}})
+	do(t, r, http.MethodPost, "/versions/prompt_lib/00000000-0000-0000-0000-000000000001/"+appID, map[string]any{"name": "v3", "meta": map[string]any{projectskills.MetaKey: true}})
 	if len(sink.events) != base+2 || !strings.Contains(sink.events[base+1].Action, "Turned on") {
 		t.Fatalf("events = %+v", sink.events[base+1:])
 	}

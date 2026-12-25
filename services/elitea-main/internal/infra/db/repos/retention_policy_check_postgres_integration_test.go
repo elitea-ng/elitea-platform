@@ -43,7 +43,7 @@ func TestRetentionWritesCallTheCheckWithTheirMove(t *testing.T) {
 	pool := newMigratedPostgresIntegrationPool(t)
 	store := NewRetentionPolicyRepo(pool)
 	ctx := context.Background()
-	if _, err := pool.Exec(ctx, `INSERT INTO centry.project (id) VALUES (1) ON CONFLICT DO NOTHING`); err != nil {
+	if _, err := pool.Exec(ctx, `INSERT INTO centry.project (id, name, owner_id) VALUES ('00000000-0000-0000-0000-000000000001', 'project 1', 1) ON CONFLICT DO NOTHING`); err != nil {
 		t.Fatal(err)
 	}
 	class := retention.ClassConversation
@@ -73,7 +73,7 @@ func TestRetentionWritesCallTheCheckWithTheirMove(t *testing.T) {
 	// platform's, with no override yet) to the new one.
 	override := &recordingCheck{}
 	if _, err := store.SetProjectOverride(ctx, retention.Policy{
-		Class: class, ProjectID: ptrID(objectids.ProjectID(1)), MaxAgeDays: ptrInt(90),
+		Class: class, ProjectID: ptrID(objectids.ProjectIDFromTestNumber(1)), MaxAgeDays: ptrInt(90),
 	}, 1, override.check); err != nil {
 		t.Fatal(err)
 	}
@@ -82,7 +82,7 @@ func TestRetentionWritesCallTheCheckWithTheirMove(t *testing.T) {
 	}
 	refusedOverride := &recordingCheck{refuse: true}
 	if _, err := store.SetProjectOverride(ctx, retention.Policy{
-		Class: class, ProjectID: ptrID(objectids.ProjectID(1)), MaxAgeDays: ptrInt(60),
+		Class: class, ProjectID: ptrID(objectids.ProjectIDFromTestNumber(1)), MaxAgeDays: ptrInt(60),
 	}, 1, refusedOverride.check); !errors.Is(err, errCheckRefused) {
 		t.Fatalf("refused override save = %v", err)
 	}
@@ -93,17 +93,17 @@ func TestRetentionWritesCallTheCheckWithTheirMove(t *testing.T) {
 	// An override delete: the override's maximum to the platform maximum it
 	// falls back to. A refused check keeps the override.
 	deletion := &recordingCheck{refuse: true}
-	if err := store.DeleteProjectOverride(ctx, class, 1, deletion.check); !errors.Is(err, errCheckRefused) {
+	if err := store.DeleteProjectOverride(ctx, class, objectids.ProjectIDFromTestNumber(1), deletion.check); !errors.Is(err, errCheckRefused) {
 		t.Fatalf("refused delete = %v", err)
 	}
 	if maxOf(deletion.before) != 90 || maxOf(deletion.after) != 365 {
 		t.Fatalf("delete move = %+v -> %+v, want 90 -> 365", deletion.before, deletion.after)
 	}
 	overrides, err := store.ProjectOverrides(ctx, class)
-	if err != nil || len(overrides) != 1 || maxOf(retention.Bounds{MaxAgeDays: overrides[1].MaxAgeDays}) != 90 {
+	if err != nil || len(overrides) != 1 || maxOf(retention.Bounds{MaxAgeDays: overrides[objectids.ProjectIDFromTestNumber(1)].MaxAgeDays}) != 90 {
 		t.Fatalf("after a refused delete the overrides = %+v, %v; want the 90-day override", overrides, err)
 	}
-	if err := store.DeleteProjectOverride(ctx, class, 1, nil); err != nil {
+	if err := store.DeleteProjectOverride(ctx, class, objectids.ProjectIDFromTestNumber(1), nil); err != nil {
 		t.Fatalf("delete with no check: %v", err)
 	}
 }

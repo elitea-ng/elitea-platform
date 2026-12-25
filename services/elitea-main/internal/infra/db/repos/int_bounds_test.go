@@ -3,7 +3,10 @@ package repos
 import (
 	"encoding/json"
 	"math"
+	"strings"
 	"testing"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 func TestIntFromAnyBounds(t *testing.T) {
@@ -21,17 +24,22 @@ func TestIntFromAnyBounds(t *testing.T) {
 	}
 }
 
-func TestFrozenProjectIDBounds(t *testing.T) {
+func TestFrozenProjectIDReadsOnlyCanonicalGUIDText(t *testing.T) {
+	// The test numbers are all digits, so upper case is a no-op for them: a
+	// GUID with hex letters is what tells a canonical text from an upper-case one.
+	project := objectids.ProjectID{0xab, 0xcd, 0xef, 0x01, 0x23, 0x45, 0x40, 0x00, 0x80, 0x00, 0xde, 0xad, 0xbe, 0xef, 0x00, 0x07}
 	for _, test := range []struct {
 		value any
-		want  int32
+		want  objectids.ProjectID
 		ok    bool
 	}{
-		{json.Number("7"), 7, true}, {int64(math.MaxInt32), math.MaxInt32, true},
-		{int64(math.MaxInt32) + 1, 0, false}, {int64(1)<<32 + 7, 0, false}, {json.Number("0"), 0, false}, {-1, 0, false},
+		{project.String(), project, true}, {project, project, true},
+		{strings.ToUpper(project.String()), objectids.ProjectID{}, false}, {json.Number("7"), objectids.ProjectID{}, false},
+		{"7", objectids.ProjectID{}, false}, {"", objectids.ProjectID{}, false}, {objectids.ProjectID{}.String(), objectids.ProjectID{}, false},
+		{objectids.ProjectID{}, objectids.ProjectID{}, false}, {nil, objectids.ProjectID{}, false},
 	} {
-		if got, ok := frozenProjectID(test.value); int32(got.Int64()) != test.want || ok != test.ok {
-			t.Errorf("frozenProjectID(%v) = %d, %t, want %d, %t", test.value, got, ok, test.want, test.ok)
+		if got, ok := frozenProjectID(test.value); got != test.want || ok != test.ok {
+			t.Errorf("frozenProjectID(%v) = %v, %t, want %v, %t", test.value, got, ok, test.want, test.ok)
 		}
 	}
 }

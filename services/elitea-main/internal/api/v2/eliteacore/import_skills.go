@@ -94,11 +94,11 @@ import (
 // importedSkill is one skill that the import or the fork created, addressed the
 // way a version reference addresses it.
 type importedSkill struct {
-	id int
+	id objectids.SkillID
 	// versions maps a version NAME to the new `skill_versions.id`. The name is
 	// the key because it is what a reference carries: the ids in the file belong
 	// to the project the file came from.
-	versions map[string]int
+	versions map[string]objectids.SkillVersionID
 	// firstVersion is the name of the first version the document listed. It is
 	// the last fallback for a reference that names no version and no `base`.
 	firstVersion string
@@ -116,7 +116,7 @@ type importedSkill struct {
 // runs and a skill in name only: the chat read LEFT JOINs `skill_version_id`
 // for the instructions (internal/db/queries/agent_chat.sql:126-132), so an
 // attachment with no version gives the model an empty body.
-func (s importedSkill) versionID(name string) (int, bool) {
+func (s importedSkill) versionID(name string) (objectids.SkillVersionID, bool) {
 	if name != "" {
 		if versionID, found := s.versions[name]; found {
 			return versionID, true
@@ -128,7 +128,7 @@ func (s importedSkill) versionID(name string) (int, bool) {
 	if versionID, found := s.versions[s.firstVersion]; found {
 		return versionID, true
 	}
-	return 0, false
+	return objectids.SkillVersionID{}, false
 }
 
 // importSkill writes one skill entity and its versions into one tenant schema.
@@ -208,7 +208,7 @@ func (h *Handler) importSkill(
 	err = q.QueryRow(ctx, fmt.Sprintf(`
 		SELECT id FROM %s.skills
 		WHERE owner_id = $1 AND meta ->> 'import_uuid' = $2
-		ORDER BY id LIMIT 1`, schema), ownerID.Int64(), importUUID).Scan(&skillID)
+		ORDER BY created_at, id LIMIT 1`, schema), ownerID.ID(), importUUID).Scan(&skillID)
 	switch {
 	case err == nil:
 		// Reused. The name and the description are refreshed, because the file
@@ -227,14 +227,14 @@ func (h *Handler) importSkill(
 		if err := q.QueryRow(ctx, fmt.Sprintf(`
 			INSERT INTO %s.skills (name, description, owner_id, author_id, meta, created_at)
 			VALUES ($1, $2, $3, $4, $5::jsonb, now() AT TIME ZONE 'UTC') RETURNING id`, schema),
-			name, description, ownerID.Int64(), authorID.Int64(), metaJSON).Scan(&skillID); err != nil {
+			name, description, ownerID.ID(), authorID.Int64(), metaJSON).Scan(&skillID); err != nil {
 			return importedSkill{}, err
 		}
 	default:
 		return importedSkill{}, err
 	}
 
-	imported := importedSkill{id: int(skillID.Int64()), versions: map[string]int{}}
+	imported := importedSkill{id: skillID, versions: map[string]objectids.SkillVersionID{}}
 	for _, raw := range versions {
 		version, isMap := raw.(map[string]any)
 		if !isMap {
@@ -259,7 +259,7 @@ func (h *Handler) importSkill(
 		if promoted, _ := version[frozenPromotedKey].(bool); promoted {
 			onConflictInstructions = "skill_versions.instructions"
 		}
-		var versionID objectids.ApplicationVersionID
+		var versionID objectids.SkillVersionID
 		// `draft`, always, and never the status the file carries. `published`
 		// means the project holds a twin of this version in the public project,
 		// with the `shared_id` bookkeeping the publish route writes. An import
@@ -283,7 +283,7 @@ func (h *Handler) importSkill(
 		if imported.firstVersion == "" {
 			imported.firstVersion = versionName
 		}
-		imported.versions[versionName] = int(versionID.Int64())
+		imported.versions[versionName] = versionID
 
 		if err := h.importSkillVersionTags(ctx, q, schema, versionID, version["tags"]); err != nil {
 			return imported, fmt.Errorf("version %q of skill %q: %w", versionName, name, err)
@@ -355,7 +355,7 @@ func ensureBaseSkillVersion(versions []any) []any {
 // and as a plain string, which is what a hand-written markdown file carries —
 // the two shapes `_normalize_tags` accepts
 // (utils/skill_export_import.py:62-71).
-func (h *Handler) importSkillVersionTags(ctx context.Context, q relationQuerier, schema string, versionID objectids.ApplicationVersionID, raw any) error {
+func (h *Handler) importSkillVersionTags(ctx context.Context, q relationQuerier, schema string, versionID objectids.SkillVersionID, raw any) error {
 	tags, _ := raw.([]any)
 	for _, entry := range tags {
 		var tagName string

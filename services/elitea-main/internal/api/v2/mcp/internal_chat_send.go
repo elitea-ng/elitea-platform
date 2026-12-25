@@ -112,7 +112,7 @@ func (e *internalChatSendRuntime) execute(ctx context.Context, projectID objecti
 	if wait <= 0 {
 		return finish(http.StatusAccepted)
 	}
-	schema, err := tenantschema.NameInt(projectID.Int64())
+	schema, err := tenantschema.Name(projectID.String())
 	if err != nil {
 		return internalApplicationExecution{}, err
 	}

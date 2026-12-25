@@ -41,7 +41,7 @@ func importAs(t *testing.T, handler *eliteacore.Handler, entities []any) map[str
 		t.Fatalf("marshal import body: %v", err)
 	}
 	request := httptest.NewRequest(http.MethodPost,
-		fmt.Sprintf("/elitea_core/import_wizard/prompt_lib/%d", importProjectID), bytes.NewReader(encoded))
+		fmt.Sprintf("/elitea_core/import_wizard/prompt_lib/%s", projectOf(importProjectID)), bytes.NewReader(encoded))
 	request.Header.Set("Content-Type", "application/json")
 	request = request.WithContext(auth.ContextWithUser(request.Context(), auth.User{ID: fmt.Sprintf("%d", importCallerID)}))
 	recorder := httptest.NewRecorder()

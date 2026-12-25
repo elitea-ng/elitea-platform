@@ -37,14 +37,14 @@ func (f *fakeFlow) Start(_ context.Context, r provideroauth.StartRequest) (provi
 }
 
 func (f *fakeFlow) Callback(ctx context.Context, _ provideroauth.CallbackRequest, authorize provideroauth.Authorize) (provideroauth.CallbackResult, error) {
-	f.authorized, f.authErr = authorize(ctx, 7)
+	f.authorized, f.authErr = authorize(ctx, objectids.ProjectIDFromTestNumber(7))
 	if f.authErr != nil {
 		return provideroauth.CallbackResult{}, f.authErr
 	}
 	if f.callbackErr != nil {
 		return provideroauth.CallbackResult{}, f.callbackErr
 	}
-	return provideroauth.CallbackResult{GrantID: "g", Provider: "jira", TenantProjectID: 7}, nil
+	return provideroauth.CallbackResult{GrantID: "g", Provider: "jira", TenantProjectID: objectids.ProjectIDFromTestNumber(7)}, nil
 }
 
 func (f *fakeFlow) RecordRefusal(_ context.Context, _ int64, _, reason string) error {
@@ -89,16 +89,16 @@ func TestStartDecodesTheBodyAndMapsErrors(t *testing.T) {
 		flow := &fakeFlow{startErr: tc.err}
 		h, _ := New(flow, slog.New(slog.DiscardHandler))
 		rec := serve(t, h, nil, http.MethodPost, "/credential_consent/jira:start",
-			`{"project_id":7,"agent_binding_id":"a","target_binding_id":"b"}`)
+			`{"project_id":"00000000-0000-0000-0000-000000000007","agent_binding_id":"a","target_binding_id":"b"}`)
 		if rec.Code != tc.want {
 			t.Errorf("%v: status %d, want %d", tc.err, rec.Code, tc.want)
 		}
-		if flow.lastStart.Provider != "jira" || flow.lastStart.UserID != 11 || flow.lastStart.TenantProjectID != 7 {
+		if flow.lastStart.Provider != "jira" || flow.lastStart.UserID != 11 || flow.lastStart.TenantProjectID != objectids.ProjectIDFromTestNumber(7) {
 			t.Errorf("start request %+v", flow.lastStart)
 		}
 	}
 	h, _ := New(&fakeFlow{}, nil)
-	for _, body := range []string{``, `{"project_id":0}`, `{"project_id":7,"extra":1}`, `[]`} {
+	for _, body := range []string{``, `{"project_id":"00000000-0000-0000-0000-000000000000"}`, `{"project_id":"00000000-0000-0000-0000-000000000007","extra":1}`, `[]`} {
 		if rec := serve(t, h, nil, http.MethodPost, "/credential_consent/jira:start", body); rec.Code != http.StatusBadRequest {
 			t.Errorf("body %q: status %d", body, rec.Code)
 		}
@@ -106,12 +106,14 @@ func TestStartDecodesTheBodyAndMapsErrors(t *testing.T) {
 }
 
 type fakeReferences struct {
-	requirement provideroauth.AuthorizationRequirement
-	opened      []int64
+	requirement   provideroauth.AuthorizationRequirement
+	opened        []int64
+	openedProject objectids.ProjectID
 }
 
 func (f *fakeReferences) Open(_ string, tenantProjectID objectids.ProjectID, userID int64) (provideroauth.AuthorizationRequirement, error) {
-	f.opened = append(f.opened, tenantProjectID.Int64(), userID)
+	f.openedProject = tenantProjectID
+	f.opened = append(f.opened, userID)
 	if tenantProjectID != f.requirement.Key.TenantProjectID || userID != f.requirement.Key.SubjectUserID {
 		return provideroauth.AuthorizationRequirement{}, errors.New("not the caller's")
 	}
@@ -122,20 +124,20 @@ func (f *fakeReferences) Open(_ string, tenantProjectID objectids.ProjectID, use
 // caller; without a reference opener, or for a reference that does not open
 // for the caller, nothing is started.
 func TestStartResolvesAnAuthorizationReference(t *testing.T) {
-	body := `{"project_id":7,"authorization_reference":"mar_x"}`
+	body := `{"project_id":"00000000-0000-0000-0000-000000000007","authorization_reference":"mar_x"}`
 	flow := &fakeFlow{}
 	h, _ := New(flow, nil)
 	if rec := serve(t, h, nil, http.MethodPost, "/credential_consent/mcp:start", body); rec.Code != http.StatusBadRequest || flow.lastStart.UserID != 0 {
 		t.Fatalf("no opener: status %d, started %+v", rec.Code, flow.lastStart)
 	}
 	refs := &fakeReferences{requirement: provideroauth.AuthorizationRequirement{Key: provideroauth.GrantKey{
-		TenantProjectID: 7, Provider: "mcp", SubjectUserID: 11, AgentBindingID: "a", TargetBindingID: "b",
+		TenantProjectID: objectids.ProjectIDFromTestNumber(7), Provider: "mcp", SubjectUserID: 11, AgentBindingID: "a", TargetBindingID: "b",
 	}}}
 	h, _ = New(flow, nil, WithAuthorizationReferences(refs))
 	if rec := serve(t, h, nil, http.MethodPost, "/credential_consent/mcp:start", body); rec.Code != http.StatusOK {
 		t.Fatalf("status %d", rec.Code)
 	}
-	if got := flow.lastStart; got.AgentBindingID != "a" || got.TargetBindingID != "b" || got.UserID != 11 || refs.opened[1] != 11 {
+	if got := flow.lastStart; got.AgentBindingID != "a" || got.TargetBindingID != "b" || got.UserID != 11 || refs.opened[0] != 11 {
 		t.Fatalf("started %+v, opened %v", got, refs.opened)
 	}
 	refs.requirement.Key.SubjectUserID = 12

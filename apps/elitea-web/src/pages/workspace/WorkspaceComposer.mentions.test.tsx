@@ -17,8 +17,8 @@ import type { ThreadAgent } from './useEnsureConversation';
 import { WorkspaceComposer } from './WorkspaceComposer';
 import { toTarget } from './WorkspaceToChip';
 
-const MIRA: ThreadAgent = { participantId: 11, applicationId: 5, name: 'Mira', versionId: 0, cloud: false };
-const DOCTOR: ThreadAgent = { participantId: 12, applicationId: 6, name: 'CI Doctor', versionId: 0, cloud: true };
+const MIRA: ThreadAgent = { participantId: 11, applicationId: '00000005-0000-4000-8001-000000000000', name: 'Mira', versionId: null, cloud: false };
+const DOCTOR: ThreadAgent = { participantId: 12, applicationId: '00000006-0000-4000-8001-000000000000', name: 'CI Doctor', versionId: null, cloud: true };
 const AGENTS = [MIRA, DOCTOR];
 const FILES = [{ path: 'src/mirror.rs', kind: 'file' as const }, { path: 'src/main.rs', kind: 'file' as const }];
 const LEAD_META = { floor: { policy: 'lead', lead_participant_id: 12 } };

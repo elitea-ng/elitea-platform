@@ -196,7 +196,7 @@ func NewGovernedReferenceResolver(references credentialgrant.ReferenceReader, to
 //     lists `use`.
 func (r *GovernedReferenceResolver) Resolve(ctx context.Context, tenantProjectID objectids.ProjectID, agentBindingID string,
 	toolkitID objectids.ToolkitID, toolkitDigest [32]byte, ref ToolkitCredentialRef) (GovernedResolution, error) {
-	if tenantProjectID <= 0 || agentBindingID == "" || toolkitID <= 0 {
+	if !tenantProjectID.Valid() || agentBindingID == "" || !toolkitID.Valid() {
 		return GovernedResolution{}, errors.New("governed credential resolver: tenant, agent binding and toolkit are required")
 	}
 	if ref.Private {
@@ -249,7 +249,7 @@ func (r *GovernedReferenceResolver) Resolve(ctx context.Context, tenantProjectID
 // BindToolkit implements GovernedResolver.
 func (r *GovernedReferenceResolver) BindToolkit(ctx context.Context, tenantProjectID objectids.ProjectID, agentBindingID string,
 	toolkitID objectids.ToolkitID, toolkitDigest [32]byte) (bool, error) {
-	if tenantProjectID <= 0 || agentBindingID == "" || toolkitID <= 0 {
+	if !tenantProjectID.Valid() || agentBindingID == "" || !toolkitID.Valid() {
 		return false, errors.New("governed credential resolver: tenant, agent binding and toolkit are required")
 	}
 	err := r.boundAt(ctx, tenantProjectID, agentBindingID, toolkitID, toolkitDigest)

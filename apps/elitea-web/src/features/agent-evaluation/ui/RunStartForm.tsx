@@ -30,7 +30,7 @@ import { estimateRequest } from '../lib/runEstimate';
 import type { ExecutionMode } from '../lib/suiteForm';
 import type { EvalDimension } from '../model/types';
 import { RunEstimatePanel } from './RunEstimatePanel';
-import { wireId, type AgentId, type VersionId } from '@elitea/client-core/ids';
+import { type AgentId, type VersionId } from '@elitea/client-core/ids';
 
 const formSx: SxProps<Theme> = {
   display: 'flex',
@@ -224,8 +224,8 @@ export function RunStartForm(props: RunStartFormProps): ReactNode {
           if (blockedReason !== undefined || applicationVersionId === undefined) return;
           onStart({
             dataset_id: datasetId,
-            application_id: wireId(applicationId ?? null),
-            application_version_id: wireId(applicationVersionId),
+            application_id: applicationId ?? null,
+            application_version_id: applicationVersionId,
             dimension_ids: dimensionIds,
             trigger_type: 'on_demand',
             ...(suiteId === '' ? {} : { suite_id: suiteId }),

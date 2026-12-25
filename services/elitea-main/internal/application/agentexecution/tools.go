@@ -5,7 +5,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"fmt"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"io"
@@ -249,7 +248,7 @@ func NewCurrentApplicationToolSnapshotService(
 	projectContext CurrentProjectContextResolver,
 	publicProjectID objectids.ProjectID,
 ) (*CurrentApplicationToolSnapshotService, error) {
-	if settings == nil || names == nil || models == nil || guardrailPolicies == nil || projectContext == nil || publicProjectID <= 0 {
+	if settings == nil || names == nil || models == nil || guardrailPolicies == nil || projectContext == nil || !publicProjectID.Valid() {
 		return nil, errors.New("current agent toolkit snapshot dependencies are required")
 	}
 	return &CurrentApplicationToolSnapshotService{
@@ -279,8 +278,8 @@ func (service *CurrentApplicationToolSnapshotService) FreezeCurrentApplicationVe
 ) (json.RawMessage, bool, error) {
 	if service == nil || service.settings == nil || service.names == nil || service.models == nil ||
 		service.guardrails == nil || service.projectContext == nil ||
-		service.publicProjectID <= 0 || ctx == nil ||
-		request.ProjectID <= 0 || request.ActorUserID <= 0 ||
+		!service.publicProjectID.Valid() || ctx == nil ||
+		!request.ProjectID.Valid() || request.ActorUserID <= 0 ||
 		!validJSONObject(request.VersionDetails) {
 		return nil, false, unsupportedStart("freeze dependencies or request identity are invalid")
 	}
@@ -373,7 +372,7 @@ func (service *CurrentApplicationToolSnapshotService) finishFreezeCurrentApplica
 			}
 			return nil, unsupportedStartBecause("run governance resolution", governanceErr)
 		}
-		connectors, err = service.connectors.ForProject(ctx, objectids.ProjectIDFromInt64(int64(request.ProjectID)), governed)
+		connectors, err = service.connectors.ForProject(ctx, request.ProjectID, governed)
 		if err != nil {
 			if contextErr := ctx.Err(); contextErr != nil {
 				return nil, contextErr
@@ -438,9 +437,9 @@ func (service *CurrentApplicationToolSnapshotService) finishFreezeCurrentApplica
 			frozenTools = append(frozenTools, tool)
 			continue
 		}
-		toolID, ok := positiveCurrentAgentJSONInteger(tool["id"])
+		toolID, ok := jsonAnyID[objectids.ToolkitID](tool["id"])
 		if !ok {
-			return nil, unsupportedStart("a tool entry has no positive integer id")
+			return nil, unsupportedStart("a tool entry has no GUID id")
 		}
 		settings, ok := tool["settings"].(map[string]any)
 		if !ok || settings == nil {
@@ -472,7 +471,7 @@ func (service *CurrentApplicationToolSnapshotService) finishFreezeCurrentApplica
 			// #4028: a deleted or unshared credential leaves THIS toolkit
 			// out, named on the turn's notice; the turn runs without it.
 			if toolkitCredentialUnavailable(ctx, err) {
-				entry, entryErr := service.unavailableToolkitEntry(ctx, request, tool, toolType, objectids.ToolkitIDFromInt64(toolID), settings)
+				entry, entryErr := service.unavailableToolkitEntry(ctx, request, tool, toolType, toolID, settings)
 				if entryErr != nil {
 					return nil, entryErr
 				}
@@ -514,15 +513,12 @@ func (service *CurrentApplicationToolSnapshotService) finishFreezeCurrentApplica
 			}
 			return nil, unsupportedStartBecause("toolkit name resolution", err)
 		}
-		tool["id"] = toolID
+		tool["id"] = toolID.String()
 		tool["settings"] = withPinnedTools(connector,
 			withoutBlockedSelectedTools(ctx, policy, toolType, toolkitName, frozen))
 		tool["toolkit_name"] = toolkitName
 		if service.indexes != nil && indexcatalog.Family(toolType) {
-			if toolID > math.MaxInt32 {
-				return nil, unsupportedStart("a tool entry id exceeds the registry's range")
-			}
-			catalogToolkits = append(catalogToolkits, catalogToolkit{position: len(frozenTools), toolkitID: objectids.ToolkitIDFromInt64(int64(int32(toolID)))})
+			catalogToolkits = append(catalogToolkits, catalogToolkit{position: len(frozenTools), toolkitID: toolID})
 		}
 		frozenTools = append(frozenTools, tool)
 	}
@@ -575,7 +571,7 @@ func (service *CurrentApplicationToolSnapshotService) freezeIndexCatalogs(
 	}
 	toolkitIDs := make([]objectids.ToolkitID, 0, len(toolkits))
 	for _, toolkit := range toolkits {
-		toolkitIDs = append(toolkitIDs, objectids.ToolkitIDFromInt64(int64(int32(toolkit.toolkitID.Int64()))))
+		toolkitIDs = append(toolkitIDs, toolkit.toolkitID)
 	}
 	catalogs, err := service.indexes.ToolkitIndexCatalogs(ctx, projectID, toolkitIDs)
 	if err != nil {
@@ -595,7 +591,7 @@ func (service *CurrentApplicationToolSnapshotService) freezeIndexCatalogs(
 		if !ok {
 			return unsupportedStart("a frozen indexing toolkit is not an object")
 		}
-		catalog, present := catalogs[objectids.ToolkitIDFromInt64(int64(int32(toolkit.toolkitID.Int64())))]
+		catalog, present := catalogs[toolkit.toolkitID]
 		if !present || catalog == nil {
 			catalog = []map[string]any{}
 		}
@@ -609,7 +605,7 @@ func (service *CurrentApplicationToolSnapshotService) freezeIndexCatalogs(
 // contain identity only; they must never pass through the generic configuration
 // resolver or carry provider credentials in their settings.
 func freezeCurrentStoredApplicationReference(tool map[string]any) (map[string]any, bool) {
-	toolID, validToolID := positiveCurrentAgentJSONInteger(tool["id"])
+	toolID, validToolID := jsonAnyID[objectids.ToolkitID](tool["id"])
 	name, validName := boundedCurrentAgentReferenceString(tool["name"], false)
 	_, validDescription := optionalBoundedCurrentAgentReferenceString(tool["description"])
 	authorID, validAuthorID := positiveCurrentAgentJSONInteger(tool["author_id"])
@@ -627,8 +623,8 @@ func freezeCurrentStoredApplicationReference(tool map[string]any) (map[string]an
 		tool["icon_meta"] != nil || tool["indexes_count"] != nil {
 		return nil, false
 	}
-	applicationID, validApplicationID := positiveCurrentAgentJSONInteger(settings["application_id"])
-	versionID, validVersionID := positiveCurrentAgentJSONInteger(settings["application_version_id"])
+	applicationID, validApplicationID := jsonAnyID[objectids.ApplicationID](settings["application_id"])
+	versionID, validVersionID := jsonAnyID[objectids.ApplicationVersionID](settings["application_version_id"])
 	if !validApplicationID || !validVersionID {
 		return nil, false
 	}
@@ -639,11 +635,11 @@ func freezeCurrentStoredApplicationReference(tool map[string]any) (map[string]an
 		return nil, false
 	}
 
-	tool["id"] = toolID
+	tool["id"] = toolID.String()
 	tool["author_id"] = authorID
 	tool["settings"] = map[string]any{
-		"application_id":         applicationID,
-		"application_version_id": versionID,
+		"application_id":         applicationID.String(),
+		"application_version_id": versionID.String(),
 	}
 	tool["meta"] = meta
 	tool["variables"] = variables
@@ -682,18 +678,18 @@ func freezeCurrentAdhocApplicationReference(
 	createdAt, validCreatedAt := boundedCurrentAgentReferenceString(tool["created_at"], false)
 	authorID, validAuthorID := positiveCurrentAgentJSONInteger(tool["author_id"])
 	participantID, validParticipantID := positiveCurrentAgentJSONInteger(tool["participant_id"])
-	toolProjectID, validProjectID := positiveCurrentAgentJSONInteger(tool["project_id"])
+	toolProjectID, validProjectID := jsonAnyID[objectids.ProjectID](tool["project_id"])
 	settings, validSettings := tool["settings"].(map[string]any)
 	if !validName || !validToolkitName || name != toolkitName || !validDescription ||
 		!validAgentType || !validCreatedAt ||
 		!validAuthorID || authorID != int64(actorUserID) || !validParticipantID ||
-		!validProjectID || toolProjectID != int64(projectID) || !validSettings ||
+		!validProjectID || toolProjectID != projectID || !validSettings ||
 		len(settings) != 4 || !emptyCurrentAgentJSONArray(settings["variables"]) ||
 		!emptyCurrentAgentJSONArray(settings["selected_tools"]) {
 		return nil, false
 	}
-	applicationID, validApplicationID := positiveCurrentAgentJSONInteger(settings["application_id"])
-	versionID, validVersionID := positiveCurrentAgentJSONInteger(settings["application_version_id"])
+	applicationID, validApplicationID := jsonAnyID[objectids.ApplicationID](settings["application_id"])
+	versionID, validVersionID := jsonAnyID[objectids.ApplicationVersionID](settings["application_version_id"])
 	if !validApplicationID || !validVersionID {
 		return nil, false
 	}
@@ -710,12 +706,12 @@ func freezeCurrentAdhocApplicationReference(
 		"description":    description,
 		"author_id":      authorID,
 		"participant_id": participantID,
-		"project_id":     toolProjectID,
+		"project_id":     toolProjectID.String(),
 		"settings": map[string]any{
 			"variables":              []any{},
-			"application_id":         applicationID,
+			"application_id":         applicationID.String(),
 			"selected_tools":         []any{},
-			"application_version_id": versionID,
+			"application_version_id": versionID.String(),
 		},
 		"id":           nil,
 		"toolkit_name": toolkitName,
@@ -744,14 +740,14 @@ func freezeCurrentNestedSkillRegistry(value any) ([]any, bool) {
 		if !ok || len(entry) != 4 {
 			return nil, false
 		}
-		applicationID, validApplicationID := positiveCurrentAgentJSONInteger(entry["application_id"])
-		versionID, validVersionID := positiveCurrentAgentJSONInteger(entry["application_version_id"])
+		applicationID, validApplicationID := jsonAnyID[objectids.ApplicationID](entry["application_id"])
+		versionID, validVersionID := jsonAnyID[objectids.ApplicationVersionID](entry["application_version_id"])
 		applicationName, validApplicationName := boundedCurrentAgentReferenceString(
 			entry["application_name"],
 			false,
 		)
 		skills, validSkills := entry["skills"].([]any)
-		identity := fmt.Sprintf("%d:%d", applicationID, versionID)
+		identity := applicationID.String() + ":" + versionID.String()
 		if !validApplicationID || !validVersionID || !validApplicationName ||
 			!validSkills || len(skills) == 0 {
 			return nil, false
@@ -761,7 +757,7 @@ func freezeCurrentNestedSkillRegistry(value any) ([]any, bool) {
 		}
 		seenApplications[identity] = struct{}{}
 		frozenSkills := make([]any, 0, len(skills))
-		seenSkills := make(map[int64]struct{}, len(skills))
+		seenSkills := make(map[objectids.SkillID]struct{}, len(skills))
 		for _, rawSkill := range skills {
 			totalSkills++
 			if totalSkills > currentMaxNestedSkills {
@@ -771,7 +767,7 @@ func freezeCurrentNestedSkillRegistry(value any) ([]any, bool) {
 			if !ok || len(skill) != 3 {
 				return nil, false
 			}
-			skillID, validSkillID := positiveCurrentAgentJSONInteger(skill["skill_id"])
+			skillID, validSkillID := jsonAnyID[objectids.SkillID](skill["skill_id"])
 			name, validName := skill["name"].(string)
 			iconMeta := skill["icon_meta"]
 			if !validSkillID || !validName || name == "" || !utf8.ValidString(name) ||
@@ -792,11 +788,11 @@ func freezeCurrentNestedSkillRegistry(value any) ([]any, bool) {
 				}
 			}
 			frozenSkills = append(frozenSkills, map[string]any{
-				"skill_id": skillID, "name": name, "icon_meta": iconMeta,
+				"skill_id": skillID.String(), "name": name, "icon_meta": iconMeta,
 			})
 		}
 		result = append(result, map[string]any{
-			"application_id": applicationID, "application_version_id": versionID,
+			"application_id": applicationID.String(), "application_version_id": versionID.String(),
 			"application_name": applicationName, "skills": frozenSkills,
 		})
 	}
@@ -843,9 +839,9 @@ func (service *CurrentApplicationToolSnapshotService) resolveCurrentAgentModel(
 	delete(settings, "integration_uid")
 
 	modelName, _ := settings["model_name"].(string)
-	modelProjectID, modelProjectSet := positiveCurrentAgentJSONInteger(settings["model_project_id"])
+	modelProjectID, modelProjectSet := jsonAnyID[objectids.ProjectID](settings["model_project_id"])
 	selected, found := selectCurrentAgentModel(
-		catalog.Items, modelName, objectids.ProjectIDFromInt64(modelProjectID), modelProjectSet, projectID, service.publicProjectID,
+		catalog.Items, modelName, modelProjectID, modelProjectSet, projectID, service.publicProjectID,
 	)
 	fellBack := false
 	if !found {
@@ -855,11 +851,11 @@ func (service *CurrentApplicationToolSnapshotService) resolveCurrentAgentModel(
 		}
 		fellBack = true
 		settings["model_name"] = selected.Name
-		settings["model_project_id"] = int64(selected.ProjectID)
+		settings["model_project_id"] = selected.ProjectID.String()
 		normalizeCurrentAgentModelFamily(settings, selected)
 	} else {
 		if !modelProjectSet {
-			settings["model_project_id"] = int64(selected.ProjectID)
+			settings["model_project_id"] = selected.ProjectID.String()
 		}
 		_, hasTemperature := settings["temperature"]
 		if !hasTemperature || currentAgentModelFamilyConflict(settings, selected) {
@@ -939,15 +935,15 @@ func fallbackTaskCatalogModel(
 	projectID, publicProjectID objectids.ProjectID,
 ) (configurationapp.CurrentModelCatalogItem, bool) {
 	hasConfiguredDefault := catalog.DefaultModelName != nil && *catalog.DefaultModelName != ""
-	if hasConfiguredDefault && catalog.DefaultModelProjectID != nil && *catalog.DefaultModelProjectID > 0 {
+	if hasConfiguredDefault && catalog.DefaultModelProjectID != nil && catalog.DefaultModelProjectID.Valid() {
 		if item, ok := selectCurrentAgentModel(
-			catalog.Items, *catalog.DefaultModelName, objectids.ProjectIDFromInt64(int64(*catalog.DefaultModelProjectID)), true, projectID, publicProjectID,
+			catalog.Items, *catalog.DefaultModelName, *catalog.DefaultModelProjectID, true, projectID, publicProjectID,
 		); ok {
 			return item, true
 		}
 	}
 	for _, item := range catalog.Items {
-		if publicProjectID > 0 && objectids.ProjectIDFromInt64(int64(item.ProjectID)) == publicProjectID && item.Shared && item.Default &&
+		if publicProjectID.Valid() && item.ProjectID == publicProjectID && item.Shared && item.Default &&
 			isAuthorizedCatalogModel(item, projectID, publicProjectID) {
 			return item, true
 		}
@@ -1030,7 +1026,7 @@ func selectCurrentAgentModel(
 	projectID objectids.ProjectID,
 	publicProjectID objectids.ProjectID,
 ) (configurationapp.CurrentModelCatalogItem, bool) {
-	if name == "" || (modelProjectSet && (modelProjectID <= 0 || modelProjectID > math.MaxInt32)) {
+	if name == "" || (modelProjectSet && !modelProjectID.Valid()) {
 		return configurationapp.CurrentModelCatalogItem{}, false
 	}
 	if modelProjectSet {

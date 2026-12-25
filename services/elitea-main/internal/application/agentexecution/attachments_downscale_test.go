@@ -13,6 +13,8 @@ import (
 	"math/rand"
 	"strings"
 	"testing"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 // noisyPhoto is a photo-like image: smooth gradients plus noise, which JPEG
@@ -66,7 +68,7 @@ func TestALargePhotoIsDownscaledToFitTheInlineCap(t *testing.T) {
 	}
 	reader := &stubAttachmentImageReader{content: photo}
 	attachments, err := currentTurnAttachmentsWithImages(
-		context.Background(), 42, reader,
+		context.Background(), objectids.ProjectIDFromTestNumber(42), reader,
 		"ee92ccbd-3312-4c72-b20b-fddf224e7c0e", testConversationUUID,
 		[]CurrentTurnAttachmentRef{{Bucket: "chat-attachments", Name: testConversationUUID + "/photo.jpg"}},
 	)
@@ -106,7 +108,7 @@ func TestTwoPhotosWhereTheBudgetFitsOne(t *testing.T) {
 	photo := noisyPhoto(t, 1600, 1200)
 	reader := &stubAttachmentImageReader{content: photo}
 	attachments, err := currentTurnAttachmentsWithImages(
-		context.Background(), 42, reader,
+		context.Background(), objectids.ProjectIDFromTestNumber(42), reader,
 		"ee92ccbd-3312-4c72-b20b-fddf224e7c0e", testConversationUUID,
 		[]CurrentTurnAttachmentRef{
 			{Bucket: "chat-attachments", Name: testConversationUUID + "/one.jpg"},
@@ -162,7 +164,7 @@ func pngBomb(t *testing.T, width, height uint32) []byte {
 func TestADecompressionBombIsAnnouncedNotDecoded(t *testing.T) {
 	reader := &stubAttachmentImageReader{content: pngBomb(t, 60_000, 60_000)}
 	attachments, err := currentTurnAttachmentsWithImages(
-		context.Background(), 42, reader,
+		context.Background(), objectids.ProjectIDFromTestNumber(42), reader,
 		"ee92ccbd-3312-4c72-b20b-fddf224e7c0e", testConversationUUID,
 		[]CurrentTurnAttachmentRef{{Bucket: "chat-attachments", Name: testConversationUUID + "/bomb.png"}},
 	)

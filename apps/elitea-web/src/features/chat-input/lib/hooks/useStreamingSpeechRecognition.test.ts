@@ -33,7 +33,7 @@ let onFrame: ((frame: Float32Array) => void) | null;
 let release: ReturnType<typeof vi.fn<() => void>>;
 let uploads: Upload[];
 
-const MODEL: ModelListItem = { id: '1_whisper-1', name: 'whisper-1', project_id: 1 };
+const MODEL: ModelListItem = { id: '1_whisper-1', name: 'whisper-1', project_id: '00000001-0000-4000-8001-000000000000' };
 const LOUD = (): Float32Array => new Float32Array(7200).fill(0.5);
 const QUIET = (): Float32Array => new Float32Array(7200);
 

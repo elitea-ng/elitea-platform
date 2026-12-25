@@ -20,21 +20,16 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/testpg"
 	"net/http"
 	"net/http/httptest"
-	"os"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/eliteacore"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/applicationcomposition"
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db"
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/migrate"
-	platformmigrations "github.com/elitea-ng/elitea-platform/services/elitea-main/migrations"
 	"github.com/go-chi/chi/v5"
-	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
@@ -42,8 +37,8 @@ const pubValRulesInstructions = "You are a meeting preparation assistant. Turn t
 	"agendas the user gives you into a short briefing that names the people involved and the decisions still open."
 
 type pubValFixture struct {
-	appID     int64
-	versionID int64
+	appID     objectids.ApplicationID
+	versionID objectids.ApplicationVersionID
 }
 
 // seedPubValAgent creates one agent + draft version with the given name and
@@ -56,33 +51,33 @@ func seedPubValAgent(t *testing.T, pool *pgxpool.Pool, name, description string)
 
 	var fixture pubValFixture
 	if err := pool.QueryRow(ctx, `
-INSERT INTO p_1.applications (name, description, owner_id) VALUES ($1, $2, 1) RETURNING id`,
+INSERT INTO p_00000000000000000000000000000001.applications (name, description, owner_id, created_at, updated_at) VALUES ($1, $2, '00000000-0000-0000-0000-000000000001', now() AT TIME ZONE 'UTC', now() AT TIME ZONE 'UTC') RETURNING id`,
 		name, description).Scan(&fixture.appID); err != nil {
 		t.Fatalf("seed application: %v", err)
 	}
 	if err := pool.QueryRow(ctx, `
-INSERT INTO p_1.application_versions (application_id, name, status, author_id, instructions, agent_type)
-VALUES ($1, 'base', 'draft', 1, $2, 'openai') RETURNING id`,
+INSERT INTO p_00000000000000000000000000000001.application_versions (application_id, name, status, author_id, instructions, agent_type, created_at)
+VALUES ($1, 'base', 'draft', 1, $2, 'openai', now() AT TIME ZONE 'UTC') RETURNING id`,
 		fixture.appID, pubValRulesInstructions).Scan(&fixture.versionID); err != nil {
 		t.Fatalf("seed application version: %v", err)
 	}
 	return fixture
 }
 
-func attachPubValSubAgent(t *testing.T, pool *pgxpool.Pool, parentAppID, parentVersionID, childAppID, childVersionID int64, toolName string) {
+func attachPubValSubAgent(t *testing.T, pool *pgxpool.Pool, parentAppID objectids.ApplicationID, parentVersionID objectids.ApplicationVersionID, childAppID objectids.ApplicationID, childVersionID objectids.ApplicationVersionID, toolName string) {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
-	settings := fmt.Sprintf(`{"application_id":%d,"application_version_id":%d}`, childAppID, childVersionID)
-	var toolID int64
+	settings := fmt.Sprintf(`{"application_id":%q,"application_version_id":%q}`, childAppID, childVersionID)
+	var toolID objectids.ToolkitID
 	if err := pool.QueryRow(ctx, `
-INSERT INTO p_1.elitea_tools (name, type, description, settings, meta, owner_id, author_id)
-VALUES ($1, 'application', '', $2::jsonb, '{}'::jsonb, 1, 1) RETURNING id`,
+INSERT INTO p_00000000000000000000000000000001.elitea_tools (name, type, description, settings, meta, owner_id, author_id, created_at)
+VALUES ($1, 'application', '', $2::jsonb, '{}'::jsonb, '00000000-0000-0000-0000-000000000001', 1, now() AT TIME ZONE 'UTC') RETURNING id`,
 		toolName, settings).Scan(&toolID); err != nil {
 		t.Fatalf("seed the sub-agent tool row: %v", err)
 	}
 	if _, err := pool.Exec(ctx, `
-INSERT INTO p_1.entity_tool_mapping (entity_version_id, entity_type, tool_id, entity_id, created_at)
+INSERT INTO p_00000000000000000000000000000001.entity_tool_mapping (entity_version_id, entity_type, tool_id, entity_id, created_at)
 VALUES ($1, 'agent', $2, $3, now() AT TIME ZONE 'UTC')`, parentVersionID, toolID, parentAppID); err != nil {
 		t.Fatalf("seed the sub-agent mapping: %v", err)
 	}
@@ -110,13 +105,13 @@ type pubValResult struct {
 	} `json:"recommendations"`
 }
 
-func doPubValValidate(t *testing.T, router chi.Router, versionID int64, versionName string) (*httptest.ResponseRecorder, pubValResult) {
+func doPubValValidate(t *testing.T, router chi.Router, versionID objectids.ApplicationVersionID, versionName string) (*httptest.ResponseRecorder, pubValResult) {
 	t.Helper()
 	encoded, err := json.Marshal(map[string]any{"version_name": versionName, "category": "Development"})
 	if err != nil {
 		t.Fatalf("marshal body: %v", err)
 	}
-	target := fmt.Sprintf("/elitea_core/publish_validate/prompt_lib/1/%d", versionID)
+	target := fmt.Sprintf("/elitea_core/publish_validate/prompt_lib/00000000-0000-0000-0000-000000000001/%s", versionID)
 	request := httptest.NewRequest(http.MethodPost, target, bytes.NewReader(encoded))
 	request.Header.Set("Content-Type", "application/json")
 	recorder := httptest.NewRecorder()
@@ -135,7 +130,7 @@ func TestPublishValidationFlagsSecretShapedVariable(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	if _, err := pool.Exec(ctx, `
-INSERT INTO p_1.application_variables (application_version_id, name, value, created_at) VALUES ($1, 'api_key', 'sk-abcdefghijklmnopqrstuv', now() AT TIME ZONE 'UTC')`,
+INSERT INTO p_00000000000000000000000000000001.application_variables (application_version_id, name, value, created_at) VALUES ($1, 'api_key', 'sk-abcdefghijklmnopqrstuv', now() AT TIME ZONE 'UTC')`,
 		fixture.versionID); err != nil {
 		t.Fatalf("seed secret variable: %v", err)
 	}
@@ -269,7 +264,7 @@ func TestPublishValidationSubAgentPrivateModel(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	if _, err := pool.Exec(ctx, `
-UPDATE p_1.application_versions SET llm_settings = '{"model_name":"private-model","model_project_id":"2"}'::jsonb
+UPDATE p_00000000000000000000000000000001.application_versions SET llm_settings = '{"model_name":"private-model","model_project_id":"2"}'::jsonb
 WHERE id = $1`, child.versionID); err != nil {
 		t.Fatalf("seed sub-agent private model: %v", err)
 	}
@@ -299,18 +294,18 @@ func containsFold(haystack, needle string) bool {
 // ELITEA_TEST_DATABASE_URL and applies the production migration chain to it.
 // seedPubValTags associates the named tags with a version, creating the tag
 // rows on demand — the same two-table shape `replaceVersionTags` writes.
-func seedPubValTags(t *testing.T, pool *pgxpool.Pool, versionID int64, names ...string) {
+func seedPubValTags(t *testing.T, pool *pgxpool.Pool, versionID objectids.ApplicationVersionID, names ...string) {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
 	for _, name := range names {
 		var tagID int64
 		if err := pool.QueryRow(ctx, `
-INSERT INTO p_1.tags (name, data) VALUES ($1, '{}'::jsonb) RETURNING id`, name).Scan(&tagID); err != nil {
+INSERT INTO p_00000000000000000000000000000001.tags (name, data) VALUES ($1, '{}'::jsonb) RETURNING id`, name).Scan(&tagID); err != nil {
 			t.Fatalf("seed tag %q: %v", name, err)
 		}
 		if _, err := pool.Exec(ctx, `
-INSERT INTO p_1.application_version_tag_association (version_id, tag_id) VALUES ($1, $2)`,
+INSERT INTO p_00000000000000000000000000000001.application_version_tag_association (version_id, tag_id) VALUES ($1, $2)`,
 			versionID, tagID); err != nil {
 			t.Fatalf("seed tag association %q: %v", name, err)
 		}
@@ -318,12 +313,12 @@ INSERT INTO p_1.application_version_tag_association (version_id, tag_id) VALUES 
 }
 
 // setPubValLLMSettings writes a raw llm_settings document onto a version.
-func setPubValLLMSettings(t *testing.T, pool *pgxpool.Pool, versionID int64, document string) {
+func setPubValLLMSettings(t *testing.T, pool *pgxpool.Pool, versionID objectids.ApplicationVersionID, document string) {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
 	if _, err := pool.Exec(ctx, `
-UPDATE p_1.application_versions SET llm_settings = $2::jsonb WHERE id = $1`, versionID, document); err != nil {
+UPDATE p_00000000000000000000000000000001.application_versions SET llm_settings = $2::jsonb WHERE id = $1`, versionID, document); err != nil {
 		t.Fatalf("seed llm_settings: %v", err)
 	}
 }
@@ -470,65 +465,7 @@ func TestPublishValidationThreeTagsSuggestsFewer(t *testing.T) {
 
 func newPubValRulesPool(t *testing.T) *pgxpool.Pool {
 	t.Helper()
-	const environment = "ELITEA_TEST_DATABASE_URL"
-	databaseURL := testpg.DSN(os.Getenv(environment))
-	if databaseURL == "" {
-		t.Skipf("set %s to run the PostgreSQL publish-validation-rules integration test", environment)
-	}
-	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
-	defer cancel()
-
-	adminConfig, err := pgxpool.ParseConfig(databaseURL)
-	if err != nil {
-		t.Fatalf("parse %s: %v", environment, err)
-	}
-	adminConfig.MaxConns = 4
-	adminPool, err := pgxpool.NewWithConfig(ctx, adminConfig)
-	if err != nil {
-		t.Fatalf("open PostgreSQL admin pool: %v", err)
-	}
-	if err := adminPool.Ping(ctx); err != nil {
-		adminPool.Close()
-		t.Fatalf("ping PostgreSQL: %v", err)
-	}
-
-	databaseName := fmt.Sprintf("elitea_pubvalrules_%d_%d", os.Getpid(), time.Now().UnixNano())
-	quotedDatabase := pgx.Identifier{databaseName}.Sanitize()
-	if _, err := adminPool.Exec(ctx, "CREATE DATABASE "+quotedDatabase); err != nil {
-		adminPool.Close()
-		t.Fatalf("create isolated PostgreSQL integration database: %v", err)
-	}
-
-	testConfig := adminConfig.Copy()
-	testConfig.ConnConfig.Database = databaseName
-	testConfig.MaxConns = 8
-	pool, err := pgxpool.NewWithConfig(ctx, testConfig)
-	if err != nil {
-		_, _ = adminPool.Exec(context.Background(), "DROP DATABASE "+quotedDatabase+" WITH (FORCE)")
-		adminPool.Close()
-		t.Fatalf("open isolated PostgreSQL integration database: %v", err)
-	}
-	t.Cleanup(func() {
-		pool.Close()
-		dropCtx, dropCancel := context.WithTimeout(context.Background(), 120*time.Second)
-		defer dropCancel()
-		if _, err := adminPool.Exec(dropCtx, "DROP DATABASE "+quotedDatabase+" WITH (FORCE)"); err != nil {
-			t.Errorf("drop isolated PostgreSQL integration database: %v", err)
-		}
-		adminPool.Close()
-	})
-
-	if err := db.RunMigrations(ctx, pool); err != nil {
-		t.Fatalf("apply bootstrap migrations: %v", err)
-	}
-	runner := migrate.New(pool, platformmigrations.Files)
-	if err := runner.ApplyShared(ctx); err != nil {
-		t.Fatalf("apply embedded shared migrations: %v", err)
-	}
-	if err := runner.ApplyTenant(ctx, 1); err != nil {
-		t.Fatalf("apply embedded tenant migrations: %v", err)
-	}
-	return pool
+	return newConvertedPool(t, 2)
 }
 
 // FU-244, PLAN §8.8: publish validation runs the shared composition check. A
@@ -565,7 +502,7 @@ func TestPublishValidationRefusesACycleThroughAPipelineAndAFourthLevel(t *testin
 
 	// A cycle through a saved pipeline: agent → pipeline → the agent.
 	flow := seedPubValAgent(t, pool, "cycle flow", "a fixture pipeline long enough to pass the floor")
-	if _, err := pool.Exec(ctx, `UPDATE p_1.application_versions SET agent_type = 'pipeline' WHERE id = $1`, flow.versionID); err != nil {
+	if _, err := pool.Exec(ctx, `UPDATE p_00000000000000000000000000000001.application_versions SET agent_type = 'pipeline' WHERE id = $1`, flow.versionID); err != nil {
 		t.Fatal(err)
 	}
 	planner := seedPubValAgent(t, pool, "cycle planner", "a fixture agent long enough to pass the floor")

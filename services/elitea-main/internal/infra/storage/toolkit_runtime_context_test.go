@@ -4,10 +4,12 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	executiondomain "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/execution"
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/mcpoauth"
 	"strings"
 	"testing"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
+	executiondomain "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/execution"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/mcpoauth"
 
 	runtimev1 "github.com/elitea-ng/elitea-platform/libs/proto/gen/go/elitea/runtime/v1"
 	"google.golang.org/protobuf/proto"
@@ -44,11 +46,11 @@ func TestToolkitContextRedeemsOnlyExactClaimAuthorization(t *testing.T) {
 		{executiondomain.ToolkitAvailableToolsCapability, "toolkit.available_tools.runtime_context"},
 	} {
 		t.Run(scope.capability, func(t *testing.T) {
-			loader := &toolkitTokenLoader{want: mcpoauth.TokenBinding{ProjectID: 7, ActorID: 42, ToolkitID: 19, Resource: "https://mcp.example.test/"}, revision: 1}
+			loader := &toolkitTokenLoader{want: mcpoauth.TokenBinding{ProjectID: objectids.ProjectIDFromTestNumber(7), ActorID: 42, ToolkitID: objectids.ToolkitIDFromTestNumber(19), Resource: "https://mcp.example.test/"}, revision: 1}
 			materializer := newCurrentConfigurationsMaterializerForTest(t, &currentMaterializationUnsecreterStub{})
 			materializer.toolkitTokens = loader
-			source := []byte(`{"toolkit_security":{"blocked_toolkits":[],"blocked_tools":{},"sensitive_tools":{}},"mcp_token_reference":{"reference":"` + strings.Repeat("a", 43) + `","revision":1,"toolkit_id":19,"resource":"https://mcp.example.test/"}}`)
-			authorization := ContentAuthorization{ResourceProjectID: "7", ActorID: "42", CapabilityID: scope.capability, SemanticRole: scope.role}
+			source := []byte(`{"toolkit_security":{"blocked_toolkits":[],"blocked_tools":{},"sensitive_tools":{}},"mcp_token_reference":{"reference":"` + strings.Repeat("a", 43) + `","revision":1,"toolkit_id":"00000000-0000-0000-0000-000000000019","resource":"https://mcp.example.test/"}}`)
+			authorization := ContentAuthorization{ResourceProjectID: "00000000-0000-0000-0000-000000000007", ActorID: "42", CapabilityID: scope.capability, SemanticRole: scope.role}
 			for i := 0; i < 2; i++ {
 				result, err := materializer.MaterializeContent(context.Background(), authorization, source, 256*1024)
 				if err != nil {
@@ -75,8 +77,8 @@ func TestToolkitContextRedeemsOnlyExactClaimAuthorization(t *testing.T) {
 			}
 			loader.tokenType = ""
 			for _, foreign := range []ContentAuthorization{
-				{ResourceProjectID: "8", ActorID: "42", CapabilityID: scope.capability, SemanticRole: scope.role},
-				{ResourceProjectID: "7", ActorID: "43", CapabilityID: scope.capability, SemanticRole: scope.role},
+				{ResourceProjectID: "00000000-0000-0000-0000-000000000008", ActorID: "42", CapabilityID: scope.capability, SemanticRole: scope.role},
+				{ResourceProjectID: "00000000-0000-0000-0000-000000000007", ActorID: "43", CapabilityID: scope.capability, SemanticRole: scope.role},
 			} {
 				if _, err := materializer.MaterializeContent(context.Background(), foreign, source, 256*1024); err == nil {
 					t.Fatal("foreign claim redeemed token")
@@ -115,10 +117,10 @@ func TestAgentWakeReferencesResolveForTheClaimActorOnly(t *testing.T) {
 		}
 		return source
 	}
-	entry := func(resource string, toolkit, revision uint64) *runtimev1.McpTokenReferenceV1 {
+	entry := func(resource string, toolkit string, revision uint64) *runtimev1.McpTokenReferenceV1 {
 		return &runtimev1.McpTokenReferenceV1{Resource: resource, Reference: reference, Revision: revision, ToolkitId: toolkit}
 	}
-	authorization := ContentAuthorization{ResourceProjectID: "7", ActorID: "42",
+	authorization := ContentAuthorization{ResourceProjectID: "00000000-0000-0000-0000-000000000007", ActorID: "42",
 		CapabilityID: executiondomain.AgentAdhocCapability, SemanticRole: executiondomain.AgentExecutionRequestRole}
 	materialize := func(loader *toolkitTokenLoader, source []byte) (*runtimev1.AgentExecutionInputV1, []byte, error) {
 		materializer := newCurrentConfigurationsMaterializerForTest(t, &currentMaterializationUnsecreterStub{})
@@ -135,8 +137,8 @@ func TestAgentWakeReferencesResolveForTheClaimActorOnly(t *testing.T) {
 	}
 
 	// The claim's own project and actor, the entry's toolkit and resource.
-	loader := &toolkitTokenLoader{want: mcpoauth.TokenBinding{ProjectID: 7, ActorID: 42, ToolkitID: 19, Resource: resource}, revision: 1}
-	input, raw, err := materialize(loader, wake(entry(resource, 19, 1)))
+	loader := &toolkitTokenLoader{want: mcpoauth.TokenBinding{ProjectID: objectids.ProjectIDFromTestNumber(7), ActorID: 42, ToolkitID: objectids.ToolkitIDFromTestNumber(19), Resource: resource}, revision: 1}
+	input, raw, err := materialize(loader, wake(entry(resource, objectids.ToolkitIDFromTestNumber(19).String(), 1)))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -149,10 +151,10 @@ func TestAgentWakeReferencesResolveForTheClaimActorOnly(t *testing.T) {
 	// Another actor's grant (the binding does not match) and a revoked one
 	// are dropped, never projected.
 	for _, loader := range []*toolkitTokenLoader{
-		{want: mcpoauth.TokenBinding{ProjectID: 7, ActorID: 43, ToolkitID: 19, Resource: resource}, revision: 1},
-		{want: mcpoauth.TokenBinding{ProjectID: 7, ActorID: 42, ToolkitID: 19, Resource: resource}, revision: 1, revoked: true},
+		{want: mcpoauth.TokenBinding{ProjectID: objectids.ProjectIDFromTestNumber(7), ActorID: 43, ToolkitID: objectids.ToolkitIDFromTestNumber(19), Resource: resource}, revision: 1},
+		{want: mcpoauth.TokenBinding{ProjectID: objectids.ProjectIDFromTestNumber(7), ActorID: 42, ToolkitID: objectids.ToolkitIDFromTestNumber(19), Resource: resource}, revision: 1, revoked: true},
 	} {
-		input, raw, err := materialize(loader, wake(entry(resource, 19, 1)))
+		input, raw, err := materialize(loader, wake(entry(resource, objectids.ToolkitIDFromTestNumber(19).String(), 1)))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -164,9 +166,9 @@ func TestAgentWakeReferencesResolveForTheClaimActorOnly(t *testing.T) {
 
 	// Malformed or duplicate entries refuse the content.
 	for name, source := range map[string][]byte{
-		"zero toolkit":       wake(entry(resource, 0, 1)),
-		"zero revision":      wake(entry(resource, 19, 0)),
-		"duplicate resource": wake(entry(resource, 19, 1), entry(resource, 19, 1)),
+		"zero toolkit":       wake(entry(resource, objectids.ToolkitID{}.String(), 1)),
+		"zero revision":      wake(entry(resource, objectids.ToolkitIDFromTestNumber(19).String(), 0)),
+		"duplicate resource": wake(entry(resource, objectids.ToolkitIDFromTestNumber(19).String(), 1), entry(resource, objectids.ToolkitIDFromTestNumber(19).String(), 1)),
 	} {
 		if _, _, err := materialize(loader, source); !errors.Is(err, ErrContentRejected) {
 			t.Fatalf("%s: %v", name, err)

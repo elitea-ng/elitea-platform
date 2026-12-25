@@ -8,7 +8,7 @@
 import { z as zod } from "zod";
 
 export const CancelBackgroundJobParams = zod.object({
-  project_id: zod.number().int().optional(),
+  project_id: zod.string().optional(),
 });
 
 export type CancelBackgroundJobParams = zod.input<

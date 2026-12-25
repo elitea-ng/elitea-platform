@@ -115,7 +115,7 @@ import {
 } from '@/shared/api/generated/toolkits/toolkits';
 import type { ToolkitInstance } from '@/shared/api/generated/model';
 import { unwrapListPage } from '@/shared/api/unwrap';
-import { wireId } from '@elitea/client-core/ids';
+
 
 /* ── real: toolkit-type settings-schema catalogue ─────────────────────────── */
 
@@ -253,7 +253,7 @@ export function useToolkitDelete(): UseToolkitDeleteResult {
   const queryClient = useQueryClient();
   const deleteToolkit = useCallback(
     async ({ projectId, toolkitId }: { readonly projectId: string; readonly toolkitId: string }): Promise<void> => {
-      const options = getDeleteApplicationToolQueryOptions(projectId, wireId(toolkitId));
+      const options = getDeleteApplicationToolQueryOptions(projectId, toolkitId);
       await queryClient.query(options);
     },
     [queryClient],
@@ -286,7 +286,7 @@ export interface ToolkitWriteResult {
   readonly settings?: Readonly<Record<string, unknown>>;
   readonly is_mcp?: boolean;
   readonly version_details?: {
-    readonly id?: string | number;
+    readonly id?: string;
     readonly variables?: readonly unknown[];
     readonly meta?: { readonly icon_meta?: unknown };
   };
@@ -347,7 +347,7 @@ export function useToolkitCreate(): UseToolkitCreateMutation {
  */
 export function useToolkitEdit(): UseToolkitEditMutation {
   return useCallback(async ({ projectId, toolId, type, name, description, settings, meta }) => {
-    const response = await updateToolkit(projectId, wireId(toolId), {
+    const response = await updateToolkit(projectId, toolId, {
       type,
       ...(name === undefined ? {} : { name }),
       ...(description === undefined ? {} : { description }),

@@ -7,8 +7,9 @@ import (
 	"crypto/x509"
 	"errors"
 	"fmt"
-	discovery "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/toolkitdiscovery"
 	"io"
+
+	discovery "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/toolkitdiscovery"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth/workloadidentity"
 	"github.com/jackc/pgx/v5"

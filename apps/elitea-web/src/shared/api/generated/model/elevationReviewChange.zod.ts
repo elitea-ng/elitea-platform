@@ -52,7 +52,12 @@ export const ElevationReviewChange = zod
     route: zod.string(),
     status: zod.int(),
     entity_type: zod.string().nullable(),
-    entity_id: zod.int().nullable(),
+    entity_id: zod
+      .string()
+      .nullable()
+      .describe(
+        "The GUID of the entity of the row, or its number as text for a kind that keeps its number (a user, a proposal). Null when the row names none.",
+      ),
     entity_name: zod.string().nullable(),
     flagged: zod
       .boolean()

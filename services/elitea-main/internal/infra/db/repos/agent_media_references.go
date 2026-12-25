@@ -23,7 +23,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"strconv"
 	"strings"
 
 	"github.com/jackc/pgx/v5"
@@ -35,7 +34,7 @@ import (
 
 // agentMediaURLPattern is agentmedia's URL shape as a PostgreSQL regular
 // expression: group 1 the project, group 2 the file.
-const agentMediaURLPattern = `/api/v2/agent_media/([1-9][0-9]{0,17})/([0-9a-f]{64}\.(?:png|jpg|webp|svg|mp4|webm))`
+const agentMediaURLPattern = `/api/v2/agent_media/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})/([0-9a-f]{64}\.(?:png|jpg|webp|svg|mp4|webm))`
 
 // agentMediaLike prefilters rows before the regular expression runs.
 const agentMediaLike = `%/api/v2/agent_media/%`
@@ -69,9 +68,9 @@ func NewAgentMediaReferencesRepository(pool *pgxpool.Pool) (*AgentMediaReference
 
 // TenantProjects lists the projects whose tenant schema has agent versions,
 // in id order: the buckets the sweep looks in.
-func (r *AgentMediaReferencesRepository) TenantProjects(ctx context.Context) ([]int64, error) {
+func (r *AgentMediaReferencesRepository) TenantProjects(ctx context.Context) ([]objectids.ProjectID, error) {
 	rows, err := r.pool.Query(ctx, `
-		SELECT `+tenantschema.SQLProjectID("namespace.nspname")+`
+		SELECT (`+tenantschema.SQLProjectID("namespace.nspname")+`)::uuid
 		  FROM pg_class AS relation
 		  JOIN pg_namespace AS namespace ON namespace.oid = relation.relnamespace
 		 WHERE relation.relname = 'application_versions'
@@ -81,7 +80,7 @@ func (r *AgentMediaReferencesRepository) TenantProjects(ctx context.Context) ([]
 	if err != nil {
 		return nil, fmt.Errorf("agent media references: list tenants: %w", err)
 	}
-	return pgx.CollectRows(rows, pgx.RowTo[int64])
+	return pgx.CollectRows(rows, pgx.RowTo[objectids.ProjectID])
 }
 
 // Referenced answers every file any project still names, keyed
@@ -168,5 +167,5 @@ func (r *AgentMediaReferencesRepository) sources(ctx context.Context) ([]agentMe
 
 // AgentMediaReferenceKey is the key Referenced answers for one file.
 func AgentMediaReferenceKey(projectID objectids.ProjectID, file string) string {
-	return strconv.FormatInt(projectID.Int64(), 10) + "/" + strings.TrimSpace(file)
+	return projectID.String() + "/" + strings.TrimSpace(file)
 }

@@ -21,7 +21,6 @@ import (
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	runtimedomain "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/runtime"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/tenantschema"
-	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
@@ -141,7 +140,7 @@ func (s *VectorClaimTokens) Mint(ctx context.Context, request VectorClaimTokenMi
 	// neither memory toolkits nor the memory source.
 	var (
 		live      bool
-		project   *int32
+		project   *objectids.ProjectID
 		actor     *string
 		sources   []string
 		expiresAt *time.Time
@@ -172,7 +171,7 @@ WITH live AS (
     SELECT live.*
     FROM live
     WHERE live.capability_id = ANY ($6::text[])
-      AND live.resource_project_id > 0
+      AND live.resource_project_id <> '00000000-0000-0000-0000-000000000000'::uuid
       AND live.actor_id ~ '^[1-9][0-9]{0,18}$'
       AND live.expires_at > clock_timestamp() + interval '1 second'
 ), revoked AS (
@@ -232,7 +231,7 @@ LEFT JOIN minted ON true`,
 	}
 	return VectorClaimTokenMinted{
 		Minted:    true,
-		ProjectID: objectids.ProjectIDFromInt64(int64(*project)),
+		ProjectID: *project,
 		ActorID:   actorID,
 		Sources:   sources,
 		ExpiresAt: expiresAt.UTC(),
@@ -251,8 +250,8 @@ LEFT JOIN minted ON true`,
 //   - the turn's conversation is bound SERVER-SIDE, three ways that must
 //     agree: the job's client_stream_id (written by Main's own admission, which
 //     refuses a turn whose stream differs from the conversation it locked) is
-//     compared as a uuid (`conversation.uuid = $::uuid`, so a value that is not
-//     a uuid fails closed), and that conversation holds the response message
+//     compared as the chat GUID (`conversation.id = $1`, so a value that is not
+//     a GUID fails closed), and that conversation holds the response message
 //     group whose task_id is this execution (the admission transaction wrote
 //     it). A caller-supplied stream id that names another conversation finds
 //     no response group there and is refused;
@@ -271,10 +270,10 @@ func (s *VectorClaimTokens) personalMemoryTurn(ctx context.Context, turn convers
 	}
 	// No conversation (no agent job, a stream that is not a uuid), or not a
 	// person's own chat turn: no personal memory.
-	if turn.conversation == "" || turn.origin != "manual" {
+	if turn.conversation.IsZero() || turn.origin != "manual" {
 		return conversationTurn{}, false
 	}
-	schema, err := tenantschema.QuoteInt(turn.project)
+	schema, err := tenantschema.Quote(turn.project.String())
 	if err != nil {
 		return conversationTurn{}, false
 	}
@@ -295,7 +294,7 @@ JOIN %[1]s.chat_message_group AS response
 JOIN %[1]s.chat_participant_mapping AS mapping ON mapping.conversation_id = conversation.id
 JOIN %[1]s.chat_participants AS participant
   ON participant.id = mapping.participant_id AND participant.entity_name = 'user'
-WHERE conversation.uuid = $1::uuid`, schema), turn.conversation, turn.root, actor).Scan(&conversations, &private, &people, &isActor)
+WHERE conversation.id = $1`, schema), turn.conversation, turn.root, actor).Scan(&conversations, &private, &people, &isActor)
 	if err != nil {
 		slog.WarnContext(ctx, "vector claim token: could not read the turn's conversation; personal memory is withheld", "err", err)
 		return conversationTurn{}, false
@@ -316,7 +315,7 @@ func (s *VectorClaimTokens) Facts(ctx context.Context, tokenSHA256 [32]byte, int
 		return VectorClaimTokenFacts{}, fmt.Errorf("%w: no database", ErrVectorClaimTokenFactsNotFound)
 	}
 	var (
-		project        int32
+		project        objectids.ProjectID
 		actor          string
 		sources        []string
 		expiresAt      time.Time
@@ -361,11 +360,11 @@ WHERE t.token_sha256 = $1
 		return VectorClaimTokenFacts{}, fmt.Errorf("read vector claim token facts: %w", err)
 	}
 	actorID, err := strconv.ParseInt(actor, 10, 64)
-	if err != nil || actorID <= 0 || project <= 0 {
+	if err != nil || actorID <= 0 || !project.Valid() {
 		return VectorClaimTokenFacts{}, ErrVectorClaimTokenFactsNotFound
 	}
 	facts := VectorClaimTokenFacts{
-		ProjectID: objectids.ProjectIDFromInt64(int64(project)),
+		ProjectID: project,
 		ActorID:   actorID,
 		Sources:   sources,
 		ExpiresAt: expiresAt.UTC(),
@@ -377,7 +376,7 @@ WHERE t.token_sha256 = $1
 	lineage, lineageErr := s.executionConversation(ctx, execution, claimGen)
 	// Bound to no conversation: elitea-vector need not ask the shared-write
 	// question for this token. A failed read leaves it false ("ask").
-	if lineageErr == nil && lineage.conversation == "" {
+	if lineageErr == nil && lineage.conversation.IsZero() {
 		facts.ConversationUnbound = true
 	}
 	if intent == MemoryIntentSharedIndexWrite && !slices.Contains(sources, "memory") {
@@ -403,18 +402,18 @@ WHERE t.token_sha256 = $1
 			slog.WarnContext(ctx, "vector claim token: could not build visibility reader; memory toolkits withheld", "err", srcErr)
 			memoryToolkits = nil
 		} else {
-			hidden, hideErr := sourcesRepo.HiddenToolkits(ctx, objectids.ProjectIDFromInt64(int64(project)), actorID, memoryToolkits)
+			hidden, hideErr := sourcesRepo.HiddenToolkits(ctx, project, actorID, memoryToolkits)
 			if hideErr != nil {
 				slog.WarnContext(ctx, "vector claim token: could not read live hidden memory toolkits; memory toolkits withheld", "err", hideErr)
 				memoryToolkits = nil
 			} else if len(hidden) > 0 {
-				drop := make(map[int64]bool, len(hidden))
+				drop := make(map[objectids.ToolkitID]bool, len(hidden))
 				for _, id := range hidden {
-					drop[id.Int64()] = true
+					drop[id] = true
 				}
 				visible := make([]objectids.ToolkitID, 0, len(memoryToolkits))
 				for _, id := range memoryToolkits {
-					if !drop[id.Int64()] {
+					if !drop[id] {
 						visible = append(visible, id)
 					}
 				}
@@ -454,8 +453,8 @@ type conversationTurn struct {
 	// root is the agent execution the conversation is bound through: the
 	// execution itself, or the run a Code toolkit_call child was spawned from.
 	root         string
-	project      int64
-	conversation string
+	project      objectids.ProjectID
+	conversation objectids.ConversationID
 	// origin is the execution's trigger_origin (shared 0140).
 	origin string
 }
@@ -464,12 +463,12 @@ type conversationTurn struct {
 // (every execution bound to it): both take this transaction-scoped advisory
 // lock first, so a personal read and a shared write in one conversation,
 // asked in parallel, are decided one after the other.
-const conversationLock = `SELECT pg_advisory_xact_lock(hashtextextended('elitea_memory_conversation:' || ($1::bigint)::text || ':' || $2::text, 0))`
+const conversationLock = `SELECT pg_advisory_xact_lock(hashtextextended('elitea_memory_conversation:' || ($1::uuid)::text || ':' || ($2::uuid)::text, 0))`
 
 // taintConversation records that personal memory was read in turn's
 // conversation. Never cleared; the row goes with the conversation.
 func (s *VectorClaimTokens) taintConversation(ctx context.Context, turn conversationTurn) error {
-	if turn.project <= 0 || turn.conversation == "" {
+	if !turn.project.Valid() || turn.conversation.IsZero() {
 		return errors.New("no conversation to taint")
 	}
 	return pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
@@ -478,7 +477,7 @@ func (s *VectorClaimTokens) taintConversation(ctx context.Context, turn conversa
 		}
 		_, err := tx.Exec(ctx, `
 INSERT INTO elitea_runtime.memory_conversation_taints (project_id, conversation_uuid)
-VALUES ($1, $2::uuid)
+VALUES ($1, $2)
 ON CONFLICT DO NOTHING`, turn.project, turn.conversation)
 		return err
 	})
@@ -506,7 +505,7 @@ func (s *VectorClaimTokens) turnTainted(ctx context.Context, turn conversationTu
 	if lineageErr != nil {
 		return false, lineageErr
 	}
-	if turn.conversation == "" {
+	if turn.conversation.IsZero() {
 		return false, nil
 	}
 	var tainted bool
@@ -517,7 +516,7 @@ func (s *VectorClaimTokens) turnTainted(ctx context.Context, turn conversationTu
 		if err := tx.QueryRow(ctx, `
 SELECT EXISTS (
     SELECT 1 FROM elitea_runtime.memory_conversation_taints
-    WHERE project_id = $1 AND conversation_uuid = $2::uuid)`, turn.project, turn.conversation).Scan(&tainted); err != nil {
+    WHERE project_id = $1 AND conversation_uuid = $2)`, turn.project, turn.conversation).Scan(&tainted); err != nil {
 			return err
 		}
 		if tainted {
@@ -539,7 +538,7 @@ SELECT EXISTS (
 // conversationExists reports whether turn's conversation row is still in its
 // tenant schema. A tenant without the table has no such conversation.
 func conversationExists(ctx context.Context, tx pgx.Tx, turn conversationTurn) (bool, error) {
-	schema, err := tenantschema.QuoteInt(turn.project)
+	schema, err := tenantschema.Quote(turn.project.String())
 	if err != nil {
 		return false, err
 	}
@@ -552,7 +551,7 @@ func conversationExists(ctx context.Context, tx pgx.Tx, turn conversationTurn) (
 	}
 	var exists bool
 	err = tx.QueryRow(ctx, fmt.Sprintf(
-		`SELECT EXISTS (SELECT 1 FROM %s.chat_conversations WHERE uuid = $1::uuid)`, schema),
+		`SELECT EXISTS (SELECT 1 FROM %s.chat_conversations WHERE id = $1)`, schema),
 		turn.conversation).Scan(&exists)
 	return exists, err
 }
@@ -571,11 +570,11 @@ func conversationExists(ctx context.Context, tx pgx.Tx, turn conversationTurn) (
 //
 // None for an execution with no agent job at the root (an index ingest, a
 // direct toolkit call from the UI or an API, a toolkit discovery) or with a
-// stream that is not a uuid.
+// stream that is not a chat GUID.
 func (s *VectorClaimTokens) executionConversation(ctx context.Context, executionID string, generation int64) (conversationTurn, error) {
 	var (
 		root       string
-		projection int64
+		projection objectids.ProjectID
 		stream     string
 		origin     string
 	)
@@ -608,9 +607,9 @@ LIMIT 1`, executionID, generation).Scan(&root, &projection, &stream, &origin)
 	if err != nil {
 		return conversationTurn{}, err
 	}
-	parsed, err := uuid.Parse(stream)
-	if err != nil {
+	conversation, ok := objectids.Param[objectids.ConversationID](stream)
+	if !ok {
 		return conversationTurn{}, nil
 	}
-	return conversationTurn{root: root, project: projection, conversation: parsed.String(), origin: origin}, nil
+	return conversationTurn{root: root, project: projection, conversation: conversation, origin: origin}, nil
 }

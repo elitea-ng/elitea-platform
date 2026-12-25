@@ -3,6 +3,8 @@
 //! install on plain PostgreSQL, an upgrade of a database that applied the
 //! released texts (`tests/fixtures/migrations_released/`), and a ledger
 //! checksum that is neither the released nor the current one, refused.
+//! Also the ADR-0068 rewrite of 0011 and 0012: a database that got its GUIDs
+//! before it had these tables.
 
 mod storage_common;
 
@@ -50,7 +52,8 @@ fn the_embedded_set_is_the_directory() {
 /// the retired Python runner hold these values in `schema_migrations`; a
 /// change to a file's bytes makes every such database refuse to start.
 ///
-/// 0001, 0003 and 0005 were rewritten by #1359; a database that applied
+/// 0001, 0003 and 0005 were rewritten by #1359, and 0011 and 0012 for
+/// ADR-0068; a database that applied
 /// their released texts holds [`RELEASED`]'s checksums, which
 /// `migrate::REWRITTEN` accepts.
 #[test]
@@ -103,11 +106,15 @@ fn the_checksums_are_the_ledger_values() {
         ),
         (
             "0011_wiki_sections",
-            "da81f71a41622d48af32cfdf99e1a01e055ba6d070bf3863d0133358589a66eb",
+            "6743cd880906842f3f2e7f24cf9d554574b7b1a040fab59192f1de65042f11af",
         ),
         (
             "0012_wiki_section_pages",
-            "31388b25309c56d2b0b102f35735e4154b37f498fd4fc75917859713681a6801",
+            "ee7c1e1b60f14f1f58e4449b3fe16b6547fbeaf0e88456afb4847bd1503e5201",
+        ),
+        (
+            "0013_guid_ids",
+            "ab119f6d6e0973acd83a36a36d51a10e1e1238208a794cb4e7917ccda03129bc",
         ),
     ]
     .into_iter()
@@ -117,7 +124,7 @@ fn the_checksums_are_the_ledger_values() {
 }
 
 /// The released texts of the rewritten migrations and their checksums.
-const RELEASED: [(&str, &str, &str); 3] = [
+const RELEASED: [(&str, &str, &str); 5] = [
     (
         "0001_wiki_index_storage.sql",
         include_str!("fixtures/migrations_released/0001_wiki_index_storage.sql"),
@@ -132,6 +139,16 @@ const RELEASED: [(&str, &str, &str); 3] = [
         "0005_project_scope.sql",
         include_str!("fixtures/migrations_released/0005_project_scope.sql"),
         "fe71faa1fc925a050ad73b5d3b7313e1cc8ca926d1218fe476ae950bd3a7cac7",
+    ),
+    (
+        "0011_wiki_sections.sql",
+        include_str!("fixtures/migrations_released/0011_wiki_sections.sql"),
+        "da81f71a41622d48af32cfdf99e1a01e055ba6d070bf3863d0133358589a66eb",
+    ),
+    (
+        "0012_wiki_section_pages.sql",
+        include_str!("fixtures/migrations_released/0012_wiki_section_pages.sql"),
+        "31388b25309c56d2b0b102f35735e4154b37f498fd4fc75917859713681a6801",
     ),
 ];
 
@@ -209,11 +226,25 @@ async fn a_fresh_install_needs_no_vector_extension() {
     // The generation's shape is elitea-vector's.
     let bad = sqlx::query(
         "INSERT INTO wikis (project_id, wiki_id, repo, branch, active_generation) \
-         VALUES (1, 'w', 'r', 'main', 'not a generation')",
+         VALUES ('00000000-0000-0000-0000-000000000001', 'w', 'r', 'main', 'not a generation')",
     )
     .execute(&pool)
     .await;
     assert!(bad.is_err());
+}
+
+/// The ledger keeps the released checksums of the rewritten files that the
+/// database applied: those up to the version `last`.
+async fn assert_released_checksums(pool: &sqlx::PgPool, last: &str) {
+    for (name, _, checksum) in RELEASED.iter().filter(|(name, _, _)| &name[..4] <= last) {
+        let recorded: String =
+            sqlx::query_scalar("SELECT checksum FROM schema_migrations WHERE version = $1")
+                .bind(&name[..4])
+                .fetch_one(pool)
+                .await
+                .expect("ledger");
+        assert_eq!(recorded, *checksum, "{name}");
+    }
 }
 
 /// A database that applied the RELEASED texts of 0001-0007 (with the
@@ -284,15 +315,26 @@ async fn a_database_on_the_released_texts_upgrades() {
     .await
     .expect("an index published by the previous release");
 
+    // 0008-0012 apply. 0013 stops on the number-keyed rows and deletes
+    // nothing: only the upgrade, which has the map from a project number to
+    // its GUID, can convert them.
+    let refused = migrate::apply_all(&pool).await;
+    assert!(
+        matches!(&refused, Err(StorageError::Database(error))
+            if error.to_string().contains("holds rows whose project is a number")),
+        "{refused:?}"
+    );
+    let waiting: i64 = sqlx::query_scalar("SELECT count(*) FROM wikis")
+        .fetch_one(&pool)
+        .await
+        .expect("count");
+    assert_eq!(waiting, 1, "the refused migration kept the wiki");
+    common::convert_numbers_to_guids(&pool).await;
     assert_eq!(
-        migrate::apply_all(&pool).await.expect("the new chain"),
-        [
-            "0008".to_owned(),
-            "0009".to_owned(),
-            "0010".to_owned(),
-            "0011".to_owned(),
-            "0012".to_owned()
-        ]
+        migrate::apply_all(&pool)
+            .await
+            .expect("0013 on the converted tables"),
+        ["0013".to_owned()]
     );
     assert!(!relation_exists(&pool, "public.wiki_node_embeddings").await);
     assert!(!relation_exists(&pool, "deepwiki_build.wiki_node_embeddings").await);
@@ -300,22 +342,19 @@ async fn a_database_on_the_released_texts_upgrades() {
     assert!(relation_exists(&pool, "public.host_replicas").await);
     assert!(relation_exists(&pool, "public.host_stop_fences").await);
     assert!(!vector_extension_installed(&pool).await);
-    let kept: (String, Option<String>) =
-        sqlx::query_as("SELECT wiki_id, active_generation FROM wikis")
-            .fetch_one(&pool)
-            .await
-            .expect("the wiki row survives");
-    assert_eq!(kept, ("w".to_owned(), None));
-    // The ledger keeps the released checksums of the rewritten files.
-    for (name, _, checksum) in RELEASED {
-        let recorded: String =
-            sqlx::query_scalar("SELECT checksum FROM schema_migrations WHERE version = $1")
-                .bind(&name[..4])
-                .fetch_one(&pool)
-                .await
-                .expect("ledger");
-        assert_eq!(recorded, checksum, "{name}");
-    }
+    // 0013 deletes nothing: the wiki and its nodes come through, under the
+    // GUID of their project.
+    let kept: Vec<(String, String)> = sqlx::query_as("SELECT project_id::text, wiki_id FROM wikis")
+        .fetch_all(&pool)
+        .await
+        .expect("wikis");
+    assert_eq!(kept, [(common::guid(1), "w".to_owned())]);
+    let nodes: i64 = sqlx::query_scalar("SELECT count(*) FROM wiki_nodes")
+        .fetch_one(&pool)
+        .await
+        .expect("count");
+    assert_eq!(nodes, 1, "the wiki's nodes are kept");
+    assert_released_checksums(&pool, "0007").await;
     // Current, so a rerun applies nothing.
     assert_eq!(
         migrate::apply_all(&pool).await.expect("rerun"),
@@ -354,7 +393,8 @@ async fn the_drop_migration_keeps_an_extension_something_else_uses() {
             "0009".to_owned(),
             "0010".to_owned(),
             "0011".to_owned(),
-            "0012".to_owned()
+            "0012".to_owned(),
+            "0013".to_owned()
         ]
     );
     assert!(vector_extension_installed(&pool).await);
@@ -374,6 +414,8 @@ async fn a_tampered_checksum_of_a_rewritten_migration_is_refused() {
         ("0001", "0001_wiki_index_storage"),
         ("0003", "0003_build_space"),
         ("0005", "0005_project_scope"),
+        ("0011", "0011_wiki_sections"),
+        ("0012", "0012_wiki_section_pages"),
     ] {
         let original: String =
             sqlx::query_scalar("SELECT checksum FROM schema_migrations WHERE version = $1")
@@ -505,7 +547,7 @@ async fn the_ledger_is_written_once_and_guarded() {
     .fetch_optional(&pool)
     .await
     .expect("catalog");
-    assert_eq!(project, Some(("integer".to_owned(), "NO".to_owned())));
+    assert_eq!(project, Some(("uuid".to_owned(), "NO".to_owned())));
 
     // An applied migration whose text changed is refused, before anything
     // new is applied.
@@ -536,6 +578,77 @@ async fn the_ledger_is_written_once_and_guarded() {
         .await
         .expect("catalog");
     assert_eq!((recorded, created), (0, None));
+}
+
+/// The upgrade to GUIDs runs before this engine's own migrations. A database
+/// of a release that ended at 0010 has GUIDs in `wikis` when 0011 and 0012
+/// make their tables: the new tables take the uuid type, and every row stays.
+/// A database that applied the released 0011 and 0012 stays accepted.
+#[tokio::test(flavor = "multi_thread")]
+async fn the_section_tables_follow_a_wiki_that_has_guids_already() {
+    let Some(pool) = common::empty_database("migrate_guid_first").await else {
+        return;
+    };
+    let all = migrate::embedded().expect("valid");
+    migrate::apply(&pool, &all[..10]).await.expect("0001-0010");
+    sqlx::query(
+        "INSERT INTO wikis (project_id, wiki_id, repo, branch) VALUES (1, 'w', 'r', 'main')",
+    )
+    .execute(&pool)
+    .await
+    .expect("a wiki of the older release");
+    common::convert_numbers_to_guids(&pool).await;
+    assert_eq!(
+        migrate::apply_all(&pool).await.expect("0011-0013"),
+        ["0011".to_owned(), "0012".to_owned(), "0013".to_owned()]
+    );
+    for table in ["wikis", "wiki_sections", "wiki_section_pages"] {
+        let kind: String = sqlx::query_scalar(
+            "SELECT data_type::text FROM information_schema.columns \
+             WHERE table_schema = 'public' AND table_name = $1 AND column_name = 'project_id'",
+        )
+        .bind(table)
+        .fetch_one(&pool)
+        .await
+        .expect("catalog");
+        assert_eq!(kind, "uuid", "{table}");
+    }
+    sqlx::query(
+        "INSERT INTO wiki_section_pages (project_id, wiki_id, page_key, fingerprint) \
+         SELECT project_id, wiki_id, 'p', 'f' FROM wikis",
+    )
+    .execute(&pool)
+    .await
+    .expect("the kept wiki takes a section page");
+
+    let Some(released) = common::empty_database("migrate_released_sections").await else {
+        return;
+    };
+    migrate::apply(&released, &all[..10])
+        .await
+        .expect("0001-0010");
+    let texts: Vec<(&str, &str)> = RELEASED
+        .iter()
+        .filter(|(name, _, _)| *name > "0010")
+        .map(|(name, text, _)| (*name, *text))
+        .collect();
+    let texts = migrate::discover_from(texts).expect("valid");
+    migrate::apply(&released, &texts)
+        .await
+        .expect("released 0011 and 0012");
+    assert_eq!(
+        migrate::apply_all(&released).await.expect("0013"),
+        ["0013".to_owned()]
+    );
+    for (name, _, checksum) in RELEASED.iter().filter(|(name, _, _)| *name > "0010") {
+        let recorded: String =
+            sqlx::query_scalar("SELECT checksum FROM schema_migrations WHERE version = $1")
+                .bind(&name[..4])
+                .fetch_one(&released)
+                .await
+                .expect("ledger");
+        assert_eq!(recorded, *checksum, "{name}");
+    }
 }
 
 /// 0006: the model a wiki was embedded with, nullable, unrecorded for a wiki
@@ -578,15 +691,8 @@ async fn the_embedding_model_columns_exist_and_the_migration_leaves_the_dead_bra
     .await
     .expect("a wiki published before 0007");
     assert_eq!(
-        migrate::apply_all(&pool).await.expect("0007"),
-        [
-            "0007".to_owned(),
-            "0008".to_owned(),
-            "0009".to_owned(),
-            "0010".to_owned(),
-            "0011".to_owned(),
-            "0012".to_owned()
-        ]
+        migrate::apply(&pool, &all[..7]).await.expect("0007"),
+        ["0007".to_owned()]
     );
     // Nothing was deleted by the migration: both branches are still there.
     for table in [
@@ -603,6 +709,19 @@ async fn the_embedding_model_columns_exist_and_the_migration_leaves_the_dead_bra
         .expect("branches");
         assert_eq!(branches, ["bm25", "fts"], "{table}");
     }
+    // The rest of the chain. 0013 stops on number-keyed rows; the upgrade
+    // converts them first (stood in for here) and 0013 then keeps every row.
+    migrate::apply(&pool, &all[..12]).await.expect("0008-0012");
+    common::convert_numbers_to_guids(&pool).await;
+    assert_eq!(
+        migrate::apply_all(&pool).await.expect("0013"),
+        ["0013".to_owned()]
+    );
+    let kept: Vec<String> = sqlx::query_scalar("SELECT project_id::text FROM wikis")
+        .fetch_all(&pool)
+        .await
+        .expect("wikis");
+    assert_eq!(kept, [common::guid(1)], "the wiki is kept");
     // The engine's cleanup removes the dead branch and only that.
     let pacing = elitea_deepwiki_engine::storage::cleanup::Pacing {
         batch_pause: std::time::Duration::ZERO,
@@ -662,7 +781,8 @@ async fn the_project_scope_migration_deletes_the_unattributable_index() {
             "0009".to_owned(),
             "0010".to_owned(),
             "0011".to_owned(),
-            "0012".to_owned()
+            "0012".to_owned(),
+            "0013".to_owned()
         ]
     );
     for table in [

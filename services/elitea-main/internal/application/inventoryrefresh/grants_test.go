@@ -39,22 +39,22 @@ func (f *fakeGrants) SourceRow(_ context.Context, _ objectids.ProjectID, toolkit
 }
 
 func inventorySettings(entry map[string]any) map[string]any {
-	return map[string]any{"sources": []any{float64(41)}, "source_configs": map[string]any{"41": entry}}
+	return map[string]any{"sources": []any{tid(41).String()}, "source_configs": map[string]any{tid(41).String(): entry}}
 }
 
 func newRecorder() (Recorder, *fakeGrants) {
 	store := &fakeGrants{grants: map[Key]Grant{}, rows: map[objectids.ToolkitID]map[string]any{
-		41: {"repository": "o/r", "github_configuration": map[string]any{"base_url": "https://api.github.com", "access_token": "ref-1"}},
+		tid(41): {"repository": "o/r", "github_configuration": map[string]any{"base_url": "https://api.github.com", "access_token": "ref-1"}},
 	}}
 	return Recorder{Store: store, Now: func() time.Time { return time.Date(2026, 12, 23, 0, 0, 0, 0, time.UTC) }}, store
 }
 
-var grantKey = Key{ProjectID: 7, ToolkitID: 40, SourceID: 41}
+var grantKey = Key{ProjectID: pid(7), ToolkitID: tid(40), SourceID: tid(41)}
 
 // The person who switches it on is the one it runs as, from the server.
 func TestTheWriterWhoSwitchesItOnIsTheActor(t *testing.T) {
 	recorder, store := newRecorder()
-	if err := recorder.Record(context.Background(), 7, 40, 100, inventorySettings(map[string]any{"auto_refresh": true})); err != nil {
+	if err := recorder.Record(context.Background(), pid(7), tid(40), 100, inventorySettings(map[string]any{"auto_refresh": true})); err != nil {
 		t.Fatal(err)
 	}
 	if got := store.grants[grantKey]; got.ActorUserID != 100 || got.Fingerprint == "" || got.ScopeHash == "" {
@@ -81,10 +81,10 @@ func TestAnotherPersonsChangeOfWhatIsReadMovesTheAuthorityToThem(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			recorder, store := newRecorder()
 			ctx := context.Background()
-			if err := recorder.Record(ctx, 7, 40, 100, inventorySettings(map[string]any{"auto_refresh": true})); err != nil {
+			if err := recorder.Record(ctx, pid(7), tid(40), 100, inventorySettings(map[string]any{"auto_refresh": true})); err != nil {
 				t.Fatal(err)
 			}
-			if err := recorder.Record(ctx, 7, 40, 200, inventorySettings(tc.entry)); err != nil {
+			if err := recorder.Record(ctx, pid(7), tid(40), 200, inventorySettings(tc.entry)); err != nil {
 				t.Fatal(err)
 			}
 			if got := store.grants[grantKey].ActorUserID; got != tc.want {
@@ -99,12 +99,12 @@ func TestAnotherPersonsChangeOfWhatIsReadMovesTheAuthorityToThem(t *testing.T) {
 func TestSwitchingOffForgetsTheConfirmation(t *testing.T) {
 	recorder, store := newRecorder()
 	ctx := context.Background()
-	_ = recorder.Record(ctx, 7, 40, 100, inventorySettings(map[string]any{"auto_refresh": true}))
-	_ = recorder.Record(ctx, 7, 40, 200, inventorySettings(map[string]any{"auto_refresh": false}))
+	_ = recorder.Record(ctx, pid(7), tid(40), 100, inventorySettings(map[string]any{"auto_refresh": true}))
+	_ = recorder.Record(ctx, pid(7), tid(40), 200, inventorySettings(map[string]any{"auto_refresh": false}))
 	if _, ok := store.grants[grantKey]; ok {
 		t.Fatal("a source switched off kept its confirmation")
 	}
-	_ = recorder.Record(ctx, 7, 40, 300, inventorySettings(map[string]any{"auto_refresh": true}))
+	_ = recorder.Record(ctx, pid(7), tid(40), 300, inventorySettings(map[string]any{"auto_refresh": true}))
 	if got := store.grants[grantKey].ActorUserID; got != 300 {
 		t.Fatalf("runs as %d, want 300", got)
 	}
@@ -145,13 +145,13 @@ func TestTheFingerprintFollowsWhereTheSourceReadsFrom(t *testing.T) {
 // An imported or forked toolkit starts with auto-refresh off and keeps the
 // rest of its scope.
 func TestWithoutAutoRefreshSwitchesEverySourceOffAndKeepsTheRest(t *testing.T) {
-	in := map[string]any{"sources": []any{float64(41)}, "source_configs": map[string]any{
-		"41": map[string]any{"auto_refresh": true, "branch": "dev", "min_interval_minutes": float64(30), "auto_refresh_reason": "up_to_date"}}}
+	in := map[string]any{"sources": []any{tid(41).String()}, "source_configs": map[string]any{
+		tid(41).String(): map[string]any{"auto_refresh": true, "branch": "dev", "min_interval_minutes": float64(30), "auto_refresh_reason": "up_to_date"}}}
 	out := WithoutAutoRefresh(in)
 	if len(ParseSettings(out)) != 0 {
 		t.Fatal("a source is still switched on")
 	}
-	entry := objectOf(objectOf(out["source_configs"])["41"])
+	entry := objectOf(objectOf(out["source_configs"])[tid(41).String()])
 	if entry["branch"] != "dev" || entry["min_interval_minutes"] != float64(30) || entry["auto_refresh_reason"] != nil {
 		t.Fatalf("entry %v", entry)
 	}

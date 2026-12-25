@@ -51,7 +51,7 @@ func checkRecoveryPermission(ctx context.Context, tx sqlExecutor, selector app.S
 		return app.ErrNotAllowed
 	}
 	result, err := legacyrbac.NewTransactionResolver(e.queryer).ResolvePermissions(ctx,
-		auth.User{UserID: strconv.FormatInt(selector.ActorUserID, 10)}, auth.PermissionModeDefault, strconv.FormatInt(selector.ProjectID.Int64(), 10))
+		auth.User{UserID: strconv.FormatInt(selector.ActorUserID, 10)}, auth.PermissionModeDefault, selector.ProjectID.String())
 	if errors.Is(err, auth.ErrPermissionDenied) {
 		return app.ErrNotAllowed
 	}
@@ -90,14 +90,14 @@ JOIN elitea_runtime.agent_execution_jobs binding ON binding.client_message_id=re
 JOIN elitea_runtime.execution_jobs j USING(execution_id,generation)
 JOIN elitea_runtime.command_outbox command USING(execution_id,generation)
 JOIN centry.project project ON project.id=j.resource_project_id
-WHERE response.uuid=$1::uuid AND j.tenant_id=$2::integer::text
+WHERE response.uuid=$1::uuid AND j.tenant_id=$2::uuid::text
  AND j.resource_project_id=$2 AND j.projection_project_id=$2
  AND j.actor_id=$3::bigint::text AND j.capability_id=binding.capability_id
  AND j.capability_id IN ('agent.execute.application.v1','agent.execute.adhoc.v1')
  AND j.state='RUNNING' AND j.desired_state IN ('SUSPENDED','RUNNING')
  AND project.suspended=FALSE AND command.retired_at IS NULL
  AND command.authority_granted_at IS NOT NULL AND command.deadline>clock_timestamp()
- AND (conversation.author_id=$3 OR (author.entity_meta->>'id' ~ '^[1-9][0-9]*$' AND (author.entity_meta->>'id')::bigint=$3))
+ AND (conversation.author_id=$3 OR (author.entity_meta->>'id' ~ '^[1-9][0-9]*$' AND author.entity_meta->>'id'= $3::bigint::text))
  AND NOT EXISTS(SELECT 1 FROM elitea_runtime.output_inbox terminal WHERE terminal.execution_id=j.execution_id AND terminal.generation=j.generation)
 FOR NO KEY UPDATE OF j FOR UPDATE OF command,response,conversation`, selector.ResponseMessageID, selector.ProjectID, selector.ActorUserID).
 		Scan(&scope.executionID, &scope.generation, &scope.desired)

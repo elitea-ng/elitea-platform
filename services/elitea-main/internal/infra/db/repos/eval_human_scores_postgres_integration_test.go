@@ -39,7 +39,7 @@ func humanScoreRouter(f evalRunFixture) http.Handler {
 
 func (f evalRunFixture) seedHumanDimension(t *testing.T) string {
 	t.Helper()
-	response := callEvalRoute(t, f.router, http.MethodPost, "/eval_dimensions/prompt_lib/1",
+	response := callEvalRoute(t, f.router, http.MethodPost, "/eval_dimensions/prompt_lib/00000000-0000-0000-0000-000000000001",
 		`{"name":"Tone","description":"Is it warm?","tier":"project","application_id":null,`+
 			`"allowed_engines":["human"],"scale_type":"ordinal","scale_min":1,"scale_max":5,`+
 			`"polarity":"higher_better","default_weight":1,"default_target":4,"default_target_operator":">=",`+
@@ -58,9 +58,9 @@ func (f evalRunFixture) seedHumanDimension(t *testing.T) string {
 // pending_human result per case, which is what the orchestrator writes.
 func (f evalRunFixture) startHumanRun(t *testing.T, router http.Handler, dimensionID string) evaluation.Run {
 	t.Helper()
-	body := fmt.Sprintf(`{"dataset_id":%q,"application_id":900,"application_version_id":%d,"dimension_ids":[%q]}`,
-		f.dataset, f.version, dimensionID)
-	response := callEvalRoute(t, router, http.MethodPost, "/eval_runs/prompt_lib/1", body)
+	body := fmt.Sprintf(`{"dataset_id":%q,"application_id":"00000000-0000-0000-0000-000000000900","application_version_id":%q,"dimension_ids":[%q]}`,
+		f.dataset, f.version.String(), dimensionID)
+	response := callEvalRoute(t, router, http.MethodPost, "/eval_runs/prompt_lib/00000000-0000-0000-0000-000000000001", body)
 	if response.Code != http.StatusCreated {
 		t.Fatalf("start human run: %d %s", response.Code, response.Body.String())
 	}
@@ -73,7 +73,7 @@ func (f evalRunFixture) startHumanRun(t *testing.T, router http.Handler, dimensi
 	}
 	ctx := context.Background()
 	for _, caseID := range f.caseIDs {
-		if err := f.repo.SaveResult(ctx, "1", evaluation.RunResult{
+		if err := f.repo.SaveResult(ctx, "00000000-0000-0000-0000-000000000001", evaluation.RunResult{
 			RunID: run.ID, DatasetCaseID: caseID, DimensionID: dimensionID,
 			Status:   evaluation.ResultStatusPendingHuman,
 			Evidence: map[string]any{"output": "an answer"},
@@ -81,10 +81,10 @@ func (f evalRunFixture) startHumanRun(t *testing.T, router http.Handler, dimensi
 			t.Fatalf("save pending result: %v", err)
 		}
 	}
-	if _, err := f.repo.ClaimRun(ctx, "1", run.ID); err != nil {
+	if _, err := f.repo.ClaimRun(ctx, "00000000-0000-0000-0000-000000000001", run.ID); err != nil {
 		t.Fatalf("claim: %v", err)
 	}
-	if err := f.repo.FinishRun(ctx, "1", run.ID, evaluation.RunStatusFinished, nil, ""); err != nil {
+	if err := f.repo.FinishRun(ctx, "00000000-0000-0000-0000-000000000001", run.ID, evaluation.RunStatusFinished, nil, ""); err != nil {
 		t.Fatalf("finish: %v", err)
 	}
 	return run
@@ -99,7 +99,7 @@ func TestEvalHumanScoreTurnsAPendingResultIntoAScoreAndRecomputesTheHeadline(t *
 	router := humanScoreRouter(fixture)
 	dimensionID := fixture.seedHumanDimension(t)
 	run := fixture.startHumanRun(t, router, dimensionID)
-	path := "/eval_human_scores/prompt_lib/1/" + run.ID
+	path := "/eval_human_scores/prompt_lib/00000000-0000-0000-0000-000000000001/" + run.ID
 
 	if got := fixture.readRun(t, run.ID); got.HeadlineScore != nil {
 		t.Fatalf("headline = %v before any human score, want none", *got.HeadlineScore)
@@ -153,7 +153,7 @@ func TestEvalHumanScoreTurnsAPendingResultIntoAScoreAndRecomputesTheHeadline(t *
 	}
 
 	// The table refuses to change a score.
-	if _, err := fixture.pool.Exec(context.Background(), `UPDATE p_1.eval_human_scores SET native_score = 1`); err == nil {
+	if _, err := fixture.pool.Exec(context.Background(), `UPDATE p_00000000000000000000000000000001.eval_human_scores SET native_score = 1`); err == nil {
 		t.Error("an UPDATE of a human score was accepted")
 	}
 }
@@ -163,11 +163,11 @@ func TestEvalHumanScoreRefusesAResultTheJudgeScoredAndAMissingOne(t *testing.T) 
 	router := humanScoreRouter(fixture)
 	dimensionID := fixture.seedHumanDimension(t)
 	run := fixture.startHumanRun(t, router, dimensionID)
-	path := "/eval_human_scores/prompt_lib/1/" + run.ID
+	path := "/eval_human_scores/prompt_lib/00000000-0000-0000-0000-000000000001/" + run.ID
 
 	// Replace case 0's pending result with a judge-scored one.
 	native, normalized := 5.0, 100.0
-	if err := fixture.repo.SaveResult(context.Background(), "1", evaluation.RunResult{
+	if err := fixture.repo.SaveResult(context.Background(), "00000000-0000-0000-0000-000000000001", evaluation.RunResult{
 		RunID: run.ID, DatasetCaseID: fixture.caseIDs[0], DimensionID: dimensionID,
 		Status: evaluation.ResultStatusOK, NativeScore: &native, NormalizedScore: &normalized,
 	}); err != nil {
@@ -178,7 +178,7 @@ func TestEvalHumanScoreRefusesAResultTheJudgeScoredAndAMissingOne(t *testing.T) 
 		t.Errorf("scoring a judge-scored result: code = %d, want 409: %s", response.Code, response.Body.String())
 	}
 	if _, err := fixture.pool.Exec(context.Background(),
-		`DELETE FROM p_1.eval_results WHERE run_id = $1 AND dataset_case_id = $2`, run.ID, fixture.caseIDs[1]); err != nil {
+		`DELETE FROM p_00000000000000000000000000000001.eval_results WHERE run_id = $1 AND dataset_case_id = $2`, run.ID, fixture.caseIDs[1]); err != nil {
 		t.Fatal(err)
 	}
 	if response := callEvalRoute(t, router, http.MethodPost, path,
@@ -192,7 +192,7 @@ func TestEvalSuiteRoundTripAndStartFreezesItsLimits(t *testing.T) {
 	router := humanScoreRouter(fixture)
 	dimensionID := fixture.seedAIDimension(t)
 
-	created := callEvalRoute(t, router, http.MethodPost, "/eval_suites/prompt_lib/1",
+	created := callEvalRoute(t, router, http.MethodPost, "/eval_suites/prompt_lib/00000000-0000-0000-0000-000000000001",
 		`{"name":"Cheap","description":"d","token_limit_per_case":2000,"cost_limit_per_run":1.5,"on_run_limit":"report"}`)
 	if created.Code != http.StatusCreated {
 		t.Fatalf("create suite: %d %s", created.Code, created.Body.String())
@@ -208,14 +208,14 @@ func TestEvalSuiteRoundTripAndStartFreezesItsLimits(t *testing.T) {
 	}
 
 	// A second suite with the same name (any case) is a conflict.
-	if response := callEvalRoute(t, router, http.MethodPost, "/eval_suites/prompt_lib/1",
+	if response := callEvalRoute(t, router, http.MethodPost, "/eval_suites/prompt_lib/00000000-0000-0000-0000-000000000001",
 		`{"name":"cheap"}`); response.Code != http.StatusConflict {
 		t.Errorf("duplicate name: code = %d, want 409", response.Code)
 	}
 
-	body := fmt.Sprintf(`{"dataset_id":%q,"application_id":900,"application_version_id":%d,"dimension_ids":[%q],"suite_id":%q}`,
-		fixture.dataset, fixture.version, dimensionID, suite.ID)
-	started := callEvalRoute(t, router, http.MethodPost, "/eval_runs/prompt_lib/1", body)
+	body := fmt.Sprintf(`{"dataset_id":%q,"application_id":"00000000-0000-0000-0000-000000000900","application_version_id":%q,"dimension_ids":[%q],"suite_id":%q}`,
+		fixture.dataset, fixture.version.String(), dimensionID, suite.ID)
+	started := callEvalRoute(t, router, http.MethodPost, "/eval_runs/prompt_lib/00000000-0000-0000-0000-000000000001", body)
 	if started.Code != http.StatusCreated {
 		t.Fatalf("start: %d %s", started.Code, started.Body.String())
 	}
@@ -225,7 +225,7 @@ func TestEvalSuiteRoundTripAndStartFreezesItsLimits(t *testing.T) {
 	}
 
 	// Editing the suite afterwards must not change the run that started.
-	if response := callEvalRoute(t, router, http.MethodPut, "/eval_suite/prompt_lib/1/"+suite.ID,
+	if response := callEvalRoute(t, router, http.MethodPut, "/eval_suite/prompt_lib/00000000-0000-0000-0000-000000000001/"+suite.ID,
 		`{"name":"Cheap","token_limit_per_run":5,"on_run_limit":"stop"}`); response.Code != http.StatusOK {
 		t.Fatalf("update suite: %d %s", response.Code, response.Body.String())
 	}
@@ -237,7 +237,7 @@ func TestEvalSuiteRoundTripAndStartFreezesItsLimits(t *testing.T) {
 	}
 
 	// The limit marker is read back on the run.
-	if err := fixture.repo.MarkLimitReached(context.Background(), "1", run.ID, evaluation.LimitReachedCost); err != nil {
+	if err := fixture.repo.MarkLimitReached(context.Background(), "00000000-0000-0000-0000-000000000001", run.ID, evaluation.LimitReachedCost); err != nil {
 		t.Fatal(err)
 	}
 	if got := fixture.readRun(t, run.ID); got.LimitReached != evaluation.LimitReachedCost {
@@ -246,11 +246,11 @@ func TestEvalSuiteRoundTripAndStartFreezesItsLimits(t *testing.T) {
 
 	// The table refuses what the handler would: a non-positive limit.
 	if _, err := fixture.pool.Exec(context.Background(),
-		`INSERT INTO p_1.eval_suites (name, token_limit_per_run) VALUES ('bad', 0)`); err == nil {
+		`INSERT INTO p_00000000000000000000000000000001.eval_suites (name, token_limit_per_run) VALUES ('bad', 0)`); err == nil {
 		t.Error("a zero limit was stored")
 	}
 
-	if response := callEvalRoute(t, router, http.MethodDelete, "/eval_suite/prompt_lib/1/"+suite.ID, ""); response.Code != http.StatusNoContent {
+	if response := callEvalRoute(t, router, http.MethodDelete, "/eval_suite/prompt_lib/00000000-0000-0000-0000-000000000001/"+suite.ID, ""); response.Code != http.StatusNoContent {
 		t.Errorf("delete: %d", response.Code)
 	}
 	// The run keeps its frozen limits after its suite is gone.
@@ -280,27 +280,27 @@ func TestEvaluationUsageReadsRunAndCaseSpendFromTheRequestLog(t *testing.T) {
 	plantRunCall(t, pool, 1, 7, "eval:1:case:21", now, "gpt-4o", 200, 1000, 500)
 	plantRunCall(t, pool, 1, 7, "eval:11:case:2", now, "gpt-4o", 200, 9999, 9999)
 
-	run, err := repo.EvaluationUsage(ctx, "1", "1", "")
+	run, err := repo.EvaluationUsage(ctx, "00000000-0000-0000-0000-000000000001", "1", "")
 	require.NoError(t, err)
 	require.EqualValues(t, 100+50+1000+500, run.Tokens, "the agent's calls of the whole run: not the judge, not run 11")
 	require.Greater(t, run.CostUSD, 0.0)
 	require.False(t, run.CostUnknown, "every call is priced")
 
-	one, err := repo.EvaluationUsage(ctx, "1", "1", "2")
+	one, err := repo.EvaluationUsage(ctx, "00000000-0000-0000-0000-000000000001", "1", "2")
 	require.NoError(t, err)
 	require.EqualValues(t, 100+50, one.Tokens, "case 2 is the agent turn only, not its judge and not case 21")
 
 	plantRunCall(t, pool, 1, 7, "eval:1:case:5", now, "unpriced-model", 200, 10, 5)
-	unpriced, err := repo.EvaluationUsage(ctx, "1", "1", "5")
+	unpriced, err := repo.EvaluationUsage(ctx, "00000000-0000-0000-0000-000000000001", "1", "5")
 	require.NoError(t, err)
 	require.EqualValues(t, 15, unpriced.Tokens)
 	require.True(t, unpriced.CostUnknown, "a call the catalogue does not price makes the cost unknown, not zero")
 	require.Zero(t, unpriced.CostUSD)
-	whole, err := repo.EvaluationUsage(ctx, "1", "1", "")
+	whole, err := repo.EvaluationUsage(ctx, "00000000-0000-0000-0000-000000000001", "1", "")
 	require.NoError(t, err)
 	require.True(t, whole.CostUnknown, "one unpriced call makes the run's cost a lower bound")
 
-	none, err := repo.EvaluationUsage(ctx, "1", "1", "3")
+	none, err := repo.EvaluationUsage(ctx, "00000000-0000-0000-0000-000000000001", "1", "3")
 	require.NoError(t, err)
 	require.EqualValues(t, 0, none.Tokens)
 }
@@ -314,17 +314,17 @@ func TestEvalSaveResultNeverMovesAHumanScoreBackToPending(t *testing.T) {
 	run := fixture.startHumanRun(t, router, dimensionID)
 	ctx := context.Background()
 
-	if response := callEvalRoute(t, router, http.MethodPost, "/eval_human_scores/prompt_lib/1/"+run.ID,
+	if response := callEvalRoute(t, router, http.MethodPost, "/eval_human_scores/prompt_lib/00000000-0000-0000-0000-000000000001/"+run.ID,
 		scoreBody(fixture.caseIDs[0], dimensionID, 4, "")); response.Code != http.StatusCreated {
 		t.Fatalf("score: %d %s", response.Code, response.Body.String())
 	}
-	if err := fixture.repo.SaveResult(ctx, "1", evaluation.RunResult{
+	if err := fixture.repo.SaveResult(ctx, "00000000-0000-0000-0000-000000000001", evaluation.RunResult{
 		RunID: run.ID, DatasetCaseID: fixture.caseIDs[0], DimensionID: dimensionID,
 		Status: evaluation.ResultStatusPendingHuman,
 	}); err != nil {
 		t.Fatalf("save: %v", err)
 	}
-	results, _, err := fixture.repo.ListResults(ctx, "1", run.ID, evaluation.ResultPage{Limit: 10})
+	results, _, err := fixture.repo.ListResults(ctx, "00000000-0000-0000-0000-000000000001", run.ID, evaluation.ResultPage{Limit: 10})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -341,32 +341,32 @@ func TestEvalFinishRunRecomputesTheHeadlineFromStoredResults(t *testing.T) {
 	fixture := newEvalRunFixture(t)
 	router := humanScoreRouter(fixture)
 	dimensionID := fixture.seedHumanDimension(t)
-	body := fmt.Sprintf(`{"dataset_id":%q,"application_id":900,"application_version_id":%d,"dimension_ids":[%q]}`,
-		fixture.dataset, fixture.version, dimensionID)
-	started := callEvalRoute(t, router, http.MethodPost, "/eval_runs/prompt_lib/1", body)
+	body := fmt.Sprintf(`{"dataset_id":%q,"application_id":"00000000-0000-0000-0000-000000000900","application_version_id":%q,"dimension_ids":[%q]}`,
+		fixture.dataset, fixture.version.String(), dimensionID)
+	started := callEvalRoute(t, router, http.MethodPost, "/eval_runs/prompt_lib/00000000-0000-0000-0000-000000000001", body)
 	var run evaluation.Run
 	if err := json.Unmarshal(started.Body.Bytes(), &run); err != nil {
 		t.Fatal(err)
 	}
 	ctx := context.Background()
 	for _, caseID := range fixture.caseIDs {
-		if err := fixture.repo.SaveResult(ctx, "1", evaluation.RunResult{
+		if err := fixture.repo.SaveResult(ctx, "00000000-0000-0000-0000-000000000001", evaluation.RunResult{
 			RunID: run.ID, DatasetCaseID: caseID, DimensionID: dimensionID, Status: evaluation.ResultStatusPendingHuman,
 		}); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if _, err := fixture.repo.ClaimRun(ctx, "1", run.ID); err != nil {
+	if _, err := fixture.repo.ClaimRun(ctx, "00000000-0000-0000-0000-000000000001", run.ID); err != nil {
 		t.Fatal(err)
 	}
 	// A reviewer scores while the run is still running; the run's own headline
 	// read (nil) is stale by the time it finishes.
-	if response := callEvalRoute(t, router, http.MethodPost, "/eval_human_scores/prompt_lib/1/"+run.ID,
+	if response := callEvalRoute(t, router, http.MethodPost, "/eval_human_scores/prompt_lib/00000000-0000-0000-0000-000000000001/"+run.ID,
 		scoreBody(fixture.caseIDs[0], dimensionID, 5, "")); response.Code != http.StatusCreated {
 		t.Fatalf("score: %d %s", response.Code, response.Body.String())
 	}
 	stale := 10.0
-	if err := fixture.repo.FinishRun(ctx, "1", run.ID, evaluation.RunStatusFinished, &stale, ""); err != nil {
+	if err := fixture.repo.FinishRun(ctx, "00000000-0000-0000-0000-000000000001", run.ID, evaluation.RunStatusFinished, &stale, ""); err != nil {
 		t.Fatal(err)
 	}
 	if got := fixture.readRun(t, run.ID); got.HeadlineScore == nil || *got.HeadlineScore != 100 {

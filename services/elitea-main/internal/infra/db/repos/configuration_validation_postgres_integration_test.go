@@ -5,7 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/testpg"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"os"
 	"strings"
 	"testing"
@@ -32,22 +32,20 @@ func TestTenantBoundariesRejectMissingLegacySchema(t *testing.T) {
 	pool := newMigratedPostgresIntegrationPool(t)
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	if _, err := pool.Exec(ctx, `INSERT INTO centry.project (id) VALUES (2)`); err != nil {
-		t.Fatal(err)
-	}
+	seedBareProject(t, pool, objectids.ProjectIDFromTestNumber(2))
 
 	runner := migrate.New(pool, platformmigrations.Files)
-	if err := runner.ApplyTenant(ctx, 2); err == nil || !strings.Contains(err.Error(), "tenant schema p_2 does not exist") {
+	if err := runner.ApplyTenant(ctx, g7Project(2)); err == nil || !strings.Contains(err.Error(), "tenant schema p_00000000000000000000000000000002 does not exist") {
 		t.Fatalf("missing-schema migration error = %v", err)
 	}
 
 	callbackCalled := false
 	executor := tenant.NewExecutor(pool)
-	err := executor.WithinTx(ctx, tenant.Project{ID: 2}, pgx.TxOptions{}, func(context.Context, pgx.Tx) error {
+	err := executor.WithinTx(ctx, tenant.Project{ID: g7Project(2)}, pgx.TxOptions{}, func(context.Context, pgx.Tx) error {
 		callbackCalled = true
 		return nil
 	})
-	if err == nil || !strings.Contains(err.Error(), "schema p_2 does not exist") {
+	if err == nil || !strings.Contains(err.Error(), "schema p_00000000000000000000000000000002 does not exist") {
 		t.Fatalf("missing-schema transaction error = %v", err)
 	}
 	if callbackCalled {
@@ -72,7 +70,7 @@ func TestTenantMigrationPreservesLegacyConfigurationDelete(t *testing.T) {
 	digest := make([]byte, 32)
 
 	if _, err := pool.Exec(ctx, `
-INSERT INTO p_1.configuration_revisions (
+INSERT INTO p_00000000000000000000000000000001.configuration_revisions (
     revision_id, configuration_id, configuration_type, settings_entry_id,
     settings_entry_version, settings_content_digest, input_bundle_id,
     catalog_revision, catalog_digest, schema_id, schema_revision,
@@ -83,13 +81,13 @@ INSERT INTO p_1.configuration_revisions (
 )`, digest); err != nil {
 		t.Fatalf("seed shadow revision: %v", err)
 	}
-	if _, err := pool.Exec(ctx, `DELETE FROM p_1.configuration WHERE id = 1`); err != nil {
+	if _, err := pool.Exec(ctx, `DELETE FROM p_00000000000000000000000000000001.configuration WHERE id = 1`); err != nil {
 		t.Fatalf("tenant expansion blocked legacy configuration delete: %v", err)
 	}
 	var configurationID *int
 	if err := pool.QueryRow(ctx, `
 SELECT configuration_id
-FROM p_1.configuration_revisions
+FROM p_00000000000000000000000000000001.configuration_revisions
 WHERE revision_id = 'legacy-delete-shadow'`).Scan(&configurationID); err != nil {
 		t.Fatalf("read detached shadow revision: %v", err)
 	}
@@ -163,6 +161,7 @@ func TestPostgresServiceBackedCancellationControlPlane(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
+		defer func() { _ = cancelTx.Rollback(context.WithoutCancel(t.Context())) }()
 		finished := false
 		defer func() {
 			if !finished {
@@ -696,92 +695,56 @@ type postgresOutboxOrderingFixture struct {
 // still bounded: scripts/go/workspace-run.sh caps the whole package.
 const postgresIntegrationDeadline = 120 * time.Second
 
-// postgresIntegrationTenant is the legacy project whose tenant history the
-// seed and the template cover.
+// postgresIntegrationTenant is the number the default tenant has in the names
+// of the fixtures: test number 1. It is not an id any more. Write
+// postgresIntegrationTenantID, and the schema name with postgresIntegrationSchema.
 const postgresIntegrationTenant int64 = 1
 
-// postgresIntegrationTemplate names the template database that
-// newMigratedPostgresIntegrationPool copies. TestMain sets it.
-var postgresIntegrationTemplate string
+// postgresIntegrationTenantID is the default project of every migrated test
+// database (dbtest.DefaultProject): its tenant schema is migrated and empty,
+// apart from the configuration fixture below.
+var postgresIntegrationTenantID = dbtest.DefaultProject
+
+// postgresIntegrationSchema is the tenant schema of the default project,
+// "p_00000000000000000000000000000001".
+const postgresIntegrationSchema = "p_00000000000000000000000000000001"
 
 // postgresIntegrationURL resolves the PostgreSQL server for this package.
-func postgresIntegrationURL() string {
-	databaseURL := testpg.DSN(os.Getenv(postgresIntegrationDatabaseURL))
-	if databaseURL == "" && os.Getenv("ELITEA_TEST_USE_SERVICE_DATABASE_URL") == "1" {
-		databaseURL = testpg.DSN(os.Getenv("DATABASE_URL"))
-	}
-	return databaseURL
-}
+func postgresIntegrationURL() string { return dbtest.ServerURL() }
 
-// TestMain builds one template database for the whole package.
-//
-// Before #425 each of the 78 migrated tests replayed the ledgered migration
-// corpus into its own database. One replay costs about 1.5 s to 3 s, so the
-// replays were most of the package duration and pushed it past the 600 s Go
-// default timeout. The template holds the same schema, and every test copies
-// it with CREATE DATABASE ... TEMPLATE.
-//
-// The template is built by the same migrate.Runner that a deployment uses, and
-// its name carries the SHA-256 checksum of every migration. A new migration
-// makes a new name, so a stale template can never be selected.
-func TestMain(m *testing.M) {
-	databaseURL := postgresIntegrationURL()
-	if databaseURL == "" {
-		// Every PostgreSQL test in this package skips itself. Run the rest.
-		os.Exit(m.Run())
-	}
+// postgresIntegrationSpec is the catalog every migrated test database holds: a
+// converted (GUID) database, as a fresh install of the upgrade program makes it
+// (dbtest.ConvertedSpec). The migrations run on an empty database, then the
+// conversion in place; the result is a template that stays on the server, keyed
+// by the checksums of the migrations and the sources of the conversion, and each
+// test copies it with CREATE DATABASE ... TEMPLATE. A test of an older history
+// (a legacy-shaped table, one migration on its own) does not use it: it starts
+// from newPostgresIntegrationPool, the empty database.
+func postgresIntegrationSpec() dbtest.Spec { return dbtest.ConvertedSpec() }
 
-	ctx, cancel := dbtest.BuildContext(context.Background())
-	adminConfig, err := pgxpool.ParseConfig(databaseURL)
-	if err != nil {
-		fmt.Fprintf(os.Stderr, "parse %s: %v\n", postgresIntegrationDatabaseURL, err)
-		cancel()
-		os.Exit(1)
-	}
-	adminConfig.MaxConns = 4
-	adminPool, err := pgxpool.NewWithConfig(ctx, adminConfig)
-	if err != nil {
-		fmt.Fprintf(os.Stderr, "open PostgreSQL admin pool: %v\n", err)
-		cancel()
-		os.Exit(1)
-	}
-	templateName, err := dbtest.EnsureTemplate(ctx, adminPool, postgresIntegrationSpec())
-	adminPool.Close()
-	cancel()
-	if err != nil {
-		fmt.Fprintf(os.Stderr, "build PostgreSQL integration template: %v\n", err)
-		os.Exit(1)
-	}
-	postgresIntegrationTemplate = templateName
-	os.Exit(m.Run())
-}
-
-// postgresIntegrationSpec describes the migrated schema that the template
-// holds. The migration corpus is the embedded ledgered corpus, never a dump.
-func postgresIntegrationSpec() dbtest.Spec {
-	return dbtest.Spec{
-		Files:   platformmigrations.Files,
-		Seed:    postgresIntegrationSeedSQL,
-		Tenants: []int64{postgresIntegrationTenant},
-	}
-}
-
-// newMigratedPostgresIntegrationPool returns a private database that already
-// holds the seed and the full ledgered migration history.
+// newMigratedPostgresIntegrationPool returns a private database that holds the
+// converted catalog: the default project (postgresIntegrationTenantID, test
+// number 1) with its migrated tenant schema, the dev user (number 1), and the
+// configuration fixture "integration_fixture". Everything else is the test's to
+// seed: dbtest.Database has typed seed helpers (see newMigratedPostgresIntegrationDatabase).
 func newMigratedPostgresIntegrationPool(t *testing.T) *pgxpool.Pool {
 	t.Helper()
-	if postgresIntegrationURL() == "" {
-		t.Skipf("set %s to run the PostgreSQL 16-18 service-integration test", postgresIntegrationDatabaseURL)
-	}
-	if postgresIntegrationTemplate == "" {
-		t.Fatalf("TestMain did not build the PostgreSQL integration template")
-	}
-	pool := newPostgresIntegrationPoolFromTemplate(t, postgresIntegrationTemplate)
-	verifyPostgresIntegrationSchema(t, pool)
-	return pool
+	return newMigratedPostgresIntegrationDatabase(t).Pool
 }
 
-// newPostgresIntegrationPool returns a private empty database.
+// newMigratedPostgresIntegrationDatabase is newMigratedPostgresIntegrationPool
+// with the helpers of dbtest.Database: CreateProject, SeedAgent, SeedToolkit,
+// SeedSkill, SeedChat, SeedConfiguration and SeedUser, which return typed ids.
+func newMigratedPostgresIntegrationDatabase(t *testing.T) *dbtest.Database {
+	t.Helper()
+	db := dbtest.New(t)
+	verifyPostgresIntegrationSchema(t, db.Pool)
+	seedPostgresIntegrationFixture(t, db)
+	return db
+}
+
+// newPostgresIntegrationPool returns a private empty database: no schema at
+// all. A test that checks an older history builds what it needs on it.
 func newPostgresIntegrationPool(t *testing.T) *pgxpool.Pool {
 	t.Helper()
 	return newPostgresIntegrationPoolFromTemplate(t, "")
@@ -864,95 +827,29 @@ func newPostgresIntegrationPoolFromTemplate(t *testing.T, templateName string) *
 	return pool
 }
 
-// postgresIntegrationSeedSQL is the minimum legacy project schema. It runs
-// before the ledgered migrations, because the tenant history alters these
-// legacy tables. It is part of the template fingerprint, so an edit here makes
-// a new template.
-const postgresIntegrationSeedSQL = `
-CREATE SCHEMA centry;
-CREATE TABLE centry.project (
-    id INTEGER PRIMARY KEY,
-    create_success BOOLEAN NOT NULL DEFAULT TRUE,
-    suspended BOOLEAN NOT NULL DEFAULT FALSE
-);
-INSERT INTO centry.project (id, create_success, suspended)
-VALUES (1, TRUE, FALSE);
-CREATE TABLE centry.notifications (
-    id SERIAL PRIMARY KEY,
-    uuid UUID NOT NULL UNIQUE,
-    is_seen BOOLEAN NOT NULL,
-    project_id INTEGER,
-    user_id INTEGER NOT NULL,
-    meta JSONB NOT NULL,
-    event_type VARCHAR NOT NULL,
-    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
-    updated_at TIMESTAMPTZ
-);
-CREATE INDEX ix_centry_notifications_user_id
-    ON centry.notifications (user_id);
-CREATE SCHEMA p_1;
-CREATE TABLE p_1.application_versions (
-    id SERIAL PRIMARY KEY,
-    llm_settings JSONB NOT NULL DEFAULT '{}'::jsonb
-);
--- The skills pair is part of the "minimum legacy project schema" because the
--- tenant history now alters it (tenant/0122_skill_publishing.sql, #249), the
--- same way application_versions above is here for 0121. It is defined HERE and
--- nowhere else in this package: seedCurrentAgentContinuationSchema (#268) used
--- to declare its own copy, and two CREATE TABLEs for one table is a duplicate-
--- relation error for every test that runs both. The author/owner columns carry
--- fixture defaults so the terser inserts in that seed still work.
-CREATE TABLE p_1.skills (
-    id SERIAL PRIMARY KEY,
-    name VARCHAR(128) NOT NULL,
-    description VARCHAR(2304) NOT NULL,
-    owner_id INTEGER NOT NULL DEFAULT 1,
-    author_id INTEGER NOT NULL DEFAULT 1,
-    meta JSONB DEFAULT '{}'::jsonb
-);
-CREATE TABLE p_1.skill_versions (
-    id SERIAL PRIMARY KEY,
-    skill_id INTEGER NOT NULL REFERENCES p_1.skills(id) ON DELETE CASCADE,
-    name VARCHAR(128) NOT NULL DEFAULT 'base',
-    instructions TEXT NOT NULL,
-    author_id INTEGER NOT NULL DEFAULT 1,
-    meta JSONB DEFAULT '{}'::jsonb
-);
-CREATE TABLE p_1.configuration (
-    id SERIAL PRIMARY KEY,
-    uuid UUID NOT NULL UNIQUE,
-    project_id INTEGER NOT NULL,
-    label VARCHAR,
-    elitea_title VARCHAR NOT NULL UNIQUE,
-    type VARCHAR NOT NULL,
-    section VARCHAR NOT NULL,
-    data JSONB NOT NULL,
-    meta JSONB NOT NULL,
-    shared BOOLEAN NOT NULL,
-    status_ok BOOLEAN NOT NULL,
-    status_logs TEXT,
-    source VARCHAR NOT NULL,
-    author_id INTEGER,
-    created_at TIMESTAMP NOT NULL DEFAULT now(),
-    updated_at TIMESTAMP
-);
-INSERT INTO p_1.configuration (
-    id, uuid, project_id, label, elitea_title, type, section, data, meta,
-    shared, status_ok, status_logs, source, author_id
-, created_at) VALUES (
-    1, '00000000-0000-0000-0000-000000000001', 1, 'Integration fixture',
-    'integration_fixture', 'openapi', 'credentials', '{}'::jsonb, '{}'::jsonb,
-    false, false, NULL, 'user', 1
-, now() AT TIME ZONE 'UTC');
-SELECT setval(pg_get_serial_sequence('p_1.configuration', 'id'), (SELECT MAX(id) FROM p_1.configuration));`
+// seedPostgresIntegrationFixture gives the default project the configuration
+// row that the configuration tests read first: "integration_fixture", an
+// openapi credentials section, id 1 and uuid ...0001. Its id stays a number (a
+// configuration is not one of the objects that moved to GUIDs); the uuid is
+// what a pin names.
+func seedPostgresIntegrationFixture(t *testing.T, db *dbtest.Database) {
+	t.Helper()
+	db.SeedConfiguration(t, postgresIntegrationTenantID, dbtest.ConfigurationSeed{
+		UUID: objectids.ObjectIDFromTestNumber(1), Label: "Integration fixture",
+		Title: "integration_fixture", Type: "openapi", Section: "credentials",
+	})
+}
 
 // verifyPostgresIntegrationSchema proves that the database this test received
-// carries the ledgered migration history, not a copy that drifted from it.
+// carries the ledgered migration history and the converted shape, not a copy
+// that drifted from either.
 //
 // It runs on every copied database, so a template that does not match the
 // corpus fails the first test that uses it. CheckHead compares the recorded
-// SHA-256 of every migration against the embedded corpus. The column check
-// then proves that the tenant history really ran against the legacy table.
+// SHA-256 of every migration against the embedded corpus (the tenant ledger of
+// the default project is keyed by its GUID). The column check proves that the
+// conversion ran: the id of an agent is a uuid, and the only project schema is
+// the GUID form of the default project.
 func verifyPostgresIntegrationSchema(t *testing.T, pool *pgxpool.Pool) {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), postgresIntegrationDeadline)
@@ -962,23 +859,17 @@ func verifyPostgresIntegrationSchema(t *testing.T, pool *pgxpool.Pool) {
 	if err := runner.CheckHead(ctx, migrate.ScopeShared, "platform"); err != nil {
 		t.Fatalf("verify shared migration head: %v", err)
 	}
-	if err := runner.CheckHead(ctx, migrate.ScopeTenant, "1"); err != nil {
+	if err := runner.CheckHead(ctx, migrate.ScopeTenant, postgresIntegrationTenantID.String()); err != nil {
 		t.Fatalf("verify tenant migration head: %v", err)
 	}
-	expectedConfigurationColumns := []string{
-		"id", "uuid", "project_id", "label", "elitea_title", "type", "section",
-		"data", "meta", "shared", "status_ok", "status_logs", "source",
-		"author_id", "created_at", "updated_at",
-	}
-	var configurationColumns []string
+	var applicationID string
 	if err := pool.QueryRow(ctx, `
-SELECT array_agg(column_name::text ORDER BY ordinal_position)
-FROM information_schema.columns
-WHERE table_schema = 'p_1' AND table_name = 'configuration'`).Scan(&configurationColumns); err != nil {
-		t.Fatalf("read legacy configuration columns after tenant migration: %v", err)
+SELECT data_type FROM information_schema.columns
+WHERE table_schema = $1 AND table_name = 'applications' AND column_name = 'id'`, postgresIntegrationSchema).Scan(&applicationID); err != nil {
+		t.Fatalf("read the type of applications.id after the conversion: %v", err)
 	}
-	if strings.Join(configurationColumns, ",") != strings.Join(expectedConfigurationColumns, ",") {
-		t.Fatalf("tenant migration changed the legacy configuration shape: got %v", configurationColumns)
+	if applicationID != "uuid" {
+		t.Fatalf("applications.id is %s: the database is not converted", applicationID)
 	}
 }
 
@@ -998,7 +889,7 @@ func seedPostgresOutboxOrderingFixtures(t *testing.T, pool *pgxpool.Pool, base t
 INSERT INTO elitea_runtime.input_bundles (
     input_bundle_id, immutable_version, media_type, resource_project_id,
     manifest_digest, manifest_size, manifest_bytes, created_by
-) VALUES ('bundle-outbox-order', 'v1', 'application/x-protobuf', 1,
+) VALUES ('bundle-outbox-order', 'v1', 'application/x-protobuf', '00000000-0000-0000-0000-000000000001'::uuid,
           $1, $2, $3, 'postgres-outbox-order-test')`,
 		digest[:], int64(len(manifest)), manifest)
 
@@ -1030,7 +921,7 @@ INSERT INTO elitea_runtime.execution_jobs (
     settings_entry_id, state, desired_state
 ) VALUES (
     $1, $2, $3, 'tenant-postgres',
-    1, 1, 'actor-postgres-test', 'principal-postgres-test',
+    '00000000-0000-0000-0000-000000000001'::uuid, '00000000-0000-0000-0000-000000000001'::uuid, 'actor-postgres-test', 'principal-postgres-test',
     $4, 'v1', 'bundle-outbox-order',
     $5, 'postgres-outbox-order', $3,
     CASE WHEN $4 = 'configuration.validate.v1' THEN $6::text END,
@@ -1212,8 +1103,8 @@ func postgresValidationFrame(t *testing.T, suffix string) outputapp.Configuratio
 	frame := outputapp.ConfigurationValidationFrame{
 		StreamID:            executionID + ":1",
 		TenantID:            "tenant-postgres",
-		ResourceProjectID:   "1",
-		ProjectionProjectID: "1",
+		ResourceProjectID:   "00000000-0000-0000-0000-000000000001",
+		ProjectionProjectID: "00000000-0000-0000-0000-000000000001",
 		WorkloadSessionID:   "session-postgres-" + suffix,
 		ProducerID:          "producer-postgres-" + suffix,
 		EventID:             commandID + ":1",
@@ -1339,7 +1230,7 @@ func seedPostgresValidationExecution(t *testing.T, pool *pgxpool.Pool, frame out
 INSERT INTO elitea_runtime.input_bundles (
     input_bundle_id, immutable_version, media_type, resource_project_id,
     manifest_digest, manifest_size, manifest_bytes, created_by
-) VALUES ($1, $2, 'application/x-protobuf', 1, $3, $4, $5, $6)`,
+) VALUES ($1, $2, 'application/x-protobuf', '00000000-0000-0000-0000-000000000001'::uuid, $3, $4, $5, $6)`,
 		binding.InputBundleID,
 		binding.SettingsEntryVersion,
 		binding.InputBundleDigest[:],
@@ -1363,7 +1254,7 @@ INSERT INTO elitea_runtime.input_bundle_entries (
 		settingsBytes,
 	)
 	postgresMustExec(t, ctx, tx, `
-INSERT INTO p_1.configuration_revisions (
+INSERT INTO p_00000000000000000000000000000001.configuration_revisions (
     revision_id, configuration_id, configuration_type, settings_entry_id,
     settings_entry_version, settings_content_digest, input_bundle_id,
     catalog_revision, catalog_digest, schema_id, schema_revision,
@@ -1392,7 +1283,7 @@ INSERT INTO elitea_runtime.execution_jobs (
     catalog_digest, schema_id, schema_revision, schema_digest,
     settings_entry_id, state, desired_state
 ) VALUES (
-    $1, $2, $3, $4, 1, 1, $5, $6,
+    $1, $2, $3, $4, '00000000-0000-0000-0000-000000000001'::uuid, '00000000-0000-0000-0000-000000000001'::uuid, $5, $6,
     'configuration.validate.v1', 'v1', $7, $8, $9, $10,
     $11, $12, $13, $14, $15, $16, $17, $18, 'CLAIMED', $19
 )`,
@@ -1696,7 +1587,7 @@ WHERE execution_id = $1 AND generation = $2`, frame.Fence.ExecutionID, int64(fra
 SELECT count(*) FROM elitea_runtime.configuration_validation_results
 WHERE execution_id = $1 AND generation = $2`, frame.Fence.ExecutionID, int64(frame.Fence.Generation))
 	assertPostgresCount(t, ctx, pool, 0, `
-SELECT count(*) FROM p_1.configuration_validation_projection
+SELECT count(*) FROM p_00000000000000000000000000000001.configuration_validation_projection
 WHERE execution_id = $1 AND execution_generation = $2`, frame.Fence.ExecutionID, int64(frame.Fence.Generation))
 }
 

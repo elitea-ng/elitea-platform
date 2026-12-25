@@ -90,7 +90,7 @@ func TestListToolkitsTranslatesLimitAndOffsetIntoAPage(t *testing.T) {
 			repo := &pagingRepo{}
 			response := httptest.NewRecorder()
 			instanceRouter(repo).ServeHTTP(response,
-				httptest.NewRequest(http.MethodGet, "/tools/prompt_lib/1"+testCase.query, nil))
+				httptest.NewRequest(http.MethodGet, "/tools/prompt_lib/00000000-0000-0000-0000-000000000001"+testCase.query, nil))
 
 			if response.Code != http.StatusOK {
 				t.Fatalf("status=%d: %s", response.Code, response.Body.String())
@@ -122,7 +122,7 @@ func TestListToolkitsPassesTheMCPAndQueryFilterThrough(t *testing.T) {
 			repo := &pagingRepo{}
 			response := httptest.NewRecorder()
 			instanceRouter(repo).ServeHTTP(response,
-				httptest.NewRequest(http.MethodGet, "/tools/prompt_lib/1"+testCase.query, nil))
+				httptest.NewRequest(http.MethodGet, "/tools/prompt_lib/00000000-0000-0000-0000-000000000001"+testCase.query, nil))
 
 			if response.Code != http.StatusOK {
 				t.Fatalf("status=%d: %s", response.Code, response.Body.String())
@@ -140,10 +140,11 @@ func TestListToolkitsPassesTheMCPAndQueryFilterThrough(t *testing.T) {
 
 // The list orders the caller's own pins first (issue 3957), so the handler
 // must hand the repository the caller's user id; a token without an owning
-// user, no user at all, or the public project (default id 1, which has no
+// user, no user at all, or the public project (which has no
 // pins) orders by age alone.
 func TestListToolkitsPassesTheCallerForPinnedFirst(t *testing.T) {
-	t.Parallel()
+	// The deployment names its public project; it is not a default any more.
+	t.Setenv("ELITEA_AI_PROJECT_ID", "00000000-0000-0000-0000-000000000001")
 
 	signedIn := &auth.User{ID: "7", UserID: "7", AuthType: "user"}
 	for name, testCase := range map[string]struct {
@@ -151,11 +152,11 @@ func TestListToolkitsPassesTheCallerForPinnedFirst(t *testing.T) {
 		user      *auth.User
 		wantActor int64
 	}{
-		"a signed-in user":            {project: "2", user: signedIn, wantActor: 7},
-		"the public project":          {project: "1", user: signedIn},
-		"an API token with no owner":  {project: "2", user: &auth.User{ID: "3", TokenID: "9", AuthType: "token"}},
+		"a signed-in user":            {project: "00000000-0000-0000-0000-000000000002", user: signedIn, wantActor: 7},
+		"the public project":          {project: "00000000-0000-0000-0000-000000000001", user: signedIn},
+		"an API token with no owner":  {project: "00000000-0000-0000-0000-000000000002", user: &auth.User{ID: "3", TokenID: "9", AuthType: "token"}},
 		"no user in the context":      {project: "2"},
-		"a user id that is not an id": {project: "2", user: &auth.User{ID: "x", UserID: "x", AuthType: "user"}},
+		"a user id that is not an id": {project: "00000000-0000-0000-0000-000000000002", user: &auth.User{ID: "x", UserID: "x", AuthType: "user"}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			repo := &pagingRepo{}
@@ -192,7 +193,7 @@ func TestListToolkitsRefusesABadFilterBeforeTheRepository(t *testing.T) {
 			repo := &pagingRepo{}
 			response := httptest.NewRecorder()
 			instanceRouter(repo).ServeHTTP(response,
-				httptest.NewRequest(http.MethodGet, "/tools/prompt_lib/1"+rawQuery, nil))
+				httptest.NewRequest(http.MethodGet, "/tools/prompt_lib/00000000-0000-0000-0000-000000000001"+rawQuery, nil))
 
 			if response.Code != http.StatusBadRequest {
 				t.Fatalf("status=%d, want 400: %s", response.Code, response.Body.String())
@@ -219,7 +220,7 @@ func TestListToolkitsAcceptsAQueryAtExactlyTheLimit(t *testing.T) {
 			repo := &pagingRepo{}
 			response := httptest.NewRecorder()
 			instanceRouter(repo).ServeHTTP(response,
-				httptest.NewRequest(http.MethodGet, "/tools/prompt_lib/1?query="+url.QueryEscape(query), nil))
+				httptest.NewRequest(http.MethodGet, "/tools/prompt_lib/00000000-0000-0000-0000-000000000001?query="+url.QueryEscape(query), nil))
 
 			if response.Code != http.StatusOK {
 				t.Fatalf("status=%d: %s", response.Code, response.Body.String())
@@ -239,7 +240,7 @@ func TestListToolkitsAnswersAnArrayWhenThereAreNoRows(t *testing.T) {
 	// nil rows must serve `[]`, not `null`: the client indexes the value.
 	response := httptest.NewRecorder()
 	instanceRouter(&pagingRepo{}).ServeHTTP(response,
-		httptest.NewRequest(http.MethodGet, "/tools/prompt_lib/1", nil))
+		httptest.NewRequest(http.MethodGet, "/tools/prompt_lib/00000000-0000-0000-0000-000000000001", nil))
 
 	var body struct {
 		Rows  []map[string]any `json:"rows"`
@@ -265,7 +266,7 @@ func TestListToolkitsServesTheRowsAndTotal(t *testing.T) {
 	}
 	response := httptest.NewRecorder()
 	instanceRouter(repo).ServeHTTP(response,
-		httptest.NewRequest(http.MethodGet, "/tools/prompt_lib/1", nil))
+		httptest.NewRequest(http.MethodGet, "/tools/prompt_lib/00000000-0000-0000-0000-000000000001", nil))
 
 	var body struct {
 		Rows  []map[string]any `json:"rows"`
@@ -285,7 +286,7 @@ func TestListToolkitsHidesTheDriverErrorFromTheCaller(t *testing.T) {
 	repo := &pagingRepo{listErr: errors.New("dial tcp 10.0.7.3:5432: connect: connection refused")}
 	response := httptest.NewRecorder()
 	instanceRouter(repo).ServeHTTP(response,
-		httptest.NewRequest(http.MethodGet, "/tools/prompt_lib/1", nil))
+		httptest.NewRequest(http.MethodGet, "/tools/prompt_lib/00000000-0000-0000-0000-000000000001", nil))
 
 	if response.Code != http.StatusInternalServerError {
 		t.Fatalf("status=%d, want 500", response.Code)
@@ -305,7 +306,7 @@ func TestGetToolkitAnswersNotFoundForAMissingRow(t *testing.T) {
 	repo := &pagingRepo{getErr: fmt.Errorf("get toolkit: %w", pgx.ErrNoRows)}
 	response := httptest.NewRecorder()
 	instanceRouter(repo).ServeHTTP(response,
-		httptest.NewRequest(http.MethodGet, "/tool/prompt_lib/1/7", nil))
+		httptest.NewRequest(http.MethodGet, "/tool/prompt_lib/00000000-0000-0000-0000-000000000001/00000000-0000-0000-0000-000000000007", nil))
 
 	if response.Code != http.StatusNotFound {
 		t.Fatalf("status=%d, want 404", response.Code)
@@ -321,7 +322,7 @@ func TestGetToolkitAnswersNotFoundForAnIdThatCannotNameAToolkit(t *testing.T) {
 	repo := &pagingRepo{getValue: map[string]any{"id": "7"}}
 	response := httptest.NewRecorder()
 	instanceRouter(repo).ServeHTTP(response,
-		httptest.NewRequest(http.MethodGet, "/tool/prompt_lib/1/tk-1", nil))
+		httptest.NewRequest(http.MethodGet, "/tool/prompt_lib/00000000-0000-0000-0000-000000000001/tk-1", nil))
 
 	if response.Code != http.StatusNotFound {
 		t.Fatalf("status=%d, want 404", response.Code)
@@ -336,7 +337,7 @@ func TestGetToolkitAnswersInternalErrorForAFailedRead(t *testing.T) {
 	repo := &pagingRepo{getErr: errors.New("connection reset by peer")}
 	response := httptest.NewRecorder()
 	instanceRouter(repo).ServeHTTP(response,
-		httptest.NewRequest(http.MethodGet, "/tool/prompt_lib/1/7", nil))
+		httptest.NewRequest(http.MethodGet, "/tool/prompt_lib/00000000-0000-0000-0000-000000000001/00000000-0000-0000-0000-000000000007", nil))
 
 	if response.Code != http.StatusInternalServerError {
 		t.Fatalf("status=%d, want 500", response.Code)
@@ -352,7 +353,7 @@ func TestGetToolkitServesTheStoredRow(t *testing.T) {
 	repo := &pagingRepo{getValue: map[string]any{"id": "7", "type": "github"}}
 	response := httptest.NewRecorder()
 	instanceRouter(repo).ServeHTTP(response,
-		httptest.NewRequest(http.MethodGet, "/tool/prompt_lib/1/7", nil))
+		httptest.NewRequest(http.MethodGet, "/tool/prompt_lib/00000000-0000-0000-0000-000000000001/00000000-0000-0000-0000-000000000007", nil))
 
 	if response.Code != http.StatusOK {
 		t.Fatalf("status=%d", response.Code)
@@ -375,7 +376,7 @@ func TestDeleteToolkitAnswersNoContentAndHidesTheDriverError(t *testing.T) {
 
 	response := httptest.NewRecorder()
 	router.ServeHTTP(response,
-		httptest.NewRequest(http.MethodDelete, "/tool/prompt_lib/1/7", nil))
+		httptest.NewRequest(http.MethodDelete, "/tool/prompt_lib/00000000-0000-0000-0000-000000000001/00000000-0000-0000-0000-000000000007", nil))
 	if response.Code != http.StatusNoContent {
 		t.Fatalf("status=%d, want 204", response.Code)
 	}
@@ -391,7 +392,7 @@ func TestDeleteToolkitAnswersNoContentAndHidesTheDriverError(t *testing.T) {
 	router.Delete("/tool/prompt_lib/{projectID}/{toolkitID}",
 		toolkits.NewHandlerWithRepo(failing).Delete)
 	router.ServeHTTP(response,
-		httptest.NewRequest(http.MethodDelete, "/tool/prompt_lib/1/7", nil))
+		httptest.NewRequest(http.MethodDelete, "/tool/prompt_lib/00000000-0000-0000-0000-000000000001/00000000-0000-0000-0000-000000000007", nil))
 	if response.Code != http.StatusInternalServerError {
 		t.Fatalf("status=%d, want 500", response.Code)
 	}

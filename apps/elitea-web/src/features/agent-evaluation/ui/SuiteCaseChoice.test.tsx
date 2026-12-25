@@ -40,7 +40,7 @@ function Harness({ onChange }: { readonly onChange: (next: string) => void }) {
   const [value, setValue] = useState('99');
   return (
     <SuiteCaseChoice
-      projectId="1"
+      projectId={'00000001-0000-4000-8001-000000000000'}
       datasets={[dataset]}
       excludedCases={value}
       disabled={false}

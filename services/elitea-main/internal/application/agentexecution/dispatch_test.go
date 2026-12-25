@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	executionapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/execution"
 	executiondomain "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/execution"
 	runtimedomain "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/runtime"
@@ -185,8 +186,8 @@ func validAgentDispatch() AgentExecutionDispatch {
 		Generation:            1,
 		DispatchOrdinal:       1,
 		TenantID:              "tenant-1",
-		ResourceProjectID:     "2",
-		ProjectionProjectID:   "2",
+		ResourceProjectID:     objectids.ProjectIDFromTestNumber(2).String(),
+		ProjectionProjectID:   objectids.ProjectIDFromTestNumber(2).String(),
 		PrincipalRef:          "actor-1",
 		InputBundleID:         "agent-input-bundle-1",
 		InputBundleVersion:    "admission:agent-input-bundle-1",

@@ -33,7 +33,7 @@ const cardFixture = fanoutFixture<{ interrupt_id: string; interrupt_key: string 
 const parkedFixture = fanoutFixture("fanout-parked-v1");
 
 const BASE = "/api/v2";
-const EVENTS_URL = "/api/v2/executions/7/exec-1/events";
+const EVENTS_URL = "/api/v2/executions/00000007-0000-4000-8001-000000000000/exec-1/events";
 const MESSAGE_ID = "63c6d989-2860-5d68-9e3e-3587c63350d3";
 const QUESTION_ID = "62e87daa-1f18-4b82-9d70-69ed141c7d1f";
 const RESPONSE_MESSAGE_ID = "e3f5b0f2-8a3c-4d9a-9a1e-0c2b7f5d1a44";
@@ -137,7 +137,7 @@ function okStart(
   },
 ): void {
   server.use(
-    http.post(`${BASE}/elitea_core/messages/prompt_lib/7/uuid-1`, () =>
+    http.post(`${BASE}/elitea_core/messages/prompt_lib/00000007-0000-4000-8001-000000000000/uuid-1`, () =>
       HttpResponse.json(body),
     ),
   );
@@ -162,7 +162,7 @@ async function started(api: {
 }
 
 const START = {
-  projectId: 7,
+  projectId: '00000007-0000-4000-8001-000000000000',
   conversationUuid: "uuid-1",
   contract: "agent.execute.application.v1",
   body: { question: "hi", question_id: QUESTION_ID },
@@ -172,9 +172,9 @@ describe("useChatStreamTransport", () => {
   it('reconciles direct review and decision before replaying the new response', async () => {
     const decisionId = 'decision-1';
     server.use(
-      http.post(`${BASE}/elitea_core/continue_predict/prompt_lib/7/uuid-1`, () =>
+      http.post(`${BASE}/elitea_core/continue_predict/prompt_lib/00000007-0000-4000-8001-000000000000/uuid-1`, () =>
         HttpResponse.json({ events_url: EVENTS_URL, response_message_id: RESPONSE_MESSAGE_ID })),
-      http.get(`${BASE}/elitea_core/conversation/prompt_lib/7/uuid-1`, () => HttpResponse.json({
+      http.get(`${BASE}/elitea_core/conversation/prompt_lib/00000007-0000-4000-8001-000000000000/uuid-1`, () => HttpResponse.json({
         id: 1, name: 'Review', participants: [], message_groups: [
           { id: 2, uuid: MESSAGE_ID, role: 'assistant', content: 'Static review', reply_to_id: 1, created_at: '2026-08-13T00:00:01Z', is_streaming: false },
           { id: 3, uuid: decisionId, role: 'user', content: '  Change the joke.  ', created_at: '2026-08-13T00:00:02Z' },
@@ -185,7 +185,7 @@ describe("useChatStreamTransport", () => {
     const { api, history, Probe } = harness([userQuestion(), { ...pendingAssistant(), questionId: QUESTION_ID }]);
     render(<Probe />);
     await act(async () => {
-      expect(await api.current?.resume({ projectId: 7, conversationUuid: 'uuid-1', contract: 'agent.continue.hitl.v1', body: { message_id: MESSAGE_ID } })).toBe(true);
+      expect(await api.current?.resume({ projectId: '00000007-0000-4000-8001-000000000000', conversationUuid: 'uuid-1', contract: 'agent.continue.hitl.v1', body: { message_id: MESSAGE_ID } })).toBe(true);
     });
     expect(history.current.map((message) => message.content)).toEqual(['hi', 'Static review', '  Change the joke.  ']);
     expect(history.current[1]?.isStreaming).toBe(false);
@@ -202,16 +202,16 @@ describe("useChatStreamTransport", () => {
   it('keeps an accepted resume live when history refresh fails', async () => {
     let admissions = 0;
     server.use(
-      http.post(`${BASE}/elitea_core/continue_predict/prompt_lib/7/uuid-1`, () => {
+      http.post(`${BASE}/elitea_core/continue_predict/prompt_lib/00000007-0000-4000-8001-000000000000/uuid-1`, () => {
         admissions += 1;
         return HttpResponse.json({ events_url: EVENTS_URL, response_message_id: RESPONSE_MESSAGE_ID });
       }),
-      http.get(`${BASE}/elitea_core/conversation/prompt_lib/7/uuid-1`, () => new HttpResponse(null, { status: 503 })),
+      http.get(`${BASE}/elitea_core/conversation/prompt_lib/00000007-0000-4000-8001-000000000000/uuid-1`, () => new HttpResponse(null, { status: 503 })),
     );
     const { api, history, errors, Probe } = harness();
     render(<Probe />);
     await act(async () => {
-      expect(await api.current?.resume({ projectId: 7, conversationUuid: 'uuid-1', contract: 'agent.continue.hitl.v1', body: { message_id: MESSAGE_ID } })).toBe(true);
+      expect(await api.current?.resume({ projectId: '00000007-0000-4000-8001-000000000000', conversationUuid: 'uuid-1', contract: 'agent.continue.hitl.v1', body: { message_id: MESSAGE_ID } })).toBe(true);
     });
     await waitFor(() => expect(registry.getOpen()).toHaveLength(1));
     expect(admissions).toBe(1);
@@ -220,7 +220,7 @@ describe("useChatStreamTransport", () => {
   });
 
   it.each([null, "", undefined])("preserves the original question after a resume with an absent frame link: %s", async (questionId) => {
-    server.use(http.post(`${BASE}/elitea_core/continue_predict/prompt_lib/7/uuid-1`, () =>
+    server.use(http.post(`${BASE}/elitea_core/continue_predict/prompt_lib/00000007-0000-4000-8001-000000000000/uuid-1`, () =>
       HttpResponse.json({ task_id: "exec-1", events_url: EVENTS_URL, response_message_id: MESSAGE_ID }),
     ));
     const { api, history, Probe } = harness([
@@ -229,7 +229,7 @@ describe("useChatStreamTransport", () => {
     render(<Probe />);
     await act(async () => {
       await expect(api.current?.resume({
-        projectId: 7, conversationUuid: "uuid-1",
+        projectId: '00000007-0000-4000-8001-000000000000', conversationUuid: "uuid-1",
         contract: "agent.continue.authorization.v1",
         body: { message_id: MESSAGE_ID, authorization_request_id: "auth-1", authorization_action: "skip" },
       })).resolves.toBe(true);
@@ -630,7 +630,7 @@ describe("useChatStreamTransport", () => {
     // The documented fallback signal: the caller then emits chat_predict.
     server.use(
       http.post(
-        `${BASE}/elitea_core/messages/prompt_lib/7/uuid-1`,
+        `${BASE}/elitea_core/messages/prompt_lib/00000007-0000-4000-8001-000000000000/uuid-1`,
         () => new HttpResponse(null, { status: 400 }),
       ),
     );
@@ -645,7 +645,7 @@ describe("useChatStreamTransport", () => {
 
   it("preserves a typed 422 refusal and its server message for the chat widget", async () => {
     server.use(
-      http.post(`${BASE}/elitea_core/messages/prompt_lib/7/uuid-1`, () =>
+      http.post(`${BASE}/elitea_core/messages/prompt_lib/00000007-0000-4000-8001-000000000000/uuid-1`, () =>
         HttpResponse.json(
           {
             error: "unsupported_agent_execution",
@@ -865,9 +865,9 @@ describe("useChatStreamTransport", () => {
               reason: "no_grant",
               code: "DELEGATION_GRANT_MISSING",
               edge: {
-                caller_id: 174,
+                caller_id: "00000174-0000-4000-8001-000000000000",
                 caller_name: "P0r refusal",
-                callee_id: 171,
+                callee_id: "00000171-0000-4000-8001-000000000000",
                 callee_name: "delegate",
                 kind: "pipeline_node",
               },
@@ -898,9 +898,9 @@ describe("useChatStreamTransport", () => {
       id: "pipeline_node:delegate",
       kind: "refused",
       reason: "no_grant",
-      callerId: 174,
+      callerId: "00000174-0000-4000-8001-000000000000",
       callerName: "P0r refusal",
-      calleeId: 171,
+      calleeId: "00000171-0000-4000-8001-000000000000",
       calleeName: "delegate",
       edgeKind: "pipeline_node",
       canReview: true,
@@ -926,9 +926,9 @@ describe("useChatStreamTransport", () => {
           id: "pipeline_node:old_node",
           kind: "refused",
           reason: "no_grant",
-          callerId: 174,
+          callerId: "00000174-0000-4000-8001-000000000000",
           callerName: "P0r refusal",
-          calleeId: 171,
+          calleeId: "00000171-0000-4000-8001-000000000000",
           calleeName: "old_node",
           edgeKind: "pipeline_node",
           missing: [{ kind: "toolkit", name: "old_mcp" }],
@@ -956,7 +956,7 @@ describe("useChatStreamTransport", () => {
               reason: "no_grant",
               code: "DELEGATION_GRANT_MISSING",
               edge: {
-                caller_id: 174,
+                caller_id: "00000174-0000-4000-8001-000000000000",
                 caller_name: "P0r refusal",
                 callee_id: 172,
                 callee_name: "new_node",
@@ -1312,7 +1312,7 @@ describe("stop (#328)", () => {
     const cancelled: string[] = [];
     server.use(
       http.delete(
-        `${BASE}/elitea_core/task/prompt_lib/7/:responseMessageId`,
+        `${BASE}/elitea_core/task/prompt_lib/00000007-0000-4000-8001-000000000000/:responseMessageId`,
         ({ params }) => {
           cancelled.push(String(params["responseMessageId"]));
           return new HttpResponse(null, { status: 204 });
@@ -1357,7 +1357,7 @@ describe("stop (#328)", () => {
   it("reports a failed Stop request, retains observation, and allows retry", async () => {
     okStart();
     let requests = 0;
-    server.use(http.delete(`${BASE}/elitea_core/task/prompt_lib/7/:id`, () => {
+    server.use(http.delete(`${BASE}/elitea_core/task/prompt_lib/00000007-0000-4000-8001-000000000000/:id`, () => {
       requests += 1;
       return new HttpResponse(null, { status: 503 });
     }));
@@ -1383,7 +1383,7 @@ describe("stop (#328)", () => {
       okStart();
       server.use(
         http.delete(
-          `${BASE}/elitea_core/task/prompt_lib/7/:id`,
+          `${BASE}/elitea_core/task/prompt_lib/00000007-0000-4000-8001-000000000000/:id`,
           () => new HttpResponse(null, { status: 204 }),
         ),
       );
@@ -1450,7 +1450,7 @@ describe("resume after a drop (#329)", () => {
     // The whole point: `cursor` is what `events.go`'s `requestedCursor` reads
     // as `Last-Event-ID`, so the server replays only frames after id 12.
     expect(registry.getOpen()[0]?.url).toContain(
-      "/executions/7/exec-1/events?cursor=12",
+      "/executions/00000007-0000-4000-8001-000000000000/exec-1/events?cursor=12",
     );
 
     act(() => {
@@ -1660,7 +1660,7 @@ describe("the send path starts a run exactly once", () => {
     // would run the agent — and bill it — a second time.
     const posts = vi.fn();
     server.use(
-      http.post(`${BASE}/elitea_core/messages/prompt_lib/7/uuid-1`, () => {
+      http.post(`${BASE}/elitea_core/messages/prompt_lib/00000007-0000-4000-8001-000000000000/uuid-1`, () => {
         posts();
         return HttpResponse.json({ task_id: "exec-1", events_url: EVENTS_URL });
       }),
@@ -1684,7 +1684,7 @@ describe("the regeneration path owns its replacement stream", () => {
     let requestBody: unknown;
     server.use(
       http.post(
-        `${BASE}/elitea_core/regenerate/prompt_lib/7/${RESPONSE_MESSAGE_ID}`,
+        `${BASE}/elitea_core/regenerate/prompt_lib/00000007-0000-4000-8001-000000000000/${RESPONSE_MESSAGE_ID}`,
         async ({ request }) => {
           requestUrl = request.url;
           requestBody = await request.json();
@@ -1702,7 +1702,7 @@ describe("the regeneration path owns its replacement stream", () => {
     await act(async () => {
       await expect(
         api.current?.regenerate({
-          projectId: 7,
+          projectId: '00000007-0000-4000-8001-000000000000',
           conversationUuid: "uuid-1",
           responseMessageId: RESPONSE_MESSAGE_ID,
           body: { message_id: RESPONSE_MESSAGE_ID },
@@ -1731,7 +1731,7 @@ describe("the regeneration path owns its replacement stream", () => {
   it("reports the still-finalizing 409 as retry-later, not as an absent transport", async () => {
     server.use(
       http.post(
-        `${BASE}/elitea_core/regenerate/prompt_lib/7/${RESPONSE_MESSAGE_ID}`,
+        `${BASE}/elitea_core/regenerate/prompt_lib/00000007-0000-4000-8001-000000000000/${RESPONSE_MESSAGE_ID}`,
         () =>
           HttpResponse.json(
             {
@@ -1749,7 +1749,7 @@ describe("the regeneration path owns its replacement stream", () => {
     await act(async () => {
       await expect(
         api.current?.regenerateDetailed({
-          projectId: 7,
+          projectId: '00000007-0000-4000-8001-000000000000',
           conversationUuid: "uuid-1",
           responseMessageId: RESPONSE_MESSAGE_ID,
           body: { message_id: RESPONSE_MESSAGE_ID },
@@ -1770,7 +1770,7 @@ describe("the regeneration path owns its replacement stream", () => {
   it("does NOT read a non-retryable 409 as retry-later", async () => {
     server.use(
       http.post(
-        `${BASE}/elitea_core/regenerate/prompt_lib/7/${RESPONSE_MESSAGE_ID}`,
+        `${BASE}/elitea_core/regenerate/prompt_lib/00000007-0000-4000-8001-000000000000/${RESPONSE_MESSAGE_ID}`,
         () =>
           HttpResponse.json(
             { error: "agent_hitl_already_resolved", retryable: false },
@@ -1784,7 +1784,7 @@ describe("the regeneration path owns its replacement stream", () => {
     await act(async () => {
       await expect(
         api.current?.regenerateDetailed({
-          projectId: 7,
+          projectId: '00000007-0000-4000-8001-000000000000',
           conversationUuid: "uuid-1",
           responseMessageId: RESPONSE_MESSAGE_ID,
           body: { message_id: RESPONSE_MESSAGE_ID },
@@ -1803,7 +1803,7 @@ describe("the regeneration path owns its replacement stream", () => {
   ] as const)("reads %s on the regenerate route", async (_label, status, kind, expected) => {
     server.use(
       http.post(
-        `${BASE}/elitea_core/regenerate/prompt_lib/7/${RESPONSE_MESSAGE_ID}`,
+        `${BASE}/elitea_core/regenerate/prompt_lib/00000007-0000-4000-8001-000000000000/${RESPONSE_MESSAGE_ID}`,
         () =>
           HttpResponse.json(
             { error: "An administrator stopped this agent.", code: "execution_suspended", message: "An administrator stopped this agent.", blocked_notice: { kind, reported: true } },
@@ -1817,7 +1817,7 @@ describe("the regeneration path owns its replacement stream", () => {
     await act(async () => {
       await expect(
         api.current?.regenerateDetailed({
-          projectId: 7,
+          projectId: '00000007-0000-4000-8001-000000000000',
           conversationUuid: "uuid-1",
           responseMessageId: RESPONSE_MESSAGE_ID,
           body: { message_id: RESPONSE_MESSAGE_ID },
@@ -1832,7 +1832,7 @@ describe("the regeneration path owns its replacement stream", () => {
   it("reads a plain 422 refusal as rejected with its message", async () => {
     server.use(
       http.post(
-        `${BASE}/elitea_core/regenerate/prompt_lib/7/${RESPONSE_MESSAGE_ID}`,
+        `${BASE}/elitea_core/regenerate/prompt_lib/00000007-0000-4000-8001-000000000000/${RESPONSE_MESSAGE_ID}`,
         () =>
           HttpResponse.json(
             { error: "unsupported_agent_execution", message: "This agent turn cannot start." },
@@ -1846,7 +1846,7 @@ describe("the regeneration path owns its replacement stream", () => {
     await act(async () => {
       await expect(
         api.current?.regenerateDetailed({
-          projectId: 7,
+          projectId: '00000007-0000-4000-8001-000000000000',
           conversationUuid: "uuid-1",
           responseMessageId: RESPONSE_MESSAGE_ID,
           body: { message_id: RESPONSE_MESSAGE_ID },
@@ -1861,7 +1861,7 @@ describe("the regeneration path owns its replacement stream", () => {
   it("still falls back on a failure with no stated reason", async () => {
     server.use(
       http.post(
-        `${BASE}/elitea_core/regenerate/prompt_lib/7/${RESPONSE_MESSAGE_ID}`,
+        `${BASE}/elitea_core/regenerate/prompt_lib/00000007-0000-4000-8001-000000000000/${RESPONSE_MESSAGE_ID}`,
         () => new HttpResponse("Bad gateway", { status: 502 }),
       ),
     );
@@ -1871,7 +1871,7 @@ describe("the regeneration path owns its replacement stream", () => {
     await act(async () => {
       await expect(
         api.current?.regenerateDetailed({
-          projectId: 7,
+          projectId: '00000007-0000-4000-8001-000000000000',
           conversationUuid: "uuid-1",
           responseMessageId: RESPONSE_MESSAGE_ID,
           body: { message_id: RESPONSE_MESSAGE_ID },
@@ -1883,7 +1883,7 @@ describe("the regeneration path owns its replacement stream", () => {
   it("still falls back when the regenerate route is absent", async () => {
     server.use(
       http.post(
-        `${BASE}/elitea_core/regenerate/prompt_lib/7/${RESPONSE_MESSAGE_ID}`,
+        `${BASE}/elitea_core/regenerate/prompt_lib/00000007-0000-4000-8001-000000000000/${RESPONSE_MESSAGE_ID}`,
         () => HttpResponse.json({ error: "not found" }, { status: 404 }),
       ),
     );
@@ -1893,7 +1893,7 @@ describe("the regeneration path owns its replacement stream", () => {
     await act(async () => {
       await expect(
         api.current?.regenerateDetailed({
-          projectId: 7,
+          projectId: '00000007-0000-4000-8001-000000000000',
           conversationUuid: "uuid-1",
           responseMessageId: RESPONSE_MESSAGE_ID,
           body: { message_id: RESPONSE_MESSAGE_ID },
@@ -1908,13 +1908,13 @@ it('refreshes root occupancy on admission, root measurement and terminal failure
   const { api, Probe, contextRefreshes } = harness();
   render(<Probe />);
   await started(api);
-  expect(contextRefreshes).toEqual([7]);
+  expect(contextRefreshes).toEqual(['00000007-0000-4000-8001-000000000000']);
   await act(() => registry.emit('execution.node_event', nodeEvent({type:'agent_context_status', response_metadata:{model_scope:'agent', parent_agent_call_id:'child', context_status:{version:1,phase:'compacting'}}})));
-  expect(contextRefreshes).toEqual([7]);
+  expect(contextRefreshes).toEqual(['00000007-0000-4000-8001-000000000000']);
   await act(() => registry.emit('execution.node_event', nodeEvent({type:'agent_context_status', response_metadata:{model_scope:'agent', context_status:{version:1,phase:'measured'}}})));
-  expect(contextRefreshes).toEqual([7,7]);
+  expect(contextRefreshes).toEqual(['00000007-0000-4000-8001-000000000000','00000007-0000-4000-8001-000000000000']);
   await act(() => registry.emit('execution.failed', JSON.stringify({safe_message:'The runtime operation failed.'})));
-  expect(contextRefreshes).toEqual([7,7,7]);
+  expect(contextRefreshes).toEqual(['00000007-0000-4000-8001-000000000000','00000007-0000-4000-8001-000000000000','00000007-0000-4000-8001-000000000000']);
 });
 
 
@@ -1942,12 +1942,12 @@ describe("editor Test observer recovery", () => {
     const starts = vi.fn();
     const stops = vi.fn();
     server.use(
-      http.post(`${BASE}/elitea_core/messages/prompt_lib/7/uuid-1`, () => {
+      http.post(`${BASE}/elitea_core/messages/prompt_lib/00000007-0000-4000-8001-000000000000/uuid-1`, () => {
         starts();
         return HttpResponse.json({});
       }),
       http.delete(
-        `${BASE}/elitea_core/task/prompt_lib/7/${RESPONSE_MESSAGE_ID}`,
+        `${BASE}/elitea_core/task/prompt_lib/00000007-0000-4000-8001-000000000000/${RESPONSE_MESSAGE_ID}`,
         () => {
           stops();
           return new HttpResponse(null, { status: 204 });
@@ -1964,7 +1964,7 @@ describe("editor Test observer recovery", () => {
       expect(
         hook.result.current.attachExistingRun({
           conversationUuid: "uuid-1",
-          projectId: 7,
+          projectId: '00000007-0000-4000-8001-000000000000',
           run,
         }),
       ).toBe(true),
@@ -1985,21 +1985,21 @@ describe("editor Test observer recovery", () => {
       }),
     );
     for (const target of [
-      { conversationUuid: "stale", projectId: 7, run },
+      { conversationUuid: "stale", projectId: '00000007-0000-4000-8001-000000000000', run },
       {
         conversationUuid: "current",
-        projectId: 7,
+        projectId: '00000007-0000-4000-8001-000000000000',
         run: { ...run, phase: "PAUSED" as const },
       },
       {
         conversationUuid: "current",
-        projectId: 7,
+        projectId: '00000007-0000-4000-8001-000000000000',
         run: { ...run, can_control: false },
       },
       {
         conversationUuid: "current",
-        projectId: 7,
-        run: { ...run, events_url: "/api/v2/executions/8/foreign/events" },
+        projectId: '00000007-0000-4000-8001-000000000000',
+        run: { ...run, events_url: "/api/v2/executions/00000008-0000-4000-8001-000000000000/foreign/events" },
       },
     ])
       act(() =>
@@ -2019,7 +2019,7 @@ describe('reattach after a reload mid-turn (#6654)', () => {
     const { api, history, Probe } = harness([userQuestion(), seeded]);
     render(<Probe />);
     act(() => {
-      api.current?.reattach({ projectId: 7, conversationUuid: 'uuid-1', executionId: 'exec-1',
+      api.current?.reattach({ projectId: '00000007-0000-4000-8001-000000000000', conversationUuid: 'uuid-1', executionId: 'exec-1',
         responseMessageId: MESSAGE_ID, questionId: QUESTION_ID });
     });
     await waitFor(() => expect(registry.getOpen()).toHaveLength(1));
@@ -2049,7 +2049,7 @@ describe('reattach after a reload mid-turn (#6654)', () => {
     let opened: boolean | undefined;
     act(() => {
       opened = api.current?.reattach({
-        projectId: 7, conversationUuid: 'uuid-1', executionId: 'exec-1',
+        projectId: '00000007-0000-4000-8001-000000000000', conversationUuid: 'uuid-1', executionId: 'exec-1',
         responseMessageId: MESSAGE_ID, questionId: QUESTION_ID,
       });
     });
@@ -2080,7 +2080,7 @@ describe('reattach after a reload mid-turn (#6654)', () => {
     const { api, history, Probe } = harness([userQuestion(), seeded]);
     render(<Probe />);
     act(() => {
-      api.current?.reattach({ projectId: 7, conversationUuid: 'uuid-1', executionId: 'exec-1', responseMessageId: MESSAGE_ID });
+      api.current?.reattach({ projectId: '00000007-0000-4000-8001-000000000000', conversationUuid: 'uuid-1', executionId: 'exec-1', responseMessageId: MESSAGE_ID });
     });
     await waitFor(() => expect(registry.getOpen()).toHaveLength(1));
     act(() => {
@@ -2101,7 +2101,7 @@ describe('reattach after a reload mid-turn (#6654)', () => {
       const { api, history, Probe } = harness([userQuestion(), seeded]);
       render(<Probe />);
       act(() => {
-        api.current?.reattach({ projectId: 7, conversationUuid: 'uuid-1', executionId: 'exec-1', responseMessageId: MESSAGE_ID });
+        api.current?.reattach({ projectId: '00000007-0000-4000-8001-000000000000', conversationUuid: 'uuid-1', executionId: 'exec-1', responseMessageId: MESSAGE_ID });
       });
       await waitFor(() => expect(api.current?.isStreaming).toBe(true));
       await waitFor(() => expect(registry.getOpen()).toHaveLength(1));
@@ -2123,7 +2123,7 @@ describe('reattach after a reload mid-turn (#6654)', () => {
       // Ownership is gone: a later reattach of a new turn is accepted.
       let opened: boolean | undefined;
       act(() => {
-        opened = api.current?.reattach({ projectId: 7, conversationUuid: 'uuid-1', executionId: 'exec-1', responseMessageId: MESSAGE_ID });
+        opened = api.current?.reattach({ projectId: '00000007-0000-4000-8001-000000000000', conversationUuid: 'uuid-1', executionId: 'exec-1', responseMessageId: MESSAGE_ID });
       });
       expect(opened).toBe(true);
     } finally {
@@ -2138,7 +2138,7 @@ describe('reattach after a reload mid-turn (#6654)', () => {
       const { api, Probe } = harness([userQuestion(), seeded]);
       render(<Probe />);
       act(() => {
-        api.current?.reattach({ projectId: 7, conversationUuid: 'uuid-1', executionId: 'exec-1', responseMessageId: MESSAGE_ID });
+        api.current?.reattach({ projectId: '00000007-0000-4000-8001-000000000000', conversationUuid: 'uuid-1', executionId: 'exec-1', responseMessageId: MESSAGE_ID });
       });
       await waitFor(() => expect(registry.getOpen()).toHaveLength(1));
       act(() => {
@@ -2160,7 +2160,7 @@ describe('reattach after a reload mid-turn (#6654)', () => {
     render(<Probe />);
     let opened: boolean | undefined;
     act(() => {
-      opened = api.current?.reattach({ projectId: 7, conversationUuid: 'uuid-1', executionId: '..', responseMessageId: MESSAGE_ID });
+      opened = api.current?.reattach({ projectId: '00000007-0000-4000-8001-000000000000', conversationUuid: 'uuid-1', executionId: '..', responseMessageId: MESSAGE_ID });
     });
     expect(opened).toBe(false);
     expect(registry.getSources()).toHaveLength(0);
@@ -2174,7 +2174,7 @@ describe('reattach after a reload mid-turn (#6654)', () => {
     await started(api);
     let opened: boolean | undefined;
     act(() => {
-      opened = api.current?.reattach({ projectId: 7, conversationUuid: 'uuid-1', executionId: 'exec-2', responseMessageId: 'other' });
+      opened = api.current?.reattach({ projectId: '00000007-0000-4000-8001-000000000000', conversationUuid: 'uuid-1', executionId: 'exec-2', responseMessageId: 'other' });
     });
     expect(opened).toBe(false);
     expect(registry.getOpen()).toHaveLength(1);

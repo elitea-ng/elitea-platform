@@ -94,7 +94,7 @@ func (h *Handler) list(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	items, err := h.repo.List(r.Context(), objectids.ProjectIDFromInt64(projectID))
+	items, err := h.repo.List(r.Context(), projectID)
 	if err != nil {
 		h.fail(w, r, "list", err)
 		return
@@ -107,7 +107,7 @@ func (h *Handler) names(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	items, err := h.repo.ListNames(r.Context(), objectids.ProjectIDFromInt64(projectID))
+	items, err := h.repo.ListNames(r.Context(), projectID)
 	if err != nil {
 		h.fail(w, r, "list names", err)
 		return
@@ -124,7 +124,7 @@ func (h *Handler) get(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	record, err := h.repo.Get(r.Context(), objectids.ProjectIDFromInt64(projectID), ruleID)
+	record, err := h.repo.Get(r.Context(), projectID, ruleID)
 	if err != nil {
 		h.fail(w, r, "get", err)
 		return
@@ -137,11 +137,11 @@ func (h *Handler) create(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	rule, _, actorID, target, ok := h.admit(w, r, objectids.ProjectIDFromInt64(projectID), 0)
+	rule, _, actorID, target, ok := h.admit(w, r, projectID, 0)
 	if !ok {
 		return
 	}
-	created, err := h.repo.Create(r.Context(), objectids.ProjectIDFromInt64(projectID), actorID, rule, target)
+	created, err := h.repo.Create(r.Context(), projectID, actorID, rule, target)
 	if err != nil {
 		h.fail(w, r, "create", err)
 		return
@@ -159,11 +159,11 @@ func (h *Handler) update(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	rule, revision, actorID, target, ok := h.admit(w, r, objectids.ProjectIDFromInt64(projectID), ruleID)
+	rule, revision, actorID, target, ok := h.admit(w, r, projectID, ruleID)
 	if !ok {
 		return
 	}
-	updated, err := h.repo.Update(r.Context(), objectids.ProjectIDFromInt64(projectID), ruleID, actorID, rule, *revision, target)
+	updated, err := h.repo.Update(r.Context(), projectID, ruleID, actorID, rule, *revision, target)
 	if err != nil {
 		h.fail(w, r, "update", err)
 		return
@@ -252,7 +252,7 @@ func (h *Handler) admit(w http.ResponseWriter, r *http.Request, projectID object
 			apierr.Write(w, apierr.Forbidden("insufficient permissions"))
 			return dbaction.Rule{}, nil, 0, zeroTarget, false
 		}
-		resolution, err := h.resolver.ResolvePermissions(r.Context(), user, auth.PermissionModeDefault, strconv.FormatInt(projectID.Int64(), 10))
+		resolution, err := h.resolver.ResolvePermissions(r.Context(), user, auth.PermissionModeDefault, projectID.String())
 		if err != nil || !slices.Contains(resolution.Permissions, permissionConfigurationDetails) {
 			apierr.Write(w, apierr.Forbidden("a DB action rule referencing a configuration requires configuration access"))
 			return dbaction.Rule{}, nil, 0, zeroTarget, false
@@ -313,12 +313,12 @@ func ruleRefusal(err error) error {
 	return apierr.BadRequest("DB action rule is invalid")
 }
 
-func (h *Handler) project(w http.ResponseWriter, r *http.Request) (int64, bool) {
+func (h *Handler) project(w http.ResponseWriter, r *http.Request) (objectids.ProjectID, bool) {
 	if h.repo == nil {
 		apierr.WriteStatus(w, http.StatusServiceUnavailable, "DB action rules are not available on this deployment")
-		return 0, false
+		return objectids.ProjectID{}, false
 	}
-	projectID, ok := positiveID(chi.URLParam(r, "projectID"))
+	projectID, ok := objectids.Param[objectids.ProjectID](chi.URLParam(r, "projectID"))
 	if !ok {
 		apierr.Write(w, apierr.Forbidden("insufficient permissions"))
 	}

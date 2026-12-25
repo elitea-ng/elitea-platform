@@ -186,7 +186,7 @@ async fn drive_artifact_tool() {
     let (tools, _rpc) = tools_of(
         &json!({
             "schema_version": "elitea.runtime.artifact-read.v1",
-            "project_id": 17,
+            "project_id": "00000000-0000-0000-0000-000000000017",
             "bucket": "agent-artifacts",
             "name": "notes.txt",
             "media_type": "text/plain",
@@ -222,7 +222,7 @@ async fn drive_artifact_tool() {
 /// A toolkit family this runtime does not serve is skipped with a warning.
 async fn drive_toolkit_skip() {
     let toolkit: Value = json!({
-        "id": 7,
+        "id": "00000000-0000-0000-0000-000000000007",
         "type": "unsupported_family",
         "toolkit_name": "TOOLKIT-NAME-SECRET",
         "settings": {

@@ -1612,7 +1612,7 @@ mod native_tests {
         serde_json::json!({
             "revision": 1,
             "selection": {
-                "toolkit_id": 7,
+                "toolkit_id": "00000000-0000-0000-0000-000000000007",
                 "toolkit_reference_sha256": "c".repeat(64),
                 "repository_id": "fixture-repository",
                 "commit": "d".repeat(40),

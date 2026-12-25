@@ -26,8 +26,9 @@ export interface McpAuthorizationCardProps {
   respond: (decision: ApprovalDecision) => void;
 }
 
-/** The host builds `authorize_path` from numbers it holds; anything else is not opened. */
-const SAFE_PATH = /^\/app\/\d+\/(mcps|toolkits)\/all\/\d+$/;
+/** The host builds `authorize_path` from the GUIDs it holds; anything else (an old number too) is not opened. */
+const GUID = '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}';
+const SAFE_PATH = new RegExp(`^/app/${GUID}/(mcps|toolkits)/all/${GUID}$`, 'i');
 
 function hintText(toolkit: string, path: string | undefined, opened: boolean): string {
   if (path === undefined) return t('workspace.mcpAuthorization.inWebApp', 'Sign in to {{toolkit}} in the {{product}} web app, then continue.', { toolkit });

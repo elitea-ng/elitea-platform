@@ -5,7 +5,6 @@ import (
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"log/slog"
 	"net/http"
-	"strconv"
 	"strings"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/internaltools"
@@ -240,14 +239,14 @@ func (h *Handler) imageGenerationModelFor(r *http.Request) string {
 	if raw == "" || h.projectImageModels == nil {
 		return ""
 	}
-	projectID, err := strconv.ParseInt(raw, 10, 32)
-	if err != nil || projectID < 1 {
+	projectID, ok := objectids.Param[objectids.ProjectID](raw)
+	if !ok {
 		return ""
 	}
-	model, err := h.projectImageModels.ProjectImageModel(r.Context(), objectids.ProjectIDFromInt64(int64(int32(projectID))))
+	model, err := h.projectImageModels.ProjectImageModel(r.Context(), projectID)
 	if err != nil {
 		slog.WarnContext(r.Context(), "runtime capabilities: project image model unavailable",
-			"project_id", projectID, "err", err)
+			"project_id", projectID.String(), "err", err)
 		return ""
 	}
 	return model

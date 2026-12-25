@@ -23,7 +23,7 @@
 //     materialises a new source version under the requested `version_name` and
 //     publishes that. Editing the draft afterwards cannot mutate what the
 //     catalog serves.
-//   - the public catalog lives in ONE project schema, `p_{PUBLIC_PROJECT_ID}`.
+//   - the public catalog lives in ONE project schema, `p_{<the public project GUID>}` (package publicproject).
 //     A skill published out of project 7 gets a twin skill row there, keyed
 //     back to its origin by (shared_owner_id, shared_id) so the second publish
 //     of the same skill appends a version instead of forking a second catalog
@@ -62,8 +62,6 @@ import (
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"math"
 	"net/http"
-	"os"
-	"strconv"
 	"strings"
 
 	"github.com/jackc/pgx/v5"
@@ -75,6 +73,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/platformconfig"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/tenantschema"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/publicproject"
 )
 
 // maxPublishedVersionsPerSkill caps how many versions of one skill the public
@@ -160,18 +159,37 @@ func publicSchema() string {
 	return quoted
 }
 
-func isPositiveInt(raw string) bool {
-	value, err := strconv.ParseInt(raw, 10, 64)
-	return err == nil && value > 0
+// isGUID reports whether raw is the canonical text of a GUID that can name an
+// object. A malformed id answers like a GUID nobody has.
+func isGUID(raw string) bool {
+	_, ok := objectids.Param[objectids.ObjectID](raw)
+	return ok
 }
 
-// publicProjectID is the project whose schema holds the public catalog. Same
-// env var and same default as the application-level publish surface.
-func publicProjectID() string {
-	if id := os.Getenv("PUBLIC_PROJECT_ID"); tenantschema.Valid(id) {
-		return id
+// metaGUID reads a lineage key that holds a GUID's canonical text, and
+// reports whether the key held one.
+func metaGUID(meta map[string]any, key string) (string, bool) {
+	text, ok := meta[key].(string)
+	if !ok || !isGUID(text) {
+		return "", false
 	}
-	return "1"
+	return text, true
+}
+
+// publicProjectID is the project whose schema holds the public catalog: the one
+// public project of the platform, from the same source as the rest of
+// elitea-main (package publicproject: ELITEA_AI_PROJECT_ID, its deprecated
+// aliases, and the stored default that the upgrade puts in the environment of
+// the process). It is empty when no public project is set, so the catalogue is
+// empty.
+func publicProjectID() string {
+	return publicproject.IDString()
+}
+
+// publicProjectTyped is publicProjectID as an id. It is false when no public
+// project is configured.
+func publicProjectTyped() (objectids.ProjectID, bool) {
+	return objectids.Param[objectids.ProjectID](publicProjectID())
 }
 
 // actingUserID resolves the author id to stamp on published rows, falling back
@@ -224,12 +242,11 @@ func (h *Handler) publishBlocked(ctx context.Context, projectID string) bool {
 	if !values.Bool(platformconfig.KeySkillPublishBlocked, false) {
 		return false
 	}
-	parsed, err := strconv.ParseInt(projectID, 10, 64)
-	if err != nil {
+	if !isGUID(projectID) {
 		return true
 	}
-	for _, allowed := range values.Ints(platformconfig.KeySkillPublishWhitelistProjectIDs) {
-		if allowed == parsed {
+	for _, allowed := range values.Strings(platformconfig.KeySkillPublishWhitelistProjectIDs) {
+		if allowed == projectID {
 			return false
 		}
 	}

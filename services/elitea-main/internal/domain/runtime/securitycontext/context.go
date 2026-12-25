@@ -146,8 +146,8 @@ func (c Context) Validate() error {
 	if !validRef(c.PolicyRevisionID, true) || c.PolicyDigest == (runtimedomain.Digest{}) {
 		return fmt.Errorf("%w: a policy revision and its digest are required", ErrInvalidContext)
 	}
-	if c.TenantProjectID <= 0 {
-		return fmt.Errorf("%w: tenant project id must be positive", ErrInvalidContext)
+	if !c.TenantProjectID.Valid() {
+		return fmt.Errorf("%w: tenant project id must be a GUID", ErrInvalidContext)
 	}
 	for _, ref := range []string{c.SubjectPrincipalRef, c.AgentBindingID, c.MandateID, c.DelegationID, c.Caller.AuthenticationSource, c.Caller.CallingApplicationID, c.AgentSessionRef} {
 		if !validRef(ref, false) {
@@ -176,7 +176,7 @@ func (c Context) Validate() error {
 	if c.IssuedAt.IsZero() || c.IssuedAt.UnixMilli() <= 0 {
 		return fmt.Errorf("%w: issued at is required", ErrInvalidContext)
 	}
-	if c.ApplicationID < 0 || c.ApplicationVersionID < 0 || (c.ApplicationID == 0) != (c.ApplicationVersionID == 0) {
+	if c.ApplicationID.IsZero() != c.ApplicationVersionID.IsZero() {
 		return fmt.Errorf("%w: an application and its version come together", ErrInvalidContext)
 	}
 	if len(c.CredentialReferences) > MaxCredentialReferences {
@@ -186,7 +186,7 @@ func (c Context) Validate() error {
 		return fmt.Errorf("%w: credential references need an agent binding", ErrInvalidContext)
 	}
 	for i, ref := range c.CredentialReferences {
-		if ref.ToolkitID <= 0 || (i > 0 && ref.ToolkitID <= c.CredentialReferences[i-1].ToolkitID) ||
+		if !ref.ToolkitID.Valid() || (i > 0 && ref.ToolkitID.Compare(c.CredentialReferences[i-1].ToolkitID) <= 0) ||
 			!validRef(ref.CredentialReferenceID, false) || !validRef(ref.TargetBindingID, false) ||
 			(ref.CredentialReferenceID == "") != (ref.TargetBindingID == "") ||
 			ref.Generation < 0 || ref.ToolkitDigest == (runtimedomain.Digest{}) {
@@ -200,7 +200,7 @@ func (c Context) Validate() error {
 // toolkit.
 func CredentialReferenceFor(message *runtimev1.ExecutionSecurityContextV1, toolkitID objectids.ToolkitID) (CredentialReference, bool) {
 	for _, ref := range message.GetCredentialReferences() {
-		if objectids.ToolkitIDFromInt64(ref.GetToolkitId()) == toolkitID {
+		if id, ok := idFromText[objectids.ToolkitID](ref.GetToolkitId()); ok && id == toolkitID {
 			return CredentialReferenceOf(ref)
 		}
 	}
@@ -211,16 +211,35 @@ func CredentialReferenceFor(message *runtimev1.ExecutionSecurityContextV1, toolk
 // toolkit digest is not a SHA-256.
 func CredentialReferenceOf(ref *runtimev1.GovernedCredentialReferenceV1) (CredentialReference, bool) {
 	digest := ref.GetToolkitDigest()
-	if digest.GetAlgorithm() != runtimev1.DigestAlgorithmV1_DIGEST_ALGORITHM_V1_SHA256 ||
+	toolkit, ok := idFromText[objectids.ToolkitID](ref.GetToolkitId())
+	if !ok || !toolkit.Valid() || digest.GetAlgorithm() != runtimev1.DigestAlgorithmV1_DIGEST_ALGORITHM_V1_SHA256 ||
 		len(digest.GetValue()) != len(runtimedomain.Digest{}) {
 		return CredentialReference{}, false
 	}
 	out := CredentialReference{
-		ToolkitID: objectids.ToolkitIDFromInt64(ref.GetToolkitId()), CredentialReferenceID: ref.GetCredentialReferenceId(),
+		ToolkitID: toolkit, CredentialReferenceID: ref.GetCredentialReferenceId(),
 		TargetBindingID: ref.GetTargetBindingId(), Generation: ref.GetGeneration(),
 	}
 	copy(out.ToolkitDigest[:], digest.GetValue())
 	return out, true
+}
+
+// idText is the wire text of an id: canonical GUID text, and the empty string
+// for no object (the zero id). The nil GUID is never written.
+func idText[T ~[16]byte](id T) string {
+	if id == (T{}) {
+		return ""
+	}
+	return objectids.Text(id)
+}
+
+// idFromText reads the wire text of an id. The empty string is no object (the
+// zero id) and reads fine; a number, other text and the nil GUID do not.
+func idFromText[T ~[16]byte](text string) (T, bool) {
+	if text == "" {
+		return T{}, true
+	}
+	return objectids.Param[T](text)
 }
 
 func validRef(value string, required bool) bool {
@@ -245,7 +264,7 @@ func (c Context) Proto() *runtimev1.ExecutionSecurityContextV1 {
 		Profile:             GovernedProfile,
 		PolicyRevisionId:    c.PolicyRevisionID,
 		PolicyDigest:        digestProto(c.PolicyDigest),
-		TenantProjectId:     c.TenantProjectID.Int64(),
+		TenantProjectId:     idText(c.TenantProjectID),
 		SubjectPrincipalRef: c.SubjectPrincipalRef,
 		AgentBindingId:      c.AgentBindingID,
 		AgentBindingEpoch:   c.AgentBindingEpoch,
@@ -259,12 +278,12 @@ func (c Context) Proto() *runtimev1.ExecutionSecurityContextV1 {
 		},
 		IssuedAtUnixMillis:   c.IssuedAt.UTC().UnixMilli(),
 		AgentSessionRef:      c.AgentSessionRef,
-		ApplicationId:        c.ApplicationID.Int64(),
-		ApplicationVersionId: c.ApplicationVersionID.Int64(),
+		ApplicationId:        idText(c.ApplicationID),
+		ApplicationVersionId: idText(c.ApplicationVersionID),
 	}
 	for _, ref := range c.CredentialReferences {
 		message.CredentialReferences = append(message.CredentialReferences, &runtimev1.GovernedCredentialReferenceV1{
-			ToolkitId: ref.ToolkitID.Int64(), CredentialReferenceId: ref.CredentialReferenceID,
+			ToolkitId: idText(ref.ToolkitID), CredentialReferenceId: ref.CredentialReferenceID,
 			TargetBindingId: ref.TargetBindingID, Generation: ref.Generation,
 			ToolkitDigest: digestProto(ref.ToolkitDigest),
 		})
@@ -390,8 +409,17 @@ func hasUnknown(message protoreflect.Message) bool {
 // policy pin, tenant and issue time replace the parent's, and the child opens
 // its own agent session.
 func InheritedFrom(parent *runtimev1.ExecutionSecurityContextV1, policyRevisionID string, policyDigest runtimedomain.Digest, tenantProjectID objectids.ProjectID, issuedAt time.Time) (Context, error) {
-	if parent == nil || objectids.ProjectIDFromInt64(parent.GetTenantProjectId()) != tenantProjectID {
+	if parent == nil {
 		return Context{}, fmt.Errorf("%w: the parent context is not this project's", ErrNotInheritable)
+	}
+	parentProject, ok := idFromText[objectids.ProjectID](parent.GetTenantProjectId())
+	if !ok || parentProject != tenantProjectID {
+		return Context{}, fmt.Errorf("%w: the parent context is not this project's", ErrNotInheritable)
+	}
+	parentApplication, okApplication := idFromText[objectids.ApplicationID](parent.GetApplicationId())
+	parentVersion, okVersion := idFromText[objectids.ApplicationVersionID](parent.GetApplicationVersionId())
+	if !okApplication || !okVersion {
+		return Context{}, fmt.Errorf("%w: the parent application is malformed", ErrInvalidContext)
 	}
 	out := Context{
 		PolicyRevisionID:    policyRevisionID,
@@ -409,8 +437,8 @@ func InheritedFrom(parent *runtimev1.ExecutionSecurityContextV1, policyRevisionI
 			CallingApplicationID: parent.GetCaller().GetCallingApplicationId(),
 		},
 		IssuedAt:             issuedAt,
-		ApplicationID:        objectids.ApplicationIDFromInt64(parent.GetApplicationId()),
-		ApplicationVersionID: objectids.ApplicationVersionIDFromInt64(parent.GetApplicationVersionId()),
+		ApplicationID:        parentApplication,
+		ApplicationVersionID: parentVersion,
 	}
 	if digest := parent.GetDefinitionDigest(); digest != nil {
 		if digest.GetAlgorithm() != runtimev1.DigestAlgorithmV1_DIGEST_ALGORITHM_V1_SHA256 ||

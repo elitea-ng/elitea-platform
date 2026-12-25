@@ -2,13 +2,14 @@ package configurations
 
 import (
 	"context"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"testing"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 type rowChanges struct {
 	rows   []string
-	models []int64
+	models []objectids.ProjectID
 }
 
 func (r *rowChanges) RowChanged(_ context.Context, _ objectids.ProjectID, configurationID string) {
@@ -18,7 +19,7 @@ func (r *rowChanges) RowChanged(_ context.Context, _ objectids.ProjectID, config
 func (*rowChanges) VaultChanged(context.Context, objectids.ProjectID) {}
 
 func (r *rowChanges) ModelsChanged(_ context.Context, owner objectids.ProjectID) {
-	r.models = append(r.models, owner.Int64())
+	r.models = append(r.models, owner)
 }
 
 // The compatibility routes announce ai_credentials rows, by uuid or else by
@@ -28,17 +29,17 @@ func TestAnnounceCredentialRowFiltersBySection(t *testing.T) {
 	h := &Handler{}
 	WithCredentialChanges(changes)(h)
 	ctx := context.Background()
-	h.announceCredentialRow(ctx, 7, "ai_credentials", "00000000-0000-4000-8000-000000000009", 9)
-	h.announceCredentialRow(ctx, 7, "ai_credentials", "", 12)
-	h.announceCredentialRow(ctx, 7, "llm", "u", 3)
-	h.announceCredentialRow(ctx, 0, "ai_credentials", "u", 3)
-	h.announceCredentialRow(ctx, 7, "credentials", "u", 4)
+	h.announceCredentialRow(ctx, objectids.ProjectIDFromTestNumber(7), "ai_credentials", "00000000-0000-4000-8000-000000000009", 9)
+	h.announceCredentialRow(ctx, objectids.ProjectIDFromTestNumber(7), "ai_credentials", "", 12)
+	h.announceCredentialRow(ctx, objectids.ProjectIDFromTestNumber(7), "llm", "u", 3)
+	h.announceCredentialRow(ctx, objectids.ProjectID{}, "ai_credentials", "u", 3)
+	h.announceCredentialRow(ctx, objectids.ProjectIDFromTestNumber(7), "credentials", "u", 4)
 	if len(changes.rows) != 2 || changes.rows[0] != "00000000-0000-4000-8000-000000000009" || changes.rows[1] != "12" {
 		t.Fatalf("announced %v", changes.rows)
 	}
 	// The llm model row is a models change (issue #3501).
-	if len(changes.models) != 1 || changes.models[0] != 7 {
+	if len(changes.models) != 1 || changes.models[0] != objectids.ProjectIDFromTestNumber(7) {
 		t.Fatalf("models changes %v, want project 7", changes.models)
 	}
-	(&Handler{}).announceCredentialRow(ctx, 7, "ai_credentials", "u", 1)
+	(&Handler{}).announceCredentialRow(ctx, objectids.ProjectIDFromTestNumber(7), "ai_credentials", "u", 1)
 }

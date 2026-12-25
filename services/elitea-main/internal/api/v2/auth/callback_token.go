@@ -93,9 +93,9 @@ func (m *CallbackTokenMinter) Mint(
 	if m == nil {
 		return CallbackToken{}, ErrCallbackTokenRefused
 	}
-	if ownerID <= 0 || projectID <= 0 {
+	if ownerID <= 0 || !projectID.Valid() {
 		return CallbackToken{}, fmt.Errorf(
-			"%w: owner %d project %d", ErrCallbackTokenRefused, ownerID, projectID)
+			"%w: owner %d project %s", ErrCallbackTokenRefused, ownerID, projectID)
 	}
 	if lifetime < MinimumCallbackTokenLifetime {
 		return CallbackToken{}, fmt.Errorf(
@@ -120,7 +120,7 @@ func (m *CallbackTokenMinter) Mint(
 	if err != nil {
 		if errors.Is(err, errTokenProjectForbidden) || errors.Is(err, errTokenForbidden) {
 			return CallbackToken{}, fmt.Errorf(
-				"%w: user %d may not act in project %d", ErrCallbackTokenRefused, ownerID, projectID)
+				"%w: user %d may not act in project %s", ErrCallbackTokenRefused, ownerID, projectID)
 		}
 		return CallbackToken{}, fmt.Errorf("mint callback token: %w", err)
 	}

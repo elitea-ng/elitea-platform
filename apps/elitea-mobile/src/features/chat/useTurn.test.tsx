@@ -15,11 +15,12 @@ import { __markOfflineCopyForTests } from '@/sync/offlineReads';
 import { enqueue, listOutbox } from '@/sync/outbox';
 import { FAKE_ORIGIN, fakeServer } from '@/test/fakeServer';
 import { openNodeSqlite } from '@/test/nodeSqlite';
+import { gid } from '@/test/ids';
 
 jest.mock('expo-secure-store', () => require('@/test/fakeSecureStore').fakeSecureStoreModule());
 jest.mock('expo-crypto', () => ({ randomUUID: () => '3f1c2a9e-7b4d-4c8e-9a10-5d6e7f809a1b' }));
 
-const P = 7;
+const P = gid(7);
 const UUID = '6f1c2b9e-0a7d-4c3e-9b1a-2d4e6f8a0b1c';
 const QA = '0b7e5d3a-1c2f-4e6a-8b9d-0a1b2c3d4e5f';
 

@@ -44,14 +44,14 @@ describe('listWikiObjects and manifestKeys', () => {
         });
       }),
     );
-    const objects = await listWikiObjects(7, 'my bucket');
-    expect(path).toBe('/api/v2/artifacts/objects/7/my%20bucket');
+    const objects = await listWikiObjects('00000007-0000-4000-8001-000000000000', 'my bucket');
+    expect(path).toBe('/api/v2/artifacts/objects/00000007-0000-4000-8001-000000000000/my%20bucket');
     expect(manifestKeys(objects)).toEqual(['w/wiki_manifest_v1.json']);
   });
 
   it('is an empty list for a body without objects', async () => {
     server.use(http.get(LIST, () => HttpResponse.json({ something: 'else' })));
-    expect(await listWikiObjects(7)).toEqual([]);
+    expect(await listWikiObjects('00000007-0000-4000-8001-000000000000')).toEqual([]);
   });
 
   it('follows the cursor to the end of the listing (issue 3985: five versions per wiki pass one page)', async () => {
@@ -70,14 +70,14 @@ describe('listWikiObjects and manifestKeys', () => {
         return HttpResponse.json({ objects: [{ key: 'z/wiki_manifest_1.json', size_bytes: 1 }], common_prefixes: [] });
       }),
     );
-    const keys = (await listWikiObjects(7)).map((o) => o.key);
+    const keys = (await listWikiObjects('00000007-0000-4000-8001-000000000000')).map((o) => o.key);
     expect(keys).toEqual(['a/wiki_manifest_1.json', 'z/wiki_manifest_1.json']);
     expect(cursors).toEqual([null, 'c2']);
   });
 
   it('refuses a listing whose cursor never ends rather than looping forever', async () => {
     server.use(http.get(LIST, () => HttpResponse.json({ objects: [], common_prefixes: [], next_cursor: 'again' })));
-    await expect(listWikiObjects(7)).rejects.toThrow(/did not end/);
+    await expect(listWikiObjects('00000007-0000-4000-8001-000000000000')).rejects.toThrow(/did not end/);
   });
 });
 
@@ -90,13 +90,13 @@ describe('fetchWikiManifest', () => {
         return HttpResponse.json({ wiki_id: 'w', pages: [] });
       }),
     );
-    expect(await fetchWikiManifest(7, 'w x/wiki_manifest_1.json')).toEqual({ wiki_id: 'w', pages: [] });
+    expect(await fetchWikiManifest('00000007-0000-4000-8001-000000000000', 'w x/wiki_manifest_1.json')).toEqual({ wiki_id: 'w', pages: [] });
     expect(path).toMatch(/\/w%20x\/wiki_manifest_1\.json$/);
   });
 
   it('is undefined for a body that is not a manifest', async () => {
     server.use(http.get(OBJECT, () => HttpResponse.json({ data: { nope: 1 } })));
-    expect(await fetchWikiManifest(7, 'w/wiki_manifest_1.json')).toBeUndefined();
+    expect(await fetchWikiManifest('00000007-0000-4000-8001-000000000000', 'w/wiki_manifest_1.json')).toBeUndefined();
   });
 });
 
@@ -104,12 +104,12 @@ describe('fetchWikiStructure', () => {
   it('reads an object with a sections array', async () => {
     const structure = { wiki_title: 'T', sections: [{ section_name: 'S', pages: [] }] };
     server.use(http.get(OBJECT, () => HttpResponse.json(structure)));
-    expect(await fetchWikiStructure(7, 'w/analysis/wiki_structure_1.json')).toEqual(structure);
+    expect(await fetchWikiStructure('00000007-0000-4000-8001-000000000000', 'w/analysis/wiki_structure_1.json')).toEqual(structure);
   });
 
   it('is undefined when there is no sections array', async () => {
     server.use(http.get(OBJECT, () => HttpResponse.json({ sections: 'no' })));
-    expect(await fetchWikiStructure(7, 'w/analysis/wiki_structure_1.json')).toBeUndefined();
+    expect(await fetchWikiStructure('00000007-0000-4000-8001-000000000000', 'w/analysis/wiki_structure_1.json')).toBeUndefined();
   });
 });
 
@@ -122,13 +122,13 @@ describe('fetchWikiPage', () => {
         return HttpResponse.text('# Page');
       }),
     );
-    expect(await fetchWikiPage(7, 'w', 'wiki_pages/a.md')).toBe('# Page');
+    expect(await fetchWikiPage('00000007-0000-4000-8001-000000000000', 'w', 'wiki_pages/a.md')).toBe('# Page');
     expect(path).toMatch(/\/w\/wiki_pages\/a\.md$/);
   });
 
   it('is undefined when the body is not text', async () => {
     server.use(http.get(OBJECT, () => HttpResponse.json({ data: { not: 'text' } })));
-    expect(await fetchWikiPage(7, 'w', 'wiki_pages/a.md')).toBeUndefined();
+    expect(await fetchWikiPage('00000007-0000-4000-8001-000000000000', 'w', 'wiki_pages/a.md')).toBeUndefined();
   });
 });
 
@@ -142,7 +142,7 @@ describe('putWikiPage', () => {
         return HttpResponse.json({ ok: true });
       }),
     );
-    await putWikiPage(7, 'w/wiki_pages/a.md', '# New');
+    await putWikiPage('00000007-0000-4000-8001-000000000000', 'w/wiki_pages/a.md', '# New');
     expect(seen.overwrite).toBe('true');
     // One multipart part named `file`. (Its file name and bytes do not survive
     // jsdom's Blob crossing into undici's FormData here, so they are not

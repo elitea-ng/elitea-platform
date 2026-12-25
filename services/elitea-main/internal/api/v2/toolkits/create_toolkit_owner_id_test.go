@@ -3,22 +3,18 @@ package toolkits
 import (
 	"context"
 	"fmt"
-	"os"
 	"regexp"
 	"strings"
 	"testing"
 	"time"
 
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/testpg"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 
-	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/dbtest"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/tenantschema"
 )
-
-const postgresIntegrationDatabaseURL = "ELITEA_TEST_DATABASE_URL"
 
 // p_<id>.elitea_tools.owner_id is INTEGER NOT NULL with no default
 // (internal/infra/db/migrations/001_initial.sql). CreateToolkit's INSERT named
@@ -39,12 +35,9 @@ func TestCreateToolkitStoresTheProjectAsOwnerAndThePrincipalAsAuthor(t *testing.
 	pool := newToolkitsIntegrationPool(t)
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
-	if err := db.RunMigrations(ctx, pool); err != nil {
-		t.Fatalf("run baseline migrations: %v", err)
-	}
 
 	repo := &pgRepo{pool: pool}
-	created, err := repo.CreateToolkit(ctx, "1", map[string]any{
+	created, err := repo.CreateToolkit(ctx, testProject, map[string]any{
 		"name":        "owner-id-fixture",
 		"type":        "github",
 		"description": "created by the D1 regression test",
@@ -58,40 +51,40 @@ func TestCreateToolkitStoresTheProjectAsOwnerAndThePrincipalAsAuthor(t *testing.
 		t.Fatalf("CreateToolkit returned no id: %#v", created)
 	}
 
-	var ownerID, authorID int
+	var ownerID objectids.ProjectID
+	var authorID int
 	if err := pool.QueryRow(ctx,
-		`SELECT owner_id, author_id FROM p_1.elitea_tools WHERE id = $1`, id,
+		`SELECT owner_id, author_id FROM p_00000000000000000000000000000001.elitea_tools WHERE id = $1::uuid`, id,
 	).Scan(&ownerID, &authorID); err != nil {
 		t.Fatalf("read back the created row: %v", err)
 	}
-	if ownerID != 1 {
-		t.Errorf("owner_id = %d, want 1 — the project whose schema the row lives in", ownerID)
+	if ownerID != dbtest.DefaultProject {
+		t.Errorf("owner_id = %s, want %s — the project whose schema the row lives in", ownerID, dbtest.DefaultProject)
 	}
 	if authorID != 7 {
 		t.Errorf("author_id = %d, want 7 — the authenticated principal", authorID)
 	}
-	if ownerID == authorID {
-		t.Errorf("owner_id and author_id are both %d; the fixture chose distinct values precisely so a copy of author_id into owner_id would be visible", ownerID)
-	}
 }
 
-// A tenant schema name is p_<project id>, so a project id that is not an
-// integer cannot address a schema either. Rejecting it here turns what would
+// A tenant schema name is p_<project GUID without dashes>, so a project id that
+// is not a lower-case GUID (a number, an upper-case GUID, the nil GUID) cannot
+// address a schema either. Rejecting it here turns what would
 // otherwise be a raw PostgreSQL error into a statement about the input.
 func TestTenantOwnerIDRejectsNonProjectIdentifiers(t *testing.T) {
 	t.Parallel()
 
-	for _, projectID := range []string{"", "prompt_lib", "0", "-3", "1; DROP SCHEMA p_1"} {
+	for _, projectID := range []string{"", "prompt_lib", "0", "-3", "42", "1; DROP SCHEMA p_1", "00000000-0000-0000-0000-000000000000", "0000000A-0000-4000-8000-000000000001"} {
 		if _, err := tenantOwnerID(projectID); err == nil {
 			t.Errorf("tenantOwnerID(%q) succeeded, want an error", projectID)
 		}
 	}
-	ownerID, err := tenantOwnerID("42")
+	want := objectids.ProjectIDFromTestNumber(42)
+	ownerID, err := tenantOwnerID(want.String())
 	if err != nil {
-		t.Fatalf("tenantOwnerID(\"42\"): %v", err)
+		t.Fatalf("tenantOwnerID(%q): %v", want, err)
 	}
-	if ownerID != 42 {
-		t.Errorf("tenantOwnerID(\"42\") = %d, want 42", ownerID)
+	if ownerID != want {
+		t.Errorf("tenantOwnerID(%q) = %s, want %s", want, ownerID, want)
 	}
 }
 
@@ -104,13 +97,13 @@ func TestCreateToolkitInsertSQLBindsOwnerID(t *testing.T) {
 
 	// createToolkitInsertSQL takes an ALREADY-QUOTED identifier, so the test
 	// builds it the way the repository does rather than restating the quoting.
-	schema, err := tenantschema.Quote("1")
+	schema, err := tenantschema.Quote(testProject)
 	if err != nil {
-		t.Fatalf("Quote(1) failed: %v", err)
+		t.Fatalf("Quote(%s) failed: %v", testProject, err)
 	}
 	statement := createToolkitInsertSQL(schema)
 
-	columns := regexp.MustCompile(`INSERT INTO "p_1"\.elitea_tools \(([^)]*)\)`).FindStringSubmatch(statement)
+	columns := regexp.MustCompile(`INSERT INTO "p_00000000000000000000000000000001"\.elitea_tools \(([^)]*)\)`).FindStringSubmatch(statement)
 	if columns == nil {
 		t.Fatalf("createToolkitInsertSQL produced an unrecognisable INSERT:\n%s", statement)
 	}
@@ -154,64 +147,9 @@ func contains(values []string, want string) bool {
 	return false
 }
 
-// newToolkitsIntegrationPool mirrors the isolated-database helper the repos
-// package uses: it creates a throwaway database on the configured server, runs
-// the test against it, and drops it afterwards, so a shared PostgreSQL service
-// is never mutated.
+// newToolkitsIntegrationPool is a private database cloned from the converted
+// (GUID) catalog: project dbtest.DefaultProject, schema p_0000...0001.
 func newToolkitsIntegrationPool(t *testing.T) *pgxpool.Pool {
 	t.Helper()
-	databaseURL := testpg.DSN(os.Getenv(postgresIntegrationDatabaseURL))
-	if databaseURL == "" {
-		t.Skipf("set %s to run the PostgreSQL service-integration test", postgresIntegrationDatabaseURL)
-	}
-	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
-	defer cancel()
-
-	adminConfig, err := pgxpool.ParseConfig(databaseURL)
-	if err != nil {
-		t.Fatalf("parse %s: %v", postgresIntegrationDatabaseURL, err)
-	}
-	adminConfig.MaxConns = 2
-	adminPool, err := pgxpool.NewWithConfig(ctx, adminConfig)
-	if err != nil {
-		t.Fatalf("open PostgreSQL admin pool: %v", err)
-	}
-
-	databaseName := fmt.Sprintf("elitea_toolkits_it_%d_%d", os.Getpid(), time.Now().UnixNano())
-	quotedDatabase := pgx.Identifier{databaseName}.Sanitize()
-	if _, err := adminPool.Exec(ctx, "CREATE DATABASE "+quotedDatabase); err != nil {
-		adminPool.Close()
-		t.Fatalf("create isolated integration database: %v", err)
-	}
-
-	testConfig := adminConfig.Copy()
-	testConfig.ConnConfig.Database = databaseName
-	testConfig.MaxConns = 4
-	pool, err := pgxpool.NewWithConfig(ctx, testConfig)
-	if err != nil {
-		_, _ = adminPool.Exec(context.Background(), "DROP DATABASE "+quotedDatabase+" WITH (FORCE)")
-		adminPool.Close()
-		t.Fatalf("open isolated integration database: %v", err)
-	}
-	if err := pool.Ping(ctx); err != nil {
-		pool.Close()
-		_, _ = adminPool.Exec(context.Background(), "DROP DATABASE "+quotedDatabase+" WITH (FORCE)")
-		adminPool.Close()
-		t.Fatalf("ping isolated integration database: %v", err)
-	}
-
-	t.Cleanup(func() {
-		pool.Close()
-		// 120 s, not the old 20 s to 30 s. This DROP queues behind the
-		// CREATE DATABASE calls of every package that `go test ./...` runs at
-		// the same time, so the wait is server load and not a hang. Two full
-		// runs failed here with "drop isolated ... database: timeout" (#409).
-		dropCtx, dropCancel := context.WithTimeout(context.Background(), 120*time.Second)
-		defer dropCancel()
-		if _, err := adminPool.Exec(dropCtx, "DROP DATABASE "+quotedDatabase+" WITH (FORCE)"); err != nil {
-			t.Errorf("drop isolated integration database: %v", err)
-		}
-		adminPool.Close()
-	})
-	return pool
+	return dbtest.New(t).Pool
 }

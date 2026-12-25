@@ -50,7 +50,7 @@ function Filters({
       >
         <MenuItem value="">{t('marketplace.feedback.allVersions', 'All versions')}</MenuItem>
         {feedback.versions.map((bucket) => (
-          <MenuItem key={bucket.version_id} value={bucket.version_id}>
+          <MenuItem key={bucket.version_id ?? bucket.version_name} value={bucket.version_id ?? ''}>
             {bucket.version_name}
           </MenuItem>
         ))}

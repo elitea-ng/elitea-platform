@@ -20,6 +20,10 @@ import { usePipelineYamlStore } from '@/features/pipelines/model/pipelineYamlSto
 import { useEditPipelineForm } from './useEditPipelineForm';
 import { useEditPipelineVersionFields } from './useEditPipelineVersionFields';
 
+const APP = '00000042-0000-4000-8001-000000000000';
+const VER = '00000001-0000-4000-8001-000000000000';
+const PROJ = '00000009-0000-4000-8001-000000000000';
+
 const CLEAN_ATTACHMENTS = { isDirty: false, isApplying: false, apply: () => Promise.resolve(true), settle: () => Promise.resolve(true) };
 
 /**
@@ -32,7 +36,7 @@ function useEditPipelineFormUnderTest(
   detail: ApplicationDetail | undefined,
   activeVersion: ApplicationVersionDetail | undefined,
   projectId: string | undefined,
-  applicationId: number | undefined,
+  applicationId: string | undefined,
   attachments: Parameters<typeof useEditPipelineForm>[5] = CLEAN_ATTACHMENTS,
 ) {
   const versionFields = useEditPipelineVersionFields(activeVersion);
@@ -40,7 +44,7 @@ function useEditPipelineFormUnderTest(
 }
 
 const DETAIL: ApplicationDetail = {
-  id: '42',
+  id: APP,
   name: 'My Pipeline',
   description: 'A helpful pipeline',
   icon: '',
@@ -50,8 +54,8 @@ const DETAIL: ApplicationDetail = {
 };
 
 const VERSION: ApplicationVersionDetail = {
-  id: '1',
-  application_id: '42',
+  id: VER,
+  application_id: APP,
   name: 'base',
   status: 'draft',
   agent_type: 'pipeline',
@@ -81,7 +85,7 @@ afterEach(() => {
 
 describe('useEditPipelineForm', () => {
   it('seeds the form from detail/activeVersion', () => {
-    const { result } = renderHook(() => useEditPipelineFormUnderTest(DETAIL, VERSION, '9', 42), { wrapper });
+    const { result } = renderHook(() => useEditPipelineFormUnderTest(DETAIL, VERSION, PROJ, APP), { wrapper });
     expect(result.current.form.getValues()).toEqual({
       name: 'My Pipeline',
       description: 'A helpful pipeline',
@@ -93,7 +97,7 @@ describe('useEditPipelineForm', () => {
   });
 
   it('seeds empty defaults while detail has not loaded yet', () => {
-    const { result } = renderHook(() => useEditPipelineFormUnderTest(undefined, undefined, '9', 42), { wrapper });
+    const { result } = renderHook(() => useEditPipelineFormUnderTest(undefined, undefined, PROJ, APP), { wrapper });
     expect(result.current.form.getValues()).toEqual({
       name: '',
       description: '',
@@ -103,13 +107,13 @@ describe('useEditPipelineForm', () => {
 
   it('handleSave is a no-op (does not call the save endpoint) when activeVersion is undefined', () => {
     const saveSpy = vi.fn(() => ({
-      id: '1',
-      application_id: '42',
+      id: VER,
+      application_id: APP,
       name: 'base',
       status: 'draft',
     }));
     server.use(getUpdateApplicationVersionMockHandler(saveSpy));
-    const { result } = renderHook(() => useEditPipelineFormUnderTest(DETAIL, undefined, '9', 42), { wrapper });
+    const { result } = renderHook(() => useEditPipelineFormUnderTest(DETAIL, undefined, PROJ, APP), { wrapper });
 
     act(() => {
       result.current.handleSave();
@@ -124,10 +128,10 @@ describe('useEditPipelineForm', () => {
       getUpdateApplicationVersionMockHandler(async (info) => {
         const body = (await info.request.json()) as { agent_type?: unknown };
         sentAgentType = body.agent_type;
-        return { id: '1', application_id: '42', name: 'base', status: 'draft' };
+        return { id: VER, application_id: APP, name: 'base', status: 'draft' };
       }),
     );
-    const { result } = renderHook(() => useEditPipelineFormUnderTest(DETAIL, VERSION, '9', 42), { wrapper });
+    const { result } = renderHook(() => useEditPipelineFormUnderTest(DETAIL, VERSION, PROJ, APP), { wrapper });
 
     act(() => {
       result.current.handleSave();
@@ -142,10 +146,10 @@ describe('useEditPipelineForm', () => {
       getUpdateApplicationVersionMockHandler(async (info) => {
         const body = (await info.request.json()) as { tags?: unknown };
         sentTags = body.tags;
-        return { id: '1', application_id: '42', name: 'base', status: 'draft' };
+        return { id: VER, application_id: APP, name: 'base', status: 'draft' };
       }),
     );
-    const { result } = renderHook(() => useEditPipelineFormUnderTest(DETAIL, VERSION, '9', 42), { wrapper });
+    const { result } = renderHook(() => useEditPipelineFormUnderTest(DETAIL, VERSION, PROJ, APP), { wrapper });
 
     act(() => {
       result.current.versionFields.setTags([
@@ -179,10 +183,10 @@ describe('useEditPipelineForm', () => {
     server.use(
       getUpdateApplicationVersionMockHandler(async (info) => {
         body = (await info.request.json()) as Record<string, unknown>;
-        return { id: '1', application_id: '42', name: 'base', status: 'draft' };
+        return { id: VER, application_id: APP, name: 'base', status: 'draft' };
       }),
     );
-    const { result } = renderHook(() => useEditPipelineFormUnderTest(DETAIL, VERSION, '9', 42), { wrapper });
+    const { result } = renderHook(() => useEditPipelineFormUnderTest(DETAIL, VERSION, PROJ, APP), { wrapper });
 
     act(() => {
       result.current.handleSave();
@@ -202,10 +206,10 @@ describe('useEditPipelineForm', () => {
     server.use(
       getUpdateApplicationVersionMockHandler(async (info) => {
         body = (await info.request.json()) as Record<string, unknown>;
-        return { id: '1', application_id: '42', name: 'base', status: 'draft' };
+        return { id: VER, application_id: APP, name: 'base', status: 'draft' };
       }),
     );
-    const { result } = renderHook(() => useEditPipelineFormUnderTest(DETAIL, VERSION, '9', 42), { wrapper });
+    const { result } = renderHook(() => useEditPipelineFormUnderTest(DETAIL, VERSION, PROJ, APP), { wrapper });
 
     act(() => {
       result.current.handleSave();
@@ -217,19 +221,19 @@ describe('useEditPipelineForm', () => {
 
   it('isSaving reflects the in-flight save state', () => {
     const saveSpy = vi.fn(() => ({
-      id: '1',
-      application_id: '42',
+      id: VER,
+      application_id: APP,
       name: 'base',
       status: 'draft',
     }));
     server.use(getUpdateApplicationVersionMockHandler(saveSpy));
-    const { result } = renderHook(() => useEditPipelineFormUnderTest(DETAIL, VERSION, '9', 42), { wrapper });
+    const { result } = renderHook(() => useEditPipelineFormUnderTest(DETAIL, VERSION, PROJ, APP), { wrapper });
 
     expect(result.current.isSaving).toBe(false);
   });
 
   it('saveError is undefined before any save attempt', () => {
-    const { result } = renderHook(() => useEditPipelineFormUnderTest(DETAIL, VERSION, '9', 42), { wrapper });
+    const { result } = renderHook(() => useEditPipelineFormUnderTest(DETAIL, VERSION, PROJ, APP), { wrapper });
     expect(result.current.saveError).toBeUndefined();
   });
 
@@ -239,7 +243,7 @@ describe('useEditPipelineForm', () => {
         HttpResponse.json({ error: 'boom' }, { status: 500 }),
       ),
     );
-    const { result } = renderHook(() => useEditPipelineFormUnderTest(DETAIL, VERSION, '9', 42), { wrapper });
+    const { result } = renderHook(() => useEditPipelineFormUnderTest(DETAIL, VERSION, PROJ, APP), { wrapper });
 
     act(() => {
       result.current.handleSave();
@@ -272,13 +276,13 @@ describe('useEditPipelineForm', () => {
       yamlCode: 'entry_point: Agent 1\nnodes:\n  - id: Agent 1\n    type: llm\n',
     });
     const saveSpy = vi.fn(() => ({
-      id: '1',
-      application_id: '42',
+      id: VER,
+      application_id: APP,
       name: 'base',
       status: 'draft',
     }));
     server.use(getUpdateApplicationVersionMockHandler(saveSpy));
-    const { result } = renderHook(() => useEditPipelineFormUnderTest(DETAIL, VERSION, '9', 42), { wrapper });
+    const { result } = renderHook(() => useEditPipelineFormUnderTest(DETAIL, VERSION, PROJ, APP), { wrapper });
 
     act(() => {
       result.current.handleSave();
@@ -294,13 +298,13 @@ describe('useEditPipelineForm', () => {
     });
     server.use(
       getUpdateApplicationVersionMockHandler({
-        id: '1',
-        application_id: '42',
+        id: VER,
+        application_id: APP,
         name: 'base',
         status: 'draft',
       }),
     );
-    const { result } = renderHook(() => useEditPipelineFormUnderTest(DETAIL, VERSION, '9', 42), { wrapper });
+    const { result } = renderHook(() => useEditPipelineFormUnderTest(DETAIL, VERSION, PROJ, APP), { wrapper });
 
     act(() => {
       result.current.handleSave();
@@ -325,7 +329,7 @@ describe('useEditPipelineForm', () => {
     );
     const { result, rerender } = renderHook(
       ({ detail, version }: { detail: ApplicationDetail; version: ApplicationVersionDetail }) =>
-        useEditPipelineFormUnderTest(detail, version, '9', 42),
+        useEditPipelineFormUnderTest(detail, version, PROJ, APP),
       { wrapper, initialProps: { detail: DETAIL, version: VERSION } },
     );
 
@@ -336,8 +340,8 @@ describe('useEditPipelineForm', () => {
 
     server.use(
       getUpdateApplicationVersionMockHandler({
-        id: '1',
-        application_id: '42',
+        id: VER,
+        application_id: APP,
         name: 'base',
         status: 'draft',
       }),
@@ -355,7 +359,7 @@ describe('useEditPipelineForm', () => {
     const attachments = {
       isDirty: true,
       isApplying: false,
-      apply: vi.fn((applicationId: string | number, versionId: string | number) => {
+      apply: vi.fn((applicationId: string, versionId: string) => {
         order.push(`apply:${applicationId}:${versionId}`);
         return Promise.resolve(true);
       }),
@@ -367,24 +371,24 @@ describe('useEditPipelineForm', () => {
     server.use(
       getUpdateApplicationVersionMockHandler(() => {
         order.push('put');
-        return { id: '1', application_id: '42', name: 'base', status: 'draft' };
+        return { id: VER, application_id: APP, name: 'base', status: 'draft' };
       }),
     );
-    const { result } = renderHook(() => useEditPipelineFormUnderTest(DETAIL, VERSION, '9', 42, attachments), { wrapper });
+    const { result } = renderHook(() => useEditPipelineFormUnderTest(DETAIL, VERSION, PROJ, APP, attachments), { wrapper });
 
     expect(result.current.isDirty).toBe(true);
     act(() => {
       result.current.handleSave();
     });
 
-    await waitFor(() => expect(order).toEqual(['apply:42:1', 'put', 'settle']));
+    await waitFor(() => expect(order).toEqual([`apply:${APP}:${VER}`, 'put', 'settle']));
   });
 
   it('handleSave stores no version when a relation write failed (issue 3545)', async () => {
-    const put = vi.fn(() => ({ id: '1', application_id: '42', name: 'base', status: 'draft' }));
+    const put = vi.fn(() => ({ id: VER, application_id: APP, name: 'base', status: 'draft' }));
     const attachments = { isDirty: true, isApplying: false, apply: vi.fn(() => Promise.resolve(false)), settle: vi.fn(() => Promise.resolve(true)) };
     server.use(getUpdateApplicationVersionMockHandler(put));
-    const { result } = renderHook(() => useEditPipelineFormUnderTest(DETAIL, VERSION, '9', 42, attachments), { wrapper });
+    const { result } = renderHook(() => useEditPipelineFormUnderTest(DETAIL, VERSION, PROJ, APP, attachments), { wrapper });
 
     act(() => {
       result.current.handleSave();
@@ -400,7 +404,7 @@ describe('useEditPipelineForm', () => {
   it('handleSave detaches nothing when the version PUT fails (issue 3545)', async () => {
     const attachments = { isDirty: true, isApplying: false, apply: vi.fn(() => Promise.resolve(true)), settle: vi.fn(() => Promise.resolve(true)) };
     server.use(http.put('*/elitea_core/version/prompt_lib/:projectId/:applicationId/:versionId', () => HttpResponse.json({ error: 'boom' }, { status: 500 })));
-    const { result } = renderHook(() => useEditPipelineFormUnderTest(DETAIL, VERSION, '9', 42, attachments), { wrapper });
+    const { result } = renderHook(() => useEditPipelineFormUnderTest(DETAIL, VERSION, PROJ, APP, attachments), { wrapper });
 
     act(() => {
       result.current.handleSave();
@@ -419,8 +423,8 @@ describe('useEditPipelineForm', () => {
       apply: vi.fn(() => new Promise<boolean>((resolve) => { release = resolve; })),
       settle: vi.fn(() => Promise.resolve(true)),
     };
-    server.use(getUpdateApplicationVersionMockHandler(() => ({ id: '1', application_id: '42', name: 'base', status: 'draft' })));
-    const { result } = renderHook(() => useEditPipelineFormUnderTest(DETAIL, VERSION, '9', 42, attachments), { wrapper });
+    server.use(getUpdateApplicationVersionMockHandler(() => ({ id: VER, application_id: APP, name: 'base', status: 'draft' })));
+    const { result } = renderHook(() => useEditPipelineFormUnderTest(DETAIL, VERSION, PROJ, APP, attachments), { wrapper });
 
     expect(result.current.isSaving).toBe(true);
     act(() => {

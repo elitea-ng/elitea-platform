@@ -5,6 +5,15 @@ import (
 	"errors"
 	"fmt"
 
+	"log/slog"
+	"net/http"
+	"os"
+	"os/signal"
+	"path/filepath"
+	"strings"
+	"syscall"
+	"time"
+
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/libs/go/vaultkey"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/agenticadmin"
@@ -18,14 +27,6 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/internaltools"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/emailsettings"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/scimclient"
-	"log/slog"
-	"net/http"
-	"os"
-	"os/signal"
-	"path/filepath"
-	"strings"
-	"syscall"
-	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
@@ -101,16 +102,15 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/applications"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/providerchat"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/events"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/freshdb"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/identityproviders"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/authsvc"
-	infradb "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db"
 	dbrepos "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/repos"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/egress"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/legacyrbac"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/natsbus"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/storage"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/storage/guidnames"
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/vectorguids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/keys"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/llmproxy"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/platformconfig"
@@ -125,6 +125,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/transport/runtimegrpc"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/transport/runtimegrpc/vectorintrospection"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/upgradesettings"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/vaultring"
 )
 
@@ -211,15 +212,6 @@ func main() {
 		os.Exit(code)
 	}
 
-	// The status of the GUID keys in the vector store (vector_guid_keys.go,
-	// #4472): it runs and exits.
-	if len(os.Args) > 1 && os.Args[1] == vectorGUIDKeysCommand {
-		ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
-		code := runVectorGUIDKeys(ctx, os.Args[2:], os.LookupEnv, os.Stdout, os.Stderr)
-		stop()
-		os.Exit(code)
-	}
-
 	// The OIDC relink operator command (oidc_relink.go, #1460): it runs and
 	// exits.
 	if len(os.Args) > 1 && os.Args[1] == oidcRelinkCommand {
@@ -254,6 +246,13 @@ func main() {
 		code := runVault(ctx, os.Args[2:], os.LookupEnv, os.Stdout, os.Stderr)
 		stop()
 		os.Exit(code)
+	}
+
+	// The check of the upgrade to GUIDs (selfcheck.go): the real composition
+	// root against the database in DATABASE_URL, a fixed list of routes called
+	// in process, and exit. It never listens on a port.
+	if len(os.Args) > 1 && os.Args[1] == selfCheckCommand {
+		runSelfCheckMain()
 	}
 
 	// The credential policy operator command (credential_governance.go).
@@ -341,11 +340,11 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 	// The ONE public project id. See resolvePublicProject for why an
 	// environment that names two of them stops the process here rather than
 	// producing a deployment whose surfaces silently disagree.
-	publicProjectID, err := resolvePublicProject(logger, os.LookupEnv)
+	publicProjectID, err := resolvePublicProjectBeforeUpgrade(logger, os.LookupEnv)
 	if err != nil {
 		return err
 	}
-	logger.Info("public project resolved", "public_project_id", publicProjectID)
+	logger.Info("public project resolved", "public_project_id", publicProjectID.String())
 
 	// The project vault's master key (#412).
 	//
@@ -460,6 +459,16 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 		return err
 	}
 	defer pool.Close()
+	// The settings that the upgrade to GUIDs translated (ADR-0068, A2.4): the
+	// stored value replaces the old number in the environment of the process, and
+	// the one public project id is settled again from it.
+	declaredEnv := snapshotLookup(os.LookupEnv, publicProjectVariables())
+	if err := upgradesettings.Apply(ctx, logger, pool, os.LookupEnv, setProcessEnv); err != nil {
+		return err
+	}
+	if publicProjectID, err = resolvePublicProject(logger, os.LookupEnv); err != nil {
+		return err
+	}
 	// The owner seam for tenant provisioning (issue 2965). Nil without
 	// DATABASE_OWNER_URL: the DDL then runs on the app pool, with a warning.
 	tenantOwnerPool, err := openTenantOwnerPool(ctx, os.LookupEnv, logger)
@@ -894,11 +903,13 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 		setExportStepContent(nil, logger)
 	}
 
-	// The unversioned legacy bootstrap exists only for an empty local developer
-	// database. Production shared/tenant histories are owned by elitea-migrate.
+	// The development bootstrap exists only for an empty local developer database.
+	// Production histories are owned by elitea-migrate. The bootstrap ends in the
+	// catalog that a fresh installation has (GUIDs), by the same steps: the kind of
+	// database is read by the function elitea-migrate upgrade reads it with.
 	if bootstrapLegacySchema {
-		if err := infradb.RunMigrations(ctx, pool); err != nil {
-			return fmt.Errorf("bootstrap local legacy database schema: %w", err)
+		if err := freshdb.Bootstrap(ctx, pool, logger); err != nil {
+			return fmt.Errorf("bootstrap local development database: %w", err)
 		}
 	}
 
@@ -1315,7 +1326,7 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 	// signer of remote calls (ADR-0044 decision 4). Empty unless
 	// ELITEA_AGENT_ASSERTION_CONFIG is set.
 	eliteaNative, err := eliteaNativeAgentIdentityAtBoot(ctx, credentialAdmission, credentialRevision,
-		os.LookupEnv, pool, objectids.ProjectIDFromInt64(int64(publicProjectID)), logger)
+		os.LookupEnv, pool, publicProjectID, logger)
 	if err != nil {
 		return err
 	}
@@ -1325,7 +1336,9 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 	agentIdentity, err := agentIdentityAdmin(credentialAdmission, credentialRevision, pool, securityInvalidations,
 		agentIdentityProviderSources{
 			Native: eliteaNative.Provider,
-			Entra:  entraAgentIdentitySource(credentialAdmission, credentialRevision, os.LookupEnv, entraGoverned, logger),
+			Entra: entraAgentIdentitySource(credentialAdmission, credentialRevision, os.LookupEnv, func(ctx context.Context) (map[int64]string, error) {
+				return upgradesettings.LoadProjectNumbers(ctx, pool)
+			}, entraGoverned, logger),
 		})
 	if err != nil {
 		return err
@@ -1752,7 +1765,7 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 		logger.Info("current application-skills route enabled")
 	}
 
-	currentConfigurationsConfig, err := currentConfigurationsConfigFromEnv(os.LookupEnv)
+	currentConfigurationsConfig, err := currentConfigurationsConfigFrom(os.LookupEnv, declaredEnv)
 	if err != nil {
 		return fmt.Errorf("load current Configurations settings: %w", err)
 	}
@@ -1901,7 +1914,7 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 			currentConfigurationsRoot.Types(),
 			currentConfigurationsRoot.ModelCatalog(),
 			currentConfigurationsRoot.VaultWriter(),
-			objectids.ProjectIDFromInt64(int64(currentConfigurationsConfig.PublicProjectID)),
+			currentConfigurationsConfig.PublicProjectID,
 		)
 		currentConfigurationAvailable, err = configurationapi.NewCurrentAvailableRoute(
 			currentConfigurationsRoot.AvailableCatalog(),
@@ -1922,7 +1935,7 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 		}
 		currentConfigurationRead, err = configurationapi.NewCurrentConfigurationReadRoute(
 			currentConfigurationsRoot.Reader(),
-			objectids.ProjectIDFromInt64(int64(currentConfigurationsConfig.PublicProjectID)),
+			currentConfigurationsConfig.PublicProjectID,
 			currentAuth,
 			currentPermissions,
 			currentConfigurationTracing,
@@ -1940,7 +1953,7 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 		}
 		currentModelCatalog, err = configurationapi.NewCurrentModelCatalogRoute(
 			currentConfigurationsRoot.ModelCatalog(),
-			objectids.ProjectIDFromInt64(int64(currentConfigurationsConfig.PublicProjectID)),
+			currentConfigurationsConfig.PublicProjectID,
 			currentAuth,
 			currentPermissions,
 			// Gateway catalogue prices on llm items, behind the budget routes'
@@ -2040,7 +2053,7 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 		// currentAuth/currentPermissions, the one below passes
 		// chatConfigAuthConfig(...) and a fresh legacyrbac resolver — that no
 		// test and no deployment ever exercised.
-		logger.Info("current Configurations services enabled", "public_project_id", currentConfigurationsConfig.PublicProjectID)
+		logger.Info("current Configurations services enabled", "public_project_id", currentConfigurationsConfig.PublicProjectID.String())
 	}
 
 	// The chat-config read has to be composable WITHOUT the Configurations
@@ -2557,7 +2570,7 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 	// A deleted project's legacy PgVector database (#1359): dropped through
 	// the old store's admin URL, or closed under the operator's retired switch
 	// (legacy_pgvector_config.go). Through a nil INTERFACE without a URL.
-	legacyPgvectorDropper, legacyPgvectorRetired, err := composeLegacyPgvector(logger, os.LookupEnv)
+	legacyPgvectorDropper, legacyPgvectorRetired, err := composeLegacyPgvector(logger, os.LookupEnv, pool)
 	if err != nil {
 		return fmt.Errorf("compose legacy PgVector cleanup: %w", err)
 	}
@@ -2871,9 +2884,7 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 			// elitea-main's own vector token and the vector ranker of an
 			// agent's memory recall (issue 1657); both nil when off.
 			VectorPlatformTokens: agentMemoryVectorsRoot.Tokens,
-			// The GUIDs of new points, read from the platform database (#4472).
-			VectorObjectGUIDs: vectorguids.NewResolver(pool),
-			AgentMemoryRanker: agentMemoryVectorsRoot.Ranker,
+			AgentMemoryRanker:    agentMemoryVectorsRoot.Ranker,
 			// elitea-vector's Delete for the registry (ADR-0031 decision 4);
 			// nil keeps the deferred hook and an idle sweeper.
 			IndexVectorDeleter:      indexVectorDeleter,
@@ -3397,7 +3408,7 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 		if currentConfigurationsRoot != nil {
 			predictCompleter, err = predictapi.WithDefaultModel(
 				completer, currentConfigurationsRoot.ModelCatalog(),
-				objectids.ProjectIDFromInt64(int64(currentConfigurationsConfig.PublicProjectID)),
+				currentConfigurationsConfig.PublicProjectID,
 			)
 			if err != nil {
 				return fmt.Errorf("compose predict default model resolver: %w", err)
@@ -3456,10 +3467,16 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 		// `created`, and the next process resumes it at startup; a process
 		// that dies without that write is re-queued once its heartbeat goes
 		// stale — which is what makes a restart lose nothing.
-		orchestrator.Start(ctx)
-		// Deferred AFTER `defer pool.Close()`, so it runs BEFORE it: the
-		// workers write their shutdown release while the pool is still open.
-		defer orchestrator.Stop(evalShutdownTimeout)
+		//
+		// The self-check of the upgrade to GUIDs composes this root on the copy of
+		// the database and must change nothing there: a started orchestrator
+		// picks up every created and stale run of the copy and runs it.
+		if selfCheckHook == nil {
+			orchestrator.Start(ctx)
+			// Deferred AFTER `defer pool.Close()`, so it runs BEFORE it: the
+			// workers write their shutdown release while the pool is still open.
+			defer orchestrator.Stop(evalShutdownTimeout)
+		}
 		evalOrchestrator = orchestrator
 	}
 
@@ -3735,7 +3752,6 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 	}
 	startSkillBlobGC(ctx, pool, objectStore, logger)
 	startStorageGUIDCopies(ctx, pool, guidCopies, logger)
-	startVectorGUIDKeys(ctx, pool, vectorClient, logger)
 
 	credentialConsentHandler, err := withEntraReconsent(providerOAuthGoverned.Consent, entraGoverned,
 		credentialAuthorizationContinuer, os.Getenv("COOKIE_SECURE") != "false", logger)
@@ -3809,6 +3825,8 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 		}
 	}
 	r := api.NewRouter(api.RouterConfig{
+		// Nil in the service: the router reads the window from the database.
+		MaintenanceState: selfCheckMaintenanceState(),
 		// The security signal read API (ADR-0058 E5.2a): the ledger reader.
 		SecuritySignalStore: v2security.NewPostgresStore(pool),
 		// The security signal live feed (ADR-0058 E5.12): the live-update
@@ -4114,6 +4132,11 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 		DBActionRules:               dbActionRulesRepository(pool),
 		DBActionGuard:               dbActionGuard,
 	})
+	// The check of the upgrade to GUIDs stops here: the composition root stands
+	// and the router exists, and nothing has started to serve or to poll.
+	if selfCheckHook != nil {
+		return selfCheckHook(ctx, selfCheckTarget{Handler: r, Pool: pool, Log: logger, PublicProjectID: publicProjectID})
+	}
 	desktopProviders.Bind(newDesktopProviderTools(r, logger))
 	// The Inventory auto-refresh poller (issue 4213, default off per source):
 	// started once the router exists, because it calls the facade through it.
@@ -4195,7 +4218,7 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 		// the provider secrets of one call through it.
 		var releaseCredentialVaults func()
 		services, releaseCredentialVaults, err = withProviderCredentials(services, platformClientLists.ProviderCredential,
-			pool, vaultRing.Ring, objectids.ProjectIDFromInt64(int64(publicProjectID)), logger)
+			pool, vaultRing.Ring, publicProjectID, logger)
 		if err != nil {
 			return nil, err
 		}
@@ -4217,7 +4240,6 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 				Logger:        logger,
 				// elitea-main's own platform token (issue 1657).
 				PlatformTokens: agentMemoryVectorsRoot.Tokens,
-				ObjectGUIDs:    vectorguids.NewResolver(pool),
 			})
 	})
 	if err != nil {
@@ -4668,12 +4690,17 @@ func envOr(key, fallback string) string {
 	return fallback
 }
 
+// objectStoreReadinessProbeProject is the project GUID of the readiness
+// probe key: a fixed, valid GUID that no project is given (a project id is
+// random), so the key is never expected to exist.
+const objectStoreReadinessProbeProject = "00000000-0000-4000-8000-00000000fffe"
+
 // objectStoreReadinessProbe issues one Stat against a sentinel key that is
 // never expected to exist. ErrNotFound therefore means the backend is
 // reachable and authenticated; any other error (access denied, a transport
 // failure) means it is not, and the service should not start.
 func objectStoreReadinessProbe(ctx context.Context, store storage.ObjectStore) error {
-	ref, err := storage.NewObjectRef("1", "elitea-system", "readiness-probe")
+	ref, err := storage.NewObjectRef(objectStoreReadinessProbeProject, "elitea-system", "readiness-probe")
 	if err != nil {
 		return err
 	}

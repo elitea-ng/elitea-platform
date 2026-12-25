@@ -46,7 +46,7 @@ const userLimitJoin = `LEFT JOIN (
     SELECT project_id, user_id, hard_limit_usd, enabled, soft_alert_pct,
            (hard_limit_usd IS NULL OR NOT enabled) AS is_unlimited
     FROM gateway.user_budget
-) AS limits ON limits.project_id = $5::integer AND limits.user_id = $6::integer`
+) AS limits ON limits.project_id = $5::uuid AND limits.user_id = $6::integer`
 
 // userBudgetState is one member's budget within a project.
 type userBudgetState struct {
@@ -101,7 +101,7 @@ func (h *Handler) GetUserBudget(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if caller != userID {
-		admin, err := h.isProjectAdmin(r.Context(), objectids.ProjectIDFromInt64(projectID), caller)
+		admin, err := h.isProjectAdmin(r.Context(), projectID, caller)
 		if err != nil {
 			writeError(w, http.StatusInternalServerError, "failed to resolve project role")
 			return
@@ -112,7 +112,7 @@ func (h *Handler) GetUserBudget(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	h.writeUserBudget(w, r, objectids.ProjectIDFromInt64(projectID), userID)
+	h.writeUserBudget(w, r, projectID, userID)
 }
 
 // GetUserBudgetAdmin serves the administration-mode read, which is centrally
@@ -124,19 +124,19 @@ func (h *Handler) GetUserBudgetAdmin(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	h.writeUserBudget(w, r, objectids.ProjectIDFromInt64(projectID), userID)
+	h.writeUserBudget(w, r, projectID, userID)
 }
 
-func (h *Handler) memberPath(w http.ResponseWriter, r *http.Request) (int64, int64, bool) {
-	projectID, ok := pathID(r, "projectID")
+func (h *Handler) memberPath(w http.ResponseWriter, r *http.Request) (objectids.ProjectID, int64, bool) {
+	projectID, ok := projectPath(r)
 	if !ok {
-		writeError(w, http.StatusBadRequest, "project id must be a positive integer")
-		return 0, 0, false
+		writeError(w, http.StatusNotFound, "project not found")
+		return objectids.ProjectID{}, 0, false
 	}
 	userID, ok := pathID(r, "userID")
 	if !ok {
 		writeError(w, http.StatusBadRequest, "user id must be a positive integer")
-		return 0, 0, false
+		return objectids.ProjectID{}, 0, false
 	}
 	return projectID, userID, true
 }
@@ -187,9 +187,9 @@ ON CONFLICT (project_id, user_id) DO UPDATE SET
 
 // PutUserBudget serves user_budget.py's administration-mode PUT.
 func (h *Handler) PutUserBudget(w http.ResponseWriter, r *http.Request) {
-	projectID, ok := pathID(r, "projectID")
+	projectID, ok := projectPath(r)
 	if !ok {
-		writeError(w, http.StatusBadRequest, "project id must be a positive integer")
+		writeError(w, http.StatusNotFound, "project not found")
 		return
 	}
 	userID, ok := pathID(r, "userID")
@@ -216,12 +216,12 @@ func (h *Handler) PutUserBudget(w http.ResponseWriter, r *http.Request) {
 	}
 
 	ctx := r.Context()
-	if err := h.saveMember(ctx, objectids.ProjectIDFromInt64(projectID), userID, parsed); err != nil {
+	if err := h.saveMember(ctx, projectID, userID, parsed); err != nil {
 		writeError(w, http.StatusInternalServerError, "failed to save member budget")
 		return
 	}
 
-	state, err := h.userBudget(ctx, objectids.ProjectIDFromInt64(projectID), userID)
+	state, err := h.userBudget(ctx, projectID, userID)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "failed to read member budget")
 		return
@@ -246,9 +246,9 @@ const userBudgetDelete = `DELETE FROM gateway.user_budget WHERE project_id = $1 
 // Deleting a member who has no cap is a success, for the reason
 // DeleteProjectBudget gives.
 func (h *Handler) DeleteUserBudget(w http.ResponseWriter, r *http.Request) {
-	projectID, ok := pathID(r, "projectID")
+	projectID, ok := projectPath(r)
 	if !ok {
-		writeError(w, http.StatusBadRequest, "project id must be a positive integer")
+		writeError(w, http.StatusNotFound, "project not found")
 		return
 	}
 	userID, ok := pathID(r, "userID")
@@ -263,7 +263,7 @@ func (h *Handler) DeleteUserBudget(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	state, err := h.userBudget(ctx, objectids.ProjectIDFromInt64(projectID), userID)
+	state, err := h.userBudget(ctx, projectID, userID)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "failed to read member budget")
 		return
@@ -346,9 +346,9 @@ ORDER BY name, member.id`
 // to admins OF THAT PROJECT: an ordinary member may see their own usage and not
 // their colleagues', so the whole table is admin-only.
 func (h *Handler) ListUserBudgets(w http.ResponseWriter, r *http.Request) {
-	projectID, ok := pathID(r, "projectID")
+	projectID, ok := projectPath(r)
 	if !ok {
-		writeError(w, http.StatusBadRequest, "project id must be a positive integer")
+		writeError(w, http.StatusNotFound, "project not found")
 		return
 	}
 
@@ -357,7 +357,7 @@ func (h *Handler) ListUserBudgets(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusUnauthorized, "authentication required")
 		return
 	}
-	admin, err := h.isProjectAdmin(r.Context(), objectids.ProjectIDFromInt64(projectID), caller)
+	admin, err := h.isProjectAdmin(r.Context(), projectID, caller)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "failed to resolve project role")
 		return
@@ -367,18 +367,18 @@ func (h *Handler) ListUserBudgets(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	h.writeUserBudgetListing(w, r, objectids.ProjectIDFromInt64(projectID))
+	h.writeUserBudgetListing(w, r, projectID)
 }
 
 // ListUserBudgetsAdmin serves the administration-mode members listing, gated
 // centrally rather than on project membership.
 func (h *Handler) ListUserBudgetsAdmin(w http.ResponseWriter, r *http.Request) {
-	projectID, ok := pathID(r, "projectID")
+	projectID, ok := projectPath(r)
 	if !ok {
-		writeError(w, http.StatusBadRequest, "project id must be a positive integer")
+		writeError(w, http.StatusNotFound, "project not found")
 		return
 	}
-	h.writeUserBudgetListing(w, r, objectids.ProjectIDFromInt64(projectID))
+	h.writeUserBudgetListing(w, r, projectID)
 }
 
 func (h *Handler) writeUserBudgetListing(w http.ResponseWriter, r *http.Request, projectID objectids.ProjectID) {

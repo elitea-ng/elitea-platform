@@ -51,7 +51,7 @@ export const ChatRegenerateRequest = zod
       llm_settings: zod.record(zod.string(), zod.unknown()).optional(),
       mcp_tokens: zod.record(zod.string(), zod.unknown()).optional(),
     }),
-    project_id: zod.int(),
+    project_id: zod.uuid(),
     participant_id: zod.int().optional(),
     conversation_uuid: zod.uuid(),
     question_id: zod

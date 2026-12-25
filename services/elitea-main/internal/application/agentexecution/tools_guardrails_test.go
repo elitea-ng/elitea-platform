@@ -12,19 +12,20 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/guardrails"
 )
 
 // twoToolkitVersion names a blocked type and an allowed one, so a test can tell
 // "the blocked entry was dropped" from "the walk stopped".
 const twoToolkitVersion = `{
-  "id":41,
+  "id":"00000000-0000-0000-0000-000000000041",
   "agent_type":"agent",
   "llm_settings":{"model_name":"model"},
   "tools":[
-    {"id":19,"type":"shell","name":"Shell","description":"d","author_id":11,
+    {"id":"00000000-0000-0000-0000-000000000019","type":"shell","name":"Shell","description":"d","author_id":11,
      "settings":{"selected_tools":["execute"]},"meta":{},"is_pinned":false},
-    {"id":20,"type":"sharepoint","name":"Docs","description":"d","author_id":11,
+    {"id":"00000000-0000-0000-0000-000000000020","type":"sharepoint","name":"Docs","description":"d","author_id":11,
      "settings":{"selected_tools":["search","read"]},"meta":{},"is_pinned":false}
   ]
 }`
@@ -42,7 +43,7 @@ func freezeWithPolicy(
 		&currentAgentNameResolverStub{result: "toolkit"},
 		currentAgentModelCatalogForTest(true),
 		&currentAgentGuardrailStub{policy: policy}, &currentProjectContextStub{},
-		1,
+		objectids.ProjectIDFromTestNumber(1),
 	)
 	if err != nil {
 		t.Fatal(err)
@@ -50,7 +51,7 @@ func freezeWithPolicy(
 	encoded, err := service.FreezeCurrentApplicationVersion(
 		context.Background(),
 		CurrentApplicationVersionFreezeRequest{
-			ProjectID: 7, ActorUserID: 11,
+			ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: 11,
 			VersionDetails: json.RawMessage(versionDetails),
 		},
 	)
@@ -91,8 +92,8 @@ func TestFreezeDropsBlockedToolsFromSelectedTools(t *testing.T) {
 	})
 	version, err := freezeWithPolicy(t, policy,
 		map[string]any{"selected_tools": []any{"search", "read"}, "other": "kept"},
-		`{"id":41,"agent_type":"agent","llm_settings":{"model_name":"model"},
-  "tools":[{"id":20,"type":"sharepoint","name":"Docs","description":"d","author_id":11,
+		`{"id":"00000000-0000-0000-0000-000000000041","agent_type":"agent","llm_settings":{"model_name":"model"},
+  "tools":[{"id":"00000000-0000-0000-0000-000000000020","type":"sharepoint","name":"Docs","description":"d","author_id":11,
     "settings":{"selected_tools":["search","read"]},"meta":{},"is_pinned":false}]}`)
 	if err != nil {
 		t.Fatal(err)
@@ -120,8 +121,8 @@ func TestFreezeLeavesAnUnblockedSelectionIdentical(t *testing.T) {
 		BlockedTools: map[string][]string{"github": {"create_issue"}},
 	})
 	version, err := freezeWithPolicy(t, policy, resolved,
-		`{"id":41,"agent_type":"agent","llm_settings":{"model_name":"model"},
-  "tools":[{"id":20,"type":"sharepoint","name":"Docs","description":"d","author_id":11,
+		`{"id":"00000000-0000-0000-0000-000000000041","agent_type":"agent","llm_settings":{"model_name":"model"},
+  "tools":[{"id":"00000000-0000-0000-0000-000000000020","type":"sharepoint","name":"Docs","description":"d","author_id":11,
     "settings":{"selected_tools":["search","read"]},"meta":{},"is_pinned":false}]}`)
 	if err != nil {
 		t.Fatal(err)
@@ -142,7 +143,7 @@ func TestFreezeFailsWhenThePolicyCannotBeRead(t *testing.T) {
 		&currentAgentNameResolverStub{result: "toolkit"},
 		currentAgentModelCatalogForTest(true),
 		&currentAgentGuardrailStub{err: errors.New("pool is gone")}, &currentProjectContextStub{},
-		1,
+		objectids.ProjectIDFromTestNumber(1),
 	)
 	if err != nil {
 		t.Fatal(err)
@@ -150,7 +151,7 @@ func TestFreezeFailsWhenThePolicyCannotBeRead(t *testing.T) {
 	_, err = service.FreezeCurrentApplicationVersion(
 		context.Background(),
 		CurrentApplicationVersionFreezeRequest{
-			ProjectID: 7, ActorUserID: 11,
+			ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: 11,
 			VersionDetails: json.RawMessage(twoToolkitVersion),
 		},
 	)
@@ -170,10 +171,10 @@ func TestFreezeDoesNotMatchToolkitPolicyAgainstNestedAgents(t *testing.T) {
 		BlockedToolkits: []string{"application"},
 	})
 	version, err := freezeWithPolicy(t, policy, map[string]any{"selected_tools": []any{}},
-		`{"id":41,"agent_type":"agent","llm_settings":{"model_name":"model"},
-  "tools":[{"id":31,"type":"application","name":"Child","toolkit_name":"Child",
+		`{"id":"00000000-0000-0000-0000-000000000041","agent_type":"agent","llm_settings":{"model_name":"model"},
+  "tools":[{"id":"00000000-0000-0000-0000-000000000031","type":"application","name":"Child","toolkit_name":"Child",
     "description":"d","author_id":11,"agent_type":"agent","created_at":"2026-01-01",
-    "settings":{"application_id":5,"application_version_id":6},
+    "settings":{"application_id":"00000000-0000-0000-0000-000000000005","application_version_id":"00000000-0000-0000-0000-000000000006"},
     "meta":{},"variables":[],"is_pinned":false}]}`)
 	if err != nil {
 		t.Fatal(err)

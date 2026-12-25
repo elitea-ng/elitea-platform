@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	app "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/noderecovery"
 	domain "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/noderecovery"
 )
@@ -40,7 +41,7 @@ func TestNodeRecoveryActualMainRuntimeGeneratorPassesRequestStateAndOperatorServ
 		if err != nil {
 			t.Fatal(err)
 		}
-		selector := app.Selector{ProjectID: 7, ActorUserID: 11, ResponseMessageID: "10000000-0000-4000-8000-000000000043"}
+		selector := app.Selector{ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: 11, ResponseMessageID: "10000000-0000-4000-8000-000000000043"}
 		state, err := service.Read(t.Context(), selector)
 		if err != nil || state.ExecutionID != execution {
 			t.Fatal(state, err)

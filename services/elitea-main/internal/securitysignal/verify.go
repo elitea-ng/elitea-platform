@@ -89,6 +89,10 @@ const (
 	// LinkUnverified: the link is signed, but the verifier holds no public
 	// key of the signing key, so the signature was not checked.
 	LinkUnverified EpochStart = "unverified"
+	// StartJoined: epoch 1 of a partition that follows a partition the switch
+	// to GUIDs closed: its first row is chained over the last row of the old
+	// partition, whose closure record and head agree (joinAnchor).
+	StartJoined EpochStart = "joined"
 	// StartLegacy: an epoch written before epoch links existed; accepted
 	// only below the partition's first linked epoch (shared 0306).
 	StartLegacy EpochStart = "legacy"
@@ -150,14 +154,20 @@ SELECT EXISTS (SELECT 1 FROM elitea_runtime.security_signals WHERE partition = $
 const verifyEpochRowSQL = `
 SELECT EXISTS (SELECT 1 FROM elitea_runtime.security_signals WHERE partition = $1 AND epoch = $2)`
 
-// partitionPattern is the stored partition form (shared migration 0294).
-var partitionPattern = regexp.MustCompile(`^(0|[1-9][0-9]{0,18})$`)
+// partitionPattern is the stored partition form: a project number of a chain
+// the switch closed (shared migration 0294), or a GUID (shared migration 0433).
+var partitionPattern = regexp.MustCompile(`^(0|[1-9][0-9]{0,18}|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$`)
+
+// numberPartitionPattern is a partition of the chain before the switch.
+var numberPartitionPattern = regexp.MustCompile(`^(0|[1-9][0-9]{0,18})$`)
 
 const verifyPageSQL = `
-SELECT id, partition, epoch, partition_seq, event_id::text, project_id, signal_type, category,
+SELECT id, partition, epoch, partition_seq, event_id::text, project_id, project_guid, signal_type, category,
        severity, occurred_at, conversation_id::text, execution_id, canonical, prev_hash, hash,
        coalesce(actor_surrogate::text, ''), coalesce(target_surrogate::text, ''),
-       coalesce(author_surrogate::text, ''), coalesce(agent_id, 0), coalesce(actor_agent_id, 0)
+       coalesce(author_surrogate::text, ''), coalesce(agent_guid, '00000000-0000-0000-0000-000000000000'::uuid),
+       coalesce(actor_agent_guid, '00000000-0000-0000-0000-000000000000'::uuid),
+       coalesce(agent_id, 0), coalesce(actor_agent_id, 0)
   FROM elitea_runtime.security_signals
  WHERE partition = $1 AND epoch = $2 AND partition_seq >= $3
  ORDER BY partition_seq
@@ -165,12 +175,15 @@ SELECT id, partition, epoch, partition_seq, event_id::text, project_id, signal_t
 
 // storedRow is one row as the verifier reads it.
 type storedRow struct {
-	id             int64
-	partition      string
-	epoch          int64
-	partitionSeq   int64
-	eventID        string
-	projectID      objectids.ProjectID
+	id           int64
+	partition    string
+	epoch        int64
+	partitionSeq int64
+	eventID      string
+	// projectNumber is the project of a row chained before the switch,
+	// projectGUID the project of a row after it; one of the two is set.
+	projectNumber  *int64
+	projectGUID    *objectids.ProjectID
 	signalType     string
 	category       string
 	severity       string
@@ -218,6 +231,13 @@ func verifyEpochFrom(ctx context.Context, db DB, partition string, epoch int64, 
 		return Report{}, errors.New("security signal verify needs a partition and an epoch of 1 or more")
 	}
 	report := Report{Partition: partition, Epoch: epoch}
+	if numberPartitionPattern.MatchString(partition) {
+		brk, err := checkClosed(ctx, db, partition)
+		if err != nil || brk != nil {
+			report.Break = brk
+			return report, err
+		}
+	}
 
 	var (
 		headEpoch, headSeq int64
@@ -272,7 +292,18 @@ func verifyEpochFrom(ctx context.Context, db DB, partition string, epoch int64, 
 			return report, err
 		}
 	} else {
-		w.restart(1, securityaudit.ZeroHash)
+		anchor := securityaudit.ZeroHash
+		if epoch == 1 {
+			joined, brk, err := joinAnchor(ctx, db, partition)
+			if err != nil || brk != nil {
+				report.Break = brk
+				return report, err
+			}
+			if joined != nil {
+				anchor = *joined
+			}
+		}
+		w.restart(1, anchor)
 	}
 	for {
 		brk, observed, err := w.walk(ctx, headEpoch, headHash)
@@ -404,10 +435,11 @@ func (w *epochWalk) walk(ctx context.Context, headEpoch int64, headHash []byte) 
 		for rows.Next() {
 			var row storedRow
 			if err := rows.Scan(&row.id, &row.partition, &row.epoch, &row.partitionSeq, &row.eventID,
-				&row.projectID, &row.signalType, &row.category, &row.severity, &row.occurredAt,
+				&row.projectNumber, &row.projectGUID, &row.signalType, &row.category, &row.severity, &row.occurredAt,
 				&row.conversationID, &row.executionID, &row.canonical, &row.prevHash, &row.hash,
 				&row.hold.ActorSurrogate, &row.hold.TargetSurrogate, &row.hold.AuthorSurrogate,
-				&row.hold.AgentID, &row.hold.ActorAgentID); err != nil {
+				&row.hold.AgentID, &row.hold.ActorAgentID,
+				&row.hold.LegacyAgentID, &row.hold.LegacyActorAgentID); err != nil {
 				rows.Close()
 				return nil, 0, fmt.Errorf("scan security signals: %w", err)
 			}
@@ -488,18 +520,18 @@ func (r *storedRow) agrees() error {
 	if err := json.Unmarshal(r.canonical, &form); err != nil {
 		return errors.New("the chained form does not decode")
 	}
-	if form.Form == EpochLinkForm {
+	if form.Form == EpochLinkForm || form.Form == LegacyEpochLinkForm {
 		return r.agreesLink()
 	}
 	if r.signalType == EpochLinkType {
 		return errors.New("the reserved epoch link type outside the link form")
 	}
-	var c Canonical
-	if err := json.Unmarshal(r.canonical, &c); err != nil {
-		return errors.New("the chained form does not decode")
-	}
-	if c.Form != CanonicalForm {
-		return fmt.Errorf("unknown chained form %q", c.Form)
+	c, err := DecodeCanonical(r.canonical)
+	if err != nil {
+		if errors.Is(err, ErrUnknownForm) {
+			return fmt.Errorf("unknown chained form %q", form.Form)
+		}
+		return err
 	}
 	occurred, err := time.Parse(time.RFC3339Nano, c.Time)
 	if err != nil {
@@ -509,13 +541,14 @@ func (r *storedRow) agrees() error {
 	if c.Correlation != nil {
 		conversation, execution = c.Correlation.ConversationID, c.Correlation.CorrelationID
 	}
+	if err := r.agreesProject(c.Form, c.Partition, c.ProjectGUID, c.ProjectNumber); err != nil {
+		return err
+	}
 	switch {
 	case c.Partition != r.partition || c.Epoch != r.epoch || c.PartitionSeq != r.partitionSeq:
 		return errors.New("the chain position does not match the chained form")
 	case c.EventID != r.eventID:
 		return errors.New("event_id does not match the chained form")
-	case c.ProjectID != r.projectID:
-		return errors.New("project_id does not match the chained form")
 	case c.Signal.Type != r.signalType || c.Signal.Category != r.category:
 		return errors.New("the signal type does not match the chained form")
 	case string(c.Signal.Severity) != r.severity:
@@ -526,10 +559,37 @@ func (r *storedRow) agrees() error {
 		return errors.New("conversation_id does not match the chained form")
 	case execution != deref(r.executionID):
 		return errors.New("execution_id does not match the chained form")
-	case r.hold != holdKeysOf(c.Actor, c.Target, c.Signal.Provenance):
+	case r.hold != holdKeysOf(c.Actor, c.Target, c.Signal.Provenance).forForm(c.Form):
 		// A row whose hold columns differ from its form could escape a
-		// legal hold (shared 0308).
+		// legal hold (shared 0308, 0433).
 		return errors.New("the legal hold columns do not match the chained form")
+	}
+	return nil
+}
+
+// agreesProject checks the project columns against the chained form. A row of
+// the form before the switch names its project by a number, sits in a
+// partition that is that number, and has no GUID column; a row of the form
+// after it names the GUID, sits in the partition that is the GUID, and has no
+// number. The platform is the number 0 before, and the nil GUID after.
+func (r *storedRow) agreesProject(form, partition, guid string, number int64) error {
+	switch form {
+	case LegacyCanonicalForm, LegacyEpochLinkForm:
+		switch {
+		case r.projectNumber == nil || r.projectGUID != nil:
+			return errors.New("project_id and project_guid do not match the form of the chained form")
+		case *r.projectNumber != number:
+			return errors.New("project_id does not match the chained form")
+		case !numberPartitionPattern.MatchString(partition):
+			return errors.New("a chained form with a project number outside a partition of numbers")
+		}
+		return nil
+	}
+	switch {
+	case r.projectGUID == nil || r.projectNumber != nil:
+		return errors.New("project_id and project_guid do not match the form of the chained form")
+	case r.projectGUID.String() != guid || guid != partition:
+		return errors.New("project_guid does not match the chained form")
 	}
 	return nil
 }
@@ -539,4 +599,90 @@ func deref(s *string) string {
 		return ""
 	}
 	return *s
+}
+
+// joinSQL reads the old partition that the switch closed to a partition (the
+// platform partition follows "0", a project's GUID the partition of its
+// number), with the closure record of that old partition.
+const joinSQL = `
+SELECT o.partition, o.epoch, o.last_seq, o.last_hash,
+       c.last_epoch, c.last_seq, c.last_hash
+  FROM elitea_runtime.security_signal_heads AS o
+  LEFT JOIN elitea_runtime.security_signal_chain_closures AS c ON c.partition = o.partition
+ WHERE o.closed_to = $1 AND (o.partition = '0') = ($1 = '` + PlatformPartition + `')
+ ORDER BY o.partition
+ LIMIT 1`
+
+// joinAnchor is the hash that epoch 1 of a partition after the switch starts
+// from. A partition that no old partition was closed to starts at the zero hash
+// (nil is returned). When one was, its first row is chained over the last row of
+// the old partition, which the closure record of the switch names: the closure
+// must agree with the old head (a closed head does not move), and a closed
+// partition with no closure record is a break, as is a closure that differs.
+func joinAnchor(ctx context.Context, db DB, partition string) (*securityaudit.Hash, *Break, error) {
+	if numberPartitionPattern.MatchString(partition) {
+		return nil, nil, nil
+	}
+	var (
+		old                      string
+		headEpoch, headSeq       int64
+		headHash                 []byte
+		closureEpoch, closureSeq *int64
+		closureHash              []byte
+	)
+	err := db.QueryRow(ctx, joinSQL, partition).Scan(&old, &headEpoch, &headSeq, &headHash, &closureEpoch, &closureSeq, &closureHash)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, nil, nil
+	}
+	if err != nil {
+		return nil, nil, fmt.Errorf("read the closed security signal partition: %w", err)
+	}
+	if reason := closureDisagrees(old, headEpoch, headSeq, headHash, closureEpoch, closureSeq, closureHash); reason != "" {
+		return nil, &Break{Partition: partition, Epoch: 1, PartitionSeq: 1, Reason: reason}, nil
+	}
+	var anchor securityaudit.Hash
+	copy(anchor[:], closureHash)
+	return &anchor, nil, nil
+}
+
+// closureDisagrees answers why the closure record of a closed old partition
+// does not stand for its head, or "" when it does: a closed head does not move,
+// so the record must name the head's epoch, last row and hash.
+func closureDisagrees(old string, headEpoch, headSeq int64, headHash []byte, closureEpoch, closureSeq *int64, closureHash []byte) string {
+	switch {
+	case closureEpoch == nil || closureSeq == nil || len(closureHash) != len(securityaudit.Hash{}):
+		return fmt.Sprintf("the closure record of partition %s is missing", old)
+	case *closureEpoch != headEpoch || *closureSeq != headSeq || !bytes.Equal(closureHash, headHash):
+		return fmt.Sprintf("the closure record of partition %s does not match its head", old)
+	}
+	return ""
+}
+
+// closedHeadSQL reads a head of the old form with its closure record.
+const closedHeadSQL = `
+SELECT h.closed_to, h.epoch, h.last_seq, h.last_hash, c.last_epoch, c.last_seq, c.last_hash
+  FROM elitea_runtime.security_signal_heads AS h
+  LEFT JOIN elitea_runtime.security_signal_chain_closures AS c ON c.partition = h.partition
+ WHERE h.partition = $1`
+
+// checkClosed checks a partition the switch closed: its closure record must
+// stand for its head. A partition that is open, or has no head, passes.
+func checkClosed(ctx context.Context, db DB, partition string) (*Break, error) {
+	var (
+		closedTo                 *string
+		headEpoch, headSeq       int64
+		headHash, closureHash    []byte
+		closureEpoch, closureSeq *int64
+	)
+	err := db.QueryRow(ctx, closedHeadSQL, partition).Scan(&closedTo, &headEpoch, &headSeq, &headHash, &closureEpoch, &closureSeq, &closureHash)
+	if errors.Is(err, pgx.ErrNoRows) || (err == nil && closedTo == nil) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, fmt.Errorf("read the closed security signal head: %w", err)
+	}
+	if reason := closureDisagrees(partition, headEpoch, headSeq, headHash, closureEpoch, closureSeq, closureHash); reason != "" {
+		return &Break{Partition: partition, Epoch: headEpoch, PartitionSeq: headSeq, Reason: reason}, nil
+	}
+	return nil, nil
 }

@@ -11,11 +11,11 @@ import { fileURLToPath } from 'node:url';
 import { check, checkpointBytes, linkBytes, loadKeys, parseEvents, verifyCheckpoint, verifyLink } from './verify.mjs';
 
 const fixturePath = fileURLToPath(
-  new URL('../../libs/jsonschema/audit/v1/fixtures/chain_checkpoint_signature.golden.json', import.meta.url),
+  new URL('../../libs/jsonschema/audit/v2/fixtures/chain_checkpoint_signature.golden.json', import.meta.url),
 );
 const golden = JSON.parse(readFileSync(fixturePath, 'utf8'));
 const linkGolden = JSON.parse(
-  readFileSync(fileURLToPath(new URL('../../libs/jsonschema/audit/v1/fixtures/chain_link_signature.golden.json', import.meta.url)), 'utf8'),
+  readFileSync(fileURLToPath(new URL('../../libs/jsonschema/audit/v2/fixtures/chain_link_signature.golden.json', import.meta.url)), 'utf8'),
 );
 const keys = loadKeys(JSON.stringify(golden.public_keys));
 const priv = createPrivateKey({
@@ -107,6 +107,24 @@ describe('check', () => {
     const { findings, notes } = check([e], keys);
     assert.deepEqual(findings, []);
     assert.ok(notes.some((n) => n.includes('sequence unavailable for stream security_audit')));
+  });
+  it('checks a chain named by a GUID next to the old chain of the same source (schema 2)', () => {
+    const nil = '00000000-0000-0000-0000-000000000000';
+    const part = (seq, partition, chainSeq) => ({
+      source: 'admin_audit',
+      event_type: 'api',
+      delivery_seq: seq,
+      chain: { partition, sequence: chainSeq, prev_hash: `${partition}:h${chainSeq - 1}`, hash: `${partition}:h${chainSeq}` },
+    });
+    const cp = (seq, partition, high) =>
+      checkpoint({ envelope: { delivery_seq: seq }, details: { partition, delivery_seq_high: high } });
+    // The old chain ends and the chain of the GUID partition starts after it.
+    const ok = [part(1, '0', 1), part(2, '0', 2), part(3, nil, 1), part(4, nil, 2), cp(5, '0', 2), cp(6, nil, 4)];
+    assert.deepEqual(check(ok, keys, { chainLinks: true }).findings, []);
+    const cut = [part(1, '0', 1), part(2, '0', 2), part(3, nil, 1), cp(4, nil, 5)];
+    assert.ok(check(cut, keys).findings.some((f) => f.kind === 'truncated_tail'));
+    const broken = [part(1, nil, 1), { ...part(2, nil, 2), chain: { ...part(2, nil, 2).chain, prev_hash: 'x' } }];
+    assert.deepEqual(check(broken, keys, { chainLinks: true }).findings.map((f) => f.kind), ['link_break']);
   });
   it('finds a withheld range and a truncated tail on security_audit (issue 3331)', () => {
     const sec = (seq, chainSeq) => ({

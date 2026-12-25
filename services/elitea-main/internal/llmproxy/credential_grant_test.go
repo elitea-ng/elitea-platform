@@ -132,7 +132,7 @@ func TestCredentialGrant_MintedByGatewayClientVerifies(t *testing.T) {
 	client := grantClient(t, recorder, minter)
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 	defer cancel()
-	resp, err := client.Embeddings(ctx, &Request{Body: strings.NewReader(`{}`), Identity: Identity{ProjectID: "7", UserID: "3"}})
+	resp, err := client.Embeddings(ctx, &Request{Body: strings.NewReader(`{}`), Identity: Identity{ProjectID: pid(7).String(), UserID: "3"}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -141,7 +141,7 @@ func TestCredentialGrant_MintedByGatewayClientVerifies(t *testing.T) {
 	if err != nil {
 		t.Fatalf("the grant GatewayClient minted does not verify: %v", err)
 	}
-	if claims.ProjectID != 7 || claims.UserID != 3 || len(claims.CallID) != 32 {
+	if claims.ProjectID != pid(7) || claims.UserID != 3 || len(claims.CallID) != 32 {
 		t.Fatalf("claims = %+v", claims)
 	}
 	// The lifetime is the call's deadline, never more than the cap.
@@ -153,7 +153,7 @@ func TestCredentialGrant_MintedByGatewayClientVerifies(t *testing.T) {
 
 func TestCredentialGrant_LifetimeIsCapped(t *testing.T) {
 	minter, verifier := grantPair(t)
-	grant, _, err := minter.Mint(7, 3, time.Time{})
+	grant, _, err := minter.Mint(pid(7), 3, time.Time{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -170,7 +170,7 @@ func TestCredentialGrant_Refusals(t *testing.T) {
 	minter, verifier := grantPair(t)
 
 	t.Run("expired", func(t *testing.T) {
-		grant, _, err := minter.Mint(7, 3, time.Now().Add(-time.Second))
+		grant, _, err := minter.Mint(pid(7), 3, time.Now().Add(-time.Second))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -180,7 +180,7 @@ func TestCredentialGrant_Refusals(t *testing.T) {
 	})
 
 	t.Run("one byte changed", func(t *testing.T) {
-		grant, _, err := minter.Mint(7, 3, time.Time{})
+		grant, _, err := minter.Mint(pid(7), 3, time.Time{})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -198,7 +198,7 @@ func TestCredentialGrant_Refusals(t *testing.T) {
 	})
 
 	t.Run("MACed under GATEWAY_IDENTITY_SECRET", func(t *testing.T) {
-		grant, _, err := minter.Mint(7, 3, time.Time{})
+		grant, _, err := minter.Mint(pid(7), 3, time.Time{})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -233,7 +233,7 @@ func TestCredentialGrant_Refusals(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		grant, _, _ := other.Mint(7, 3, time.Time{})
+		grant, _, _ := other.Mint(pid(7), 3, time.Time{})
 		if _, err := verifier.Verify(grant); gatewaygrant.Reason(err) != "signature" {
 			t.Fatalf("a grant of another key = %v", err)
 		}
@@ -247,7 +247,7 @@ func TestCredentialGrant_VerifiesUnderEveryRingKey(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	grant, _, _ := before.Mint(7, 3, time.Time{})
+	grant, _, _ := before.Mint(pid(7), 3, time.Time{})
 	rotated := grantTestRing(t, "k2", map[string]string{vaultkey.LegacyKeyID: grantTestMasterKey, "k2": grantTestRotated})
 	verifier, err := gatewaygrant.NewVerifier(rotated)
 	if err != nil {
@@ -267,7 +267,7 @@ func TestCredentialGrant_EveryGatewayServiceCallCarriesIt(t *testing.T) {
 	minter, verifier := grantPair(t)
 	recorder := &grantRecorder{grants: map[string]string{}, scopes: map[string]string{}}
 	client := grantClient(t, recorder, minter)
-	id := Identity{ProjectID: "7", UserID: "3"}
+	id := Identity{ProjectID: pid(7).String(), UserID: "3"}
 	body := func() io.Reader { return strings.NewReader(`{"model":"m"}`) }
 	calls := map[string]func(context.Context) (*Response, error){
 		"/llm/v1/chat/completions": func(ctx context.Context) (*Response, error) {
@@ -337,7 +337,7 @@ func TestCredentialGrant_EveryGatewayServiceCallCarriesIt(t *testing.T) {
 			continue
 		}
 		claims, err := verifier.Verify(seen)
-		if err != nil || claims.ProjectID != 7 || claims.UserID != 3 {
+		if err != nil || claims.ProjectID != pid(7) || claims.UserID != 3 {
 			t.Errorf("%s: grant %+v, %v", path, claims, err)
 		}
 		// Issue #3501: a JSON model call binds the body's model; a call that
@@ -390,7 +390,7 @@ func TestCredentialGrant_EveryGatewayServiceCallCarriesIt(t *testing.T) {
 		defer func() { _ = logged.Close() }()
 		for user, reason := range map[string]string{"svc-principal": "bad_user", "-1": "bad_user"} {
 			logs.Reset()
-			resp, err := logged.Embeddings(context.Background(), &Request{Body: body(), Identity: Identity{ProjectID: "7", UserID: user}})
+			resp, err := logged.Embeddings(context.Background(), &Request{Body: body(), Identity: Identity{ProjectID: pid(7).String(), UserID: user}})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -447,7 +447,7 @@ func deriveForTest(t *testing.T, secret string) []byte {
 func grantStringWithPadding(t *testing.T) string {
 	t.Helper()
 	minter, _ := grantPair(t)
-	grant, _, err := minter.Mint(7, 3, time.Time{})
+	grant, _, err := minter.Mint(pid(7), 3, time.Time{})
 	if err != nil {
 		t.Fatal(err)
 	}

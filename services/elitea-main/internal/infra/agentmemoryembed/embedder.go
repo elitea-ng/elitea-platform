@@ -49,7 +49,7 @@ type Embedder struct {
 	publicProjectID objectids.ProjectID
 
 	mutex  sync.Mutex
-	models map[int64]cachedModel
+	models map[objectids.ProjectID]cachedModel
 	now    func() time.Time
 }
 
@@ -62,23 +62,23 @@ var _ agentmemoryvector.Embedder = (*Embedder)(nil)
 
 // New builds the embedder.
 func New(gateway llmproxy.Gateway, catalog Catalog, publicProjectID objectids.ProjectID) (*Embedder, error) {
-	if gateway == nil || catalog == nil || publicProjectID <= 0 {
+	if gateway == nil || catalog == nil || !publicProjectID.Valid() {
 		return nil, errors.New("agent memory embedder needs the gateway, the model catalogue and the public project")
 	}
 	return &Embedder{
 		gateway: gateway, catalog: catalog, publicProjectID: publicProjectID,
-		models: map[int64]cachedModel{}, now: time.Now,
+		models: map[objectids.ProjectID]cachedModel{}, now: time.Now,
 	}, nil
 }
 
 func (e *Embedder) model(ctx context.Context, projectID objectids.ProjectID) (string, error) {
 	e.mutex.Lock()
-	cached, ok := e.models[projectID.Int64()]
+	cached, ok := e.models[projectID]
 	e.mutex.Unlock()
 	if ok && e.now().Before(cached.expires) {
 		return cached.name, nil
 	}
-	if projectID <= 0 || projectID > 1<<31-1 {
+	if !projectID.Valid() {
 		return "", ErrNoEmbeddingModel
 	}
 	catalog, err := e.catalog.Get(ctx, configurationapp.CurrentModelCatalogQuery{
@@ -97,7 +97,7 @@ func (e *Embedder) model(ctx context.Context, projectID objectids.ProjectID) (st
 	if len(e.models) > 4096 {
 		clear(e.models)
 	}
-	e.models[projectID.Int64()] = cachedModel{name: *catalog.DefaultModelName, expires: e.now().Add(modelCacheTTL)}
+	e.models[projectID] = cachedModel{name: *catalog.DefaultModelName, expires: e.now().Add(modelCacheTTL)}
 	e.mutex.Unlock()
 	return *catalog.DefaultModelName, nil
 }

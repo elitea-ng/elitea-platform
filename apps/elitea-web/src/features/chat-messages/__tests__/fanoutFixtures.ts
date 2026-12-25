@@ -17,3 +17,11 @@ export function fanoutFixture<T = Record<string, unknown>>(stem: string): T {
 export function fanoutFixtureText(stem: string): string {
   return readFileSync(resolve(FIXTURES, `${stem}.json`), 'utf8');
 }
+
+/** The toolkit that the shared sign-in card (`fanout-interrupt-card-v1.delegated-auth-toolkit`) names. */
+export const DELEGATED_AUTH_TOOLKIT_ID = '00000000-0000-0000-0000-000000000017';
+
+/** The bound sign-in card, with its toolkit. */
+export function delegatedAuthToolkitCard(): Record<string, unknown> {
+  return fanoutFixture<Record<string, unknown>>('fanout-interrupt-card-v1.delegated-auth-toolkit');
+}

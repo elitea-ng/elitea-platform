@@ -77,9 +77,9 @@ function projectLabel(binding: AdminScimGroupBinding): string {
     );
   }
   if (binding.project_name === undefined || binding.project_name === "") {
-    return `#${String(binding.project_id)}`;
+    return `#${binding.project_id ?? ""}`;
   }
-  return `${binding.project_name} (#${String(binding.project_id)})`;
+  return `${binding.project_name} (#${binding.project_id ?? ""})`;
 }
 
 export interface AdminScimGroupBindingTableProps {

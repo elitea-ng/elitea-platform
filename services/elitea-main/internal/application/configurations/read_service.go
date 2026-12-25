@@ -32,7 +32,7 @@ func NewCurrentConfigurationReadService(
 	options *CurrentConfigurationOptionsEnricher,
 	publicProjectID objectids.ProjectID,
 ) (*CurrentConfigurationReadService, error) {
-	if base == nil || options == nil || publicProjectID <= 0 {
+	if base == nil || options == nil || !publicProjectID.Valid() {
 		return nil, errors.New("current configuration read dependencies are required")
 	}
 	return &CurrentConfigurationReadService{

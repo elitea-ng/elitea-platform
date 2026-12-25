@@ -36,6 +36,7 @@ import {
   liveTestIgnore,
   liveTraceMode,
   e2eTenancy,
+  UNSEEDED_PROJECT_ID,
   envValue,
   includesEnvDependent,
   isLiveTarget,
@@ -65,10 +66,20 @@ describe('envValue', () => {
   });
 });
 
+const SEEDED = '9934bfd2-0b3d-4790-bb6f-091c68589e7e';
+const LIVE_PROJECT = '3f2a0000-0000-4000-8000-0000000000a8';
+
 describe('e2eTenancy', () => {
-  it('is the rig when nothing is set', () => {
+  it('is the rig when nothing is set: the project the seed found, or the unseeded stand-in', () => {
+    expect(e2eTenancy({}, { defaultProjectId: SEEDED })).toEqual({
+      projectId: SEEDED,
+      projectName: 'Default Project',
+      publicProjectId: undefined,
+      catalogueProjectId: undefined,
+      publishAuthorProjectId: undefined,
+    });
     expect(e2eTenancy({})).toEqual({
-      projectId: '1',
+      projectId: UNSEEDED_PROJECT_ID,
       projectName: 'Default Project',
       publicProjectId: undefined,
       catalogueProjectId: undefined,
@@ -79,17 +90,18 @@ describe('e2eTenancy', () => {
   it('takes every value a live run declares', () => {
     expect(
       e2eTenancy({
-        E2E_PROJECT_ID: '8',
+        E2E_PROJECT_ID: LIVE_PROJECT,
         E2E_DEFAULT_PROJECT_NAME: 'regression-2026-10',
-        E2E_PUBLIC_PROJECT_ID: '1',
-        E2E_CATALOGUE_PROJECT_ID: '1',
+        E2E_PUBLIC_PROJECT_ID: SEEDED,
+        E2E_CATALOGUE_PROJECT_ID: SEEDED,
         E2E_PUBLISH_AUTHOR_PROJECT_ID: NO_PROJECT,
       }),
+      { defaultProjectId: 'ignored-when-the-run-names-one' },
     ).toEqual({
-      projectId: '8',
+      projectId: LIVE_PROJECT,
       projectName: 'regression-2026-10',
-      publicProjectId: '1',
-      catalogueProjectId: '1',
+      publicProjectId: SEEDED,
+      catalogueProjectId: SEEDED,
       publishAuthorProjectId: 'none',
     });
   });
@@ -153,7 +165,7 @@ describe('liveRunRefusal', () => {
   const ready = {
     PLAYWRIGHT_BASE_URL: 'https://elitea.example.test',
     E2E_STATE_DIR: '/tmp/state',
-    E2E_PROJECT_ID: '8',
+    E2E_PROJECT_ID: LIVE_PROJECT,
     E2E_DEFAULT_PROJECT_NAME: 'regression-2026-10',
     LIVE_ADMIN_PERSONA_SCOPE: 'project',
   };
@@ -169,8 +181,9 @@ describe('liveRunRefusal', () => {
     expect(liveRunRefusal(ready)).toBeUndefined();
   });
 
-  it('refuses project 1, which holds real data', () => {
-    expect(liveRunRefusal({ ...ready, E2E_PROJECT_ID: '1' })).toMatch(/never 1/);
+  it('refuses a project that is not a GUID: the number of the old form names nothing', () => {
+    expect(liveRunRefusal({ ...ready, E2E_PROJECT_ID: '1' })).toMatch(/GUID of the regression project/);
+    expect(liveRunRefusal({ ...ready, E2E_PROJECT_ID: LIVE_PROJECT.toUpperCase() })).toMatch(/GUID of the regression project/);
   });
 
   it('names everything that is missing at once', () => {

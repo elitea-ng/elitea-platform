@@ -15,7 +15,7 @@ import type {
 
 import { toVersionOptions, toVersionWriteBody, type EditApplicationVersionOption } from './editApplicationMappers';
 import type { EditApplicationVersionFields } from './useEditApplicationVersionFields';
-import { wireId, type AgentId, type VersionId, parseObjectId } from '@elitea/client-core/ids';
+import { type AgentId, parseObjectId, type VersionId } from '@elitea/client-core/ids';
 
 export interface EditApplicationVersionControlsArgs {
   readonly projectId: string | undefined;
@@ -155,7 +155,7 @@ export function useEditApplicationVersionControls(
   const handleNewVersionSaved = useCallback(
     (created: ApplicationVersionDetail) => {
       if (projectId !== undefined && applicationId !== undefined) {
-        void queryClient.invalidateQueries({ queryKey: getGetApplicationQueryKey(projectId, wireId(applicationId)) });
+        void queryClient.invalidateQueries({ queryKey: getGetApplicationQueryKey(projectId, applicationId) });
       }
       /*
        * #133 — `EditApplication.tsx` arms the app-wide unsaved-changes guard
@@ -186,7 +186,7 @@ export function useEditApplicationVersionControls(
    */
   const handleVersionDeleted = useCallback(() => {
     if (projectId !== undefined && applicationId !== undefined) {
-      void queryClient.invalidateQueries({ queryKey: getGetApplicationQueryKey(projectId, wireId(applicationId)) });
+      void queryClient.invalidateQueries({ queryKey: getGetApplicationQueryKey(projectId, applicationId) });
     }
     if (applicationId === undefined) return;
     /*
@@ -211,7 +211,7 @@ export function useEditApplicationVersionControls(
     showVersionControls: !isFetching && applicationId !== undefined,
     applicationIdText: applicationId === undefined ? '' : String(applicationId),
     versionOptions,
-    activeVersionId: activeVersion === undefined ? undefined : wireId(activeVersion.id),
+    activeVersionId: activeVersion === undefined ? undefined : activeVersion.id,
     versionBody,
     canSaveNewVersion: !isReadOnly && activeVersion !== undefined,
     handleSelectVersion,

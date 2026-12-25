@@ -102,7 +102,7 @@ test('the message route names a malformed request and an unrunnable turn differe
 
   /** A start body that is well formed in every way the route checks first. */
   const wellFormed = (uuid: string, participantId: number): Record<string, unknown> => ({
-    project_id: Number(projectId),
+    project_id: projectId,
     conversation_uuid: uuid,
     participant_id: participantId,
     question_id: randomUUID(),
@@ -131,7 +131,7 @@ test('the message route names a malformed request and an unrunnable turn differe
     expect(malformed.error).toBe('Invalid agent execution request');
 
     // ── unrunnable: the conversation does not exist ─────────────────────
-    const nowhere = '00000000-0000-4000-8000-000000000000';
+    const nowhere = '00000000-0000-4000-8001-000000000000';
     const unknownConversation = await send(nowhere, wellFormed(nowhere, 1));
     expect(
       unknownConversation.status,

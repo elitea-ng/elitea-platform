@@ -11,16 +11,18 @@ import (
 	"net/http"
 	"testing"
 	"time"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
-func (h *harness) putSchedule(t *testing.T, versionID int64, body map[string]any) (int, map[string]any) {
+func (h *harness) putSchedule(t *testing.T, versionID objectids.ApplicationVersionID, body map[string]any) (int, map[string]any) {
 	t.Helper()
 	raw, err := json.Marshal(body)
 	if err != nil {
 		t.Fatal(err)
 	}
 	response := h.do(t, http.MethodPut,
-		fmt.Sprintf("/api/v2/pipeline_schedules/prompt_lib/%s/%d", homeProject, versionID), string(raw), nil)
+		fmt.Sprintf("/api/v2/pipeline_schedules/prompt_lib/%s/%s", homeProject, versionID), string(raw), nil)
 	var parsed map[string]any
 	_ = json.Unmarshal(response.Body.Bytes(), &parsed)
 	return response.Code, parsed
@@ -35,14 +37,14 @@ func TestScheduleTimezoneColumnIsNullableAndRefusesEmpty(t *testing.T) {
 
 	var zone *string
 	if err := h.pool.QueryRow(context.Background(),
-		`SELECT timezone FROM p_1.pipeline_schedules WHERE version_id = $1`, versionID).Scan(&zone); err != nil {
+		`SELECT timezone FROM p_00000000000000000000000000000001.pipeline_schedules WHERE version_id = $1`, versionID).Scan(&zone); err != nil {
 		t.Fatalf("read timezone: %v", err)
 	}
 	if zone != nil {
 		t.Fatalf("a schedule saved without a zone holds %q, want NULL (UTC)", *zone)
 	}
 	if _, err := h.pool.Exec(context.Background(),
-		`UPDATE p_1.pipeline_schedules SET timezone = '' WHERE version_id = $1`, versionID); err == nil {
+		`UPDATE p_00000000000000000000000000000001.pipeline_schedules SET timezone = '' WHERE version_id = $1`, versionID); err == nil {
 		t.Fatal("the column accepted an empty zone name")
 	}
 }
@@ -125,7 +127,7 @@ func TestAnEveryMinuteLegacyRowFiresAtMostOnceInFiveMinutes(t *testing.T) {
 	versionID := seedPipeline(t, h.pool, homeSchema, "Nightly report", ownerUserID)
 	h.saveSchedule(t, versionID, "*/5 * * * *", true)
 	if _, err := h.pool.Exec(context.Background(),
-		`UPDATE p_1.pipeline_schedules SET cron = '* * * * *' WHERE version_id = $1`, versionID); err != nil {
+		`UPDATE p_00000000000000000000000000000001.pipeline_schedules SET cron = '* * * * *' WHERE version_id = $1`, versionID); err != nil {
 		t.Fatal(err)
 	}
 
@@ -153,7 +155,7 @@ func TestTheTickFiresAtTheLocalTimeOfTheZone(t *testing.T) {
 		t.Fatalf("save = %d %v", status, body)
 	}
 	// Stamp a run just before 09:00 Tokyo so the next one is 09:00 JST = 00:00Z.
-	if _, err := h.pool.Exec(context.Background(), `UPDATE p_1.pipeline_schedules
+	if _, err := h.pool.Exec(context.Background(), `UPDATE p_00000000000000000000000000000001.pipeline_schedules
 	    SET last_run = '2030-01-01 23:00:00+00' WHERE version_id = $1`, versionID); err != nil {
 		t.Fatal(err)
 	}

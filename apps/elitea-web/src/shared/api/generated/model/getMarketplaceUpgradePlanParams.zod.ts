@@ -43,7 +43,7 @@
 import * as zod from "zod";
 
 export const GetMarketplaceUpgradePlanParams = zod.object({
-  version_id: zod.int().optional(),
+  version_id: zod.uuid().optional(),
 });
 
 export type GetMarketplaceUpgradePlanParams = zod.input<

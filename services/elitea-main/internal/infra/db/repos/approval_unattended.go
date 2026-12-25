@@ -171,7 +171,7 @@ func projectRootApprovalPause(
 	if len(order) == 0 {
 		return rootPauseWaits, nil
 	}
-	policy, unattended, err := resolveUnattendedPolicy(ctx, tx, objectids.ProjectIDFromInt64(projectID), expected.ExecutionID, expected.ClientStreamID)
+	policy, unattended, err := resolveUnattendedPolicy(ctx, tx, projectID, expected.ExecutionID, expected.ClientStreamID)
 	if err != nil {
 		return rootPauseWaits, err
 	}
@@ -179,7 +179,7 @@ func projectRootApprovalPause(
 	entries := make([]approvalEntry, 0, len(order))
 	for _, id := range order {
 		entry := approvalEntry{
-			ProjectID: objectids.ProjectIDFromInt64(projectID), ExecutionID: expected.ExecutionID, ResponseMessageID: expected.ClientMessageID,
+			ProjectID: projectID, ExecutionID: expected.ExecutionID, ResponseMessageID: expected.ClientMessageID,
 			ConversationUUID: expected.ClientStreamID, InterruptID: id, Path: approvalPathRoot,
 			Phase: approvalPhasePause, Outcome: ApprovalOutcomePaused, TriggerOrigin: origin,
 			Call: approvalCallOf(pauses[id]),
@@ -337,7 +337,7 @@ ON CONFLICT (execution_id, interrupt_id) DO NOTHING`,
 // through the notification bell (centry.notifications), in the pause's
 // transaction. The uuid is derived from the wait, so a replay writes one.
 func notifyApprovalOwner(ctx context.Context, tx sqlExecutor, entry approvalEntry, policy unattendedPolicy) error {
-	if policy.OwnerUserID <= 0 || policy.OwnerUserID > math.MaxInt32 || entry.ProjectID > math.MaxInt32 {
+	if policy.OwnerUserID <= 0 || policy.OwnerUserID > math.MaxInt32 {
 		return nil
 	}
 	meta, err := json.Marshal(map[string]any{
@@ -359,7 +359,7 @@ INSERT INTO centry.notifications (uuid, is_seen, project_id, user_id, meta, even
 VALUES ($1::uuid, FALSE, $2, $3, $4::jsonb, $5, now(), now())
 ON CONFLICT (uuid) DO NOTHING`,
 		reviewNotificationUUID(approvalNotificationKeyPrefix+entry.ExecutionID+"\x00"+entry.InterruptID),
-		int32(entry.ProjectID), int32(policy.OwnerUserID), string(meta), string(ApprovalNotificationEventType)); err != nil {
+		entry.ProjectID, int32(policy.OwnerUserID), string(meta), string(ApprovalNotificationEventType)); err != nil {
 		return fmt.Errorf("notify the unattended run's owner: %w", err)
 	}
 	return nil
@@ -494,8 +494,8 @@ SELECT decided.revision FROM decided, bumped`,
 	// The frame-accepting transaction has no project search_path, and the
 	// resolved frame reads the conversation's readers from the tenant
 	// tables: the project's path is installed for this one write only.
-	return withProjectSearchPath(ctx, tx, objectids.ProjectIDFromInt64(projectID), func() error {
-		_, emitErr := emitInterruptResolved(ctx, tx, objectids.ProjectIDFromInt64(projectID), rootResponseID, []domain.Resolved{{
+	return withProjectSearchPath(ctx, tx, projectID, func() error {
+		_, emitErr := emitInterruptResolved(ctx, tx, projectID, rootResponseID, []domain.Resolved{{
 			InterruptKey: interruptKey, InterruptID: interruptID, State: domain.StateDecided, Revision: revision,
 			Action: &decided,
 		}})
@@ -572,13 +572,13 @@ WHERE interrupt.root_response_id = $1::uuid AND interrupt.interrupt_key = $2`,
 	return finishUnattendedAction(ctx, tx, executionID, interruptID, "DONE")
 }
 
-func interruptResponseProject(ctx context.Context, tx sqlExecutor, rootResponseID string) (int64, error) {
+func interruptResponseProject(ctx context.Context, tx sqlExecutor, rootResponseID string) (objectids.ProjectID, error) {
 	var projectID objectids.ProjectID
 	if err := tx.QueryRow(ctx, `SELECT project_id FROM elitea_runtime.execution_interrupt_responses
 WHERE root_response_id = $1::uuid`, rootResponseID).Scan(&projectID); err != nil {
-		return 0, fmt.Errorf("read the card's project: %w", err)
+		return objectids.ProjectID{}, fmt.Errorf("read the card's project: %w", err)
 	}
-	return projectID.Int64(), nil
+	return projectID, nil
 }
 
 // cancelRunForApproval stops a running unattended run with a typed reason
@@ -637,7 +637,7 @@ WHERE agent.execution_id = $1
   AND agent.generation = $2
   AND message_group.uuid::text = agent.client_message_id
   AND conversation.id = message_group.conversation_id
-  AND conversation.uuid::text = agent.client_stream_id`,
+  AND conversation.id::text = agent.client_stream_id`,
 		schema+".chat_message_group",
 		schema+".chat_conversations",
 	), record.ExecutionID, int64(record.Generation), approvalMessageOf(code), code); err != nil {

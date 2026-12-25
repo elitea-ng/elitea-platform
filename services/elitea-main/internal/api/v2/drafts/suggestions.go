@@ -28,6 +28,7 @@ package drafts
 // alone.
 import (
 	"context"
+	"fmt"
 	"log/slog"
 	"regexp"
 	"sort"
@@ -190,8 +191,15 @@ func toSuggestedResources(candidates []suggestionCandidate) []SuggestedResource 
 // stringField reads a string value off a ListToolkits row (`map[string]any`)
 // defensively: a missing or wrong-typed key degrades to "", not a panic.
 func stringField(row map[string]any, key string) string {
-	value, _ := row[key].(string)
-	return value
+	switch value := row[key].(type) {
+	case string:
+		return value
+	case fmt.Stringer:
+		// A typed id (objectids.ToolkitID) in a row that another package built
+		// is a GUID and prints as its canonical text.
+		return value.String()
+	}
+	return ""
 }
 
 // suggestToolkits reads the project's toolkit instances once and splits them

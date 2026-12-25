@@ -24,7 +24,7 @@ import {
 import { renderAdminRoute } from './__tests__/testRouter';
 import { enabledWriteControls, findViewOnlyNotice, serveConsoleLevel } from './__tests__/viewOnly';
 
-const LIST = '*/projects/7/credential_grants';
+const LIST = '*/projects/00000007-0000-4000-8001-000000000000/credential_grants';
 const REFERENCE = {
   id: REFERENCE_ID,
   provider_type: 'jira',
@@ -38,7 +38,7 @@ const button = (action: string): HTMLElement => screen.getByTestId(`credential-g
 /** Opens the page and asks for project 7. */
 async function openProject(): Promise<QueryClient> {
   const { queryClient } = renderAdminRoute(<AdminCredentialGrants />);
-  setField('credential-grants-filter-project', '7');
+  setField('credential-grants-filter-project', '00000007-0000-4000-8001-000000000000');
   await userEvent.click(screen.getByTestId('credential-grants-filter-show'));
   return queryClient;
 }
@@ -68,7 +68,7 @@ describe('AdminCredentialGrants', () => {
     serveList(LIST, [{ ...GRANT, obligations: ['require.approval'] }]);
     await openProject();
     const line = await screen.findByTestId(`credential-grants-row-${GRANT_ID}`);
-    expect(line).toHaveTextContent('Toolkit 55');
+    expect(line).toHaveTextContent('Toolkit 00000055-0000-4000-8001-000000000000');
     expect(line).toHaveTextContent('jira.issue.read');
     expect(line).toHaveTextContent('Every resource of the target');
     expect(line).toHaveTextContent('No end date');
@@ -88,7 +88,7 @@ describe('AdminCredentialGrants', () => {
     ['active', 'revoke', 'Revoke', 'This is final.'],
   ])('changes a %s grant with %s after a confirmation', async (state, action, name, text) => {
     serveList(LIST, [{ ...GRANT, state }]);
-    const writes = recordWrites('*/projects/7/credential_grants/*');
+    const writes = recordWrites('*/projects/00000007-0000-4000-8001-000000000000/credential_grants/*');
     await openProject();
     await screen.findByTestId(`credential-grants-row-${GRANT_ID}`);
     await userEvent.click(button(action));
@@ -97,12 +97,12 @@ describe('AdminCredentialGrants', () => {
     expect(writes).toEqual([]);
     await userEvent.click(within(dialog).getByRole('button', { name }));
     await waitFor(() => expect(writes).toHaveLength(1));
-    expect(writes[0]?.path.endsWith(`/projects/7/credential_grants/${GRANT_ID}:${action}`)).toBe(true);
+    expect(writes[0]?.path.endsWith(`/projects/00000007-0000-4000-8001-000000000000/credential_grants/${GRANT_ID}:${action}`)).toBe(true);
   });
 
   it('keeps the confirmation open with the reason when the server refuses', async () => {
     serveList(LIST, [GRANT]);
-    recordWrites('*/projects/7/credential_grants/*', { error: 'permission denied' }, 403);
+    recordWrites('*/projects/00000007-0000-4000-8001-000000000000/credential_grants/*', { error: 'permission denied' }, 403);
     await openProject();
     await screen.findByTestId(`credential-grants-row-${GRANT_ID}`);
     await userEvent.click(button('approve'));
@@ -132,19 +132,19 @@ describe('AdminCredentialGrants', () => {
     await waitFor(() => expect(within(dialog).queryByText(/has no governed credential/)).toBeNull());
     await userEvent.click(within(dialog).getByRole('combobox', { name: /Agent identity/ }));
     expect(screen.getAllByRole('option')).toHaveLength(1);
-    await userEvent.click(screen.getByRole('option', { name: /Agent 31/ }));
+    await userEvent.click(screen.getByRole('option', { name: /Agent 00000031-0000-4000-8001-000000000000/ }));
     await userEvent.click(within(dialog).getByRole('combobox', { name: /Credential/ }));
     await userEvent.click(await screen.findByRole('option', { name: /jira\.example\.com/ }));
     expect(document.body.textContent).not.toContain('vault-path-never-shown');
     const cached = JSON.stringify(queryClient.getQueryCache().getAll().map((query) => query.state.data));
     expect(cached).toContain('jira.example.com');
     expect(cached).not.toContain('vault-path-never-shown');
-    expect(screen.getByTestId('credential-grant-project')).toHaveTextContent('Project 7');
+    expect(screen.getByTestId('credential-grant-project')).toHaveTextContent('Project 00000007-0000-4000-8001-000000000000');
     await userEvent.click(screen.getByTestId('credential-grant-capability-reveal'));
     expect(screen.getByTestId('credential-grant-strong')).toBeInTheDocument();
     await userEvent.click(screen.getByTestId('credential-grant-capability-reveal'));
     expect(screen.queryByTestId('credential-grant-strong')).toBeNull();
-    setField('credential-grant-toolkit', '55');
+    setField('credential-grant-toolkit', '00000055-0000-4000-8001-000000000000');
     setField('credential-grant-operations', 'read issues');
     expect(send).toBeDisabled();
     setField('credential-grant-operations', 'jira.issue.read\njira.issue.search');
@@ -157,7 +157,7 @@ describe('AdminCredentialGrants', () => {
     await waitFor(() => expect(writes).toHaveLength(1));
     expect(writes[0]?.body).toEqual({
       agent_binding_id: BINDING_ID,
-      toolkit_id: 55,
+      toolkit_id: '00000055-0000-4000-8001-000000000000',
       credential_reference_id: REFERENCE_ID,
       target_binding_id: TARGET_ID,
       capabilities: ['use'],

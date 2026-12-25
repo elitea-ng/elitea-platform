@@ -50,7 +50,7 @@ export function useThreadTeam({ projectId, conversationId }: UseThreadTeamInput)
   const project = String(projectId);
   const details = conversationApi.useDetails({ projectId: project, id: conversationId }, { enabled: conversationId !== '' });
   const conversation = conversationId === '' ? undefined : details.data;
-  const agents = useMemo(() => threadAgentsOf(conversation?.participants as Parameters<typeof threadAgentsOf>[0]), [conversation]);
+  const agents = useMemo(() => threadAgentsOf(conversation?.participants), [conversation]);
   const lead = useConversationLead({ projectId: project, conversationId: conversationId === '' ? undefined : conversationId, meta: conversation?.meta });
   const settingsWrite = useUpdateParticipantSettingsMutation();
   const deleteWrite = useDeleteParticipantMutation();

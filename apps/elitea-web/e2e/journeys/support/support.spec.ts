@@ -51,7 +51,7 @@ import {
 // included, so one persona covers both jobs.
 test.use({ storageState: STORAGE_STATE.admin });
 
-const SUPPORT_PROJECT_ID = Number(DEFAULT_PROJECT_ID);
+const SUPPORT_PROJECT_ID = DEFAULT_PROJECT_ID;
 const RUN_ID = Date.now();
 const AGENT_NAME = `${AUTOTEST_PREFIX}support_agent_${RUN_ID}`;
 /**
@@ -148,7 +148,7 @@ test.describe('the support assistant widget, off then on', () => {
 
     await enableSupportAssistant(page.request, {
       projectId: SUPPORT_PROJECT_ID,
-      agentId: Number(agentId),
+      agentId: agentId,
       name: ASSISTANT_NAME,
       welcomeMessage: WELCOME_MESSAGE,
       placeholder: PLACEHOLDER,

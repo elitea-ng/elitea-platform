@@ -323,7 +323,7 @@ func (h *Handler) Authorize(ctx context.Context, session browsersession.Session,
 	if !ok || actor <= 0 {
 		return Access{}, nil
 	}
-	project := strconv.FormatInt(session.ProjectID.Int64(), 10)
+	project := session.ProjectID.String()
 	resolution, err := h.permissions.ResolvePermissions(ctx, principal, auth.PermissionModeDefault, project)
 	if err != nil {
 		if errors.Is(err, auth.ErrPermissionDenied) || errors.Is(err, auth.ErrPrincipalInactive) {
@@ -562,7 +562,7 @@ func (h *Handler) auditControl(ctx context.Context, principal auth.User, session
 	status := int32(http.StatusSwitchingProtocols)
 	duration := 0.0
 	h.audit.Record(context.WithoutCancel(ctx), audit.Event{
-		Timestamp: h.now().UTC(), UserID: user, ProjectID: audit.ID(session.ProjectID),
+		Timestamp: h.now().UTC(), UserID: user, ProjectID: &session.ProjectID,
 		EventType: audit.EventTypeAgent, Action: what + "; session " + session.SessionID + "; execution " + session.ExecutionID,
 		HTTPMethod: http.MethodGet, HTTPRoute: ViewPath, StatusCode: &status, DurationMS: &duration,
 		EntityType: "browser_session", EntityName: session.SessionID,

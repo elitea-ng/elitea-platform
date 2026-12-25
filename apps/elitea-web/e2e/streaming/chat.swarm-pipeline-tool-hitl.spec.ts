@@ -56,7 +56,7 @@ import { expectChatAddress } from '../fixtures/chatAddress';
 const API = `${BASE_URL}/api/v2`;
 
 /** Matched WITHOUT a project id: the chat persona works inside its own personal project (#290). */
-const START_RE = /\/elitea_core\/messages\/prompt_lib\/(\d+)\/[0-9a-f-]+/;
+const START_RE = /\/elitea_core\/messages\/prompt_lib\/([0-9a-f-]{36})\/[0-9a-f-]+/;
 
 /** Same pinning rule as every other file in this lane: an unpinned version runs on the project default. */
 const MOCK_MODEL = process.env['E2E_MOCK_MODEL'] ?? 'vllm/E2E-MOCK-MODEL';
@@ -146,7 +146,7 @@ async function attachPipelineAsTool(
 ): Promise<AttachedPipeline> {
   const attached = await page.request.patch(
     `${API}/elitea_core/application_relation/prompt_lib/${projectId}/${pipeline.id}/${pipeline.versionId}`,
-    { data: { application_id: Number(parent.id), version_id: Number(parent.versionId), has_relation: true } },
+    { data: { application_id: parent.id, version_id: parent.versionId, has_relation: true } },
   );
   expect(
     attached.status(),
@@ -158,7 +158,7 @@ async function attachPipelineAsTool(
     version_details?: {
       tools?: readonly {
         type?: string;
-        config?: { application_id?: number; application_version_id?: number };
+        config?: { application_id?: string; application_version_id?: string };
       }[];
     };
   };
@@ -185,7 +185,7 @@ async function openAgentChat(page: Page, agentId: string): Promise<string> {
   await page.goto(`${BASE_URL}/app/agents/all/${agentId}`);
   const conversationCreated = page.waitForResponse(
     (r) =>
-      /\/elitea_core\/conversations\/prompt_lib\/\d+$/.test(new URL(r.url()).pathname) &&
+      /\/elitea_core\/conversations\/prompt_lib\/[0-9a-f-]{36}$/.test(new URL(r.url()).pathname) &&
       r.request().method() === 'POST',
     { timeout: 60_000 },
   );

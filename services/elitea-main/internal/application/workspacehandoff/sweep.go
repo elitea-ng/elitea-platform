@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/workspacestore"
 )
 
@@ -233,7 +234,7 @@ func (s *Service) sweepIdle(ctx context.Context, now time.Time, report *SweepRep
 	s.mu.Lock()
 	cursor := s.idleAt
 	s.mu.Unlock()
-	projects := map[int64]idleProject{}
+	projects := map[objectids.ProjectID]idleProject{}
 	var errs []error
 	for page := 0; page < idleSweepPages; page++ {
 		due, err := s.repo.DueIdle(ctx, cursor, SweepBatch)
@@ -242,13 +243,13 @@ func (s *Service) sweepIdle(ctx context.Context, now time.Time, report *SweepRep
 		}
 		for _, handoff := range due {
 			cursor = cursor.Next(handoff)
-			project, seen := projects[handoff.ProjectID.Int64()]
+			project, seen := projects[handoff.ProjectID]
 			if !seen {
 				policy, err := s.policy.Effective(ctx, handoff.ProjectID)
 				// A retention of 0 is never "forever": the minimum applies.
 				retention := max(policy.IdleRetention, MinIdleRetention)
 				project = idleProject{retention: retention, ok: err == nil}
-				projects[handoff.ProjectID.Int64()] = project
+				projects[handoff.ProjectID] = project
 			}
 			if !project.ok {
 				continue

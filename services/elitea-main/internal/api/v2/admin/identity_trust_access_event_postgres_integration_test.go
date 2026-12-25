@@ -129,7 +129,7 @@ SELECT event FROM elitea_runtime.security_audit_outbox WHERE event_type = $1 ORD
 		require.NotContains(t, strings.Join(event.Fields, ","), issued.Secret)
 	}
 
-	report, err := securityaudit.Verify(ctx, pool, securityaudit.SourceOutbox, 0, 1)
+	report, err := securityaudit.VerifyPartitionAcknowledging(ctx, pool, securityaudit.SourceOutbox, securityaudit.PlatformPartitionGUID, 1, nil)
 	require.NoError(t, err)
 	require.Nil(t, report.Break)
 	require.EqualValues(t, 4, report.Checked)

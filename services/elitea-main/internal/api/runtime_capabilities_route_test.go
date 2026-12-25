@@ -46,16 +46,16 @@ func TestRuntimeCapabilitiesRouteGatesTheProject(t *testing.T) {
 		served bool
 	}{
 		{"no project is the deployment's answer", "/runtime_capabilities", http.StatusOK, true},
-		{"a project of the caller", "/runtime_capabilities?project_id=7", http.StatusOK, true},
-		{"a project of somebody else", "/runtime_capabilities?project_id=8", http.StatusForbidden, false},
+		{"a project of the caller", "/runtime_capabilities?project_id=00000000-0000-0000-0000-000000000007", http.StatusOK, true},
+		{"a project of somebody else", "/runtime_capabilities?project_id=00000000-0000-0000-0000-000000000008", http.StatusForbidden, false},
 		{"a malformed project", "/runtime_capabilities?project_id=abc", http.StatusBadRequest, false},
-		{"a zero project", "/runtime_capabilities?project_id=0", http.StatusBadRequest, false},
+		{"a zero project", "/runtime_capabilities?project_id=00000000-0000-0000-0000-000000000000", http.StatusBadRequest, false},
 		{"an empty project", "/runtime_capabilities?project_id=", http.StatusBadRequest, false},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			resolver := &membershipResolver{projects: map[string]bool{"7": true}}
+			resolver := &membershipResolver{projects: map[string]bool{"00000000-0000-0000-0000-000000000007": true}}
 			served := false
 			route := runtimeCapabilitiesRoute(resolver, func(w http.ResponseWriter, _ *http.Request) {
 				served = true

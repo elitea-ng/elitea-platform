@@ -3,14 +3,16 @@ package budgetwriteback
 import (
 	"encoding/json"
 	"testing"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 func validDelta() BudgetDelta {
 	return BudgetDelta{
 		EventID:      "11111111-1111-1111-1111-111111111111",
 		Scope:        "project",
-		ScopeID:      "42",
-		ProjectID:    42,
+		ScopeID:      "00000000-0000-0000-0000-000000000042",
+		ProjectID:    objectids.ProjectIDFromTestNumber(42),
 		PeriodStart:  1_700_000_000,
 		PeriodEnd:    1_702_600_000,
 		DeltaNanoUSD: 2_500_000_000, // $2.50
@@ -34,8 +36,7 @@ func TestValidate_Rejects(t *testing.T) {
 		"empty event_id":      func(d *BudgetDelta) { d.EventID = "" },
 		"empty scope":         func(d *BudgetDelta) { d.Scope = "" },
 		"empty scope_id":      func(d *BudgetDelta) { d.ScopeID = "" },
-		"zero project_id":     func(d *BudgetDelta) { d.ProjectID = 0 },
-		"negative project_id": func(d *BudgetDelta) { d.ProjectID = -5 },
+		"zero project_id":     func(d *BudgetDelta) { d.ProjectID = objectids.ProjectID{} },
 		"zero period_start":   func(d *BudgetDelta) { d.PeriodStart = 0 },
 		"period_end <= start": func(d *BudgetDelta) { d.PeriodEnd = d.PeriodStart },
 		"period_end < start":  func(d *BudgetDelta) { d.PeriodEnd = d.PeriodStart - 1 },
@@ -67,7 +68,7 @@ func TestKey_CoalescesByScopeScopeIDPeriod(t *testing.T) {
 	}
 
 	d := validDelta()
-	d.ScopeID = "43"
+	d.ScopeID = "00000000-0000-0000-0000-000000000043"
 	if a.key() == d.key() {
 		t.Fatal("different scope_id must NOT coalesce")
 	}

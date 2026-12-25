@@ -56,7 +56,7 @@ function mountAt(path: string) {
 beforeAll(async () => {
   vi.stubEnv('MODE', 'desktop');
   resetConfigForTests();
-  globals['elitea_ui_config'] = { vite_server_url: 'https://elitea.example', vite_base_uri: '/', vite_public_project_id: '11' };
+  globals['elitea_ui_config'] = { vite_server_url: 'https://elitea.example', vite_base_uri: '/', vite_public_project_id: '00000011-0000-4000-8001-000000000000' };
   configureGeneratedClient({ baseUrl: '/api/v2' });
   try {
     mountAt('/workspaces');
@@ -75,7 +75,7 @@ beforeAll(async () => {
 
 beforeEach(() => {
   resetConfigForTests();
-  globals['elitea_ui_config'] = { vite_server_url: 'https://elitea.example', vite_base_uri: '/', vite_public_project_id: '11' };
+  globals['elitea_ui_config'] = { vite_server_url: 'https://elitea.example', vite_base_uri: '/', vite_public_project_id: '00000011-0000-4000-8001-000000000000' };
   configureGeneratedClient({ baseUrl: '/api/v2' });
 });
 

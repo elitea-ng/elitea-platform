@@ -13,7 +13,6 @@ import (
 	"errors"
 	"fmt"
 	"slices"
-	"strconv"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -37,7 +36,7 @@ WITH agents AS (
     WHERE lifecycle_state = 'active'
 ),
 runs AS (
-    SELECT j.resource_project_id::bigint AS project_id, a.application_id, j.execution_id, j.state, j.cancel_reason,
+    SELECT j.resource_project_id AS project_id, a.application_id, j.execution_id, j.state, j.cancel_reason,
            j.admitted_at, j.settled_at
     FROM elitea_runtime.execution_jobs AS j
     JOIN elitea_runtime.agent_execution_jobs AS a ON a.execution_id = j.execution_id AND a.generation = j.generation
@@ -53,7 +52,7 @@ run_counts AS (
     FROM runs GROUP BY project_id, application_id
 ),
 last_use AS (
-    SELECT j.resource_project_id::bigint AS project_id, a.application_id, max(j.admitted_at) AS last_used
+    SELECT j.resource_project_id AS project_id, a.application_id, max(j.admitted_at) AS last_used
     FROM elitea_runtime.execution_jobs AS j
     JOIN elitea_runtime.agent_execution_jobs AS a ON a.execution_id = j.execution_id AND a.generation = j.generation
     WHERE j.capability_id = 'agent.execute.application.v1' AND a.application_id IS NOT NULL
@@ -61,9 +60,9 @@ last_use AS (
     GROUP BY 1, 2
 ),
 trips AS (
-    SELECT project_id::bigint AS project_id, scope_key::bigint AS application_id, count(*) AS n
+    SELECT project_id, scope_key::uuid AS application_id, count(*) AS n
     FROM elitea_runtime.execution_suspensions
-    WHERE scope = 'agent' AND source = 'breaker' AND scope_key ~ '^[0-9]{1,18}$'
+    WHERE scope = 'agent' AND source = 'breaker' AND project_id IS NOT NULL AND scope_key ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
       AND created_at > $1::timestamptz - interval '7 days' AND created_at <= $1::timestamptz
     GROUP BY 1, 2
 ),
@@ -127,7 +126,7 @@ func (s *AgentWorkforce) ScorecardPass(ctx context.Context) (ScorecardSummary, e
 		application objectids.ApplicationID
 	}
 	cards := map[key]*agentworkforce.Scorecard{}
-	byProject := map[int64][]int64{}
+	byProject := map[objectids.ProjectID][]objectids.ApplicationID{}
 	order := []key{}
 	for rows.Next() {
 		var (
@@ -141,7 +140,7 @@ func (s *AgentWorkforce) ScorecardPass(ctx context.Context) (ScorecardSummary, e
 			return ScorecardSummary{}, fmt.Errorf("agent workforce: scan a scorecard: %w", err)
 		}
 		cards[k] = &card
-		byProject[k.project.Int64()] = append(byProject[k.project.Int64()], k.application.Int64())
+		byProject[k.project] = append(byProject[k.project], k.application)
 		order = append(order, k)
 	}
 	rows.Close()
@@ -150,13 +149,13 @@ func (s *AgentWorkforce) ScorecardPass(ctx context.Context) (ScorecardSummary, e
 	}
 	summary := ScorecardSummary{Projects: len(byProject)}
 	for project, applications := range byProject {
-		feedback, err := s.projectFeedback(ctx, objectids.ProjectIDFromInt64(project), applications, now)
+		feedback, err := s.projectFeedback(ctx, project, applications, now)
 		if err != nil {
 			return summary, err
 		}
 		spends := make([]float64, 0, len(applications))
 		for _, application := range applications {
-			card := cards[key{objectids.ProjectIDFromInt64(project), objectids.ApplicationIDFromInt64(application)}]
+			card := cards[key{project, application}]
 			if counts, ok := feedback[application]; ok {
 				card.ThumbsUp30d, card.ThumbsDown30d = counts[0], counts[1]
 			}
@@ -164,7 +163,7 @@ func (s *AgentWorkforce) ScorecardPass(ctx context.Context) (ScorecardSummary, e
 		}
 		median := medianOf(spends)
 		for _, application := range applications {
-			cards[key{objectids.ProjectIDFromInt64(project), objectids.ApplicationIDFromInt64(application)}].ProjectMedianSpendUSD = median
+			cards[key{project, application}].ProjectMedianSpendUSD = median
 		}
 	}
 	for _, k := range order {
@@ -200,9 +199,9 @@ ON CONFLICT (project_id, application_id, day) DO UPDATE SET
 
 // projectFeedback counts the thumbs up and down people gave the agents'
 // answers in the project in the last 30 days.
-func (s *AgentWorkforce) projectFeedback(ctx context.Context, projectID objectids.ProjectID, applications []int64, now time.Time) (map[int64][2]int, error) {
-	out := map[int64][2]int{}
-	schema, err := tenantschema.QuoteInt(projectID.Int64())
+func (s *AgentWorkforce) projectFeedback(ctx context.Context, projectID objectids.ProjectID, applications []objectids.ApplicationID, now time.Time) (map[objectids.ApplicationID][2]int, error) {
+	out := map[objectids.ApplicationID][2]int{}
+	schema, err := tenantschema.Quote(projectID.String())
 	if err != nil {
 		return out, nil
 	}
@@ -212,10 +211,10 @@ func (s *AgentWorkforce) projectFeedback(ctx context.Context, projectID objectid
 	}
 	ids := make([]string, 0, len(applications))
 	for _, id := range applications {
-		ids = append(ids, strconv.FormatInt(id, 10))
+		ids = append(ids, id.String())
 	}
 	rows, err := s.pool.Query(ctx, fmt.Sprintf(`
-SELECT (participant.entity_meta ->> 'id')::bigint,
+SELECT (participant.entity_meta ->> 'id')::uuid,
        count(*) FILTER (WHERE feedback.rating = 1), count(*) FILTER (WHERE feedback.rating = -1)
 FROM %[1]s.chat_message_feedback AS feedback
 JOIN %[1]s.chat_message_group AS message ON message.uuid = feedback.message_group_uuid
@@ -230,7 +229,7 @@ GROUP BY 1`, schema), ids, now)
 	defer rows.Close()
 	for rows.Next() {
 		var (
-			id       int64
+			id       objectids.ApplicationID
 			up, down int
 		)
 		if err := rows.Scan(&id, &up, &down); err != nil {
@@ -275,7 +274,7 @@ func scanScorecard(row pgx.Row, now time.Time, lead ...any) (agentworkforce.Scor
 // latestScorecards answers the newest scorecard of each of the project's
 // active agents scored in the last three days (the policy pass ignores an
 // older card anyway), in one query.
-func latestScorecards(ctx context.Context, q lifecycleQuerier, projectID objectids.ProjectID, now time.Time) (map[int64]*agentworkforce.Scorecard, error) {
+func latestScorecards(ctx context.Context, q lifecycleQuerier, projectID objectids.ProjectID, now time.Time) (map[objectids.ApplicationID]*agentworkforce.Scorecard, error) {
 	rows, err := q.Query(ctx, `SELECT DISTINCT ON (application_id) application_id, `+scorecardColumns+`
 FROM elitea_lifecycle.agent_scorecards
 WHERE project_id = $1 AND day >= (($2::timestamptz AT TIME ZONE 'UTC')::date - 3)
@@ -286,14 +285,14 @@ ORDER BY application_id, day DESC`, projectID, now)
 		return nil, fmt.Errorf("agent workforce: read the scorecards: %w", err)
 	}
 	defer rows.Close()
-	out := map[int64]*agentworkforce.Scorecard{}
+	out := map[objectids.ApplicationID]*agentworkforce.Scorecard{}
 	for rows.Next() {
 		var applicationID objectids.ApplicationID
 		card, err := scanScorecard(rows, now, &applicationID)
 		if err != nil {
 			return nil, fmt.Errorf("agent workforce: read the scorecards: %w", err)
 		}
-		out[applicationID.Int64()] = &card
+		out[applicationID] = &card
 	}
 	if err := rows.Err(); err != nil {
 		return nil, fmt.Errorf("agent workforce: read the scorecards: %w", err)

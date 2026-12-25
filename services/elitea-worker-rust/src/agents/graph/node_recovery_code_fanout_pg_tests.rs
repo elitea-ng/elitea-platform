@@ -15,6 +15,7 @@ use crate::state::{
     CheckpointLimits, CheckpointWriterAuthority, PostgresCheckpointer, TestStateWriterLease,
 };
 use adk_rust::graph::{Checkpointer, CompiledGraph};
+use elitea_object_ids::ProjectId;
 use std::collections::HashMap;
 use std::fmt::Write as _;
 
@@ -31,10 +32,6 @@ fn map_yaml(concurrency: usize, platform_client: bool) -> String {
 
 async fn install(h: &Harness) {
     crate::state::postgres_session_tests::install_schema(&h.pool).await;
-    sqlx::raw_sql(crate::agents::graph::pipeline_pg_test_support::CHECKPOINT_MIGRATION)
-        .execute(&h.pool)
-        .await
-        .unwrap();
 }
 
 /// One claim's fenced writer family on `thread`, and the runtimes the
@@ -49,8 +46,8 @@ async fn claim(
     let fence = [u8::try_from(attempt).unwrap(); 32];
     let writer = CheckpointWriterAuthority::new(
         "tenant-1".to_owned(),
-        1,
-        2,
+        ProjectId::from_test_number(1),
+        ProjectId::from_test_number(2),
         "agent.execute.application.v1",
         definition.definition_digest(),
         thread.to_owned(),

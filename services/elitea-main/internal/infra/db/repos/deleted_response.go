@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
-	"strconv"
 
 	"github.com/jackc/pgx/v5"
 
@@ -46,7 +45,7 @@ var (
 // changes no existing job there, but its replay event and wake rows reference
 // one, which takes a KEY SHARE lock on the job. So a delete locks the job FOR
 // NO KEY UPDATE, which KEY SHARE does not conflict with.
-func beginAnswerDelete(ctx context.Context, transaction pgx.Tx, projectID, groupColumn string, ids []int64) error {
+func beginAnswerDelete(ctx context.Context, transaction pgx.Tx, projectID, groupColumn string, ids any) error {
 	if err := cancelRunsOfDeletedGroups(ctx, transaction, projectID, groupColumn, ids); err != nil {
 		return err
 	}
@@ -69,9 +68,9 @@ func beginAnswerDelete(ctx context.Context, transaction pgx.Tx, projectID, group
 // sweep leaves a parked answer alone. The closer of record is the answer's
 // last claim, as in that sweep. No live signal is sent: the delete itself
 // tells the readers.
-func closeWaitsOfDeletedGroups(ctx context.Context, transaction pgx.Tx, projectID, groupColumn string, ids []int64) error {
-	project, err := strconv.ParseInt(projectID, 10, 64)
-	if err != nil {
+func closeWaitsOfDeletedGroups(ctx context.Context, transaction pgx.Tx, projectID, groupColumn string, ids any) error {
+	project, ok := objectids.Param[objectids.ProjectID](projectID)
+	if !ok {
 		return nil // not a tenant id: no ledger row can name it
 	}
 	// Fixtures build tenant tables without the shared schema.
@@ -133,9 +132,9 @@ ORDER BY answer.id DESC`, schema(projectID), pgx.Identifier{groupColumn}.Sanitiz
 // cancelRunsOfDeletedGroups asks every live run that writes one of the
 // message groups to stop. The join on the group's task_id leaves an idle
 // compaction out; it writes no message.
-func cancelRunsOfDeletedGroups(ctx context.Context, transaction pgx.Tx, projectID, groupColumn string, ids []int64) error {
-	project, err := strconv.ParseInt(projectID, 10, 64)
-	if err != nil {
+func cancelRunsOfDeletedGroups(ctx context.Context, transaction pgx.Tx, projectID, groupColumn string, ids any) error {
+	project, ok := objectids.Param[objectids.ProjectID](projectID)
+	if !ok {
 		return nil // not a tenant id: no run can name it
 	}
 	// Fixtures build tenant tables without the shared schema.
@@ -217,7 +216,7 @@ SELECT CASE
     SELECT 1 FROM %[1]s.chat_message_group AS message_group
     JOIN %[1]s.chat_conversations AS conversation ON conversation.id = message_group.conversation_id
     WHERE message_group.uuid::text = agent.client_message_id
-      AND conversation.uuid::text = agent.client_stream_id
+      AND conversation.id::text = agent.client_stream_id
       AND (message_group.task_id IS DISTINCT FROM agent.execution_id
         OR message_group.meta->>'execution_generation' IS DISTINCT FROM agent.client_execution_generation)
   ) THEN 'superseded'

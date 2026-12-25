@@ -21,11 +21,11 @@ const BODY: WorkerEgressHostsResponse = {
   source: 'worker',
   project_id: null,
   reached: [
-    { project_id: 7, agent_id: 31, host: 'api.github.com', port: 443, connections: 12, executions: 4, last_seen: '2026-10-28T09:15:02Z' },
-    { project_id: 7, agent_id: null, host: 'jira.example.com', port: 8443, connections: 2, executions: 1, last_seen: '2026-10-27T09:15:02Z' },
+    { project_id: '00000007-0000-4000-8001-000000000000', agent_id: '00000031-0000-4000-8001-000000000000', host: 'api.github.com', port: 443, connections: 12, executions: 4, last_seen: '2026-10-28T09:15:02Z' },
+    { project_id: '00000007-0000-4000-8001-000000000000', agent_id: null, host: 'jira.example.com', port: 8443, connections: 2, executions: 1, last_seen: '2026-10-27T09:15:02Z' },
   ],
   refused: [
-    { project_id: 7, agent_id: 31, host: 'paste.example', port: 443, reason: 'egress_host_not_allowed', count: 3, executions: 1, last_seen: '2026-10-28T10:00:00Z' },
+    { project_id: '00000007-0000-4000-8001-000000000000', agent_id: '00000031-0000-4000-8001-000000000000', host: 'paste.example', port: 443, reason: 'egress_host_not_allowed', count: 3, executions: 1, last_seen: '2026-10-28T10:00:00Z' },
   ],
   reached_truncated: false,
   refused_truncated: false,

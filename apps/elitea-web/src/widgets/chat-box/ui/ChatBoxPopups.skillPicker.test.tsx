@@ -18,7 +18,7 @@ function item(name: string, extra: Partial<Item> = {}): Item {
 
 function props(items: readonly Item[], onPin?: ChatBoxPopupsProps['skill']['onPin']): ChatBoxPopupsProps {
   return {
-    recommendations: { show: false, onSelectParticipant: vi.fn(), onClose: vi.fn(), existingParticipants: [], projectId: '5' },
+    recommendations: { show: false, onSelectParticipant: vi.fn(), onClose: vi.fn(), existingParticipants: [], projectId: '00000005-0000-4000-8001-000000000000' },
     userMentions: { isProcessingAtSymbol: false, hasOtherUsers: false, users: [], atQuery: '', onSelectUser: vi.fn(), onClose: vi.fn() },
     slash: { phase: 'idle' } as unknown as ChatBoxPopupsProps['slash'],
     skill: { isActive: true, filteredItems: items, highlightedIndex: 0, onSelectTool: vi.fn(), onPin },

@@ -30,7 +30,7 @@ describe('listToolkitConversations', () => {
   it("asks for the caller's hidden conversations of this toolkit and source, and reads the key from the slice's field", async () => {
     let query: URLSearchParams | undefined;
     server.use(
-      http.get(`${BASE}/elitea_core/conversations/prompt_lib/7`, ({ request }) => {
+      http.get(`${BASE}/elitea_core/conversations/prompt_lib/00000007-0000-4000-8001-000000000000`, ({ request }) => {
         query = new URL(request.url).searchParams;
         return HttpResponse.json({
           total: 2,
@@ -41,11 +41,11 @@ describe('listToolkitConversations', () => {
         });
       }),
     );
-    const rows = await listToolkitConversations({ projectId: 7, toolkitId: 42, source: 'inventory', keyField: 'chat_key' });
+    const rows = await listToolkitConversations({ projectId: '00000007-0000-4000-8001-000000000000', toolkitId: '00000042-0000-4000-8001-000000000000', source: 'inventory', keyField: 'chat_key' });
     expect(Object.fromEntries(query ?? [])).toMatchObject({
       source: 'inventory',
       entity_name: 'toolkit',
-      entity_meta_id: '42',
+      entity_meta_id: '00000042-0000-4000-8001-000000000000',
       hidden: 'only',
       mine: 'true',
     });
@@ -60,7 +60,7 @@ describe('loadStoredGroups', () => {
   it('reads the newest groups and returns them oldest first', async () => {
     let query: URLSearchParams | undefined;
     server.use(
-      http.get(`${BASE}/elitea_core/conversation/prompt_lib/7/5`, ({ request }) => {
+      http.get(`${BASE}/elitea_core/conversation/prompt_lib/00000007-0000-4000-8001-000000000000/00000005-0000-4000-8001-000000000000`, ({ request }) => {
         query = new URL(request.url).searchParams;
         return HttpResponse.json({
           message_groups: [
@@ -70,7 +70,7 @@ describe('loadStoredGroups', () => {
         });
       }),
     );
-    const groups = await loadStoredGroups(7, '5');
+    const groups = await loadStoredGroups('00000007-0000-4000-8001-000000000000', '00000005-0000-4000-8001-000000000000');
     expect(query?.get('sort_order')).toBe('desc');
     expect(query?.get('messages_limit')).toBe('200');
     expect(groups).toEqual([
@@ -84,32 +84,32 @@ describe('deleteToolkitConversation', () => {
   it('uses the ordinary conversation delete', async () => {
     let deleted = false;
     server.use(
-      http.delete(`${BASE}/elitea_core/conversation/prompt_lib/7/5`, () => {
+      http.delete(`${BASE}/elitea_core/conversation/prompt_lib/00000007-0000-4000-8001-000000000000/00000005-0000-4000-8001-000000000000`, () => {
         deleted = true;
         return new HttpResponse(null, { status: 204 });
       }),
     );
-    await deleteToolkitConversation(7, '5');
+    await deleteToolkitConversation('00000007-0000-4000-8001-000000000000', '00000005-0000-4000-8001-000000000000');
     expect(deleted).toBe(true);
   });
 });
 
 describe('findToolkitConversation', () => {
-  const SCOPE = { projectId: 7, toolkitId: 42, source: 'deepwiki', keyField: 'wiki_chat_key' } as const;
+  const SCOPE = { projectId: '00000007-0000-4000-8001-000000000000', toolkitId: '00000042-0000-4000-8001-000000000000', source: 'deepwiki', keyField: 'wiki_chat_key' } as const;
   const detail = (overrides: Record<string, unknown>) =>
     HttpResponse.json({
-      id: 300,
+      id: '00000300-0000-4000-8001-000000000000',
       name: 'Old',
       source: 'deepwiki',
       meta: { wiki_chat_key: 'k-300' },
-      participants: [{ entity_name: 'toolkit', entity_meta: { id: 42 } }],
+      participants: [{ entity_name: 'toolkit', entity_meta: { id: '00000042-0000-4000-8001-000000000000' } }],
       ...overrides,
     });
 
   it("reads one of this toolkit's conversations by id", async () => {
-    server.use(http.get(`${BASE}/elitea_core/conversation/prompt_lib/7/300`, () => detail({})));
-    await expect(findToolkitConversation(SCOPE, '300')).resolves.toEqual({
-      id: '300',
+    server.use(http.get(`${BASE}/elitea_core/conversation/prompt_lib/00000007-0000-4000-8001-000000000000/00000300-0000-4000-8001-000000000000`, () => detail({})));
+    await expect(findToolkitConversation(SCOPE, '00000300-0000-4000-8001-000000000000')).resolves.toEqual({
+      id: '00000300-0000-4000-8001-000000000000',
       name: 'Old',
       updatedAt: undefined,
       chatKey: 'k-300',
@@ -117,16 +117,16 @@ describe('findToolkitConversation', () => {
   });
 
   it('is nothing for another source, another toolkit, or a refusal', async () => {
-    server.use(http.get(`${BASE}/elitea_core/conversation/prompt_lib/7/300`, () => detail({ source: 'inventory' })));
+    server.use(http.get(`${BASE}/elitea_core/conversation/prompt_lib/00000007-0000-4000-8001-000000000000/00000300-0000-4000-8001-000000000000`, () => detail({ source: 'inventory' })));
     await expect(findToolkitConversation(SCOPE, '300')).resolves.toBeUndefined();
     server.use(
-      http.get(`${BASE}/elitea_core/conversation/prompt_lib/7/300`, () =>
-        detail({ participants: [{ entity_name: 'toolkit', entity_meta: { id: 43 } }] }),
+      http.get(`${BASE}/elitea_core/conversation/prompt_lib/00000007-0000-4000-8001-000000000000/00000300-0000-4000-8001-000000000000`, () =>
+        detail({ participants: [{ entity_name: 'toolkit', entity_meta: { id: '00000043-0000-4000-8001-000000000000' } }] }),
       ),
     );
     await expect(findToolkitConversation(SCOPE, '300')).resolves.toBeUndefined();
     server.use(
-      http.get(`${BASE}/elitea_core/conversation/prompt_lib/7/300`, () => HttpResponse.json({}, { status: 403 })),
+      http.get(`${BASE}/elitea_core/conversation/prompt_lib/00000007-0000-4000-8001-000000000000/00000300-0000-4000-8001-000000000000`, () => HttpResponse.json({}, { status: 403 })),
     );
     await expect(findToolkitConversation(SCOPE, '300')).resolves.toBeUndefined();
   });

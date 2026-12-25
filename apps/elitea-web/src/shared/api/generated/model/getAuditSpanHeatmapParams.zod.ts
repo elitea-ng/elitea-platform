@@ -52,7 +52,7 @@ export const GetAuditSpanHeatmapParams = zod.object({
   is_error: zod.string().optional(),
   via: zod.enum(["mcp", "assistant", "any_agent"]).optional(),
   user_id: zod.int().optional(),
-  project_id: zod.int().optional(),
+  project_id: zod.uuid().optional(),
   trace_id: zod.string().optional(),
   entity_name: zod.string().optional(),
   action: zod.string().optional(),

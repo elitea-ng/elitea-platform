@@ -103,6 +103,9 @@ async function putApplicationVersion(
 
 /* ── the id guards on the agent endpoint ──────────────────────────────────── */
 
+/** A well-formed id that names none of the objects the tests make. */
+const OTHER_ID = '00000000-0000-4000-8001-000000000000';
+
 test('a version whose id belongs to a different agent is refused', async ({ request }) => {
   const first = await createAgentWithVersion(request, autotestName('idguard_a'), {});
   const second = await createAgentWithVersion(request, autotestName('idguard_b'), {});
@@ -144,12 +147,12 @@ test('a version carrying another agent id AND another version id is refused', as
   }
 });
 
-test('a version carrying agent id zero is refused', async ({ request }) => {
+test('a version carrying another agent id than the route is refused', async ({ request }) => {
   const agent = await createAgentWithVersion(request, autotestName('zeroapp'), {});
   try {
     const refused = await putApplicationVersion(request, agent.id, {
       id: agent.versionId,
-      applicationId: '0',
+      applicationId: OTHER_ID,
       name: autotestName('renamed'),
     });
     expect(refused.status).toBe(400);
@@ -159,11 +162,11 @@ test('a version carrying agent id zero is refused', async ({ request }) => {
   }
 });
 
-test('a version carrying version id zero is refused as not found', async ({ request }) => {
+test('a version carrying another version id than the route is refused', async ({ request }) => {
   const agent = await createAgentWithVersion(request, autotestName('zeroversion'), {});
   try {
     const refused = await putApplicationVersion(request, agent.id, {
-      id: '0',
+      id: OTHER_ID,
       applicationId: agent.id,
       name: autotestName('renamed'),
     });
@@ -387,8 +390,8 @@ async function setAgentRelation(
       `/${child.id}/${child.versionId}`,
     {
       data: {
-        application_id: Number(parentApplicationId),
-        version_id: Number(parentVersionId),
+        application_id: parentApplicationId,
+        version_id: parentVersionId,
         has_relation: hasRelation,
       },
     },

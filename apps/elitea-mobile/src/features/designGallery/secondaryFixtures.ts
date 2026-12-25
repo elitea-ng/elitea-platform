@@ -4,6 +4,7 @@ import type { Memory } from '@/api/queries/memories';
 import type { UsageSummary } from '@/api/queries/usage';
 import type { InboxRow } from '@/features/notifications/NotificationsView';
 import { formatAge } from '@/lib/time';
+import { sampleId } from '@/features/designGallery/sampleIds';
 
 /**
  * Sample data for the secondary-screen previews (`/design-secondary`, development builds only).
@@ -12,11 +13,11 @@ import { formatAge } from '@/lib/time';
  */
 
 const agent = (id: number, name: string, description: string, category: string | null, tags: string[], agentType = 'openai'): PublicAgent => ({
-  id,
-  publicProjectId: 1,
+  id: sampleId(id),
+  publicProjectId: sampleId(1),
   name,
   description,
-  versionId: id * 10,
+  versionId: sampleId(id * 10),
   versionName: 'v1',
   agentType,
   category,

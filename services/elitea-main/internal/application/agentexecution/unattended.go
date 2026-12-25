@@ -244,7 +244,7 @@ func (service *CurrentApplicationStartService) admitUnattended(
 		return nil, nil, unattended.Refused("sensitive_tools", "", unattended.RefusedOrigin)
 	}
 	tier := agentlifecycle.TierLow
-	if target.applicationID > 0 {
+	if target.applicationID.Valid() {
 		raw, err := service.unattended.Tiers.AgentRiskTier(ctx, target.projectID, target.applicationID)
 		if err != nil {
 			return nil, nil, fmt.Errorf("read the agent's risk tier: %w", err)
@@ -328,7 +328,7 @@ func (service *CurrentApplicationStartService) admitHandoffGrant(ctx context.Con
 		return nil
 	}
 	tier := agentlifecycle.TierLow
-	if target.applicationID > 0 {
+	if target.applicationID.Valid() {
 		raw, err := service.unattended.Tiers.AgentRiskTier(ctx, target.projectID, target.applicationID)
 		if err != nil {
 			return fmt.Errorf("read the agent's risk tier: %w", err)

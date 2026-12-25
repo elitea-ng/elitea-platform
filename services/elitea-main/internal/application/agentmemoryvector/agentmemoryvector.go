@@ -208,8 +208,8 @@ type Service struct {
 	now      func() time.Time
 
 	mutex      sync.Mutex
-	cached     map[int64]cachedToken
-	noted      map[int64]string
+	cached     map[objectids.ProjectID]cachedToken
+	noted      map[objectids.ProjectID]string
 	offUntil   time.Time
 	lastReport time.Time
 }
@@ -231,7 +231,7 @@ func New(journal Journal, embedder Embedder, store Store, tokens Tokens, config 
 	return &Service{
 		journal: journal, embedder: embedder, store: store, tokens: tokens,
 		config: config.withDefaults(), logger: logger, now: time.Now,
-		cached: map[int64]cachedToken{}, noted: map[int64]string{},
+		cached: map[objectids.ProjectID]cachedToken{}, noted: map[objectids.ProjectID]string{},
 	}, nil
 }
 
@@ -271,7 +271,7 @@ func (s *Service) spaceOf(embedding Embedding) (Space, error) {
 // only after the journal took the note).
 func (s *Service) noteModel(ctx context.Context, projectID objectids.ProjectID, slug string) {
 	s.mutex.Lock()
-	known := s.noted[projectID.Int64()] == slug
+	known := s.noted[projectID] == slug
 	s.mutex.Unlock()
 	if known {
 		return
@@ -292,7 +292,7 @@ func (s *Service) noteModel(ctx context.Context, projectID objectids.ProjectID, 
 	if len(s.noted) > 4096 {
 		clear(s.noted)
 	}
-	s.noted[projectID.Int64()] = slug
+	s.noted[projectID] = slug
 	s.mutex.Unlock()
 }
 
@@ -300,7 +300,7 @@ func (s *Service) noteModel(ctx context.Context, projectID objectids.ProjectID, 
 func (s *Service) token(projectID objectids.ProjectID) (string, error) {
 	s.mutex.Lock()
 	defer s.mutex.Unlock()
-	if cached, ok := s.cached[projectID.Int64()]; ok && s.now().Add(tokenReuse).Before(cached.expires) {
+	if cached, ok := s.cached[projectID]; ok && s.now().Add(tokenReuse).Before(cached.expires) {
 		return cached.value, nil
 	}
 	value, expires, err := s.tokens.Mint(projectID, Source, tokenLifetime)
@@ -310,7 +310,7 @@ func (s *Service) token(projectID objectids.ProjectID) (string, error) {
 	if len(s.cached) > 4096 {
 		clear(s.cached)
 	}
-	s.cached[projectID.Int64()] = cachedToken{value: value, expires: expires}
+	s.cached[projectID] = cachedToken{value: value, expires: expires}
 	return value, nil
 }
 
@@ -319,7 +319,7 @@ func (s *Service) token(projectID objectids.ProjectID) (string, error) {
 // use the keyword ranking; it is never worth failing a turn for.
 func (s *Service) Rank(ctx context.Context, projectID objectids.ProjectID, applicationID objectids.ApplicationID, query string) (map[int64]float32, error) {
 	query = strings.TrimSpace(query)
-	if query == "" || projectID <= 0 || applicationID <= 0 {
+	if query == "" || !projectID.Valid() || !applicationID.Valid() {
 		return nil, nil
 	}
 	if s.breakerOpen() {
@@ -432,14 +432,14 @@ func (s *Service) RunOnce(ctx context.Context) (int, error) {
 	if err != nil || len(jobs) == 0 {
 		return 0, err
 	}
-	byProject := map[int64][]Job{}
+	byProject := map[objectids.ProjectID][]Job{}
 	for _, job := range jobs {
-		byProject[job.ProjectID.Int64()] = append(byProject[job.ProjectID.Int64()], job)
+		byProject[job.ProjectID] = append(byProject[job.ProjectID], job)
 	}
 	closed := 0
 	var errs []error
 	for projectID, projectJobs := range byProject {
-		done, err := s.workProject(ctx, objectids.ProjectIDFromInt64(projectID), projectJobs)
+		done, err := s.workProject(ctx, projectID, projectJobs)
 		closed += done
 		if err != nil {
 			errs = append(errs, err)
@@ -460,14 +460,14 @@ func (s *Service) workProject(ctx context.Context, projectID objectids.ProjectID
 		s.fail(ctx, jobs, "entries unavailable; retry", err)
 		return 0, err
 	}
-	removalsByAgent := map[int64][]Job{}
+	removalsByAgent := map[objectids.ApplicationID][]Job{}
 	var upserts []Job
 	for _, job := range jobs {
 		if _, active := entries[job.EntryID]; active {
 			upserts = append(upserts, job)
 			continue
 		}
-		removalsByAgent[job.ApplicationID.Int64()] = append(removalsByAgent[job.ApplicationID.Int64()], job)
+		removalsByAgent[job.ApplicationID] = append(removalsByAgent[job.ApplicationID], job)
 	}
 	closed := 0
 	var errs []error
@@ -476,9 +476,9 @@ func (s *Service) workProject(ctx context.Context, projectID objectids.ProjectID
 		for i, job := range agentJobs {
 			entryIDs[i] = job.EntryID
 		}
-		if err := s.store.DeleteAgentMemoryEntries(ctx, projectID, objectids.ApplicationIDFromInt64(applicationID), entryIDs); err != nil {
+		if err := s.store.DeleteAgentMemoryEntries(ctx, projectID, applicationID, entryIDs); err != nil {
 			s.fail(ctx, agentJobs, "vector removal failed; retry", err)
-			errs = append(errs, fmt.Errorf("remove the vectors of agent %d (project %d): %w", applicationID, projectID, err))
+			errs = append(errs, fmt.Errorf("remove the vectors of agent %s (project %s): %w", applicationID, projectID, err))
 			continue
 		}
 		if err := s.journal.Complete(ctx, agentJobs); err != nil {
@@ -521,35 +521,35 @@ func (s *Service) embedAndWrite(ctx context.Context, projectID objectids.Project
 		}
 		if err != nil || len(embedding.Vectors) != len(batch) {
 			s.fail(ctx, batch, "embedding unavailable; retry", err)
-			errs = append(errs, fmt.Errorf("embed %d entries (project %d): %w", len(batch), projectID, embeddingError(err)))
+			errs = append(errs, fmt.Errorf("embed %d entries (project %s): %w", len(batch), projectID, embeddingError(err)))
 			continue
 		}
 		space, err := s.spaceOf(embedding)
 		if err != nil {
 			s.fail(ctx, batch, "embedding unusable; retry", err)
-			errs = append(errs, fmt.Errorf("embed entries (project %d): %w", projectID, err))
+			errs = append(errs, fmt.Errorf("embed entries (project %s): %w", projectID, err))
 			continue
 		}
 		s.noteModel(ctx, projectID, space.ModelSlug)
 		token, err := s.token(projectID)
 		if err != nil {
 			s.fail(ctx, batch, "vector token unavailable; retry", err)
-			errs = append(errs, fmt.Errorf("vector token (project %d): %w", projectID, err))
+			errs = append(errs, fmt.Errorf("vector token (project %s): %w", projectID, err))
 			continue
 		}
-		pointsByAgent := map[int64][]Point{}
-		jobsByAgent := map[int64][]Job{}
+		pointsByAgent := map[objectids.ApplicationID][]Point{}
+		jobsByAgent := map[objectids.ApplicationID][]Job{}
 		for i, job := range batch {
 			entry := entries[job.EntryID]
-			pointsByAgent[entry.ApplicationID.Int64()] = append(pointsByAgent[entry.ApplicationID.Int64()], Point{
+			pointsByAgent[entry.ApplicationID] = append(pointsByAgent[entry.ApplicationID], Point{
 				EntryID: entry.ID, Version: entry.Version, Kind: entry.Kind, Text: entry.Content, Vector: embedding.Vectors[i],
 			})
-			jobsByAgent[entry.ApplicationID.Int64()] = append(jobsByAgent[entry.ApplicationID.Int64()], job)
+			jobsByAgent[entry.ApplicationID] = append(jobsByAgent[entry.ApplicationID], job)
 		}
 		for applicationID, points := range pointsByAgent {
-			if err := s.store.UpsertAgentMemory(ctx, token, projectID, objectids.ApplicationIDFromInt64(applicationID), space, points); err != nil {
+			if err := s.store.UpsertAgentMemory(ctx, token, projectID, applicationID, space, points); err != nil {
 				s.fail(ctx, jobsByAgent[applicationID], "vector write failed; retry", err)
-				errs = append(errs, fmt.Errorf("write the vectors of agent %d (project %d): %w", applicationID, projectID, err))
+				errs = append(errs, fmt.Errorf("write the vectors of agent %s (project %s): %w", applicationID, projectID, err))
 				continue
 			}
 			if err := s.journal.Complete(ctx, jobsByAgent[applicationID]); err != nil {

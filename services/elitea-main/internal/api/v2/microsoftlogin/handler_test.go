@@ -17,6 +17,7 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/stretchr/testify/require"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/microsoftlogin"
 )
@@ -73,10 +74,10 @@ func handler(flow Flow) *Handler {
 func TestStartDecodesTheBodyAndAnswersTheAuthorizationURL(t *testing.T) {
 	flow := &fakeFlow{}
 	rec := serve(handler(flow), http.MethodPost, StartPath,
-		`{"project_id":7,"credential_id":"c1","client_kind":"desktop","client_challenge":"ch","loopback_port":50000}`, true)
+		`{"project_id":"00000000-0000-0000-0000-000000000007","credential_id":"c1","client_kind":"desktop","client_challenge":"ch","loopback_port":50000}`, true)
 	require.Equal(t, http.StatusOK, rec.Code)
 	require.Equal(t, microsoftlogin.StartRequest{
-		UserID: 11, ProjectID: 7, CredentialID: "c1", ClientKind: "desktop", ClientChallenge: "ch", LoopbackPort: 50000,
+		UserID: 11, ProjectID: objectids.ProjectIDFromTestNumber(7), CredentialID: "c1", ClientKind: "desktop", ClientChallenge: "ch", LoopbackPort: 50000,
 	}, flow.started)
 	require.Equal(t, "no-store", rec.Header().Get("Cache-Control"))
 	var view map[string]any
@@ -100,12 +101,12 @@ func TestStartMapsRefusalsToStatuses(t *testing.T) {
 		microsoftlogin.CodeAuthorityInvalid:    http.StatusConflict,
 	} {
 		flow := &fakeFlow{startErr: &microsoftlogin.Refusal{Code: code, Message: "m"}}
-		rec := serve(handler(flow), http.MethodPost, StartPath, `{"project_id":7,"credential_id":"c","client_kind":"web"}`, true)
+		rec := serve(handler(flow), http.MethodPost, StartPath, `{"project_id":"00000000-0000-0000-0000-000000000007","credential_id":"c","client_kind":"web"}`, true)
 		require.Equal(t, want, rec.Code, code)
 		require.Contains(t, rec.Body.String(), `"code":"`+code+`"`)
 	}
 	rec := serve(handler(&fakeFlow{startErr: errors.New("db down: password=hunter2")}), http.MethodPost, StartPath,
-		`{"project_id":7,"credential_id":"c","client_kind":"web"}`, true)
+		`{"project_id":"00000000-0000-0000-0000-000000000007","credential_id":"c","client_kind":"web"}`, true)
 	require.Equal(t, http.StatusInternalServerError, rec.Code)
 	require.NotContains(t, rec.Body.String(), "hunter2")
 }
@@ -113,20 +114,20 @@ func TestStartMapsRefusalsToStatuses(t *testing.T) {
 func TestStartAndRedeemRefuseBadBodiesAndAnonymousCallers(t *testing.T) {
 	h := handler(&fakeFlow{})
 	for _, path := range []string{StartPath, RedeemPath} {
-		for _, body := range []string{``, `[]`, `{"project_id":0}`, `{"project_id":7,"extra":1}`, `{"project_id":"7"}`} {
+		for _, body := range []string{``, `[]`, `{"project_id":"00000000-0000-0000-0000-000000000000"}`, `{"project_id":"00000000-0000-0000-0000-000000000007","extra":1}`, `{"project_id":"7"}`} {
 			require.Equal(t, http.StatusBadRequest, serve(h, http.MethodPost, path, body, true).Code, "%s %q", path, body)
 		}
 	}
-	require.Equal(t, http.StatusUnauthorized, serve(h, http.MethodPost, StartPath, `{"project_id":7}`, false).Code)
-	require.Equal(t, http.StatusUnauthorized, serve(h, http.MethodPost, RedeemPath, `{"project_id":7}`, false).Code)
-	big := `{"project_id":7,"handoff":"` + strings.Repeat("a", maxBody) + `"}`
+	require.Equal(t, http.StatusUnauthorized, serve(h, http.MethodPost, StartPath, `{"project_id":"00000000-0000-0000-0000-000000000007"}`, false).Code)
+	require.Equal(t, http.StatusUnauthorized, serve(h, http.MethodPost, RedeemPath, `{"project_id":"00000000-0000-0000-0000-000000000007"}`, false).Code)
+	big := `{"project_id":"00000000-0000-0000-0000-000000000007","handoff":"` + strings.Repeat("a", maxBody) + `"}`
 	require.Equal(t, http.StatusBadRequest, serve(h, http.MethodPost, RedeemPath, big, true).Code)
 }
 
 func TestWithoutAFlowEveryRouteAnswers503(t *testing.T) {
 	h := handler(nil)
-	require.Equal(t, http.StatusServiceUnavailable, serve(h, http.MethodPost, StartPath, `{"project_id":7}`, true).Code)
-	require.Equal(t, http.StatusServiceUnavailable, serve(h, http.MethodPost, RedeemPath, `{"project_id":7}`, true).Code)
+	require.Equal(t, http.StatusServiceUnavailable, serve(h, http.MethodPost, StartPath, `{"project_id":"00000000-0000-0000-0000-000000000007"}`, true).Code)
+	require.Equal(t, http.StatusServiceUnavailable, serve(h, http.MethodPost, RedeemPath, `{"project_id":"00000000-0000-0000-0000-000000000007"}`, true).Code)
 	rec := serve(h, http.MethodGet, CallbackPath+"?state=s&code=c", "", false)
 	require.Equal(t, http.StatusServiceUnavailable, rec.Code)
 	require.Contains(t, rec.Header().Get("Content-Type"), "text/html")
@@ -138,9 +139,9 @@ func TestRedeemAnswersTheTokenAndEveryRefusalIsTheSame(t *testing.T) {
 		CredentialID: "c1", CredentialType: "outlook", App: "custom", TenantID: "t", AccountName: "A",
 	}}
 	rec := serve(handler(flow), http.MethodPost, RedeemPath,
-		`{"project_id":7,"handoff":"h","state":"s","client_verifier":"v"}`, true)
+		`{"project_id":"00000000-0000-0000-0000-000000000007","handoff":"h","state":"s","client_verifier":"v"}`, true)
 	require.Equal(t, http.StatusOK, rec.Code)
-	require.Equal(t, microsoftlogin.RedeemRequest{UserID: 11, ProjectID: 7, Handoff: "h", State: "s", ClientVerifier: "v"}, flow.redeem)
+	require.Equal(t, microsoftlogin.RedeemRequest{UserID: 11, ProjectID: objectids.ProjectIDFromTestNumber(7), Handoff: "h", State: "s", ClientVerifier: "v"}, flow.redeem)
 	require.Equal(t, "no-store", rec.Header().Get("Cache-Control"))
 	require.Equal(t, "no-cache", rec.Header().Get("Pragma"))
 	var view map[string]any
@@ -155,7 +156,7 @@ func TestRedeemAnswersTheTokenAndEveryRefusalIsTheSame(t *testing.T) {
 	require.Greater(t, view["expires_in"].(float64), float64(3500))
 
 	refused := serve(handler(&fakeFlow{redeemErr: microsoftlogin.ErrHandoffInvalid}), http.MethodPost, RedeemPath,
-		`{"project_id":7,"handoff":"h","state":"s"}`, true)
+		`{"project_id":"00000000-0000-0000-0000-000000000007","handoff":"h","state":"s"}`, true)
 	require.Equal(t, http.StatusBadRequest, refused.Code)
 	require.Contains(t, refused.Body.String(), `"code":"handoff_invalid"`)
 	require.NotContains(t, refused.Body.String(), "at")

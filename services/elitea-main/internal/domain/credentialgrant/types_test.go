@@ -14,9 +14,9 @@ var now = time.Date(2026, 10, 27, 12, 0, 0, 0, time.UTC)
 
 func validProposal() Proposal {
 	return Proposal{
-		TenantProjectID:       7,
+		TenantProjectID:       objectids.ProjectIDFromTestNumber(7),
 		AgentBindingID:        "0192f5e2-7c3a-7b1e-8a9d-2b4c6d8e0f01",
-		ToolkitID:             11,
+		ToolkitID:             objectids.ToolkitIDFromTestNumber(11),
 		CredentialReferenceID: "0192f5e2-7c3a-7b1e-8a9d-2b4c6d8e0f03",
 		TargetBindingID:       "0192f5e2-7c3a-7b1e-8a9d-2b4c6d8e0f04",
 		Capabilities:          []Capability{CapUse},
@@ -30,8 +30,8 @@ func TestProposalValidation(t *testing.T) {
 	}
 	past := now.Add(-time.Second)
 	cases := map[string]func(*Proposal){
-		"tenant":             func(p *Proposal) { p.TenantProjectID = 0 },
-		"toolkit":            func(p *Proposal) { p.ToolkitID = 0 },
+		"tenant":             func(p *Proposal) { p.TenantProjectID = objectids.ProjectID{} },
+		"toolkit":            func(p *Proposal) { p.ToolkitID = objectids.ToolkitID{} },
 		"binding":            func(p *Proposal) { p.AgentBindingID = "x" },
 		"credential":         func(p *Proposal) { p.CredentialReferenceID = "" },
 		"target":             func(p *Proposal) { p.TargetBindingID = "y" },
@@ -172,14 +172,14 @@ func TestServiceProposeApproveAndTenantScope(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := svc.TransitionGrant(context.Background(), 7, g.ID, ActionApprove, "100"); !errors.Is(err, ErrSelfApproval) {
+	if _, err := svc.TransitionGrant(context.Background(), objectids.ProjectIDFromTestNumber(7), g.ID, ActionApprove, "100"); !errors.Is(err, ErrSelfApproval) {
 		t.Fatalf("self approval = %v", err)
 	}
-	if _, err := svc.TransitionGrant(context.Background(), 8, g.ID, ActionApprove, "200"); !errors.Is(err, ErrGrantNotFound) {
+	if _, err := svc.TransitionGrant(context.Background(), objectids.ProjectIDFromTestNumber(8), g.ID, ActionApprove, "200"); !errors.Is(err, ErrGrantNotFound) {
 		t.Fatalf("approval through another tenant = %v", err)
 	}
 	clock = expires
-	if _, err := svc.TransitionGrant(context.Background(), 7, g.ID, ActionApprove, "200"); !errors.Is(err, ErrInvalidTransition) {
+	if _, err := svc.TransitionGrant(context.Background(), objectids.ProjectIDFromTestNumber(7), g.ID, ActionApprove, "200"); !errors.Is(err, ErrInvalidTransition) {
 		t.Fatalf("approval of an expired grant = %v", err)
 	}
 	if _, err := svc.ListGrants(context.Background(), ListFilter{}); !errors.Is(err, ErrInvalidGrant) {

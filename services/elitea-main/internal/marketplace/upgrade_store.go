@@ -22,7 +22,7 @@ func MoveFork(ctx context.Context, db DB, schema string, projectID objectids.Pro
 	origin, err := json.Marshal(map[string]any{
 		MetaOriginKind:        OriginForked,
 		MetaOriginListingID:   strconv.FormatInt(version.ListingID, 10),
-		MetaOriginVersionID:   strconv.FormatInt(version.VersionID, 10),
+		MetaOriginVersionID:   version.VersionID.String(),
 		MetaOriginDigest:      hex.EncodeToString(version.Digest[:]),
 		MetaOriginVersionName: version.Name,
 		MetaOriginListingName: version.ListingName,
@@ -66,7 +66,7 @@ WHERE project_id = $1 AND entity_kind = 'agent' AND entity_id = $2 AND mode = 'i
 }
 
 // LoadVersionInfo reads one listing version as the upgrade plan shows it.
-func LoadVersionInfo(ctx context.Context, db DB, listingID, versionID int64) (Version, error) {
+func LoadVersionInfo(ctx context.Context, db DB, listingID int64, versionID objectids.ObjectID) (Version, error) {
 	var (
 		v       Version
 		digest  []byte
@@ -105,13 +105,13 @@ func RatingOf(ctx context.Context, db DB, listingID int64) (avg *float64, count 
 // Newer reports whether version a was published after version b.
 func Newer(a, b Version) bool {
 	if a.PublishedAt.Equal(b.PublishedAt) {
-		return a.ID > b.ID
+		return a.ID.Compare(b.ID) > 0
 	}
 	return a.PublishedAt.After(b.PublishedAt)
 }
 
 // StateOf reads the stored state of a version and whether it was withdrawn.
-func StateOf(ctx context.Context, db DB, listingID, versionID int64) (state, reason string, err error) {
+func StateOf(ctx context.Context, db DB, listingID int64, versionID objectids.ObjectID) (state, reason string, err error) {
 	err = db.QueryRow(ctx, `
 SELECT state, state_reason FROM elitea_marketplace.listing_versions WHERE listing_id = $1 AND version_id = $2`,
 		listingID, versionID).Scan(&state, &reason)

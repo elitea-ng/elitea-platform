@@ -31,6 +31,7 @@
 set -euo pipefail
 
 REPO_ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
+. "${REPO_ROOT}/deploy/scripts/lib/test-guids.sh"
 export STANDALONE_PROJECT="${STANDALONE_PROJECT:-elitea-handoff-live}"
 export HANDOFF_RUSTFS_PORT="${HANDOFF_RUSTFS_PORT:-19000}"
 export STANDALONE_PG_PORT="${STANDALONE_PG_PORT:-15433}"
@@ -92,21 +93,24 @@ encrypt_bucket() {
 # a native device session. Prints "<project id> <access token>".
 seed_handoff() {
   echo "→ Seeding the handoff policy and a native device session for ${PERSONA}…" >&2
-  local token hash uid project
+  local token hash uid project schema
   token="elnat_$(openssl rand -base64 32 | tr '+/' '-_' | tr -d '=\n')"
   hash="$(printf '%s' "$token" | openssl dgst -sha256 -hex | sed 's/^.* //')"
+  # The personal project of the persona is the one the E2E seed made for it: its
+  # GUID is the test GUID of 90100 + the user id (ADR-0068).
   uid="$(psql_main -v persona="$PERSONA" <<'SQL'
 SELECT u.id FROM public.auth_core__user u
-JOIN centry.project p ON p.id = 90100 + u.id
+JOIN centry.project p ON p.name = 'project_user_' || u.id::text
 WHERE u.email = :'persona';
 SQL
 )"
   if ! [[ "$uid" =~ ^[0-9]+$ ]]; then
-    echo "ERROR: ${PERSONA} has no personal project 90100+id; the seed did not run" >&2
+    echo "ERROR: ${PERSONA} has no personal project (project_user_<id>); the seed did not run" >&2
     exit 1
   fi
-  project=$((90100 + uid))
-  # uid and project are integers and hash is hex, checked above and by openssl.
+  project="$(test_guid $((90100 + uid)))"
+  schema="$(test_schema "$project")"
+  # uid is an integer, project a GUID and hash hex, checked above and by openssl.
   psql_main >/dev/null <<SQL
 -- The platform ceiling (admin Configuration, "Cloud executor") and the native
 -- client policy's device switches.
@@ -118,10 +122,10 @@ INSERT INTO centry.platform_config (section, key, value, updated_at) VALUES
   ('native_client_policy', 'local_work_cloud_handoff', 'true', now() AT TIME ZONE 'UTC')
 ON CONFLICT (section, key) DO UPDATE SET value = EXCLUDED.value, updated_at = EXCLUDED.updated_at;
 -- The project's setting (Project settings, "Cloud executor").
-DELETE FROM p_${project}.configuration WHERE type = 'cloud_executor';
-INSERT INTO p_${project}.configuration
+DELETE FROM ${schema}.configuration WHERE type = 'cloud_executor';
+INSERT INTO ${schema}.configuration
     (id, project_id, elitea_title, type, section, data, meta, shared, status_ok, source, created_at, updated_at)
-VALUES ((SELECT COALESCE(max(id), 0) + 1 FROM p_${project}.configuration), ${project}, 'cloud_executor_handoff_live',
+VALUES ((SELECT COALESCE(max(id), 0) + 1 FROM ${schema}.configuration), '${project}', 'cloud_executor_handoff_live',
         'cloud_executor', 'project_settings',
         '{"enabled": true, "env_harvest": true, "exclusions_add": ["secrets/**"]}', '{}', false, true, 'user', now(), now());
 -- A native device session, as the code exchange creates it (nativeauth
@@ -132,7 +136,7 @@ WITH anchor AS (
 ), session AS (
   INSERT INTO elitea_auth.native_sessions
       (user_id, token_id, client_id, device_name, platform, client_version, idle_timeout_seconds)
-  SELECT ${uid}, anchor.id, 'handoff-live', 'handoff live run', 'linux', '0.1.0', 86400 FROM anchor
+  SELECT ${uid}, anchor.id, 'handoff-live', 'handoff live run', 'linux', '2.0.0', 86400 FROM anchor
   RETURNING id
 )
 INSERT INTO elitea_auth.native_access_tokens (token_hash, session_id, expires_at)

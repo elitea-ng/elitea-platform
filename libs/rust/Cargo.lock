@@ -2682,6 +2682,7 @@ dependencies = [
  "serde_json",
  "sha2 0.11.3",
  "tokio",
+ "uuid",
 ]
 
 [[package]]
@@ -2845,6 +2846,7 @@ version = "0.1.0"
 dependencies = [
  "serde",
  "serde_json",
+ "uuid",
 ]
 
 [[package]]
@@ -2946,6 +2948,7 @@ version = "0.1.0"
 dependencies = [
  "chrono",
  "elitea-engine-core",
+ "elitea-object-ids",
  "elitea-vector-index",
  "futures-util",
  "prost",

@@ -2,6 +2,7 @@ package repos
 
 import (
 	"context"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -39,7 +40,7 @@ func TestPostgresAgentAdmissionPersistsOneDatabaseAuthoredClock(t *testing.T) {
 	defer pool.Close()
 	policy := testAgentDispatchPolicy()
 	policy.DeadlineTTL = 10 * time.Minute
-	repository, err := NewAgentExecutionJobsRepository(pool, policy, 1)
+	repository, err := NewAgentExecutionJobsRepository(pool, policy, objectids.ProjectIDFromTestNumber(1))
 	if err != nil {
 		t.Fatal(err)
 	}

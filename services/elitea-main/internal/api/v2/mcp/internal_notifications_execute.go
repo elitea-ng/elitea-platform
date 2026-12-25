@@ -56,7 +56,7 @@ func (executor *handlerInternalNotificationExecutor) Execute(
 	if executor == nil || executor.handler == nil {
 		return internalApplicationExecution{}, errors.New("internal notification executor is unavailable")
 	}
-	if ctx == nil || projectID <= 0 || actorID <= 0 {
+	if ctx == nil || !projectID.Valid() || actorID <= 0 {
 		return internalApplicationExecution{}, errors.New("internal notification request is invalid")
 	}
 	if err := ctx.Err(); err != nil {
@@ -65,7 +65,7 @@ func (executor *handlerInternalNotificationExecutor) Execute(
 
 	actor := strconv.FormatInt(actorID, 10)
 	ctx = auth.ContextWithUser(ctx, auth.User{ID: actor, UserID: actor})
-	params := map[string]string{"projectID": strconv.FormatInt(projectID.Int64(), 10)}
+	params := map[string]string{"projectID": projectID.String()}
 
 	switch operation {
 	case internalListNotifications:
@@ -75,7 +75,7 @@ func (executor *handlerInternalNotificationExecutor) Execute(
 		}
 		return invokeInternalHandler(ctx, http.MethodGet, query, nil, params, executor.handler.List)
 	case internalGetNotification, internalMarkNotification:
-		notificationID, err := requiredPositiveID(arguments, "notification_id")
+		notificationID, err := requiredNumberArgument(arguments, "notification_id")
 		if err != nil {
 			return internalNotificationBadRequest(err.Error())
 		}

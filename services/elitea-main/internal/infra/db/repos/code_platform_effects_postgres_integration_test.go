@@ -74,28 +74,28 @@ func (w *effectsWorld) exec(query string, args ...any) {
 	}
 }
 
-func (w *effectsWorld) project() int64 {
+func (w *effectsWorld) project() objectids.ProjectID {
 	w.t.Helper()
 	w.projects++
-	id := 7000 + w.projects
-	w.exec(`INSERT INTO centry.project (id, create_success, suspended) VALUES ($1::int, TRUE, FALSE)`, id)
+	id := g7Project(uint64(7000 + w.projects))
+	seedBareProject(w.t, w.pool, id)
 	return id
 }
 
 // job inserts one execution_jobs row. Parents run the Code node; children are toolkit runs.
-func (w *effectsWorld) job(execution string, project int64, state string) {
+func (w *effectsWorld) job(execution string, project objectids.ProjectID, state string) {
 	w.t.Helper()
 	bundle := "bundle-" + execution
 	w.exec(`INSERT INTO elitea_runtime.input_bundles (input_bundle_id, immutable_version, media_type, resource_project_id, manifest_digest, manifest_size, manifest_bytes, created_by)
-VALUES ($1, '1', 'application/x-protobuf', $2::int, sha256('m'::bytea), 1, 'm'::bytea, 'tests')`, bundle, project)
+VALUES ($1, '1', 'application/x-protobuf', $2::uuid, sha256('m'::bytea), 1, 'm'::bytea, 'tests')`, bundle, project)
 	w.exec(`INSERT INTO elitea_runtime.input_bundle_entries (input_bundle_id, entry_id, entry_version, semantic_role, media_type, content_digest, content_size, content_reference, classification, required_grant_audience, content_bytes)
 VALUES ($1, 'request', '1', 'agent.execution_request', 'application/json', sha256('{}'::bytea), 2, 'inline://request', 'internal', 'worker', '{}'::bytea)`, bundle)
 	w.exec(`INSERT INTO elitea_runtime.execution_jobs (execution_id, generation, command_id, tenant_id, resource_project_id, projection_project_id, actor_id, principal_ref, capability_id, capability_version, input_bundle_id, request_digest, idempotency_scope, idempotency_key, state, desired_state, invocation_state, admitted_at)
-VALUES ($1, 1, 'command-'||$1, ($2::int)::text, $2::int, $2::int, '11', 'user:11', 'agent.execute.application.v1', '1', $3, sha256(convert_to($1::text,'UTF8')), 'effects-'||$1, $1, $4, 'RUNNING', 'MAY_HAVE_STARTED', clock_timestamp())`, execution, project, bundle, state)
+VALUES ($1, 1, 'command-'||$1, ($2::uuid)::text, $2::uuid, $2::uuid, '11', 'user:11', 'agent.execute.application.v1', '1', $3, sha256(convert_to($1::text,'UTF8')), 'effects-'||$1, $1, $4, 'RUNNING', 'MAY_HAVE_STARTED', clock_timestamp())`, execution, project, bundle, state)
 }
 
 // access makes the execution claimable by one worker and returns its claim.
-func (w *effectsWorld) access(execution string, project int64, claimID string, attempt int, fence byte) storage.ContentClaim {
+func (w *effectsWorld) access(execution string, project objectids.ProjectID, claimID string, attempt int, fence byte) storage.ContentClaim {
 	w.t.Helper()
 	w.exec(`INSERT INTO elitea_runtime.workload_sessions (workload_session_id, workload_identity, producer_id, expires_at) VALUES ('session-'||$1, $2, 'producer', clock_timestamp()+interval '10 minutes')`, claimID, effectsWorkload)
 	fenceBytes := bytes.Repeat([]byte{fence}, 32)
@@ -115,10 +115,10 @@ VALUES ($1, 1, 'agent.execute.application.v1', 'bundle-'||$1, 'request', gen_ran
 }
 
 // registration pins one broker job (and, for the matrix, the immutable visit and broker rows).
-func (w *effectsWorld) registration(execution, activation, prepared string, project int64) {
+func (w *effectsWorld) registration(execution, activation, prepared string, project objectids.ProjectID) {
 	w.t.Helper()
 	w.exec(`INSERT INTO elitea_runtime.code_platform_jobs (tenant_id, execution_id, original_generation, activation_sha256, prepared_sha256, policy_sha256, retained_runtime_id, project_id, actor_id, max_calls, max_total_bytes)
-VALUES (($1::int)::text, $2, 1, decode($3,'hex'), decode($4,'hex'), decode($5,'hex'), 'runtime-1', $1::int, 11, 8, 65536)`, project, execution, activation, prepared, effectsHex("9"))
+VALUES (($1::uuid)::text, $2, 1, decode($3,'hex'), decode($4,'hex'), decode($5,'hex'), 'runtime-1', $1::uuid, 11, 8, 65536)`, project, execution, activation, prepared, effectsHex("9"))
 }
 
 // call inserts one journal row. Prepared rows carry no dispatch authority.
@@ -139,11 +139,11 @@ func (w *effectsWorld) call(execution, activation string, sequence int, state, e
 	w.exec(`INSERT INTO elitea_runtime.code_platform_calls (`+columns+`) VALUES (`+values+`)`, args...)
 }
 
-func (w *effectsWorld) toolkitChild(effect, child, childState string, project int64) {
+func (w *effectsWorld) toolkitChild(effect, child, childState string, project objectids.ProjectID) {
 	w.t.Helper()
 	w.job(child, project, childState)
 	w.exec(`INSERT INTO elitea_runtime.code_platform_toolkit_children (effect_id, child_execution_id, child_generation, toolkit_id, toolkit_revision, arguments_sha256)
-VALUES ($1, $2, 1, 5, $3, sha256('a'::bytea))`, effect, child, effectsHex("5"))
+VALUES ($1, $2, 1, '00000000-0000-0000-0000-000000000005'::uuid, $3, sha256('a'::bytea))`, effect, child, effectsHex("5"))
 }
 
 func (w *effectsWorld) read(execution string, generation uint64, dispatch, fingerprint string) (bool, error) {
@@ -353,7 +353,7 @@ func TestCodePlatformEffectsAuthorizationMatrixPostgres(t *testing.T) {
 	dispatch, prepared := effectsHex("2"), effectsHex("7")
 	for _, execution := range []struct {
 		id      string
-		project int64
+		project objectids.ProjectID
 		claim   string
 		fence   byte
 	}{{effectsParent, project, effectsClaim2, 3}, {effectsForeign, foreignProject, effectsClaim3, 4}} {
@@ -374,7 +374,7 @@ func TestCodePlatformEffectsAuthorizationMatrixPostgres(t *testing.T) {
 	intent := storage.RegisteredCodeIntent{
 		Binding:             code.Binding{Schema: "elitea.sandbox.whole-code-binding.v1", Purpose: "whole_code_execute", ExecutionID: effectsParent, OriginalGeneration: 1, ActivationID: effectsHex("1"), NodeID: "run", GraphThread: "root", Step: 1, Attempt: 1, DispatchActivation: dispatch, JobKey: code.JobKey(effectsParent, dispatch), RequestDigest: prepared, SupervisorAudience: "spiffe://elitea/supervisor/one", NodeDigest: effectsHex("4"), Language: "python", PreparedSHA256: effectsHex("5"), SourceSHA256: effectsHex("6"), InputSHA256: effectsHex("7")},
 		PreparedFingerprint: prepared,
-		Original:            storage.OriginalCodeVisit{TenantID: fmt.Sprint(project), ResourceProjectID: objectids.ProjectID(project), ExecutionID: effectsParent, OriginalGeneration: 1, Reference: code.OriginalVisitRef{VisitID: visit, Revision: 1, DigestSHA256: effectsHex("c")}},
+		Original:            storage.OriginalCodeVisit{TenantID: project.String(), ResourceProjectID: project, ExecutionID: effectsParent, OriginalGeneration: 1, Reference: code.OriginalVisitRef{VisitID: visit, Revision: 1, DigestSHA256: effectsHex("c")}},
 	}
 	intent.Original.Declaration.PlatformClient = true
 	reader := &countingEffects{CodePlatformUnresolvedEffectReader: w.journal}

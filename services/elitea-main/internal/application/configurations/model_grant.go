@@ -24,7 +24,7 @@ import "github.com/elitea-ng/elitea-platform/libs/go/objectids"
 // Two fields on the row's own `data` object:
 //
 //	"share_scope":  "all" | "none" | "projects"
-//	"shared_with":  [12, 34]        // read only when share_scope is "projects"
+//	"shared_with":  ["<project GUID>", ...]  // read only when share_scope is "projects"
 //
 // A row written before this feature carries NEITHER, and every such row was
 // offered to every project. So an absent or unreadable scope is read as "all":
@@ -44,9 +44,9 @@ import "github.com/elitea-ng/elitea-platform/libs/go/objectids"
 //
 // Ids, not names: a project can be renamed, and a grant that survived a rename
 // as a dangling name would silently stop applying. The ids are read leniently
-// — a JSON document can carry a number as `12` or as `12.0` or, from a client
-// that stringifies its ids, as `"12"` — because a grant that failed to parse
-// is a grant that silently does not apply.
+// — an entry is the canonical GUID text of a project; an entry that does not
+// parse is skipped, because a grant that failed to parse is a grant that
+// silently does not apply.
 //
 // # This type is COPIED in the gateway
 //
@@ -121,10 +121,10 @@ func ReadModelGrant(data map[string]any) ModelGrant {
 
 // readModelGrantProjects reads `shared_with` into project ids.
 //
-// Every JSON spelling of an integer is accepted — `json.Unmarshal` into `any`
-// gives a float64, a client that stringifies ids gives a string — because a
-// grant that failed to parse is a grant that silently does not apply, and the
-// project it named would lose a model with no message anywhere.
+// An entry is the canonical text of a project GUID. An entry that is not one
+// (a number from before the switch, other text) is skipped: a grant that does
+// not parse does not apply, and the same lenient read applies to the whole
+// field (see the file header).
 func readModelGrantProjects(raw any) []objectids.ProjectID {
 	values, ok := raw.([]any)
 	if !ok {
@@ -132,61 +132,15 @@ func readModelGrantProjects(raw any) []objectids.ProjectID {
 	}
 	projects := make([]objectids.ProjectID, 0, len(values))
 	for _, value := range values {
-		if id, ok := modelGrantProjectID(value); ok {
+		text, isText := value.(string)
+		if !isText {
+			continue
+		}
+		if id, ok := objectids.Param[objectids.ProjectID](text); ok {
 			projects = append(projects, id)
 		}
 	}
 	return projects
-}
-
-func modelGrantProjectID(value any) (objectids.ProjectID, bool) {
-	switch typed := value.(type) {
-	case float64:
-		return int32Of(typed)
-	case int:
-		return int32Of(float64(typed))
-	case int32:
-		return objectids.ProjectID(typed), typed > 0
-	case int64:
-		return int32Of(float64(typed))
-	case string:
-		return parseModelGrantProjectID(typed)
-	case interface{ Int64() (int64, error) }:
-		// json.Number, when a decoder was configured to produce one.
-		number, err := typed.Int64()
-		if err != nil {
-			return 0, false
-		}
-		return int32Of(float64(number))
-	default:
-		return 0, false
-	}
-}
-
-func parseModelGrantProjectID(value string) (objectids.ProjectID, bool) {
-	if value == "" {
-		return 0, false
-	}
-	var id int64
-	for _, character := range value {
-		if character < '0' || character > '9' {
-			return 0, false
-		}
-		id = id*10 + int64(character-'0')
-		if id > int64(^uint32(0)>>1) {
-			return 0, false
-		}
-	}
-	return int32Of(float64(id))
-}
-
-// int32Of admits a whole, positive, in-range project id and nothing else. A
-// zero, a negative and a fraction are all values no project id has.
-func int32Of(value float64) (objectids.ProjectID, bool) {
-	if value <= 0 || value != float64(int64(value)) || value > float64(^uint32(0)>>1) {
-		return 0, false
-	}
-	return objectids.ProjectID(value), true
 }
 
 // Allows reports whether the catalogue row this grant belongs to may be

@@ -11,7 +11,7 @@ import (
 )
 
 func withAddressedTo(body, ids string) string {
-	return strings.Replace(body, `"project_id":7,`, `"project_id":7,"addressed_to":`+ids+`,`, 1)
+	return strings.Replace(body, `"project_id":"00000000-0000-0000-0000-000000000007",`, `"project_id":"00000000-0000-0000-0000-000000000007","addressed_to":`+ids+`,`, 1)
 }
 
 // ADR-0050 decision 7c: addressed_to reaches the use case as sent.

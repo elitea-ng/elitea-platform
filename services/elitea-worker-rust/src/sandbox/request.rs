@@ -29,6 +29,8 @@ pub struct NativeDependencies {
 
 #[cfg(feature = "sandbox-supervisor")]
 use super::ledger::{JobScope, LedgerError};
+#[cfg(feature = "sandbox-supervisor")]
+use elitea_object_ids::ProjectId;
 
 #[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "lowercase")]
@@ -479,7 +481,7 @@ impl PreparedJob {
     pub fn scope(
         &self,
         tenant: String,
-        project: i32,
+        project: ProjectId,
         activation_key: [u8; 32],
     ) -> Result<JobScope, LedgerError> {
         JobScope::new(
@@ -790,7 +792,7 @@ mod tests {
     }
 
     fn identity(job: &PreparedJob) -> adk_sandbox::workspace::docker::CodeJobIdentity {
-        job.scope("tenant".into(), 2, [1; 32])
+        job.scope("tenant".into(), ProjectId::from_test_number(2), [1; 32])
             .unwrap()
             .runtime_identity()
             .unwrap()

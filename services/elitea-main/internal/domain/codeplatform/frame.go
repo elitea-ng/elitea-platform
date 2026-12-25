@@ -13,6 +13,8 @@ import (
 	"strconv"
 	"strings"
 	"unicode/utf8"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 const (
@@ -27,7 +29,6 @@ const (
 )
 
 var ErrFrame = errors.New("invalid Code platform frame")
-var idPattern = regexp.MustCompile(`^[1-9][0-9]{0,9}$`)
 var digestPattern = regexp.MustCompile(`^[a-f0-9]{64}$`)
 var secretPattern = regexp.MustCompile(`^[A-Za-z0-9_]+$`)
 
@@ -102,12 +103,13 @@ func exact(resource map[string]string, keys ...string) bool {
 	}
 	return true
 }
-func positiveID(value string) bool {
-	if !idPattern.MatchString(value) {
-		return false
-	}
-	id, err := strconv.ParseInt(value, 10, 32)
-	return err == nil && id > 0
+
+// guidText reports canonical lower-case GUID text that is not the nil GUID:
+// the form of an application, version or toolkit in a resource (ADR-0068). A
+// number is not an id.
+func guidText(value string) bool {
+	_, ok := objectids.Param[objectids.ObjectID](value)
+	return ok
 }
 func safeText(value string, maximum int) bool {
 	return value != "" && len(value) <= maximum && utf8.ValidString(value) && !strings.ContainsAny(value, "\x00\r\n")
@@ -138,11 +140,11 @@ func validateOperation(r Request, payload int) error {
 	case "toolkit_list":
 		valid = exact(resource, "kind") && resource["kind"] == "toolkit_catalog"
 	case "application_get":
-		valid = exact(resource, "kind", "id") && resource["kind"] == "application" && positiveID(resource["id"])
+		valid = exact(resource, "kind", "id") && resource["kind"] == "application" && guidText(resource["id"])
 	case "application_version_get":
-		valid = exact(resource, "kind", "application_id", "version_id") && resource["kind"] == "application_version" && positiveID(resource["application_id"]) && positiveID(resource["version_id"])
+		valid = exact(resource, "kind", "application_id", "version_id") && resource["kind"] == "application_version" && guidText(resource["application_id"]) && guidText(resource["version_id"])
 	case "toolkit_call":
-		valid = exact(resource, "kind", "id", "revision", "tool") && resource["kind"] == "toolkit" && positiveID(resource["id"]) && digestPattern.MatchString(resource["revision"]) && safeText(resource["tool"], 1024)
+		valid = exact(resource, "kind", "id", "revision", "tool") && resource["kind"] == "toolkit" && guidText(resource["id"]) && digestPattern.MatchString(resource["revision"]) && safeText(resource["tool"], 1024)
 	case "secret_read":
 		valid = exact(resource, "kind", "scope", "name") && resource["kind"] == "secret" && (resource["scope"] == "project" || resource["scope"] == "personal") && len(resource["name"]) <= 256 && secretPattern.MatchString(resource["name"])
 	case "bucket_exists", "bucket_create", "artifact_list":

@@ -15,6 +15,7 @@ import (
 
 	"google.golang.org/grpc/metadata"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	llmv1 "github.com/elitea-ng/elitea-platform/libs/proto/gen/go/elitea/llm/v1"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
@@ -63,7 +64,7 @@ func authedPipeline(t *testing.T, gateway http.Handler, provider string) http.Ha
 		t.Fatal(err)
 	}
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		ctx := middleware.ContextWithProject(r.Context(), middleware.ProjectContext{ProjectID: 7})
+		ctx := middleware.ContextWithProject(r.Context(), middleware.ProjectContext{ProjectID: objectids.ProjectIDFromTestNumber(7)})
 		ctx = auth.ContextWithUser(ctx, auth.User{ID: "3", TokenID: "55"})
 		proxy.ServeHTTP(w, r.WithContext(ctx))
 	})

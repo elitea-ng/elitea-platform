@@ -151,22 +151,22 @@ FOR SHARE OF j, c, ws, command`
 
 func (r *SandboxDependencyCacheRepository) lockAccess(ctx context.Context, tx sqlExecutor, claim storage.ContentClaim) (string, objectids.ProjectID, error) {
 	if r == nil || r.permissions == nil || tx == nil {
-		return "", 0, storage.ErrContentUnauthorized
+		return "", objectids.ProjectID{}, storage.ErrContentUnauthorized
 	}
 	peer, err := workloadidentity.Certificate(claim.PeerCertificate)
 	if err != nil {
-		return "", 0, storage.ErrContentUnauthorized
+		return "", objectids.ProjectID{}, storage.ErrContentUnauthorized
 	}
 	if !recovery.ValidExecutionID(claim.ExecutionID) ||
 		claim.Generation == 0 || claim.Generation > math.MaxInt64 ||
 		!recovery.ValidExecutionID(claim.ClaimID) ||
 		len(claim.FenceToken) != sha256.Size ||
 		!code.Identity(peer) {
-		return "", 0, storage.ErrContentUnauthorized
+		return "", objectids.ProjectID{}, storage.ErrContentUnauthorized
 	}
 	var (
 		tenant, actor, response, inputBundle, rowPeer, mode string
-		project, projection                                 int64
+		project, projection                                 objectids.ProjectID
 		attempt, epoch                                      uint64
 		storedFence, input, digest                          []byte
 	)
@@ -181,40 +181,40 @@ func (r *SandboxDependencyCacheRepository) lockAccess(ctx context.Context, tx sq
 			&epoch, &mode, &storedFence, &input, &digest,
 		)
 		if errors.Is(err, pgx.ErrNoRows) {
-			return "", 0, storage.ErrContentUnauthorized
+			return "", objectids.ProjectID{}, storage.ErrContentUnauthorized
 		}
 		if err != nil {
-			return "", 0, fmt.Errorf("authorize sandbox dependency cache claim: %w", err)
+			return "", objectids.ProjectID{}, fmt.Errorf("authorize sandbox dependency cache claim: %w", err)
 		}
 	}
 	if len(storedFence) != sha256.Size {
-		return "", 0, storage.ErrContentUnauthorized
+		return "", objectids.ProjectID{}, storage.ErrContentUnauthorized
 	}
 	storedHash := sha256.Sum256(storedFence)
 	wantHash := sha256.Sum256(claim.FenceToken)
 	if subtle.ConstantTimeCompare(storedHash[:], wantHash[:]) != 1 {
-		return "", 0, storage.ErrContentUnauthorized
+		return "", objectids.ProjectID{}, storage.ErrContentUnauthorized
 	}
 	actorID, err := strconv.ParseInt(actor, 10, 64)
 	if err != nil || actorID <= 0 || actorID > math.MaxInt32 || strconv.FormatInt(actorID, 10) != actor ||
-		project <= 0 || project > math.MaxInt32 || projection <= 0 || projection > math.MaxInt32 ||
+		!project.Valid() || !projection.Valid() || projection != project ||
 		rowPeer != peer || inputBundle == "" || len(input) == 0 || len(digest) != sha256.Size ||
 		attempt == 0 || epoch == 0 {
-		return "", 0, storage.ErrContentUnauthorized
+		return "", objectids.ProjectID{}, storage.ErrContentUnauthorized
 	}
 	inputHash := sha256.Sum256(input)
 	if subtle.ConstantTimeCompare(inputHash[:], digest) != 1 {
-		return "", 0, storage.ErrContentUnauthorized
+		return "", objectids.ProjectID{}, storage.ErrContentUnauthorized
 	}
 	if err := r.permissions(ctx, tx, recoveryapp.Selector{
-		ProjectID:         objectids.ProjectIDFromInt64(project),
+		ProjectID:         project,
 		ActorUserID:       actorID,
 		ResponseMessageID: response,
 	}, "models.chat.messages.create"); err != nil {
 		if errors.Is(err, recoveryapp.ErrNotAllowed) {
-			return "", 0, storage.ErrContentUnauthorized
+			return "", objectids.ProjectID{}, storage.ErrContentUnauthorized
 		}
-		return "", 0, fmt.Errorf("verify sandbox dependency cache permission: %w", err)
+		return "", objectids.ProjectID{}, fmt.Errorf("verify sandbox dependency cache permission: %w", err)
 	}
 	if mode != "NONE" {
 		var authorized bool
@@ -230,19 +230,19 @@ func (r *SandboxDependencyCacheRepository) lockAccess(ctx context.Context, tx sq
 				claim.ExecutionID, int64(claim.Generation),
 			).Scan(&authorized)
 		default:
-			return "", 0, storage.ErrContentUnauthorized
+			return "", objectids.ProjectID{}, storage.ErrContentUnauthorized
 		}
 		if errors.Is(err, pgx.ErrNoRows) {
-			return "", 0, storage.ErrContentUnauthorized
+			return "", objectids.ProjectID{}, storage.ErrContentUnauthorized
 		}
 		if err != nil {
-			return "", 0, fmt.Errorf("verify sandbox dependency cache recovery mode: %w", err)
+			return "", objectids.ProjectID{}, fmt.Errorf("verify sandbox dependency cache recovery mode: %w", err)
 		}
 		if !authorized {
-			return "", 0, storage.ErrContentUnauthorized
+			return "", objectids.ProjectID{}, storage.ErrContentUnauthorized
 		}
 	}
-	return tenant, objectids.ProjectIDFromInt64(project), nil
+	return tenant, project, nil
 }
 
 func validateDepCacheKind(kind string) error {
@@ -288,7 +288,7 @@ func lockDepCacheProject(ctx context.Context, tx sqlExecutor, tenantID string, p
 // scope along with (tenantID, projectID). Callers never supply tenant or project.
 func (r *SandboxDependencyCacheRepository) ResolveClaimScope(ctx context.Context, claim storage.ContentClaim) (storage.SandboxBundleScope, string, objectids.ProjectID, error) {
 	if r == nil || r.shared == nil {
-		return storage.SandboxBundleScope{}, "", 0, storage.ErrContentUnauthorized
+		return storage.SandboxBundleScope{}, "", objectids.ProjectID{}, storage.ErrContentUnauthorized
 	}
 	var (
 		scope     storage.SandboxBundleScope
@@ -301,11 +301,11 @@ func (r *SandboxDependencyCacheRepository) ResolveClaimScope(ctx context.Context
 		if authErr != nil {
 			return authErr
 		}
-		scope, authErr = storage.NewSandboxBundleScope(tenantID, int32(projectID.Int64()))
+		scope, authErr = storage.NewSandboxBundleScope(tenantID, projectID)
 		return authErr
 	})
 	if err != nil {
-		return storage.SandboxBundleScope{}, "", 0, err
+		return storage.SandboxBundleScope{}, "", objectids.ProjectID{}, err
 	}
 	return scope, tenantID, projectID, nil
 }
@@ -877,7 +877,7 @@ func (r *SandboxDependencyCacheRepository) ClaimGarbage(ctx context.Context, own
 // owner and epoch. If the lease was already reclaimed by another GC pass, it
 // safely leaves the row untouched and returns nil.
 func (r *SandboxDependencyCacheRepository) CompleteGarbage(ctx context.Context, claim storage.SandboxDependencyCacheGCClaim) error {
-	if claim.TenantID == "" || claim.ProjectID <= 0 || claim.EvictionOwner == "" ||
+	if claim.TenantID == "" || !claim.ProjectID.Valid() || claim.EvictionOwner == "" ||
 		len(claim.EvictionOwner) > 128 || strings.ContainsAny(claim.EvictionOwner, "\r\n\x00") ||
 		claim.EvictionEpoch == 0 || claim.EvictionEpoch > math.MaxInt64 {
 		return storage.ErrContentRejected

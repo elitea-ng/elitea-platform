@@ -47,7 +47,7 @@ import { ConnectorTargetKind } from "./connectorTargetKind.zod";
 
 export const ConnectorRequest = zod.object({
   id: zod.int(),
-  project_id: zod.int().describe("The project the request was made in."),
+  project_id: zod.uuid().describe("The project the request was made in."),
   target_kind: ConnectorTargetKind,
   target: zod.string(),
   toolkit_type: zod
@@ -56,7 +56,7 @@ export const ConnectorRequest = zod.object({
       "The toolkit type the approval grants (mcp_<key> for a pre-built server, mcp for a custom one).",
     ),
   platform_wide: zod.boolean(),
-  project_ids: zod.array(zod.int()),
+  project_ids: zod.array(zod.uuid()),
   tools: zod.array(ConnectorDeclaredTool),
   egress_hosts: zod.array(zod.string()),
   data_classes: zod.array(zod.string()),

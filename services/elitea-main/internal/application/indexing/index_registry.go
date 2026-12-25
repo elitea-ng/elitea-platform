@@ -43,7 +43,7 @@ type RegistryInitialRun struct {
 }
 
 func (r RegistryInitialRun) Validate() error {
-	if r.ProjectID <= 0 || r.ToolkitID <= 0 ||
+	if !r.ProjectID.Valid() || !r.ToolkitID.Valid() ||
 		r.IndexName == "" || len(r.IndexName) > maxIndexAdmissionStringBytes ||
 		!validOptionalText(r.MetaID, maxIndexAdmissionStringBytes) || r.MetaID == "" ||
 		!validOptionalText(r.ExecutionID, maxIndexAdmissionStringBytes) || r.ExecutionID == "" ||
@@ -92,7 +92,7 @@ func (i *RegistryIndexMetaInitializer) MaterializeInitialIndexMeta(
 	// The same identity checks CurrentIndexMetaInitializer applies: the row is
 	// written for the project the admission was made in, by the admitting
 	// actor's toolkit, and no other.
-	if request.ToolkitID <= 0 || request.Inputs.validate() != nil ||
+	if !request.ToolkitID.Valid() || request.Inputs.validate() != nil ||
 		request.Identity.TenantID != request.Identity.ResourceProjectID ||
 		request.Identity.ProjectionProjectID != request.Identity.ResourceProjectID ||
 		outcome.ExecutionID == "" || outcome.Generation == 0 ||
@@ -145,7 +145,7 @@ type RegistryTerminal struct {
 }
 
 func (t RegistryTerminal) Validate() error {
-	if t.ProjectID <= 0 {
+	if !t.ProjectID.Valid() {
 		return ErrCurrentIndexMetaInitializationInvalid
 	}
 	return t.CurrentTerminalIndexMeta.Validate()
@@ -292,7 +292,7 @@ type RegistryManualStop struct {
 }
 
 func (s RegistryManualStop) Validate() error {
-	if s.ProjectID <= 0 {
+	if !s.ProjectID.Valid() {
 		return ErrCurrentIndexMetaInitializationInvalid
 	}
 	return s.CurrentManualStopCleanup.Validate()

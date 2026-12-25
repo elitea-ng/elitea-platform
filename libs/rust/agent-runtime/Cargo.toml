@@ -168,6 +168,8 @@ zip = { version = "=9.10.1", default-features = false, features = ["deflate"] }
 # cannot change the number. It replaces the allocator in this crate's test
 # binary only.
 allocation-counter = "0.8.1"
+# Readable GUIDs in the tests (`from_test_number`).
+elitea-object-ids = { path = "../object-ids", features = ["fixtures"] }
 elitea-connectors = { path = "../connectors", default-features = false, features = ["providers", "reqwest-012", "test-support"] }
 # The fake internal tool service the internal MCP toolset is tested against.
 elitea-platform-rpc = { path = "../platform-rpc", features = ["testing"] }

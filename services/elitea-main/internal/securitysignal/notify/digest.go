@@ -469,22 +469,22 @@ func digestRefusal(ctx context.Context, store *Store, routes []Route, recipients
 	return "", nil
 }
 
-const digestProjectsSQL = `
-SELECT s.event_id::text, coalesce(s.project_id, 0)::bigint
+var digestProjectsSQL = `
+SELECT s.event_id::text, ` + securitysignal.RowProjectSQL("s") + `
   FROM elitea_runtime.security_signals AS s
  WHERE s.event_id = ANY($1::uuid[])
    AND s.signal_type <> 'chain.epoch_link'`
 
 // digestProjects reads the project of every due signal of a pair whose
 // recipient does not hold the central view (the others are not checked).
-func digestProjects(ctx context.Context, tx pgx.Tx, pairs []*digestPair, central map[int64]bool) (map[string]int64, error) {
+func digestProjects(ctx context.Context, tx pgx.Tx, pairs []*digestPair, central map[int64]bool) (map[string]objectids.ProjectID, error) {
 	var events []string
 	for _, p := range pairs {
 		if !central[p.user] {
 			events = append(events, p.events...)
 		}
 	}
-	out := map[string]int64{}
+	out := map[string]objectids.ProjectID{}
 	if len(events) == 0 {
 		return out, nil
 	}
@@ -496,7 +496,7 @@ func digestProjects(ctx context.Context, tx pgx.Tx, pairs []*digestPair, central
 	for rows.Next() {
 		var (
 			event   string
-			project int64
+			project objectids.ProjectID
 		)
 		if err := rows.Scan(&event, &project); err != nil {
 			return nil, fmt.Errorf("read the digest signals' projects: %w", err)
@@ -513,7 +513,7 @@ func digestProjects(ctx context.Context, tx pgx.Tx, pairs []*digestPair, central
 // (recipientScope.allows over the signal's project) and answers the event
 // ids it dropped. A signal no longer in the ledger has no project to check
 // and is dropped for a recipient without the central view.
-func scopeDigestPair(ctx context.Context, scope recipientScope, projects map[string]int64, p *digestPair) []string {
+func scopeDigestPair(ctx context.Context, scope recipientScope, projects map[string]objectids.ProjectID, p *digestPair) []string {
 	if scope.central[p.user] {
 		return nil
 	}
@@ -524,7 +524,7 @@ func scopeDigestPair(ctx context.Context, scope recipientScope, projects map[str
 	)
 	for i, event := range p.events {
 		project, ok := projects[event]
-		if !ok || !scope.allows(ctx, p.user, objectids.ProjectIDFromInt64(project)) {
+		if !ok || !scope.allows(ctx, p.user, project) {
 			dropped = append(dropped, event)
 			continue
 		}

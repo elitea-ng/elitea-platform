@@ -58,18 +58,8 @@ func (h *Handler) recordInventoryRefresh(ctx context.Context, projectID string, 
 	}
 }
 
+// idText reads an id a row carries: ids are GUID text, anything else is none.
 func idText(value any) string {
-	switch typed := value.(type) {
-	case string:
-		return typed
-	case int:
-		return strconv.Itoa(typed)
-	case int64:
-		return strconv.FormatInt(typed, 10)
-	case int32:
-		return strconv.FormatInt(int64(typed), 10)
-	case float64:
-		return strconv.FormatInt(int64(typed), 10)
-	}
-	return ""
+	text, _ := value.(string)
+	return text
 }

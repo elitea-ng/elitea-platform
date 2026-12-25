@@ -28,6 +28,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
@@ -142,7 +143,7 @@ WITH fresh AS MATERIALIZED (
       AND j.settled_at <= now() - make_interval(secs => $2::double precision)
       AND j.state IN ('SUCCEEDED', 'FAILED', 'CANCELLED')
       AND a.application_id IS NOT NULL
-      AND j.resource_project_id > 0
+      AND j.resource_project_id <> '00000000-0000-0000-0000-000000000000'::uuid
       AND NOT EXISTS (
           SELECT 1 FROM elitea_runtime.agent_breaker_runs AS seen
           WHERE seen.execution_id = j.execution_id AND seen.generation = j.generation)
@@ -240,7 +241,7 @@ WITH calls AS (
     WHERE l.occurred_at > now() - interval '1 hour' AND l.execution_id IS NOT NULL
 ),
 runs AS (
-    SELECT DISTINCT ON (c.execution_id) c.execution_id, j.resource_project_id::bigint AS project_id,
+    SELECT DISTINCT ON (c.execution_id) c.execution_id, j.resource_project_id AS project_id,
            a.application_id, last.resumed_at
     FROM (SELECT DISTINCT execution_id FROM calls) AS c
     JOIN elitea_runtime.agent_execution_jobs AS a ON a.execution_id = c.execution_id
@@ -336,7 +337,7 @@ func (b *AgentBreaker) ObserveWindow(ctx context.Context, key breaker.AgentKey, 
 
 func (b *AgentBreaker) observe(ctx context.Context, key breaker.AgentKey, window int, ignoreSuspension bool) (breaker.Observation, error) {
 	observation := breaker.Observation{Key: key, Tier: agentlifecycle.TierLow, Outcomes: []string{}}
-	agentRefText := strconv.FormatInt(key.ApplicationID.Int64(), 10)
+	agentRefText := key.ApplicationID.String()
 	var (
 		active    *bool
 		resumedAt *time.Time
@@ -461,11 +462,11 @@ func (b *AgentBreaker) Trip(ctx context.Context, trip breaker.Trip) (safety.Susp
 		return safety.Suspension{}, err
 	}
 	event := securityaudit.SecurityEvent{
-		Type: securityaudit.TypeAgentBreaker, TenantProjectID: trip.Key.ProjectID, Action: ActionBreakerTripped,
+		Type: securityaudit.TypeAgentBreaker, Action: ActionBreakerTripped,
 		Reasons: trip.AuditReasons(created.ID), PrincipalRef: "system:agent_breaker",
-		ResourceType: "agent", ResourceID: strconv.FormatInt(trip.Key.ApplicationID.Int64(), 10),
+		ResourceType: "agent", ResourceID: trip.Key.ApplicationID.String(),
 		ExecutionID: trip.ExecutionID,
-	}
+	}.InProject(uuid.UUID(trip.Key.ProjectID))
 	if name, ok := trip.Detail()["tool_name"].(string); ok {
 		event.ToolName = name
 	}
@@ -508,10 +509,14 @@ WHERE tenant_project_id = $1 AND application_id = $2`, trip.Key.ProjectID, trip.
 		add(*technical)
 	}
 	name := ""
-	if schema, err := tenantSchema(strconv.FormatInt(trip.Key.ProjectID.Int64(), 10)); err == nil {
+	if schema, err := tenantSchema(trip.Key.ProjectID.String()); err == nil {
 		var owner *int64
 		var appName *string
-		if err := b.pool.QueryRow(ctx, fmt.Sprintf(`SELECT owner_id::bigint, name FROM %s.applications WHERE id = $1`, schema),
+		// owner_id of an agent names its project, not a person: the author is the
+		// author of its first version.
+		if err := b.pool.QueryRow(ctx, fmt.Sprintf(`
+SELECT (SELECT v.author_id FROM %[1]s.application_versions v WHERE v.application_id = a.id ORDER BY v.created_at, v.id LIMIT 1), a.name
+FROM %[1]s.applications a WHERE a.id = $1`, schema),
 			trip.Key.ApplicationID).Scan(&owner, &appName); err == nil {
 			if len(order) == 0 && owner != nil {
 				add(*owner)
@@ -527,7 +532,7 @@ WHERE tenant_project_id = $1 AND application_id = $2`, trip.Key.ProjectID, trip.
 		}
 	}
 	if name == "" {
-		name = "#" + strconv.FormatInt(trip.Key.ApplicationID.Int64(), 10)
+		name = "#" + trip.Key.ApplicationID.String()
 	}
 	message := fmt.Sprintf("The circuit breaker stopped agent %q. %s Who can resume it: %s.",
 		name, trip.Reason(), resumeWords(trip.ResumeRequires))
@@ -661,7 +666,7 @@ func breakerOverrideReasons(raw []byte) []string {
 // by agent_breaker_runs_agent), never the whole window.
 const recoverableTripsSQL = `
 WITH held AS (
-    SELECT s.id, s.project_id, s.scope_key::bigint AS application_id, COALESCE(s.detail->>'rule', '') AS rule
+    SELECT s.id, s.project_id, s.scope_key::uuid AS application_id, COALESCE(s.detail->>'rule', '') AS rule
     FROM elitea_runtime.execution_suspensions AS s
     WHERE s.scope = 'agent' AND s.source = 'breaker' AND s.resumed_at IS NULL
       AND s.resume_requires <> 'two_person'

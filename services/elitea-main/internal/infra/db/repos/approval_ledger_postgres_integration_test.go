@@ -74,7 +74,7 @@ func ledgerOutcomes(rows []approvalLedgerRow) []string {
 
 // assertApprovalAudit checks that every ledger row has exactly one chained
 // agent.approval event with the row's identity, and that the chain holds.
-func assertApprovalAudit(t *testing.T, pool *pgxpool.Pool, projectID int64, rows []approvalLedgerRow) {
+func assertApprovalAudit(t *testing.T, pool *pgxpool.Pool, project objectids.ProjectID, rows []approvalLedgerRow) {
 	t.Helper()
 	for _, row := range rows {
 		var eventType string
@@ -125,7 +125,7 @@ SELECT count(*) FROM elitea_runtime.security_audit_outbox WHERE event_type = $1`
 	if events < len(rows) {
 		t.Fatalf("audit events = %d, ledger rows = %d", events, len(rows))
 	}
-	report, err := securityaudit.Verify(t.Context(), pool, securityaudit.SourceOutbox, objectids.ProjectID(projectID), 1)
+	report, err := securityaudit.VerifyPartitionAcknowledging(t.Context(), pool, securityaudit.SourceOutbox, project.String(), 1, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -150,12 +150,7 @@ SELECT count(*) FROM elitea_runtime.security_audit_outbox WHERE event_type = $1`
 
 func (h *interruptHarness) conversationUUID() string {
 	h.t.Helper()
-	var id string
-	if err := h.pool.QueryRow(h.t.Context(), `SELECT uuid::text FROM p_1.chat_conversations WHERE id = $1`,
-		h.conversationID).Scan(&id); err != nil {
-		h.t.Fatal(err)
-	}
-	return id
+	return h.conversationID.String()
 }
 
 // raiseLedgered raises a card as the frame ingest does: the card and its
@@ -196,11 +191,11 @@ func (h *interruptHarness) setRunPolicy(action string) {
 	h.exec(`
 INSERT INTO elitea_runtime.unattended_run_policies
     (project_id, conversation_uuid, trigger_origin, version_id, owner_user_id, on_approval_required)
-VALUES (1, $1::uuid, 'schedule', 41, 8, $2)`, h.conversationUUID(), action)
+VALUES ('00000000-0000-4000-8000-000000000001', $1::uuid, 'schedule', '00000000-0000-0000-0000-000000000041', 8, $2)`, h.conversationUUID(), action)
 }
 
 func TestApprovalLedgerInterruptApproveIsOneRowAndOneChainedEvent(t *testing.T) {
-	h := newInterruptHarness(t)
+	h := newInterruptHarnessIn(t, auditedProject)
 	response := h.newResponse()
 	key, interruptID := h.raiseLedgered(response)
 	before := readApprovalLedger(t, h.pool, h.executions[response])
@@ -228,11 +223,11 @@ func TestApprovalLedgerInterruptApproveIsOneRowAndOneChainedEvent(t *testing.T) 
 	if approvalEventCount(t, h.pool) != 2 {
 		t.Fatalf("audit events = %d, want 2", approvalEventCount(t, h.pool))
 	}
-	assertApprovalAudit(t, h.pool, 1, rows)
+	assertApprovalAudit(t, h.pool, auditedProject, rows)
 }
 
 func TestApprovalLedgerInterruptRejectRecordsNoApproval(t *testing.T) {
-	h := newInterruptHarness(t)
+	h := newInterruptHarnessIn(t, auditedProject)
 	response := h.newResponse()
 	key, _ := h.raiseLedgered(response)
 	if _, err := h.decide(interruptOwner, response, key, "reject", "reject", ""); err != nil {
@@ -251,11 +246,11 @@ WHERE root_response_id = $1::uuid AND interrupt_key = $2`, response, key).Scan(&
 	if !strings.Contains(string(decision), `"action":"reject"`) {
 		t.Fatalf("card decision = %s", decision)
 	}
-	assertApprovalAudit(t, h.pool, 1, rows)
+	assertApprovalAudit(t, h.pool, auditedProject, rows)
 }
 
 func TestApprovalLedgerInterruptRacingApproversHaveOneWinner(t *testing.T) {
-	h := newInterruptHarness(t)
+	h := newInterruptHarnessIn(t, auditedProject)
 	response := h.newResponse()
 	key, _ := h.raiseLedgered(response)
 	const racers = 12
@@ -294,11 +289,11 @@ func TestApprovalLedgerInterruptRacingApproversHaveOneWinner(t *testing.T) {
 	if winners != 1 || decisions != 1 {
 		t.Fatalf("winners=%d decision rows=%d", winners, decisions)
 	}
-	assertApprovalAudit(t, h.pool, 1, rows)
+	assertApprovalAudit(t, h.pool, auditedProject, rows)
 }
 
 func TestApprovalLedgerInterruptOpenPausesMatchPendingCards(t *testing.T) {
-	h := newInterruptHarness(t)
+	h := newInterruptHarnessIn(t, auditedProject)
 	response := h.newResponse()
 	first, _ := h.raiseLedgered(response)
 	_, secondID := h.raiseLedgered(response)
@@ -337,7 +332,7 @@ WHERE pause.response_message_id = $1 AND pause.phase = 'pause'
 		t.Fatal(err)
 	}
 	defer func() { _ = tx.Rollback(context.Background()) }()
-	if err := tenant.BindProject(t.Context(), tx, tenant.Project{ID: 1}); err != nil {
+	if err := tenant.BindProject(t.Context(), tx, tenant.Project{ID: auditedProject}); err != nil {
 		t.Fatal(err)
 	}
 	if _, _, err := closeOpenCards(t.Context(), pgxExecutor{queryer: tx}, response, domain.StateCancelled,
@@ -352,11 +347,11 @@ WHERE pause.response_message_id = $1 AND pause.phase = 'pause'
 		[]string{"pause:paused", "pause:paused", "decision:approved", "decision:cancelled"}) {
 		t.Fatalf("after stop = %v", got)
 	}
-	assertApprovalAudit(t, h.pool, 1, all)
+	assertApprovalAudit(t, h.pool, auditedProject, all)
 }
 
 func TestApprovalLedgerInterruptUnattendedFailEndsTheRun(t *testing.T) {
-	h := newInterruptHarness(t)
+	h := newInterruptHarnessIn(t, auditedProject)
 	response := h.newResponse()
 	h.makeUnattended(response, "schedule") // no run policy: the platform default, fail
 	h.raiseLedgered(response)
@@ -375,11 +370,11 @@ FROM elitea_runtime.execution_jobs WHERE execution_id = $1`, h.executions[respon
 	if reason != ApprovalRequiredUnattendedCode {
 		t.Fatalf("desired=%s cancel_reason=%q", desired, reason)
 	}
-	assertApprovalAudit(t, h.pool, 1, rows)
+	assertApprovalAudit(t, h.pool, auditedProject, rows)
 }
 
 func TestApprovalLedgerInterruptUnattendedSkipRefusesTheStep(t *testing.T) {
-	h := newInterruptHarness(t)
+	h := newInterruptHarnessIn(t, auditedProject)
 	response := h.newResponse()
 	h.makeUnattended(response, "schedule")
 	h.setRunPolicy("skip")
@@ -405,11 +400,11 @@ WHERE root_response_id = $1::uuid AND interrupt_key = $2`, response, key).Scan(&
 	if _, err := h.decide(interruptOwner, response, key, "late", "approve", ""); !errors.Is(err, domain.ErrAlreadyResolved) {
 		t.Fatalf("late approve error = %v", err)
 	}
-	assertApprovalAudit(t, h.pool, 1, rows)
+	assertApprovalAudit(t, h.pool, auditedProject, rows)
 }
 
 func TestApprovalLedgerInterruptUnattendedNotifyAndWaitThenTimeout(t *testing.T) {
-	h := newInterruptHarness(t)
+	h := newInterruptHarnessIn(t, auditedProject)
 	response := h.newResponse()
 	h.bindLiveClaim(response)
 	h.makeUnattended(response, "webhook")
@@ -458,7 +453,7 @@ WHERE execution_id = $1`, h.executions[response]).Scan(&reason); err != nil {
 	if again, err := store.ExpireUnattendedWaits(t.Context(), 16); err != nil || again != 0 {
 		t.Fatalf("second pass expired=%d err=%v", again, err)
 	}
-	assertApprovalAudit(t, h.pool, 1, rows)
+	assertApprovalAudit(t, h.pool, auditedProject, rows)
 }
 
 // ---------------------------------------------------------------------------
@@ -489,12 +484,12 @@ func (h *interruptHarness) pauseRootResponse(responseID string) rootPauseOutcome
 		h.t.Fatal(err)
 	}
 	defer func() { _ = tx.Rollback(context.Background()) }()
-	if err := tenant.BindProject(h.t.Context(), tx, tenant.Project{ID: 1}); err != nil {
+	if err := tenant.BindProject(h.t.Context(), tx, tenant.Project{ID: h.project}); err != nil {
 		h.t.Fatal(err)
 	}
 	executor := pgxExecutor{queryer: tx}
 	expected := outputapp.ExpectedAgentExecution{
-		ProjectionProjectID: "1", ExecutionID: executionID, ClientMessageID: responseID,
+		ProjectionProjectID: h.project.String(), ExecutionID: executionID, ClientMessageID: responseID,
 		ClientStreamID: h.conversationUUID(),
 	}
 	outcome, err := projectRootApprovalPause(h.t.Context(), executor, expected, json.RawMessage(rootLedgerPauses), false)
@@ -525,7 +520,7 @@ WHERE id = $1`, groupID, executionID, rootLedgerPauses); err != nil {
 func (h *interruptHarness) responseMeta(responseID string) map[string]any {
 	h.t.Helper()
 	var raw []byte
-	if err := h.pool.QueryRow(h.t.Context(), `SELECT meta FROM p_1.chat_message_group WHERE uuid = $1::uuid`,
+	if err := h.pool.QueryRow(h.t.Context(), h.sql(`SELECT meta FROM p_00000000000000000000000000000001.chat_message_group WHERE uuid = $1::uuid`),
 		responseID).Scan(&raw); err != nil {
 		h.t.Fatal(err)
 	}
@@ -537,7 +532,7 @@ func (h *interruptHarness) responseMeta(responseID string) map[string]any {
 }
 
 func TestApprovalLedgerRootPauseDigestsAndMatchesTheProjection(t *testing.T) {
-	h := newInterruptHarness(t)
+	h := newInterruptHarnessIn(t, auditedProject)
 	response := h.newResponse()
 	if outcome := h.pauseRootResponse(response); outcome != rootPauseWaits {
 		t.Fatalf("outcome = %v", outcome)
@@ -564,11 +559,11 @@ func TestApprovalLedgerRootPauseDigestsAndMatchesTheProjection(t *testing.T) {
 	if rows[1].Digest != "" || rows[1].ToolName != "delete_issue" {
 		t.Fatalf("pause row without a worker digest = %+v", rows[1])
 	}
-	assertApprovalAudit(t, h.pool, 1, rows)
+	assertApprovalAudit(t, h.pool, auditedProject, rows)
 }
 
 func TestApprovalLedgerRootUnattendedFailEndsWithTypedError(t *testing.T) {
-	h := newInterruptHarness(t)
+	h := newInterruptHarnessIn(t, auditedProject)
 	response := h.newResponse()
 	h.makeUnattended(response, "schedule")
 	if outcome := h.pauseRootResponse(response); outcome != rootPauseFailed {
@@ -583,11 +578,11 @@ func TestApprovalLedgerRootUnattendedFailEndsWithTypedError(t *testing.T) {
 	if meta["error_code"] != ApprovalRequiredUnattendedCode || meta["hitl_interrupts"] != nil {
 		t.Fatalf("meta = %v", meta)
 	}
-	assertApprovalAudit(t, h.pool, 1, rows)
+	assertApprovalAudit(t, h.pool, auditedProject, rows)
 }
 
 func TestApprovalLedgerRootUnattendedSkipQueuesARefusal(t *testing.T) {
-	h := newInterruptHarness(t)
+	h := newInterruptHarnessIn(t, auditedProject)
 	response := h.newResponse()
 	h.makeUnattended(response, "schedule")
 	h.setRunPolicy("skip")
@@ -623,11 +618,11 @@ func TestApprovalLedgerRootUnattendedSkipQueuesARefusal(t *testing.T) {
 	if meta := h.responseMeta(response); meta["error_code"] != ApprovalRequiredUnattendedCode {
 		t.Fatalf("meta = %v", meta)
 	}
-	assertApprovalAudit(t, h.pool, 1, rows)
+	assertApprovalAudit(t, h.pool, auditedProject, rows)
 }
 
 func TestApprovalLedgerRootUnattendedWaitTimesOut(t *testing.T) {
-	h := newInterruptHarness(t)
+	h := newInterruptHarnessIn(t, auditedProject)
 	response := h.newResponse()
 	h.makeUnattended(response, "schedule")
 	h.setRunPolicy("notify_and_wait")
@@ -651,7 +646,7 @@ WHERE execution_id = $1`, h.executions[response])
 	if meta := h.responseMeta(response); meta["error_code"] != ApprovalTimedOutCode || meta["hitl_interrupts"] != nil {
 		t.Fatalf("meta = %v", meta)
 	}
-	assertApprovalAudit(t, h.pool, 1, rows)
+	assertApprovalAudit(t, h.pool, auditedProject, rows)
 }
 
 // TestApprovalLedgerRootResumeRecordsDecisionsAndRacesHaveOneWinner drives
@@ -659,8 +654,8 @@ WHERE execution_id = $1`, h.executions[response])
 // once. One resume wins; every other gets the typed conflict; the ledger
 // has one decision row per pause.
 func TestApprovalLedgerRootResumeRecordsDecisionsAndRacesHaveOneWinner(t *testing.T) {
-	pool := newMigratedPostgresIntegrationPool(t)
-	seedCurrentAgentContinuationSchema(t, pool)
+	pool := newAuditedPool(t)
+	seedCurrentAgentContinuationSchemaIn(t, pool, auditedProject)
 	conversationRaw := "10000000-0000-4000-8000-000000000031"
 	questionID := "20000000-0000-4000-8000-000000000091"
 	pausedExecution := "execution-ledger-root-paused"
@@ -669,16 +664,17 @@ func TestApprovalLedgerRootResumeRecordsDecisionsAndRacesHaveOneWinner(t *testin
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := tenant.BindProject(t.Context(), tx, tenant.Project{ID: 1}); err != nil {
+	defer func() { _ = tx.Rollback(context.WithoutCancel(t.Context())) }()
+	if err := tenant.BindProject(t.Context(), tx, tenant.Project{ID: auditedProject}); err != nil {
 		t.Fatal(err)
 	}
 	queries := sqlcgen.New(tx)
-	responsePG := insertPostgresCurrentApplicationTurn(t, queries, mustCurrentPGUUID(t, conversationRaw), questionID,
+	responsePG := insertPostgresCurrentApplicationTurnIn(t, queries, auditedProject, mustCurrentPGUUID(t, conversationRaw), questionID,
 		"30000000-0000-4000-8000-000000000091", "40000000-0000-4000-8000-000000000091",
 		"file two issues", pausedExecution)
 	responseID := responsePG.String()
 	if _, err := projectRootApprovalPause(t.Context(), pgxExecutor{queryer: tx}, outputapp.ExpectedAgentExecution{
-		ProjectionProjectID: "1", ExecutionID: pausedExecution, ClientMessageID: responseID,
+		ProjectionProjectID: "00000000-0000-4000-8000-000000000001", ExecutionID: pausedExecution, ClientMessageID: responseID,
 		ClientStreamID: conversationRaw,
 	}, json.RawMessage(rootLedgerPauses), false); err != nil {
 		t.Fatal(err)
@@ -695,8 +691,8 @@ WHERE uuid = $1`, responseID, questionID, rootLedgerPauses); err != nil {
 	}
 
 	turn := agentexecutionapp.CurrentContinueTurn{
-		ProjectID: 1, ActorUserID: 11, ConversationUUID: conversationRaw, TargetParticipantID: 21,
-		Kind: agentexecutionapp.CurrentRegenerationApplication, ApplicationID: 31, ApplicationVersionID: 41,
+		ProjectID: auditedProject, ActorUserID: 11, ConversationUUID: conversationRaw, TargetParticipantID: 21,
+		Kind: agentexecutionapp.CurrentRegenerationApplication, ApplicationID: objectids.ApplicationIDFromTestNumber(31), ApplicationVersionID: objectids.ApplicationVersionIDFromTestNumber(41),
 		QuestionID: questionID, ResponseMessageID: responseID, ExecutionGeneration: questionID,
 		ThreadID: "thread-ledger-1",
 		HITLDecisions: json.RawMessage(`[{"interrupt_id":"interrupt-root-1","action":"approve"},
@@ -715,7 +711,7 @@ WHERE uuid = $1`, responseID, questionID, rootLedgerPauses); err != nil {
 					return err
 				}
 				defer func() { _ = tx.Rollback(context.Background()) }()
-				if err := tenant.BindProject(context.Background(), tx, tenant.Project{ID: 1}); err != nil {
+				if err := tenant.BindProject(context.Background(), tx, tenant.Project{ID: auditedProject}); err != nil {
 					return err
 				}
 				if err := resumeCurrentAgentHITLWithLedger(context.Background(), tx, sqlcgen.New(tx),
@@ -754,5 +750,5 @@ WHERE uuid = $1`, responseID, questionID, rootLedgerPauses); err != nil {
 	if rows[2].Digest != rows[0].Digest || rows[3].Digest != rows[1].Digest {
 		t.Fatalf("decision digests do not match their pauses: %+v", rows)
 	}
-	assertApprovalAudit(t, pool, 1, rows)
+	assertApprovalAudit(t, pool, auditedProject, rows)
 }

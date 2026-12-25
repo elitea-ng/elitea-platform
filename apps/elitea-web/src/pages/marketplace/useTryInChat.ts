@@ -23,7 +23,7 @@ import { chatAddressId, chatRoute } from '@/shared/lib/chatAddress';
 const JSON_HEADERS = { 'Content-Type': 'application/json' } as const;
 
 interface CreatedConversationBody {
-  readonly id?: string | number;
+  readonly id?: string;
   readonly uuid?: string;
 }
 

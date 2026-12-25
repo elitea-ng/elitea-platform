@@ -8,6 +8,7 @@ package sqlcgen
 import (
 	"context"
 
+	objectids "github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
@@ -48,19 +49,19 @@ type GetExpectedToolkitExecuteReadHeaderParams struct {
 }
 
 type GetExpectedToolkitExecuteReadHeaderRow struct {
-	TenantID                string `db:"tenant_id" json:"tenant_id"`
-	ResourceProjectID       int32  `db:"resource_project_id" json:"resource_project_id"`
-	ProjectionProjectID     int32  `db:"projection_project_id" json:"projection_project_id"`
-	CapabilityID            string `db:"capability_id" json:"capability_id"`
-	CommandID               string `db:"command_id" json:"command_id"`
-	ExecutionID             string `db:"execution_id" json:"execution_id"`
-	Generation              int64  `db:"generation" json:"generation"`
-	InputBundleID           string `db:"input_bundle_id" json:"input_bundle_id"`
-	InputBundleDigest       []byte `db:"input_bundle_digest" json:"input_bundle_digest"`
-	RequestEntryID          string `db:"request_entry_id" json:"request_entry_id"`
-	RequestImmutableVersion string `db:"request_immutable_version" json:"request_immutable_version"`
-	RequestContentDigest    []byte `db:"request_content_digest" json:"request_content_digest"`
-	LimitsRevision          string `db:"limits_revision" json:"limits_revision"`
+	TenantID                string              `db:"tenant_id" json:"tenant_id"`
+	ResourceProjectID       objectids.ProjectID `db:"resource_project_id" json:"resource_project_id"`
+	ProjectionProjectID     objectids.ProjectID `db:"projection_project_id" json:"projection_project_id"`
+	CapabilityID            string              `db:"capability_id" json:"capability_id"`
+	CommandID               string              `db:"command_id" json:"command_id"`
+	ExecutionID             string              `db:"execution_id" json:"execution_id"`
+	Generation              int64               `db:"generation" json:"generation"`
+	InputBundleID           string              `db:"input_bundle_id" json:"input_bundle_id"`
+	InputBundleDigest       []byte              `db:"input_bundle_digest" json:"input_bundle_digest"`
+	RequestEntryID          string              `db:"request_entry_id" json:"request_entry_id"`
+	RequestImmutableVersion string              `db:"request_immutable_version" json:"request_immutable_version"`
+	RequestContentDigest    []byte              `db:"request_content_digest" json:"request_content_digest"`
+	LimitsRevision          string              `db:"limits_revision" json:"limits_revision"`
 }
 
 func (q *Queries) GetExpectedToolkitExecuteReadHeader(ctx context.Context, arg GetExpectedToolkitExecuteReadHeaderParams) (GetExpectedToolkitExecuteReadHeaderRow, error) {
@@ -137,30 +138,30 @@ type GetPendingToolkitExecuteReadDispatchParams struct {
 }
 
 type GetPendingToolkitExecuteReadDispatchRow struct {
-	OutboxID            string             `db:"outbox_id" json:"outbox_id"`
-	CommandID           string             `db:"command_id" json:"command_id"`
-	ExecutionID         string             `db:"execution_id" json:"execution_id"`
-	Generation          int64              `db:"generation" json:"generation"`
-	DispatchOrdinal     int64              `db:"dispatch_ordinal" json:"dispatch_ordinal"`
-	TenantID            string             `db:"tenant_id" json:"tenant_id"`
-	ResourceProjectID   int32              `db:"resource_project_id" json:"resource_project_id"`
-	ProjectionProjectID int32              `db:"projection_project_id" json:"projection_project_id"`
-	PrincipalRef        string             `db:"principal_ref" json:"principal_ref"`
-	InputBundleID       string             `db:"input_bundle_id" json:"input_bundle_id"`
-	ImmutableVersion    string             `db:"immutable_version" json:"immutable_version"`
-	MediaType           string             `db:"media_type" json:"media_type"`
-	ManifestSize        int64              `db:"manifest_size" json:"manifest_size"`
-	ManifestDigest      []byte             `db:"manifest_digest" json:"manifest_digest"`
-	CapabilityID        string             `db:"capability_id" json:"capability_id"`
-	CapabilityVersion   string             `db:"capability_version" json:"capability_version"`
-	ResourceClass       string             `db:"resource_class" json:"resource_class"`
-	IsolationClass      string             `db:"isolation_class" json:"isolation_class"`
-	Priority            int32              `db:"priority" json:"priority"`
-	Deadline            pgtype.Timestamptz `db:"deadline" json:"deadline"`
-	LimitsRevision      string             `db:"limits_revision" json:"limits_revision"`
-	Traceparent         string             `db:"traceparent" json:"traceparent"`
-	Tracestate          string             `db:"tracestate" json:"tracestate"`
-	RequestEntryID      string             `db:"request_entry_id" json:"request_entry_id"`
+	OutboxID            string              `db:"outbox_id" json:"outbox_id"`
+	CommandID           string              `db:"command_id" json:"command_id"`
+	ExecutionID         string              `db:"execution_id" json:"execution_id"`
+	Generation          int64               `db:"generation" json:"generation"`
+	DispatchOrdinal     int64               `db:"dispatch_ordinal" json:"dispatch_ordinal"`
+	TenantID            string              `db:"tenant_id" json:"tenant_id"`
+	ResourceProjectID   objectids.ProjectID `db:"resource_project_id" json:"resource_project_id"`
+	ProjectionProjectID objectids.ProjectID `db:"projection_project_id" json:"projection_project_id"`
+	PrincipalRef        string              `db:"principal_ref" json:"principal_ref"`
+	InputBundleID       string              `db:"input_bundle_id" json:"input_bundle_id"`
+	ImmutableVersion    string              `db:"immutable_version" json:"immutable_version"`
+	MediaType           string              `db:"media_type" json:"media_type"`
+	ManifestSize        int64               `db:"manifest_size" json:"manifest_size"`
+	ManifestDigest      []byte              `db:"manifest_digest" json:"manifest_digest"`
+	CapabilityID        string              `db:"capability_id" json:"capability_id"`
+	CapabilityVersion   string              `db:"capability_version" json:"capability_version"`
+	ResourceClass       string              `db:"resource_class" json:"resource_class"`
+	IsolationClass      string              `db:"isolation_class" json:"isolation_class"`
+	Priority            int32               `db:"priority" json:"priority"`
+	Deadline            pgtype.Timestamptz  `db:"deadline" json:"deadline"`
+	LimitsRevision      string              `db:"limits_revision" json:"limits_revision"`
+	Traceparent         string              `db:"traceparent" json:"traceparent"`
+	Tracestate          string              `db:"tracestate" json:"tracestate"`
+	RequestEntryID      string              `db:"request_entry_id" json:"request_entry_id"`
 }
 
 func (q *Queries) GetPendingToolkitExecuteReadDispatch(ctx context.Context, arg GetPendingToolkitExecuteReadDispatchParams) (GetPendingToolkitExecuteReadDispatchRow, error) {
@@ -381,8 +382,8 @@ INSERT INTO elitea_runtime.execution_jobs (
     $2::bigint,
     $3::text,
     $4::text,
-    $5::integer,
-    $6::integer,
+    $5,
+    $6,
     $7::text,
     $8::text,
     'toolkit.execute.read.v1',
@@ -400,21 +401,21 @@ RETURNING execution_id
 `
 
 type InsertToolkitExecuteReadJobParams struct {
-	ExecutionID         string             `db:"execution_id" json:"execution_id"`
-	Generation          int64              `db:"generation" json:"generation"`
-	CommandID           string             `db:"command_id" json:"command_id"`
-	TenantID            string             `db:"tenant_id" json:"tenant_id"`
-	ResourceProjectID   int32              `db:"resource_project_id" json:"resource_project_id"`
-	ProjectionProjectID int32              `db:"projection_project_id" json:"projection_project_id"`
-	ActorID             string             `db:"actor_id" json:"actor_id"`
-	PrincipalRef        string             `db:"principal_ref" json:"principal_ref"`
-	CapabilityVersion   string             `db:"capability_version" json:"capability_version"`
-	InputBundleID       string             `db:"input_bundle_id" json:"input_bundle_id"`
-	RequestDigest       []byte             `db:"request_digest" json:"request_digest"`
-	IdempotencyScope    string             `db:"idempotency_scope" json:"idempotency_scope"`
-	IdempotencyKey      string             `db:"idempotency_key" json:"idempotency_key"`
-	State               string             `db:"state" json:"state"`
-	AdmittedAt          pgtype.Timestamptz `db:"admitted_at" json:"admitted_at"`
+	ExecutionID         string              `db:"execution_id" json:"execution_id"`
+	Generation          int64               `db:"generation" json:"generation"`
+	CommandID           string              `db:"command_id" json:"command_id"`
+	TenantID            string              `db:"tenant_id" json:"tenant_id"`
+	ResourceProjectID   objectids.ProjectID `db:"resource_project_id" json:"resource_project_id"`
+	ProjectionProjectID objectids.ProjectID `db:"projection_project_id" json:"projection_project_id"`
+	ActorID             string              `db:"actor_id" json:"actor_id"`
+	PrincipalRef        string              `db:"principal_ref" json:"principal_ref"`
+	CapabilityVersion   string              `db:"capability_version" json:"capability_version"`
+	InputBundleID       string              `db:"input_bundle_id" json:"input_bundle_id"`
+	RequestDigest       []byte              `db:"request_digest" json:"request_digest"`
+	IdempotencyScope    string              `db:"idempotency_scope" json:"idempotency_scope"`
+	IdempotencyKey      string              `db:"idempotency_key" json:"idempotency_key"`
+	State               string              `db:"state" json:"state"`
+	AdmittedAt          pgtype.Timestamptz  `db:"admitted_at" json:"admitted_at"`
 }
 
 func (q *Queries) InsertToolkitExecuteReadJob(ctx context.Context, arg InsertToolkitExecuteReadJobParams) (string, error) {
@@ -590,11 +591,11 @@ type LockCancelledNoAuthorityToolkitExecuteReadsParams struct {
 }
 
 type LockCancelledNoAuthorityToolkitExecuteReadsRow struct {
-	OutboxID            string `db:"outbox_id" json:"outbox_id"`
-	ExecutionID         string `db:"execution_id" json:"execution_id"`
-	Generation          int64  `db:"generation" json:"generation"`
-	ProjectionProjectID int32  `db:"projection_project_id" json:"projection_project_id"`
-	DesiredState        string `db:"desired_state" json:"desired_state"`
+	OutboxID            string              `db:"outbox_id" json:"outbox_id"`
+	ExecutionID         string              `db:"execution_id" json:"execution_id"`
+	Generation          int64               `db:"generation" json:"generation"`
+	ProjectionProjectID objectids.ProjectID `db:"projection_project_id" json:"projection_project_id"`
+	DesiredState        string              `db:"desired_state" json:"desired_state"`
 }
 
 func (q *Queries) LockCancelledNoAuthorityToolkitExecuteReads(ctx context.Context, arg LockCancelledNoAuthorityToolkitExecuteReadsParams) ([]LockCancelledNoAuthorityToolkitExecuteReadsRow, error) {
@@ -658,11 +659,11 @@ type LockExpiredNoAuthorityToolkitExecuteReadsParams struct {
 }
 
 type LockExpiredNoAuthorityToolkitExecuteReadsRow struct {
-	OutboxID            string `db:"outbox_id" json:"outbox_id"`
-	ExecutionID         string `db:"execution_id" json:"execution_id"`
-	Generation          int64  `db:"generation" json:"generation"`
-	ProjectionProjectID int32  `db:"projection_project_id" json:"projection_project_id"`
-	DesiredState        string `db:"desired_state" json:"desired_state"`
+	OutboxID            string              `db:"outbox_id" json:"outbox_id"`
+	ExecutionID         string              `db:"execution_id" json:"execution_id"`
+	Generation          int64               `db:"generation" json:"generation"`
+	ProjectionProjectID objectids.ProjectID `db:"projection_project_id" json:"projection_project_id"`
+	DesiredState        string              `db:"desired_state" json:"desired_state"`
 }
 
 func (q *Queries) LockExpiredNoAuthorityToolkitExecuteReads(ctx context.Context, arg LockExpiredNoAuthorityToolkitExecuteReadsParams) ([]LockExpiredNoAuthorityToolkitExecuteReadsRow, error) {

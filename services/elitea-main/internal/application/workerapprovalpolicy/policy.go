@@ -17,7 +17,6 @@ import (
 	"fmt"
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"slices"
-	"strconv"
 
 	runtimev1 "github.com/elitea-ng/elitea-platform/libs/proto/gen/go/elitea/runtime/v1"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/workerdelegation"
@@ -207,11 +206,11 @@ func (r *Resolver) rootTier(ctx context.Context, command *runtimev1.WorkerComman
 		return "", fmt.Errorf("worker approval policy: read the command's input: %w", err)
 	}
 	applicationID := workerdelegation.ApplicationID(contents[entryID])
-	projectID, err := strconv.ParseInt(command.GetResourceProjectId(), 10, 64)
-	if applicationID <= 0 || err != nil || projectID <= 0 {
+	projectID, ok := objectids.Param[objectids.ProjectID](command.GetResourceProjectId())
+	if !applicationID.Valid() || !ok {
 		return agentlifecycle.TierLow, nil
 	}
-	return ReadTier(ctx, r.tiers, objectids.ProjectIDFromInt64(projectID), applicationID)
+	return ReadTier(ctx, r.tiers, projectID, applicationID)
 }
 
 // ReadTier reads one agent's tier. No row is low. A stored value that is

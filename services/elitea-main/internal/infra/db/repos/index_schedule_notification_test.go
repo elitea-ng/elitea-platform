@@ -24,7 +24,7 @@ func TestCurrentIndexScheduleNotificationRepositoryPersistsCurrentShape(t *testi
 	}
 	if queries.calls != 1 ||
 		queries.arg.NotificationUuid != scheduleFailureUUID(effect.EffectID) ||
-		queries.arg.ProjectID != 7 ||
+		queries.arg.ProjectID == nil || *queries.arg.ProjectID != g7Project(7) ||
 		queries.arg.UserID != 11 {
 		t.Fatalf("calls=%d arg=%+v", queries.calls, queries.arg)
 	}
@@ -40,7 +40,7 @@ func TestCurrentIndexScheduleNotificationRepositoryPersistsCurrentShape(t *testi
 		"reindex":    false,
 		"indexed":    float64(0),
 		"updated":    float64(0),
-		"toolkit_id": float64(19),
+		"toolkit_id": g7Toolkit(19).String(),
 		"initiator":  "schedule",
 		"message":    "Index [docs]() is failed.",
 	}
@@ -137,9 +137,9 @@ func (stub *currentIndexScheduleNotificationQueriesStub) InsertCurrentIndexSched
 func validScheduleFailureEffect() indexscheduleapp.FailureEffect {
 	return indexscheduleapp.FailureEffect{
 		EffectID:    "index.schedule.scan.v1:7:19:docs:11:2026-07-30T00:00:00Z",
-		ProjectID:   7,
+		ProjectID:   g7Project(7),
 		UserID:      11,
-		ToolkitID:   19,
+		ToolkitID:   g7Toolkit(19),
 		IndexMetaID: "docs",
 		SafeReason:  "dependency unavailable",
 		OccurredAt:  time.Date(2026, 7, 30, 0, 0, 0, 0, time.UTC),

@@ -49,7 +49,7 @@ export interface SkillCategory {
 }
 
 interface PublicSkillVersionSummary {
-  readonly id?: number | undefined;
+  readonly id?: string | undefined;
   readonly name?: string | undefined;
   readonly status?: string | undefined;
   readonly created_at?: string | undefined;
@@ -57,7 +57,7 @@ interface PublicSkillVersionSummary {
 }
 
 export interface PublicSkillSummary {
-  readonly id?: number | undefined;
+  readonly id?: string | undefined;
   readonly name?: string | undefined;
   readonly description?: string | undefined;
   readonly owner_id?: number | undefined;

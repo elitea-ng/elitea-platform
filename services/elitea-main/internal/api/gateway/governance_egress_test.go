@@ -73,7 +73,7 @@ func TestCreateEgressAllowlistRejectsAMalformedEntry(t *testing.T) {
 // than it was authored, so the write is refused instead.
 func TestCreateEgressAllowlistRejectsAScope(t *testing.T) {
 	for _, scope := range []string{
-		`{"project_ids":[7]}`,
+		`{"project_ids":["` + govProject7.String() + `"]}`,
 		`{"providers":["openai"]}`,
 		`{"models":["gpt-4o"]}`,
 	} {
@@ -121,7 +121,7 @@ func TestEgressAllowlistAcceptsTheFlatShape(t *testing.T) {
 func TestOtherTypesKeepTheirScope(t *testing.T) {
 	q := &fakeQuerier{rowResult: okRow("b", "budget", "scoped-budget", nil, true)}
 	h := NewGovernanceHandler(q)
-	body := `{"type":"budget","name":"scoped-budget","data":{"scope":{"project_ids":[7]},"budget":{"limit_usd":5}}}`
+	body := `{"type":"budget","name":"scoped-budget","data":{"scope":{"project_ids":["` + govProject7.String() + `"]},"budget":{"limit_usd":5}}}`
 
 	rr := doJSON(h, http.MethodPost, "/governance", body)
 	if rr.Code != http.StatusOK {

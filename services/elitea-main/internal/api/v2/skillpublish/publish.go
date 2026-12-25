@@ -9,14 +9,13 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
-	"strconv"
 	"strings"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/tenantschema"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/marketplace"
 )
@@ -41,11 +40,10 @@ func (h *Handler) Publish(w http.ResponseWriter, r *http.Request) {
 	projectID := chi.URLParam(r, "projectID")
 	skillID := chi.URLParam(r, "skillID")
 	versionID := chi.URLParam(r, "versionID")
-	schema, ok := projectSchema(projectID)
-	if !ok || !isPositiveInt(skillID) || !isPositiveInt(versionID) {
-		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "invalid project, skill or version id"})
-		return
-	}
+	// A malformed id is an unknown id: it is looked up and not found, after the
+	// same guard and body checks a GUID nobody has goes through.
+	schema, projectOK := projectSchema(projectID)
+	idsOK := projectOK && isGUID(skillID) && isGUID(versionID)
 	ctx := r.Context()
 	publicID := publicProjectID()
 	isAdminPublish := projectID == publicID
@@ -85,7 +83,11 @@ func (h *Handler) Publish(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	row, found := h.readSkillVersion(ctx, schema, skillID, versionID)
+	var row skillVersionRow
+	found := false
+	if idsOK {
+		row, found = h.readSkillVersion(ctx, schema, skillID, versionID)
+	}
 	if !found {
 		writeJSON(w, http.StatusNotFound, map[string]any{"error": fmt.Sprintf("Skill version %s not found", versionID)})
 		return
@@ -110,7 +112,7 @@ func (h *Handler) Publish(w http.ResponseWriter, r *http.Request) {
 	// and skips it; anyone else validates inline and is refused on FAIL.
 	if !isAdminPublish {
 		if body.ValidationToken != "" {
-			if !h.verifyValidationToken(body.ValidationToken, strconv.Itoa(int(row.VersionID.Int64())),
+			if !h.verifyValidationToken(body.ValidationToken, row.VersionID.String(),
 				contentHash(row.SkillName, row.SkillDescription, row.Instructions)) {
 				writeJSON(w, http.StatusBadRequest, map[string]any{
 					"error": "validation_token_invalid",
@@ -184,10 +186,9 @@ func (h *Handler) guardAdditionalPublish(ctx context.Context, w http.ResponseWri
 // publishedMeta is the lineage every published version carries. Unpublish reads
 // it back to find the source version to revert, so these keys are load-bearing
 // and not decoration.
-func publishedMeta(sourceProjectID string, row skillVersionRow, publishedBy int) map[string]any {
-	projectID, _ := strconv.Atoi(sourceProjectID)
+func publishedMeta(sourceProjectID objectids.ProjectID, row skillVersionRow, publishedBy int) map[string]any {
 	return map[string]any{
-		"source_project_id": projectID,
+		"source_project_id": sourceProjectID,
 		"source_skill_id":   row.SkillID,
 		"source_version_id": row.VersionID,
 		"source_author_id":  row.AuthorID,
@@ -196,23 +197,23 @@ func publishedMeta(sourceProjectID string, row skillVersionRow, publishedBy int)
 }
 
 // insertVersion writes one skill_versions row and its tags.
-func insertVersion(ctx context.Context, tx queryExecer, schema string, skillID objectids.SkillID, name, instructions string, authorID int, status string, meta map[string]any, tags []string) (int, error) {
+func insertVersion(ctx context.Context, tx queryExecer, schema string, skillID objectids.SkillID, name, instructions string, authorID int, status string, meta map[string]any, tags []string) (objectids.SkillVersionID, error) {
 	encodedMeta, err := json.Marshal(meta)
 	if err != nil {
-		return 0, err
+		return objectids.SkillVersionID{}, err
 	}
 	var versionID objectids.SkillVersionID
 	if err := tx.QueryRow(ctx, fmt.Sprintf(`
-		INSERT INTO %s.skill_versions (skill_id, name, instructions, author_id, status, meta, uuid, created_at)
-		VALUES ($1, $2, $3, $4, $5, $6::jsonb, gen_random_uuid(), now() AT TIME ZONE 'UTC')
+		INSERT INTO %s.skill_versions (skill_id, name, instructions, author_id, status, meta, created_at)
+		VALUES ($1, $2, $3, $4, $5, $6::jsonb, now() AT TIME ZONE 'UTC')
 		RETURNING id`, schema),
 		skillID, name, instructions, authorID, status, string(encodedMeta)).Scan(&versionID); err != nil {
-		return 0, err
+		return objectids.SkillVersionID{}, err
 	}
 	if err := applyTags(ctx, tx, schema, versionID, tags); err != nil {
-		return 0, err
+		return objectids.SkillVersionID{}, err
 	}
-	return int(versionID.Int64()), nil
+	return versionID, nil
 }
 
 func isUniqueViolation(err error) bool {
@@ -226,7 +227,7 @@ func isUniqueViolation(err error) bool {
 func setDefaultVersionIfUnset(ctx context.Context, tx queryExecer, schema string, skillID objectids.SkillID, versionID objectids.SkillVersionID) error {
 	_, err := tx.Exec(ctx, fmt.Sprintf(`
 		UPDATE %s.skills
-		SET meta = COALESCE(meta, '{}'::jsonb) || jsonb_build_object('default_version_id', $2::int)
+		SET meta = COALESCE(meta, '{}'::jsonb) || jsonb_build_object('default_version_id', $2::uuid)
 		WHERE id = $1
 		  AND COALESCE(meta->>'default_version_id', '') = ''`, schema), skillID, versionID)
 	return err
@@ -245,9 +246,9 @@ func (h *Handler) adminPublish(ctx context.Context, w http.ResponseWriter, schem
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
 
-	projectID, _ := tenantschema.ProjectID(schema)
+	publicProject, _ := publicProjectTyped()
 	publishedID, err := insertVersion(ctx, tx, schema, row.SkillID, body.VersionName, row.Instructions,
-		userID, "published", publishedMeta(strconv.FormatInt(projectID, 10), row, userID),
+		userID, "published", publishedMeta(publicProject, row, userID),
 		applyCategoryToTags(activeCategories, row.Tags, body.Category))
 	if err != nil {
 		if isUniqueViolation(err) {
@@ -260,13 +261,13 @@ func (h *Handler) adminPublish(ctx context.Context, w http.ResponseWriter, schem
 		writeJSON(w, http.StatusInternalServerError, map[string]any{"error": "internal_error", "msg": err.Error()})
 		return
 	}
-	if err := setDefaultVersionIfUnset(ctx, tx, schema, row.SkillID, objectids.SkillVersionIDFromInt64(int64(publishedID))); err != nil {
+	if err := setDefaultVersionIfUnset(ctx, tx, schema, row.SkillID, publishedID); err != nil {
 		writeJSON(w, http.StatusInternalServerError, map[string]any{"error": "internal_error", "msg": err.Error()})
 		return
 	}
 	if err := recordSkillListing(ctx, tx, listingWrite{
-		schema: schema, sourceProject: int64(publicIDInt(publicProjectID())), sourceSkill: int64(row.SkillID),
-		twinSkill: int64(row.SkillID), publicVersion: int64(publishedID), versionName: body.VersionName,
+		schema: schema, sourceProject: publicProject, sourceSkill: row.SkillID,
+		twinSkill: row.SkillID, publicVersion: publishedID, versionName: body.VersionName,
 		releaseNotes: body.ReleaseNotes, publisher: int64(userID), activeCategories: activeCategories, category: body.Category,
 	}); err != nil {
 		writeJSON(w, http.StatusInternalServerError, map[string]any{"error": "internal_error", "msg": "failed to record the marketplace listing"})
@@ -290,9 +291,11 @@ func (h *Handler) adminPublish(ctx context.Context, w http.ResponseWriter, schem
 // project's schema.
 func (h *Handler) userPublish(ctx context.Context, w http.ResponseWriter, projectID, schema, publicID string, row skillVersionRow, body publishRequest, activeCategories []string, userID int) {
 	publicQuoted := publicSchema()
+	sourceProject, _ := objectids.Param[objectids.ProjectID](projectID)
+	publicProject, _ := publicProjectTyped()
 
-	twinID, twinExists := h.findPublicTwin(ctx, publicQuoted, projectID, row.SkillID)
-	if twinExists && !h.guardAdditionalPublish(ctx, w, publicQuoted, objectids.SkillIDFromInt64(int64(twinID)), body.VersionName) {
+	twinID, twinExists := h.findPublicTwin(ctx, publicQuoted, sourceProject, row.SkillID)
+	if twinExists && !h.guardAdditionalPublish(ctx, w, publicQuoted, twinID, body.VersionName) {
 		return
 	}
 
@@ -328,20 +331,19 @@ func (h *Handler) userPublish(ctx context.Context, w http.ResponseWriter, projec
 	}
 
 	// (2) The catalog twin, created on first publish and reused after.
-	sourceProjectNumeric, _ := strconv.Atoi(projectID)
 	if !twinExists {
 		err = tx.QueryRow(ctx, fmt.Sprintf(`
 			INSERT INTO %s.skills (name, description, owner_id, author_id, meta, shared_owner_id, shared_id, created_at)
 			VALUES ($1, $2, $3, $4, '{}'::jsonb, $5, $6, now() AT TIME ZONE 'UTC')
 			ON CONFLICT (shared_owner_id, shared_id) WHERE shared_owner_id IS NOT NULL DO NOTHING
 			RETURNING id`, publicQuoted),
-			row.SkillName, row.SkillDescription, publicIDInt(publicID), userID,
-			sourceProjectNumeric, row.SkillID).Scan(&twinID)
+			row.SkillName, row.SkillDescription, publicProject, userID,
+			sourceProject, row.SkillID).Scan(&twinID)
 		if errors.Is(err, pgx.ErrNoRows) {
 			// Lost a concurrent first publish: the twin now exists, so append
 			// to it instead of failing the request.
 			var found bool
-			twinID, found = h.findTwinTx(ctx, tx, publicQuoted, projectID, row.SkillID)
+			twinID, found = h.findTwinTx(ctx, tx, publicQuoted, sourceProject, row.SkillID)
 			if !found {
 				writeJSON(w, http.StatusInternalServerError, map[string]any{"error": "internal_error", "msg": "public skill twin could not be resolved"})
 				return
@@ -356,9 +358,9 @@ func (h *Handler) userPublish(ctx context.Context, w http.ResponseWriter, projec
 
 	// (3) The catalog version.
 	publishedRow := row
-	publishedRow.VersionID = objectids.SkillVersionIDFromInt64(int64(sourceVersionID))
-	publicVersionID, err := insertVersion(ctx, tx, publicQuoted, objectids.SkillIDFromInt64(int64(twinID)), body.VersionName, row.Instructions,
-		userID, "published", publishedMeta(projectID, publishedRow, userID), snapshotTags)
+	publishedRow.VersionID = sourceVersionID
+	publicVersionID, err := insertVersion(ctx, tx, publicQuoted, twinID, body.VersionName, row.Instructions,
+		userID, "published", publishedMeta(sourceProject, publishedRow, userID), snapshotTags)
 	if err != nil {
 		if isUniqueViolation(err) {
 			writeJSON(w, http.StatusBadRequest, map[string]any{
@@ -370,13 +372,13 @@ func (h *Handler) userPublish(ctx context.Context, w http.ResponseWriter, projec
 		writeJSON(w, http.StatusInternalServerError, map[string]any{"error": "internal_error", "msg": err.Error()})
 		return
 	}
-	if err := setDefaultVersionIfUnset(ctx, tx, publicQuoted, objectids.SkillIDFromInt64(int64(twinID)), objectids.SkillVersionIDFromInt64(int64(publicVersionID))); err != nil {
+	if err := setDefaultVersionIfUnset(ctx, tx, publicQuoted, twinID, publicVersionID); err != nil {
 		writeJSON(w, http.StatusInternalServerError, map[string]any{"error": "internal_error", "msg": err.Error()})
 		return
 	}
 	if err := recordSkillListing(ctx, tx, listingWrite{
-		schema: publicQuoted, sourceProject: int64(sourceProjectNumeric), sourceSkill: int64(row.SkillID),
-		twinSkill: int64(twinID), publicVersion: int64(publicVersionID), versionName: body.VersionName,
+		schema: publicQuoted, sourceProject: sourceProject, sourceSkill: row.SkillID,
+		twinSkill: twinID, publicVersion: publicVersionID, versionName: body.VersionName,
 		releaseNotes: body.ReleaseNotes, publisher: int64(userID), activeCategories: activeCategories, category: body.Category,
 	}); err != nil {
 		writeJSON(w, http.StatusInternalServerError, map[string]any{"error": "internal_error", "msg": "failed to record the marketplace listing"})
@@ -397,26 +399,17 @@ func (h *Handler) userPublish(ctx context.Context, w http.ResponseWriter, projec
 	})
 }
 
-func publicIDInt(publicID string) int {
-	parsed, _ := strconv.Atoi(publicID)
-	return parsed
+func (h *Handler) findPublicTwin(ctx context.Context, publicQuoted string, sourceProject objectids.ProjectID, sourceSkillID objectids.SkillID) (objectids.SkillID, bool) {
+	return h.findTwinTx(ctx, h.pool, publicQuoted, sourceProject, sourceSkillID)
 }
 
-func (h *Handler) findPublicTwin(ctx context.Context, publicQuoted, sourceProjectID string, sourceSkillID objectids.SkillID) (int, bool) {
-	return h.findTwinTx(ctx, h.pool, publicQuoted, sourceProjectID, sourceSkillID)
-}
-
-func (h *Handler) findTwinTx(ctx context.Context, q queryExecer, publicQuoted, sourceProjectID string, sourceSkillID objectids.SkillID) (int, bool) {
-	numericProjectID, err := strconv.Atoi(sourceProjectID)
-	if err != nil {
-		return 0, false
-	}
-	var id int
-	err = q.QueryRow(ctx, fmt.Sprintf(
+func (h *Handler) findTwinTx(ctx context.Context, q queryExecer, publicQuoted string, sourceProject objectids.ProjectID, sourceSkillID objectids.SkillID) (objectids.SkillID, bool) {
+	var id objectids.SkillID
+	err := q.QueryRow(ctx, fmt.Sprintf(
 		`SELECT id FROM %s.skills WHERE shared_owner_id = $1 AND shared_id = $2`, publicQuoted),
-		numericProjectID, sourceSkillID).Scan(&id)
+		sourceProject, sourceSkillID).Scan(&id)
 	if err != nil {
-		return 0, false
+		return objectids.SkillID{}, false
 	}
 	return id, true
 }
@@ -432,11 +425,10 @@ func (h *Handler) Unpublish(w http.ResponseWriter, r *http.Request) {
 	projectID := chi.URLParam(r, "projectID")
 	skillID := chi.URLParam(r, "skillID")
 	versionID := chi.URLParam(r, "versionID")
-	schema, ok := projectSchema(projectID)
-	if !ok || !isPositiveInt(skillID) || !isPositiveInt(versionID) {
-		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "invalid project, skill or version id"})
-		return
-	}
+	// A malformed id is an unknown id: the answer is the one the branch gives
+	// for a skill version that is not published.
+	schema, projectOK := projectSchema(projectID)
+	idsOK := projectOK && isGUID(skillID) && isGUID(versionID)
 	ctx := r.Context()
 
 	var body struct {
@@ -445,7 +437,15 @@ func (h *Handler) Unpublish(w http.ResponseWriter, r *http.Request) {
 	_ = json.NewDecoder(r.Body).Decode(&body) // optional body
 
 	if projectID == publicProjectID() {
+		if !idsOK {
+			writeJSON(w, http.StatusConflict, map[string]any{"error": "not_published", "msg": "Skill version is not currently published"})
+			return
+		}
 		h.adminUnpublish(ctx, w, schema, skillID, versionID)
+		return
+	}
+	if !idsOK {
+		writeJSON(w, http.StatusNotFound, map[string]any{"error": "not_published", "msg": "Skill version is not published"})
 		return
 	}
 	h.userUnpublish(ctx, w, projectID, schema, skillID, versionID)
@@ -495,7 +495,7 @@ func deletePublicVersion(ctx context.Context, tx queryExecer, schema string, pub
 		return deletePublicVersionResult{}, err
 	}
 
-	var sharedOwner *int
+	var sharedOwner *objectids.ProjectID
 	var skillMetaText string
 	if err := tx.QueryRow(ctx, fmt.Sprintf(
 		`SELECT shared_owner_id, COALESCE(meta::text, '{}') FROM %s.skills WHERE id = $1`, schema),
@@ -517,20 +517,17 @@ func deletePublicVersion(ctx context.Context, tx queryExecer, schema string, pub
 		return result, nil
 	}
 
-	// metaInt, not fmt.Sprint: the value arrives from jsonb as a float64, and
-	// %v formats those with %g — an id of 1000000 prints as "1e+06" and would
-	// never match, leaving the default pointed at the row just deleted.
-	if objectids.SkillVersionIDFromInt64(int64(metaInt(skillMeta, "default_version_id"))) == publicVersionID {
+	if defaultID, ok := metaID[objectids.SkillVersionID](skillMeta, "default_version_id"); ok && defaultID == publicVersionID {
 		// Repoint at the newest surviving version, of any status; skills have
 		// no implicit 'base' fallback, so leaving the key dangling would make
 		// the skill resolve no version at all.
-		var replacement *int
+		var replacement *objectids.SkillVersionID
 		_ = tx.QueryRow(ctx, fmt.Sprintf(
-			`SELECT id FROM %s.skill_versions WHERE skill_id = $1 AND status <> 'embedded' ORDER BY id DESC LIMIT 1`, schema),
+			`SELECT id FROM %s.skill_versions WHERE skill_id = $1 AND status <> 'embedded' ORDER BY created_at DESC, id DESC LIMIT 1`, schema),
 			skillID).Scan(&replacement) // no surviving version leaves nil, handled below
 		if replacement != nil {
 			if _, err := tx.Exec(ctx, fmt.Sprintf(`
-				UPDATE %s.skills SET meta = COALESCE(meta, '{}'::jsonb) || jsonb_build_object('default_version_id', $2::int)
+				UPDATE %s.skills SET meta = COALESCE(meta, '{}'::jsonb) || jsonb_build_object('default_version_id', $2::uuid)
 				WHERE id = $1`, schema), skillID, *replacement); err != nil {
 				return deletePublicVersionResult{}, err
 			}
@@ -545,10 +542,11 @@ func deletePublicVersion(ctx context.Context, tx queryExecer, schema string, pub
 
 func (h *Handler) userUnpublish(ctx context.Context, w http.ResponseWriter, projectID, schema, skillID, versionID string) {
 	publicQuoted := publicSchema()
-	sourceSkillID, _ := strconv.Atoi(skillID)
-	sourceVersionID, _ := strconv.Atoi(versionID)
+	sourceProject, _ := objectids.Param[objectids.ProjectID](projectID)
+	sourceSkillID, _ := objectids.Param[objectids.SkillID](skillID)
+	sourceVersionID, _ := objectids.Param[objectids.SkillVersionID](versionID)
 
-	twinID, ok := h.findPublicTwin(ctx, publicQuoted, projectID, objectids.SkillIDFromInt64(int64(sourceSkillID)))
+	twinID, ok := h.findPublicTwin(ctx, publicQuoted, sourceProject, sourceSkillID)
 	if !ok {
 		writeJSON(w, http.StatusNotFound, map[string]any{"error": "not_published", "msg": "Skill version is not published"})
 		return
@@ -561,7 +559,7 @@ func (h *Handler) userUnpublish(ctx context.Context, w http.ResponseWriter, proj
 	if err := h.pool.QueryRow(ctx, fmt.Sprintf(`
 		SELECT id FROM %s.skill_versions
 		WHERE skill_id = $1 AND status = 'published' AND meta->>'source_version_id' = $2`, publicQuoted),
-		twinID, versionID).Scan(&publicVersionID); err != nil {
+		twinID, sourceVersionID.String()).Scan(&publicVersionID); err != nil {
 		writeJSON(w, http.StatusNotFound, map[string]any{"error": "not_published", "msg": "Skill version is not published"})
 		return
 	}
@@ -590,8 +588,7 @@ func (h *Handler) userUnpublish(ctx context.Context, w http.ResponseWriter, proj
 		return
 	}
 	// The snapshot stays while a project holds it; the version is withdrawn.
-	sourceProject, _ := strconv.ParseInt(projectID, 10, 64)
-	if err := marketplace.Withdraw(ctx, tx, marketplace.KindSkill, objectids.ProjectIDFromInt64(sourceProject), []int64{int64(publicVersionID)}); err != nil {
+	if err := marketplace.Withdraw(ctx, tx, marketplace.KindSkill, sourceProject, []objectids.ObjectID{objectids.ObjectID(publicVersionID)}); err != nil {
 		writeJSON(w, http.StatusInternalServerError, map[string]any{"error": "internal_error", "msg": "failed to withdraw the marketplace listing"})
 		return
 	}
@@ -604,14 +601,14 @@ func (h *Handler) userUnpublish(ctx context.Context, w http.ResponseWriter, proj
 }
 
 func (h *Handler) adminUnpublish(ctx context.Context, w http.ResponseWriter, schema, skillID, versionID string) {
-	publicVersionID, _ := strconv.Atoi(versionID)
+	publicVersionID, _ := objectids.Param[objectids.SkillVersionID](versionID)
 
 	// The version must belong to the skill in the path; otherwise an
 	// unpublish addressed to skill A could delete skill B's version.
 	var ownerSkillID objectids.SkillID
 	if err := h.pool.QueryRow(ctx, fmt.Sprintf(
 		`SELECT skill_id FROM %s.skill_versions WHERE id = $1`, schema), publicVersionID).Scan(&ownerSkillID); err != nil ||
-		strconv.Itoa(int(ownerSkillID.Int64())) != skillID {
+		ownerSkillID.String() != skillID {
 		writeJSON(w, http.StatusConflict, map[string]any{"error": "not_published", "msg": "Skill version is not currently published"})
 		return
 	}
@@ -623,7 +620,7 @@ func (h *Handler) adminUnpublish(ctx context.Context, w http.ResponseWriter, sch
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
 
-	result, err := deletePublicVersion(ctx, tx, schema, objectids.SkillVersionIDFromInt64(int64(publicVersionID)))
+	result, err := deletePublicVersion(ctx, tx, schema, publicVersionID)
 	if err != nil {
 		writeJSON(w, http.StatusInternalServerError, map[string]any{"error": "internal_error", "msg": err.Error()})
 		return
@@ -636,13 +633,13 @@ func (h *Handler) adminUnpublish(ctx context.Context, w http.ResponseWriter, sch
 	// A version published FROM another project reverts that project's source
 	// row to draft, so the author's studio stops showing it as published.
 	// An in-place admin publish has source == public and needs no such hop.
-	sourceProjectID := metaInt(result.Meta, "source_project_id")
-	sourceVersionID := metaInt(result.Meta, "source_version_id")
-	withdrawProject := int64(sourceProjectID)
-	if withdrawProject <= 0 {
-		withdrawProject = int64(publicIDInt(publicProjectID()))
+	sourceProjectID, hasSourceProject := metaID[objectids.ProjectID](result.Meta, "source_project_id")
+	sourceVersionID, hasSourceVersion := metaID[objectids.SkillVersionID](result.Meta, "source_version_id")
+	withdrawProject := sourceProjectID
+	if !hasSourceProject {
+		withdrawProject, _ = publicProjectTyped()
 	}
-	if err := marketplace.Withdraw(ctx, tx, marketplace.KindSkill, objectids.ProjectIDFromInt64(withdrawProject), []int64{int64(publicVersionID)}); err != nil {
+	if err := marketplace.Withdraw(ctx, tx, marketplace.KindSkill, withdrawProject, []objectids.ObjectID{objectids.ObjectID(publicVersionID)}); err != nil {
 		writeJSON(w, http.StatusInternalServerError, map[string]any{"error": "internal_error", "msg": "failed to withdraw the marketplace listing"})
 		return
 	}
@@ -650,9 +647,9 @@ func (h *Handler) adminUnpublish(ctx context.Context, w http.ResponseWriter, sch
 	// public project id comes from publicProjectID. It is NOT recovered from
 	// schema: schema is a quoted identifier, and trimming "p_" off it would
 	// leave the quotes behind.
-	publicProject, _ := strconv.Atoi(publicProjectID())
-	sourceProjectSchema, sourceSchemaOK := tenantschema.QuoteInt(int64(sourceProjectID))
-	if sourceProjectID > 0 && sourceVersionID > 0 && sourceProjectID != publicProject && sourceSchemaOK == nil {
+	publicProject, _ := publicProjectTyped()
+	sourceProjectSchema, sourceSchemaOK := tenantschema.Quote(sourceProjectID.String())
+	if hasSourceProject && hasSourceVersion && sourceProjectID != publicProject && sourceSchemaOK == nil {
 		if _, err := tx.Exec(ctx, fmt.Sprintf(
 			`UPDATE %s.skill_versions SET status = 'draft' WHERE id = $1`, sourceProjectSchema),
 			sourceVersionID); err != nil {
@@ -668,19 +665,10 @@ func (h *Handler) adminUnpublish(ctx context.Context, w http.ResponseWriter, sch
 	writeJSON(w, http.StatusOK, map[string]any{"msg": "Successfully unpublished", "status": "deleted"})
 }
 
-// metaInt reads a numeric lineage key. JSON numbers arrive as float64; a key
-// written by an older path as a string is read too, so lineage stamped either
-// way still resolves.
-func metaInt(meta map[string]any, key string) int {
-	switch value := meta[key].(type) {
-	case float64:
-		return int(value)
-	case string:
-		parsed, err := strconv.Atoi(value)
-		if err != nil {
-			return 0
-		}
-		return parsed
-	}
-	return 0
+// metaID reads a lineage key that holds the canonical text of a GUID. A key
+// that is missing, or holds anything else (a number stamped before the switch,
+// the nil GUID), is not there.
+func metaID[T ~[16]byte](meta map[string]any, key string) (T, bool) {
+	text, _ := meta[key].(string)
+	return objectids.Param[T](text)
 }

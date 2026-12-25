@@ -60,6 +60,13 @@
   ],
   "exemptions": [
     {
+      "file": "services/elitea-main/cmd/elitea-main/selfcheck.go",
+      "function": "(top level)",
+      "reason": "upstream_status_mapping",
+      "count": 1,
+      "note": "The upgrade self-check lists the status it expects from its own requests; the server that answers 401 raises the signal, and nobody is refused here (ADR-0068)."
+    },
+    {
       "file": "services/elitea-llm-gateway/internal/llmproxy/checkconnection_cloud.go",
       "function": "signedBedrockControlPlaneRequest",
       "reason": "upstream_status_mapping",

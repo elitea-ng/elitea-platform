@@ -6,8 +6,8 @@ package securitysignal
 // verify.go for what a passing verification proves.
 
 import (
+	"bytes"
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"time"
@@ -127,6 +127,20 @@ func checkStart(ctx context.Context, db DB, report *Report, row *storedRow, keys
 			return brk("epoch 1 holds an epoch link"), nil
 		}
 		report.Start = StartGenesis
+		// A partition that follows a closed one starts at its closure's hash.
+		anchor, join, err := joinAnchor(ctx, db, report.Partition)
+		if err != nil {
+			return nil, err
+		}
+		if join != nil {
+			return &Break{Partition: join.Partition, Epoch: join.Epoch, PartitionSeq: join.PartitionSeq, ID: row.id, Reason: join.Reason}, nil
+		}
+		if anchor != nil {
+			if row.prevHash != nil && !bytes.Equal(row.prevHash, anchor[:]) {
+				return brk("the first row does not continue the closed partition"), nil
+			}
+			report.Start = StartJoined
+		}
 		return nil, nil
 	}
 	if !isLink {
@@ -215,10 +229,11 @@ func checkAgainstNextLink(ctx context.Context, db DB, report *Report, reached in
 
 // agreesLink checks the queryable columns of a link row against its form.
 func (r *storedRow) agreesLink() error {
-	var c LinkCanonical
-	if err := json.Unmarshal(r.canonical, &c); err != nil {
+	d, ok := decodeLinkForm(r.canonical)
+	if !ok {
 		return errors.New("the epoch link form does not decode")
 	}
+	c := d.LinkCanonical
 	occurred, err := time.Parse(time.RFC3339Nano, c.Time)
 	switch {
 	case err != nil:
@@ -227,8 +242,13 @@ func (r *storedRow) agreesLink() error {
 		return errors.New("an epoch link inside an epoch")
 	case c.Partition != r.partition || c.Epoch != r.epoch || c.PartitionSeq != r.partitionSeq:
 		return errors.New("the chain position does not match the chained form")
-	case c.EventID != r.eventID || c.ProjectID != r.projectID:
-		return errors.New("event_id or project_id does not match the chained form")
+	case c.EventID != r.eventID:
+		return errors.New("event_id does not match the chained form")
+	}
+	if err := r.agreesProject(c.Form, c.Partition, c.ProjectGUID, d.ProjectNumber); err != nil {
+		return err
+	}
+	switch {
 	case r.signalType != EpochLinkType || r.category != epochLinkCategory || r.severity != string(SeverityInfo):
 		return errors.New("the epoch link columns do not match the chained form")
 	case !occurred.Equal(r.occurredAt):
@@ -363,6 +383,7 @@ func CheckEpochStart(ctx context.Context, db DB, partition string, epoch int64, 
 		verdict EpochStartVerdict
 	)
 	err := db.QueryRow(ctx, epochStartRowSQL, partition, epoch).Scan(&row.id, &row.signalType, &row.canonical, &verdict.FirstPrevHash, &verdict.FirstHash)
+	row.prevHash = verdict.FirstPrevHash
 	if errors.Is(err, pgx.ErrNoRows) {
 		verdict.Break = &Break{Partition: partition, Epoch: epoch, PartitionSeq: 1, Reason: "the first row of the epoch is missing"}
 		return verdict, nil

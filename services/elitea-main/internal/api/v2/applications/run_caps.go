@@ -5,7 +5,6 @@ import (
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"log/slog"
 	"net/http"
-	"strconv"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/workerruncaps"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/pkg/apierr"
@@ -41,9 +40,10 @@ func (h *Handler) checkRunCaps(w http.ResponseWriter, r *http.Request, projectID
 	if meta == nil {
 		return true
 	}
-	project, _ := strconv.ParseInt(projectID, 10, 64)
-	application, _ := strconv.ParseInt(applicationID, 10, 64)
-	err := h.runCaps.Check(r.Context(), objectids.ProjectIDFromInt64(project), objectids.ApplicationIDFromInt64(application), meta)
+	// An id that is not a GUID (an agent that is not saved yet) is the zero id.
+	project, _ := objectids.Param[objectids.ProjectID](projectID)
+	application, _ := objectids.Param[objectids.ApplicationID](applicationID)
+	err := h.runCaps.Check(r.Context(), project, application, meta)
 	if err == nil {
 		return true
 	}

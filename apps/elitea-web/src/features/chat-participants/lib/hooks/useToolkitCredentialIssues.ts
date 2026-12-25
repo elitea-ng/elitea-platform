@@ -14,6 +14,7 @@
  * personal project known, a private reference is not checked: a read that
  * was not made is not evidence. An in-flight or failed read reports nothing.
  */
+import { parseObjectId } from '@elitea/client-core/ids';
 import { useMemo } from 'react';
 
 import { useQueries } from '@tanstack/react-query';
@@ -40,7 +41,7 @@ interface ToolkitParticipantKeyed {
 function usePersonalProjectId(): string | undefined {
   const query = useGetCurrentAuthor();
   const id = (query.data?.data as { readonly personal_project_id?: unknown } | undefined)?.personal_project_id;
-  return typeof id === 'string' || typeof id === 'number' ? String(id) : undefined;
+  return parseObjectId(id) ?? undefined;
 }
 
 interface Checked {

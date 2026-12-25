@@ -5,7 +5,7 @@ import { serverErrorOf } from '@/shared/api/serverErrorMessage';
 import { t } from '@/shared/i18n';
 
 import type { FolderOrder } from './useFolderOrder';
-import { wireId, type EntityId } from '@elitea/client-core/ids';
+import { type EntityId } from '@elitea/client-core/ids';
 
 /** What a card's handle and its menu read to rearrange the open folder. */
 export interface FolderReorder {
@@ -70,11 +70,11 @@ export function useFolderReorder({ projectId, kind, folderOrder, nameOf, announc
     if (folderOrder === undefined) return undefined;
     const { ids } = folderOrder;
     return {
-      indexOf: (entityId) => ids.indexOf(wireId(entityId)),
+      indexOf: (entityId) => ids.indexOf(entityId),
       count: ids.length,
       moveTo,
       step: (entityId, direction) => {
-        const from = ids.indexOf(wireId(entityId));
+        const from = ids.indexOf(entityId);
         if (from !== -1) moveTo(entityId, direction === 'up' ? from - 1 : from + 1);
       },
     };

@@ -47,7 +47,7 @@ import { ConversationForkedFrom } from "./conversationForkedFrom.zod";
 
 export const ConversationSummary = zod
   .object({
-    id: zod.int(),
+    id: zod.uuid(),
     name: zod.string(),
     created_at: zod.string(),
     updated_at: zod.string(),

@@ -121,7 +121,7 @@ func (r *ExecutionInterruptRepository) loadFanoutWakeTarget(ctx context.Context,
 	err := r.projects.WithinProjectTx(ctx, wake.projectID, pgx.TxOptions{IsoLevel: pgx.ReadCommitted, AccessMode: pgx.ReadOnly}, func(tx sqlExecutor) error {
 		target, refused = agentexecutionapp.FanoutWakeTarget{}, ""
 		var triggerOrigin string
-		var resourceProject, projectionProject int64
+		var resourceProject, projectionProject objectids.ProjectID
 		err := tx.QueryRow(ctx, `
 SELECT job.tenant_id, job.resource_project_id, job.projection_project_id, job.actor_id, job.capability_id,
        job.trigger_origin, binding.client_stream_id, binding.client_execution_generation,
@@ -135,7 +135,7 @@ JOIN elitea_runtime.input_bundle_entries entry
  AND entry.semantic_role = 'agent.execution_request'
 JOIN chat_message_group response ON response.uuid::text = binding.client_message_id
 JOIN chat_conversations conversation
-  ON conversation.id = response.conversation_id AND conversation.uuid::text = binding.client_stream_id
+  ON conversation.id = response.conversation_id AND conversation.id::text = binding.client_stream_id
 WHERE job.execution_id = $1 AND job.generation = $2
   AND job.resource_project_id = $3 AND job.projection_project_id = $3
   AND binding.client_message_id = $4`,
@@ -156,8 +156,8 @@ WHERE job.execution_id = $1 AND job.generation = $2
 			refused = agentexecutionapp.FanoutWakeFailureAdmission
 			return nil
 		}
-		target.ResourceProjectID = strconv.FormatInt(resourceProject, 10)
-		target.ProjectionProjectID = strconv.FormatInt(projectionProject, 10)
+		target.ResourceProjectID = resourceProject.String()
+		target.ProjectionProjectID = projectionProject.String()
 		target.TriggerOrigin = executiondomain.TriggerOrigin(triggerOrigin)
 		target.Turn.ProjectID, target.Turn.ActorUserID = wake.projectID, actorID
 		target.Turn.ResponseMessageID, target.Turn.DecisionRevision = wake.responseID, wake.decisionRevision
@@ -207,7 +207,7 @@ func fanoutWakeActorRefused(ctx context.Context, tx sqlExecutor, permissions int
 // error (graph.fanout.wake_failed.<code>, support reference: the parked
 // execution) instead of a park nothing will ever wake.
 func (r *ExecutionInterruptRepository) FailFanoutWake(ctx context.Context, turn agentexecutionapp.CurrentFanoutWakeTurn, failureCode string) error {
-	if r == nil || r.shared == nil || r.projects == nil || turn.ProjectID <= 0 ||
+	if r == nil || r.shared == nil || r.projects == nil || !turn.ProjectID.Valid() ||
 		!domain.ValidResponseMessageID(turn.ResponseMessageID) || turn.DecisionRevision < 1 ||
 		!domain.ValidExecutionID(turn.ParkedExecutionID) || turn.ParkedGeneration < 1 || failureCode == "" {
 		return errors.New("fanout wake failure is invalid")
@@ -329,7 +329,7 @@ func admitCurrentFanoutWakeRows(ctx context.Context, tx sqlExecutor, executionID
 SELECT response.id
 FROM chat_message_group response
 JOIN chat_conversations conversation ON conversation.id = response.conversation_id
-WHERE response.uuid = $1::uuid AND conversation.uuid = $2::uuid
+WHERE response.uuid = $1::uuid AND conversation.id = $2::uuid
 FOR UPDATE OF response`, turn.ResponseMessageID, turn.ConversationUUID).Scan(&responseGroupID)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return resolvedNotice{}, agentexecutionapp.ErrFanoutWakeTargetGone
@@ -438,7 +438,7 @@ const newTurnSupersedeBatch = 16
 // it, and it closes when the run ends or with the next turn.
 func supersedeEarlierTurnInterrupts(ctx context.Context, tx sqlExecutor, projectID objectids.ProjectID, conversationUUID, newResponseID string, actorUserID int64) ([]resolvedNotice, error) {
 	var conversationID objectids.ConversationID
-	if err := tx.QueryRow(ctx, `SELECT id FROM chat_conversations WHERE uuid = $1::uuid`, conversationUUID).Scan(&conversationID); err != nil {
+	if err := tx.QueryRow(ctx, `SELECT id FROM chat_conversations WHERE id = $1::uuid`, conversationUUID).Scan(&conversationID); err != nil {
 		return nil, fmt.Errorf("load new turn conversation: %w", err)
 	}
 	var notices []resolvedNotice
@@ -520,7 +520,7 @@ ORDER BY interrupt_key`, responseID, projectID)
 			continue
 		}
 		references = append(references, &runtimev1.McpTokenReferenceV1{
-			Resource: resource, Reference: *decision.CredentialRef, Revision: 1, ToolkitId: uint64(toolkitID.Int64()),
+			Resource: resource, Reference: *decision.CredentialRef, Revision: 1, ToolkitId: toolkitID.String(),
 		})
 	}
 	if err := rows.Err(); err != nil {
@@ -543,12 +543,12 @@ func delegatedCardBinding(cardJSON []byte) (objectids.ToolkitID, string, bool) {
 		} `json:"display"`
 	}
 	if json.Unmarshal(cardJSON, &card) != nil || card.Kind != "delegated_auth" ||
-		card.Display.ToolkitID <= 0 || card.Display.ToolkitID > math.MaxInt32 || card.Display.ServerURL == "" {
-		return 0, "", false
+		!card.Display.ToolkitID.Valid() || card.Display.ServerURL == "" {
+		return objectids.ToolkitID{}, "", false
 	}
 	resource, err := mcpoauth.CanonicalResource(card.Display.ToolkitType, card.Display.ServerURL)
 	if err != nil {
-		return 0, "", false
+		return objectids.ToolkitID{}, "", false
 	}
 	return card.Display.ToolkitID, resource, true
 }

@@ -1,6 +1,7 @@
 package artifacts_test
 
 import (
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"testing"
 
@@ -13,7 +14,7 @@ func TestMoveObjectMovesThePostgresMetadataRow(t *testing.T) {
 	pool := newSDKArtifactPool(t)
 	seedPostgresBucket(t, pool, 1, "reports")
 	handler, store := newPostgresArtifactHandler(t, pool)
-	store.seedContent("1", "reports", "a/old.pdf", []byte("pdf-bytes"), "application/pdf")
+	store.seedContent("00000000-0000-0000-0000-000000000001", "reports", "a/old.pdf", []byte("pdf-bytes"), "application/pdf")
 
 	objects, err := repos.NewArtifactObjectsRepository(pool)
 	if err != nil {
@@ -23,7 +24,7 @@ func TestMoveObjectMovesThePostgresMetadataRow(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	bucket, err := buckets.GetBucket(t.Context(), 1, "reports")
+	bucket, err := buckets.GetBucket(t.Context(), objectids.ProjectIDFromTestNumber(1), "reports")
 	if err != nil {
 		t.Fatal(err)
 	}

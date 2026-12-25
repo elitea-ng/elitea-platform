@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"sort"
 	"sync"
 	"testing"
@@ -38,7 +39,7 @@ func TestCurrentConfigurationMutationRepositoryPostgresAtomicityAndOrdering(t *t
 	}
 
 	var storedTitle string
-	if err := pool.QueryRow(ctx, `SELECT elitea_title FROM p_1.configuration WHERE uuid = $1`, created.UUID).Scan(&storedTitle); err != nil || storedTitle != "committed_config" {
+	if err := pool.QueryRow(ctx, `SELECT elitea_title FROM p_00000000000000000000000000000001.configuration WHERE uuid = $1`, created.UUID).Scan(&storedTitle); err != nil || storedTitle != "committed_config" {
 		t.Fatalf("stored title=%q err=%v", storedTitle, err)
 	}
 	assertCurrentLifecycleEvent(t, pool, created.UUID, 1, committedSecret)
@@ -48,7 +49,7 @@ func TestCurrentConfigurationMutationRepositoryPostgresAtomicityAndOrdering(t *t
 	rollbackUUID := "00000000-0000-0000-0000-000000000202"
 	rollbackSecretName := "22222222222222222222222222222222"
 	rollbackSecret := "rollback-secret-value"
-	err = repository.WithinCurrentConfigurationMutation(ctx, 1, func(store configurationapp.CurrentConfigurationMutationStore) error {
+	err = repository.WithinCurrentConfigurationMutation(ctx, g7Project(1), func(store configurationapp.CurrentConfigurationMutationStore) error {
 		created, err := store.InsertConfiguration(ctx, currentPostgresCreateInput(rollbackUUID, "rollback_config", rollbackSecretName))
 		if err != nil {
 			return err
@@ -70,7 +71,7 @@ func TestCurrentConfigurationMutationRepositoryPostgresAtomicityAndOrdering(t *t
 		t.Fatalf("fault error=%v", err)
 	}
 	var rolledBackRows int
-	if err := pool.QueryRow(ctx, `SELECT count(*) FROM p_1.configuration WHERE uuid = $1`, rollbackUUID).Scan(&rolledBackRows); err != nil || rolledBackRows != 0 {
+	if err := pool.QueryRow(ctx, `SELECT count(*) FROM p_00000000000000000000000000000001.configuration WHERE uuid = $1`, rollbackUUID).Scan(&rolledBackRows); err != nil || rolledBackRows != 0 {
 		t.Fatalf("rolled-back configuration count=%d err=%v", rolledBackRows, err)
 	}
 	if err := pool.QueryRow(ctx, `SELECT count(*) FROM elitea_runtime.configuration_lifecycle_outbox WHERE configuration_uuid = $1`, rollbackUUID).Scan(&rolledBackRows); err != nil || rolledBackRows != 0 {
@@ -92,7 +93,7 @@ func createCurrentConfigurationAtomically(
 	secretValue string,
 ) (configurationapp.CurrentConfiguration, error) {
 	var created configurationapp.CurrentConfiguration
-	err := repository.WithinCurrentConfigurationMutation(ctx, 1, func(store configurationapp.CurrentConfigurationMutationStore) error {
+	err := repository.WithinCurrentConfigurationMutation(ctx, g7Project(1), func(store configurationapp.CurrentConfigurationMutationStore) error {
 		var err error
 		created, err = store.InsertConfiguration(ctx, currentPostgresCreateInput(configurationUUID, title, secretName))
 		if err != nil {
@@ -116,7 +117,7 @@ func currentPostgresCreateInput(configurationUUID, title, secretName string) con
 	authorID := int32(42)
 	return configurationapp.CurrentConfigurationCreate{
 		UUID:        configurationUUID,
-		ProjectID:   1,
+		ProjectID:   objectids.ProjectIDFromTestNumber(1),
 		Label:       &label,
 		EliteaTitle: title,
 		Type:        "github",
@@ -133,30 +134,12 @@ func prepareCurrentMutationVault(t *testing.T, pool *pgxpool.Pool) {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	// Two Exec calls, not one: pgx always uses the extended/prepared query
-	// protocol once placeholder arguments are involved, and Postgres's
-	// extended protocol allows exactly one statement per prepared
-	// statement — a single multi-statement string with $1/$2 args fails
-	// with "cannot insert multiple commands into a prepared statement".
-	// The CREATE TABLEs have no args, so they can stay combined (pgx uses
-	// the simple protocol for an arg-free Exec, which does allow multiple
-	// statements); each parameterized INSERT needs its own call.
-	if _, err := pool.Exec(ctx, `
-CREATE TABLE centry.secrets_key (
-    id TEXT PRIMARY KEY,
-    data BYTEA,
-    key_id TEXT
-);
-CREATE TABLE centry.secrets_data (
-    id TEXT PRIMARY KEY,
-    data BYTEA
-);`); err != nil {
-		t.Fatalf("prepare current project vault schema: %v", err)
-	}
-	if _, err := pool.Exec(ctx, `INSERT INTO centry.secrets_key (id, data) VALUES ('project-1', $1)`, []byte(currentVaultProjectKey)); err != nil {
+	// The vault tables exist in the converted catalog; the row of the default
+	// project is named by the GUID of the project.
+	if _, err := pool.Exec(ctx, `INSERT INTO centry.secrets_key (id, data) VALUES ('project-' || $2::text, $1)`, []byte(currentVaultProjectKey), objectids.ProjectIDFromTestNumber(1).String()); err != nil {
 		t.Fatalf("prepare current project vault key: %v", err)
 	}
-	if _, err := pool.Exec(ctx, `INSERT INTO centry.secrets_data (id, data) VALUES ('project-1', $1)`, []byte(currentVaultToken)); err != nil {
+	if _, err := pool.Exec(ctx, `INSERT INTO centry.secrets_data (id, data) VALUES ('project-' || $2::text, $1)`, []byte(currentVaultToken), objectids.ProjectIDFromTestNumber(1).String()); err != nil {
 		t.Fatalf("prepare current project vault data: %v", err)
 	}
 }
@@ -170,7 +153,7 @@ func assertCurrentLifecycleEvent(t *testing.T, pool *pgxpool.Pool, configuration
 	if err := pool.QueryRow(ctx, `
 SELECT revision, sanitized_snapshot, snapshot_digest
 FROM elitea_runtime.configuration_lifecycle_outbox
-WHERE resource_project_id = 1 AND configuration_uuid = $1`, configurationUUID).Scan(&storedRevision, &snapshot, &digest); err != nil {
+WHERE resource_project_id = '00000000-0000-0000-0000-000000000001' AND configuration_uuid = $1`, configurationUUID).Scan(&storedRevision, &snapshot, &digest); err != nil {
 		t.Fatalf("read lifecycle event: %v", err)
 	}
 	if storedRevision != revision || bytes.Contains(snapshot, []byte(forbiddenSecret)) {
@@ -191,7 +174,7 @@ func assertCurrentVaultSecret(t *testing.T, pool *pgxpool.Pool, name, value stri
 SELECT k.data, d.data
 FROM centry.secrets_key AS k
 JOIN centry.secrets_data AS d ON d.id = k.id
-WHERE k.id = 'project-1'`).Scan(&encryptedProjectKey, &encryptedVault); err != nil {
+WHERE k.id = 'project-' || $1::text`, objectids.ProjectIDFromTestNumber(1).String()).Scan(&encryptedProjectKey, &encryptedVault); err != nil {
 		t.Fatalf("read current vault: %v", err)
 	}
 	vault, err := centrysecrets.OpenUnwrapped(encryptedProjectKey, encryptedVault)
@@ -235,13 +218,13 @@ func concurrentCurrentConfigurationUpdates(
 		go func() {
 			defer workers.Done()
 			<-start
-			err := repository.WithinCurrentConfigurationMutation(ctx, 1, func(store configurationapp.CurrentConfigurationMutationStore) error {
+			err := repository.WithinCurrentConfigurationMutation(ctx, g7Project(1), func(store configurationapp.CurrentConfigurationMutationStore) error {
 				existing, err := store.GetForMutation(ctx, 1)
 				if err != nil {
 					return err
 				}
 				updated, err := store.ReplaceConfiguration(ctx, configurationapp.CurrentConfigurationReplace{
-					ProjectID:       1,
+					ProjectID:       objectids.ProjectIDFromTestNumber(1),
 					ConfigurationID: 1,
 					Label:           &marker,
 					EliteaTitle:     existing.EliteaTitle,
@@ -280,7 +263,7 @@ func concurrentCurrentConfigurationUpdates(
 	rows, err := pool.Query(ctx, `
 SELECT revision
 FROM elitea_runtime.configuration_lifecycle_outbox
-WHERE resource_project_id = 1
+WHERE resource_project_id = '00000000-0000-0000-0000-000000000001'
   AND configuration_uuid = '00000000-0000-0000-0000-000000000001'
 ORDER BY revision`)
 	if err != nil {

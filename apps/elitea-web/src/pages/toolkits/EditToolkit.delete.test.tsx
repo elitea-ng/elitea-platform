@@ -33,7 +33,7 @@ beforeEach(() => {
   server.use(
     ...toolkitReads(() =>
       HttpResponse.json({
-        rows: [{ id: 41, type: 'mcp', name: 'Ctx7', description: '', settings: { url: 'https://example.test/mcp' }, meta: {}, created_at: '2026-01-01T00:00:00Z', author_id: 1 }],
+        rows: [{ id: '00000041-0000-4000-8001-000000000000', type: 'mcp', name: 'Ctx7', description: '', settings: { url: 'https://example.test/mcp' }, meta: {}, created_at: '2026-01-01T00:00:00Z', author_id: 1 }],
         total: 1,
       }),
     ),
@@ -88,13 +88,13 @@ describe('EditToolkit delete', () => {
     );
     const { router } = renderToolkitsRoute(
       page(),
-      '/toolkits/all/41',
-      { projectId: 'proj-1', instantTransitions: true },
+      '/toolkits/all/00000041-0000-4000-8001-000000000000',
+      { projectId: '00000001-0000-4000-8001-000000000000', instantTransitions: true },
     );
     await waitFor(() => expect(screen.getByTestId('crumbs')).toHaveTextContent('Ctx7'));
     await confirmDelete();
 
-    await waitFor(() => expect(deleted).toBe('41'));
+    await waitFor(() => expect(deleted).toBe('00000041-0000-4000-8001-000000000000'));
     expect(await screen.findByTestId('mcps-list-route')).toBeInTheDocument();
     expect(router.state.location.pathname).toBe('/mcps/all');
     render(<NoticeProbe />);
@@ -105,23 +105,23 @@ describe('EditToolkit delete', () => {
     server.use(http.delete(DELETE_PATH, () => HttpResponse.json({ error: 'toolkit is in use' }, { status: 409 })));
     const { router } = renderToolkitsRoute(
       page(),
-      '/toolkits/all/41',
-      { projectId: 'proj-1', instantTransitions: true },
+      '/toolkits/all/00000041-0000-4000-8001-000000000000',
+      { projectId: '00000001-0000-4000-8001-000000000000', instantTransitions: true },
     );
     await waitFor(() => expect(screen.getByTestId('crumbs')).toHaveTextContent('Ctx7'));
     await confirmDelete();
 
     expect(await screen.findByTestId('toolkit-delete-error')).toHaveTextContent('toolkit is in use');
-    expect(router.state.location.pathname).toBe('/toolkits/all/41');
+    expect(router.state.location.pathname).toBe('/toolkits/all/00000041-0000-4000-8001-000000000000');
   });
 
   it('says the toolkit could not be deleted when the request fails without a reason', async () => {
     server.use(http.delete(DELETE_PATH, () => HttpResponse.error()));
-    const { router } = renderToolkitsRoute(page(false), '/toolkits/all/41', { projectId: 'proj-1', instantTransitions: true });
+    const { router } = renderToolkitsRoute(page(false), '/toolkits/all/00000041-0000-4000-8001-000000000000', { projectId: '00000001-0000-4000-8001-000000000000', instantTransitions: true });
     await waitFor(() => expect(screen.getByTestId('crumbs')).toHaveTextContent('Ctx7'));
     await confirmDelete();
 
     expect(await screen.findByTestId('toolkit-delete-error')).toHaveTextContent('The toolkit could not be deleted.');
-    expect(router.state.location.pathname).toBe('/toolkits/all/41');
+    expect(router.state.location.pathname).toBe('/toolkits/all/00000041-0000-4000-8001-000000000000');
   });
 });

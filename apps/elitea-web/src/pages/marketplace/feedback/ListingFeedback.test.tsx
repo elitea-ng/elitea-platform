@@ -65,7 +65,7 @@ function item(overrides: Partial<MarketplaceFeedbackItem>): MarketplaceFeedbackI
   return {
     id: '1',
     kind: 'review',
-    version_id: '311',
+    version_id: '00000311-0000-4000-8001-000000000000',
     version_name: 'v2',
     rating: 4,
     body: 'Works well.',
@@ -84,7 +84,7 @@ const REVIEW = item({});
 const REPORT = item({
   id: '2',
   kind: 'workforce_report',
-  version_id: '300',
+  version_id: '00000300-0000-4000-8001-000000000000',
   version_name: 'v1',
   rating: null,
   body: 'It kept failing on large repositories.',
@@ -101,7 +101,7 @@ function feedbackOf(overrides: Partial<MarketplaceFeedback> = {}): MarketplaceFe
     total: 2,
     versions: [
       {
-        version_id: '311',
+        version_id: '00000311-0000-4000-8001-000000000000',
         version_name: 'v2',
         rating_avg: 4,
         rating_count: 1,
@@ -109,7 +109,7 @@ function feedbackOf(overrides: Partial<MarketplaceFeedback> = {}): MarketplaceFe
         report_count: 0,
       },
       {
-        version_id: '300',
+        version_id: '00000300-0000-4000-8001-000000000000',
         version_name: 'v1',
         rating_avg: 3,
         rating_count: 1,
@@ -118,7 +118,7 @@ function feedbackOf(overrides: Partial<MarketplaceFeedback> = {}): MarketplaceFe
       },
     ],
     overall: {
-      version_id: '0',
+      version_id: null,
       version_name: '',
       rating_avg: 3.5,
       rating_count: 2,
@@ -127,7 +127,7 @@ function feedbackOf(overrides: Partial<MarketplaceFeedback> = {}): MarketplaceFe
     },
     signals: {
       listing: SIGNALS,
-      versions: { '311': { ...SIGNALS, active_hires: 4, dismissal_rate: null } },
+      versions: { '00000311-0000-4000-8001-000000000000': { ...SIGNALS, active_hires: 4, dismissal_rate: null } },
     },
     review_versions: [],
     can_review: false,
@@ -174,7 +174,7 @@ function mount(detail: MarketplaceListingDetail = DETAIL): void {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
   renderWithTheme(
     <QueryClientProvider client={queryClient}>
-      <ListingFeedback detail={detail} projectId="5" />
+      <ListingFeedback detail={detail} projectId={'00000005-0000-4000-8001-000000000000'} />
     </QueryClientProvider>,
   );
 }
@@ -231,7 +231,7 @@ describe('ListingFeedback', () => {
     await waitFor(() =>
       expect(screen.getByTestId('marketplace-feedback-rating')).toHaveTextContent('Rated 3.0 out of 5 by 1 reviews'),
     );
-    expect(queries.some((search) => search.includes('version_id=300'))).toBe(true);
+    expect(queries.some((search) => search.includes('version_id=00000300-0000-4000-8001-000000000000'))).toBe(true);
     expect(screen.queryByTestId('marketplace-feedback-item-1')).not.toBeInTheDocument();
     expect(screen.getByTestId('marketplace-feedback-item-2')).toBeInTheDocument();
   });
@@ -251,7 +251,7 @@ describe('ListingFeedback', () => {
 
   it('offers the review form only to a verified hire, and posts the rating, the text and the version', async () => {
     configureGeneratedClient({ baseUrl: '/api/v2' });
-    mockFeedback(feedbackOf({ review_versions: [{ id: '311', name: 'v2' }], can_review: true }));
+    mockFeedback(feedbackOf({ review_versions: [{ id: '00000311-0000-4000-8001-000000000000', name: 'v2' }], can_review: true }));
     mount();
     const user = userEvent.setup();
 
@@ -262,7 +262,7 @@ describe('ListingFeedback', () => {
     await user.click(screen.getByTestId('marketplace-review-save'));
 
     await waitFor(() => expect(posts).toHaveLength(1));
-    expect(posts[0]?.body).toEqual({ rating: 5, body: 'Great.', version_id: '311' });
+    expect(posts[0]?.body).toEqual({ rating: 5, body: 'Great.', version_id: '00000311-0000-4000-8001-000000000000' });
     expect(await screen.findByText('Your review is saved.')).toBeInTheDocument();
   });
 
@@ -281,7 +281,7 @@ describe('ListingFeedback', () => {
     mockFeedback(
       feedbackOf({
         items: [mine],
-        review_versions: [{ id: '311', name: 'v2' }],
+        review_versions: [{ id: '00000311-0000-4000-8001-000000000000', name: 'v2' }],
         can_review: true,
         my_review: mine,
       }),
@@ -355,7 +355,7 @@ describe('ListingFeedback', () => {
         total: 0,
         versions: [],
         overall: {
-          version_id: '0',
+          version_id: null,
           version_name: '',
           rating_avg: null,
           rating_count: 0,

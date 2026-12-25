@@ -18,31 +18,22 @@ package toolkits
 import (
 	"context"
 	"fmt"
-	"io/fs"
-	"regexp"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/dbtest"
 	"sort"
-	"strconv"
 	"strings"
 	"testing"
 	"time"
 	"unicode/utf8"
-
-	"github.com/jackc/pgx/v5/pgxpool"
-
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db"
-	platformmigrations "github.com/elitea-ng/elitea-platform/services/elitea-main/migrations"
 )
 
 func TestToolkitRepositoryLifecycleAgainstPostgres(t *testing.T) {
 	pool := newToolkitsIntegrationPool(t)
 	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
 	t.Cleanup(cancel)
-	if err := db.RunMigrations(ctx, pool); err != nil {
-		t.Fatalf("run baseline migrations: %v", err)
-	}
 	repo := &pgRepo{pool: pool}
 
-	created, err := repo.CreateToolkit(ctx, "1", map[string]any{
+	created, err := repo.CreateToolkit(ctx, testProject, map[string]any{
 		"name":        "lifecycle-fixture",
 		"type":        "custom",
 		"description": "the repository lifecycle fixture",
@@ -59,7 +50,7 @@ func TestToolkitRepositoryLifecycleAgainstPostgres(t *testing.T) {
 	}
 
 	t.Run("the type list is the distinct stored types", func(t *testing.T) {
-		types, err := repo.ListTypes(ctx, "1")
+		types, err := repo.ListTypes(ctx, testProject)
 		if err != nil {
 			t.Fatalf("ListTypes: %v", err)
 		}
@@ -101,7 +92,7 @@ func TestToolkitRepositoryLifecycleAgainstPostgres(t *testing.T) {
 	})
 
 	t.Run("the paged list counts every row and returns the page", func(t *testing.T) {
-		rows, total, err := repo.ListToolkits(ctx, "1", 1, 10)
+		rows, total, err := repo.ListToolkits(ctx, testProject, 1, 10)
 		if err != nil {
 			t.Fatalf("ListToolkits: %v", err)
 		}
@@ -114,7 +105,7 @@ func TestToolkitRepositoryLifecycleAgainstPostgres(t *testing.T) {
 	})
 
 	t.Run("a page past the end is empty and still counts the whole table", func(t *testing.T) {
-		rows, total, err := repo.ListToolkits(ctx, "1", 9, 10)
+		rows, total, err := repo.ListToolkits(ctx, testProject, 9, 10)
 		if err != nil {
 			t.Fatalf("ListToolkits: %v", err)
 		}
@@ -124,7 +115,7 @@ func TestToolkitRepositoryLifecycleAgainstPostgres(t *testing.T) {
 	})
 
 	t.Run("the single read carries the sanitized toolkit name and the author", func(t *testing.T) {
-		row, err := repo.GetToolkit(ctx, "1", toolkitID)
+		row, err := repo.GetToolkit(ctx, testProject, toolkitID)
 		if err != nil {
 			t.Fatalf("GetToolkit: %v", err)
 		}
@@ -152,13 +143,13 @@ func TestToolkitRepositoryLifecycleAgainstPostgres(t *testing.T) {
 	})
 
 	t.Run("an unknown toolkit is an error, not an empty row", func(t *testing.T) {
-		if _, err := repo.GetToolkit(ctx, "1", "999999"); err == nil {
+		if _, err := repo.GetToolkit(ctx, testProject, missingToolkit); err == nil {
 			t.Error("GetToolkit answered for an id that does not exist")
 		}
 	})
 
 	t.Run("the update writes only the fields the body names", func(t *testing.T) {
-		updated, err := repo.UpdateToolkit(ctx, "1", toolkitID, map[string]any{
+		updated, err := repo.UpdateToolkit(ctx, testProject, toolkitID, map[string]any{
 			"description": "renamed by the lifecycle test",
 		})
 		if err != nil {
@@ -168,7 +159,7 @@ func TestToolkitRepositoryLifecycleAgainstPostgres(t *testing.T) {
 			t.Errorf("updated=%#v", updated)
 		}
 		// The name was not in the body and must survive.
-		row, err := repo.GetToolkit(ctx, "1", toolkitID)
+		row, err := repo.GetToolkit(ctx, testProject, toolkitID)
 		if err != nil {
 			t.Fatalf("GetToolkit after update: %v", err)
 		}
@@ -178,13 +169,13 @@ func TestToolkitRepositoryLifecycleAgainstPostgres(t *testing.T) {
 	})
 
 	t.Run("the settings update stores the new document", func(t *testing.T) {
-		if _, err := repo.UpdateToolkit(ctx, "1", toolkitID, map[string]any{
+		if _, err := repo.UpdateToolkit(ctx, testProject, toolkitID, map[string]any{
 			"settings": map[string]any{"selected_tools": []any{"one"}},
 			"meta":     map[string]any{"origin": "updated"},
 		}); err != nil {
 			t.Fatalf("UpdateToolkit: %v", err)
 		}
-		row, err := repo.GetToolkit(ctx, "1", toolkitID)
+		row, err := repo.GetToolkit(ctx, testProject, toolkitID)
 		if err != nil {
 			t.Fatalf("GetToolkit: %v", err)
 		}
@@ -196,7 +187,7 @@ func TestToolkitRepositoryLifecycleAgainstPostgres(t *testing.T) {
 	})
 
 	t.Run("the type discovery reads the stored type", func(t *testing.T) {
-		tools, err := repo.DiscoverTools(ctx, "1", "custom")
+		tools, err := repo.DiscoverTools(ctx, testProject, "custom")
 		if err != nil {
 			t.Fatalf("DiscoverTools: %v", err)
 		}
@@ -205,7 +196,7 @@ func TestToolkitRepositoryLifecycleAgainstPostgres(t *testing.T) {
 		}
 		// A type nothing stores is an empty list, and the list is non-nil so
 		// the response encodes as [] rather than null.
-		absent, err := repo.DiscoverTools(ctx, "1", "no_such_type")
+		absent, err := repo.DiscoverTools(ctx, testProject, "no_such_type")
 		if err != nil || absent == nil || len(absent) != 0 {
 			t.Errorf("absent=%#v err=%v", absent, err)
 		}
@@ -214,19 +205,22 @@ func TestToolkitRepositoryLifecycleAgainstPostgres(t *testing.T) {
 	t.Run("the attached-tool read joins the mapping table", func(t *testing.T) {
 		// Nothing is attached yet, and that is an empty list rather than an
 		// error: the join simply matches no row.
-		attached, err := repo.AvailableTools(ctx, "1", toolkitID)
+		attached, err := repo.AvailableTools(ctx, testProject, toolkitID)
 		if err != nil {
 			t.Fatalf("AvailableTools: %v", err)
 		}
 		if attached == nil || len(attached) != 0 {
 			t.Fatalf("attached=%#v", attached)
 		}
+		version := objectids.ApplicationVersionIDFromTestNumber(4242)
+		dbtest.On(pool).SeedAgent(t, dbtest.DefaultProject, dbtest.AgentSeed{
+			ID: objectids.ApplicationIDFromTestNumber(4242), VersionID: version})
 		if _, err := pool.Exec(ctx, `
-			INSERT INTO p_1.entity_tool_mapping (entity_version_id, entity_type, tool_id, created_at)
-			VALUES ($1, 'application', $2, now() AT TIME ZONE 'UTC')`, 4242, toolkitID); err != nil {
+			INSERT INTO p_00000000000000000000000000000001.entity_tool_mapping (entity_version_id, entity_id, entity_type, tool_id, created_at)
+			VALUES ($1, $2, 'application', $3, now() AT TIME ZONE 'UTC')`, version, objectids.ApplicationIDFromTestNumber(4242), toolkitID); err != nil {
 			t.Fatalf("attach the fixture toolkit: %v", err)
 		}
-		attached, err = repo.AvailableTools(ctx, "1", "4242")
+		attached, err = repo.AvailableTools(ctx, testProject, version.String())
 		if err != nil {
 			t.Fatalf("AvailableTools after attaching: %v", err)
 		}
@@ -236,19 +230,19 @@ func TestToolkitRepositoryLifecycleAgainstPostgres(t *testing.T) {
 	})
 
 	t.Run("validation passes a toolkit with no embedding model", func(t *testing.T) {
-		valid, err := repo.ValidateToolkit(ctx, "1", toolkitID)
+		valid, err := repo.ValidateToolkit(ctx, testProject, toolkitID)
 		if err != nil || !valid {
 			t.Errorf("valid=%v err=%v", valid, err)
 		}
 	})
 
 	t.Run("validation refuses a toolkit whose embedding model is gone", func(t *testing.T) {
-		if _, err := repo.UpdateToolkit(ctx, "1", toolkitID, map[string]any{
+		if _, err := repo.UpdateToolkit(ctx, testProject, toolkitID, map[string]any{
 			"settings": map[string]any{"embedding_model": "a-model-nobody-configured"},
 		}); err != nil {
 			t.Fatalf("UpdateToolkit: %v", err)
 		}
-		valid, err := repo.ValidateToolkit(ctx, "1", toolkitID)
+		valid, err := repo.ValidateToolkit(ctx, testProject, toolkitID)
 		if valid || err == nil {
 			t.Fatalf("valid=%v err=%v, want a refusal", valid, err)
 		}
@@ -256,7 +250,7 @@ func TestToolkitRepositoryLifecycleAgainstPostgres(t *testing.T) {
 		if !strings.Contains(err.Error(), "a-model-nobody-configured") {
 			t.Errorf("err=%v", err)
 		}
-		if _, err := repo.UpdateToolkit(ctx, "1", toolkitID, map[string]any{
+		if _, err := repo.UpdateToolkit(ctx, testProject, toolkitID, map[string]any{
 			"settings": map[string]any{"selected_tools": []any{}},
 		}); err != nil {
 			t.Fatalf("restore the fixture settings: %v", err)
@@ -264,13 +258,13 @@ func TestToolkitRepositoryLifecycleAgainstPostgres(t *testing.T) {
 	})
 
 	t.Run("validation refuses an unknown toolkit", func(t *testing.T) {
-		if valid, err := repo.ValidateToolkit(ctx, "1", "999999"); valid || err == nil {
+		if valid, err := repo.ValidateToolkit(ctx, testProject, missingToolkit); valid || err == nil {
 			t.Errorf("valid=%v err=%v", valid, err)
 		}
 	})
 
 	t.Run("the fork copies the row under a new name", func(t *testing.T) {
-		forked, err := repo.ForkToolkit(ctx, "1", map[string]any{"source_id": toolkitID})
+		forked, err := repo.ForkToolkit(ctx, testProject, map[string]any{"source_id": toolkitID})
 		if err != nil {
 			t.Fatalf("ForkToolkit: %v", err)
 		}
@@ -280,10 +274,10 @@ func TestToolkitRepositoryLifecycleAgainstPostgres(t *testing.T) {
 		if forked.Name != "lifecycle-fixture (copy)" || forked.Type != "custom" {
 			t.Errorf("forked=%#v", forked)
 		}
-		if _, _, err := repo.ListToolkits(ctx, "1", 1, 10); err != nil {
+		if _, _, err := repo.ListToolkits(ctx, testProject, 1, 10); err != nil {
 			t.Fatalf("ListToolkits after the fork: %v", err)
 		}
-		if err := repo.DeleteToolkit(ctx, "1", forked.ID); err != nil {
+		if err := repo.DeleteToolkit(ctx, testProject, forked.ID); err != nil {
 			t.Fatalf("DeleteToolkit the fork: %v", err)
 		}
 	})
@@ -292,15 +286,15 @@ func TestToolkitRepositoryLifecycleAgainstPostgres(t *testing.T) {
 	// suffix stays inside the limit.
 	t.Run("the fork of a name at the limit stays inside it", func(t *testing.T) {
 		longName := strings.Repeat("字", 128)
-		if _, err := pool.Exec(ctx, `UPDATE p_1.elitea_tools SET name = $1 WHERE id = $2`, longName, toolkitID); err != nil {
+		if _, err := pool.Exec(ctx, `UPDATE p_00000000000000000000000000000001.elitea_tools SET name = $1 WHERE id = $2`, longName, toolkitID); err != nil {
 			t.Fatalf("lengthen the fixture name: %v", err)
 		}
 		defer func() {
-			if _, err := pool.Exec(ctx, `UPDATE p_1.elitea_tools SET name = 'lifecycle-fixture' WHERE id = $1`, toolkitID); err != nil {
+			if _, err := pool.Exec(ctx, `UPDATE p_00000000000000000000000000000001.elitea_tools SET name = 'lifecycle-fixture' WHERE id = $1`, toolkitID); err != nil {
 				t.Fatalf("restore the fixture name: %v", err)
 			}
 		}()
-		forked, err := repo.ForkToolkit(ctx, "1", map[string]any{"source_id": toolkitID})
+		forked, err := repo.ForkToolkit(ctx, testProject, map[string]any{"source_id": toolkitID})
 		if err != nil {
 			t.Fatalf("ForkToolkit: %v", err)
 		}
@@ -308,29 +302,29 @@ func TestToolkitRepositoryLifecycleAgainstPostgres(t *testing.T) {
 		if forked.Name != want {
 			t.Errorf("forked name = %q (%d characters), want %d characters ending in (copy)", forked.Name, utf8.RuneCountInString(forked.Name), 128)
 		}
-		if err := repo.DeleteToolkit(ctx, "1", forked.ID); err != nil {
+		if err := repo.DeleteToolkit(ctx, testProject, forked.ID); err != nil {
 			t.Fatalf("DeleteToolkit the fork: %v", err)
 		}
 	})
 
 	t.Run("a fork of a source that does not exist is an error", func(t *testing.T) {
-		if _, err := repo.ForkToolkit(ctx, "1", map[string]any{"source_id": "999999"}); err == nil {
+		if _, err := repo.ForkToolkit(ctx, testProject, map[string]any{"source_id": missingToolkit}); err == nil {
 			t.Error("ForkToolkit answered for a source that does not exist")
 		}
 	})
 
 	t.Run("the delete removes the row", func(t *testing.T) {
 		if _, err := pool.Exec(ctx,
-			`DELETE FROM p_1.entity_tool_mapping WHERE tool_id = $1`, toolkitID); err != nil {
+			`DELETE FROM p_00000000000000000000000000000001.entity_tool_mapping WHERE tool_id = $1`, toolkitID); err != nil {
 			t.Fatalf("detach the fixture toolkit: %v", err)
 		}
-		if err := repo.DeleteToolkit(ctx, "1", toolkitID); err != nil {
+		if err := repo.DeleteToolkit(ctx, testProject, toolkitID); err != nil {
 			t.Fatalf("DeleteToolkit: %v", err)
 		}
-		if _, err := repo.GetToolkit(ctx, "1", toolkitID); err == nil {
+		if _, err := repo.GetToolkit(ctx, testProject, toolkitID); err == nil {
 			t.Error("the toolkit is still readable after the delete")
 		}
-		_, total, err := repo.ListToolkits(ctx, "1", 1, 10)
+		_, total, err := repo.ListToolkits(ctx, testProject, 1, 10)
 		if err != nil {
 			t.Fatalf("ListToolkits after the delete: %v", err)
 		}
@@ -405,9 +399,6 @@ func TestToolkitInstanceListFiltersAgainstPostgres(t *testing.T) {
 	pool := newToolkitsIntegrationPool(t)
 	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
 	t.Cleanup(cancel)
-	if err := db.RunMigrations(ctx, pool); err != nil {
-		t.Fatalf("run baseline migrations: %v", err)
-	}
 	repo := &pgRepo{pool: pool}
 
 	seeds := instanceFilterFixture()
@@ -419,16 +410,17 @@ func TestToolkitInstanceListFiltersAgainstPostgres(t *testing.T) {
 		if seed.meta != "" {
 			meta = seed.meta
 		}
-		var id int
+		// Explicit ids, so "id descending" is a known order.
+		id := objectids.ToolkitIDFromTestNumber(uint64(i) + 1)
 		stamp := instanceSeedCreatedAt(base, i)
-		if err := pool.QueryRow(ctx, `
-			INSERT INTO p_1.elitea_tools (name, type, description, owner_id, author_id, meta, created_at)
-			VALUES ($1, $2, NULLIF($3, ''), 1, 1, $4::jsonb, $5) RETURNING id`,
-			seed.name, seed.typ, seed.desc, meta, stamp).Scan(&id); err != nil {
+		if _, err := pool.Exec(ctx, `
+			INSERT INTO p_00000000000000000000000000000001.elitea_tools (id, name, type, description, owner_id, author_id, meta, created_at)
+			VALUES ($6, $1, $2, NULLIF($3, ''), $7, 1, $4::jsonb, $5)`,
+			seed.name, seed.typ, seed.desc, meta, stamp, id, dbtest.DefaultProject); err != nil {
 			t.Fatalf("seed %q: %v", seed.name, err)
 		}
-		byID[strconv.Itoa(id)] = seed
-		createdAt[strconv.Itoa(id)] = stamp
+		byID[id.String()] = seed
+		createdAt[id.String()] = stamp
 	}
 
 	boolRef := func(v bool) *bool { return &v }
@@ -457,7 +449,7 @@ func TestToolkitInstanceListFiltersAgainstPostgres(t *testing.T) {
 		var served []string
 		firstTotal := -1
 		for page := 1; page < 100; page++ {
-			rows, total, err := repo.ListToolkitInstances(ctx, "1", filter, page, size)
+			rows, total, err := repo.ListToolkitInstances(ctx, testProject, filter, page, size)
 			if err != nil {
 				t.Fatalf("ListToolkitInstances page %d: %v", page, err)
 			}
@@ -546,7 +538,7 @@ func TestToolkitInstanceListFiltersAgainstPostgres(t *testing.T) {
 				t.Errorf("row %s (type %q) is not one of %v", id, byID[id].typ, types)
 			}
 		}
-		if _, none, err := repo.ListToolkitInstances(ctx, "1", InstanceListFilter{Types: []string{"no-such-type"}}, 1, 20); err != nil || none != 0 {
+		if _, none, err := repo.ListToolkitInstances(ctx, testProject, InstanceListFilter{Types: []string{"no-such-type"}}, 1, 20); err != nil || none != 0 {
 			t.Fatalf("an unknown type must match nothing: total=%d err=%v", none, err)
 		}
 	})
@@ -564,9 +556,8 @@ func TestToolkitInstanceListFiltersAgainstPostgres(t *testing.T) {
 			if !ta.Equal(tb) {
 				return ta.After(tb)
 			}
-			ia, _ := strconv.Atoi(expected[a])
-			ib, _ := strconv.Atoi(expected[b])
-			return ia > ib
+			// GUID text of one form orders like the uuid column.
+			return expected[a] > expected[b]
 		})
 		if strings.Join(served, ",") != strings.Join(expected, ",") {
 			t.Fatalf("served order %v, want newest first then id descending %v", served, expected)
@@ -579,20 +570,20 @@ func TestToolkitInstanceListFiltersAgainstPostgres(t *testing.T) {
 		// The e2e regression: a project holding more than a page of toolkits,
 		// one of them created just now with a name that sorts last. It must be
 		// the first row of page one, not on whichever page its name lands.
-		var newID int
-		if err := pool.QueryRow(ctx, `
-			INSERT INTO p_1.elitea_tools (name, type, owner_id, author_id, meta, created_at)
-			VALUES ('zzzz-just-created', 'github', 1, 1, '{}'::jsonb, $1) RETURNING id`,
-			base.Add(time.Hour)).Scan(&newID); err != nil {
+		newID := objectids.ToolkitIDFromTestNumber(1000)
+		if _, err := pool.Exec(ctx, `
+			INSERT INTO p_00000000000000000000000000000001.elitea_tools (id, name, type, owner_id, author_id, meta, created_at)
+			VALUES ($2, 'zzzz-just-created', 'github', $3, 1, '{}'::jsonb, $1)`,
+			base.Add(time.Hour), newID, dbtest.DefaultProject); err != nil {
 			t.Fatalf("seed the new toolkit: %v", err)
 		}
 		t.Cleanup(func() {
-			if _, err := pool.Exec(context.Background(), `DELETE FROM p_1.elitea_tools WHERE id = $1`, newID); err != nil {
+			if _, err := pool.Exec(context.Background(), `DELETE FROM p_00000000000000000000000000000001.elitea_tools WHERE id = $1`, newID); err != nil {
 				t.Errorf("remove the new toolkit: %v", err)
 			}
 		})
 		for _, filter := range []InstanceListFilter{{}, {MCP: boolRef(false)}} {
-			rows, total, err := repo.ListToolkitInstances(ctx, "1", filter, 1, 20)
+			rows, total, err := repo.ListToolkitInstances(ctx, testProject, filter, 1, 20)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -602,8 +593,8 @@ func TestToolkitInstanceListFiltersAgainstPostgres(t *testing.T) {
 			if len(rows) == 0 {
 				t.Fatalf("filter %+v: page one is empty", filter)
 			}
-			if rows[0]["id"] != strconv.Itoa(newID) {
-				t.Errorf("filter %+v: page one starts with %v, want the toolkit created just now (id %d)", filter, rows[0]["name"], newID)
+			if rows[0]["id"] != newID.String() {
+				t.Errorf("filter %+v: page one starts with %v, want the toolkit created just now (id %s)", filter, rows[0]["name"], newID)
 			}
 		}
 	})
@@ -621,14 +612,13 @@ func TestToolkitInstanceListFiltersAgainstPostgres(t *testing.T) {
 		// The oldest MCP and an old plain toolkit: by age alone neither is first.
 		pinnedMCP, pinnedTool := idOf("Quartz-Cap"), idOf("plain-name")
 		const pinner, other = int64(7), int64(8)
-		applyPinsTable(ctx, t, pool)
 		if _, err := pool.Exec(ctx, `
-			INSERT INTO p_1.project_entity_pins (user_id, entity_kind, entity_id)
-			VALUES ($1, 'mcp', $2::int), ($1, 'toolkit', $3::int)`, pinner, pinnedMCP, pinnedTool); err != nil {
+			INSERT INTO p_00000000000000000000000000000001.project_entity_pins (user_id, entity_kind, entity_id)
+			VALUES ($1, 'mcp', $2::uuid), ($1, 'toolkit', $3::uuid)`, pinner, pinnedMCP, pinnedTool); err != nil {
 			t.Fatalf("seed the pins: %v", err)
 		}
 		t.Cleanup(func() {
-			if _, err := pool.Exec(context.Background(), `DELETE FROM p_1.project_entity_pins`); err != nil {
+			if _, err := pool.Exec(context.Background(), `DELETE FROM p_00000000000000000000000000000001.project_entity_pins`); err != nil {
 				t.Errorf("remove the pins: %v", err)
 			}
 		})
@@ -678,7 +668,7 @@ func TestToolkitInstanceListFiltersAgainstPostgres(t *testing.T) {
 	})
 
 	t.Run("page one of the raw list holds no MCP, which is why the picker filters on the server", func(t *testing.T) {
-		rows, _, err := repo.ListToolkitInstances(ctx, "1", InstanceListFilter{}, 1, 20)
+		rows, _, err := repo.ListToolkitInstances(ctx, testProject, InstanceListFilter{}, 1, 20)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -687,7 +677,7 @@ func TestToolkitInstanceListFiltersAgainstPostgres(t *testing.T) {
 				t.Fatalf("fixture error: %q is an MCP on the first raw page", row["name"])
 			}
 		}
-		mcpRows, mcpTotal, err := repo.ListToolkitInstances(ctx, "1", InstanceListFilter{MCP: boolRef(true)}, 1, 20)
+		mcpRows, mcpTotal, err := repo.ListToolkitInstances(ctx, testProject, InstanceListFilter{MCP: boolRef(true)}, 1, 20)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -708,55 +698,9 @@ func TestToolkitInstanceListFiltersAgainstPostgres(t *testing.T) {
 			t.Errorf("raw list served %d application rows, want 4", apps)
 		}
 		// ListToolkits is the same call with the empty filter.
-		_, total, err := repo.ListToolkits(ctx, "1", 1, 5)
+		_, total, err := repo.ListToolkits(ctx, testProject, 1, 5)
 		if err != nil || total != len(seeds) {
 			t.Errorf("ListToolkits total=%d err=%v, want %d", total, err, len(seeds))
 		}
 	})
 }
-
-// applyPinsTable applies, in order, every real tenant migration that creates
-// or changes the project folders or the per-user pins, to p_1. The baseline
-// carries neither; every tenant schema migrates through them. Selected by the
-// tables they touch, not by file name, so a later migration that alters
-// project_entity_pins is applied here too.
-func applyPinsTable(ctx context.Context, t *testing.T, pool *pgxpool.Pool) {
-	t.Helper()
-	names, err := fs.Glob(platformmigrations.Files, "tenant/*.sql")
-	if err != nil {
-		t.Fatal(err)
-	}
-	sort.Strings(names)
-	tx, err := pool.Begin(ctx)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer func() { _ = tx.Rollback(ctx) }()
-	if _, err := tx.Exec(ctx, `SET LOCAL search_path TO p_1`); err != nil {
-		t.Fatal(err)
-	}
-	applied := 0
-	for _, name := range names {
-		raw, err := platformmigrations.Files.ReadFile(name)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if !folderOrPinsMigration.MatchString(string(raw)) {
-			continue
-		}
-		if _, err := tx.Exec(ctx, string(raw)); err != nil {
-			t.Fatalf("apply %s: %v", name, err)
-		}
-		applied++
-	}
-	if applied == 0 {
-		t.Fatal("no tenant migration creates project_entity_pins")
-	}
-	if err := tx.Commit(ctx); err != nil {
-		t.Fatal(err)
-	}
-}
-
-// folderOrPinsMigration matches a statement that creates or alters one of the
-// project folder tables or the pins table.
-var folderOrPinsMigration = regexp.MustCompile(`(?i)(CREATE|ALTER)\s+TABLE\s+(IF\s+(NOT\s+)?EXISTS\s+)?(project_folders|project_folder_items|project_entity_pins)\b`)

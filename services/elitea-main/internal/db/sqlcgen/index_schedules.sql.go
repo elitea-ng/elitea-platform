@@ -7,6 +7,8 @@ package sqlcgen
 
 import (
 	"context"
+
+	objectids "github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 const insertCurrentIndexScheduleNotification = `-- name: InsertCurrentIndexScheduleNotification :execrows
@@ -22,7 +24,7 @@ INSERT INTO centry.notifications (
 ) VALUES (
     $1::text::uuid,
     FALSE,
-    $2::integer,
+    $2,
     $3::integer,
     $4::jsonb,
     'index_data_changed',
@@ -33,10 +35,10 @@ ON CONFLICT (uuid) DO NOTHING
 `
 
 type InsertCurrentIndexScheduleNotificationParams struct {
-	NotificationUuid string `db:"notification_uuid" json:"notification_uuid"`
-	ProjectID        int32  `db:"project_id" json:"project_id"`
-	UserID           int32  `db:"user_id" json:"user_id"`
-	Meta             []byte `db:"meta" json:"meta"`
+	NotificationUuid string               `db:"notification_uuid" json:"notification_uuid"`
+	ProjectID        *objectids.ProjectID `db:"project_id" json:"project_id"`
+	UserID           int32                `db:"user_id" json:"user_id"`
+	Meta             []byte               `db:"meta" json:"meta"`
 }
 
 func (q *Queries) InsertCurrentIndexScheduleNotification(ctx context.Context, arg InsertCurrentIndexScheduleNotificationParams) (int64, error) {
@@ -54,35 +56,35 @@ func (q *Queries) InsertCurrentIndexScheduleNotification(ctx context.Context, ar
 
 const listCurrentIndexScheduleProjects = `-- name: ListCurrentIndexScheduleProjects :many
 
-SELECT project.id::integer
+SELECT project.id
 FROM centry.project AS project
 WHERE project.create_success IS TRUE
-  AND project.id > $1::integer
+  AND project.id > $1
 ORDER BY project.id
 LIMIT $2::integer
 `
 
 type ListCurrentIndexScheduleProjectsParams struct {
-	AfterProjectID int32 `db:"after_project_id" json:"after_project_id"`
-	PageLimit      int32 `db:"page_limit" json:"page_limit"`
+	AfterProjectID objectids.ProjectID `db:"after_project_id" json:"after_project_id"`
+	PageLimit      int32               `db:"page_limit" json:"page_limit"`
 }
 
 // The unqualified toolkit table is intentional. These queries execute only
 // inside an authorized project transaction whose local search_path is the
 // exact p_<project_id> tenant schema.
-func (q *Queries) ListCurrentIndexScheduleProjects(ctx context.Context, arg ListCurrentIndexScheduleProjectsParams) ([]int32, error) {
+func (q *Queries) ListCurrentIndexScheduleProjects(ctx context.Context, arg ListCurrentIndexScheduleProjectsParams) ([]objectids.ProjectID, error) {
 	rows, err := q.db.Query(ctx, listCurrentIndexScheduleProjects, arg.AfterProjectID, arg.PageLimit)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	items := []int32{}
+	items := []objectids.ProjectID{}
 	for rows.Next() {
-		var project_id int32
-		if err := rows.Scan(&project_id); err != nil {
+		var id objectids.ProjectID
+		if err := rows.Scan(&id); err != nil {
 			return nil, err
 		}
-		items = append(items, project_id)
+		items = append(items, id)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err
@@ -95,21 +97,21 @@ SELECT toolkit.id,
        toolkit.type,
        jsonb_extract_path(toolkit.meta, 'indexes_meta') AS indexes_meta
 FROM elitea_tools AS toolkit
-WHERE toolkit.id > $1::integer
+WHERE toolkit.id > $1
   AND jsonb_typeof(toolkit.meta -> 'indexes_meta') = 'object'
 ORDER BY toolkit.id
 LIMIT $2::integer
 `
 
 type ListCurrentIndexScheduleToolkitsParams struct {
-	AfterToolkitID int32 `db:"after_toolkit_id" json:"after_toolkit_id"`
-	PageLimit      int32 `db:"page_limit" json:"page_limit"`
+	AfterToolkitID objectids.ToolkitID `db:"after_toolkit_id" json:"after_toolkit_id"`
+	PageLimit      int32               `db:"page_limit" json:"page_limit"`
 }
 
 type ListCurrentIndexScheduleToolkitsRow struct {
-	ID          int32  `db:"id" json:"id"`
-	Type        string `db:"type" json:"type"`
-	IndexesMeta []byte `db:"indexes_meta" json:"indexes_meta"`
+	ID          objectids.ToolkitID `db:"id" json:"id"`
+	Type        string              `db:"type" json:"type"`
+	IndexesMeta []byte              `db:"indexes_meta" json:"indexes_meta"`
 }
 
 func (q *Queries) ListCurrentIndexScheduleToolkits(ctx context.Context, arg ListCurrentIndexScheduleToolkitsParams) ([]ListCurrentIndexScheduleToolkitsRow, error) {
@@ -135,7 +137,7 @@ func (q *Queries) ListCurrentIndexScheduleToolkits(ctx context.Context, arg List
 const lockCurrentIndexScheduleToolkit = `-- name: LockCurrentIndexScheduleToolkit :one
 SELECT settings, meta
 FROM elitea_tools
-WHERE id = $1::integer
+WHERE id = $1
 FOR UPDATE
 `
 
@@ -144,7 +146,7 @@ type LockCurrentIndexScheduleToolkitRow struct {
 	Meta     []byte `db:"meta" json:"meta"`
 }
 
-func (q *Queries) LockCurrentIndexScheduleToolkit(ctx context.Context, toolkitID int32) (LockCurrentIndexScheduleToolkitRow, error) {
+func (q *Queries) LockCurrentIndexScheduleToolkit(ctx context.Context, toolkitID objectids.ToolkitID) (LockCurrentIndexScheduleToolkitRow, error) {
 	row := q.db.QueryRow(ctx, lockCurrentIndexScheduleToolkit, toolkitID)
 	var i LockCurrentIndexScheduleToolkitRow
 	err := row.Scan(&i.Settings, &i.Meta)
@@ -154,11 +156,11 @@ func (q *Queries) LockCurrentIndexScheduleToolkit(ctx context.Context, toolkitID
 const lockCurrentIndexScheduleToolkitMeta = `-- name: LockCurrentIndexScheduleToolkitMeta :one
 SELECT meta
 FROM elitea_tools
-WHERE id = $1::integer
+WHERE id = $1
 FOR UPDATE
 `
 
-func (q *Queries) LockCurrentIndexScheduleToolkitMeta(ctx context.Context, toolkitID int32) ([]byte, error) {
+func (q *Queries) LockCurrentIndexScheduleToolkitMeta(ctx context.Context, toolkitID objectids.ToolkitID) ([]byte, error) {
 	row := q.db.QueryRow(ctx, lockCurrentIndexScheduleToolkitMeta, toolkitID)
 	var meta []byte
 	err := row.Scan(&meta)
@@ -169,12 +171,12 @@ const updateCurrentIndexScheduleToolkitMeta = `-- name: UpdateCurrentIndexSchedu
 UPDATE elitea_tools
 SET meta = $1::jsonb,
     updated_at = (clock_timestamp() AT TIME ZONE 'UTC')
-WHERE id = $2::integer
+WHERE id = $2
 `
 
 type UpdateCurrentIndexScheduleToolkitMetaParams struct {
-	Meta      []byte `db:"meta" json:"meta"`
-	ToolkitID int32  `db:"toolkit_id" json:"toolkit_id"`
+	Meta      []byte              `db:"meta" json:"meta"`
+	ToolkitID objectids.ToolkitID `db:"toolkit_id" json:"toolkit_id"`
 }
 
 func (q *Queries) UpdateCurrentIndexScheduleToolkitMeta(ctx context.Context, arg UpdateCurrentIndexScheduleToolkitMetaParams) (int64, error) {

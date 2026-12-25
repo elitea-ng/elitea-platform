@@ -1,6 +1,7 @@
 package repos
 
 import (
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"testing"
 
 	"github.com/jackc/pgx/v5"
@@ -42,7 +43,7 @@ WHERE source_execution_id = $1`, source).Scan(&execution); err != nil {
 			overlap := &terminalHarness{wakeHarness: h.wakeHarness}
 			overlap.overlap("elitea_runtime.agent_idle_compactions", func() error {
 				return pgx.BeginFunc(t.Context(), h.pool, func(tx pgx.Tx) error {
-					return cancelParticipantIdleCompactions(t.Context(), pgxExecutor{queryer: tx}, 1, h.conversation, h.agent)
+					return cancelParticipantIdleCompactions(t.Context(), pgxExecutor{queryer: tx}, objectids.ProjectIDFromTestNumber(1), h.conversation, h.agent)
 				})
 			}, func() error {
 				return pgx.BeginFunc(t.Context(), h.pool, func(tx pgx.Tx) error {
@@ -78,21 +79,21 @@ func TestACloudTurnsClaimAndAWriterOfItsAnswerThatOverlapBothFinish(t *testing.T
 			h.raise(h.response, "fanout-interrupt-card-v1.json")
 			closeOpen(t, h.interruptHarness, h.response, domain.StateCancelled, domain.Closer{ActorUserID: interruptOwner})
 			harness := newHandoffHarness(t, h.pool)
-			thread := workspacehandoff.Thread{ProjectID: 1, ConversationUUID: h.conversation}
-			h.exec(`UPDATE p_1.chat_conversations SET source = 'local_work' WHERE id = $1`, h.conversationID)
+			thread := workspacehandoff.Thread{ProjectID: objectids.ProjectIDFromTestNumber(1), ConversationUUID: h.conversation}
+			h.exec(`UPDATE p_00000000000000000000000000000001.chat_conversations SET source = 'local_work' WHERE id = $1`, h.conversationID)
 			began, err := harness.service.Begin(t.Context(), beginRequest(thread, interruptOwner))
 			if err != nil {
 				t.Fatal(err)
 			}
 			idle, err := harness.service.Complete(t.Context(), workspacehandoff.CompleteRequest{
-				ProjectID: 1, HandoffID: began.Handoff.HandoffID, ActorUserID: interruptOwner, Epoch: began.Handoff.Epoch,
+				ProjectID: objectids.ProjectIDFromTestNumber(1), HandoffID: began.Handoff.HandoffID, ActorUserID: interruptOwner, Epoch: began.Handoff.Epoch,
 				HandoffRef: workspacestore.RefHandoff1,
 				SHA:        harness.publishSnapshot(t, thread, interruptOwner, began.Handoff.Epoch, "claim"),
 			})
 			if err != nil {
 				t.Fatal(err)
 			}
-			h.overlap("p_1.chat_conversations", func() error {
+			h.overlap("p_00000000000000000000000000000001.chat_conversations", func() error {
 				_, _, err := harness.service.StartCloudTurn(t.Context(), thread, idle.Epoch, h.execution, h.response)
 				return err
 			}, func() error { return write(h) })

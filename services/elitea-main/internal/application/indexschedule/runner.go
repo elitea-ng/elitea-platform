@@ -224,7 +224,7 @@ func (runner *Runner) RunDue(ctx context.Context, scanTime time.Time) (
 				// every project after it from being scanned (#3940).
 				result.DependencyErrors++
 				runner.logger.ErrorContext(ctx, "index schedules of a project could not be scanned",
-					"project_id", projectID.Int64(), "err", err)
+					"project_id", projectID.String(), "err", err)
 			}
 		}
 		projectCursor = projects[len(projects)-1]
@@ -396,7 +396,7 @@ func (runner *Runner) executeCandidate(
 // A schedule that cannot start stays due and is tried on every scan, so the same
 // message for the same occurrence is written once, not once a minute.
 func (runner *Runner) logCandidate(ctx context.Context, candidate Candidate, occurrence time.Time, message string, err error) {
-	key := fmt.Sprintf("%d/%d/%d/%s", candidate.ProjectID, candidate.ToolkitID, candidate.ScheduleUserID, candidate.IndexMetaID)
+	key := fmt.Sprintf("%s/%s/%d/%s", candidate.ProjectID, candidate.ToolkitID, candidate.ScheduleUserID, candidate.IndexMetaID)
 	line := occurrence.UTC().Format(time.RFC3339) + " " + message
 	if runner.logged[key] == line {
 		return
@@ -414,8 +414,8 @@ func StableIdempotencyKey(candidate Candidate, occurrence time.Time) string {
 	hash := sha256.New()
 	for _, value := range []string{
 		currentScheduleActionID,
-		strconv.FormatInt(candidate.ProjectID.Int64(), 10),
-		strconv.FormatInt(candidate.ToolkitID.Int64(), 10),
+		candidate.ProjectID.String(),
+		candidate.ToolkitID.String(),
 		candidate.IndexMetaID,
 		strconv.FormatInt(candidate.ScheduleUserID, 10),
 		revision,
@@ -467,8 +467,8 @@ func writeScheduleHashValue(hash scheduleHashWriter, value string) {
 }
 
 func validCandidate(candidate Candidate) bool {
-	return candidate.ProjectID > 0 &&
-		candidate.ToolkitID > 0 &&
+	return candidate.ProjectID.Valid() &&
+		candidate.ToolkitID.Valid() &&
 		candidate.ToolkitType != "" &&
 		len(candidate.ToolkitType) <= MaxCredentialTitleBytes &&
 		!strings.ContainsAny(candidate.ToolkitType, "\x00\r\n") &&
@@ -485,7 +485,7 @@ func validateProjectPage(projects []objectids.ProjectID, after objectids.Project
 	}
 	previous := after
 	for _, projectID := range projects {
-		if projectID <= previous {
+		if projectID.Compare(previous) <= 0 {
 			return ErrScheduleDependency
 		}
 		previous = projectID
@@ -502,7 +502,7 @@ func validateToolkitPage(
 	}
 	previous := after
 	for _, toolkit := range page {
-		if toolkit.ProjectID != projectID || toolkit.ToolkitID <= previous {
+		if toolkit.ProjectID != projectID || toolkit.ToolkitID.Compare(previous) <= 0 {
 			return ErrScheduleDependency
 		}
 		for _, candidate := range toolkit.Candidates {

@@ -20,14 +20,14 @@ const NOW = Date.parse('2026-10-20T12:00:00Z');
 const at = (offsetSeconds: number): string => new Date(NOW + offsetSeconds * 1000).toISOString();
 
 const row = (overrides: Partial<ActivityRowFields> = {}): ActivityRowFields => ({
-  id: '5',
+  id: '00000005-0000-4000-8001-000000000000',
   activity: { state: 'idle', since: at(-60) },
   lastActivityAt: at(-60),
   unread: false,
   ...overrides,
 });
 
-const frame = (fields: Record<string, unknown>): string => JSON.stringify({ conversation_id: 5, ...fields });
+const frame = (fields: Record<string, unknown>): string => JSON.stringify({ conversation_id: '00000005-0000-4000-8001-000000000000', ...fields });
 
 afterEach(() => resetConversationActivityOverlay());
 
@@ -40,17 +40,17 @@ describe('parsing', () => {
 
   it('parses only a frame with a conversation id', () => {
     expect(parseActivityFrame(frame({ conversation_uuid: 'ABC', state: 'running', since: at(0), last_activity_at: at(0) }))).toEqual({
-      conversationId: '5',
+      conversationId: '00000005-0000-4000-8001-000000000000',
       conversationUuid: 'abc',
       state: 'running',
       since: at(0),
       lastActivityAt: at(0),
     });
-    expect(parseActivityFrame(frame({ unread_hint: false, read_at: at(1) }))).toEqual({ conversationId: '5', unreadHint: false, readAt: at(1) });
+    expect(parseActivityFrame(frame({ unread_hint: false, read_at: at(1) }))).toEqual({ conversationId: '00000005-0000-4000-8001-000000000000', unreadHint: false, readAt: at(1) });
     // A chat id is a number today and a GUID after the switch (ADR-0068): both are read, as text.
-    expect(parseActivityFrame(JSON.stringify({ conversation_id: '5' }))).toEqual({ conversationId: '5' });
+    expect(parseActivityFrame(JSON.stringify({ conversation_id: '00000005-0000-4000-8001-000000000000' }))).toEqual({ conversationId: '00000005-0000-4000-8001-000000000000' });
     expect(parseActivityFrame(JSON.stringify({ conversation_id: '0f8fad5b-d9cb-469f-a165-70867728950e' }))).toEqual({ conversationId: '0f8fad5b-d9cb-469f-a165-70867728950e' });
-    for (const bad of ['nope', 'null', '{}', JSON.stringify({ conversation_id: -1 }), JSON.stringify({ conversation_id: '' }), JSON.stringify({ conversation_id: 0 })]) {
+    for (const bad of ['nope', 'null', '{}', JSON.stringify({ conversation_id: -1 }), JSON.stringify({ conversation_id: '' }), JSON.stringify({ conversation_id: null })]) {
       expect(parseActivityFrame(bad)).toBeNull();
     }
   });
@@ -83,9 +83,9 @@ describe('the overlay', () => {
 
   it('reads a row locally, then by the server marker, and a later answer is unread again', () => {
     const unread = row({ unread: true });
-    markReadLocally('5', NOW);
+    markReadLocally('00000005-0000-4000-8001-000000000000', NOW);
     expect(resolveRowActivity(unread).unread).toBe(false);
-    confirmReadLocally('5', at(-30));
+    confirmReadLocally('00000005-0000-4000-8001-000000000000', at(-30));
     expect(resolveRowActivity(unread).unread).toBe(false);
     applyActivityFrame(parseActivityFrame(frame({ state: 'idle', last_activity_at: at(90), unread_hint: true }))!);
     expect(resolveRowActivity(unread).unread).toBe(true);
@@ -102,25 +102,25 @@ describe('the overlay', () => {
 
   it('never moves the read marker back on the server\'s answer', () => {
     const unread = row({ unread: true, lastActivityAt: at(-10) });
-    markReadLocally('5', NOW);
-    confirmReadLocally('5', at(-30));
+    markReadLocally('00000005-0000-4000-8001-000000000000', NOW);
+    confirmReadLocally('00000005-0000-4000-8001-000000000000', at(-30));
     expect(resolveRowActivity(unread).unread).toBe(false);
   });
 
   it('reads optimistically up to now only, and a failed read puts the previous marker back', () => {
     // An answer after the client's clock stays unread: no allowance hides it.
-    expect(markReadLocally('5', NOW)).toBeTypeOf('function');
+    expect(markReadLocally('00000005-0000-4000-8001-000000000000', NOW)).toBeTypeOf('function');
     expect(resolveRowActivity(row({ unread: true, lastActivityAt: at(30) })).unread).toBe(true);
 
     resetConversationActivityOverlay();
     const unread = row({ unread: true });
-    const undo = markReadLocally('5', NOW);
+    const undo = markReadLocally('00000005-0000-4000-8001-000000000000', NOW);
     expect(resolveRowActivity(unread).unread).toBe(false);
     undo();
     expect(resolveRowActivity(unread).unread).toBe(true);
 
     // A newer marker that arrived meanwhile (another device) is kept.
-    const undoLater = markReadLocally('5', NOW);
+    const undoLater = markReadLocally('00000005-0000-4000-8001-000000000000', NOW);
     applyActivityFrame(parseActivityFrame(frame({ unread_hint: false, read_at: at(60) }))!);
     undoLater();
     expect(resolveRowActivity(unread).unread).toBe(false);
@@ -146,18 +146,18 @@ describe('the overlay', () => {
     expect(resolveRowActivity(unread).unread).toBe(true);
     markReadLocally('u-1', NOW);
     // The server answers with the number.
-    confirmReadLocally('5', at(0));
+    confirmReadLocally('00000005-0000-4000-8001-000000000000', at(0));
     expect(resolveRowActivity(unread).unread).toBe(false);
   });
 
   it('settles a running overlay to idle on settleActivityLocally even when server refetch keeps the same last_activity_at, while preserving needs_you', () => {
     applyActivityFrame(parseActivityFrame(frame({ state: 'running', last_activity_at: at(10) }))!);
     expect(resolveRowActivity(row({ activity: { state: 'idle', since: at(10) }, lastActivityAt: at(10) })).state).toBe('running');
-    settleActivityLocally('5');
+    settleActivityLocally('00000005-0000-4000-8001-000000000000');
     expect(resolveRowActivity(row({ activity: { state: 'idle', since: at(10) }, lastActivityAt: at(10) })).state).toBe('idle');
 
     applyActivityFrame(parseActivityFrame(frame({ state: 'needs_you', last_activity_at: at(20) }))!);
-    settleActivityLocally('5');
+    settleActivityLocally('00000005-0000-4000-8001-000000000000');
     expect(resolveRowActivity(row({ activity: { state: 'needs_you', since: at(20) }, lastActivityAt: at(20) })).state).toBe('needs_you');
   });
 });
@@ -177,13 +177,13 @@ describe('what a row shows', () => {
   });
 
   it('counts needs you over the whole group, live for the rows it holds', () => {
-    const rows = [row({ id: '1', activity: { state: 'needs_you' } }), row({ id: '2' })];
+    const rows = [row({ id: '00000001-0000-4000-8001-000000000000', activity: { state: 'needs_you' } }), row({ id: '00000002-0000-4000-8001-000000000000' })];
     expect(countNeedsYou(rows, 3)).toBe(3);
     expect(countNeedsYou(rows)).toBe(1);
-    applyActivityFrame(parseActivityFrame(JSON.stringify({ conversation_id: 2, state: 'needs_you', last_activity_at: at(10) }))!);
-    applyActivityFrame(parseActivityFrame(JSON.stringify({ conversation_id: 1, state: 'idle', last_activity_at: at(10) }))!);
+    applyActivityFrame(parseActivityFrame(JSON.stringify({ conversation_id: '00000002-0000-4000-8001-000000000000', state: 'needs_you', last_activity_at: at(10) }))!);
+    applyActivityFrame(parseActivityFrame(JSON.stringify({ conversation_id: '00000001-0000-4000-8001-000000000000', state: 'idle', last_activity_at: at(10) }))!);
     expect(countNeedsYou(rows, 3)).toBe(3);
-    applyActivityFrame(parseActivityFrame(JSON.stringify({ conversation_id: 2, state: 'idle', last_activity_at: at(20) }))!);
+    applyActivityFrame(parseActivityFrame(JSON.stringify({ conversation_id: '00000002-0000-4000-8001-000000000000', state: 'idle', last_activity_at: at(20) }))!);
     expect(countNeedsYou(rows, 3)).toBe(2);
   });
 });

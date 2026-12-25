@@ -23,7 +23,7 @@ describe('selectPersonalProjectId', () => {
   });
 
   it('returns the id the user carries', () => {
-    expect(selectPersonalProjectId({ auth: { getUser: () => ({ personal_project_id: '7' }) } })).toBe('7');
+    expect(selectPersonalProjectId({ auth: { getUser: () => ({ personal_project_id: '00000007-0000-4000-8001-000000000000' }) } })).toBe('00000007-0000-4000-8001-000000000000');
   });
 });
 

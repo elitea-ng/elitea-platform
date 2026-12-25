@@ -32,7 +32,7 @@ type projectStub struct {
 
 func (p *projectStub) WorkerEgressProjectEntries(_ context.Context, projectID objectids.ProjectID) ([]string, error) {
 	p.calls++
-	return p.entries[projectID.Int64()], p.err
+	return p.entries[testNumber(projectID)], p.err
 }
 
 type inputStub struct {
@@ -68,7 +68,7 @@ func (i *inputStub) InputEntries(_ context.Context, bundle string, ids []string)
 
 func agentCommand(governed bool) *runtimev1.WorkerCommandV1 {
 	command := &runtimev1.WorkerCommandV1{
-		ResourceProjectId: "7",
+		ResourceProjectId: "00000000-0000-0000-0000-000000000007",
 		InputBundleRef:    &runtimev1.ExecutionInputBundleReferenceV1{InputBundleId: "bundle-1"},
 		CapabilityCommand: &runtimev1.WorkerCommandV1_AgentExecution{
 			AgentExecution: &runtimev1.AgentExecutionCommandV1{RequestEntryId: "agent-request"},
@@ -186,7 +186,7 @@ func TestGovernedForcesTheAllowlist(t *testing.T) {
 // allowlist refuses every public host rather than opening them.
 func TestEmptyAllowlistIsStillAPolicy(t *testing.T) {
 	command := &runtimev1.WorkerCommandV1{
-		ResourceProjectId: "7",
+		ResourceProjectId: "00000000-0000-0000-0000-000000000007",
 		InputBundleRef:    &runtimev1.ExecutionInputBundleReferenceV1{InputBundleId: "bundle-1"},
 		CapabilityCommand: &runtimev1.WorkerCommandV1_ToolkitCallTool{
 			ToolkitCallTool: &runtimev1.ToolkitCallToolCommandV1{SettingsEntryId: "settings"},

@@ -209,7 +209,7 @@ const ChatPage = memo(({ editorCallbacks, entitySubmenus }: ChatPageProps) => {
    * showing while it revalidates instead of collapsing to skeletons.
    */
   const handleConversationCreated = useCallback(
-    (created: { readonly id?: string | number; readonly uuid?: string; readonly activeParticipantId?: string }) => {
+    (created: { readonly id?: string; readonly uuid?: string; readonly activeParticipantId?: string }) => {
       if (created.id === undefined) return;
       if (created.activeParticipantId) remember(chatAddressId(created), created.activeParticipantId);
       void queryClient.invalidateQueries({ queryKey: ['folder', 'list'] });

@@ -110,7 +110,7 @@ func routesRouter(service RouteService) http.Handler {
 }
 
 const teamRoute = `{"name":"Security team","enabled":true,"min_severity":"medium","min_confidence":"high",` +
-	`"categories":["access"],"project_ids":[0,12],"include_floor_types":false,"include_derived":true,` +
+	`"categories":["access"],"project_ids":["00000000-0000-0000-0000-000000000012"],"include_platform":true,"include_floor_types":false,"include_derived":true,` +
 	`"recipients":{"kind":"users","permission":null,"roles":[],"user_ids":[31,32]},` +
 	`"channels":["bell","email_digest"],"rate_cap_per_hour":5,"digest_hour_utc":6}`
 
@@ -119,7 +119,7 @@ const teamRoute = `{"name":"Security team","enabled":true,"min_severity":"medium
 func defaultRouteBody(change func(map[string]any)) string {
 	body := map[string]any{
 		"name": "Default security route", "enabled": true, "min_severity": "high", "min_confidence": "medium",
-		"categories": []string{}, "project_ids": []int64{}, "include_floor_types": true, "include_derived": true,
+		"categories": []string{}, "project_ids": []string{}, "include_floor_types": true, "include_derived": true,
 		"recipients": map[string]any{"kind": "permission", "permission": "security.signals.view", "roles": []string{}, "user_ids": []int64{}},
 		"channels":   []string{"bell", "email"}, "rate_cap_per_hour": 20, "digest_hour_utc": 8,
 	}
@@ -166,7 +166,7 @@ func TestRoutesAPICreatesReadsUpdatesAndDeletesARoute(t *testing.T) {
 	if created.ID != 2 || created.IsDefault || created.MinSeverity != "medium" || created.MinConfidence != "high" ||
 		created.Recipients.Kind != "users" || len(created.Recipients.UserIDs) != 2 || created.RateCapPerHour != 5 ||
 		created.DigestHourUTC != 6 || strings.Join(created.Channels, ",") != "bell,email_digest" ||
-		strings.Join(created.Categories, ",") != "access" || len(created.ProjectIDs) != 2 || created.IncludeFloorTypes {
+		strings.Join(created.Categories, ",") != "access" || len(created.ProjectIDs) != 1 || !created.IncludePlatform || created.IncludeFloorTypes {
 		t.Fatalf("created %+v", created)
 	}
 	if annotation.Action != "security_signal_route.created" || annotation.EntityID == nil || *annotation.EntityID != 2 ||
@@ -217,7 +217,7 @@ func TestRoutesAPIRefusesUnroutingAFloorTypeAndAcceptsWidening(t *testing.T) {
 	for name, change := range map[string]func(map[string]any){
 		"floor types off": func(b map[string]any) { b["include_floor_types"] = false },
 		"disabled":        func(b map[string]any) { b["enabled"] = false },
-		"one project":     func(b map[string]any) { b["project_ids"] = []int64{12} },
+		"one project":     func(b map[string]any) { b["project_ids"] = []string{"00000000-0000-0000-0000-000000000012"} },
 		"one category":    func(b map[string]any) { b["categories"] = []string{"access"} },
 		"other holders": func(b map[string]any) {
 			b["recipients"] = map[string]any{"kind": "users", "permission": nil, "roles": []string{}, "user_ids": []int64{31}}

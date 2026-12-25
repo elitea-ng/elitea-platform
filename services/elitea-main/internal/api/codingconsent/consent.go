@@ -17,6 +17,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/adminmcp"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/personalproject"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
@@ -50,7 +51,7 @@ func New(admin nativeauth.ResourceConsent, pool *pgxpool.Pool) Consent {
 
 // codingProject is a project of the person as the page names it.
 type codingProject struct {
-	id       int64
+	id       objectids.ProjectID
 	name     string
 	personal bool
 }
@@ -160,7 +161,7 @@ func (c Consent) Offer(ctx context.Context, resource nativeauth.Resource, person
 
 func (c Consent) projectMCPOffer(ctx context.Context, resource nativeauth.Resource) (nativeauth.ResourceOffer, error) {
 	offer := codingScopeOffer(resource.Kind)
-	name := "project " + strconv.FormatInt(resource.ProjectID.Int64(), 10)
+	name := "project " + resource.ProjectID.String()
 	if c.db != nil {
 		var projectName string
 		err := c.db.QueryRow(ctx, `SELECT name FROM centry.project WHERE id = $1`, resource.ProjectID).Scan(&projectName)

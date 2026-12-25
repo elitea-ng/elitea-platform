@@ -87,12 +87,12 @@ SELECT j.capability_id = 'toolkit.call_tool.v1',
        COALESCE((
            SELECT CASE
                       WHEN convert_from(e.content_bytes, 'UTF8')::jsonb ->> 'type' = 'artifact'
-                      THEN (convert_from(e.content_bytes, 'UTF8')::jsonb ->> 'id')::bigint
+                      THEN (convert_from(e.content_bytes, 'UTF8')::jsonb ->> 'id')::uuid
                   END
            FROM elitea_runtime.input_bundle_entries AS e
            WHERE e.input_bundle_id = j.input_bundle_id
              AND e.semantic_role = 'toolkit.call_tool.settings'
-       ), 0)
+       ), '00000000-0000-0000-0000-000000000000'::uuid)
 FROM elitea_runtime.execution_jobs AS j
 WHERE j.execution_id = $1 AND j.generation = $2`,
 		claim.ExecutionID, claim.Generation,
@@ -106,10 +106,10 @@ WHERE j.execution_id = $1 AND j.generation = $2`,
 	if !toolRun {
 		return authorization, nil
 	}
-	if toolkitID <= 0 {
+	if !toolkitID.Valid() {
 		return RuntimeContextAuthorization{}, ErrContentUnauthorized
 	}
-	schema := tenantschema.QuoteIntOrInvalid(authorization.ResourceProjectID.Int64())
+	schema := tenantschema.QuoteOrInvalid(authorization.ResourceProjectID.String())
 	var artifact bool
 	err = r.store.QueryRow(ctx,
 		`SELECT EXISTS (SELECT 1 FROM `+schema+`.elitea_tools WHERE id = $1 AND type = 'artifact')`,
@@ -205,7 +205,7 @@ WHERE c.claim_id = $1
 		return PublicRuntimeClaimScope{}, fmt.Errorf("resolve public runtime claim: %w", err)
 	}
 	scope.ActorID, err = strconv.ParseInt(actor, 10, 64)
-	if err != nil || scope.ActorID <= 0 || scope.ProjectID <= 0 {
+	if err != nil || scope.ActorID <= 0 || !scope.ProjectID.Valid() {
 		return PublicRuntimeClaimScope{}, ErrContentUnauthorized
 	}
 	return scope, nil
@@ -377,7 +377,7 @@ WHERE c.claim_id = $1
 	if err != nil {
 		return RuntimeContextAuthorization{}, fmt.Errorf("authorize runtime context: %w", err)
 	}
-	if authorization.ResourceProjectID <= 0 {
+	if !authorization.ResourceProjectID.Valid() {
 		return RuntimeContextAuthorization{}, errors.New("authorize runtime context: invalid project")
 	}
 	if authorization.ActorID == "" || authorization.Initiator == "" {

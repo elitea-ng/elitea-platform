@@ -36,13 +36,13 @@ func (f *fakeThreads) RunActive(context.Context, objectids.ProjectID, string) (b
 
 func idleThread(agent bool, version int64) ThreadTarget {
 	return ThreadTarget{
-		Target: Target{ConversationUUID: thread, ParticipantID: 21, Agent: agent}, VersionID: objectids.ApplicationVersionIDFromInt64(version), Idle: true,
+		Target: Target{ConversationUUID: thread, ParticipantID: 21, Agent: agent}, VersionID: objectids.ApplicationVersionIDFromTestNumber(uint64(version)), Idle: true,
 	}
 }
 
 func threadTurn() ThreadTurn {
 	return ThreadTurn{
-		ProjectID: 1, ConversationUUID: thread, ActorUserID: 7, QuestionID: "q-1", Prompt: "Check the build.",
+		ProjectID: objectids.ProjectIDFromTestNumber(1), ConversationUUID: thread, ActorUserID: 7, QuestionID: "q-1", Prompt: "Check the build.",
 		TriggerOrigin: executiondomain.TriggerOriginSchedule,
 	}
 }
@@ -115,9 +115,9 @@ func TestStartThreadTurnRefusals(t *testing.T) {
 		{"manual origin", &fakeThreads{target: idleThread(true, 5)},
 			func(turn *ThreadTurn) { turn.TriggerOrigin = executiondomain.TriggerOriginManual }, workspacehandoff.ErrInvalid},
 		{"governed, other version", &fakeThreads{target: idleThread(true, 6)},
-			func(turn *ThreadTurn) { turn.VersionID = 5 }, ErrThreadVersion},
+			func(turn *ThreadTurn) { turn.VersionID = objectids.ApplicationVersionIDFromTestNumber(5) }, ErrThreadVersion},
 		{"governed, model thread", &fakeThreads{target: idleThread(false, 0)},
-			func(turn *ThreadTurn) { turn.VersionID = 5 }, ErrThreadVersion},
+			func(turn *ThreadTurn) { turn.VersionID = objectids.ApplicationVersionIDFromTestNumber(5) }, ErrThreadVersion},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -140,7 +140,7 @@ func TestStartThreadTurnRefusals(t *testing.T) {
 func TestStartThreadTurnGovernedVersionMatches(t *testing.T) {
 	starter := &recordingStarter{}
 	turn := threadTurn()
-	turn.VersionID = 5
+	turn.VersionID = objectids.ApplicationVersionIDFromTestNumber(5)
 	if _, err := threadService(&fakeThreads{target: idleThread(true, 5)}, starter).StartThreadTurn(context.Background(), turn); err != nil {
 		t.Fatal(err)
 	}
@@ -179,7 +179,7 @@ func TestThreadSeamWithoutThreads(t *testing.T) {
 	if _, err := service.StartThreadTurn(context.Background(), threadTurn()); !errors.Is(err, workspacehandoff.ErrUnavailable) {
 		t.Fatalf("start err = %v", err)
 	}
-	if _, _, err := service.HandedOffThread(context.Background(), 1, thread); !errors.Is(err, workspacehandoff.ErrUnavailable) {
+	if _, _, err := service.HandedOffThread(context.Background(), objectids.ProjectIDFromTestNumber(1), thread); !errors.Is(err, workspacehandoff.ErrUnavailable) {
 		t.Fatalf("handed off err = %v", err)
 	}
 	var nilService *Service
@@ -190,19 +190,19 @@ func TestThreadSeamWithoutThreads(t *testing.T) {
 
 func TestThreadHandedOffAndRunActive(t *testing.T) {
 	service := threadService(&fakeThreads{target: idleThread(true, 5), active: true}, &recordingStarter{})
-	if target, ok, err := service.HandedOffThread(context.Background(), 1, thread); err != nil || !ok || target.VersionID != 5 {
+	if target, ok, err := service.HandedOffThread(context.Background(), objectids.ProjectIDFromTestNumber(1), thread); err != nil || !ok || target.VersionID != objectids.ApplicationVersionIDFromTestNumber(5) {
 		t.Fatalf("handed off = %+v, %v, %v", target, ok, err)
 	}
 	for _, missing := range []error{workspacehandoff.ErrNotFound, workspacehandoff.ErrNotLocalWork} {
 		service := threadService(&fakeThreads{err: missing}, &recordingStarter{})
-		if _, ok, err := service.HandedOffThread(context.Background(), 1, thread); err != nil || ok {
+		if _, ok, err := service.HandedOffThread(context.Background(), objectids.ProjectIDFromTestNumber(1), thread); err != nil || ok {
 			t.Fatalf("%v: handed off = %v, %v", missing, ok, err)
 		}
 	}
-	if active, err := service.RunActive(context.Background(), 1, ""); err != nil || active {
+	if active, err := service.RunActive(context.Background(), objectids.ProjectIDFromTestNumber(1), ""); err != nil || active {
 		t.Fatalf("no execution: active = %v, %v", active, err)
 	}
-	if active, err := service.RunActive(context.Background(), 1, "exec"); err != nil || !active {
+	if active, err := service.RunActive(context.Background(), objectids.ProjectIDFromTestNumber(1), "exec"); err != nil || !active {
 		t.Fatalf("active = %v, %v", active, err)
 	}
 }

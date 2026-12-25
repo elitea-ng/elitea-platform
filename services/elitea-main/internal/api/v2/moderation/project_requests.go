@@ -60,6 +60,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"strconv"
 	"strings"
@@ -89,7 +90,7 @@ type ProjectProvisioner interface {
 // the given user's personal project id. Satisfied by
 // internal/application/personalproject.Ensurer.
 type PersonalProjectEnsurer interface {
-	Ensure(ctx context.Context, userID int64) (int64, error)
+	Ensure(ctx context.Context, userID int64) (objectids.ProjectID, error)
 }
 
 // WithProjectProvisioner supplies the pipeline an APPROVED Project Request
@@ -206,7 +207,7 @@ func (h *Handler) CreateProjectRequest(w http.ResponseWriter, r *http.Request) {
 	// project 0 would be invisible to the admin queue's project filter and
 	// meaningless everywhere else that reads it.
 	projectID, err := h.personalProjects.Ensure(r.Context(), userID)
-	if err != nil || projectID <= 0 {
+	if err != nil || projectID.IsZero() {
 		writeModerationError(w, http.StatusInternalServerError, "failed to resolve your personal project")
 		return
 	}

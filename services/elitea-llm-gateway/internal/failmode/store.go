@@ -181,11 +181,11 @@ var ErrNoBudgetRow = errors.New("failmode: no budget row")
 // this gateway writes, and a different spelling would report zero spend against
 // a real limit.
 const (
-	// ScopeProject bills the whole project. Its scope_id is the numeric project
-	// id as text.
+	// ScopeProject bills the whole project. Its scope_id is the canonical GUID
+	// text of the project.
 	ScopeProject = "project"
 	// ScopeUser bills one member within one project (issue #321). Its scope_id
-	// is "{project_id}:{user_id}" — see UserScopeID.
+	// is "{project GUID}:{user number}" — see UserScopeID.
 	ScopeUser = "user"
 )
 
@@ -212,7 +212,7 @@ func UserIDFromScopeID(scopeID string) (int, bool) {
 	// function a test of "is this a well-formed member key" rather than "does
 	// this string end in a number", so a truncated or mis-joined key is caught
 	// instead of resolving to a real member of the wrong project.
-	if projectID, err := strconv.Atoi(head); err != nil || projectID <= 0 {
+	if projectID, err := objectids.ParseProjectID(head); err != nil || !projectID.Valid() {
 		return 0, false
 	}
 	userID, err := strconv.Atoi(rest)
@@ -254,9 +254,9 @@ func (s *Store) ReadSnapshot(ctx context.Context, projectID objectids.ProjectID,
 			// silently admit a capped member, so this is an error.
 			return Snapshot{}, fmt.Errorf("failmode: malformed user scope_id %q", scopeID)
 		}
-		row = s.db.QueryRow(ctx, userSnapshotSQL, projectID.Int64(), scope, scopeID, periodStartUnix, NanoUSD, userID)
+		row = s.db.QueryRow(ctx, userSnapshotSQL, projectID, scope, scopeID, periodStartUnix, NanoUSD, userID)
 	default:
-		row = s.db.QueryRow(ctx, snapshotSQL, projectID.Int64(), scope, scopeID, periodStartUnix, NanoUSD)
+		row = s.db.QueryRow(ctx, snapshotSQL, projectID, scope, scopeID, periodStartUnix, NanoUSD)
 	}
 
 	var (
@@ -302,7 +302,7 @@ func (s *Store) ReadSnapshot(ctx context.Context, projectID objectids.ProjectID,
 // used where the caller has not already loaded a full snapshot.
 func (s *Store) PerProjectFailMode(ctx context.Context, projectID objectids.ProjectID) (string, error) {
 	row := s.db.QueryRow(ctx,
-		`SELECT nats_fail_mode FROM gateway.project_budget WHERE project_id = $1`, projectID.Int64())
+		`SELECT nats_fail_mode FROM gateway.project_budget WHERE project_id = $1`, projectID)
 	var mode *string
 	if err := row.Scan(&mode); err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
@@ -350,7 +350,7 @@ func (s *Store) PersistOutageDelta(ctx context.Context, d OutageDelta) error {
 	}
 
 	if _, err := tx.ExecAffected(ctx, outageUpsertSQL,
-		d.ProjectID.Int64(), d.OrgID, d.Scope, d.ScopeID,
+		d.ProjectID, d.OrgID, d.Scope, d.ScopeID,
 		d.PeriodStart, d.PeriodEnd, d.DeltaNanoUSD,
 	); err != nil {
 		return fmt.Errorf("failmode: persist outage delta: %w", err)
@@ -427,7 +427,7 @@ func (s *Store) PersistHealthyDelta(ctx context.Context, d OutageDelta) error {
 		return fmt.Errorf("failmode: claim healthy event id: %w", err)
 	}
 	affected, err := tx.ExecAffected(ctx, healthyUpsertSQL,
-		d.ProjectID.Int64(), d.OrgID, d.Scope, d.ScopeID,
+		d.ProjectID, d.OrgID, d.Scope, d.ScopeID,
 		d.PeriodStart, d.PeriodEnd, d.DeltaNanoUSD,
 	)
 	if err != nil {
@@ -435,7 +435,7 @@ func (s *Store) PersistHealthyDelta(ctx context.Context, d OutageDelta) error {
 	}
 	if affected == 0 {
 		if _, err := tx.ExecAffected(ctx, outageUpsertSQL,
-			d.ProjectID.Int64(), d.OrgID, d.Scope, d.ScopeID,
+			d.ProjectID, d.OrgID, d.Scope, d.ScopeID,
 			d.PeriodStart, d.PeriodEnd, d.DeltaNanoUSD,
 		); err != nil {
 			return fmt.Errorf("failmode: persist delta onto an outage-owned row: %w", err)
@@ -566,7 +566,7 @@ const (
 // bounded text column trimmed to its width.
 func usageEventArgs(d OutageDelta) []any {
 	args := []any{
-		d.EventID, d.ProjectID.Int64(), d.Usage.UserID,
+		d.EventID, d.ProjectID, d.Usage.UserID,
 		requestlog.Truncate(d.Usage.Provider, usageProviderBytes),
 		requestlog.Truncate(d.Usage.Model, usageModelBytes),
 		d.Usage.PromptTokens, d.Usage.CompletionTokens,
@@ -666,7 +666,7 @@ type OutageDelta struct {
 func (d OutageDelta) validate() error {
 	switch {
 	case !d.ProjectID.Valid():
-		return fmt.Errorf("failmode: non-positive project_id %d", d.ProjectID)
+		return fmt.Errorf("failmode: missing project_id")
 	case d.Usage != nil && d.EventID == "":
 		return errors.New("failmode: usage dimensions without event_id")
 	case d.Scope == "":

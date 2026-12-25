@@ -31,10 +31,10 @@ type savedChildScopeCaptureFixture struct {
 	reads       int
 }
 
-func (fixture *savedChildScopeCaptureFixture) ReadFrozenSavedChildVersion(_ context.Context, _ ContentClaim, app, version uint64, full string) (json.RawMessage, error) {
+func (fixture *savedChildScopeCaptureFixture) ReadFrozenSavedChildVersion(_ context.Context, _ ContentClaim, app objectids.ApplicationID, version objectids.ApplicationVersionID, full string) (json.RawMessage, error) {
 	fixture.reads++
 	raw, ok := fixture.definitions[full]
-	if !ok || scope.FrozenDefinitionDigest(7, app, version, raw) != full {
+	if !ok || scope.FrozenDefinitionDigest(objectids.ProjectIDFromTestNumber(7), app, version, raw) != full {
 		return nil, scope.ErrDenied
 	}
 	return bytes.Clone(raw), nil
@@ -45,22 +45,22 @@ func childVersionFixture(t *testing.T, app, version uint64, instructions string,
 	if err != nil {
 		t.Fatal(err)
 	}
-	raw, err = FreezeHTTPChildVersion(objectids.ApplicationID(int64(app)), objectids.ApplicationVersionID(int64(version)), raw)
+	raw, err = FreezeHTTPChildVersion(objectids.ApplicationIDFromTestNumber(app), objectids.ApplicationVersionIDFromTestNumber(version), raw)
 	if err != nil {
 		t.Fatal(err)
 	}
-	return raw, scope.FrozenDefinitionDigest(7, app, version, raw)
+	return raw, scope.FrozenDefinitionDigest(objectids.ProjectIDFromTestNumber(7), objectids.ApplicationIDFromTestNumber(app), objectids.ApplicationVersionIDFromTestNumber(version), raw)
 }
 func childToolFixture(alias string, app, version uint64) any {
-	return map[string]any{"type": "application", "toolkit_name": alias, "settings": map[string]any{"application_id": app, "application_version_id": version}}
+	return map[string]any{"type": "application", "toolkit_name": alias, "settings": map[string]any{"application_id": objectids.ApplicationIDFromTestNumber(app), "application_version_id": objectids.ApplicationVersionIDFromTestNumber(version)}}
 }
 func childParentFixture(t *testing.T, instructions string, tools []any) scope.OwningDefinition {
 	t.Helper()
 	raw, full := childVersionFixture(t, 11, 12, instructions, tools)
-	return scope.OwningDefinition{ThreadID: "root", ResourceProjectID: 7, ActorID: 9, ApplicationID: 11, VersionID: 12, FrozenDefinitionSHA256: full, Instructions: instructions, PreRedemptionVersion: raw}
+	return scope.OwningDefinition{ThreadID: "root", ResourceProjectID: objectids.ProjectIDFromTestNumber(7), ActorID: 9, ApplicationID: objectids.ApplicationIDFromTestNumber(11), VersionID: objectids.ApplicationVersionIDFromTestNumber(12), FrozenDefinitionSHA256: full, Instructions: instructions, PreRedemptionVersion: raw}
 }
 func childRegistrationFixture(parent scope.OwningDefinition, app, version uint64, full string) scope.Registration {
-	return scope.Registration{SchemaVersion: scope.Schema, Family: scope.OriginalFamily{Kind: "agent_native", ParentThreadID: parent.ThreadID, ChildThreadID: "actual/child", NodeID: SavedApplicationCallName(app, version), OriginalInvocationID: "original-turn", OriginalCallID: "call-a", OriginalBatchSHA256: scope.Digest([]byte("batch-a")), OriginalLineageWireB64: "YQ==", Ordinal: 1, InputSHA256: scope.Digest([]byte("arguments")), CatalogSHA256: scope.Digest([]byte("catalog")), AdmittedThreads: []string{"actual/child"}}, Selected: scope.SavedSelector{ApplicationID: app, VersionID: version, FrozenDefinitionSHA256: full}, Purposes: []scope.Purpose{scope.NestedHTTP}, Members: []scope.RequestedMember{{ThreadID: "actual/child", FrozenDefinitionSHA256: full}}}
+	return scope.Registration{SchemaVersion: scope.Schema, Family: scope.OriginalFamily{Kind: "agent_native", ParentThreadID: parent.ThreadID, ChildThreadID: "actual/child", NodeID: SavedApplicationCallName(objectids.ApplicationIDFromTestNumber(app), objectids.ApplicationVersionIDFromTestNumber(version)), OriginalInvocationID: "original-turn", OriginalCallID: "call-a", OriginalBatchSHA256: scope.Digest([]byte("batch-a")), OriginalLineageWireB64: "YQ==", Ordinal: 1, InputSHA256: scope.Digest([]byte("arguments")), CatalogSHA256: scope.Digest([]byte("catalog")), AdmittedThreads: []string{"actual/child"}}, Selected: scope.SavedSelector{ApplicationID: objectids.ApplicationIDFromTestNumber(app), VersionID: objectids.ApplicationVersionIDFromTestNumber(version), FrozenDefinitionSHA256: full}, Purposes: []scope.Purpose{scope.NestedHTTP}, Members: []scope.RequestedMember{{ThreadID: "actual/child", FrozenDefinitionSHA256: full}}}
 }
 
 func TestCapturedChildUsesMainFrozenWireAndExactGeneratedSelectedIDs(t *testing.T) {
@@ -72,7 +72,7 @@ func TestCapturedChildUsesMainFrozenWireAndExactGeneratedSelectedIDs(t *testing.
 		t.Fatal(err)
 	}
 	request := childRegistrationFixture(parent, 31, 41, full)
-	captured, err := source.CaptureSavedChildCatalog(context.Background(), ContentClaim{}, HTTPActionInput{ProjectID: 7, ActorID: 9}, parent, request)
+	captured, err := source.CaptureSavedChildCatalog(context.Background(), ContentClaim{}, HTTPActionInput{ProjectID: objectids.ProjectIDFromTestNumber(7), ActorID: 9}, parent, request)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -90,7 +90,7 @@ func TestCapturedChildUsesMainFrozenWireAndExactGeneratedSelectedIDs(t *testing.
 		t.Fatal("large numeric token lost before child materialization")
 	}
 	request.Family.NodeID = "editable display name"
-	if _, err = source.CaptureSavedChildCatalog(context.Background(), ContentClaim{}, HTTPActionInput{ProjectID: 7, ActorID: 9}, parent, request); err == nil {
+	if _, err = source.CaptureSavedChildCatalog(context.Background(), ContentClaim{}, HTTPActionInput{ProjectID: objectids.ProjectIDFromTestNumber(7), ActorID: 9}, parent, request); err == nil {
 		t.Fatal("display alias selected native child")
 	}
 }
@@ -100,7 +100,7 @@ func TestCapturedChildRejectsChangedRevisionForeignProjectAndSiblingClosure(t *t
 	parent := childParentFixture(t, "nodes: []", []any{childToolFixture("alias", 31, 41)})
 	source, _ := NewRuntimeSavedChildCatalogSource(&savedChildScopeCaptureFixture{definitions: map[string]json.RawMessage{full: child}})
 	for _, mutate := range []func(*scope.Registration){
-		func(r *scope.Registration) { r.Selected.VersionID++ },
+		func(r *scope.Registration) { r.Selected.VersionID = objectids.ApplicationVersionIDFromTestNumber(43) },
 		func(r *scope.Registration) {
 			r.Members[0].FrozenDefinitionSHA256 = scope.Digest([]byte("edited saved version"))
 		},
@@ -115,12 +115,12 @@ func TestCapturedChildRejectsChangedRevisionForeignProjectAndSiblingClosure(t *t
 	} {
 		request := childRegistrationFixture(parent, 31, 41, full)
 		mutate(&request)
-		if _, err := source.CaptureSavedChildCatalog(context.Background(), ContentClaim{}, HTTPActionInput{ProjectID: 7, ActorID: 9}, parent, request); err == nil {
+		if _, err := source.CaptureSavedChildCatalog(context.Background(), ContentClaim{}, HTTPActionInput{ProjectID: objectids.ProjectIDFromTestNumber(7), ActorID: 9}, parent, request); err == nil {
 			t.Fatal("changed frozen child accepted")
 		}
 	}
-	foreign := childParentFixture(t, "nodes: []", []any{map[string]any{"type": "application", "toolkit_name": "alias", "settings": map[string]any{"application_id": 31, "application_version_id": 41, "application_project_id": 8}}})
-	if _, err := source.CaptureSavedChildCatalog(context.Background(), ContentClaim{}, HTTPActionInput{ProjectID: 7, ActorID: 9}, foreign, childRegistrationFixture(foreign, 31, 41, full)); err == nil {
+	foreign := childParentFixture(t, "nodes: []", []any{map[string]any{"type": "application", "toolkit_name": "alias", "settings": map[string]any{"application_id": "00000000-0000-0000-0000-000000000031", "application_version_id": "00000000-0000-0000-0000-000000000041", "application_project_id": objectids.ProjectIDFromTestNumber(8).String()}}})
+	if _, err := source.CaptureSavedChildCatalog(context.Background(), ContentClaim{}, HTTPActionInput{ProjectID: objectids.ProjectIDFromTestNumber(7), ActorID: 9}, foreign, childRegistrationFixture(foreign, 31, 41, full)); err == nil {
 		t.Fatal("caller selected foreign resource project")
 	}
 }
@@ -138,7 +138,7 @@ nodes:
 	request := childRegistrationFixture(parent, 21, 22, selectedFull)
 	request.Members = append(request.Members, scope.RequestedMember{MemberPath: "worker", ThreadID: "actual/child/worker", FrozenDefinitionSHA256: workerFull})
 	request.Family.AdmittedThreads = append(request.Family.AdmittedThreads, "actual/child/worker")
-	captured, err := source.CaptureSavedChildCatalog(context.Background(), ContentClaim{}, HTTPActionInput{ProjectID: 7, ActorID: 9}, parent, request)
+	captured, err := source.CaptureSavedChildCatalog(context.Background(), ContentClaim{}, HTTPActionInput{ProjectID: objectids.ProjectIDFromTestNumber(7), ActorID: 9}, parent, request)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -147,9 +147,9 @@ nodes:
 			t.Fatal("static map worker acquired effect authority")
 		}
 	}
-	owner := scope.OwningDefinition{ThreadID: "actual/child", ResourceProjectID: 7, ActorID: 9, ApplicationID: 21, VersionID: 22, FrozenDefinitionSHA256: selectedFull, PreRedemptionVersion: selected}
-	request = scope.Registration{SchemaVersion: scope.Schema, Family: scope.OriginalFamily{Kind: "map_item", ParentThreadID: owner.ThreadID, ChildThreadID: "actual-map-item-ordinal-2", NodeID: "each", OwnedNodeID: "worker", GraphStep: 4, Ordinal: 2, ConfigSHA256: scope.Digest([]byte("map config")), InputSHA256: scope.Digest([]byte("item2")), WorkerSHA256: scope.Digest([]byte("worker")), SourceSHA256: scope.Digest([]byte("source")), CatalogSHA256: scope.Digest([]byte("catalog")), AdmittedThreads: []string{"actual-map-item-ordinal-2", "actual-map-item-ordinal-2/worker"}}, Selected: scope.SavedSelector{ApplicationID: 21, VersionID: 22, FrozenDefinitionSHA256: selectedFull}, Purposes: []scope.Purpose{scope.NestedHTTP}, Members: []scope.RequestedMember{{ThreadID: "actual-map-item-ordinal-2", FrozenDefinitionSHA256: selectedFull}, {MemberPath: "worker", ThreadID: "actual-map-item-ordinal-2/worker", FrozenDefinitionSHA256: workerFull}}}
-	captured, err = source.CaptureSavedChildCatalog(context.Background(), ContentClaim{}, HTTPActionInput{ProjectID: 7, ActorID: 9}, owner, request)
+	owner := scope.OwningDefinition{ThreadID: "actual/child", ResourceProjectID: objectids.ProjectIDFromTestNumber(7), ActorID: 9, ApplicationID: objectids.ApplicationIDFromTestNumber(21), VersionID: objectids.ApplicationVersionIDFromTestNumber(22), FrozenDefinitionSHA256: selectedFull, PreRedemptionVersion: selected}
+	request = scope.Registration{SchemaVersion: scope.Schema, Family: scope.OriginalFamily{Kind: "map_item", ParentThreadID: owner.ThreadID, ChildThreadID: "actual-map-item-ordinal-2", NodeID: "each", OwnedNodeID: "worker", GraphStep: 4, Ordinal: 2, ConfigSHA256: scope.Digest([]byte("map config")), InputSHA256: scope.Digest([]byte("item2")), WorkerSHA256: scope.Digest([]byte("worker")), SourceSHA256: scope.Digest([]byte("source")), CatalogSHA256: scope.Digest([]byte("catalog")), AdmittedThreads: []string{"actual-map-item-ordinal-2", "actual-map-item-ordinal-2/worker"}}, Selected: scope.SavedSelector{ApplicationID: objectids.ApplicationIDFromTestNumber(21), VersionID: objectids.ApplicationVersionIDFromTestNumber(22), FrozenDefinitionSHA256: selectedFull}, Purposes: []scope.Purpose{scope.NestedHTTP}, Members: []scope.RequestedMember{{ThreadID: "actual-map-item-ordinal-2", FrozenDefinitionSHA256: selectedFull}, {MemberPath: "worker", ThreadID: "actual-map-item-ordinal-2/worker", FrozenDefinitionSHA256: workerFull}}}
+	captured, err = source.CaptureSavedChildCatalog(context.Background(), ContentClaim{}, HTTPActionInput{ProjectID: objectids.ProjectIDFromTestNumber(7), ActorID: 9}, owner, request)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -162,18 +162,18 @@ nodes:
 		}
 	}
 	request.Family.OwnedNodeID = "each"
-	if _, err = source.CaptureSavedChildCatalog(context.Background(), ContentClaim{}, HTTPActionInput{ProjectID: 7, ActorID: 9}, owner, request); err == nil {
+	if _, err = source.CaptureSavedChildCatalog(context.Background(), ContentClaim{}, HTTPActionInput{ProjectID: objectids.ProjectIDFromTestNumber(7), ActorID: 9}, owner, request); err == nil {
 		t.Fatal("changed owned worker accepted")
 	}
 }
 
 func TestFreezeChildDiscardsEditableReceiptAndNeverCallsCredentialOwner(t *testing.T) {
 	raw, _ := json.Marshal(map[string]any{"agent_type": "pipeline", "instructions": savedChildHTTPYAML, "http_action_snapshot": map[string]any{"forged": "caller"}})
-	frozen, err := FreezeHTTPChildVersion(31, 41, raw)
+	frozen, err := FreezeHTTPChildVersion(objectids.ApplicationIDFromTestNumber(31), objectids.ApplicationVersionIDFromTestNumber(41), raw)
 	if err != nil || bytes.Contains(frozen, []byte("forged")) {
 		t.Fatal("editable receipt survived Main freeze")
 	}
-	if _, err = FreezeHTTPChildVersion(31, 42, frozen); err != nil {
+	if _, err = FreezeHTTPChildVersion(objectids.ApplicationIDFromTestNumber(31), objectids.ApplicationVersionIDFromTestNumber(42), frozen); err != nil {
 		t.Fatal(err)
 	}
 	if bytes.Equal(frozen, raw) {
@@ -226,10 +226,10 @@ nodes:
 	rootRaw, rootFull := childVersionFixture(t, 11, 12, fanoutYAML, nil)
 	parent := scope.OwningDefinition{
 		ThreadID:               "root",
-		ResourceProjectID:      7,
+		ResourceProjectID:      objectids.ProjectIDFromTestNumber(7),
 		ActorID:                9,
-		ApplicationID:          11,
-		VersionID:              12,
+		ApplicationID:          objectids.ApplicationIDFromTestNumber(11),
+		VersionID:              objectids.ApplicationVersionIDFromTestNumber(12),
 		FrozenDefinitionSHA256: rootFull,
 		Instructions:           fanoutYAML,
 		PreRedemptionVersion:   rootRaw,
@@ -256,11 +256,11 @@ nodes:
 			CatalogSHA256:   scope.Digest([]byte("c")),
 			AdmittedThreads: []string{"m1:item-1"},
 		},
-		Selected: scope.SavedSelector{ApplicationID: 11, VersionID: 12, FrozenDefinitionSHA256: rootFull},
+		Selected: scope.SavedSelector{ApplicationID: objectids.ApplicationIDFromTestNumber(11), VersionID: objectids.ApplicationVersionIDFromTestNumber(12), FrozenDefinitionSHA256: rootFull},
 		Purposes: []scope.Purpose{scope.NestedHTTP},
 		Members:  []scope.RequestedMember{{ThreadID: "m1:item-1", FrozenDefinitionSHA256: rootFull}},
 	}
-	captured, err := source.CaptureSavedChildCatalog(context.Background(), ContentClaim{}, HTTPActionInput{ProjectID: 7, ActorID: 9}, parent, mapReq)
+	captured, err := source.CaptureSavedChildCatalog(context.Background(), ContentClaim{}, HTTPActionInput{ProjectID: objectids.ProjectIDFromTestNumber(7), ActorID: 9}, parent, mapReq)
 	if err != nil {
 		t.Fatalf("direct map HTTP child refused: %v", err)
 	}
@@ -271,7 +271,7 @@ nodes:
 	// Ordinal >= max_items (2 >= 2) -> refused!
 	overOrdinal := mapReq
 	overOrdinal.Family.Ordinal = 2
-	if _, err := source.CaptureSavedChildCatalog(context.Background(), ContentClaim{}, HTTPActionInput{ProjectID: 7, ActorID: 9}, parent, overOrdinal); err == nil {
+	if _, err := source.CaptureSavedChildCatalog(context.Background(), ContentClaim{}, HTTPActionInput{ProjectID: objectids.ProjectIDFromTestNumber(7), ActorID: 9}, parent, overOrdinal); err == nil {
 		t.Fatal("map HTTP child with ordinal >= max_items admitted")
 	}
 
@@ -291,11 +291,11 @@ nodes:
 			CatalogSHA256:   scope.Digest([]byte("c")),
 			AdmittedThreads: []string{"p1:hook"},
 		},
-		Selected: scope.SavedSelector{ApplicationID: 11, VersionID: 12, FrozenDefinitionSHA256: rootFull},
+		Selected: scope.SavedSelector{ApplicationID: objectids.ApplicationIDFromTestNumber(11), VersionID: objectids.ApplicationVersionIDFromTestNumber(12), FrozenDefinitionSHA256: rootFull},
 		Purposes: []scope.Purpose{scope.NestedHTTP},
 		Members:  []scope.RequestedMember{{ThreadID: "p1:hook", FrozenDefinitionSHA256: rootFull}},
 	}
-	captured, err = source.CaptureSavedChildCatalog(context.Background(), ContentClaim{}, HTTPActionInput{ProjectID: 7, ActorID: 9}, parent, parReq)
+	captured, err = source.CaptureSavedChildCatalog(context.Background(), ContentClaim{}, HTTPActionInput{ProjectID: objectids.ProjectIDFromTestNumber(7), ActorID: 9}, parent, parReq)
 	if err != nil {
 		t.Fatalf("direct parallel HTTP child refused: %v", err)
 	}
@@ -330,20 +330,20 @@ nodes:
 	})
 
 	// Top-level unowned agent node is allowed under agent_graph.
-	if selected, err := SavedChildEdge(raw, scope.OriginalFamily{Kind: "agent_graph", NodeID: "top_agent"}, 7); err != nil || selected != [2]uint64{31, 41} {
+	if selected, err := SavedChildEdge(raw, scope.OriginalFamily{Kind: "agent_graph", NodeID: "top_agent"}, objectids.ProjectIDFromTestNumber(7)); err != nil || selected != (SavedChild{ApplicationID: objectids.ApplicationIDFromTestNumber(31), VersionID: objectids.ApplicationVersionIDFromTestNumber(41)}) {
 		t.Fatalf("unowned agent_graph refused: selected=%v err=%v", selected, err)
 	}
 	// Map-owned and Parallel-owned agent nodes must be refused under agent_graph (SEC-5D3-01).
 	for _, ownedNode := range []string{"map_worker", "par_worker"} {
-		if _, err := SavedChildEdge(raw, scope.OriginalFamily{Kind: "agent_graph", NodeID: ownedNode}, 7); err == nil {
+		if _, err := SavedChildEdge(raw, scope.OriginalFamily{Kind: "agent_graph", NodeID: ownedNode}, objectids.ProjectIDFromTestNumber(7)); err == nil {
 			t.Fatalf("fan-out owned agent %q admitted under agent_graph", ownedNode)
 		}
 	}
 	// Map without max_items still enforces maxFanoutChildren (63 allowed, 64 refused) (SEC-5D3-03).
-	if selected, err := SavedChildEdge(raw, scope.OriginalFamily{Kind: "map_item", NodeID: "each", OwnedNodeID: "map_worker", Ordinal: maxFanoutChildren - 1}, 7); err != nil || selected != [2]uint64{31, 41} {
+	if selected, err := SavedChildEdge(raw, scope.OriginalFamily{Kind: "map_item", NodeID: "each", OwnedNodeID: "map_worker", Ordinal: maxFanoutChildren - 1}, objectids.ProjectIDFromTestNumber(7)); err != nil || selected != (SavedChild{ApplicationID: objectids.ApplicationIDFromTestNumber(31), VersionID: objectids.ApplicationVersionIDFromTestNumber(41)}) {
 		t.Fatalf("map_item at maxFanoutChildren-1 refused: selected=%v err=%v", selected, err)
 	}
-	if _, err := SavedChildEdge(raw, scope.OriginalFamily{Kind: "map_item", NodeID: "each", OwnedNodeID: "map_worker", Ordinal: maxFanoutChildren}, 7); err == nil {
+	if _, err := SavedChildEdge(raw, scope.OriginalFamily{Kind: "map_item", NodeID: "each", OwnedNodeID: "map_worker", Ordinal: maxFanoutChildren}, objectids.ProjectIDFromTestNumber(7)); err == nil {
 		t.Fatal("map_item at maxFanoutChildren without max_items was admitted")
 	}
 }
@@ -396,10 +396,10 @@ nodes:
 	rootRaw, rootFull := childVersionFixture(t, 11, 12, fanoutDBYAML, nil)
 	parent := scope.OwningDefinition{
 		ThreadID:               "root",
-		ResourceProjectID:      7,
+		ResourceProjectID:      objectids.ProjectIDFromTestNumber(7),
 		ActorID:                9,
-		ApplicationID:          11,
-		VersionID:              12,
+		ApplicationID:          objectids.ApplicationIDFromTestNumber(11),
+		VersionID:              objectids.ApplicationVersionIDFromTestNumber(12),
 		FrozenDefinitionSHA256: rootFull,
 		Instructions:           fanoutDBYAML,
 		PreRedemptionVersion:   rootRaw,
@@ -425,11 +425,11 @@ nodes:
 			CatalogSHA256:   scope.Digest([]byte("c")),
 			AdmittedThreads: []string{"m1:item-1"},
 		},
-		Selected: scope.SavedSelector{ApplicationID: 11, VersionID: 12, FrozenDefinitionSHA256: rootFull},
+		Selected: scope.SavedSelector{ApplicationID: objectids.ApplicationIDFromTestNumber(11), VersionID: objectids.ApplicationVersionIDFromTestNumber(12), FrozenDefinitionSHA256: rootFull},
 		Purposes: []scope.Purpose{scope.NestedDB},
 		Members:  []scope.RequestedMember{{ThreadID: "m1:item-1", FrozenDefinitionSHA256: rootFull}},
 	}
-	captured, err := source.CaptureSavedChildCatalog(context.Background(), ContentClaim{}, HTTPActionInput{ProjectID: 7, ActorID: 9}, parent, mapReq)
+	captured, err := source.CaptureSavedChildCatalog(context.Background(), ContentClaim{}, HTTPActionInput{ProjectID: objectids.ProjectIDFromTestNumber(7), ActorID: 9}, parent, mapReq)
 	if err != nil {
 		t.Fatalf("direct map DB child refused: %v", err)
 	}
@@ -439,7 +439,7 @@ nodes:
 
 	overOrdinal := mapReq
 	overOrdinal.Family.Ordinal = 2
-	if _, err := source.CaptureSavedChildCatalog(context.Background(), ContentClaim{}, HTTPActionInput{ProjectID: 7, ActorID: 9}, parent, overOrdinal); err == nil {
+	if _, err := source.CaptureSavedChildCatalog(context.Background(), ContentClaim{}, HTTPActionInput{ProjectID: objectids.ProjectIDFromTestNumber(7), ActorID: 9}, parent, overOrdinal); err == nil {
 		t.Fatal("map DB child with ordinal >= max_items admitted")
 	}
 
@@ -458,11 +458,11 @@ nodes:
 			CatalogSHA256:   scope.Digest([]byte("c")),
 			AdmittedThreads: []string{"p1:pg"},
 		},
-		Selected: scope.SavedSelector{ApplicationID: 11, VersionID: 12, FrozenDefinitionSHA256: rootFull},
+		Selected: scope.SavedSelector{ApplicationID: objectids.ApplicationIDFromTestNumber(11), VersionID: objectids.ApplicationVersionIDFromTestNumber(12), FrozenDefinitionSHA256: rootFull},
 		Purposes: []scope.Purpose{scope.NestedDB},
 		Members:  []scope.RequestedMember{{ThreadID: "p1:pg", FrozenDefinitionSHA256: rootFull}},
 	}
-	captured, err = source.CaptureSavedChildCatalog(context.Background(), ContentClaim{}, HTTPActionInput{ProjectID: 7, ActorID: 9}, parent, parReq)
+	captured, err = source.CaptureSavedChildCatalog(context.Background(), ContentClaim{}, HTTPActionInput{ProjectID: objectids.ProjectIDFromTestNumber(7), ActorID: 9}, parent, parReq)
 	if err != nil {
 		t.Fatalf("direct parallel DB child refused: %v", err)
 	}
@@ -506,7 +506,7 @@ func TestCaptureSavedChildCatalogSupportsSixTiersAndDiamondDeduplication(t *test
 		req.Family.AdmittedThreads = append(req.Family.AdmittedThreads, thread)
 		req.Members = append(req.Members, scope.RequestedMember{MemberPath: mp, ThreadID: thread, FrozenDefinitionSHA256: digests[app]})
 	}
-	captured, err := source.CaptureSavedChildCatalog(context.Background(), ContentClaim{}, HTTPActionInput{ProjectID: 7, ActorID: 9}, parent, req)
+	captured, err := source.CaptureSavedChildCatalog(context.Background(), ContentClaim{}, HTTPActionInput{ProjectID: objectids.ProjectIDFromTestNumber(7), ActorID: 9}, parent, req)
 	if err != nil {
 		t.Fatalf("six-tier nested saved child catalog rejected: %v", err)
 	}
@@ -524,7 +524,7 @@ func TestCaptureSavedChildCatalogSupportsSixTiersAndDiamondDeduplication(t *test
 	sevenPath := "n1/n2/n3/n4/n5/n6/n7"
 	req.Family.AdmittedThreads = append(req.Family.AdmittedThreads, req.Family.ChildThreadID+"/"+sevenPath)
 	req.Members = append(req.Members, scope.RequestedMember{MemberPath: sevenPath, ThreadID: req.Family.ChildThreadID + "/" + sevenPath, FrozenDefinitionSHA256: extraFull})
-	if _, err := source.CaptureSavedChildCatalog(context.Background(), ContentClaim{}, HTTPActionInput{ProjectID: 7, ActorID: 9}, parent, req); err == nil {
+	if _, err := source.CaptureSavedChildCatalog(context.Background(), ContentClaim{}, HTTPActionInput{ProjectID: objectids.ProjectIDFromTestNumber(7), ActorID: 9}, parent, req); err == nil {
 		t.Fatal("seven-tier nested saved child catalog admitted")
 	}
 
@@ -561,11 +561,27 @@ func TestCaptureSavedChildCatalogSupportsSixTiersAndDiamondDeduplication(t *test
 		{MemberPath: "right/shared", ThreadID: "actual/child/right/shared", FrozenDefinitionSHA256: sharedFull},
 	}
 	parent.PreRedemptionVersion, parent.FrozenDefinitionSHA256 = childVersionFixture(t, 11, 12, "nodes: []", []any{childToolFixture("entry", 91, 1)})
-	diamondCaptured, err := diamondSource.CaptureSavedChildCatalog(context.Background(), ContentClaim{}, HTTPActionInput{ProjectID: 7, ActorID: 9}, parent, diamondReq)
+	diamondCaptured, err := diamondSource.CaptureSavedChildCatalog(context.Background(), ContentClaim{}, HTTPActionInput{ProjectID: objectids.ProjectIDFromTestNumber(7), ActorID: 9}, parent, diamondReq)
 	if err != nil {
 		t.Fatalf("diamond saved child catalog rejected: %v", err)
 	}
 	if len(diamondCaptured.Members) != 5 || diamondFixture.reads != 4 {
 		t.Fatalf("diamond DAG did not deduplicate reads: members=%d reads=%d", len(diamondCaptured.Members), diamondFixture.reads)
+	}
+}
+
+// The same fixed vector is pinned in Rust (agents/application_tools/boundary_tests.rs):
+// the worker registers the tool under this name and the server looks it up by it.
+func TestSavedApplicationCallNameGoldenVector(t *testing.T) {
+	app, err := objectids.ParseApplicationID("0b7c6f9e-2a4d-4d38-9a51-6f1d3c2b7e10")
+	if err != nil {
+		t.Fatal(err)
+	}
+	version, err := objectids.ParseApplicationVersionID("9a0c1d2e-3f40-4a51-8b62-7c8d9e0f1a2b")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, want := SavedApplicationCallName(app, version), "elitea_agent_1aa7907bce80f17957172b09"; got != want {
+		t.Fatalf("name %q, want %q", got, want)
 	}
 }

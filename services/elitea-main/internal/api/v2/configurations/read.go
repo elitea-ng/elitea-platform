@@ -52,7 +52,7 @@ func NewCurrentConfigurationReadRoute(
 	permissions auth.PermissionResolver,
 	tracing TracingRule,
 ) (*CurrentConfigurationReadRoute, error) {
-	if reader == nil || publicProjectID <= 0 ||
+	if reader == nil || !publicProjectID.Valid() ||
 		!authConfig.CredentialPlaneComposed() || permissions == nil || !tracing.composed() {
 		return nil, ErrInvalidCurrentConfigurationReadRoute
 	}
@@ -106,7 +106,7 @@ type currentConfigurationReadHandler struct {
 func (h *currentConfigurationReadHandler) list(w http.ResponseWriter, r *http.Request) {
 	projectID, ok := currentProjectID(chi.URLParam(r, "projectID"))
 	if !ok {
-		writeCurrentConfigurationError(w, http.StatusBadRequest, "invalid project")
+		writeCurrentConfigurationError(w, http.StatusNotFound, "project not found")
 		return
 	}
 
@@ -164,7 +164,7 @@ func (h *currentConfigurationReadHandler) get(w http.ResponseWriter, r *http.Req
 		writeCurrentConfigurationServiceErrorContext(r.Context(), w, configurationapp.ErrCurrentConfigurationNotFound)
 		return
 	}
-	if h.tracing.forbidden(r.Context(), objectids.ProjectIDFromInt64(int64(projectID)), configuration.Type) {
+	if h.tracing.forbidden(r.Context(), projectID, configuration.Type) {
 		writeCurrentConfigurationServiceErrorContext(r.Context(), w, configurationapp.ErrCurrentConfigurationNotFound)
 		return
 	}
@@ -262,14 +262,13 @@ func currentConfigurationProjectID(r *http.Request) (string, bool) {
 	if !ok {
 		return "", false
 	}
-	return strconv.FormatInt(int64(projectID), 10), true
+	return projectID.String(), true
 }
 
-// currentProjectID reads a project id from a path the way a configuration id is
-// read: digits only, positive, within an int32.
+// currentProjectID reads a project id from a path: a GUID, nothing else. A
+// number or other text answers like a GUID nobody has.
 func currentProjectID(value string) (objectids.ProjectID, bool) {
-	id, ok := currentConfigurationID(value)
-	return objectids.ProjectIDFromInt64(int64(id)), ok
+	return objectids.Param[objectids.ProjectID](value)
 }
 
 func currentConfigurationID(value string) (int32, bool) {

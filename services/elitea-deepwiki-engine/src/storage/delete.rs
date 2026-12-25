@@ -88,7 +88,9 @@ use crate::storage::build::{
     publish_wiki_lock_object,
 };
 use crate::storage::{ProjectScope, Result, StorageError, WikiKey};
+use elitea_object_ids::ProjectId;
 use sqlx::postgres::PgPool;
+use sqlx::types::Uuid;
 use sqlx::{Connection, Row};
 use std::collections::HashSet;
 use std::time::Duration;
@@ -387,7 +389,7 @@ const PROJECT_ROUNDS: usize = 1_000;
 pub async fn project_wikis(pool: &PgPool, project: ProjectScope) -> Result<Vec<String>> {
     Ok(
         sqlx::query_scalar("SELECT wiki_id FROM wikis WHERE project_id = $1 ORDER BY wiki_id")
-            .bind(project.id())
+            .bind(project.uuid())
             .fetch_all(pool)
             .await?,
     )
@@ -436,7 +438,7 @@ pub async fn delete_project_guarded(
         let batch: Vec<String> = sqlx::query_scalar(
             "SELECT wiki_id FROM wikis WHERE project_id = $1 ORDER BY wiki_id LIMIT $2",
         )
-        .bind(project.id())
+        .bind(project.uuid())
         .bind(limits.batch.max(1))
         .fetch_all(pool)
         .await?;
@@ -471,7 +473,7 @@ pub async fn delete_project_guarded(
     if !finished {
         // The cap was hit with the last batch deleted: look once more.
         let remaining: i64 = sqlx::query_scalar("SELECT count(*) FROM wikis WHERE project_id = $1")
-            .bind(project.id())
+            .bind(project.uuid())
             .fetch_one(pool)
             .await?;
         if remaining > 0 {
@@ -491,7 +493,7 @@ pub async fn delete_project_guarded(
     // delete share one transaction.
     let mut tx = pool.begin().await?;
     if let Some(listed_at) = listed_at
-        && let Some(reason) = activity_since_conn(&mut tx, project.id(), listed_at).await?
+        && let Some(reason) = activity_since_conn(&mut tx, project.uuid(), listed_at).await?
     {
         outcome.stopped = Some(reason);
         return Ok(outcome);
@@ -503,7 +505,7 @@ pub async fn delete_project_guarded(
                AND heartbeat_at < now() - make_interval(secs => $2) \
              FOR UPDATE SKIP LOCKED)",
     )
-    .bind(project.id())
+    .bind(project.uuid())
     .bind(limits.stale_after.as_secs_f64())
     .execute(&mut *tx)
     .await?
@@ -512,12 +514,12 @@ pub async fn delete_project_guarded(
     // build of a wiki never published); elitea-main drops their points with
     // the project.
     sqlx::query("DELETE FROM wiki_stale_generations WHERE project_id = $1")
-        .bind(project.id())
+        .bind(project.uuid())
         .execute(&mut *tx)
         .await?;
     let live: i64 =
         sqlx::query_scalar("SELECT count(*) FROM deepwiki_build.builds WHERE project_id = $1")
-            .bind(project.id())
+            .bind(project.uuid())
             .fetch_one(&mut *tx)
             .await?;
     tx.commit().await?;
@@ -528,7 +530,7 @@ pub async fn delete_project_guarded(
 /// One project that has indexed wikis.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct IndexedProject {
-    pub project_id: i32,
+    pub project_id: ProjectId,
     pub wikis: i64,
     /// The newest `updated_at` among the project's wikis, RFC 3339.
     pub last_updated: String,
@@ -550,7 +552,7 @@ pub async fn indexed_projects(pool: &PgPool) -> Result<Vec<IndexedProject>> {
     let mut projects = Vec::with_capacity(rows.len());
     for row in rows {
         projects.push(IndexedProject {
-            project_id: row.try_get("project_id")?,
+            project_id: ProjectId::from_uuid(row.try_get("project_id")?),
             wikis: row.try_get("wikis")?,
             last_updated: row.try_get("updated")?,
         });
@@ -566,7 +568,7 @@ pub async fn indexed_projects(pool: &PgPool) -> Result<Vec<IndexedProject>> {
 /// [`crate::storage::StorageError::Database`].
 pub async fn orphans<S: std::hash::BuildHasher>(
     pool: &PgPool,
-    existing: &HashSet<i32, S>,
+    existing: &HashSet<ProjectId, S>,
 ) -> Result<Vec<IndexedProject>> {
     Ok(indexed_projects(pool)
         .await?
@@ -629,7 +631,7 @@ pub async fn check_listing_fresh(pool: &PgPool, listed_at: &str, allow_stale: bo
 /// [`StorageError::Database`].
 pub async fn activity_since(
     pool: &PgPool,
-    project_id: i32,
+    project_id: Uuid,
     listed_at: &str,
 ) -> Result<Option<String>> {
     let mut connection = pool.acquire().await?;
@@ -644,7 +646,7 @@ pub async fn activity_since(
 /// [`StorageError::Database`].
 pub async fn activity_since_conn(
     connection: &mut sqlx::PgConnection,
-    project_id: i32,
+    project_id: Uuid,
     listed_at: &str,
 ) -> Result<Option<String>> {
     let wiki: Option<String> = sqlx::query_scalar(
@@ -718,7 +720,7 @@ pub struct SweepOutcome {
 /// [`SweepOutcome::failed`], not here, so one project does not stop the rest.
 pub async fn sweep_orphans<S: std::hash::BuildHasher>(
     pool: &PgPool,
-    existing: &HashSet<i32, S>,
+    existing: &HashSet<ProjectId, S>,
     options: &SweepOptions<'_>,
     settings: &PublishSettings,
     limits: &ProjectLimits,
@@ -734,7 +736,8 @@ pub async fn sweep_orphans<S: std::hash::BuildHasher>(
     let mut outcome = SweepOutcome::default();
     for project in orphans(pool, existing).await? {
         if let Some(listed_at) = options.listed_at
-            && let Some(reason) = activity_since(pool, project.project_id, listed_at).await?
+            && let Some(reason) =
+                activity_since(pool, project.project_id.as_uuid(), listed_at).await?
         {
             outcome.skipped.push((project, reason));
             continue;

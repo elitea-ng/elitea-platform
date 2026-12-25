@@ -13,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	runtimev1 "github.com/elitea-ng/elitea-platform/libs/proto/gen/go/elitea/runtime/v1"
 	configurationapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/configurations"
 	executionapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/execution"
@@ -44,11 +45,11 @@ func idleTestTarget(t *testing.T, mutate func(*runtimev1.AgentExecutionInputV1))
 	}
 	digest := sha256.Sum256(encoded)
 	return IdleCompactionTarget{
-		Turn: CurrentIdleCompactionTurn{ProjectID: 1, ActorUserID: 8, ConversationUUID: "10000000-0000-4000-8000-000000000001",
+		Turn: CurrentIdleCompactionTurn{ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: 8, ConversationUUID: "10000000-0000-4000-8000-000000000001",
 			ResponseMessageID: "10000000-0000-4000-8000-000000000002", ParticipantID: 5,
 			SourceExecutionID: strings.Repeat("b", 32), SourceGeneration: 1, ExecutionGeneration: wakeTestGeneration,
-			ThreadID: "thread-1", ApplicationID: 7, ApplicationVersionID: 9},
-		TenantID: "1", ResourceProjectID: "1", ProjectionProjectID: "1", ActorID: "8",
+			ThreadID: "thread-1", ApplicationID: objectids.ApplicationIDFromTestNumber(7), ApplicationVersionID: objectids.ApplicationVersionIDFromTestNumber(9)},
+		TenantID: objectids.ProjectIDFromTestNumber(1).String(), ResourceProjectID: objectids.ProjectIDFromTestNumber(1).String(), ProjectionProjectID: objectids.ProjectIDFromTestNumber(1).String(), ActorID: "8",
 		CapabilityID: executiondomain.AgentApplicationCapability, FrozenInput: encoded, FrozenInputDigest: digest[:],
 		RequestStarted: idleTestStarted, CacheTTL: 5 * time.Minute,
 		LatestExecution: strings.Repeat("b", 32), Now: idleTestStarted.Add(4 * time.Minute),
@@ -96,7 +97,7 @@ func TestIdleCompactionInputKeepsFrozenFieldsAndClearsTheTurn(t *testing.T) {
 		input.HitlAction != nil || input.HitlValue != nil || input.CheckpointId != nil || input.TruncatedContent != nil ||
 		input.McpTokenReferences != nil || string(input.GetHitlDecisions()) != `[]` || string(input.GetUserInput()) != `""` ||
 		input.GetThreadId() != "thread-1" || string(input.GetLlm()) != `{"kwargs":{"model":"model-1"}}` ||
-		string(input.GetApplication()) != `{"id":7,"version_id":9}` || validateAuthoritativeInput(input) != nil {
+		string(input.GetApplication()) != `{"id":"00000000-0000-0000-0000-000000000007","version_id":"00000000-0000-0000-0000-000000000009"}` || validateAuthoritativeInput(input) != nil {
 		t.Fatalf("idle input = %v", input)
 	}
 	again, err := IdleCompactionInput(target)
@@ -300,7 +301,7 @@ func TestSubmitRefusesAMalformedIdleCompactionTurn(t *testing.T) {
 		t.Fatal(err)
 	}
 	base := SubmitRequest{
-		Identity:       executionapp.AdmissionIdentity{TenantID: "1", ResourceProjectID: "1", ProjectionProjectID: "1", ActorID: "8"},
+		Identity:       executionapp.AdmissionIdentity{TenantID: objectids.ProjectIDFromTestNumber(1).String(), ResourceProjectID: objectids.ProjectIDFromTestNumber(1).String(), ProjectionProjectID: objectids.ProjectIDFromTestNumber(1).String(), ActorID: "8"},
 		IdempotencyKey: IdleCompactionIdempotencyKey(target.Turn.SourceExecutionID), CapabilityID: target.CapabilityID,
 		ClientStreamID: target.Turn.ConversationUUID, ClientMessageID: target.Turn.ResponseMessageID,
 		SIOEvent: "chat_continue_predict", Input: input, CurrentIdleCompactionTurn: target.Turn.Clone(),
@@ -316,12 +317,14 @@ func TestSubmitRefusesAMalformedIdleCompactionTurn(t *testing.T) {
 		"adhoc capability": func(r *SubmitRequest) { r.CapabilityID = executiondomain.AgentAdhocCapability },
 		"invalid turn":     func(r *SubmitRequest) { r.CurrentIdleCompactionTurn.SourceExecutionID = "nope" },
 		// Issue 1776: the version and the release are the source's.
-		"no version": func(r *SubmitRequest) { r.CurrentIdleCompactionTurn.ApplicationVersionID = 0 },
+		"no version": func(r *SubmitRequest) {
+			r.CurrentIdleCompactionTurn.ApplicationVersionID = objectids.ApplicationVersionID{}
+		},
 		"another release": func(r *SubmitRequest) {
-			r.Release = &ReleaseRun{ID: 3, ApplicationVersionID: 9}
+			r.Release = &ReleaseRun{ID: 3, ApplicationVersionID: objectids.ApplicationVersionIDFromTestNumber(9)}
 		},
 		"release not on the turn": func(r *SubmitRequest) {
-			r.CurrentIdleCompactionTurn.Release = &ReleaseRun{ID: 3, ApplicationVersionID: 9}
+			r.CurrentIdleCompactionTurn.Release = &ReleaseRun{ID: 3, ApplicationVersionID: objectids.ApplicationVersionIDFromTestNumber(9)}
 		},
 	} {
 		request := base
@@ -339,7 +342,7 @@ func TestSubmitRefusesAMalformedIdleCompactionTurn(t *testing.T) {
 		t.Fatalf("a valid idle compaction was refused: %v", err)
 	}
 	if store.admission.CurrentIdleCompactionTurn == nil || store.admission.ParticipantID() != 0 ||
-		store.admission.ApplicationID() != 7 {
+		store.admission.ApplicationID() != objectids.ApplicationIDFromTestNumber(7) {
 		t.Fatalf("admission = %+v", store.admission.CurrentIdleCompactionTurn)
 	}
 }
@@ -401,16 +404,16 @@ func TestIdleCompactionSettleHookArmsOnlyASucceededAgentExecution(t *testing.T) 
 func TestIdleCompactionInputRevalidatesRetiredSummaryModelAgainstCatalog(t *testing.T) {
 	target := idleTestTarget(t, func(input *runtimev1.AgentExecutionInputV1) {
 		input.SummaryModel = &runtimev1.SummaryModelSnapshotV1{
-			LlmSettings:        []byte(`{"model_name":"retired-summary","model_project_id":1,"max_tokens":16000,"temperature":0.4}`),
+			LlmSettings:        []byte(`{"model_name":"retired-summary","model_project_id":"00000000-0000-0000-0000-000000000001","max_tokens":16000,"temperature":0.4}`),
 			ModelContextLimits: &runtimev1.ModelContextLimitsV1{ContextWindowTokens: 32000, MaxOutputTokens: 4000},
 		}
 	})
 	lowTier := true
-	target.PublicProjectID = 1
-	target.UserDefaultSummary = map[string]any{"model_name": "global.openai.gpt-6-luna", "model_project_id": 1}
+	target.PublicProjectID = objectids.ProjectIDFromTestNumber(1)
+	target.UserDefaultSummary = map[string]any{"model_name": "global.openai.gpt-6-luna", "model_project_id": "00000000-0000-0000-0000-000000000001"}
 	target.ModelCatalog = &configurationapp.CurrentModelCatalogResponse{
 		Items: []configurationapp.CurrentModelCatalogItem{{
-			Name: "global.openai.gpt-6-luna", ProjectID: 1, Shared: true, LowTier: &lowTier,
+			Name: "global.openai.gpt-6-luna", ProjectID: objectids.ProjectIDFromTestNumber(1), Shared: true, LowTier: &lowTier,
 			ContextWindow: ptrModelLimit(64000), MaxOutputTokens: ptrModelLimit(8192),
 		}},
 	}
@@ -439,7 +442,7 @@ func (s *fakeSummaryDefaultsStub) DefaultSummaryLLMSettings(_ context.Context, _
 func TestIdleCompactionAdmitterSweepRevalidatesRetiredSummaryModel(t *testing.T) {
 	target := idleTestTarget(t, func(input *runtimev1.AgentExecutionInputV1) {
 		input.SummaryModel = &runtimev1.SummaryModelSnapshotV1{
-			LlmSettings:        []byte(`{"model_name":"retired-summary","model_project_id":1,"max_tokens":16000,"temperature":0.4}`),
+			LlmSettings:        []byte(`{"model_name":"retired-summary","model_project_id":"00000000-0000-0000-0000-000000000001","max_tokens":16000,"temperature":0.4}`),
 			ModelContextLimits: &runtimev1.ModelContextLimitsV1{ContextWindowTokens: 32000, MaxOutputTokens: 4000},
 		}
 	})
@@ -453,15 +456,15 @@ func TestIdleCompactionAdmitterSweepRevalidatesRetiredSummaryModel(t *testing.T)
 	catalogStub := &currentAgentModelCatalogStub{
 		response: configurationapp.CurrentModelCatalogResponse{
 			Items: []configurationapp.CurrentModelCatalogItem{{
-				Name: "global.openai.gpt-5-mini", ProjectID: 1, Shared: true, LowTier: &lowTier,
+				Name: "global.openai.gpt-5-mini", ProjectID: objectids.ProjectIDFromTestNumber(1), Shared: true, LowTier: &lowTier,
 				ContextWindow: ptrModelLimit(64000), MaxOutputTokens: ptrModelLimit(8192),
 			}},
 		},
 	}
 	admitter = admitter.WithSummaryRevalidation(
 		catalogStub,
-		1,
-		&fakeSummaryDefaultsStub{settings: map[string]any{"model_name": "global.openai.gpt-5-mini", "model_project_id": 1}},
+		objectids.ProjectIDFromTestNumber(1),
+		&fakeSummaryDefaultsStub{settings: map[string]any{"model_name": "global.openai.gpt-5-mini", "model_project_id": "00000000-0000-0000-0000-000000000001"}},
 	)
 
 	created, err := admitter.Sweep(t.Context())
@@ -471,7 +474,7 @@ func TestIdleCompactionAdmitterSweepRevalidatesRetiredSummaryModel(t *testing.T)
 	if created != 1 || len(submit.requests) != 1 {
 		t.Fatalf("created=%d requests=%d, want 1", created, len(submit.requests))
 	}
-	if len(catalogStub.queries) != 1 || catalogStub.queries[0].ProjectID != 1 || catalogStub.queries[0].PublicProjectID != 1 || !catalogStub.queries[0].IncludeShared {
+	if len(catalogStub.queries) != 1 || catalogStub.queries[0].ProjectID != objectids.ProjectIDFromTestNumber(1) || catalogStub.queries[0].PublicProjectID != objectids.ProjectIDFromTestNumber(1) || !catalogStub.queries[0].IncludeShared {
 		t.Fatalf("unexpected catalog queries: %+v", catalogStub.queries)
 	}
 	var settings map[string]any

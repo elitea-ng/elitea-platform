@@ -26,17 +26,15 @@ func logRequest(target string) *http.Request {
 // TestAMalformedAddressingFilterIsRefusedRatherThanIgnored.
 //
 // The window is a DISPLAY choice and falls back when mistyped — hiding the log
-// over a typo would be worse than showing the default range. `project_id` and
-// `cursor` are ADDRESSING: silently dropping a malformed project id shows the
-// operator every project's traffic when they asked for one, which is a
-// different answer to a different question, presented as the one they asked.
+// over a typo would be worse than showing the default range. `cursor` is
+// ADDRESSING: silently dropping a malformed one shows the first page when they
+// asked for a later one. A `project_id` that is not a GUID is an unknown
+// project, and its log is empty: it is never dropped, which would show every
+// project's traffic when they asked for one.
 func TestAMalformedAddressingFilterIsRefusedRatherThanIgnored(t *testing.T) {
 	handler := NewLLMProxyHandler(nil, nil)
 
 	for _, target := range []string{
-		"/logs?project_id=abc",
-		"/logs?project_id=-1",
-		"/logs?project_id=0",
 		"/logs?cursor=abc",
 		"/logs?cursor=0",
 	} {
@@ -149,7 +147,7 @@ func TestTheSummaryCoversTheWholeWindowNotThePage(t *testing.T) {
 	// different set of rows than the page it sits above.
 	for _, predicate := range []string{
 		"occurred_at >= now() - $1::interval",
-		"($2::bigint IS NULL OR project_id = $2::bigint)",
+		"($2::uuid IS NULL OR project_id = $2::uuid)",
 		"($3::text = '' OR model = $3::text)",
 		"($4::boolean = false OR status >= 400)",
 	} {

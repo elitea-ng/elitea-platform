@@ -20,16 +20,18 @@ import {
   toVersionWriteBody,
 } from './editApplicationMappers';
 
+const G = (n: number): string => `${String(n).padStart(8, '0')}-0000-4000-8001-000000000000`;
+
 describe('toVersionOptions', () => {
-  it("narrows the wire's string ids to numbers so the selector can match the active version", () => {
+  it("keeps the wire's GUID ids as they are so the selector can match the active version", () => {
     const wire: readonly ApplicationVersionSummary[] = [
-      { id: '7', name: 'base', status: 'draft', agent_type: 'classic', created_at: '2026-01-01T00:00:00Z' },
+      { id: G(7), name: 'base', status: 'draft', agent_type: 'classic', created_at: '2026-01-01T00:00:00Z' },
     ];
     expect(toVersionOptions(wire)).toEqual([
       // `is_default` is false, not absent: the wire row above carries no such
       // key, and "this list cannot say" must read as "not the default" rather
       // than leaving the version bar with an undefined to interpret.
-      { id: 7, name: 'base', status: 'draft', created_at: '2026-01-01T00:00:00Z', is_default: false },
+      { id: G(7), name: 'base', status: 'draft', created_at: '2026-01-01T00:00:00Z', is_default: false },
     ]);
   });
 
@@ -201,7 +203,7 @@ describe('toVersionWriteBody', () => {
   it('prefers the edited llm_settings over the stored one', () => {
     const version = {
       name: 'base',
-      llm_settings: { model_name: 'gpt-4o', model_project_id: 3, max_tokens: 4096 },
+      llm_settings: { model_name: 'gpt-4o', model_project_id: '00000003-0000-4000-8001-000000000000', max_tokens: 4096 },
     } as unknown as ApplicationVersionDetail;
     const edits = {
       instructions: '',
@@ -209,7 +211,7 @@ describe('toVersionWriteBody', () => {
       variables: [],
       stepLimit: undefined,
       internalTools: [],
-      llmSettings: { model_name: 'qwen3.5', model_project_id: 17, max_tokens: -1, temperature: 0.6 },
+      llmSettings: { model_name: 'qwen3.5', model_project_id: '00000017-0000-4000-8001-000000000000', max_tokens: -1, temperature: 0.6 },
       tags: [],
       notes: '',
       outputContract: null,
@@ -219,7 +221,7 @@ describe('toVersionWriteBody', () => {
 
     expect(toVersionWriteBody(version, [], edits).llm_settings).toEqual({
       model_name: 'qwen3.5',
-      model_project_id: 17,
+      model_project_id: '00000017-0000-4000-8001-000000000000',
       max_tokens: -1,
       temperature: 0.6,
     });
@@ -233,7 +235,7 @@ describe('toVersionWriteBody', () => {
   it('round-trips a reasoning_effort through an edit that never touched the model', () => {
     const version = {
       name: 'base',
-      llm_settings: { model_name: 'o3-mini', model_project_id: 17, max_tokens: -1, reasoning_effort: 'high' },
+      llm_settings: { model_name: 'o3-mini', model_project_id: '00000017-0000-4000-8001-000000000000', max_tokens: -1, reasoning_effort: 'high' },
     } as unknown as ApplicationVersionDetail;
     const edits = {
       instructions: 'Edited somewhere else entirely.',
@@ -251,7 +253,7 @@ describe('toVersionWriteBody', () => {
 
     expect(toVersionWriteBody(version, [], edits).llm_settings).toEqual({
       model_name: 'o3-mini',
-      model_project_id: 17,
+      model_project_id: '00000017-0000-4000-8001-000000000000',
       max_tokens: -1,
       reasoning_effort: 'high',
     });
@@ -542,12 +544,12 @@ describe('toVersionDraft', () => {
   it('reads the stored llm_settings back, with model_project_id as a number', () => {
     const version = {
       name: 'base',
-      llm_settings: { model_name: 'qwen3.5', model_project_id: '17', max_tokens: -1, temperature: 0.6 },
+      llm_settings: { model_name: 'qwen3.5', model_project_id: '00000017-0000-4000-8001-000000000000', max_tokens: -1, temperature: 0.6 },
     } as unknown as ApplicationVersionDetail;
 
     expect(toVersionDraft(version, []).llmSettings).toEqual({
       model_name: 'qwen3.5',
-      model_project_id: 17,
+      model_project_id: '00000017-0000-4000-8001-000000000000',
       max_tokens: -1,
       temperature: 0.6,
     });
@@ -562,12 +564,12 @@ describe('toVersionDraft', () => {
   it('reads a stored reasoning_effort back into the draft', () => {
     const version = {
       name: 'base',
-      llm_settings: { model_name: 'o3-mini', model_project_id: 17, max_tokens: -1, reasoning_effort: 'high' },
+      llm_settings: { model_name: 'o3-mini', model_project_id: '00000017-0000-4000-8001-000000000000', max_tokens: -1, reasoning_effort: 'high' },
     } as unknown as ApplicationVersionDetail;
 
     expect(toVersionDraft(version, []).llmSettings).toEqual({
       model_name: 'o3-mini',
-      model_project_id: 17,
+      model_project_id: '00000017-0000-4000-8001-000000000000',
       max_tokens: -1,
       reasoning_effort: 'high',
     });
@@ -636,7 +638,7 @@ describe('soul on save (ADR-0050)', () => {
 });
 
 describe('avatar_pack on save (ADR-0050 decision 6)', () => {
-  const media = (ext: string) => `/api/v2/agent_media/9/${'ab'.repeat(32)}.${ext}`;
+  const media = (ext: string) => `/api/v2/agent_media/00000009-0000-4000-8001-000000000000/${'ab'.repeat(32)}.${ext}`;
   const stored = {
     schema: 'elitea.avatar_pack/v1' as const,
     slots: { still: { url: media('png'), media_type: 'image/png' } },

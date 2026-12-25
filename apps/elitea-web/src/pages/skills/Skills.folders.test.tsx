@@ -12,12 +12,13 @@ import { Skills } from './Skills';
 import { renderSkillsRoute } from './__tests__/testRouter';
 
 const BASE = '/api/v2';
-const FOLDER_URL = `${BASE}/elitea_core/entity_folders/prompt_lib/project-1/skill`;
+const PROJECT = '00000001-0000-4000-8001-000000000000';
+const FOLDER_URL = `${BASE}/elitea_core/entity_folders/prompt_lib/${PROJECT}/skill`;
 
 function makeSkill(id: string, name: string) {
   return {
     id,
-    project_id: 'project-1',
+    project_id: PROJECT,
     name,
     description: 'A skill',
     type: 'skill',
@@ -32,11 +33,11 @@ beforeEach(() => {
   configureGeneratedClient({ baseUrl: BASE });
   server.use(
     http.get(`${BASE}/elitea_core/skills/prompt_lib/:projectId`, () =>
-      HttpResponse.json({ items: [makeSkill('11', 'Reviewer'), makeSkill('12', 'Summariser')], total: 2, page: 1, page_size: 20, total_pages: 1 }),
+      HttpResponse.json({ items: [makeSkill('00000011-0000-4000-8001-000000000000', 'Reviewer'), makeSkill('00000012-0000-4000-8001-000000000000', 'Summariser')], total: 2, page: 1, page_size: 20, total_pages: 1 }),
     ),
     http.get(FOLDER_URL, () =>
       HttpResponse.json({
-        items: [{ id: '5', kind: 'skill', name: 'Work', position: 1_000_000, item_ids: [11], created_at: '2026-01-01T00:00:00Z', updated_at: '2026-01-01T00:00:00Z' }],
+        items: [{ id: '5', kind: 'skill', name: 'Work', position: 1_000_000, item_ids: ['00000011-0000-4000-8001-000000000000'], created_at: '2026-01-01T00:00:00Z', updated_at: '2026-01-01T00:00:00Z' }],
       }),
     ),
     getPermissionListMockHandler([
@@ -56,6 +57,8 @@ describe('Skills folders', () => {
       <SidePanelHarness>
         <Skills />
       </SidePanelHarness>,
+      '/skills/all',
+      PROJECT,
     );
     expect(await screen.findAllByTestId('entity-card')).toHaveLength(2);
     await user.click(await screen.findByTestId('entity-folder-row'));
@@ -78,11 +81,11 @@ describe('Skills folders', () => {
       }),
     );
     const user = userEvent.setup();
-    renderSkillsRoute(<Skills />);
+    renderSkillsRoute(<Skills />, '/skills/all', PROJECT);
     await user.click(await screen.findByRole('button', { name: 'Move Summariser to a folder' }));
     await user.click(await screen.findByTestId('move-to-folder-option'));
     await waitFor(() => expect(body).toEqual({ folder_id: '5' }));
-    expect(url).toContain('/skill/items/12');
+    expect(url).toContain('/skill/items/00000012-0000-4000-8001-000000000000');
   });
 
   it('shows no folder controls to a person without the list permissions', async () => {
@@ -91,6 +94,8 @@ describe('Skills folders', () => {
       <SidePanelHarness>
         <Skills />
       </SidePanelHarness>,
+      '/skills/all',
+      PROJECT,
     );
     await screen.findAllByTestId('entity-card');
     expect(screen.queryByTestId('move-to-folder-button')).not.toBeInTheDocument();

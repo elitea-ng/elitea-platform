@@ -9,6 +9,8 @@ import (
 	"context"
 	"errors"
 	"testing"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 func githubReference() map[string]any {
@@ -29,7 +31,7 @@ func TestAToolkitReferenceTheProviderRejectsIsReportedAsFailed(t *testing.T) {
 	handler := storedCheckHandler(WithStoredConfigurationResolver(resolver), WithToolkitConnectionChecker(checker))
 	user := int32(4964)
 
-	verdict := handler.CheckToolkitCredentialReference(context.Background(), 16, &user, "github", githubReference())
+	verdict := handler.CheckToolkitCredentialReference(context.Background(), objectids.ProjectIDFromTestNumber(16), &user, "github", githubReference())
 
 	if !verdict.Failed || verdict.Unresolved || verdict.Reason != ToolkitCheckReasonAuthFailed {
 		t.Fatalf("verdict = %+v, want a failed auth_failed verdict", verdict)
@@ -41,7 +43,7 @@ func TestAToolkitReferenceTheProviderRejectsIsReportedAsFailed(t *testing.T) {
 		t.Fatalf("resolver called %d times, want 1", len(resolver.requests))
 	}
 	request := resolver.requests[0]
-	if request.ProjectID != 16 || request.AuthorID == nil || *request.AuthorID != 4964 {
+	if request.ProjectID != objectids.ProjectIDFromTestNumber(16) || request.AuthorID == nil || *request.AuthorID != 4964 {
 		t.Fatalf("resolution = %+v, want project 16 and the caller as the private-reference user", request)
 	}
 	if got, _ := request.Data["credential"].(map[string]any); got["elitea_title"] != "qa5-tk-cred-bad" {
@@ -57,7 +59,7 @@ func TestAToolkitReferenceThatDoesNotResolveIsReportedWithoutAProbe(t *testing.T
 	checker := &recordingToolkitChecker{}
 	handler := storedCheckHandler(WithStoredConfigurationResolver(resolver), WithToolkitConnectionChecker(checker))
 
-	verdict := handler.CheckToolkitCredentialReference(context.Background(), 16, nil, "github", githubReference())
+	verdict := handler.CheckToolkitCredentialReference(context.Background(), objectids.ProjectIDFromTestNumber(16), nil, "github", githubReference())
 
 	if !verdict.Unresolved || verdict.Message != toolkitReferenceUnresolvedMessage {
 		t.Fatalf("verdict = %+v, want unresolved with the stored check's wording", verdict)
@@ -74,7 +76,7 @@ func TestAToolkitReferenceReportsNothingWithoutAVerdictAboutTheCredential(t *tes
 		handler := storedCheckHandler(
 			WithStoredConfigurationResolver(&recordingStoredResolver{resolved: resolved}),
 			WithToolkitConnectionChecker(checker))
-		if verdict := handler.CheckToolkitCredentialReference(context.Background(), 16, nil, "github", githubReference()); verdict.Reported() {
+		if verdict := handler.CheckToolkitCredentialReference(context.Background(), objectids.ProjectIDFromTestNumber(16), nil, "github", githubReference()); verdict.Reported() {
 			t.Fatalf("reason %q reported %+v; only auth_failed is a verdict about the credential", reason, verdict)
 		}
 	}
@@ -82,7 +84,7 @@ func TestAToolkitReferenceReportsNothingWithoutAVerdictAboutTheCredential(t *tes
 	// A type with no toolkit probe is never resolved at all.
 	resolver := &recordingStoredResolver{resolved: resolved}
 	handler := storedCheckHandler(WithStoredConfigurationResolver(resolver), WithToolkitConnectionChecker(&recordingToolkitChecker{}))
-	if verdict := handler.CheckToolkitCredentialReference(context.Background(), 16, nil, "pgvector", githubReference()); verdict.Reported() {
+	if verdict := handler.CheckToolkitCredentialReference(context.Background(), objectids.ProjectIDFromTestNumber(16), nil, "pgvector", githubReference()); verdict.Reported() {
 		t.Fatalf("an unprobed type reported %+v", verdict)
 	}
 	if len(resolver.requests) != 0 {
@@ -90,7 +92,7 @@ func TestAToolkitReferenceReportsNothingWithoutAVerdictAboutTheCredential(t *tes
 	}
 
 	// No resolver composed: nothing is checked, nothing is reported.
-	if verdict := storedCheckHandler().CheckToolkitCredentialReference(context.Background(), 16, nil, "github", githubReference()); verdict.Reported() {
+	if verdict := storedCheckHandler().CheckToolkitCredentialReference(context.Background(), objectids.ProjectIDFromTestNumber(16), nil, "github", githubReference()); verdict.Reported() {
 		t.Fatalf("an uncomposed check reported %+v", verdict)
 	}
 }

@@ -39,11 +39,11 @@ import { server } from '@/test/setup';
 import { useMermaidQuickFix } from '../../model/useMermaidQuickFix';
 import { MermaidQuickFixButton } from './MermaidQuickFixButton';
 
-const MODELS_URL = '/api/v2/configurations/models/1';
-const CONFIGS_URL = '/api/v2/configurations/configurations/1';
-const PREDICT_URL = '/api/v2/elitea_core/predict_llm/prompt_lib/1';
+const MODELS_URL = '/api/v2/configurations/models/00000001-0000-4000-8001-000000000000';
+const CONFIGS_URL = '/api/v2/configurations/configurations/00000001-0000-4000-8001-000000000000';
+const PREDICT_URL = '/api/v2/elitea_core/predict_llm/prompt_lib/00000001-0000-4000-8001-000000000000';
 
-const MODELS_OK = { low_tier_default_model_name: 'small', low_tier_default_model_project_id: '7' };
+const MODELS_OK = { low_tier_default_model_name: 'small', low_tier_default_model_project_id: '00000007-0000-4000-8001-000000000000' };
 const PROMPT_OK = { items: [{ data: { key: 'MERMAID_QUICK_FIX', prompt: 'Repair this diagram.' } }] };
 
 /** Installs the two capability reads; `null` for either means "this deployment does not serve it" (404). */
@@ -68,7 +68,7 @@ async function renderButton(options: { readOnly?: boolean; projectId?: string | 
   const { result } = renderHook(
     () =>
       useMermaidQuickFix({
-        projectId: 'projectId' in options ? options.projectId : '1',
+        projectId: 'projectId' in options ? options.projectId : '00000001-0000-4000-8001-000000000000',
         readOnly: options.readOnly,
       }),
     { wrapper },
@@ -206,7 +206,7 @@ describe('MermaidQuickFixButton', () => {
 
     await waitFor(() => expect(onFixed).toHaveBeenCalledWith('graph LR'));
     expect(sent).toMatchObject({
-      llm_settings: { model_name: 'small', model_project_id: 7, temperature: 0.1 },
+      llm_settings: { model_name: 'small', model_project_id: '00000007-0000-4000-8001-000000000000', temperature: 0.1 },
       await_task_timeout: 60,
     });
     expect(String((sent as unknown as { user_input: string }).user_input)).toContain('Repair this diagram.');

@@ -105,7 +105,7 @@ type InternalOBOClaims struct {
 // AllowsProject returns true if targetProjectID equals ProjectID or is explicitly
 // listed in TargetProjects (bounded to MaxInternalOBOTargetProjects).
 func (c InternalOBOClaims) AllowsProject(targetProjectID objectids.ProjectID) bool {
-	if targetProjectID <= 0 {
+	if !targetProjectID.Valid() {
 		return false
 	}
 	if c.ProjectID == targetProjectID {
@@ -126,7 +126,7 @@ func (c InternalOBOClaims) validShape() bool {
 	if c.Ctx == "" || len(c.Ctx) > 256 {
 		return false
 	}
-	if c.ActorUserID <= 0 || c.ProjectID <= 0 || c.Epoch < 0 {
+	if c.ActorUserID <= 0 || !c.ProjectID.Valid() || c.Epoch < 0 {
 		return false
 	}
 	if len(c.TargetProjects) > MaxInternalOBOTargetProjects {
@@ -134,7 +134,7 @@ func (c InternalOBOClaims) validShape() bool {
 	}
 	seenTargets := make(map[objectids.ProjectID]struct{}, len(c.TargetProjects))
 	for _, p := range c.TargetProjects {
-		if p <= 0 || p == c.ProjectID {
+		if !p.Valid() || p == c.ProjectID {
 			return false
 		}
 		if _, duplicate := seenTargets[p]; duplicate {
@@ -163,7 +163,7 @@ type InternalOBOMintRequest struct {
 	Ctx               string
 	ActorUserID       int64
 	ProjectID         objectids.ProjectID
-	TargetProjects    []int64
+	TargetProjects    []objectids.ProjectID
 	AllowedOperations []string
 	Epoch             int64
 	ExecutionLeaseExp time.Time
@@ -318,23 +318,23 @@ func oboRejected(reason string) error {
 	return fmt.Errorf("%w: internal obo token %s", auth.ErrCredentialRejected, reason)
 }
 
-func normalizeOBOTargetProjects(raw []int64, primary objectids.ProjectID) []objectids.ProjectID {
+func normalizeOBOTargetProjects(raw []objectids.ProjectID, primary objectids.ProjectID) []objectids.ProjectID {
 	if len(raw) == 0 {
 		return nil
 	}
-	seen := make(map[int64]struct{}, len(raw))
+	seen := make(map[objectids.ProjectID]struct{}, len(raw))
 	out := make([]objectids.ProjectID, 0, len(raw))
 	for _, p := range raw {
-		if p <= 0 || p == primary.Int64() {
+		if !p.Valid() || p == primary {
 			continue
 		}
 		if _, ok := seen[p]; ok {
 			continue
 		}
 		seen[p] = struct{}{}
-		out = append(out, objectids.ProjectIDFromInt64(p))
+		out = append(out, p)
 	}
-	slices.Sort(out)
+	slices.SortFunc(out, objectids.Compare[objectids.ProjectID])
 	return out
 }
 
@@ -406,7 +406,7 @@ func NewCachedContextChecker(next ContextChecker, verdictTTL time.Duration) *Cac
 func oboCacheKey(claims InternalOBOClaims) string {
 	return claims.Ctx + "\x00" +
 		strconv.FormatInt(claims.ActorUserID, 10) + "\x00" +
-		strconv.FormatInt(claims.ProjectID.Int64(), 10) + "\x00" +
+		claims.ProjectID.String() + "\x00" +
 		strconv.FormatInt(claims.Epoch, 10)
 }
 

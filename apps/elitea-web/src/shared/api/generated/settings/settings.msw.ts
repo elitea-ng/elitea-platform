@@ -68,7 +68,7 @@ import type {
 export const getGetProjectCloudExecutorResponseMock = (
   overrideResponse: Partial<Extract<ProjectCloudExecutorSwitch, object>> = {},
 ): ProjectCloudExecutorSwitch => ({
-  project_id: faker.number.int(),
+  project_id: faker.string.uuid(),
   platform_enabled: faker.datatype.boolean(),
   project_default_enabled: faker.datatype.boolean(),
   explicit: faker.helpers.arrayElement([faker.datatype.boolean(), null]),
@@ -80,7 +80,7 @@ export const getGetProjectCloudExecutorResponseMock = (
 export const getSetProjectCloudExecutorResponseMock = (
   overrideResponse: Partial<Extract<ProjectCloudExecutorSwitch, object>> = {},
 ): ProjectCloudExecutorSwitch => ({
-  project_id: faker.number.int(),
+  project_id: faker.string.uuid(),
   platform_enabled: faker.datatype.boolean(),
   project_default_enabled: faker.datatype.boolean(),
   explicit: faker.helpers.arrayElement([faker.datatype.boolean(), null]),
@@ -110,8 +110,8 @@ export const getListProjectExecutionSuspensionsResponseMock = (
   ).map(() => ({
     id: 12,
     scope: "agent",
-    project_id: 7,
-    application_id: 31,
+    project_id: "254d24d7-d582-43db-8eba-218657890e39",
+    application_id: "66c32f2a-cf41-4b52-9e60-419965a1015e",
     toolkit_type: null,
     reason: "The agent sends repeated messages to customers",
     actor_id: 4,
@@ -134,8 +134,8 @@ export const getCreateProjectExecutionSuspensionResponseMock =
   (): ExecutionSuspension => ({
     id: 12,
     scope: "agent",
-    project_id: 7,
-    application_id: 31,
+    project_id: "254d24d7-d582-43db-8eba-218657890e39",
+    application_id: "66c32f2a-cf41-4b52-9e60-419965a1015e",
     toolkit_type: null,
     reason: "The agent sends repeated messages to customers",
     actor_id: 4,
@@ -156,8 +156,8 @@ export const getResumeProjectExecutionSuspensionResponseMock =
   (): ExecutionSuspension => ({
     id: 12,
     scope: "agent",
-    project_id: 7,
-    application_id: 31,
+    project_id: "254d24d7-d582-43db-8eba-218657890e39",
+    application_id: "66c32f2a-cf41-4b52-9e60-419965a1015e",
     toolkit_type: null,
     reason: "The agent sends repeated messages to customers",
     actor_id: 4,
@@ -179,7 +179,7 @@ export const getListProjectSecuritySignalsResponseMock =
     signals: [
       {
         signal_id: "9d4c2b1a-8e7f-4d6c-b5a4-3c2d1e0f9a8b",
-        project_id: 7,
+        project_id: "254d24d7-d582-43db-8eba-218657890e39",
         time: "2026-12-07T09:41:12.204518Z",
         recorded_at: "2026-12-07T09:41:12.310204Z",
         type: "prompt.injection",
@@ -193,7 +193,11 @@ export const getListProjectSecuritySignalsResponseMock =
           id: "3f2b8c1e-5a7d-4e2f-9b1c-6d0e4a8f2c31",
           role: "affected",
         },
-        target: { type: "application", id: "31", release_id: "12" },
+        target: {
+          type: "application",
+          id: "66c32f2a-cf41-4b52-9e60-419965a1015e",
+          release_id: "12",
+        },
         count: 1,
         floor: false,
         derived: false,
@@ -206,7 +210,7 @@ export const getListProjectSecuritySignalsResponseMock =
       },
       {
         signal_id: "1a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d",
-        project_id: 0,
+        project_id: null,
         time: "2026-12-07T08:02:44.118300Z",
         recorded_at: "2026-12-07T08:02:44.120911Z",
         type: "platform.control_disabled",
@@ -234,7 +238,7 @@ export const getListProjectSecuritySignalsResponseMock =
 export const getGetProjectSecuritySignalResponseMock =
   (): SecuritySignalDetail => ({
     signal_id: "5c6d7e8f-9a0b-4c1d-8e2f-3a4b5c6d7e8f",
-    project_id: 7,
+    project_id: "254d24d7-d582-43db-8eba-218657890e39",
     time: "2026-12-07T09:45:00.000000Z",
     recorded_at: "2026-12-07T09:45:00.081342Z",
     type: "derived.prompt_attack_burst",
@@ -296,10 +300,12 @@ export const getGetProjectSecuritySignalAggregatesResponseMock =
       },
     ],
     top_projects: [
-      { project_id: 7, count: 5 },
-      { project_id: 0, count: 1 },
+      { project_id: "254d24d7-d582-43db-8eba-218657890e39", count: 5 },
+      { project_id: null, count: 1 },
     ],
-    top_agents: [{ agent_id: 31, count: 4 }],
+    top_agents: [
+      { agent_id: "66c32f2a-cf41-4b52-9e60-419965a1015e", count: 4 },
+    ],
     top_sources: [
       { source: "elitea-llm-gateway", count: 4 },
       { source: "server", count: 2 },
@@ -312,7 +318,7 @@ export const getResolveProjectSecuritySignalReferenceResponseMock =
     resolved_to: "window_summary",
     signal: {
       signal_id: "4e5f6a7b-8c9d-4e0f-9a1b-2c3d4e5f6a7b",
-      project_id: 7,
+      project_id: "254d24d7-d582-43db-8eba-218657890e39",
       time: "2026-12-07T09:41:12.204518Z",
       recorded_at: "2026-12-07T09:42:10.118020Z",
       type: "prompt.injection",
@@ -326,7 +332,11 @@ export const getResolveProjectSecuritySignalReferenceResponseMock =
         id: "3f2b8c1e-5a7d-4e2f-9b1c-6d0e4a8f2c31",
         role: "affected",
       },
-      target: { type: "application", id: "31", release_id: "12" },
+      target: {
+        type: "application",
+        id: "66c32f2a-cf41-4b52-9e60-419965a1015e",
+        release_id: "12",
+      },
       count: 49,
       floor: false,
       derived: false,
@@ -351,7 +361,7 @@ export const getResolveProjectSecuritySignalReferenceResponseMock =
       contributing_signal_ids: [],
     },
     window: {
-      project_id: 7,
+      project_id: "254d24d7-d582-43db-8eba-218657890e39",
       type: "prompt.injection",
       window_start: "2026-12-07T09:41:00Z",
       window_end: "2026-12-07T09:42:00Z",
@@ -374,6 +384,16 @@ export const getCreateRunCapOverrideResponseMock = (
   granted_at: faker.date.past().toISOString().slice(0, 19) + "Z",
   expires_at: faker.date.past().toISOString().slice(0, 19) + "Z",
   ...overrideResponse,
+});
+
+export const getGetNewAgentRunCapsResponseMock = (): AgentRunCaps => ({
+  tier: "low",
+  caps: {
+    max_tool_calls: 200,
+    max_model_turns: 50,
+    max_records_read: 100000,
+    max_spend: 5,
+  },
 });
 
 export const getGetAgentRunCapsResponseMock = (): AgentRunCaps => ({
@@ -535,10 +555,7 @@ export const getReplaceParticipantSettingsResponseMock = (
             undefined,
           ]),
           model_project_id: faker.helpers.arrayElement([
-            faker.helpers.arrayElement([
-              faker.string.alpha({ length: { min: 10, max: 20 } }),
-              faker.number.int(),
-            ]),
+            faker.string.uuid(),
             undefined,
           ]),
           temperature: faker.helpers.arrayElement([
@@ -560,13 +577,7 @@ export const getReplaceParticipantSettingsResponseMock = (
         },
         undefined,
       ]),
-      version_id: faker.helpers.arrayElement([
-        faker.helpers.arrayElement([
-          faker.string.alpha({ length: { min: 10, max: 20 } }),
-          faker.number.int(),
-        ]),
-        undefined,
-      ]),
+      version_id: faker.helpers.arrayElement([faker.string.uuid(), undefined]),
     },
   },
   ...overrideResponse,
@@ -886,6 +897,32 @@ export const getCreateRunCapOverrideMockHandler = (
   );
 };
 
+export const getGetNewAgentRunCapsMockHandler = (
+  overrideResponse?:
+    | AgentRunCaps
+    | ((
+        info: Parameters<Parameters<typeof http.get>[1]>[0],
+      ) => Promise<AgentRunCaps> | AgentRunCaps),
+  options?: RequestHandlerOptions,
+) => {
+  return http.get(
+    "*/elitea_core/run_caps/prompt_lib/:projectId",
+    async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
+      await delay(0);
+
+      return HttpResponse.json(
+        overrideResponse !== undefined
+          ? typeof overrideResponse === "function"
+            ? await overrideResponse(info)
+            : overrideResponse
+          : getGetNewAgentRunCapsResponseMock(),
+        { status: 200 },
+      );
+    },
+    options,
+  );
+};
+
 export const getGetAgentRunCapsMockHandler = (
   overrideResponse?:
     | AgentRunCaps
@@ -1181,6 +1218,7 @@ export const getSettingsMock = () => [
   getGetProjectSecuritySignalAggregatesMockHandler(),
   getResolveProjectSecuritySignalReferenceMockHandler(),
   getCreateRunCapOverrideMockHandler(),
+  getGetNewAgentRunCapsMockHandler(),
   getGetAgentRunCapsMockHandler(),
   getGenerateProjectContextDraftMockHandler(),
   getListProjectAuditExportSinksMockHandler(),

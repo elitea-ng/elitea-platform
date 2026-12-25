@@ -2,6 +2,7 @@ import { fireEvent, render, screen } from '@testing-library/react-native';
 import type { ReactElement } from 'react';
 
 import { projectChipFrame, projectLabel, projectSwitcherOptions } from '@/features/projects/ProjectChip';
+import { gid } from '@/test/ids';
 
 jest.mock('expo-router', () => ({ router: { push: jest.fn() } }));
 jest.mock('@/theme/brandStore', () => ({ useBrandTheme: () => null }));
@@ -36,9 +37,9 @@ describe('project switcher touch target (F5)', () => {
 
 describe('project label', () => {
   it('names the project, never its internal id ("Project #90504")', () => {
-    expect(projectLabel(90504, 'Elitea Team', 90501)).toBe('Elitea Team');
-    expect(projectLabel(90501, 'project_user_8', 90501)).toBe('My project');
-    expect(projectLabel(90504, null, 90501)).toBe('Project');
-    expect(projectLabel(90504, '  ', null)).toBe('Project');
+    expect(projectLabel(gid(90504), 'Elitea Team', gid(90501))).toBe('Elitea Team');
+    expect(projectLabel(gid(90501), 'project_user_8', gid(90501))).toBe('My project');
+    expect(projectLabel(gid(90504), null, gid(90501))).toBe('Project');
+    expect(projectLabel(gid(90504), '  ', null)).toBe('Project');
   });
 });

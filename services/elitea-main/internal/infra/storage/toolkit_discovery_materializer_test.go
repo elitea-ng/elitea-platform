@@ -3,16 +3,16 @@ package storage
 import (
 	"context"
 	"encoding/json"
+	"testing"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	domain "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/execution"
-	"testing"
 )
 
 func TestDiscoveryMaterializerRedeemsOnlyBoundSettings(t *testing.T) {
-	vault := &currentMaterializationUnsecreterStub{values: map[objectids.ProjectID]map[string]string{7: {"TOKEN": "redeemed"}}}
+	vault := &currentMaterializationUnsecreterStub{values: map[objectids.ProjectID]map[string]string{objectids.ProjectIDFromTestNumber(7): {"TOKEN": "redeemed"}}}
 	materializer := newCurrentConfigurationsMaterializerForTest(t, vault)
-	authorization := ContentAuthorization{ResourceProjectID: "7", ToolkitType: "github", ActorID: "42", CapabilityID: domain.ToolkitAvailableToolsCapability, SemanticRole: domain.ToolkitAvailableToolsSettingsRole}
+	authorization := ContentAuthorization{ResourceProjectID: "00000000-0000-0000-0000-000000000007", ToolkitType: "github", ActorID: "42", CapabilityID: domain.ToolkitAvailableToolsCapability, SemanticRole: domain.ToolkitAvailableToolsSettingsRole}
 	source := []byte(`{"token":"{{secret.TOKEN}}","large":9007199254740993}`)
 	result, err := materializer.MaterializeContent(context.Background(), authorization, source, 256*1024)
 	if err != nil {

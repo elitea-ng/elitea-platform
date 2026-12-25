@@ -24,7 +24,7 @@ const (
 // InternalToolScopeV1 names the MCP endpoint: /app/{project_id}/mcp/{scope}.
 type InternalToolScopeV1 struct {
 	state     protoimpl.MessageState `protogen:"open.v1"`
-	ProjectId int64                  `protobuf:"varint,1,opt,name=project_id,json=projectId,proto3" json:"project_id,omitempty"`
+	ProjectId string                 `protobuf:"bytes,3,opt,name=project_id,json=projectId,proto3" json:"project_id,omitempty"`
 	// scope is the path below /mcp/, e.g. "applications"; empty is the bare
 	// endpoint.
 	Scope         string `protobuf:"bytes,2,opt,name=scope,proto3" json:"scope,omitempty"`
@@ -62,11 +62,11 @@ func (*InternalToolScopeV1) Descriptor() ([]byte, []int) {
 	return file_elitea_runtime_v1_internal_tool_proto_rawDescGZIP(), []int{0}
 }
 
-func (x *InternalToolScopeV1) GetProjectId() int64 {
+func (x *InternalToolScopeV1) GetProjectId() string {
 	if x != nil {
 		return x.ProjectId
 	}
-	return 0
+	return ""
 }
 
 func (x *InternalToolScopeV1) GetScope() string {
@@ -521,7 +521,7 @@ func (*InternalToolCallFrameV1_Error) isInternalToolCallFrameV1_Frame() {}
 
 type InternalToolInvokeRequestV1 struct {
 	state     protoimpl.MessageState `protogen:"open.v1"`
-	ProjectId int64                  `protobuf:"varint,1,opt,name=project_id,json=projectId,proto3" json:"project_id,omitempty"`
+	ProjectId string                 `protobuf:"bytes,6,opt,name=project_id,json=projectId,proto3" json:"project_id,omitempty"`
 	// toolkit_id is the saved toolkit's id, as the route's path names it.
 	ToolkitId string `protobuf:"bytes,2,opt,name=toolkit_id,json=toolkitId,proto3" json:"toolkit_id,omitempty"`
 	ToolName  string `protobuf:"bytes,3,opt,name=tool_name,json=toolName,proto3" json:"tool_name,omitempty"`
@@ -563,11 +563,11 @@ func (*InternalToolInvokeRequestV1) Descriptor() ([]byte, []int) {
 	return file_elitea_runtime_v1_internal_tool_proto_rawDescGZIP(), []int{8}
 }
 
-func (x *InternalToolInvokeRequestV1) GetProjectId() int64 {
+func (x *InternalToolInvokeRequestV1) GetProjectId() string {
 	if x != nil {
 		return x.ProjectId
 	}
-	return 0
+	return ""
 }
 
 func (x *InternalToolInvokeRequestV1) GetToolkitId() string {
@@ -684,7 +684,7 @@ func (*InternalToolInvokeFrameV1_ResultJson) isInternalToolInvokeFrameV1_Frame()
 
 type SearchCapabilitiesRequestV1 struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
-	ProjectId     int64                  `protobuf:"varint,1,opt,name=project_id,json=projectId,proto3" json:"project_id,omitempty"`
+	ProjectId     string                 `protobuf:"bytes,16,opt,name=project_id,json=projectId,proto3" json:"project_id,omitempty"`
 	Query         string                 `protobuf:"bytes,2,opt,name=query,proto3" json:"query,omitempty"`
 	Kinds         []string               `protobuf:"bytes,3,rep,name=kinds,proto3" json:"kinds,omitempty"`
 	Tags          []string               `protobuf:"bytes,4,rep,name=tags,proto3" json:"tags,omitempty"`
@@ -723,11 +723,11 @@ func (*SearchCapabilitiesRequestV1) Descriptor() ([]byte, []int) {
 	return file_elitea_runtime_v1_internal_tool_proto_rawDescGZIP(), []int{10}
 }
 
-func (x *SearchCapabilitiesRequestV1) GetProjectId() int64 {
+func (x *SearchCapabilitiesRequestV1) GetProjectId() string {
 	if x != nil {
 		return x.ProjectId
 	}
-	return 0
+	return ""
 }
 
 func (x *SearchCapabilitiesRequestV1) GetQuery() string {
@@ -760,8 +760,8 @@ func (x *SearchCapabilitiesRequestV1) GetLimit() uint32 {
 
 type CapabilityIndexEntryV1 struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
-	Id            int64                  `protobuf:"varint,1,opt,name=id,proto3" json:"id,omitempty"`
-	VersionId     int64                  `protobuf:"varint,2,opt,name=version_id,json=versionId,proto3" json:"version_id,omitempty"`
+	Id            string                 `protobuf:"bytes,16,opt,name=id,proto3" json:"id,omitempty"`
+	VersionId     string                 `protobuf:"bytes,17,opt,name=version_id,json=versionId,proto3" json:"version_id,omitempty"`
 	Kind          string                 `protobuf:"bytes,3,opt,name=kind,proto3" json:"kind,omitempty"`
 	Name          string                 `protobuf:"bytes,4,opt,name=name,proto3" json:"name,omitempty"`
 	Tags          []string               `protobuf:"bytes,5,rep,name=tags,proto3" json:"tags,omitempty"`
@@ -801,18 +801,18 @@ func (*CapabilityIndexEntryV1) Descriptor() ([]byte, []int) {
 	return file_elitea_runtime_v1_internal_tool_proto_rawDescGZIP(), []int{11}
 }
 
-func (x *CapabilityIndexEntryV1) GetId() int64 {
+func (x *CapabilityIndexEntryV1) GetId() string {
 	if x != nil {
 		return x.Id
 	}
-	return 0
+	return ""
 }
 
-func (x *CapabilityIndexEntryV1) GetVersionId() int64 {
+func (x *CapabilityIndexEntryV1) GetVersionId() string {
 	if x != nil {
 		return x.VersionId
 	}
-	return 0
+	return ""
 }
 
 func (x *CapabilityIndexEntryV1) GetKind() string {
@@ -904,10 +904,10 @@ func (x *SearchCapabilitiesResponseV1) GetTotalMatching() uint32 {
 
 type DescribeCapabilityRequestV1 struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
-	ProjectId     int64                  `protobuf:"varint,1,opt,name=project_id,json=projectId,proto3" json:"project_id,omitempty"`
+	ProjectId     string                 `protobuf:"bytes,16,opt,name=project_id,json=projectId,proto3" json:"project_id,omitempty"`
 	Kind          string                 `protobuf:"bytes,2,opt,name=kind,proto3" json:"kind,omitempty"`
-	Id            int64                  `protobuf:"varint,3,opt,name=id,proto3" json:"id,omitempty"`
-	VersionId     int64                  `protobuf:"varint,4,opt,name=version_id,json=versionId,proto3" json:"version_id,omitempty"`
+	Id            string                 `protobuf:"bytes,17,opt,name=id,proto3" json:"id,omitempty"`
+	VersionId     string                 `protobuf:"bytes,18,opt,name=version_id,json=versionId,proto3" json:"version_id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -942,11 +942,11 @@ func (*DescribeCapabilityRequestV1) Descriptor() ([]byte, []int) {
 	return file_elitea_runtime_v1_internal_tool_proto_rawDescGZIP(), []int{13}
 }
 
-func (x *DescribeCapabilityRequestV1) GetProjectId() int64 {
+func (x *DescribeCapabilityRequestV1) GetProjectId() string {
 	if x != nil {
 		return x.ProjectId
 	}
-	return 0
+	return ""
 }
 
 func (x *DescribeCapabilityRequestV1) GetKind() string {
@@ -956,24 +956,24 @@ func (x *DescribeCapabilityRequestV1) GetKind() string {
 	return ""
 }
 
-func (x *DescribeCapabilityRequestV1) GetId() int64 {
+func (x *DescribeCapabilityRequestV1) GetId() string {
 	if x != nil {
 		return x.Id
 	}
-	return 0
+	return ""
 }
 
-func (x *DescribeCapabilityRequestV1) GetVersionId() int64 {
+func (x *DescribeCapabilityRequestV1) GetVersionId() string {
 	if x != nil {
 		return x.VersionId
 	}
-	return 0
+	return ""
 }
 
 type DescribeCapabilityResponseV1 struct {
 	state     protoimpl.MessageState `protogen:"open.v1"`
-	Id        int64                  `protobuf:"varint,1,opt,name=id,proto3" json:"id,omitempty"`
-	VersionId int64                  `protobuf:"varint,2,opt,name=version_id,json=versionId,proto3" json:"version_id,omitempty"`
+	Id        string                 `protobuf:"bytes,16,opt,name=id,proto3" json:"id,omitempty"`
+	VersionId string                 `protobuf:"bytes,17,opt,name=version_id,json=versionId,proto3" json:"version_id,omitempty"`
 	Kind      string                 `protobuf:"bytes,3,opt,name=kind,proto3" json:"kind,omitempty"`
 	Name      string                 `protobuf:"bytes,4,opt,name=name,proto3" json:"name,omitempty"`
 	Trust     string                 `protobuf:"bytes,5,opt,name=trust,proto3" json:"trust,omitempty"`
@@ -1015,18 +1015,18 @@ func (*DescribeCapabilityResponseV1) Descriptor() ([]byte, []int) {
 	return file_elitea_runtime_v1_internal_tool_proto_rawDescGZIP(), []int{14}
 }
 
-func (x *DescribeCapabilityResponseV1) GetId() int64 {
+func (x *DescribeCapabilityResponseV1) GetId() string {
 	if x != nil {
 		return x.Id
 	}
-	return 0
+	return ""
 }
 
-func (x *DescribeCapabilityResponseV1) GetVersionId() int64 {
+func (x *DescribeCapabilityResponseV1) GetVersionId() string {
 	if x != nil {
 		return x.VersionId
 	}
-	return 0
+	return ""
 }
 
 func (x *DescribeCapabilityResponseV1) GetKind() string {
@@ -1066,13 +1066,13 @@ func (x *DescribeCapabilityResponseV1) GetTruncated() bool {
 
 type AdmitDelegatedLaunchRequestV1 struct {
 	state             protoimpl.MessageState `protogen:"open.v1"`
-	ProjectId         int64                  `protobuf:"varint,1,opt,name=project_id,json=projectId,proto3" json:"project_id,omitempty"`
+	ProjectId         string                 `protobuf:"bytes,16,opt,name=project_id,json=projectId,proto3" json:"project_id,omitempty"`
 	ParentExecutionId string                 `protobuf:"bytes,2,opt,name=parent_execution_id,json=parentExecutionId,proto3" json:"parent_execution_id,omitempty"`
 	ParentGeneration  uint64                 `protobuf:"varint,3,opt,name=parent_generation,json=parentGeneration,proto3" json:"parent_generation,omitempty"`
 	Kind              string                 `protobuf:"bytes,4,opt,name=kind,proto3" json:"kind,omitempty"`
-	Id                int64                  `protobuf:"varint,5,opt,name=id,proto3" json:"id,omitempty"`
-	VersionId         int64                  `protobuf:"varint,6,opt,name=version_id,json=versionId,proto3" json:"version_id,omitempty"`
-	ActiveAncestorIds []int64                `protobuf:"varint,7,rep,packed,name=active_ancestor_ids,json=activeAncestorIds,proto3" json:"active_ancestor_ids,omitempty"`
+	Id                string                 `protobuf:"bytes,17,opt,name=id,proto3" json:"id,omitempty"`
+	VersionId         string                 `protobuf:"bytes,18,opt,name=version_id,json=versionId,proto3" json:"version_id,omitempty"`
+	ActiveAncestorIds []string               `protobuf:"bytes,19,rep,name=active_ancestor_ids,json=activeAncestorIds,proto3" json:"active_ancestor_ids,omitempty"`
 	CurrentDepth      uint32                 `protobuf:"varint,8,opt,name=current_depth,json=currentDepth,proto3" json:"current_depth,omitempty"`
 	unknownFields     protoimpl.UnknownFields
 	sizeCache         protoimpl.SizeCache
@@ -1108,11 +1108,11 @@ func (*AdmitDelegatedLaunchRequestV1) Descriptor() ([]byte, []int) {
 	return file_elitea_runtime_v1_internal_tool_proto_rawDescGZIP(), []int{15}
 }
 
-func (x *AdmitDelegatedLaunchRequestV1) GetProjectId() int64 {
+func (x *AdmitDelegatedLaunchRequestV1) GetProjectId() string {
 	if x != nil {
 		return x.ProjectId
 	}
-	return 0
+	return ""
 }
 
 func (x *AdmitDelegatedLaunchRequestV1) GetParentExecutionId() string {
@@ -1136,21 +1136,21 @@ func (x *AdmitDelegatedLaunchRequestV1) GetKind() string {
 	return ""
 }
 
-func (x *AdmitDelegatedLaunchRequestV1) GetId() int64 {
+func (x *AdmitDelegatedLaunchRequestV1) GetId() string {
 	if x != nil {
 		return x.Id
 	}
-	return 0
+	return ""
 }
 
-func (x *AdmitDelegatedLaunchRequestV1) GetVersionId() int64 {
+func (x *AdmitDelegatedLaunchRequestV1) GetVersionId() string {
 	if x != nil {
 		return x.VersionId
 	}
-	return 0
+	return ""
 }
 
-func (x *AdmitDelegatedLaunchRequestV1) GetActiveAncestorIds() []int64 {
+func (x *AdmitDelegatedLaunchRequestV1) GetActiveAncestorIds() []string {
 	if x != nil {
 		return x.ActiveAncestorIds
 	}
@@ -1169,8 +1169,8 @@ type AdmitDelegatedLaunchResponseV1 struct {
 	Admitted       bool                   `protobuf:"varint,1,opt,name=admitted,proto3" json:"admitted,omitempty"`
 	RefusalCode    string                 `protobuf:"bytes,2,opt,name=refusal_code,json=refusalCode,proto3" json:"refusal_code,omitempty"`
 	RefusalMessage string                 `protobuf:"bytes,3,opt,name=refusal_message,json=refusalMessage,proto3" json:"refusal_message,omitempty"`
-	ApplicationId  int64                  `protobuf:"varint,4,opt,name=application_id,json=applicationId,proto3" json:"application_id,omitempty"`
-	VersionId      int64                  `protobuf:"varint,5,opt,name=version_id,json=versionId,proto3" json:"version_id,omitempty"`
+	ApplicationId  string                 `protobuf:"bytes,16,opt,name=application_id,json=applicationId,proto3" json:"application_id,omitempty"`
+	VersionId      string                 `protobuf:"bytes,17,opt,name=version_id,json=versionId,proto3" json:"version_id,omitempty"`
 	Kind           string                 `protobuf:"bytes,6,opt,name=kind,proto3" json:"kind,omitempty"`
 	Name           string                 `protobuf:"bytes,7,opt,name=name,proto3" json:"name,omitempty"`
 	// Frozen application version details JSON when admitted.
@@ -1234,18 +1234,18 @@ func (x *AdmitDelegatedLaunchResponseV1) GetRefusalMessage() string {
 	return ""
 }
 
-func (x *AdmitDelegatedLaunchResponseV1) GetApplicationId() int64 {
+func (x *AdmitDelegatedLaunchResponseV1) GetApplicationId() string {
 	if x != nil {
 		return x.ApplicationId
 	}
-	return 0
+	return ""
 }
 
-func (x *AdmitDelegatedLaunchResponseV1) GetVersionId() int64 {
+func (x *AdmitDelegatedLaunchResponseV1) GetVersionId() string {
 	if x != nil {
 		return x.VersionId
 	}
-	return 0
+	return ""
 }
 
 func (x *AdmitDelegatedLaunchResponseV1) GetKind() string {
@@ -1292,9 +1292,9 @@ func (x *AdmitDelegatedLaunchResponseV1) GetRequiredDataClasses() []string {
 
 type ReadSkillFileRequestV1 struct {
 	state          protoimpl.MessageState `protogen:"open.v1"`
-	ProjectId      int64                  `protobuf:"varint,1,opt,name=project_id,json=projectId,proto3" json:"project_id,omitempty"`
-	SkillId        int64                  `protobuf:"varint,2,opt,name=skill_id,json=skillId,proto3" json:"skill_id,omitempty"`
-	SkillVersionId int64                  `protobuf:"varint,3,opt,name=skill_version_id,json=skillVersionId,proto3" json:"skill_version_id,omitempty"`
+	ProjectId      string                 `protobuf:"bytes,16,opt,name=project_id,json=projectId,proto3" json:"project_id,omitempty"`
+	SkillId        string                 `protobuf:"bytes,17,opt,name=skill_id,json=skillId,proto3" json:"skill_id,omitempty"`
+	SkillVersionId string                 `protobuf:"bytes,18,opt,name=skill_version_id,json=skillVersionId,proto3" json:"skill_version_id,omitempty"`
 	ManifestSha256 string                 `protobuf:"bytes,4,opt,name=manifest_sha256,json=manifestSha256,proto3" json:"manifest_sha256,omitempty"`
 	Path           string                 `protobuf:"bytes,5,opt,name=path,proto3" json:"path,omitempty"`
 	OffsetBytes    uint64                 `protobuf:"varint,6,opt,name=offset_bytes,json=offsetBytes,proto3" json:"offset_bytes,omitempty"`
@@ -1334,25 +1334,25 @@ func (*ReadSkillFileRequestV1) Descriptor() ([]byte, []int) {
 	return file_elitea_runtime_v1_internal_tool_proto_rawDescGZIP(), []int{17}
 }
 
-func (x *ReadSkillFileRequestV1) GetProjectId() int64 {
+func (x *ReadSkillFileRequestV1) GetProjectId() string {
 	if x != nil {
 		return x.ProjectId
 	}
-	return 0
+	return ""
 }
 
-func (x *ReadSkillFileRequestV1) GetSkillId() int64 {
+func (x *ReadSkillFileRequestV1) GetSkillId() string {
 	if x != nil {
 		return x.SkillId
 	}
-	return 0
+	return ""
 }
 
-func (x *ReadSkillFileRequestV1) GetSkillVersionId() int64 {
+func (x *ReadSkillFileRequestV1) GetSkillVersionId() string {
 	if x != nil {
 		return x.SkillVersionId
 	}
-	return 0
+	return ""
 }
 
 func (x *ReadSkillFileRequestV1) GetManifestSha256() string {
@@ -1510,7 +1510,7 @@ type ProviderToolListRequestV1 struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// project_id is the conversation's project (the run's), never the agent
 	// owner's: the toolkit must belong to it.
-	ProjectId int64 `protobuf:"varint,1,opt,name=project_id,json=projectId,proto3" json:"project_id,omitempty"`
+	ProjectId string `protobuf:"bytes,16,opt,name=project_id,json=projectId,proto3" json:"project_id,omitempty"`
 	// toolkit_id is the saved toolkit's id.
 	ToolkitId     string `protobuf:"bytes,2,opt,name=toolkit_id,json=toolkitId,proto3" json:"toolkit_id,omitempty"`
 	unknownFields protoimpl.UnknownFields
@@ -1547,11 +1547,11 @@ func (*ProviderToolListRequestV1) Descriptor() ([]byte, []int) {
 	return file_elitea_runtime_v1_internal_tool_proto_rawDescGZIP(), []int{19}
 }
 
-func (x *ProviderToolListRequestV1) GetProjectId() int64 {
+func (x *ProviderToolListRequestV1) GetProjectId() string {
 	if x != nil {
 		return x.ProjectId
 	}
-	return 0
+	return ""
 }
 
 func (x *ProviderToolListRequestV1) GetToolkitId() string {
@@ -1692,7 +1692,7 @@ type ProviderToolInvokeRequestV1 struct {
 	// project_id is the conversation's project (the run's), never the agent
 	// owner's: the toolkit must belong to it, and the provider's model spend is
 	// billed to it.
-	ProjectId int64  `protobuf:"varint,1,opt,name=project_id,json=projectId,proto3" json:"project_id,omitempty"`
+	ProjectId string `protobuf:"bytes,16,opt,name=project_id,json=projectId,proto3" json:"project_id,omitempty"`
 	ToolkitId string `protobuf:"bytes,2,opt,name=toolkit_id,json=toolkitId,proto3" json:"toolkit_id,omitempty"`
 	ToolName  string `protobuf:"bytes,3,opt,name=tool_name,json=toolName,proto3" json:"tool_name,omitempty"`
 	// tool_params_json is the JSON object of the tool's arguments; empty is {}.
@@ -1734,11 +1734,11 @@ func (*ProviderToolInvokeRequestV1) Descriptor() ([]byte, []int) {
 	return file_elitea_runtime_v1_internal_tool_proto_rawDescGZIP(), []int{22}
 }
 
-func (x *ProviderToolInvokeRequestV1) GetProjectId() int64 {
+func (x *ProviderToolInvokeRequestV1) GetProjectId() string {
 	if x != nil {
 		return x.ProjectId
 	}
-	return 0
+	return ""
 }
 
 func (x *ProviderToolInvokeRequestV1) GetToolkitId() string {
@@ -1945,11 +1945,11 @@ var File_elitea_runtime_v1_internal_tool_proto protoreflect.FileDescriptor
 
 const file_elitea_runtime_v1_internal_tool_proto_rawDesc = "" +
 	"\n" +
-	"%elitea/runtime/v1/internal_tool.proto\x12\x11elitea.runtime.v1\"J\n" +
+	"%elitea/runtime/v1/internal_tool.proto\x12\x11elitea.runtime.v1\"P\n" +
 	"\x13InternalToolScopeV1\x12\x1d\n" +
 	"\n" +
-	"project_id\x18\x01 \x01(\x03R\tprojectId\x12\x14\n" +
-	"\x05scope\x18\x02 \x01(\tR\x05scope\"L\n" +
+	"project_id\x18\x03 \x01(\tR\tprojectId\x12\x14\n" +
+	"\x05scope\x18\x02 \x01(\tR\x05scopeJ\x04\b\x01\x10\x02\"L\n" +
 	"\x15InternalToolRefusalV1\x12\x1f\n" +
 	"\vhttp_status\x18\x01 \x01(\x05R\n" +
 	"httpStatus\x12\x12\n" +
@@ -1975,74 +1975,74 @@ const file_elitea_runtime_v1_internal_tool_proto_rawDesc = "" +
 	"\vresult_json\x18\x02 \x01(\fH\x00R\n" +
 	"resultJson\x12A\n" +
 	"\x05error\x18\x03 \x01(\v2).elitea.runtime.v1.InternalToolRpcErrorV1H\x00R\x05errorB\a\n" +
-	"\x05frame\"\xc1\x01\n" +
+	"\x05frame\"\xc7\x01\n" +
 	"\x1bInternalToolInvokeRequestV1\x12\x1d\n" +
 	"\n" +
-	"project_id\x18\x01 \x01(\x03R\tprojectId\x12\x1d\n" +
+	"project_id\x18\x06 \x01(\tR\tprojectId\x12\x1d\n" +
 	"\n" +
 	"toolkit_id\x18\x02 \x01(\tR\ttoolkitId\x12\x1b\n" +
 	"\ttool_name\x18\x03 \x01(\tR\btoolName\x12(\n" +
 	"\x10tool_params_json\x18\x04 \x01(\fR\x0etoolParamsJson\x12\x1d\n" +
 	"\n" +
-	"request_id\x18\x05 \x01(\tR\trequestId\"\x90\x01\n" +
+	"request_id\x18\x05 \x01(\tR\trequestIdJ\x04\b\x01\x10\x02\"\x90\x01\n" +
 	"\x19InternalToolInvokeFrameV1\x12G\n" +
 	"\bprogress\x18\x01 \x01(\v2).elitea.runtime.v1.InternalToolProgressV1H\x00R\bprogress\x12!\n" +
 	"\vresult_json\x18\x02 \x01(\fH\x00R\n" +
 	"resultJsonB\a\n" +
-	"\x05frame\"\x98\x01\n" +
+	"\x05frame\"\x9e\x01\n" +
 	"\x1bSearchCapabilitiesRequestV1\x12\x1d\n" +
 	"\n" +
-	"project_id\x18\x01 \x01(\x03R\tprojectId\x12\x14\n" +
+	"project_id\x18\x10 \x01(\tR\tprojectId\x12\x14\n" +
 	"\x05query\x18\x02 \x01(\tR\x05query\x12\x14\n" +
 	"\x05kinds\x18\x03 \x03(\tR\x05kinds\x12\x12\n" +
 	"\x04tags\x18\x04 \x03(\tR\x04tags\x12\x14\n" +
-	"\x05limit\x18\x05 \x01(\rR\x05limitJ\x04\b\x06\x10\x10\"\xb9\x01\n" +
+	"\x05limit\x18\x05 \x01(\rR\x05limitJ\x04\b\x06\x10\x10J\x04\b\x01\x10\x02\"\xc5\x01\n" +
 	"\x16CapabilityIndexEntryV1\x12\x0e\n" +
-	"\x02id\x18\x01 \x01(\x03R\x02id\x12\x1d\n" +
+	"\x02id\x18\x10 \x01(\tR\x02id\x12\x1d\n" +
 	"\n" +
-	"version_id\x18\x02 \x01(\x03R\tversionId\x12\x12\n" +
+	"version_id\x18\x11 \x01(\tR\tversionId\x12\x12\n" +
 	"\x04kind\x18\x03 \x01(\tR\x04kind\x12\x12\n" +
 	"\x04name\x18\x04 \x01(\tR\x04name\x12\x12\n" +
 	"\x04tags\x18\x05 \x03(\tR\x04tags\x12\x18\n" +
 	"\asummary\x18\x06 \x01(\tR\asummary\x12\x14\n" +
-	"\x05trust\x18\a \x01(\tR\x05trustJ\x04\b\b\x10\x10\"\x8c\x01\n" +
+	"\x05trust\x18\a \x01(\tR\x05trustJ\x04\b\b\x10\x10J\x04\b\x01\x10\x02J\x04\b\x02\x10\x03\"\x8c\x01\n" +
 	"\x1cSearchCapabilitiesResponseV1\x12?\n" +
 	"\x05items\x18\x01 \x03(\v2).elitea.runtime.v1.CapabilityIndexEntryV1R\x05items\x12%\n" +
-	"\x0etotal_matching\x18\x02 \x01(\rR\rtotalMatchingJ\x04\b\x03\x10\x10\"\x85\x01\n" +
+	"\x0etotal_matching\x18\x02 \x01(\rR\rtotalMatchingJ\x04\b\x03\x10\x10\"\x97\x01\n" +
 	"\x1bDescribeCapabilityRequestV1\x12\x1d\n" +
 	"\n" +
-	"project_id\x18\x01 \x01(\x03R\tprojectId\x12\x12\n" +
+	"project_id\x18\x10 \x01(\tR\tprojectId\x12\x12\n" +
 	"\x04kind\x18\x02 \x01(\tR\x04kind\x12\x0e\n" +
-	"\x02id\x18\x03 \x01(\x03R\x02id\x12\x1d\n" +
+	"\x02id\x18\x11 \x01(\tR\x02id\x12\x1d\n" +
 	"\n" +
-	"version_id\x18\x04 \x01(\x03R\tversionIdJ\x04\b\x05\x10\x10\"\xcc\x01\n" +
+	"version_id\x18\x12 \x01(\tR\tversionIdJ\x04\b\x05\x10\x10J\x04\b\x01\x10\x02J\x04\b\x03\x10\x04J\x04\b\x04\x10\x05\"\xd8\x01\n" +
 	"\x1cDescribeCapabilityResponseV1\x12\x0e\n" +
-	"\x02id\x18\x01 \x01(\x03R\x02id\x12\x1d\n" +
+	"\x02id\x18\x10 \x01(\tR\x02id\x12\x1d\n" +
 	"\n" +
-	"version_id\x18\x02 \x01(\x03R\tversionId\x12\x12\n" +
+	"version_id\x18\x11 \x01(\tR\tversionId\x12\x12\n" +
 	"\x04kind\x18\x03 \x01(\tR\x04kind\x12\x12\n" +
 	"\x04name\x18\x04 \x01(\tR\x04name\x12\x14\n" +
 	"\x05trust\x18\x05 \x01(\tR\x05trust\x12\x1b\n" +
 	"\tspec_json\x18\x06 \x01(\fR\bspecJson\x12\x1c\n" +
-	"\ttruncated\x18\a \x01(\bR\ttruncatedJ\x04\b\b\x10\x10\"\xb9\x02\n" +
+	"\ttruncated\x18\a \x01(\bR\ttruncatedJ\x04\b\b\x10\x10J\x04\b\x01\x10\x02J\x04\b\x02\x10\x03\"\xd1\x02\n" +
 	"\x1dAdmitDelegatedLaunchRequestV1\x12\x1d\n" +
 	"\n" +
-	"project_id\x18\x01 \x01(\x03R\tprojectId\x12.\n" +
+	"project_id\x18\x10 \x01(\tR\tprojectId\x12.\n" +
 	"\x13parent_execution_id\x18\x02 \x01(\tR\x11parentExecutionId\x12+\n" +
 	"\x11parent_generation\x18\x03 \x01(\x04R\x10parentGeneration\x12\x12\n" +
 	"\x04kind\x18\x04 \x01(\tR\x04kind\x12\x0e\n" +
-	"\x02id\x18\x05 \x01(\x03R\x02id\x12\x1d\n" +
+	"\x02id\x18\x11 \x01(\tR\x02id\x12\x1d\n" +
 	"\n" +
-	"version_id\x18\x06 \x01(\x03R\tversionId\x12.\n" +
-	"\x13active_ancestor_ids\x18\a \x03(\x03R\x11activeAncestorIds\x12#\n" +
-	"\rcurrent_depth\x18\b \x01(\rR\fcurrentDepthJ\x04\b\t\x10\x10\"\xbd\x03\n" +
+	"version_id\x18\x12 \x01(\tR\tversionId\x12.\n" +
+	"\x13active_ancestor_ids\x18\x13 \x03(\tR\x11activeAncestorIds\x12#\n" +
+	"\rcurrent_depth\x18\b \x01(\rR\fcurrentDepthJ\x04\b\t\x10\x10J\x04\b\x01\x10\x02J\x04\b\x05\x10\x06J\x04\b\x06\x10\aJ\x04\b\a\x10\b\"\xc9\x03\n" +
 	"\x1eAdmitDelegatedLaunchResponseV1\x12\x1a\n" +
 	"\badmitted\x18\x01 \x01(\bR\badmitted\x12!\n" +
 	"\frefusal_code\x18\x02 \x01(\tR\vrefusalCode\x12'\n" +
 	"\x0frefusal_message\x18\x03 \x01(\tR\x0erefusalMessage\x12%\n" +
-	"\x0eapplication_id\x18\x04 \x01(\x03R\rapplicationId\x12\x1d\n" +
+	"\x0eapplication_id\x18\x10 \x01(\tR\rapplicationId\x12\x1d\n" +
 	"\n" +
-	"version_id\x18\x05 \x01(\x03R\tversionId\x12\x12\n" +
+	"version_id\x18\x11 \x01(\tR\tversionId\x12\x12\n" +
 	"\x04kind\x18\x06 \x01(\tR\x04kind\x12\x12\n" +
 	"\x04name\x18\a \x01(\tR\x04name\x126\n" +
 	"\x17frozen_application_json\x18\b \x01(\fR\x15frozenApplicationJson\x12\x1d\n" +
@@ -2050,17 +2050,17 @@ const file_elitea_runtime_v1_internal_tool_proto_rawDesc = "" +
 	"grant_json\x18\t \x01(\fR\tgrantJson\x124\n" +
 	"\x16required_toolkit_types\x18\n" +
 	" \x03(\tR\x14requiredToolkitTypes\x122\n" +
-	"\x15required_data_classes\x18\v \x03(\tR\x13requiredDataClassesJ\x04\b\f\x10\x10\"\xa2\x02\n" +
+	"\x15required_data_classes\x18\v \x03(\tR\x13requiredDataClassesJ\x04\b\f\x10\x10J\x04\b\x04\x10\x05J\x04\b\x05\x10\x06\"\xb4\x02\n" +
 	"\x16ReadSkillFileRequestV1\x12\x1d\n" +
 	"\n" +
-	"project_id\x18\x01 \x01(\x03R\tprojectId\x12\x19\n" +
-	"\bskill_id\x18\x02 \x01(\x03R\askillId\x12(\n" +
-	"\x10skill_version_id\x18\x03 \x01(\x03R\x0eskillVersionId\x12'\n" +
+	"project_id\x18\x10 \x01(\tR\tprojectId\x12\x19\n" +
+	"\bskill_id\x18\x11 \x01(\tR\askillId\x12(\n" +
+	"\x10skill_version_id\x18\x12 \x01(\tR\x0eskillVersionId\x12'\n" +
 	"\x0fmanifest_sha256\x18\x04 \x01(\tR\x0emanifestSha256\x12\x12\n" +
 	"\x04path\x18\x05 \x01(\tR\x04path\x12!\n" +
 	"\foffset_bytes\x18\x06 \x01(\x04R\voffsetBytes\x12\x1b\n" +
 	"\tmax_bytes\x18\a \x01(\rR\bmaxBytes\x12!\n" +
-	"\fallow_binary\x18\b \x01(\bR\vallowBinaryJ\x04\b\t\x10\x10\"\xd0\x02\n" +
+	"\fallow_binary\x18\b \x01(\bR\vallowBinaryJ\x04\b\t\x10\x10J\x04\b\x01\x10\x02J\x04\b\x02\x10\x03J\x04\b\x03\x10\x04\"\xd0\x02\n" +
 	"\x17ReadSkillFileResponseV1\x12\x12\n" +
 	"\x04path\x18\x01 \x01(\tR\x04path\x12'\n" +
 	"\x0fmanifest_sha256\x18\x02 \x01(\tR\x0emanifestSha256\x12\x1f\n" +
@@ -2073,12 +2073,12 @@ const file_elitea_runtime_v1_internal_tool_proto_rawDesc = "" +
 	"\acontent\x18\b \x01(\fR\acontent\x12\x10\n" +
 	"\x03eof\x18\t \x01(\bR\x03eof\x12\x1c\n" +
 	"\ttruncated\x18\n" +
-	" \x01(\bR\ttruncatedJ\x04\b\v\x10\x10\"_\n" +
+	" \x01(\bR\ttruncatedJ\x04\b\v\x10\x10\"e\n" +
 	"\x19ProviderToolListRequestV1\x12\x1d\n" +
 	"\n" +
-	"project_id\x18\x01 \x01(\x03R\tprojectId\x12\x1d\n" +
+	"project_id\x18\x10 \x01(\tR\tprojectId\x12\x1d\n" +
 	"\n" +
-	"toolkit_id\x18\x02 \x01(\tR\ttoolkitIdJ\x04\b\x03\x10\x10\"\x95\x01\n" +
+	"toolkit_id\x18\x02 \x01(\tR\ttoolkitIdJ\x04\b\x03\x10\x10J\x04\b\x01\x10\x02\"\x95\x01\n" +
 	"\x0eProviderToolV1\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12 \n" +
 	"\vdescription\x18\x02 \x01(\tR\vdescription\x12*\n" +
@@ -2086,16 +2086,16 @@ const file_elitea_runtime_v1_internal_tool_proto_rawDesc = "" +
 	"\tread_only\x18\x04 \x01(\bR\breadOnlyJ\x04\b\x05\x10\x10\"~\n" +
 	"\x1aProviderToolListResponseV1\x12!\n" +
 	"\ftoolkit_type\x18\x01 \x01(\tR\vtoolkitType\x127\n" +
-	"\x05tools\x18\x02 \x03(\v2!.elitea.runtime.v1.ProviderToolV1R\x05toolsJ\x04\b\x03\x10\x10\"\xc7\x01\n" +
+	"\x05tools\x18\x02 \x03(\v2!.elitea.runtime.v1.ProviderToolV1R\x05toolsJ\x04\b\x03\x10\x10\"\xcd\x01\n" +
 	"\x1bProviderToolInvokeRequestV1\x12\x1d\n" +
 	"\n" +
-	"project_id\x18\x01 \x01(\x03R\tprojectId\x12\x1d\n" +
+	"project_id\x18\x10 \x01(\tR\tprojectId\x12\x1d\n" +
 	"\n" +
 	"toolkit_id\x18\x02 \x01(\tR\ttoolkitId\x12\x1b\n" +
 	"\ttool_name\x18\x03 \x01(\tR\btoolName\x12(\n" +
 	"\x10tool_params_json\x18\x04 \x01(\fR\x0etoolParamsJson\x12\x1d\n" +
 	"\n" +
-	"request_id\x18\x05 \x01(\tR\trequestIdJ\x04\b\x06\x10\x10\"\xc9\x01\n" +
+	"request_id\x18\x05 \x01(\tR\trequestIdJ\x04\b\x06\x10\x10J\x04\b\x01\x10\x02\"\xc9\x01\n" +
 	"\x14ProviderToolResultV1\x12\x0e\n" +
 	"\x02ok\x18\x01 \x01(\bR\x02ok\x12\x16\n" +
 	"\x06result\x18\x02 \x01(\tR\x06result\x12\x1c\n" +

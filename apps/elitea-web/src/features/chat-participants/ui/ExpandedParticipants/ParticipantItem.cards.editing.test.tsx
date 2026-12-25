@@ -17,7 +17,7 @@ import { participantItemStyles } from './ParticipantItem.styles';
 
 const theme = buildEliteaTheme(DEFAULT_BRAND_PACK);
 
-function card(projectId: number): AttentionCardProps {
+function card(projectId: string): AttentionCardProps {
   return {
     isActive: true, collapsed: false, displayName: 'Agent', iconNode: null, isBeingEdited: true,
     s: participantItemStyles(theme as never), onClickHandler: () => undefined, onMouseEnter: () => undefined, onMouseLeave: () => undefined,
@@ -28,7 +28,7 @@ function card(projectId: number): AttentionCardProps {
   };
 }
 
-function show(projectId: number): void {
+function show(projectId: string): void {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } });
   render(
     <QueryClientProvider client={client}>
@@ -39,7 +39,7 @@ function show(projectId: number): void {
 
 beforeEach(() => {
   configureGeneratedClient({ baseUrl: '/api/v2' });
-  server.use(http.get('*/elitea_core/platform_settings/prompt_lib', () => HttpResponse.json({ public_project_id: 1 })));
+  server.use(http.get('*/elitea_core/platform_settings/prompt_lib', () => HttpResponse.json({ public_project_id: '00000001-0000-4000-8001-000000000000' })));
 });
 afterEach(() => {
   resetGeneratedClient();
@@ -47,12 +47,12 @@ afterEach(() => {
 
 describe('the open participant\'s label', () => {
   it('says Viewing for an entity of the public project (project id 1, a number)', async () => {
-    show(1);
+    show('00000001-0000-4000-8001-000000000000');
     expect(await screen.findByText('Viewing...')).toBeInTheDocument();
   });
 
   it('says Editing for an entity of another project', async () => {
-    show(5);
+    show('00000005-0000-4000-8001-000000000000');
     expect(await screen.findByText('Editing...')).toBeInTheDocument();
   });
 });

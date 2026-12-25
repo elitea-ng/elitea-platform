@@ -13,7 +13,6 @@ func TestAppendRefusesAnEntryThatDoesNotFitTheLedger(t *testing.T) {
 	cases := map[string]func(*Entry){
 		"bad event id":               func(e *Entry) { e.EventID = "not-a-uuid" },
 		"no time":                    func(e *Entry) { e.Time = time.Time{} },
-		"negative project":           func(e *Entry) { e.ProjectID = -1 },
 		"type outside the pattern":   func(e *Entry) { e.Signal.Type = "Access.Denied" },
 		"category is not the prefix": func(e *Entry) { e.Signal.Category = "content" },
 		"the sink test event":        func(e *Entry) { e.Signal.Type, e.Signal.Category = "platform.sink_test", "platform" },
@@ -83,15 +82,15 @@ func TestCanonicalFormIsTheStoredForm(t *testing.T) {
 	if e.Correlation.ConversationID == n.Correlation.ConversationID {
 		t.Fatal("normalizing changed the caller's correlation")
 	}
-	a, err := n.canonical("3", 1, 7)
+	a, err := n.canonical(PartitionFor(n.ProjectID), 1, 7)
 	if err != nil {
 		t.Fatal(err)
 	}
-	b, err := n.canonical("3", 1, 7)
+	b, err := n.canonical(PartitionFor(n.ProjectID), 1, 7)
 	if err != nil || !bytes.Equal(a, b) {
 		t.Fatalf("the canonical form is not deterministic: %v", err)
 	}
-	if !bytes.HasPrefix(a, []byte(`{"form":"elitea.security_signal.v1","partition":"3","epoch":1,"partition_seq":7,`)) ||
+	if !bytes.HasPrefix(a, []byte(`{"form":"elitea.security_signal.v2","partition":"`+PartitionFor(n.ProjectID)+`","epoch":1,"partition_seq":7,`)) ||
 		!bytes.Contains(a, []byte(`"time":"2026-12-02T09:00:00.123456Z"`)) {
 		t.Fatalf("canonical form: %s", a)
 	}

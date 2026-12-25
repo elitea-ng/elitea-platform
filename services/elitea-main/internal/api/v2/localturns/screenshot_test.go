@@ -42,7 +42,7 @@ func (f *fakeComputer) StoreScreenshot(_ context.Context, _ objectids.ProjectID,
 	return "/chat-attachments/" + conversationUUID + "/" + name, nil
 }
 
-const screenshotURL = "/api/v2/elitea_core/local_turn_screenshot/prompt_lib/1/0123456789abcdef0123456789abcdef"
+const screenshotURL = "/api/v2/elitea_core/local_turn_screenshot/prompt_lib/00000000-0000-0000-0000-000000000001/0123456789abcdef0123456789abcdef"
 
 func screenshotJSON(t *testing.T, content []byte, digest string) string {
 	t.Helper()

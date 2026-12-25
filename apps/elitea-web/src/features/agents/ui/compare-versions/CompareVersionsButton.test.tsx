@@ -19,9 +19,9 @@ const BASE = '/api/v2';
 const theme = buildEliteaTheme(DEFAULT_BRAND_PACK);
 
 const versions: AgentPipelineVersionOption[] = [
-  { id: 1, name: 'latest', created_at: '2026-01-01T00:00:00Z' },
-  { id: 2, name: 'v2', created_at: '2026-03-01T00:00:00Z' },
-  { id: 3, name: 'v1', created_at: '2026-02-01T00:00:00Z' },
+  { id: '00000001-0000-4000-8001-000000000000', name: 'latest', created_at: '2026-01-01T00:00:00Z' },
+  { id: '00000002-0000-4000-8001-000000000000', name: 'v2', created_at: '2026-03-01T00:00:00Z' },
+  { id: '00000003-0000-4000-8001-000000000000', name: 'v1', created_at: '2026-02-01T00:00:00Z' },
 ];
 
 function renderButton(node: ReactNode): ReturnType<typeof render> {
@@ -38,9 +38,9 @@ function renderButton(node: ReactNode): ReturnType<typeof render> {
   );
 }
 
-function serveVersion(versionId: number, detail: Record<string, unknown>): void {
+function serveVersion(versionId: string, detail: Record<string, unknown>): void {
   server.use(
-    http.get(`${BASE}/elitea_core/version/prompt_lib/7/42/${String(versionId)}`, () => HttpResponse.json(detail)),
+    http.get(`${BASE}/elitea_core/version/prompt_lib/00000007-0000-4000-8001-000000000000/00000042-0000-4000-8001-000000000000/${String(versionId)}`, () => HttpResponse.json(detail)),
   );
 }
 
@@ -56,10 +56,10 @@ describe('CompareVersionsButton', () => {
   it('offers nothing when there is only one version — there is nothing to compare against', () => {
     renderButton(
       <CompareVersionsButton
-        projectId="7"
-        applicationId={42}
+        projectId={'00000007-0000-4000-8001-000000000000'}
+        applicationId={'00000042-0000-4000-8001-000000000000'}
         versions={[versions[0] as AgentPipelineVersionOption]}
-        activeVersionId={1}
+        activeVersionId={'00000001-0000-4000-8001-000000000000'}
       />,
     );
     expect(screen.queryByTestId('compare-versions-button')).not.toBeInTheDocument();
@@ -68,8 +68,8 @@ describe('CompareVersionsButton', () => {
   it('offers nothing until a version is actually open', () => {
     renderButton(
       <CompareVersionsButton
-        projectId="7"
-        applicationId={42}
+        projectId={'00000007-0000-4000-8001-000000000000'}
+        applicationId={'00000042-0000-4000-8001-000000000000'}
         versions={versions}
         activeVersionId={undefined}
       />,
@@ -81,30 +81,30 @@ describe('CompareVersionsButton', () => {
     const user = userEvent.setup();
     renderButton(
       <CompareVersionsButton
-        projectId="7"
-        applicationId={42}
+        projectId={'00000007-0000-4000-8001-000000000000'}
+        applicationId={'00000042-0000-4000-8001-000000000000'}
         versions={versions}
-        activeVersionId={1}
+        activeVersionId={'00000001-0000-4000-8001-000000000000'}
       />,
     );
     await user.click(screen.getByTestId('compare-versions-button'));
     expect(await screen.findByText('Compare versions')).toBeInTheDocument();
     // The base pane names the open version; the picker holds the newest other one.
     expect(screen.getByText('latest')).toBeInTheDocument();
-    expect(screen.getByTestId('compare-versions-select')).toHaveValue('2');
+    expect(screen.getByTestId('compare-versions-select')).toHaveValue('00000002-0000-4000-8001-000000000000');
   });
 
   it('loads both versions and diffs the compared fields', async () => {
     const user = userEvent.setup();
-    serveVersion(1, { id: '1', application_id: '42', name: 'latest', status: 'draft', instructions: 'Be helpful.' });
-    serveVersion(2, { id: '2', application_id: '42', name: 'v2', status: 'draft', instructions: 'Be friendly.' });
+    serveVersion('00000001-0000-4000-8001-000000000000', { id: '1', application_id: '00000042-0000-4000-8001-000000000000', name: 'latest', status: 'draft', instructions: 'Be helpful.' });
+    serveVersion('00000002-0000-4000-8001-000000000000', { id: '2', application_id: '00000042-0000-4000-8001-000000000000', name: 'v2', status: 'draft', instructions: 'Be friendly.' });
 
     renderButton(
       <CompareVersionsButton
-        projectId="7"
-        applicationId={42}
+        projectId={'00000007-0000-4000-8001-000000000000'}
+        applicationId={'00000042-0000-4000-8001-000000000000'}
         versions={versions}
-        activeVersionId={1}
+        activeVersionId={'00000001-0000-4000-8001-000000000000'}
       />,
     );
     await user.click(screen.getByTestId('compare-versions-button'));
@@ -120,17 +120,17 @@ describe('CompareVersionsButton', () => {
 
   it('reports a failed version load instead of rendering an empty diff', async () => {
     const user = userEvent.setup();
-    serveVersion(1, { id: '1', application_id: '42', name: 'latest', status: 'draft' });
+    serveVersion('00000001-0000-4000-8001-000000000000', { id: '1', application_id: '00000042-0000-4000-8001-000000000000', name: 'latest', status: 'draft' });
     server.use(
-      http.get(`${BASE}/elitea_core/version/prompt_lib/7/42/2`, () => new HttpResponse(null, { status: 500 })),
+      http.get(`${BASE}/elitea_core/version/prompt_lib/00000007-0000-4000-8001-000000000000/00000042-0000-4000-8001-000000000000/00000002-0000-4000-8001-000000000000`, () => new HttpResponse(null, { status: 500 })),
     );
 
     renderButton(
       <CompareVersionsButton
-        projectId="7"
-        applicationId={42}
+        projectId={'00000007-0000-4000-8001-000000000000'}
+        applicationId={'00000042-0000-4000-8001-000000000000'}
         versions={versions}
-        activeVersionId={1}
+        activeVersionId={'00000001-0000-4000-8001-000000000000'}
       />,
     );
     await user.click(screen.getByTestId('compare-versions-button'));
@@ -142,15 +142,15 @@ describe('CompareVersionsButton', () => {
 
   it('goes back to the picker without losing the modal', async () => {
     const user = userEvent.setup();
-    serveVersion(1, { id: '1', application_id: '42', name: 'latest', status: 'draft', instructions: 'a' });
-    serveVersion(2, { id: '2', application_id: '42', name: 'v2', status: 'draft', instructions: 'b' });
+    serveVersion('00000001-0000-4000-8001-000000000000', { id: '1', application_id: '00000042-0000-4000-8001-000000000000', name: 'latest', status: 'draft', instructions: 'a' });
+    serveVersion('00000002-0000-4000-8001-000000000000', { id: '2', application_id: '00000042-0000-4000-8001-000000000000', name: 'v2', status: 'draft', instructions: 'b' });
 
     renderButton(
       <CompareVersionsButton
-        projectId="7"
-        applicationId={42}
+        projectId={'00000007-0000-4000-8001-000000000000'}
+        applicationId={'00000042-0000-4000-8001-000000000000'}
         versions={versions}
-        activeVersionId={1}
+        activeVersionId={'00000001-0000-4000-8001-000000000000'}
       />,
     );
     await user.click(screen.getByTestId('compare-versions-button'));
@@ -167,17 +167,17 @@ describe('CompareVersionsButton', () => {
    * both versions have loaded. Fixed in CompareVersionsModal.tsx. */
   it('elitea_issues 6563: shows each version author next to its name once loaded', async () => {
     const user = userEvent.setup();
-    serveVersion(1, {
+    serveVersion('00000001-0000-4000-8001-000000000000', {
       id: '1',
-      application_id: '42',
+      application_id: '00000042-0000-4000-8001-000000000000',
       name: 'latest',
       status: 'draft',
       instructions: 'a',
       author: { id: 'u1', email: 'jane@example.com', name: 'Jane Doe' },
     });
-    serveVersion(2, {
+    serveVersion('00000002-0000-4000-8001-000000000000', {
       id: '2',
-      application_id: '42',
+      application_id: '00000042-0000-4000-8001-000000000000',
       name: 'v2',
       status: 'draft',
       instructions: 'b',
@@ -186,10 +186,10 @@ describe('CompareVersionsButton', () => {
 
     renderButton(
       <CompareVersionsButton
-        projectId="7"
-        applicationId={42}
+        projectId={'00000007-0000-4000-8001-000000000000'}
+        applicationId={'00000042-0000-4000-8001-000000000000'}
         versions={versions}
-        activeVersionId={1}
+        activeVersionId={'00000001-0000-4000-8001-000000000000'}
       />,
     );
     await user.click(screen.getByTestId('compare-versions-button'));
@@ -207,10 +207,10 @@ describe('CompareVersionsButton', () => {
    * special-case any of them). Untested until now; not a live bug. */
   it('elitea_issues 6576: a skill attached to only the right version appears in Tools & Skills', async () => {
     const user = userEvent.setup();
-    serveVersion(1, { id: '1', application_id: '42', name: 'latest', status: 'draft', instructions: 'a', tools: [] });
-    serveVersion(2, {
+    serveVersion('00000001-0000-4000-8001-000000000000', { id: '1', application_id: '00000042-0000-4000-8001-000000000000', name: 'latest', status: 'draft', instructions: 'a', tools: [] });
+    serveVersion('00000002-0000-4000-8001-000000000000', {
       id: '2',
-      application_id: '42',
+      application_id: '00000042-0000-4000-8001-000000000000',
       name: 'v2',
       status: 'draft',
       instructions: 'a',
@@ -219,10 +219,10 @@ describe('CompareVersionsButton', () => {
 
     renderButton(
       <CompareVersionsButton
-        projectId="7"
-        applicationId={42}
+        projectId={'00000007-0000-4000-8001-000000000000'}
+        applicationId={'00000042-0000-4000-8001-000000000000'}
         versions={versions}
-        activeVersionId={1}
+        activeVersionId={'00000001-0000-4000-8001-000000000000'}
       />,
     );
     await user.click(screen.getByTestId('compare-versions-button'));
@@ -239,26 +239,26 @@ describe('CompareVersionsButton', () => {
    * toolkit. The rows below are the shape the version read serves. */
   it('issue 3467: labels an attached toolkit "Toolkit" and a sub-agent "Agent", and pairs the toolkit across versions', async () => {
     const user = userEvent.setup();
-    const toolkitRow = (id: number) => ({ id, tool_id: 67, name: 'qa5-hitl-del', type: 'artifact', entity_type: 'agent' });
-    serveVersion(1, { id: '1', application_id: '42', name: 'latest', status: 'draft', instructions: 'a', tools: [toolkitRow(301)] });
-    serveVersion(2, {
+    const toolkitRow = (id: number) => ({ id, tool_id: '00000067-0000-4000-8001-000000000000', name: 'qa5-hitl-del', type: 'artifact', entity_type: 'agent' });
+    serveVersion('00000001-0000-4000-8001-000000000000', { id: '1', application_id: '00000042-0000-4000-8001-000000000000', name: 'latest', status: 'draft', instructions: 'a', tools: [toolkitRow(301)] });
+    serveVersion('00000002-0000-4000-8001-000000000000', {
       id: '2',
-      application_id: '42',
+      application_id: '00000042-0000-4000-8001-000000000000',
       name: 'v2',
       status: 'draft',
       instructions: 'a',
       tools: [
         toolkitRow(302),
-        { id: 211, name: 'QA5-cmp-sub', type: 'application', settings: { application_id: 211, application_version_id: 9 } },
+        { id: 211, name: 'QA5-cmp-sub', type: 'application', settings: { application_id: '00000211-0000-4000-8001-000000000000', application_version_id: '00000009-0000-4000-8001-000000000000' } },
       ],
     });
 
     renderButton(
       <CompareVersionsButton
-        projectId="7"
-        applicationId={42}
+        projectId={'00000007-0000-4000-8001-000000000000'}
+        applicationId={'00000042-0000-4000-8001-000000000000'}
         versions={versions}
-        activeVersionId={1}
+        activeVersionId={'00000001-0000-4000-8001-000000000000'}
       />,
     );
     await user.click(screen.getByTestId('compare-versions-button'));
@@ -276,7 +276,7 @@ describe('CompareVersionsButton', () => {
 });
 
 describe('CompareVersionsButton open flag (#2032)', () => {
-  const props = { projectId: '7', applicationId: 42, versions, activeVersionId: 1 };
+  const props = { projectId: '00000007-0000-4000-8001-000000000000', applicationId: '00000042-0000-4000-8001-000000000000', versions, activeVersionId: '00000001-0000-4000-8001-000000000000' };
 
   afterEach(() => {
     useApplicationsStore.setState({ compareVersionsOpen: false });

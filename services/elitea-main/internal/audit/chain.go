@@ -31,6 +31,7 @@ package audit
 // as from a prune anchor (package chainlink decides, for every verifier).
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -156,6 +157,13 @@ func VerifyChain(ctx context.Context, db ChainDB, from, limit int64) (ChainRepor
 // at the acknowledged position becomes the anchor, and the walk goes on
 // after it. A link that does not verify leaves the break, with the reason.
 func VerifyChainAcknowledging(ctx context.Context, db ChainDB, from, limit int64, keys chainlink.KeySource) (ChainReport, error) {
+	return VerifyChainPartition(ctx, db, ChainPartition, from, limit, keys)
+}
+
+// VerifyChainPartition is VerifyChainAcknowledging for one partition: '0', the
+// chain before the switch, or the GUID it is closed to (ADR-0068), whose rows
+// are hashed in form v5.
+func VerifyChainPartition(ctx context.Context, db ChainDB, partition string, from, limit int64, keys chainlink.KeySource) (ChainReport, error) {
 	if db == nil {
 		return ChainReport{}, errors.New("audit chain verify needs a database")
 	}
@@ -165,7 +173,7 @@ func VerifyChainAcknowledging(ctx context.Context, db ChainDB, from, limit int64
 	if limit == 0 {
 		limit = DefaultChainVerifyRows
 	}
-	report := ChainReport{Partition: ChainPartition}
+	report := ChainReport{Partition: partition}
 
 	var installed bool
 	if err := db.QueryRow(ctx, `SELECT to_regclass('elitea_runtime.audit_events_chain_heads') IS NOT NULL`).Scan(&installed); err != nil {
@@ -175,7 +183,7 @@ func VerifyChainAcknowledging(ctx context.Context, db ChainDB, from, limit int64
 		return report, ErrChainNotInstalled
 	}
 	var prunedHash []byte
-	err := db.QueryRow(ctx, chainHeadSQL, ChainPartition).Scan(&report.HeadSeq, &report.PrunedThrough, &prunedHash)
+	err := db.QueryRow(ctx, chainHeadSQL, partition).Scan(&report.HeadSeq, &report.PrunedThrough, &prunedHash)
 	switch {
 	case errors.Is(err, pgx.ErrNoRows):
 		// No head: nothing was ever chained.
@@ -202,7 +210,7 @@ func VerifyChainAcknowledging(ctx context.Context, db ChainDB, from, limit int64
 	if err != nil {
 		return report, fmt.Errorf("the audit chain prune anchor: %w", err)
 	}
-	links := &chainlink.Resolver{Stream: chainlink.StreamAdminAudit, Partition: ChainPartition, Keys: keys}
+	links := &chainlink.Resolver{Stream: chainlink.StreamAdminAudit, Partition: partition, Keys: keys}
 	if from > report.From {
 		report.From = from
 		// A start inside a re-anchored range starts after its acknowledged
@@ -219,12 +227,12 @@ func VerifyChainAcknowledging(ctx context.Context, db ChainDB, from, limit int64
 			report.From, what = d.Link.Acknowledged.Sequence+1, "the acknowledged row of a re-anchor"
 		}
 		var brk *securityaudit.Break
-		if anchor, brk, err = chainAnchorAt(ctx, db, report.From-1, what); err != nil || brk != nil {
+		if anchor, brk, err = chainAnchorAt(ctx, db, partition, report.From-1, what); err != nil || brk != nil {
 			report.Break = brk
 			return report, err
 		}
 	}
-	w := &chainWalk{db: db, pageSQL: pageSQL, report: &report, limit: limit, links: links}
+	w := &chainWalk{db: db, partition: partition, pageSQL: pageSQL, report: &report, limit: limit, links: links}
 	w.restart(report.From, anchor)
 	for {
 		brk, observed, err := w.run(ctx)
@@ -246,9 +254,9 @@ func VerifyChainAcknowledging(ctx context.Context, db ChainDB, from, limit int64
 
 // chainAnchorAt reads the stored hash of the row at seq, the anchor of a
 // walk that starts after it; a missing row or a bad hash is a break.
-func chainAnchorAt(ctx context.Context, db ChainDB, seq int64, what string) (securityaudit.Hash, *securityaudit.Break, error) {
+func chainAnchorAt(ctx context.Context, db ChainDB, partition string, seq int64, what string) (securityaudit.Hash, *securityaudit.Break, error) {
 	var hash []byte
-	err := db.QueryRow(ctx, chainAnchorSQL, ChainPartition, seq).Scan(&hash)
+	err := db.QueryRow(ctx, chainAnchorSQL, partition, seq).Scan(&hash)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return securityaudit.Hash{}, &securityaudit.Break{PartitionSeq: seq, Reason: "row missing: " + what + " is not stored"}, nil
 	}
@@ -266,15 +274,16 @@ func chainAnchorAt(ctx context.Context, db ChainDB, seq int64, what string) (sec
 // current stretch (from the start, or from the last re-anchor), the rows
 // walked so far, and the rows checked by earlier stretches.
 type chainWalk struct {
-	db       ChainDB
-	pageSQL  string
-	report   *ChainReport
-	links    *chainlink.Resolver
-	limit    int64
-	walked   int64
-	checked  int64
-	next     int64
-	verifier *securityaudit.ChainVerifier
+	db        ChainDB
+	partition string
+	pageSQL   string
+	report    *ChainReport
+	links     *chainlink.Resolver
+	limit     int64
+	walked    int64
+	checked   int64
+	next      int64
+	verifier  *securityaudit.ChainVerifier
 }
 
 func (w *chainWalk) restart(from int64, anchor securityaudit.Hash) {
@@ -282,7 +291,7 @@ func (w *chainWalk) restart(from int64, anchor securityaudit.Hash) {
 		w.checked += w.verifier.Checked()
 	}
 	w.next = from
-	w.verifier = securityaudit.NewChainVerifierWith(ChainPartition, from, anchor,
+	w.verifier = securityaudit.NewChainVerifierWith(w.partition, from, anchor,
 		func(row securityaudit.StoredRow) ([]byte, error) {
 			if row.Event == nil {
 				return nil, errors.New("row missing: the link's audit row is not stored")
@@ -307,7 +316,7 @@ func (w *chainWalk) resume(ctx context.Context, brk *securityaudit.Break, observ
 		return false, nil
 	}
 	at := d.Link.Acknowledged.Sequence
-	anchor, missing, err := chainAnchorAt(ctx, w.db, at, "the acknowledged row of a re-anchor")
+	anchor, missing, err := chainAnchorAt(ctx, w.db, w.partition, at, "the acknowledged row of a re-anchor")
 	if err != nil {
 		return false, err
 	}
@@ -326,7 +335,7 @@ func (w *chainWalk) run(ctx context.Context) (*securityaudit.Break, int64, error
 	report, verifier := w.report, w.verifier
 	for w.walked < w.limit {
 		page := min(int64(chainVerifyPage), w.limit-w.walked)
-		rows, err := w.db.Query(ctx, w.pageSQL, ChainPartition, w.next, page)
+		rows, err := w.db.Query(ctx, w.pageSQL, w.partition, w.next, page)
 		if err != nil {
 			return nil, 0, fmt.Errorf("read audit events: %w", err)
 		}
@@ -393,4 +402,92 @@ func toHash(raw []byte) (securityaudit.Hash, error) {
 	}
 	copy(out[:], raw)
 	return out, nil
+}
+
+// ChainSeries is the result of verifying the chain of centry.audit_events from
+// its first event to its last, across the switch: the old partition, then the
+// partition it was closed to.
+type ChainSeries struct {
+	// Reports are the partitions in order: '0', then the successor if the
+	// switch closed '0'.
+	Reports []ChainReport
+	// Linked is true when the successor's first event names the hash of the last
+	// event of the old chain (the closing event), so the two chains are one.
+	// It is false when there is no successor.
+	Linked bool
+	// Break is the first break of any partition, or the break of the link.
+	Break *securityaudit.Break
+}
+
+const (
+	chainSwitchStoredSQL = `SELECT EXISTS (SELECT 1 FROM pg_attribute WHERE attrelid = 'elitea_runtime.audit_events_chain_heads'::regclass AND attname = 'closed_to' AND NOT attisdropped)`
+	chainClosedToSQL     = `SELECT closed_to, last_hash FROM elitea_runtime.audit_events_chain_heads WHERE partition_key = $1`
+	// chainOpeningSQL reads the previous hash of the first link of the
+	// successor: the switch starts its head at the hash of the closing event of
+	// the old chain, so the link hash covers it.
+	chainOpeningSQL = `SELECT prev_hash FROM elitea_runtime.audit_events_chain WHERE partition_key = $1 AND partition_seq = 1`
+)
+
+// VerifyChainSeries verifies the old chain and, when the switch closed it, the
+// chain it goes on in, and that the second starts at the end of the first.
+// limit applies to each partition (0: DefaultChainVerifyRows).
+func VerifyChainSeries(ctx context.Context, db ChainDB, limit int64, keys chainlink.KeySource) (ChainSeries, error) {
+	return VerifyChainSeriesFrom(ctx, db, 0, limit, keys)
+}
+
+// VerifyChainSeriesFrom is VerifyChainSeries with the walk of the old chain
+// starting at partition_seq from (0: the prune anchor), to continue a walk
+// that a limit stopped. The successor is always walked from its start.
+func VerifyChainSeriesFrom(ctx context.Context, db ChainDB, from, limit int64, keys chainlink.KeySource) (ChainSeries, error) {
+	var series ChainSeries
+	first, err := VerifyChainPartition(ctx, db, ChainPartition, from, limit, keys)
+	series.Reports = append(series.Reports, first)
+	if err != nil || first.Break != nil || first.Truncated {
+		series.Break = first.Break
+		return series, err
+	}
+	// A database before shared 0432 has no closed_to: nothing was closed.
+	var switched bool
+	if err := db.QueryRow(ctx, chainSwitchStoredSQL).Scan(&switched); err != nil {
+		return series, fmt.Errorf("check the audit chain successor: %w", err)
+	}
+	if !switched {
+		return series, nil
+	}
+	var closedTo *string
+	var last []byte
+	switch err := db.QueryRow(ctx, chainClosedToSQL, ChainPartition).Scan(&closedTo, &last); {
+	case errors.Is(err, pgx.ErrNoRows), err == nil && closedTo == nil:
+		return series, nil
+	case err != nil:
+		return series, fmt.Errorf("read the audit chain successor: %w", err)
+	}
+	next, err := VerifyChainPartition(ctx, db, *closedTo, 0, limit, keys)
+	series.Reports = append(series.Reports, next)
+	if err != nil || next.Break != nil {
+		series.Break = next.Break
+		return series, err
+	}
+	if next.PrunedThrough >= 1 {
+		// Retention removed the first event of the new chain, which held the
+		// link to the old one. Each chain verifies; their join is not shown.
+		return series, nil
+	}
+	var prev []byte
+	switch err := db.QueryRow(ctx, chainOpeningSQL, *closedTo).Scan(&prev); {
+	case errors.Is(err, pgx.ErrNoRows):
+		series.Break = &securityaudit.Break{PartitionSeq: 1, Reason: "the chain that '" + ChainPartition + "' is closed to has no first event"}
+		return series, nil
+	case err != nil:
+		return series, fmt.Errorf("read the first link of the successor: %w", err)
+	}
+	// The head of the old chain is the closing event, which was its last row
+	// before the switch wrote the first row of the new one. The link's hash
+	// covers prev, and the walk above checked the hash.
+	if !bytes.Equal(prev, last) {
+		series.Break = &securityaudit.Break{PartitionSeq: 1, Reason: "the first event of the new chain does not follow the last event of the old chain"}
+		return series, nil
+	}
+	series.Linked = true
+	return series, nil
 }

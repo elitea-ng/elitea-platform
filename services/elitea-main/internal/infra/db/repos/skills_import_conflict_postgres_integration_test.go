@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"net/http"
-	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -39,7 +38,7 @@ func newImportFixture(t *testing.T) *importFixture {
 
 func (f *importFixture) create(name, instructions string, tags ...string) skills.Skill {
 	f.t.Helper()
-	sk, err := f.repo.Create(f.ctx, "1", skills.Skill{AuthorID: 1, Name: name, Description: "old description", Instructions: instructions, Tags: tags})
+	sk, err := f.repo.Create(f.ctx, skillsProject, skills.Skill{AuthorID: 1, Name: name, Description: "old description", Instructions: instructions, Tags: tags})
 	if err != nil {
 		f.t.Fatalf("create %q: %v", name, err)
 	}
@@ -66,13 +65,13 @@ func (f *importFixture) count(sql string, args ...any) int {
 func (f *importFixture) hide(ids ...string) {
 	f.t.Helper()
 	f.exec(`
-CREATE TABLE IF NOT EXISTS p_1.entity_folders (id INTEGER PRIMARY KEY, entity_type VARCHAR(32) NOT NULL);
-CREATE TABLE IF NOT EXISTS p_1.social_folder_items (id INTEGER PRIMARY KEY, folder_id INTEGER NOT NULL, entity VARCHAR(32) NOT NULL, entity_id INTEGER NOT NULL);
-CREATE TABLE IF NOT EXISTS p_1.folder_access_overrides (id INTEGER PRIMARY KEY, folder_id INTEGER NOT NULL, user_id INTEGER NOT NULL, access_level VARCHAR(16) NOT NULL);
-INSERT INTO p_1.entity_folders (id, entity_type) VALUES (91, 'skill') ON CONFLICT DO NOTHING;
-INSERT INTO p_1.folder_access_overrides (id, folder_id, user_id, access_level) VALUES (91, 91, 1, 'no_access') ON CONFLICT DO NOTHING;`)
+CREATE TABLE IF NOT EXISTS p_00000000000000000000000000000001.entity_folders (id INTEGER PRIMARY KEY, entity_type VARCHAR(32) NOT NULL);
+CREATE TABLE IF NOT EXISTS p_00000000000000000000000000000001.social_folder_items (id INTEGER PRIMARY KEY, folder_id INTEGER NOT NULL, entity VARCHAR(32) NOT NULL, entity_id UUID NOT NULL);
+CREATE TABLE IF NOT EXISTS p_00000000000000000000000000000001.folder_access_overrides (id INTEGER PRIMARY KEY, folder_id INTEGER NOT NULL, user_id INTEGER NOT NULL, access_level VARCHAR(16) NOT NULL);
+INSERT INTO p_00000000000000000000000000000001.entity_folders (id, entity_type) VALUES (91, 'skill') ON CONFLICT DO NOTHING;
+INSERT INTO p_00000000000000000000000000000001.folder_access_overrides (id, folder_id, user_id, access_level) VALUES (91, 91, 1, 'no_access') ON CONFLICT DO NOTHING;`)
 	for i, id := range ids {
-		f.exec(`INSERT INTO p_1.social_folder_items (id, folder_id, entity, entity_id) VALUES ($1, 91, 'skill', $2::int)`, 900+i, id)
+		f.exec(`INSERT INTO p_00000000000000000000000000000001.social_folder_items (id, folder_id, entity, entity_id) VALUES ($1, 91, 'skill', $2::uuid)`, 900+i, id)
 	}
 }
 
@@ -94,7 +93,7 @@ func pkgOf(name, instructions string, files ...string) skills.SkillPackageImport
 }
 
 func (f *importFixture) importChoice(mode string, canUpdate bool, target, expected string, pkgs ...skills.SkillPackageImport) (skills.ImportChoiceResult, error) {
-	return f.repo.ImportWithChoice(f.ctx, "1", 1, skills.ImportChoice{
+	return f.repo.ImportWithChoice(f.ctx, skillsProject, 1, skills.ImportChoice{
 		Mode: mode, Packages: pkgs, TargetID: target, ExpectedBase: expected, CanUpdate: canUpdate,
 	})
 }
@@ -102,7 +101,7 @@ func (f *importFixture) importChoice(mode string, canUpdate bool, target, expect
 // importChoiceBases is a replace of several skills: expected is the state seen
 // of the target, bases the state seen of each other replaced skill.
 func (f *importFixture) importChoiceBases(target, expected string, bases map[string]string, pkgs ...skills.SkillPackageImport) (skills.ImportChoiceResult, error) {
-	return f.repo.ImportWithChoice(f.ctx, "1", 1, skills.ImportChoice{
+	return f.repo.ImportWithChoice(f.ctx, skillsProject, 1, skills.ImportChoice{
 		Mode: skills.OnConflictReplace, Packages: pkgs, TargetID: target, ExpectedBase: expected, ExpectedBases: bases, CanUpdate: true,
 	})
 }
@@ -118,7 +117,7 @@ func conflictOf(t *testing.T, err error) *skills.ImportConflictError {
 
 func (f *importFixture) match(name string, canUpdate bool) []skills.NameMatch {
 	f.t.Helper()
-	got, err := f.repo.CheckNames(f.ctx, "1", []string{name}, canUpdate)
+	got, err := f.repo.CheckNames(f.ctx, skillsProject, []string{name}, canUpdate)
 	if err != nil {
 		f.t.Fatalf("CheckNames: %v", err)
 	}
@@ -135,7 +134,7 @@ func TestSkillImportCheck_MatchesByLowerTrimAndHidesWhatTheCallerCannotSee(t *te
 	secret := f.create("Code Review", "hidden twin")
 	f.hide(secret.ID)
 
-	got, err := f.repo.CheckNames(f.ctx, "1", []string{"Code Review", "code review", "No Such Skill", "   "}, true)
+	got, err := f.repo.CheckNames(f.ctx, skillsProject, []string{"Code Review", "code review", "No Such Skill", "   "}, true)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -177,13 +176,13 @@ func TestSkillImportCheck_CanReplaceFollowsBaseStatusAndPermission(t *testing.T)
 	f := newImportFixture(t)
 	draft := f.create("Draft Skill", "a")
 	published := f.create("Published Skill", "b")
-	f.exec(`UPDATE p_1.skill_versions SET status = 'published' WHERE skill_id = $1::int AND name = 'base'`, published.ID)
+	f.exec(`UPDATE p_00000000000000000000000000000001.skill_versions SET status = 'published' WHERE skill_id = $1::uuid AND name = 'base'`, published.ID)
 	// A named version published, base still a draft: still replaceable.
 	named := f.create("Has Published Version", "c")
-	if _, err := f.repo.CreateVersion(f.ctx, "1", named.ID, skills.VersionCreateInput{AuthorID: 1, Name: "v1"}); err != nil {
+	if _, err := f.repo.CreateVersion(f.ctx, skillsProject, named.ID, skills.VersionCreateInput{AuthorID: 1, Name: "v1"}); err != nil {
 		t.Fatal(err)
 	}
-	f.exec(`UPDATE p_1.skill_versions SET status = 'published' WHERE skill_id = $1::int AND name = 'v1'`, named.ID)
+	f.exec(`UPDATE p_00000000000000000000000000000001.skill_versions SET status = 'published' WHERE skill_id = $1::uuid AND name = 'v1'`, named.ID)
 
 	if m := f.match("Draft Skill", true)[0]; !m.CanReplace || m.ID != draft.ID {
 		t.Errorf("draft: %+v", m)
@@ -209,7 +208,7 @@ func TestSkillImportCheck_BaseStateChangesWithAnEditOfTheSameVersion(t *testing.
 	if before.BaseState != again.BaseState {
 		t.Fatal("base_state must be stable while nothing changes")
 	}
-	f.exec(`UPDATE p_1.skill_versions SET instructions = 'second' WHERE skill_id = $1::int AND name = 'base'`, sk.ID)
+	f.exec(`UPDATE p_00000000000000000000000000000001.skill_versions SET instructions = 'second' WHERE skill_id = $1::uuid AND name = 'base'`, sk.ID)
 	after := f.match("State Skill", true)[0]
 	if after.BaseVersionID != before.BaseVersionID || after.BaseState == before.BaseState {
 		t.Fatalf("before %+v after %+v", before, after)
@@ -221,7 +220,7 @@ func TestSkillImportCheck_BaseStateChangesWithAnEditOfTheSameVersion(t *testing.
 func TestSkillImport_AskRefusesBeforeWritingAnything(t *testing.T) {
 	f := newImportFixture(t)
 	f.create("Taken", "x")
-	before := f.count(`SELECT count(*) FROM p_1.skills`)
+	before := f.count(`SELECT count(*) FROM p_00000000000000000000000000000001.skills`)
 
 	_, err := f.importChoice(skills.OnConflictAsk, true, "", "", pkgOf("Brand New", "n"), pkgOf("taken ", "t"))
 	conflict := conflictOf(t, err)
@@ -229,7 +228,7 @@ func TestSkillImport_AskRefusesBeforeWritingAnything(t *testing.T) {
 		len(conflict.SuggestedNames) != 1 || conflict.SuggestedNames[0].SuggestedName != "taken-2" {
 		t.Fatalf("conflict = %+v", conflict)
 	}
-	if got := f.count(`SELECT count(*) FROM p_1.skills`); got != before {
+	if got := f.count(`SELECT count(*) FROM p_00000000000000000000000000000001.skills`); got != before {
 		t.Fatalf("skills %d -> %d: an import that was refused wrote rows", before, got)
 	}
 
@@ -276,7 +275,7 @@ func TestSkillImport_DuplicateNamesTheFirstFreeNumber(t *testing.T) {
 		t.Fatalf("clipped name = %q (%d characters)", got, n)
 	}
 	// Exported again, the duplicate is a valid skill (the name follows).
-	if _, err := f.repo.Get(f.ctx, "1", res.Skills[0].ID); err != nil {
+	if _, err := f.repo.Get(f.ctx, skillsProject, res.Skills[0].ID); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -285,10 +284,10 @@ func TestSkillImport_DuplicateNamesTheFirstFreeNumber(t *testing.T) {
 func TestSkillImport_ReplaceOverwritesInPlaceAndSavesTheOldBase(t *testing.T) {
 	f := newImportFixture(t)
 	old := f.create("code review", "old text", "old-tag")
-	f.exec(`UPDATE p_1.skill_versions SET frontmatter_json = '{"license":"MIT"}', run_settings = '{"ignore_project_context":true}',
-		meta = '{"icon_meta":{"name":"i.png","url":"/i.png"}}' WHERE skill_id = $1::int AND name = 'base'`, old.ID)
+	f.exec(`UPDATE p_00000000000000000000000000000001.skill_versions SET frontmatter_json = '{"license":"MIT"}', run_settings = '{"ignore_project_context":true}',
+		meta = '{"icon_meta":{"name":"i.png","url":"/i.png"}}' WHERE skill_id = $1::uuid AND name = 'base'`, old.ID)
 	// The old base holds a file; the new one holds another.
-	if _, err := f.repo.PutVersionFile(f.ctx, "1", old.ID, old.VersionDetails.ID, "references/old.md", []byte("old file")); err != nil {
+	if _, err := f.repo.PutVersionFile(f.ctx, skillsProject, old.ID, old.VersionDetails.ID, "references/old.md", []byte("old file")); err != nil {
 		t.Fatal(err)
 	}
 	match := f.match("Code Review", true)[0]
@@ -304,7 +303,7 @@ func TestSkillImport_ReplaceOverwritesInPlaceAndSavesTheOldBase(t *testing.T) {
 		t.Fatalf("outcome = %+v", out)
 	}
 
-	got, err := f.repo.Get(f.ctx, "1", old.ID)
+	got, err := f.repo.Get(f.ctx, skillsProject, old.ID)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -345,7 +344,7 @@ func TestSkillImport_ReplaceOverwritesInPlaceAndSavesTheOldBase(t *testing.T) {
 		t.Fatalf("saved version = %+v", saved)
 	}
 	// Both versions' blobs are counted once each.
-	if n := f.count(`SELECT count(*) FROM p_1.skill_file_content_refs WHERE ref_count <> 1`); n != 0 {
+	if n := f.count(`SELECT count(*) FROM p_00000000000000000000000000000001.skill_file_content_refs WHERE ref_count <> 1`); n != 0 {
 		t.Errorf("%d blobs have a wrong ref count", n)
 	}
 }
@@ -355,7 +354,7 @@ func TestSkillImport_ReplaceOverwritesInPlaceAndSavesTheOldBase(t *testing.T) {
 func TestSkillImport_RestoreBringsBackTextNameAndDescription(t *testing.T) {
 	f := newImportFixture(t)
 	old := f.create("Original Name", "old text", "old-tag")
-	if _, err := f.repo.PutVersionFile(f.ctx, "1", old.ID, old.VersionDetails.ID, "references/old.md", []byte("old file")); err != nil {
+	if _, err := f.repo.PutVersionFile(f.ctx, skillsProject, old.ID, old.VersionDetails.ID, "references/old.md", []byte("old file")); err != nil {
 		t.Fatal(err)
 	}
 	match := f.match("original name", true)[0]
@@ -365,17 +364,17 @@ func TestSkillImport_RestoreBringsBackTextNameAndDescription(t *testing.T) {
 		t.Fatal(err)
 	}
 	// An edit of the name after the replace: the restore puts the saved one back.
-	if _, err := f.repo.Update(f.ctx, "1", old.ID, skills.Skill{Name: "Renamed Later", Description: "later", Instructions: "new text", Tags: []string{"imported"}}); err != nil {
+	if _, err := f.repo.Update(f.ctx, skillsProject, old.ID, skills.Skill{Name: "Renamed Later", Description: "later", Instructions: "new text", Tags: []string{"imported"}}); err != nil {
 		t.Fatal(err)
 	}
-	cur, _ := f.repo.Get(f.ctx, "1", old.ID)
+	cur, _ := f.repo.Get(f.ctx, skillsProject, old.ID)
 	var savedID string
 	for _, v := range cur.Versions {
 		if v.Name == res.Outcomes[0].SavedVersionName {
 			savedID = v.ID
 		}
 	}
-	restored, err := f.repo.RestoreVersion(f.ctx, "1", old.ID, savedID)
+	restored, err := f.repo.RestoreVersion(f.ctx, skillsProject, old.ID, savedID)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -386,16 +385,16 @@ func TestSkillImport_RestoreBringsBackTextNameAndDescription(t *testing.T) {
 	}
 
 	// A plain named version carries neither key: restoring it changes no name.
-	if _, err := f.repo.CreateVersion(f.ctx, "1", old.ID, skills.VersionCreateInput{AuthorID: 1, Name: "plain", Instructions: "plain text"}); err != nil {
+	if _, err := f.repo.CreateVersion(f.ctx, skillsProject, old.ID, skills.VersionCreateInput{AuthorID: 1, Name: "plain", Instructions: "plain text"}); err != nil {
 		t.Fatal(err)
 	}
-	cur, _ = f.repo.Get(f.ctx, "1", old.ID)
+	cur, _ = f.repo.Get(f.ctx, skillsProject, old.ID)
 	for _, v := range cur.Versions {
 		if v.Name == "plain" {
 			savedID = v.ID
 		}
 	}
-	restored, err = f.repo.RestoreVersion(f.ctx, "1", old.ID, savedID)
+	restored, err = f.repo.RestoreVersion(f.ctx, skillsProject, old.ID, savedID)
 	if err != nil || restored.Name != "Original Name" || restored.Description != "old description" || restored.Instructions != "plain text" {
 		t.Fatalf("plain restore: %+v %v", restored, err)
 	}
@@ -405,10 +404,9 @@ func TestSkillImport_RestoreBringsBackTextNameAndDescription(t *testing.T) {
 // trusts it: replace never records trust.
 func TestSkillImport_ReplaceDoesNotTrustAForeignSkill(t *testing.T) {
 	f := newImportFixture(t)
-	applyTenantMigrationFiles(f.ctx, t, f.pool, "tenant/0250_skill_trust.sql")
 	foreign := f.create("Forked Skill", "reviewed text")
-	f.exec(`UPDATE p_1.skill_versions SET meta = '{"parent_project_id": 2}' WHERE skill_id = $1::int AND name = 'base'`, foreign.ID)
-	schema, err := tenantSchema("1")
+	f.exec(`UPDATE p_00000000000000000000000000000001.skill_versions SET meta = '{"parent_project_id": 2}' WHERE skill_id = $1::uuid AND name = 'base'`, foreign.ID)
+	schema, err := tenantSchema(skillsProject)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -416,17 +414,20 @@ func TestSkillImport_ReplaceDoesNotTrustAForeignSkill(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := trustEditedForeignBase(f.ctx, tx, schema, "1", foreign.ID); err != nil {
+	if err := trustEditedForeignBase(f.ctx, tx, schema, skillsProject, foreign.ID); err != nil {
 		t.Fatal(err)
 	}
 	if err := tx.Commit(f.ctx); err != nil {
 		t.Fatal(err)
 	}
-	id, _ := strconv.ParseInt(foreign.ID, 10, 64)
+	id, ok := objectids.Param[objectids.SkillID](foreign.ID)
+	if !ok {
+		t.Fatalf("the skill id %q is not a GUID", foreign.ID)
+	}
 	projects := NewProjectSkillsRepo(f.pool)
 	untrusted := func() bool {
 		t.Helper()
-		got, err := projects.ResolveCurrentProjectSkills(f.ctx, objectids.ProjectID(trustProject), skillIDs([]int64{id}))
+		got, err := projects.ResolveCurrentProjectSkills(f.ctx, trustProject, []objectids.SkillID{id})
 		if err != nil || len(got) != 1 {
 			t.Fatalf("resolve: %v %+v", err, got)
 		}
@@ -435,7 +436,7 @@ func TestSkillImport_ReplaceDoesNotTrustAForeignSkill(t *testing.T) {
 	if untrusted() {
 		t.Fatal("the reviewed text starts trusted")
 	}
-	rowsBefore := f.count(`SELECT count(*) FROM p_1.skill_trust WHERE skill_id = $1::int`, foreign.ID)
+	rowsBefore := f.count(`SELECT count(*) FROM p_00000000000000000000000000000001.skill_trust WHERE skill_id = $1::uuid`, foreign.ID)
 
 	match := f.match("Forked Skill", true)[0]
 	if _, err := f.importChoice(skills.OnConflictReplace, true, foreign.ID, match.BaseState, pkgOf("Forked Skill", "imported text")); err != nil {
@@ -444,7 +445,7 @@ func TestSkillImport_ReplaceDoesNotTrustAForeignSkill(t *testing.T) {
 	if !untrusted() {
 		t.Fatal("the replaced text of a foreign skill must be untrusted")
 	}
-	if rows := f.count(`SELECT count(*) FROM p_1.skill_trust WHERE skill_id = $1::int`, foreign.ID); rows != rowsBefore {
+	if rows := f.count(`SELECT count(*) FROM p_00000000000000000000000000000001.skill_trust WHERE skill_id = $1::uuid`, foreign.ID); rows != rowsBefore {
 		t.Fatalf("trust rows %d -> %d: replace recorded trust", rowsBefore, rows)
 	}
 }
@@ -454,10 +455,9 @@ func TestSkillImport_ReplaceDoesNotTrustAForeignSkill(t *testing.T) {
 // replace that changes nothing in the files leaves it.
 func TestSkillImport_ReplaceWithOtherFilesEndsTheTrustInAForeignSkill(t *testing.T) {
 	f := newImportFixture(t)
-	applyTenantMigrationFiles(f.ctx, t, f.pool, "tenant/0250_skill_trust.sql")
 	foreign := f.create("Forked Files", "same text")
-	f.exec(`UPDATE p_1.skill_versions SET meta = '{"parent_project_id": 2}' WHERE skill_id = $1::int AND name = 'base'`, foreign.ID)
-	schema, err := tenantSchema("1")
+	f.exec(`UPDATE p_00000000000000000000000000000001.skill_versions SET meta = '{"parent_project_id": 2}' WHERE skill_id = $1::uuid AND name = 'base'`, foreign.ID)
+	schema, err := tenantSchema(skillsProject)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -465,14 +465,14 @@ func TestSkillImport_ReplaceWithOtherFilesEndsTheTrustInAForeignSkill(t *testing
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := trustEditedForeignBase(f.ctx, tx, schema, "1", foreign.ID); err != nil {
+	if err := trustEditedForeignBase(f.ctx, tx, schema, skillsProject, foreign.ID); err != nil {
 		t.Fatal(err)
 	}
 	if err := tx.Commit(f.ctx); err != nil {
 		t.Fatal(err)
 	}
 	active := func() int {
-		return f.count(`SELECT count(*) FROM p_1.skill_trust WHERE skill_id = $1::int AND revoked_at IS NULL`, foreign.ID)
+		return f.count(`SELECT count(*) FROM p_00000000000000000000000000000001.skill_trust WHERE skill_id = $1::uuid AND revoked_at IS NULL`, foreign.ID)
 	}
 	if active() != 1 {
 		t.Fatalf("the reviewed skill starts trusted: %d active rows", active())
@@ -498,7 +498,7 @@ func TestSkillImport_PluginReplaceWithOneMatchPerCollidingName(t *testing.T) {
 
 	// The second skill was edited after the check: nothing is written, not
 	// even the target that still matches its state.
-	f.exec(`UPDATE p_1.skill_versions SET instructions = 'edited later' WHERE skill_id = $1::int AND name = 'base'`, two.ID)
+	f.exec(`UPDATE p_00000000000000000000000000000001.skill_versions SET instructions = 'edited later' WHERE skill_id = $1::uuid AND name = 'base'`, two.ID)
 	_, err := f.importChoiceBases(one.ID, stateOne, map[string]string{two.ID: stateTwo}, pkgs...)
 	if c := conflictOf(t, err); c.Code != skills.CodeSkillTargetChanged {
 		t.Fatalf("a skill edited after the check: %+v", c)
@@ -509,7 +509,7 @@ func TestSkillImport_PluginReplaceWithOneMatchPerCollidingName(t *testing.T) {
 	if !errors.As(err, &api) || api.Status != http.StatusBadRequest {
 		t.Fatalf("a replaced skill without a state: %v", err)
 	}
-	if got, _ := f.repo.Get(f.ctx, "1", one.ID); got.Instructions != "one old" {
+	if got, _ := f.repo.Get(f.ctx, skillsProject, one.ID); got.Instructions != "one old" {
 		t.Fatalf("a refused plugin replace wrote the first skill: %q", got.Instructions)
 	}
 	stateTwo = f.match("Plugin Two", true)[0].BaseState
@@ -525,7 +525,7 @@ func TestSkillImport_PluginReplaceWithOneMatchPerCollidingName(t *testing.T) {
 		t.Fatalf("outcomes = %v", outcomes)
 	}
 	for id, want := range map[string]string{one.ID: "one new", two.ID: "two new"} {
-		if got, _ := f.repo.Get(f.ctx, "1", id); got.Instructions != want {
+		if got, _ := f.repo.Get(f.ctx, skillsProject, id); got.Instructions != want {
 			t.Errorf("skill %s = %q, want %q", id, got.Instructions, want)
 		}
 	}
@@ -541,7 +541,7 @@ func TestSkillImport_ReplaceRefusesAChangedTarget(t *testing.T) {
 	pkg := pkgOf("Target", "imported")
 	unchanged := func(id, want string) {
 		t.Helper()
-		got, err := f.repo.Get(f.ctx, "1", id)
+		got, err := f.repo.Get(f.ctx, skillsProject, id)
 		if err != nil || got.Instructions != want {
 			t.Fatalf("skill %s = %q (%v), want %q", id, got.Instructions, err, want)
 		}
@@ -553,10 +553,10 @@ func TestSkillImport_ReplaceRefusesAChangedTarget(t *testing.T) {
 	if c := conflictOf(t, err); c.Code != skills.CodeSkillTargetChanged || len(c.Matches) != 0 {
 		t.Fatalf("hidden: %+v", c)
 	}
-	f.exec(`DELETE FROM p_1.social_folder_items`)
+	f.exec(`DELETE FROM p_00000000000000000000000000000001.social_folder_items`)
 
 	// Edited since the check.
-	f.exec(`UPDATE p_1.skill_versions SET instructions = 'edited' WHERE skill_id = $1::int AND name = 'base'`, visible.ID)
+	f.exec(`UPDATE p_00000000000000000000000000000001.skill_versions SET instructions = 'edited' WHERE skill_id = $1::uuid AND name = 'base'`, visible.ID)
 	_, err = f.importChoice(skills.OnConflictReplace, true, visible.ID, match.BaseState, pkg)
 	c := conflictOf(t, err)
 	if c.Code != skills.CodeSkillTargetChanged || len(c.Matches) != 1 || c.Matches[0].BaseState == match.BaseState {
@@ -565,12 +565,12 @@ func TestSkillImport_ReplaceRefusesAChangedTarget(t *testing.T) {
 	unchanged(visible.ID, "edited")
 
 	// Renamed since the check.
-	f.exec(`UPDATE p_1.skills SET name = 'Another Name' WHERE id = $1::int`, visible.ID)
+	f.exec(`UPDATE p_00000000000000000000000000000001.skills SET name = 'Another Name' WHERE id = $1::uuid`, visible.ID)
 	_, err = f.importChoice(skills.OnConflictReplace, true, visible.ID, "", pkg)
 	if c := conflictOf(t, err); c.Code != skills.CodeSkillTargetChanged {
 		t.Fatalf("renamed: %+v", c)
 	}
-	f.exec(`UPDATE p_1.skills SET name = 'Target' WHERE id = $1::int`, visible.ID)
+	f.exec(`UPDATE p_00000000000000000000000000000001.skills SET name = 'Target' WHERE id = $1::uuid`, visible.ID)
 
 	// Gone.
 	_, err = f.importChoice(skills.OnConflictReplace, true, "99999", "", pkg)
@@ -579,7 +579,7 @@ func TestSkillImport_ReplaceRefusesAChangedTarget(t *testing.T) {
 	}
 
 	// A base that is not a draft.
-	f.exec(`UPDATE p_1.skill_versions SET status = 'published' WHERE skill_id = $1::int AND name = 'base'`, visible.ID)
+	f.exec(`UPDATE p_00000000000000000000000000000001.skill_versions SET status = 'published' WHERE skill_id = $1::uuid AND name = 'base'`, visible.ID)
 	fresh := f.match("Target", true)[0]
 	_, err = f.importChoice(skills.OnConflictReplace, true, visible.ID, fresh.BaseState, pkg)
 	c = conflictOf(t, err)
@@ -587,7 +587,7 @@ func TestSkillImport_ReplaceRefusesAChangedTarget(t *testing.T) {
 		t.Fatalf("published: %+v", c)
 	}
 	unchanged(visible.ID, "edited")
-	if n := f.count(`SELECT count(*) FROM p_1.skill_versions WHERE skill_id = $1::int`, visible.ID); n != 1 {
+	if n := f.count(`SELECT count(*) FROM p_00000000000000000000000000000001.skill_versions WHERE skill_id = $1::uuid`, visible.ID); n != 1 {
 		t.Fatalf("a refused replace left %d versions", n)
 	}
 }
@@ -613,7 +613,7 @@ func TestSkillImport_ReplaceInAnArchive(t *testing.T) {
 	if c := conflictOf(t, err); c.Code != skills.CodeSkillReplaceAmbiguous {
 		t.Fatalf("two matches: %+v", c)
 	}
-	if got, _ := f.repo.Get(f.ctx, "1", a.ID); got.Instructions != "a old" {
+	if got, _ := f.repo.Get(f.ctx, skillsProject, a.ID); got.Instructions != "a old" {
 		t.Fatal("a refused archive replaced a skill")
 	}
 
@@ -632,10 +632,10 @@ func TestSkillImport_ReplaceInAnArchive(t *testing.T) {
 	if strings.Join(outcomes, ",") != "replaced,replaced,replaced,created" || res.Outcomes[1].SkillID != twin2.ID {
 		t.Fatalf("outcomes = %+v", res.Outcomes)
 	}
-	if got, _ := f.repo.Get(f.ctx, "1", twin1.ID); got.Instructions != "t1" {
+	if got, _ := f.repo.Get(f.ctx, skillsProject, twin1.ID); got.Instructions != "t1" {
 		t.Fatalf("the other Twin was written: %q", got.Instructions)
 	}
-	if got, _ := f.repo.Get(f.ctx, "1", twin2.ID); got.Instructions != "twin new" {
+	if got, _ := f.repo.Get(f.ctx, skillsProject, twin2.ID); got.Instructions != "twin new" {
 		t.Fatalf("twin2 = %q", got.Instructions)
 	}
 }
@@ -681,18 +681,18 @@ func TestSkillImport_ConcurrentReplacesOfOneSkill(t *testing.T) {
 	if won != 1 || lost != 1 {
 		t.Fatalf("won %d lost %d: exactly one replace may follow the state it checked", won, lost)
 	}
-	if n := f.count(`SELECT count(*) FROM p_1.skill_versions WHERE skill_id = $1::int AND name LIKE 'before-import-%'`, sk.ID); n != 1 {
+	if n := f.count(`SELECT count(*) FROM p_00000000000000000000000000000001.skill_versions WHERE skill_id = $1::uuid AND name LIKE 'before-import-%'`, sk.ID); n != 1 {
 		t.Fatalf("%d saved versions after one replace", n)
 	}
 
 	// No expected_base: refused as a client error, nothing written.
-	before := f.count(`SELECT count(*) FROM p_1.skill_versions WHERE skill_id = $1::int`, sk.ID)
+	before := f.count(`SELECT count(*) FROM p_00000000000000000000000000000001.skill_versions WHERE skill_id = $1::uuid`, sk.ID)
 	_, err := f.importChoice(skills.OnConflictReplace, true, sk.ID, "", pkgOf("Racy", "blind"))
 	var api *apierr.APIError
 	if !errors.As(err, &api) || api.Status != http.StatusBadRequest {
 		t.Fatalf("replace without expected_base: %v", err)
 	}
-	if after := f.count(`SELECT count(*) FROM p_1.skill_versions WHERE skill_id = $1::int`, sk.ID); after != before {
+	if after := f.count(`SELECT count(*) FROM p_00000000000000000000000000000001.skill_versions WHERE skill_id = $1::uuid`, sk.ID); after != before {
 		t.Fatalf("a refused replace wrote %d versions", after-before)
 	}
 
@@ -704,14 +704,14 @@ func TestSkillImport_ConcurrentReplacesOfOneSkill(t *testing.T) {
 			t.Fatalf("replace %s: %v", text, err)
 		}
 	}
-	if n := f.count(`SELECT count(*) FROM p_1.skill_versions WHERE skill_id = $1::int AND name LIKE 'before-import-%'`, sk.ID); n != 5 {
+	if n := f.count(`SELECT count(*) FROM p_00000000000000000000000000000001.skill_versions WHERE skill_id = $1::uuid AND name LIKE 'before-import-%'`, sk.ID); n != 5 {
 		t.Fatalf("%d saved versions, want 5 distinct", n)
 	}
-	got, _ := f.repo.Get(f.ctx, "1", sk.ID)
+	got, _ := f.repo.Get(f.ctx, skillsProject, sk.ID)
 	if !map[string]bool{"one": true, "two": true, "three": true, "four": true}[got.Instructions] {
 		t.Fatalf("base = %q", got.Instructions)
 	}
-	if n := f.count(`SELECT count(*) FROM p_1.skill_versions WHERE skill_id = $1::int AND name = 'base'`, sk.ID); n != 1 {
+	if n := f.count(`SELECT count(*) FROM p_00000000000000000000000000000001.skill_versions WHERE skill_id = $1::uuid AND name = 'base'`, sk.ID); n != 1 {
 		t.Fatalf("%d base versions", n)
 	}
 }
@@ -721,7 +721,7 @@ func TestSkillImport_ConcurrentReplacesOfOneSkill(t *testing.T) {
 func TestSkillImport_ReplaceKeepsSharedBlobCounts(t *testing.T) {
 	f := newImportFixture(t)
 	sk := f.create("Blobs", "text")
-	if _, err := f.repo.PutVersionFile(f.ctx, "1", sk.ID, sk.VersionDetails.ID, "references/same.md", []byte("content of references/same.md")); err != nil {
+	if _, err := f.repo.PutVersionFile(f.ctx, skillsProject, sk.ID, sk.VersionDetails.ID, "references/same.md", []byte("content of references/same.md")); err != nil {
 		t.Fatal(err)
 	}
 	match := f.match("Blobs", true)[0]
@@ -729,10 +729,10 @@ func TestSkillImport_ReplaceKeepsSharedBlobCounts(t *testing.T) {
 	if _, err := f.importChoice(skills.OnConflictReplace, true, sk.ID, match.BaseState, pkgOf("Blobs", "t2", "references/same.md")); err != nil {
 		t.Fatal(err)
 	}
-	if n := f.count(`SELECT count(*) FROM p_1.skill_file_content_refs WHERE ref_count = 2`); n != 1 {
+	if n := f.count(`SELECT count(*) FROM p_00000000000000000000000000000001.skill_file_content_refs WHERE ref_count = 2`); n != 1 {
 		t.Fatalf("shared blob ref counts: %d rows with 2", n)
 	}
-	if n := f.count(`SELECT count(*) FROM p_1.skill_version_files`); n != 2 {
+	if n := f.count(`SELECT count(*) FROM p_00000000000000000000000000000001.skill_version_files`); n != 2 {
 		t.Fatalf("%d file rows", n)
 	}
 }

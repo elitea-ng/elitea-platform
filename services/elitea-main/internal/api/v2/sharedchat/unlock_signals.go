@@ -27,7 +27,6 @@ package sharedchat
 import (
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
-	"strconv"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/accesssignal"
 )
@@ -56,7 +55,7 @@ var SignalReasons = []string{SignalReasonTokenMalformed, SignalReasonLinkUnknown
 // projectID is the resolved link's project id, or "" for the platform.
 func signalUnlockFailed(r *http.Request, projectID, reason string) {
 	accesssignal.Emit(r.Context(), accesssignal.Request(r, accesssignal.Refusal{
-		Kind: accesssignal.KindAuthnFailed, ProjectID: objectids.ProjectIDFromInt64(signalProject(projectID)), Reason: reason, Plane: SignalPlane,
+		Kind: accesssignal.KindAuthnFailed, ProjectID: signalProject(projectID), Reason: reason, Plane: SignalPlane,
 	}))
 }
 
@@ -70,10 +69,10 @@ func signalUnlockThrottled(r *http.Request) {
 
 // signalProject is the partition of a resolved link: its project id when it
 // is one, else the platform.
-func signalProject(projectID string) int64 {
-	id, err := strconv.ParseInt(projectID, 10, 64)
-	if err != nil || id <= 0 {
-		return 0
+func signalProject(projectID string) objectids.ProjectID {
+	id, ok := objectids.Param[objectids.ProjectID](projectID)
+	if !ok {
+		return objectids.ProjectID{}
 	}
 	return id
 }

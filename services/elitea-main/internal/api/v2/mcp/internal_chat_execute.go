@@ -73,7 +73,7 @@ func (h *Handler) callInternalChatTool(r *http.Request, projectID objectids.Proj
 	})
 }
 func (e *handlerInternalChatExecutor) Execute(ctx context.Context, projectID objectids.ProjectID, actorID int64, op internalChatOperation, args map[string]any) (internalApplicationExecution, error) {
-	if e == nil || e.conversations == nil || e.folders == nil || ctx == nil || projectID <= 0 || actorID <= 0 {
+	if e == nil || e.conversations == nil || e.folders == nil || ctx == nil || !projectID.Valid() || actorID <= 0 {
 		return internalApplicationExecution{}, errors.New("invalid internal chat context")
 	}
 	if err := ctx.Err(); err != nil {
@@ -114,7 +114,7 @@ func (e *handlerInternalChatExecutor) Execute(ctx context.Context, projectID obj
 	if err = json.Unmarshal(encoded, &normalized); err != nil {
 		return internalNotificationBadRequest("invalid chat arguments")
 	}
-	normalized["project_id"] = float64(projectID)
+	normalized["project_id"] = projectID.String()
 	if err = compiled.Validate(normalized); err != nil {
 		return internalNotificationBadRequest("chat arguments do not match the published schema")
 	}
@@ -125,7 +125,7 @@ func (e *handlerInternalChatExecutor) Execute(ctx context.Context, projectID obj
 	}
 	principal.UserID = actor
 	ctx = auth.ContextWithUser(ctx, principal)
-	params := map[string]string{"projectID": strconv.FormatInt(projectID.Int64(), 10)}
+	params := map[string]string{"projectID": projectID.String()}
 	body := map[string]any{}
 	for key, value := range args {
 		switch key {

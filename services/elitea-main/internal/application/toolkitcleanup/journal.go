@@ -106,7 +106,7 @@ type MemoryRemover interface {
 	// a project: every namespace, every owner.
 	DeleteMemoryToolkit(ctx context.Context, projectID objectids.ProjectID, toolkitID objectids.ToolkitID) error
 	// DeleteMemoryUser removes every PERSONAL memory point of one user in one
-	// project, or (projectID 0) in every project.
+	// project, or (the zero project id) in every project.
 	DeleteMemoryUser(ctx context.Context, projectID objectids.ProjectID, userID int64) error
 }
 
@@ -302,12 +302,12 @@ RETURNING id, generation`, projectID, toolkitID, app, toolkitType).Scan(&id, &ge
 // store (the journal was built with recorded false). Like Enqueue, a row for the
 // same toolkit is REOPENED, its generation bumped.
 func (j *Journal) EnqueueMemory(ctx context.Context, tx pgx.Tx, projectID objectids.ProjectID, toolkitID objectids.ToolkitID) (string, error) {
-	return j.enqueueMemoryRows(ctx, tx, AppMemory, projectID, toolkitID.Int64())
+	return j.enqueueMemoryRows(ctx, tx, AppMemory, projectID, toolkitID)
 }
 
 // EnqueueMemoryUsers records, in tx (the transaction that deletes the users or
 // removes them from the project), that each user's PERSONAL memories owe the
-// vector store a deletion. projectID is the project the users left, or 0 when
+// vector store a deletion. projectID is the project the users left, or the zero id when
 // they are deleted outright (their personal memories go from every project,
 // with no membership lookup). It is the ONE writer of these rows: every hook
 // (user delete in the core and admin APIs, project-membership removal, SCIM)
@@ -316,10 +316,10 @@ func (j *Journal) EnqueueMemory(ctx context.Context, tx pgx.Tx, projectID object
 // nobody. Ids that are not positive are ignored. A row for the same user and
 // project is REOPENED, its generation bumped.
 func (j *Journal) EnqueueMemoryUsers(ctx context.Context, tx pgx.Tx, projectID objectids.ProjectID, userIDs ...int64) (string, error) {
-	ids := make([]int64, 0, len(userIDs))
+	ids := make([]objectids.ToolkitID, 0, len(userIDs))
 	for _, id := range userIDs {
 		if id > 0 {
-			ids = append(ids, id)
+			ids = append(ids, userRowID(id))
 		}
 	}
 	if len(ids) == 0 {
@@ -331,19 +331,19 @@ func (j *Journal) EnqueueMemoryUsers(ctx context.Context, tx pgx.Tx, projectID o
 // enqueueMemoryRows writes one journal row per id in one statement: the
 // toolkit id of AppMemory rows, the user ids of AppMemoryUser rows (both go in
 // the toolkit_id column).
-func (j *Journal) enqueueMemoryRows(ctx context.Context, tx pgx.Tx, app string, projectID objectids.ProjectID, ids ...int64) (string, error) {
+func (j *Journal) enqueueMemoryRows(ctx context.Context, tx pgx.Tx, app string, projectID objectids.ProjectID, ids ...objectids.ToolkitID) (string, error) {
 	if !j.memoryRecorded {
 		return "", nil
 	}
 	if tx == nil {
 		return "", errors.New("toolkitcleanup: enqueue needs the delete's transaction")
 	}
-	if projectID < 0 || (projectID == 0 && app != AppMemoryUser) {
-		return "", fmt.Errorf("toolkitcleanup: project id %d is not valid for a %s row", projectID, app)
+	if projectID.IsZero() && app != AppMemoryUser {
+		return "", fmt.Errorf("toolkitcleanup: project id %s is not valid for a %s row", projectID, app)
 	}
 	tag, err := tx.Exec(ctx, `
 INSERT INTO centry.toolkit_deletions (project_id, toolkit_id, app, toolkit_type, created_at, next_attempt_at)
-SELECT $1, id, $2, $2, clock_timestamp(), clock_timestamp() FROM unnest($3::bigint[]) AS id
+SELECT $1, id, $2, $2, clock_timestamp(), clock_timestamp() FROM unnest($3::uuid[]) AS id
 ON CONFLICT (project_id, toolkit_id, app) DO UPDATE
 SET toolkit_type = EXCLUDED.toolkit_type,
     outcome = NULL,
@@ -557,7 +557,7 @@ func (j *Journal) deleteInEngine(ctx context.Context, r row) outcome {
 		if r.app == AppMemory {
 			err = j.memory.DeleteMemoryToolkit(ctx, r.projectID, r.toolkitID)
 		} else {
-			err = j.memory.DeleteMemoryUser(ctx, r.projectID, r.toolkitID.Int64())
+			err = j.memory.DeleteMemoryUser(ctx, r.projectID, userOfRowID(r.toolkitID))
 		}
 		if err == nil {
 			deletion.Deleted = true
@@ -607,7 +607,7 @@ func (j *Journal) deleteInEngine(ctx context.Context, r row) outcome {
 // is read only once it is known to exist (its name is dynamic, so it cannot be
 // in the first statement).
 func (j *Journal) toolkitRowExists(ctx context.Context, r row) (bool, error) {
-	schema, err := tenantschema.QuoteInt(r.projectID.Int64())
+	schema, err := tenantschema.Quote(r.projectID.String())
 	if err != nil {
 		return false, err
 	}
@@ -642,9 +642,9 @@ func (j *Journal) memoryUserBack(ctx context.Context, r row) (bool, error) {
 	// table fails at planning, whatever guards it.
 	table := "public.auth_core__project_user_role"
 	query := `SELECT EXISTS (SELECT 1 FROM public.auth_core__project_user_role WHERE project_id = $1 AND user_id = $2)`
-	if r.projectID == 0 {
+	if r.projectID.IsZero() {
 		table = "public.auth_core__user"
-		query = `SELECT $1::bigint = 0 AND EXISTS (SELECT 1 FROM public.auth_core__user WHERE id = $2)`
+		query = `SELECT EXISTS (SELECT 1 FROM public.auth_core__user WHERE id = $1)`
 	}
 	var present bool
 	if err := j.pool.QueryRow(ctx, `SELECT to_regclass($1) IS NOT NULL`, table).Scan(&present); err != nil {
@@ -653,8 +653,12 @@ func (j *Journal) memoryUserBack(ctx context.Context, r row) (bool, error) {
 	if !present {
 		return false, nil
 	}
+	arguments := []any{r.projectID, userOfRowID(r.toolkitID)}
+	if r.projectID.IsZero() {
+		arguments = arguments[1:]
+	}
 	var back bool
-	if err := j.pool.QueryRow(ctx, query, r.projectID, r.toolkitID).Scan(&back); err != nil {
+	if err := j.pool.QueryRow(ctx, query, arguments...).Scan(&back); err != nil {
 		return false, fmt.Errorf("look for the user's membership: %w", err)
 	}
 	return back, nil

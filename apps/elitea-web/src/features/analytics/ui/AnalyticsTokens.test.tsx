@@ -23,7 +23,7 @@ import { AnalyticsTokens } from './AnalyticsTokens';
 
 const BASE = '/api/v2';
 const RANGE = { dateFrom: '2026-07-20T00:00:00.000Z', dateTo: '2026-07-27T00:00:00.000Z' };
-const COSTS_URL = `${BASE}/elitea_core/analytics_costs/prompt_lib/7`;
+const COSTS_URL = `${BASE}/elitea_core/analytics_costs/prompt_lib/00000007-0000-4000-8001-000000000000`;
 
 const ESTIMATE: AnalyticsUsageEstimate = {
   token_dimension_available: true,
@@ -97,7 +97,7 @@ function serveEstimate(estimate: AnalyticsUsageEstimate | undefined): void {
 function renderTab(): RenderResult {
   return renderScreen(
     <AnalyticsTokens
-      projectId="7"
+      projectId={'00000007-0000-4000-8001-000000000000'}
       dateFrom={RANGE.dateFrom}
       dateTo={RANGE.dateTo}
     />,

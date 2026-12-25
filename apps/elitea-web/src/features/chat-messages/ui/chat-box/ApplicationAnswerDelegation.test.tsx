@@ -13,7 +13,7 @@ const notice = parseDelegationNotice({
   kind: 'refused',
   reason: 'no_grant',
   code: 'DELEGATION_GRANT_MISSING',
-  edge: { caller_id: 2, caller_name: 'Agent2', callee_id: 1, callee_name: 'Agent1', kind: 'agent_tool' },
+  edge: { caller_id: '00000002-0000-4000-8001-000000000000', caller_name: 'Agent2', callee_id: '00000001-0000-4000-8001-000000000000', callee_name: 'Agent1', kind: 'agent_tool' },
   missing: [{ kind: 'toolkit', name: 'git' }],
   can_review: true,
 });
@@ -39,7 +39,7 @@ describe('the answer', () => {
       kind: 'refused',
       reason: 'no_grant',
       code: 'DELEGATION_GRANT_MISSING',
-      edge: { caller_id: 174, caller_name: 'P0r refusal', callee_id: 171, callee_name: 'delegate', kind: 'pipeline_node' },
+      edge: { caller_id: '00000174-0000-4000-8001-000000000000', caller_name: 'P0r refusal', callee_id: '00000171-0000-4000-8001-000000000000', callee_name: 'delegate', kind: 'pipeline_node' },
       missing: [{ kind: 'toolkit', name: 'c1mockmcp' }],
       can_review: true,
     });
@@ -55,7 +55,7 @@ describe('the answer', () => {
     };
     renderWithTheme(<ApplicationAnswer answer={answer} messageId={answer.id} />);
     expect(screen.getByTestId('delegation-notices')).toHaveTextContent('delegate could not use c1mockmcp from P0r refusal. This delegation is not approved.');
-    expect(screen.getByRole('link', { name: 'Review delegation' })).toHaveAttribute('href', '/pipelines/all/174');
+    expect(screen.getByRole('link', { name: 'Review delegation' })).toHaveAttribute('href', '/pipelines/all/00000174-0000-4000-8001-000000000000');
     expect(screen.queryByTestId('error-trace')).not.toBeInTheDocument();
     expect(screen.getByTestId('failure-reference')).toHaveTextContent('Error code: AUTHORIZATION_FAILED');
   });
@@ -68,7 +68,7 @@ describe('the answer', () => {
         kind: 'refused',
         reason: 'no_grant',
         code: 'DELEGATION_GRANT_MISSING',
-        edge: { caller_id: 2, caller_name: 'Agent2', callee_id: 1, callee_name: 'Agent1', kind: edgeKind },
+        edge: { caller_id: '00000002-0000-4000-8001-000000000000', caller_name: 'Agent2', callee_id: '00000001-0000-4000-8001-000000000000', callee_name: 'Agent1', kind: edgeKind },
         missing: [{ kind: 'toolkit', name: 'git' }],
         can_review: true,
       });
@@ -94,7 +94,7 @@ describe('the answer', () => {
       kind: 'refused',
       reason: 'no_grant',
       code: 'DELEGATION_GRANT_MISSING',
-      edge: { caller_id: 174, caller_name: 'P0r refusal', callee_id: 171, callee_name: 'delegate', kind: 'pipeline_node' },
+      edge: { caller_id: '00000174-0000-4000-8001-000000000000', caller_name: 'P0r refusal', callee_id: '00000171-0000-4000-8001-000000000000', callee_name: 'delegate', kind: 'pipeline_node' },
       missing: [{ kind: 'toolkit', name: 'c1mockmcp' }],
       can_review: true,
     });

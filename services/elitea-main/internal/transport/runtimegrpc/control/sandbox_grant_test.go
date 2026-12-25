@@ -34,10 +34,10 @@ func TestSandboxGrantBindsVerifiedScopePeerAudienceAndRequest(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			calls := []string{}
 			lease := validLease()
-			command := &runtimev1.WorkerCommandV1{CommandId: lease.Fence.CommandID, ExecutionId: lease.Fence.ExecutionID, Generation: lease.Fence.Generation, TenantId: "tenant", ResourceProjectId: "2", CommandType: runtimev1.WorkerCommandTypeV1_WORKER_COMMAND_TYPE_V1_AGENT_EXECUTE_APPLICATION}
+			command := &runtimev1.WorkerCommandV1{CommandId: lease.Fence.CommandID, ExecutionId: lease.Fence.ExecutionID, Generation: lease.Fence.Generation, TenantId: "tenant", ResourceProjectId: "00000000-0000-0000-0000-000000000002", CommandType: runtimev1.WorkerCommandTypeV1_WORKER_COMMAND_TYPE_V1_AGENT_EXECUTE_APPLICATION}
 			identity := identityForFence(lease.Fence)
 			identity.TenantId = "tenant"
-			identity.ResourceProjectId = "2"
+			identity.ResourceProjectId = "00000000-0000-0000-0000-000000000002"
 			request := &runtimev1.AuthorizeSandboxJobRequestV1{Identity: identity, Fence: fenceProto(lease.Fence), ActivationId: "node/activation-1", RequestDigest: bytes.Repeat([]byte{3}, 32), Audience: "sandbox-prod"}
 			verifier := sandboxVerifierStub{command: command}
 			config := testControlServerConfig()
@@ -121,7 +121,7 @@ func TestSandboxGrantBindsVerifiedScopePeerAudienceAndRequest(t *testing.T) {
 			if claims.CancelOnly != request.CancelOnly || claims.Revision != revision || !bytes.Equal(claims.DependencyBundleSha256, request.DependencyBundleSha256) {
 				t.Fatal("incorrect grant purpose")
 			}
-			if claims.TenantId != "tenant" || claims.ProjectId != 2 || claims.SubmitterWorkloadIdentity != lease.Fence.WorkloadIdentity || claims.Audience != "sandbox-prod" || claims.ExpiresAtUnixMillis-claims.IssuedAtUnixMillis != 30000 || !bytes.Equal(claims.RequestDigest, request.RequestDigest) {
+			if claims.TenantId != "tenant" || claims.ProjectId != "00000000-0000-0000-0000-000000000002" || claims.SubmitterWorkloadIdentity != lease.Fence.WorkloadIdentity || claims.Audience != "sandbox-prod" || claims.ExpiresAtUnixMillis-claims.IssuedAtUnixMillis != 30000 || !bytes.Equal(claims.RequestDigest, request.RequestDigest) {
 				t.Fatal("incorrect grant bindings")
 			}
 		})
@@ -137,7 +137,7 @@ func TestSandboxGrantSkillScriptSpecBindingAndAirGapValidation(t *testing.T) {
 	}
 	validSpec := func() *runtimev1.SkillScriptSpecV1 {
 		return &runtimev1.SkillScriptSpecV1{
-			SkillVersionId: 42,
+			SkillVersionId: "00000000-0000-0000-0000-000000000042",
 			ManifestSha256: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
 			ScriptPath:     "scripts/run_report.py",
 			Args:           []string{"--format", "csv"},
@@ -186,12 +186,12 @@ func TestSandboxGrantSkillScriptSpecBindingAndAirGapValidation(t *testing.T) {
 				ExecutionId:       lease.Fence.ExecutionID,
 				Generation:        lease.Fence.Generation,
 				TenantId:          "tenant",
-				ResourceProjectId: "2",
+				ResourceProjectId: "00000000-0000-0000-0000-000000000002",
 				CommandType:       runtimev1.WorkerCommandTypeV1_WORKER_COMMAND_TYPE_V1_AGENT_EXECUTE_APPLICATION,
 			}
 			identity := identityForFence(lease.Fence)
 			identity.TenantId = "tenant"
-			identity.ResourceProjectId = "2"
+			identity.ResourceProjectId = "00000000-0000-0000-0000-000000000002"
 			req := &runtimev1.AuthorizeSandboxJobRequestV1{
 				Identity:      identity,
 				Fence:         fenceProto(lease.Fence),

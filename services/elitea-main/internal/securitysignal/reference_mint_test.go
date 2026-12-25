@@ -19,7 +19,7 @@ func (s mintSigner) SignReference(message func(string) []byte) (LinkSignature, e
 func TestStepReferenceKeyNeedsAProjectARunAndAStep(t *testing.T) {
 	step := uuid.New()
 	ref := step.String() + ":" + SideOutputs
-	if key, ok := StepReferenceKey(7, "exec-1", ref); !ok || key != (StepKey{ProjectID: 7, RunID: "exec-1", StepID: step, Side: SideOutputs}) {
+	if key, ok := StepReferenceKey(objectids.ProjectIDFromTestNumber(uint64(7)), "exec-1", ref); !ok || key != (StepKey{ProjectID: objectids.ProjectIDFromTestNumber(uint64(7)), RunID: "exec-1", StepID: step, Side: SideOutputs}) {
 		t.Fatalf("key = %+v %v", key, ok)
 	}
 	for name, c := range map[string]struct {
@@ -32,7 +32,7 @@ func TestStepReferenceKeyNeedsAProjectARunAndAStep(t *testing.T) {
 		"no step":            {7, "exec-1", ""},
 		"not a step ref":     {7, "exec-1", "step-1"},
 	} {
-		if _, ok := StepReferenceKey(objectids.ProjectIDFromInt64(c.project), c.run, c.ref); ok {
+		if _, ok := StepReferenceKey(objectids.ProjectIDFromTestNumber(uint64(c.project)), c.run, c.ref); ok {
 			t.Errorf("%s: a key", name)
 		}
 	}
@@ -45,7 +45,7 @@ func TestMintStepReferenceByStatusAndPurpose(t *testing.T) {
 		t.Fatal(err)
 	}
 	codec := ReferenceCodec{Signer: mintSigner{priv}}
-	key := StepKey{ProjectID: 7, RunID: "exec-1", StepID: uuid.New(), Side: SideInputs}
+	key := StepKey{ProjectID: objectids.ProjectIDFromTestNumber(uint64(7)), RunID: "exec-1", StepID: uuid.New(), Side: SideInputs}
 	now := time.Date(2026, 12, 13, 9, 0, 0, 0, time.UTC)
 	cases := []struct {
 		purpose     ReferencePurpose

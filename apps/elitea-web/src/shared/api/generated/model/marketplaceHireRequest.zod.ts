@@ -48,7 +48,7 @@ export const marketplaceHireRequestNameMax = 255;
 export const MarketplaceHireRequest = zod
   .object({
     listing_id: zod.string(),
-    version_id: zod.string(),
+    version_id: zod.uuid(),
     mode: zod.string().describe("`install` or `fork`."),
     name: zod
       .string()

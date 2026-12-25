@@ -50,7 +50,7 @@ import { untrustedSkillIds } from './useSkillPickerTrust';
 import type { ProjectSkillEntry, ProjectSkillList } from './useProjectSkillList';
 import type { MentionableItem, MentionRange } from '../utils/instructionsMention.utils';
 import type { ChatInputHandle } from '../chatInputHandle';
-import { hasId, wireId, type VersionId } from '@elitea/client-core/ids';
+import { hasId, type VersionId } from '@elitea/client-core/ids';
 
 /**
  * A skill attached to the active agent participant's version, as surfaced to
@@ -266,7 +266,7 @@ export function useChatSkillMention({ chatInput, activeParticipant, fallbackAppV
   const participantProjectId = activeParticipant?.entityMeta?.projectId ?? projectId;
   const skillsEnabled = isAgent && participantProjectId !== undefined && appVersionId !== undefined;
 
-  const applicationSkillsQuery = useListApplicationSkills(participantProjectId ?? '', wireId(appVersionId) ?? 0, { query: { enabled: skillsEnabled } });
+  const applicationSkillsQuery = useListApplicationSkills(participantProjectId ?? '', appVersionId ?? '', { query: { enabled: skillsEnabled } });
 
   // The project's skills are read when an agent's composer mounts, so a typed
   // or pasted `~Name` resolves without the menu ever opening. They belong to

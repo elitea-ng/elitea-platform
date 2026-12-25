@@ -230,7 +230,7 @@ impl ClaimBoundSandboxAuthority {
             .claim
             .identity
             .resource_project_id
-            .parse::<i32>()
+            .parse::<elitea_object_ids::ProjectId>()
             .map_err(|_| crate::sandbox::client::SandboxCallError::Rejected)?;
         profile
             .binding(job, &self.claim.identity.tenant_id, project)

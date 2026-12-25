@@ -62,7 +62,7 @@ function show(onClose = vi.fn()) {
     <QueryClientProvider client={client}>
       <ThemeProvider theme={theme} defaultMode={DEFAULT_COLOR_SCHEME}>
         <CodePeekPanel
-          projectId={7}
+          projectId={'00000007-0000-4000-8001-000000000000'}
           settings={{ code_toolkit: 42 }}
           wiki={{ wiki_id: 'acme--notes--main', repository: 'acme/notes', provider_type: 'github', commit_hash: COMMIT }}
           citation={{ kind: 'file', source: 'code', path: 'src/storage.py', startLine: 3, endLine: 5 }}

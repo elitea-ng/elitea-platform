@@ -52,10 +52,10 @@ func TestTheCatalogueStatesTheIDTheGatewayLists(t *testing.T) {
 
 	pool := newMigratedPostgresIntegrationPool(t)
 	prepareCurrentConfigurationsProjectTwo(t, pool)
-	if _, err := pool.Exec(t.Context(), `DELETE FROM p_1.configuration`); err != nil {
+	if _, err := pool.Exec(t.Context(), `DELETE FROM p_00000000000000000000000000000001.configuration`); err != nil {
 		t.Fatal(err)
 	}
-	store := func(schema string, projectID int, rows []modelRow, shared bool) {
+	store := func(schema string, projectID objectids.ProjectID, rows []modelRow, shared bool) {
 		for index, row := range rows {
 			data := map[string]string{"name": row.Name}
 			if row.ShareScope != "" {
@@ -75,8 +75,8 @@ VALUES ($1, gen_random_uuid(), $2, 'Label', $3, $4, $5, $6::jsonb, '{}'::jsonb, 
 			}
 		}
 	}
-	store("p_2", 2, corpus.Own, false)
-	store("p_1", 1, corpus.Public, true)
+	store("p_00000000000000000000000000000002", objectids.ProjectIDFromTestNumber(2), corpus.Own, false)
+	store("p_00000000000000000000000000000001", objectids.ProjectIDFromTestNumber(1), corpus.Public, true)
 
 	repository, err := NewCurrentModelsRepository(pool)
 	if err != nil {
@@ -87,7 +87,7 @@ VALUES ($1, gen_random_uuid(), $2, 'Label', $3, $4, $5, $6::jsonb, '{}'::jsonb, 
 		t.Fatal(err)
 	}
 	catalogue, err := service.Get(t.Context(), configurationapp.CurrentModelCatalogQuery{
-		Section: configurationapp.CurrentModelSectionLLM, ProjectID: 2, PublicProjectID: 1, IncludeShared: true,
+		Section: configurationapp.CurrentModelSectionLLM, ProjectID: objectids.ProjectIDFromTestNumber(2), PublicProjectID: objectids.ProjectIDFromTestNumber(1), IncludeShared: true,
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -96,7 +96,7 @@ VALUES ($1, gen_random_uuid(), $2, 'Label', $3, $4, $5, $6::jsonb, '{}'::jsonb, 
 	got := map[stated]bool{}
 	for _, item := range catalogue.Items {
 		row := stated{Scope: "own", Name: item.Name}
-		if item.ProjectID == 1 {
+		if item.ProjectID == objectids.ProjectIDFromTestNumber(1) {
 			row.Scope = "public"
 		}
 		if item.GatewayModelID != nil {

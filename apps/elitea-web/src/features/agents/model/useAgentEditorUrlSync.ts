@@ -39,24 +39,24 @@ import { useEffect, useRef } from 'react';
 /** The minimal shape of one conversation participant this hook reads — matches the baseline's raw wire objects (`p.id`/`p.entity_meta?.id`/`p.entity_settings?.agent_type`/`p.entity_name`), not `entities/participant`'s normalised camelCase `Participant` (whose `entity_meta`/`entity_settings` equivalents are not carried by `entities/conversation`'s `ConversationParticipantRef` either — see this file's own module doc). */
 export interface UrlSyncParticipant {
   readonly id?: string | number;
-  readonly entity_meta?: { readonly id?: string | number };
+  readonly entity_meta?: { readonly id?: string };
   readonly entity_settings?: { readonly agent_type?: string };
   readonly entity_name?: string;
 }
 
 export interface UrlSyncConversation {
-  readonly id?: string | number;
+  readonly id?: string;
   readonly participants?: readonly UrlSyncParticipant[];
 }
 
 export interface UrlSyncEditingAgent {
   readonly id?: string | number;
-  readonly entity_meta?: { readonly id?: string | number };
+  readonly entity_meta?: { readonly id?: string };
 }
 
 export interface UrlSyncEditingPipeline {
   readonly id?: string | number;
-  readonly entity_meta?: { readonly id?: string | number };
+  readonly entity_meta?: { readonly id?: string };
 }
 
 export interface UseAgentEditorUrlSyncParams {

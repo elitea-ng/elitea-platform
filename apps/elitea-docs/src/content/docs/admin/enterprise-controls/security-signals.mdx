@@ -15,7 +15,7 @@ The Overview covers the 24 hours before you opened it, in one-hour buckets (the 
 
 - **Last 24 hours**: the open `high` and `critical` signals (not yet reviewed), every signal of the range, and the count of each severity.
 - **Signals over time by category**: one stacked bar per hour, with a segment per category. Each category always has the same colour: `access`, `content`, `platform`, `egress`, `tool`, `device` and `prompt`. Any other category is counted under **Other**, and the line under the chart names those categories. The legend shows each category's count, so the chart does not rely on colour alone.
-- **Top projects**, **Top agents** and **Top sources**: the ten of each with the most signals. Project `0` is shown as **Platform**. The lists show ids and counts only.
+- **Top projects**, **Top agents** and **Top sources**: the ten of each with the most signals. A project with no id is shown as **Platform**. The lists show ids and counts only.
 
 A signal marked `false_positive` is not counted (see [Triage](#triage)). If the counts cannot be read, the page says so and offers **Retry**; it never shows an empty chart as if nothing happened.
 
@@ -52,7 +52,7 @@ The **Client health** card shows the error reports of the web, desktop and mobil
 
 The **Signals** tab (`/admin/app/security/signals/list`) lists the signals of every project and of the platform, newest first, 50 at a time; **Load older signals** reads the next page and keeps the rows already shown. It reads `GET /api/v2/admin/security_signals` (see [Reading signals](#reading-signals)).
 
-The filters are the time range (whole days, in your time zone), the category, the type, the severity, the minimum confidence, the project (`0` is the platform), the agent, the actor role and the triage state (**Open** is `new` or `acknowledged`). Each change reads the list again; **Show all signals** clears them. If the list cannot be read, the tab says so and offers **Retry**; it never shows an empty list as if nothing happened.
+The filters are the time range (whole days, in your time zone), the category, the type, the severity, the minimum confidence, the project, the platform (**Platform signals**: only the project's, also the platform's, or only the platform's), the agent, the actor role and the triage state (**Open** is `new` or `acknowledged`). Each change reads the list again; **Show all signals** clears them. If the list cannot be read, the tab says so and offers **Retry**; it never shows an empty list as if nothing happened.
 
 New signals arrive while the tab is open: **New signals: N** appears above the list, and **Show** reads the list again with them at the top. Only signals your filters would list are counted, as far as the feed tells (project, type, severity and the end of the date range), and the count starts again whenever the list is read. The list never moves under you on its own. The tab follows `GET /api/v2/admin/security_signals/stream` (Server-Sent Events): after a signal commits, each frame carries only its id, project, type and severity, and you get a frame only for a signal you may read (every one with `security.signals.view`; with `security.signals.project.view`, the signals of the projects where you hold it, checked again every minute). A frame can be missed (no replay), so the tab also reads the list again when the stream reconnects. The stream needs the live-update plane (NATS); without it, or without access to the stream, the tab reads the list again every two minutes instead. The same two-minute read starts when the stream stays open but cannot carry signals: when the replica serving it has failed to publish a frame and has not published one since, or its connection to the live-update server is down, the stream sends a `security_signal.degraded` frame (`{"reason": "publish_failing"}` or `{"reason": "subscription_down"}`) when it opens and on every 30-second heartbeat, and the tab shows "Live updates are paused. This list reads again every two minutes." until frames flow again. A failure is forgotten after five minutes without one. A replica sees only its own publish failures. A project's own **Security** view does not follow the stream: it reads only its project's routes, so new signals show there when the list is read again.
 
@@ -156,7 +156,7 @@ There are two read surfaces. They return the same shapes.
 
 | Surface | Routes | Permission | What it reads |
 | --- | --- | --- | --- |
-| Admin | `GET /api/v2/admin/security_signals` and `GET /api/v2/admin/security_signals/{signal_id}` | `security.signals.view`, in the administration mode | Every project and the platform partition. `project_id` narrows the list to one partition (`0` is the platform). |
+| Admin | `GET /api/v2/admin/security_signals` and `GET /api/v2/admin/security_signals/{signal_id}` | `security.signals.view`, in the administration mode | Every project and the platform partition. `project_id` (a project GUID) narrows the list to one project. `include_platform=true` adds the platform partition; with no `project_id` it lists only that partition. |
 | Project | `GET /api/v2/elitea_core/security_signals/prompt_lib/{project_id}` and `.../{project_id}/{signal_id}` | `security.signals.project.view`, in that project | That project's partition only. A signal from another project, or from the platform partition, answers 404. |
 
 Global and platform administrators, and the built-in Security auditor, hold `security.signals.view`. A project's admin role holds `security.signals.project.view`. See [Security signal permissions](/admin/users-and-roles#security-signal-permissions).
@@ -473,7 +473,7 @@ A route body names every field:
 | `min_severity` | `low`, `medium`, `high` or `critical` |
 | `min_confidence` | `low`, `medium` or `high` |
 | `categories` | up to 32 categories; empty is every category |
-| `project_ids` | up to 256 project ids (0 is the platform partition); empty is every project |
+| `project_ids` | up to 256 project GUIDs; the platform partition is `include_platform`. Empty with `include_platform` false is every project and the platform |
 | `include_floor_types` | every floor-type signal matches, whatever its severity and confidence |
 | `include_derived` | every derived signal matches, whatever its severity and confidence |
 | `recipients` | `{"kind": "permission", "permission": ...}`, `{"kind": "roles", "roles": [...]}` or `{"kind": "users", "user_ids": [...]}` |

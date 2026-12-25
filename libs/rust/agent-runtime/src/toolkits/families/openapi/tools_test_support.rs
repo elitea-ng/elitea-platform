@@ -96,7 +96,7 @@ pub async fn operation_tool(
         tokens.as_object().unwrap(),
     )
     .unwrap()
-    .with_toolkit_id(Some(27));
+    .with_toolkit_id(Some(elitea_object_ids::ToolkitId::from_test_number(27)));
     let operation = Arc::new(config.operations()[0].clone());
     let client = Arc::new(OpenApiClient::with_transport(
         config.into_client_parts(),

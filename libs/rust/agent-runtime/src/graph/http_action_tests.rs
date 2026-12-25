@@ -335,8 +335,8 @@ fn rejects_duplicate_headers_restricted_proxy_headers_unicode_separators_and_tam
     let good_digest = hex_encode(&sha256(wire));
     let mut snap = HttpActionFrozenSnapshotV2 {
         schema_version: HTTP_ACTION_SNAPSHOT_SCHEMA.to_owned(),
-        application_id: "1".to_owned(),
-        version_id: "2".to_owned(),
+        application_id: ApplicationId::from_test_number(1),
+        version_id: ApplicationVersionId::from_test_number(2),
         instructions_digest: "aa".repeat(32),
         nodes: vec![HttpActionFrozenNodeV2 {
             node_id: "h".to_owned(),

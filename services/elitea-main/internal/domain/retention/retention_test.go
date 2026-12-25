@@ -6,8 +6,8 @@ import (
 	"testing"
 )
 
-func days(n int) *int     { return &n }
-func id[T ~int64](n T) *T { return &n }
+func days(n int) *int  { return &n }
+func id[T any](n T) *T { return &n }
 
 func platformConversation(minDays int, maxDays *int, allow bool) Policy {
 	return Policy{Class: ClassConversation, MinAgeDays: minDays, MaxAgeDays: maxDays, AllowProjectOverride: allow}
@@ -50,24 +50,24 @@ func TestProjectOverrideOutsidePlatformBoundsIsRefused(t *testing.T) {
 		"forever over a max": nil,
 	}
 	for name, maxDays := range cases {
-		err := ValidateOverride(platform, Policy{Class: ClassConversation, ProjectID: id(objectids.ProjectIDFromInt64(7)), MaxAgeDays: maxDays})
+		err := ValidateOverride(platform, Policy{Class: ClassConversation, ProjectID: id(objectids.ProjectIDFromTestNumber(7)), MaxAgeDays: maxDays})
 		if !errors.Is(err, ErrOutOfBounds) {
 			t.Errorf("%s: got %v, want ErrOutOfBounds", name, err)
 		}
 	}
-	if err := ValidateOverride(platform, Policy{Class: ClassConversation, ProjectID: id(objectids.ProjectIDFromInt64(7)), MaxAgeDays: days(90)}); err != nil {
+	if err := ValidateOverride(platform, Policy{Class: ClassConversation, ProjectID: id(objectids.ProjectIDFromTestNumber(7)), MaxAgeDays: days(90)}); err != nil {
 		t.Fatalf("an override inside the bounds was refused: %v", err)
 	}
 }
 
 func TestOverrideRefusedWhenThePlatformDisallowsIt(t *testing.T) {
 	err := ValidateOverride(platformConversation(0, nil, false),
-		Policy{Class: ClassConversation, ProjectID: id(objectids.ProjectIDFromInt64(7)), MaxAgeDays: days(90)})
+		Policy{Class: ClassConversation, ProjectID: id(objectids.ProjectIDFromTestNumber(7)), MaxAgeDays: days(90)})
 	if !errors.Is(err, ErrNoOverride) {
 		t.Fatalf("got %v, want ErrNoOverride", err)
 	}
 	gateway := Policy{Class: ClassGatewayRequestLog, MinAgeDays: 1, MaxAgeDays: days(92)}
-	err = ValidateOverride(gateway, Policy{Class: ClassGatewayRequestLog, ProjectID: id(objectids.ProjectIDFromInt64(7)), MaxAgeDays: days(30)})
+	err = ValidateOverride(gateway, Policy{Class: ClassGatewayRequestLog, ProjectID: id(objectids.ProjectIDFromTestNumber(7)), MaxAgeDays: days(30)})
 	if !errors.Is(err, ErrNoOverride) {
 		t.Fatalf("gateway override: got %v, want ErrNoOverride", err)
 	}
@@ -97,17 +97,17 @@ func TestPlatformRefusals(t *testing.T) {
 // under the old bounds.
 func TestEffectiveClampsAStaleOverride(t *testing.T) {
 	platform := platformConversation(0, days(30), true)
-	got := Effective(platform, &Policy{Class: ClassConversation, ProjectID: id(objectids.ProjectIDFromInt64(7)), MaxAgeDays: days(90)})
+	got := Effective(platform, &Policy{Class: ClassConversation, ProjectID: id(objectids.ProjectIDFromTestNumber(7)), MaxAgeDays: days(90)})
 	if got == nil || *got != 30 {
 		t.Fatalf("effective = %v, want 30", got)
 	}
-	got = Effective(platform, &Policy{Class: ClassConversation, ProjectID: id(objectids.ProjectIDFromInt64(7)), MaxAgeDays: days(10)})
+	got = Effective(platform, &Policy{Class: ClassConversation, ProjectID: id(objectids.ProjectIDFromTestNumber(7)), MaxAgeDays: days(10)})
 	if got == nil || *got != 10 {
 		t.Fatalf("effective = %v, want 10", got)
 	}
 	// Overrides switched off: the platform value applies.
 	platform.AllowProjectOverride = false
-	got = Effective(platform, &Policy{Class: ClassConversation, ProjectID: id(objectids.ProjectIDFromInt64(7)), MaxAgeDays: days(10)})
+	got = Effective(platform, &Policy{Class: ClassConversation, ProjectID: id(objectids.ProjectIDFromTestNumber(7)), MaxAgeDays: days(10)})
 	if got == nil || *got != 30 {
 		t.Fatalf("effective with overrides off = %v, want 30", got)
 	}
@@ -115,8 +115,8 @@ func TestEffectiveClampsAStaleOverride(t *testing.T) {
 
 func TestValidateHold(t *testing.T) {
 	ok := []Hold{
-		{Scope: HoldProject, ProjectID: id(objectids.ProjectIDFromInt64(1)), Reason: "litigation"},
-		{Scope: HoldAgent, ProjectID: id(objectids.ProjectIDFromInt64(1)), AgentID: id(objectids.ApplicationIDFromInt64(2)), Reason: "model review"},
+		{Scope: HoldProject, ProjectID: id(objectids.ProjectIDFromTestNumber(1)), Reason: "litigation"},
+		{Scope: HoldAgent, ProjectID: id(objectids.ProjectIDFromTestNumber(1)), AgentID: id(objectids.ApplicationIDFromTestNumber(2)), Reason: "model review"},
 		{Scope: HoldUser, UserID: id(int64(3)), Reason: "employment dispute"},
 	}
 	for _, h := range ok {
@@ -125,9 +125,9 @@ func TestValidateHold(t *testing.T) {
 		}
 	}
 	bad := []Hold{
-		{Scope: HoldProject, ProjectID: id(objectids.ProjectIDFromInt64(1))},
-		{Scope: HoldAgent, ProjectID: id(objectids.ProjectIDFromInt64(1)), Reason: "x"},
-		{Scope: HoldUser, UserID: id(int64(3)), ProjectID: id(objectids.ProjectIDFromInt64(1)), Reason: "x"},
+		{Scope: HoldProject, ProjectID: id(objectids.ProjectIDFromTestNumber(1))},
+		{Scope: HoldAgent, ProjectID: id(objectids.ProjectIDFromTestNumber(1)), Reason: "x"},
+		{Scope: HoldUser, UserID: id(int64(3)), ProjectID: id(objectids.ProjectIDFromTestNumber(1)), Reason: "x"},
 		{Scope: "tenant", Reason: "x"},
 	}
 	for _, h := range bad {
@@ -145,7 +145,7 @@ func TestStepClassesAreEnforced(t *testing.T) {
 		if err := ValidatePlatform(platform); err != nil {
 			t.Fatalf("%s platform: %v", class, err)
 		}
-		if err := ValidateOverride(platform, Policy{Class: class, ProjectID: id(objectids.ProjectIDFromInt64(7)), MaxAgeDays: days(30)}); err != nil {
+		if err := ValidateOverride(platform, Policy{Class: class, ProjectID: id(objectids.ProjectIDFromTestNumber(7)), MaxAgeDays: days(30)}); err != nil {
 			t.Fatalf("%s override: %v", class, err)
 		}
 	}
@@ -168,7 +168,7 @@ func TestSecuritySignalClass(t *testing.T) {
 		t.Errorf("override allowed: got %v, want ErrNoOverride", err)
 	}
 	platform := Policy{Class: ClassSecuritySignal, MinAgeDays: 30, MaxAgeDays: days(400)}
-	if err := ValidateOverride(platform, Policy{Class: ClassSecuritySignal, ProjectID: id(objectids.ProjectIDFromInt64(7)), MaxAgeDays: days(90)}); !errors.Is(err, ErrNoOverride) {
+	if err := ValidateOverride(platform, Policy{Class: ClassSecuritySignal, ProjectID: id(objectids.ProjectIDFromTestNumber(7)), MaxAgeDays: days(90)}); !errors.Is(err, ErrNoOverride) {
 		t.Errorf("project override: got %v, want ErrNoOverride", err)
 	}
 }

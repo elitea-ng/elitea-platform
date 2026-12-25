@@ -91,8 +91,8 @@ describe('useSaveSources', () => {
     const { result } = renderHookWithProviders(() => useSaveSources());
     act(() => {
       result.current.mutate({
-        projectId: '7',
-        toolkitId: '42',
+        projectId: '00000007-0000-4000-8001-000000000000',
+        toolkitId: '00000042-0000-4000-8001-000000000000',
         toolkit: { id: 42, name: 'E2E Inventory', type: 'inventory', description: 'kept' },
         settings: SETTINGS,
         sourceIds: ['9110'],
@@ -119,8 +119,8 @@ describe('useSaveSources', () => {
     const { result } = renderHookWithProviders(() => useSaveSources());
     act(() => {
       result.current.mutate({
-        projectId: '7',
-        toolkitId: '42',
+        projectId: '00000007-0000-4000-8001-000000000000',
+        toolkitId: '00000042-0000-4000-8001-000000000000',
         toolkit: { id: 42 },
         settings: SETTINGS,
         sourceIds: [],
@@ -146,8 +146,8 @@ describe('useSaveSourceScope (issue 3889)', () => {
     const { result } = renderHookWithProviders(() => useSaveSourceScope());
     act(() => {
       result.current.mutate({
-        projectId: '7',
-        toolkitId: '42',
+        projectId: '00000007-0000-4000-8001-000000000000',
+        toolkitId: '00000042-0000-4000-8001-000000000000',
         toolkit: { id: 42, name: 'E2E Inventory', type: 'inventory' },
         settings: SETTINGS,
         sourceId: '9111',

@@ -21,7 +21,7 @@ describe('GeneralFormPanel', () => {
     const renderConfigurationForm = vi.fn(() => <div data-testid="form-slot" />);
     renderWithTheme(
       <GeneralFormPanel
-        applicationId="42"
+        applicationId={'00000042-0000-4000-8001-000000000000'}
         onCollapsed={vi.fn()}
         viewMode={ViewMode.Owner}
         renderConfigurationForm={renderConfigurationForm}
@@ -29,11 +29,11 @@ describe('GeneralFormPanel', () => {
     );
 
     expect(screen.getByTestId('form-slot')).toBeInTheDocument();
-    expect(renderConfigurationForm).toHaveBeenCalledWith({ applicationId: '42', viewMode: 'owner' });
+    expect(renderConfigurationForm).toHaveBeenCalledWith({ applicationId: '00000042-0000-4000-8001-000000000000', viewMode: 'owner' });
   });
 
   it('scrolls the settings inside the panel instead of the page row', () => {
-    renderWithTheme(<GeneralFormPanel applicationId="42" onCollapsed={vi.fn()} renderConfigurationForm={() => <div />} />);
+    renderWithTheme(<GeneralFormPanel applicationId={'00000042-0000-4000-8001-000000000000'} onCollapsed={vi.fn()} renderConfigurationForm={() => <div />} />);
     expect(getComputedStyle(screen.getByTestId('pipeline-config-tab')).overflowY).toBe('auto');
   });
 
@@ -42,7 +42,7 @@ describe('GeneralFormPanel', () => {
     const onCollapsed = vi.fn();
     renderWithTheme(
       <GeneralFormPanel
-        applicationId="42"
+        applicationId={'00000042-0000-4000-8001-000000000000'}
         onCollapsed={onCollapsed}
         renderConfigurationForm={() => <div data-testid="form-slot" />}
       />,
@@ -61,7 +61,7 @@ describe('GeneralFormPanel', () => {
     const user = userEvent.setup();
     renderWithTheme(
       <GeneralFormPanel
-        applicationId="42"
+        applicationId={'00000042-0000-4000-8001-000000000000'}
         onCollapsed={vi.fn()}
         renderConfigurationForm={() => <div data-testid="form-slot" />}
       />,
@@ -78,7 +78,7 @@ describe('GeneralFormPanel', () => {
     const onCollapsed = vi.fn();
     renderWithTheme(
       <GeneralFormPanel
-        applicationId="42"
+        applicationId={'00000042-0000-4000-8001-000000000000'}
         onCollapsed={onCollapsed}
         renderConfigurationForm={() => <div data-testid="form-slot" />}
       />,
@@ -95,7 +95,7 @@ describe('GeneralFormPanel', () => {
 
   it('expands full width with visible overflow and non-shrinking flex on narrow viewports (< 1200px)', () => {
     Object.defineProperty(window, 'innerWidth', { configurable: true, writable: true, value: 900 });
-    renderWithTheme(<GeneralFormPanel applicationId="42" onCollapsed={vi.fn()} renderConfigurationForm={() => <div data-testid="form-slot" />} />);
+    renderWithTheme(<GeneralFormPanel applicationId={'00000042-0000-4000-8001-000000000000'} onCollapsed={vi.fn()} renderConfigurationForm={() => <div data-testid="form-slot" />} />);
     const panel = screen.getByTestId('pipeline-config-tab');
     expect(getComputedStyle(panel).minWidth).toBe('100%');
     expect(getComputedStyle(panel).overflowY).toBe('visible');

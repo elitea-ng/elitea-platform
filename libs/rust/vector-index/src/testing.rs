@@ -15,6 +15,7 @@ use std::collections::HashMap;
 use std::net::SocketAddr;
 use std::sync::{Arc, Mutex};
 
+use elitea_object_ids::{ProjectId, ToolkitId};
 use serde_json::Value;
 use tokio::net::TcpListener;
 use tokio::task::JoinHandle;
@@ -28,7 +29,7 @@ const RRF_K: f64 = 60.0;
 
 #[derive(Clone)]
 struct Stored {
-    project_id: i64,
+    project_id: ProjectId,
     /// The memory owner the fake stamps, like the service (`""` for other
     /// sources).
     owner: String,
@@ -58,7 +59,7 @@ struct State {
 /// The fake service. Clone it to keep a handle on its state.
 #[derive(Clone, Default)]
 pub struct FakeVector {
-    tokens: Arc<HashMap<String, i64>>,
+    tokens: Arc<HashMap<String, ProjectId>>,
     /// Token to the user it was minted for and whether personal memory is
     /// allowed for its claim; a token not listed names no user.
     users: Arc<HashMap<String, (i64, bool)>>,
@@ -68,7 +69,7 @@ pub struct FakeVector {
 impl FakeVector {
     /// A fake that accepts `tokens` (bearer to project).
     #[must_use]
-    pub fn new(tokens: &[(&str, i64)]) -> Self {
+    pub fn new(tokens: &[(&str, ProjectId)]) -> Self {
         Self {
             tokens: Arc::new(
                 tokens
@@ -189,7 +190,11 @@ impl FakeVector {
         Ok((address, handle))
     }
 
-    fn authenticate<T>(&self, method: &'static str, request: &Request<T>) -> Result<i64, Status> {
+    fn authenticate<T>(
+        &self,
+        method: &'static str,
+        request: &Request<T>,
+    ) -> Result<ProjectId, Status> {
         let header = request
             .metadata()
             .get("authorization")
@@ -248,10 +253,10 @@ impl FakeVector {
         token: &str,
         source: i32,
         scope: i32,
-        toolkit_id: i64,
+        toolkit_id: &str,
     ) -> Result<Option<String>, Status> {
         if source != pb::Source::Memory as i32 {
-            return if scope == 0 && toolkit_id == 0 {
+            return if scope == 0 && toolkit_id.is_empty() {
                 Ok(None)
             } else {
                 Err(Status::invalid_argument(
@@ -259,11 +264,15 @@ impl FakeVector {
                 ))
             };
         }
-        if toolkit_id <= 0 {
+        let Some(toolkit_id) = toolkit_id
+            .parse::<ToolkitId>()
+            .ok()
+            .filter(|id| id.is_valid())
+        else {
             return Err(Status::invalid_argument(
-                "toolkit_id is required for the memory source",
+                "toolkit_id is required for the memory source and must be a canonical GUID",
             ));
-        }
+        };
         match pb::MemoryScope::try_from(scope) {
             Ok(pb::MemoryScope::Project) => Ok(Some(format!("project@{toolkit_id}"))),
             Ok(pb::MemoryScope::Personal) => {
@@ -291,7 +300,7 @@ impl FakeVector {
         scope: Option<&pb::Scope>,
     ) -> Result<Option<String>, Status> {
         let scope = scope.ok_or_else(|| Status::invalid_argument("scope is required"))?;
-        self.owner_for(token, scope.source, scope.memory_scope, scope.toolkit_id)
+        self.owner_for(token, scope.source, scope.memory_scope, &scope.toolkit_id)
     }
 }
 
@@ -420,7 +429,7 @@ fn scored(stored: &Stored, score: f32) -> pb::ScoredPoint {
     pb::ScoredPoint {
         id: String::new(),
         score,
-        project_id: stored.project_id,
+        project_id: stored.project_id.to_string(),
         source: stored.source,
         namespace_id: stored.namespace_id.clone(),
         generation: stored.generation.clone(),
@@ -440,14 +449,14 @@ impl State {
     /// The stored points a read scope, space and filter select.
     fn select(
         &self,
-        project: i64,
+        project: ProjectId,
         owner: Option<&str>,
         scope: Option<&pb::Scope>,
         space: Option<&pb::EmbeddingSpace>,
         filter: Option<&pb::Filter>,
     ) -> Result<Vec<&Stored>, Status> {
         let scope = scope.ok_or_else(|| Status::invalid_argument("scope is required"))?;
-        if scope.project_id != 0 && scope.project_id != project {
+        if !scope.project_id.is_empty() && scope.project_id != project.to_string() {
             return Err(Status::permission_denied("the scope names another project"));
         }
         let space = space.map(|s| (s.model_slug.clone(), s.dimension));
@@ -493,7 +502,7 @@ impl VectorService for FakeVector {
                 &token,
                 namespace.source,
                 namespace.memory_scope,
-                namespace.toolkit_id,
+                &namespace.toolkit_id,
             )?
             .unwrap_or_default();
         let mut upserted = 0_u64;
@@ -557,7 +566,7 @@ impl VectorService for FakeVector {
             &token,
             namespace.source,
             namespace.memory_scope,
-            namespace.toolkit_id,
+            &namespace.toolkit_id,
         )?;
         let space = request.space.map(|s| (s.model_slug, s.dimension));
         let selector = request
@@ -856,7 +865,7 @@ impl VectorService for FakeVector {
             &token,
             namespace.source,
             namespace.memory_scope,
-            namespace.toolkit_id,
+            &namespace.toolkit_id,
         )?;
         let space = request.space.map(|s| (s.model_slug, s.dimension));
         let mut state = self.state.lock().expect("lock");
@@ -929,7 +938,7 @@ impl VectorService for FakeVector {
                 "a memory read names the memory source and exactly one namespace",
             ));
         }
-        let owner = self.owner_for(&token, scope.source, scope.memory_scope, scope.toolkit_id)?;
+        let owner = self.owner_for(&token, scope.source, scope.memory_scope, &scope.toolkit_id)?;
         if request.limit == 0 || request.limit > 1000 {
             return Err(Status::invalid_argument("limit is 1 to 1000"));
         }
@@ -985,7 +994,7 @@ impl VectorService for FakeVector {
                 &token,
                 namespace.source,
                 namespace.memory_scope,
-                namespace.toolkit_id,
+                &namespace.toolkit_id,
             )?
             .unwrap_or_default();
         if request.document_key.is_empty()
@@ -1039,33 +1048,53 @@ impl VectorService for FakeVector {
         ))
     }
 
-    async fn list_guid_key_work(
+    async fn list_old_key_projects(
         &self,
-        request: Request<pb::ListGuidKeyWorkRequest>,
-    ) -> Result<Response<pb::ListGuidKeyWorkResponse>, Status> {
-        self.authenticate("list_guid_key_work", &request)?;
+        request: Request<pb::ListOldKeyProjectsRequest>,
+    ) -> Result<Response<pb::ListOldKeyProjectsResponse>, Status> {
+        self.authenticate("list_old_key_projects", &request)?;
         Err(Status::permission_denied(
-            "only an administrator can list the GUID key work",
+            "only an administrator can list the projects with number keys",
         ))
     }
 
-    async fn stamp_guid_keys(
+    async fn list_old_key_groups(
         &self,
-        request: Request<pb::StampGuidKeysRequest>,
-    ) -> Result<Response<pb::StampGuidKeysResponse>, Status> {
-        self.authenticate("stamp_guid_keys", &request)?;
+        request: Request<pb::ListOldKeyGroupsRequest>,
+    ) -> Result<Response<pb::ListOldKeyGroupsResponse>, Status> {
+        self.authenticate("list_old_key_groups", &request)?;
         Err(Status::permission_denied(
-            "only an administrator can write the GUID keys",
+            "only an administrator can list the groups with number keys",
         ))
     }
 
-    async fn list_unstamped_projects(
+    async fn rewrite_keys(
         &self,
-        request: Request<pb::ListUnstampedProjectsRequest>,
-    ) -> Result<Response<pb::ListUnstampedProjectsResponse>, Status> {
-        self.authenticate("list_unstamped_projects", &request)?;
+        request: Request<pb::RewriteKeysRequest>,
+    ) -> Result<Response<pb::RewriteKeysResponse>, Status> {
+        self.authenticate("rewrite_keys", &request)?;
         Err(Status::permission_denied(
-            "only an administrator can list the unstamped projects",
+            "only an administrator can move the number keys",
+        ))
+    }
+
+    async fn purge_key_copies(
+        &self,
+        request: Request<pb::PurgeKeyCopiesRequest>,
+    ) -> Result<Response<pb::PurgeKeyCopiesResponse>, Status> {
+        self.authenticate("purge_key_copies", &request)?;
+        Err(Status::permission_denied(
+            "only an administrator can purge the copies of an upgrade",
+        ))
+    }
+
+    async fn drop_old_keys(
+        &self,
+        request: Request<pb::DropOldKeysRequest>,
+    ) -> Result<Response<pb::DropOldKeysResponse>, Status> {
+        self.authenticate("drop_old_keys", &request)?;
+        Err(Status::permission_denied(
+            "only an administrator can remove the number keys",
         ))
     }
 }

@@ -247,7 +247,7 @@ test('T6: four agents into a new folder, three by pointer and one by keyboard wi
   await expect(page.getByTestId('entity-folder-dnd-status')).toContainText(`Moved ${names[3]} to ${folderName}`);
 
   // All four are in the folder, and opening it lists them.
-  expect((await folderItems(request, folderId)).sort()).toEqual(agents.map((agent) => Number(agent.id)).sort());
+  expect((await folderItems(request, folderId)).sort()).toEqual(agents.map((agent) => agent.id).sort());
   await page.getByTestId('entity-folder-row').filter({ hasText: folderName }).click();
   for (const name of names) await expect(page.getByTestId('entity-card').filter({ hasText: name })).toBeVisible();
 });

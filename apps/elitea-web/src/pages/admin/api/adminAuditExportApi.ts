@@ -7,7 +7,7 @@
  * rows than the server announced (`X-Audit-Export-Rows`) is never saved: the
  * download rejects instead of handing over a short file that looks whole.
  */
-import { parseObjectId, wireId } from '@elitea/client-core/ids';
+import { parseObjectId } from '@elitea/client-core/ids';
 import { exportAuditTrail } from '@/shared/api/generated/admin/admin';
 import type { ExportAuditTrailParams } from '@/shared/api/generated/model';
 import { filenameFromContentDisposition, triggerBlobDownload } from '@/shared/lib/download';
@@ -68,7 +68,7 @@ function auditExportParams(
   const userId = optionalInteger(filters.userId);
   if (userId !== undefined) params.user_id = userId;
   const projectId = parseObjectId(filters.projectId?.trim());
-  if (projectId !== null) params.project_id = wireId(projectId);
+  if (projectId !== null) params.project_id = projectId;
   if (filters.via) params.via = filters.via;
   if (filters.traceId) params.trace_id = filters.traceId;
   if (filters.dateFrom) params.date_from = filters.dateFrom;

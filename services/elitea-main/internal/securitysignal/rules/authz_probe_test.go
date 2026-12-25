@@ -19,7 +19,7 @@ import (
 
 func probeInput(c *clock, signalType string, project int64) securitysignal.Input {
 	return securitysignal.Input{
-		EventID: uuid.NewString(), Time: c.Now(), Type: signalType, ProjectID: objectids.ProjectIDFromInt64(project),
+		EventID: uuid.NewString(), Time: c.Now(), Type: signalType, ProjectID: objectids.ProjectIDFromTestNumber(uint64(project)),
 		Disposition: securitysignal.DispositionRejected,
 		Actor:       securitysignal.InputActor{Type: "user", UserID: 777, Role: "subject"},
 	}

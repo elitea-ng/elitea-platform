@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"testing"
 	"time"
 
@@ -24,7 +25,7 @@ func TestPostgresDirectPipelineHITLHistoryAtomicSegments(t *testing.T) {
 				t.Fatal(err)
 			}
 			defer func() { _ = tx.Rollback(context.Background()) }()
-			if err := tenant.BindProject(t.Context(), tx, tenant.Project{ID: 1}); err != nil {
+			if err := tenant.BindProject(t.Context(), tx, tenant.Project{ID: objectids.ProjectIDFromTestNumber(1)}); err != nil {
 				t.Fatal(err)
 			}
 			q := sqlcgen.New(tx)
@@ -36,7 +37,7 @@ func TestPostgresDirectPipelineHITLHistoryAtomicSegments(t *testing.T) {
 			review := "Here is the joke:\n\n  Exact static review.  "
 			metadata, _ := json.Marshal(map[string]any{"thread_id": "pipeline-thread", "execution_generation": question,
 				"hitl_interrupt": map[string]any{"interaction_type": "pipeline_hitl_node", "history_contract_version": 1, "interrupt_id": "review-1", "node_name": "review", "message": review, "available_actions": []string{"approve", "reject", "edit"}}})
-			if _, err := tx.Exec(t.Context(), `UPDATE application_versions SET agent_type='pipeline' WHERE id=41`); err != nil {
+			if _, err := tx.Exec(t.Context(), `UPDATE application_versions SET agent_type='pipeline' WHERE id='00000000-0000-0000-0000-000000000041'`); err != nil {
 				t.Fatal(err)
 			}
 			if _, err := tx.Exec(t.Context(), `UPDATE chat_message_group SET is_streaming=false,meta=$2::jsonb WHERE uuid=$1`, responseID, metadata); err != nil {
@@ -66,8 +67,8 @@ func TestPostgresDirectPipelineHITLHistoryAtomicSegments(t *testing.T) {
 				want = value
 			}
 			decisions, _ := json.Marshal([]agentexecutionapp.CurrentHITLDecision{{InterruptID: "review-1", Action: action, Value: value}})
-			turn := agentexecutionapp.CurrentContinueTurn{ProjectID: 1, ActorUserID: 11, ConversationUUID: conversation, TargetParticipantID: 21,
-				Kind: agentexecutionapp.CurrentRegenerationApplication, ApplicationID: 31, ApplicationVersionID: 41,
+			turn := agentexecutionapp.CurrentContinueTurn{ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: 11, ConversationUUID: conversation, TargetParticipantID: 21,
+				Kind: agentexecutionapp.CurrentRegenerationApplication, ApplicationID: objectids.ApplicationIDFromTestNumber(31), ApplicationVersionID: objectids.ApplicationVersionIDFromTestNumber(41),
 				QuestionID: question, ResponseMessageID: response, ExecutionGeneration: question, ThreadID: "pipeline-thread", InterruptID: "review-1", Action: action, HITLDecisions: decisions,
 				PipelineHITLReview: &agentexecutionapp.CurrentPipelineHITLReview{InterruptID: "review-1", NodeName: "review", Message: review}}
 			// Reject a changed review under the transaction lock and roll back consumption.
@@ -75,6 +76,7 @@ func TestPostgresDirectPipelineHITLHistoryAtomicSegments(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
+			defer func() { _ = savepoint.Rollback(context.WithoutCancel(t.Context())) }()
 			altered := turn.Clone()
 			altered.PipelineHITLReview.Message = "different review"
 			if err := resumeCurrentAgentHITL(t.Context(), sqlcgen.New(savepoint), "execution-resumed", *altered); !errors.Is(err, agentexecutionapp.ErrCurrentAgentHITLAlreadyResolved) {
@@ -95,7 +97,7 @@ func TestPostgresDirectPipelineHITLHistoryAtomicSegments(t *testing.T) {
 				t.Fatal(err)
 			}
 			var groups int
-			if err := tx.QueryRow(t.Context(), `SELECT count(*) FROM chat_message_group WHERE conversation_id=1`).Scan(&groups); err != nil || groups != 2 {
+			if err := tx.QueryRow(t.Context(), `SELECT count(*) FROM chat_message_group WHERE conversation_id='10000000-0000-4000-8000-000000000031'`).Scan(&groups); err != nil || groups != 2 {
 				t.Fatalf("rollback groups=%d error=%v", groups, err)
 			}
 			if err := resumeCurrentAgentHITL(t.Context(), q, "execution-resumed", turn); err != nil {
@@ -108,7 +110,7 @@ func TestPostgresDirectPipelineHITLHistoryAtomicSegments(t *testing.T) {
 			var streaming, oldStreaming bool
 			var count int
 			err = tx.QueryRow(t.Context(), `SELECT rt.content,dt.content,c.meta->>'thread_id',c.task_id,c.is_streaming,r.task_id,r.is_streaming,
-   (SELECT count(*) FROM chat_message_group WHERE conversation_id=1)
+   (SELECT count(*) FROM chat_message_group WHERE conversation_id='10000000-0000-4000-8000-000000000031')
    FROM chat_message_group r JOIN chat_message_items ri ON ri.message_group_id=r.id JOIN chat_messages_text rt ON rt.id=ri.id
    JOIN chat_message_group d ON d.uuid=$2 JOIN chat_message_items di ON di.message_group_id=d.id JOIN chat_messages_text dt ON dt.id=di.id
    JOIN chat_message_group c ON c.uuid=$3 AND c.reply_to_id=d.id
@@ -143,7 +145,7 @@ func TestPostgresDirectPipelineHITLHistoryCompetingDecisions(t *testing.T) {
 					t.Fatal(err)
 				}
 				t.Cleanup(func() { _ = tx.Rollback(context.Background()) })
-				if err := tenant.BindProject(ctx, tx, tenant.Project{ID: 1}); err != nil {
+				if err := tenant.BindProject(ctx, tx, tenant.Project{ID: objectids.ProjectIDFromTestNumber(1)}); err != nil {
 					t.Fatal(err)
 				}
 				return tx
@@ -161,7 +163,7 @@ func TestPostgresDirectPipelineHITLHistoryCompetingDecisions(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if _, err := setup.Exec(ctx, `UPDATE application_versions SET agent_type='pipeline' WHERE id=41`); err != nil {
+			if _, err := setup.Exec(ctx, `UPDATE application_versions SET agent_type='pipeline' WHERE id='00000000-0000-0000-0000-000000000041'`); err != nil {
 				t.Fatal(err)
 			}
 			if _, err := setup.Exec(ctx, `UPDATE chat_message_group SET is_streaming=false,meta=$2::jsonb WHERE uuid=$1`, responseID, metadata); err != nil {
@@ -170,8 +172,8 @@ func TestPostgresDirectPipelineHITLHistoryCompetingDecisions(t *testing.T) {
 			if err := setup.Commit(ctx); err != nil {
 				t.Fatal(err)
 			}
-			turn := agentexecutionapp.CurrentContinueTurn{ProjectID: 1, ActorUserID: 11, ConversationUUID: conversation, TargetParticipantID: 21,
-				Kind: agentexecutionapp.CurrentRegenerationApplication, ApplicationID: 31, ApplicationVersionID: 41,
+			turn := agentexecutionapp.CurrentContinueTurn{ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: 11, ConversationUUID: conversation, TargetParticipantID: 21,
+				Kind: agentexecutionapp.CurrentRegenerationApplication, ApplicationID: objectids.ApplicationIDFromTestNumber(31), ApplicationVersionID: objectids.ApplicationVersionIDFromTestNumber(41),
 				QuestionID: question, ResponseMessageID: response, ExecutionGeneration: question, ThreadID: "pipeline-thread", InterruptID: "review-1",
 				Action: "approve", HITLDecisions: json.RawMessage(`[{"interrupt_id":"review-1","action":"approve","value":""}]`),
 				PipelineHITLReview: &agentexecutionapp.CurrentPipelineHITLReview{InterruptID: "review-1", NodeName: "review", Message: review}}
@@ -240,11 +242,11 @@ func TestPostgresDirectPipelineHITLHistoryCompetingDecisions(t *testing.T) {
 			}
 			var groups int
 			var decision, task string
-			err = pool.QueryRow(ctx, `SELECT (SELECT count(*) FROM p_1.chat_message_group WHERE conversation_id=1),dt.content,c.task_id
-    FROM p_1.chat_message_group d JOIN p_1.chat_message_items di ON di.message_group_id=d.id
-    JOIN p_1.chat_messages_text dt ON dt.id=di.id
-    JOIN p_1.chat_message_group c ON c.reply_to_id=d.id
-    WHERE d.uuid=$1 AND c.uuid=$2`, uuid.MustParse(turn.PipelineDecisionID()), uuid.MustParse(turn.ProjectionResponseID())).Scan(&groups, &decision, &task)
+			err = pool.QueryRow(ctx, tq(`SELECT (SELECT count(*) FROM p_00000000000000000000000000000001.chat_message_group WHERE conversation_id='10000000-0000-4000-8000-000000000031'),dt.content,c.task_id
+    FROM p_00000000000000000000000000000001.chat_message_group d JOIN p_00000000000000000000000000000001.chat_message_items di ON di.message_group_id=d.id
+    JOIN p_00000000000000000000000000000001.chat_messages_text dt ON dt.id=di.id
+    JOIN p_00000000000000000000000000000001.chat_message_group c ON c.reply_to_id=d.id
+    WHERE d.uuid=$1 AND c.uuid=$2`), uuid.MustParse(turn.PipelineDecisionID()), uuid.MustParse(turn.ProjectionResponseID())).Scan(&groups, &decision, &task)
 			if err != nil {
 				t.Fatal(err)
 			}

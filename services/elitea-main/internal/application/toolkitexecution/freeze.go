@@ -81,7 +81,7 @@ func currentReadToolAdmissionError(stage CurrentReadToolAdmissionStage, cause er
 // admit one external MCP call. Settings and metadata are still protected
 // references; the reader must never redeem a credential on this boundary.
 type CurrentMCPToolkitSnapshot struct {
-	ID       int32
+	ID       objectids.ToolkitID
 	Type     string
 	Name     string
 	Settings map[string]any
@@ -164,8 +164,8 @@ func (f *CurrentReadToolFreezer) Freeze(
 	ctx context.Context,
 	request FreezeCurrentReadToolRequest,
 ) (FrozenCurrentReadTool, error) {
-	if f == nil || ctx == nil || request.ProjectID <= 0 || request.ActorID <= 0 ||
-		request.ToolkitID <= 0 || !validIdentity(request.ToolName) || request.Arguments == nil {
+	if f == nil || ctx == nil || !request.ProjectID.Valid() || request.ActorID <= 0 ||
+		!request.ToolkitID.Valid() || !validIdentity(request.ToolName) || request.Arguments == nil {
 		return FrozenCurrentReadTool{}, currentReadToolAdmissionError(
 			CurrentReadToolAdmissionInput, ErrInvalidCurrentReadTool,
 		)
@@ -175,14 +175,14 @@ func (f *CurrentReadToolFreezer) Freeze(
 	}
 
 	toolkit, found, err := f.toolkits.GetCurrentMCPToolkit(
-		ctx, objectids.ProjectIDFromInt64(int64(request.ProjectID)), request.ActorID, objectids.ToolkitIDFromInt64(int64(int32(request.ToolkitID.Int64()))),
+		ctx, request.ProjectID, request.ActorID, request.ToolkitID,
 	)
 	if err != nil {
 		return FrozenCurrentReadTool{}, currentReadToolAdmissionError(
 			CurrentReadToolAdmissionToolkitLookup, err,
 		)
 	}
-	if !found || objectids.ToolkitIDFromInt64(int64(toolkit.ID)) != request.ToolkitID || !validIdentity(toolkit.Type) ||
+	if !found || toolkit.ID != request.ToolkitID || !validIdentity(toolkit.Type) ||
 		!validIdentity(toolkit.Name) || toolkit.Settings == nil || toolkit.Meta == nil ||
 		!availableByMCP(toolkit.Meta) {
 		return FrozenCurrentReadTool{}, currentReadToolAdmissionError(
@@ -252,7 +252,7 @@ func (f *CurrentReadToolFreezer) Freeze(
 	// entries authorize nothing and duplicates collapse deterministically.
 	resolved["selected_tools"] = canonicalSelected
 	if f.connectors != nil {
-		resolved, err = connectorapproval.PinDirectSettings(ctx, f.connectors, objectids.ProjectIDFromInt64(int64(request.ProjectID)), toolkit.Type, resolved)
+		resolved, err = connectorapproval.PinDirectSettings(ctx, f.connectors, request.ProjectID, toolkit.Type, resolved)
 		if err != nil {
 			return FrozenCurrentReadTool{}, currentReadToolAdmissionError(
 				CurrentReadToolAdmissionSettings, err,

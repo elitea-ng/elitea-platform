@@ -11,7 +11,7 @@ package eliteacore_test
 //
 // The fixture reuses newCatalogMirrorPool (catalog_mirror_postgres_integration
 // _test.go): the production migration chain applied to p_1, the public project,
-// and p_2, an ordinary user project. p_2 exists here for one assertion — that a
+// and p_2, an ordinary user project. p_00000000000000000000000000000002 exists here for one assertion — that a
 // published row in a private project stays invisible to this route.
 
 import (
@@ -23,11 +23,16 @@ import (
 	"testing"
 	"time"
 
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/eliteacore"
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/eliteacore"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 )
+
+// publicCatalogueSeeded counts the agents seeded, so that each gets a higher id.
+var publicCatalogueSeeded uint64
 
 type publicCatalogueResponse struct {
 	Rows  []map[string]any `json:"rows"`
@@ -38,15 +43,17 @@ type publicCatalogueResponse struct {
 // into the given schema, and returns the application id.
 func seedPublicCatalogueAgent(
 	t *testing.T, pool *pgxpool.Pool, schema, name, description, category, agentType string,
-) int {
+) objectids.ApplicationID {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
 
-	var appID int
+	// The ids rise with the order of the seeds: the sort by id has a known order.
+	publicCatalogueSeeded++
+	appID := objectids.ApplicationIDFromTestNumber(publicCatalogueSeeded)
 	if err := pool.QueryRow(ctx, fmt.Sprintf(`
-INSERT INTO %s.applications (name, description, owner_id) VALUES ($1, $2, 1) RETURNING id`, schema),
-		name, description).Scan(&appID); err != nil {
+INSERT INTO %s.applications (id, name, description, owner_id, created_at, updated_at) VALUES ($3, $1, $2, '00000000-0000-0000-0000-000000000001', now() AT TIME ZONE 'UTC', now() AT TIME ZONE 'UTC') RETURNING id`, schema),
+		name, description, appID).Scan(&appID); err != nil {
 		t.Fatalf("seed application %q: %v", name, err)
 	}
 	meta := map[string]any{}
@@ -58,14 +65,14 @@ INSERT INTO %s.applications (name, description, owner_id) VALUES ($1, $2, 1) RET
 		t.Fatalf("marshal meta: %v", err)
 	}
 	if _, err := pool.Exec(ctx, fmt.Sprintf(`
-INSERT INTO %s.application_versions (application_id, name, status, author_id, agent_type, meta)
-VALUES ($1, 'latest', 'published', 1, $2, $3::jsonb)`, schema), appID, agentType, string(encodedMeta)); err != nil {
+INSERT INTO %s.application_versions (application_id, name, status, author_id, agent_type, meta, created_at)
+VALUES ($1, 'latest', 'published', 1, $2, $3::jsonb, now() AT TIME ZONE 'UTC')`, schema), appID, agentType, string(encodedMeta)); err != nil {
 		t.Fatalf("seed published version for %q: %v", name, err)
 	}
 	return appID
 }
 
-func tagPublicCatalogueAgent(t *testing.T, pool *pgxpool.Pool, schema string, appID int, tagName string) {
+func tagPublicCatalogueAgent(t *testing.T, pool *pgxpool.Pool, schema string, appID objectids.ApplicationID, tagName string) {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
@@ -83,7 +90,7 @@ SELECT id, $2 FROM %s.application_versions WHERE application_id = $1`, schema, s
 	}
 }
 
-func likePublicCatalogueAgent(t *testing.T, pool *pgxpool.Pool, schema string, appID, userID int) {
+func likePublicCatalogueAgent(t *testing.T, pool *pgxpool.Pool, schema string, appID objectids.ApplicationID, userID int) {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
@@ -121,21 +128,21 @@ func rowNames(response publicCatalogueResponse) []string {
 	return names
 }
 
-// newPublicCatalogueFixture seeds a small, deterministic catalogue in p_1 and
-// one published agent in p_2 that must never appear.
-func newPublicCatalogueFixture(t *testing.T) (chi.Router, *pgxpool.Pool, map[string]int) {
+// newPublicCatalogueFixture seeds a small, deterministic catalogue in p_00000000000000000000000000000001 and
+// one published agent in p_00000000000000000000000000000002 that must never appear.
+func newPublicCatalogueFixture(t *testing.T) (chi.Router, *pgxpool.Pool, map[string]objectids.ApplicationID) {
 	t.Helper()
 	pool := newCatalogMirrorPool(t)
 	handler := eliteacore.NewHandler(pool)
 	router := chi.NewRouter()
 	router.Get("/elitea_core/public_applications/prompt_lib", handler.PublicApplications)
 
-	ids := map[string]int{}
+	ids := map[string]objectids.ApplicationID{}
 	// Seeded in a fixed order so the id ordering is known.
-	ids["alpha"] = seedPublicCatalogueAgent(t, pool, "p_1", "Alpha release notes", "writes release notes", "Development", "openai")
-	ids["bravo"] = seedPublicCatalogueAgent(t, pool, "p_1", "Bravo triage", "sorts the release backlog", "Development", "pipeline")
-	ids["charlie"] = seedPublicCatalogueAgent(t, pool, "p_1", "Charlie helper", "answers questions", "", "openai")
-	ids["private"] = seedPublicCatalogueAgent(t, pool, "p_2", "Private project agent", "not in the catalogue", "Development", "openai")
+	ids["alpha"] = seedPublicCatalogueAgent(t, pool, "p_00000000000000000000000000000001", "Alpha release notes", "writes release notes", "Development", "openai")
+	ids["bravo"] = seedPublicCatalogueAgent(t, pool, "p_00000000000000000000000000000001", "Bravo triage", "sorts the release backlog", "Development", "pipeline")
+	ids["charlie"] = seedPublicCatalogueAgent(t, pool, "p_00000000000000000000000000000001", "Charlie helper", "answers questions", "", "openai")
+	ids["private"] = seedPublicCatalogueAgent(t, pool, "p_00000000000000000000000000000002", "Private project agent", "not in the catalogue", "Development", "openai")
 	return router, pool, ids
 }
 
@@ -171,9 +178,9 @@ func TestPublicCatalogueSearchesNameAndDescription(t *testing.T) {
 func TestPublicCatalogueSortKeys(t *testing.T) {
 	router, pool, ids := newPublicCatalogueFixture(t)
 	// Charlie is the most liked, Alpha next, Bravo has none.
-	likePublicCatalogueAgent(t, pool, "p_1", ids["charlie"], 7)
-	likePublicCatalogueAgent(t, pool, "p_1", ids["charlie"], 8)
-	likePublicCatalogueAgent(t, pool, "p_1", ids["alpha"], 7)
+	likePublicCatalogueAgent(t, pool, "p_00000000000000000000000000000001", ids["charlie"], 7)
+	likePublicCatalogueAgent(t, pool, "p_00000000000000000000000000000001", ids["charlie"], 8)
+	likePublicCatalogueAgent(t, pool, "p_00000000000000000000000000000001", ids["alpha"], 7)
 
 	cases := map[string][]string{
 		"sort_by=name&sort_order=asc":   {"Alpha release notes", "Bravo triage", "Charlie helper"},
@@ -323,10 +330,10 @@ func TestPublicCatalogueAgentsTypeAndStatuses(t *testing.T) {
 // needs and the old handler never sent.
 func TestPublicCatalogueRowsCarryTagsAndLikes(t *testing.T) {
 	router, pool, ids := newPublicCatalogueFixture(t)
-	tagPublicCatalogueAgent(t, pool, "p_1", ids["alpha"], "documentation")
-	tagPublicCatalogueAgent(t, pool, "p_1", ids["alpha"], "writing")
-	likePublicCatalogueAgent(t, pool, "p_1", ids["alpha"], 7)
-	likePublicCatalogueAgent(t, pool, "p_1", ids["alpha"], 8)
+	tagPublicCatalogueAgent(t, pool, "p_00000000000000000000000000000001", ids["alpha"], "documentation")
+	tagPublicCatalogueAgent(t, pool, "p_00000000000000000000000000000001", ids["alpha"], "writing")
+	likePublicCatalogueAgent(t, pool, "p_00000000000000000000000000000001", ids["alpha"], 7)
+	likePublicCatalogueAgent(t, pool, "p_00000000000000000000000000000001", ids["alpha"], 8)
 
 	response, _ := readPublicCatalogue(t, router, "query=alpha", "7")
 	if len(response.Rows) != 1 {
@@ -366,8 +373,8 @@ func TestPublicCatalogueRowsCarryTagsAndLikes(t *testing.T) {
 // TestPublicCatalogueMyLiked — the bucket that used to answer the generic list.
 func TestPublicCatalogueMyLiked(t *testing.T) {
 	router, pool, ids := newPublicCatalogueFixture(t)
-	likePublicCatalogueAgent(t, pool, "p_1", ids["bravo"], 7)
-	likePublicCatalogueAgent(t, pool, "p_1", ids["charlie"], 8)
+	likePublicCatalogueAgent(t, pool, "p_00000000000000000000000000000001", ids["bravo"], 7)
+	likePublicCatalogueAgent(t, pool, "p_00000000000000000000000000000001", ids["charlie"], 8)
 
 	mine, _ := readPublicCatalogue(t, router, "my_liked=true", "7")
 	if got := rowNames(mine); len(got) != 1 || got[0] != "Bravo triage" {
@@ -390,7 +397,7 @@ func TestPublicCatalogueMyLiked(t *testing.T) {
 }
 
 // TestPublicCatalogueStaysInThePublicProject — project scoping is unchanged:
-// the p_2 agent is published in its own project and must not appear, whatever
+// the p_00000000000000000000000000000002 agent is published in its own project and must not appear, whatever
 // the new parameters say.
 func TestPublicCatalogueStaysInThePublicProject(t *testing.T) {
 	router, _, _ := newPublicCatalogueFixture(t)
@@ -412,7 +419,7 @@ func TestPublicCatalogueStaysInThePublicProject(t *testing.T) {
 			}
 		}
 		for _, row := range response.Rows {
-			if row["project_id"] != "1" {
+			if row["project_id"] != "00000000-0000-0000-0000-000000000001" {
 				t.Errorf("%q: row project_id = %v, want the public project", query, row["project_id"])
 			}
 		}

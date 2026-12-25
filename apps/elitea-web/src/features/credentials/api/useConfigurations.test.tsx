@@ -39,12 +39,12 @@ describe('useConfigurationsList', () => {
   it('fetches and resolves the page envelope', async () => {
     configureGeneratedClient({ baseUrl: BASE });
     server.use(
-      http.get(`${BASE}/configurations/configurations/7`, () =>
+      http.get(`${BASE}/configurations/configurations/00000007-0000-4000-8001-000000000000`, () =>
         HttpResponse.json({ items: [{ type: 'openai' }], total: 1, limit: 20, offset: 0 }),
       ),
     );
     const { wrapper } = createWrapper();
-    const { result } = renderHook(() => useConfigurationsList({ projectId: 7 }), { wrapper });
+    const { result } = renderHook(() => useConfigurationsList({ projectId: '00000007-0000-4000-8001-000000000000' }), { wrapper });
     await waitFor(() => expect(result.current.isSuccess).toBe(true));
     expect(result.current.data?.total).toBe(1);
   });
@@ -53,13 +53,13 @@ describe('useConfigurationsList', () => {
     configureGeneratedClient({ baseUrl: BASE });
     let hit = false;
     server.use(
-      http.get(`${BASE}/configurations/configurations/7`, () => {
+      http.get(`${BASE}/configurations/configurations/00000007-0000-4000-8001-000000000000`, () => {
         hit = true;
         return HttpResponse.json({ items: [], total: 0, limit: 20, offset: 0 });
       }),
     );
     const { wrapper } = createWrapper();
-    const { result } = renderHook(() => useConfigurationsList({ projectId: 7 }, { enabled: false }), { wrapper });
+    const { result } = renderHook(() => useConfigurationsList({ projectId: '00000007-0000-4000-8001-000000000000' }, { enabled: false }), { wrapper });
     expect(result.current.fetchStatus).toBe('idle');
     expect(hit).toBe(false);
   });
@@ -98,9 +98,9 @@ describe('useConfigurationDetail', () => {
 
   it('fetches once both ids are present', async () => {
     configureGeneratedClient({ baseUrl: BASE });
-    server.use(http.get(`${BASE}/configurations/configuration/7/abc`, () => HttpResponse.json({ uid: 'abc', type: 'openai' })));
+    server.use(http.get(`${BASE}/configurations/configuration/00000007-0000-4000-8001-000000000000/abc`, () => HttpResponse.json({ uid: 'abc', type: 'openai' })));
     const { wrapper } = createWrapper();
-    const { result } = renderHook(() => useConfigurationDetail(7, 'abc'), { wrapper });
+    const { result } = renderHook(() => useConfigurationDetail('00000007-0000-4000-8001-000000000000', 'abc'), { wrapper });
     await waitFor(() => expect(result.current.isSuccess).toBe(true));
     expect(result.current.data?.uid).toBe('abc');
   });
@@ -132,7 +132,7 @@ describe('useCreateConfiguration', () => {
   it('invalidates the configurations + models query scope on success', async () => {
     configureGeneratedClient({ baseUrl: BASE });
     server.use(
-      http.post(`${BASE}/configurations/configurations/7`, () => HttpResponse.json({ uid: 'new-1', type: 'openai' })),
+      http.post(`${BASE}/configurations/configurations/00000007-0000-4000-8001-000000000000`, () => HttpResponse.json({ uid: 'new-1', type: 'openai' })),
     );
     const { wrapper, client } = createWrapper();
     const invalidated: unknown[] = [];
@@ -143,7 +143,7 @@ describe('useCreateConfiguration', () => {
     };
 
     const { result } = renderHook(() => useCreateConfiguration(), { wrapper });
-    result.current.mutate({ projectId: 7, body: { elitea_title: 'a', type: 'openai', data: {} } });
+    result.current.mutate({ projectId: '00000007-0000-4000-8001-000000000000', body: { elitea_title: 'a', type: 'openai', data: {} } });
     await waitFor(() => expect(result.current.isSuccess).toBe(true));
 
     expect(invalidated).toContainEqual(['credentials', 'configurations']);
@@ -161,7 +161,7 @@ describe('useCreateConfiguration', () => {
   it('also invalidates the settings namespace the AI-Configuration screen reads', async () => {
     configureGeneratedClient({ baseUrl: BASE });
     server.use(
-      http.post(`${BASE}/configurations/configurations/7`, () => HttpResponse.json({ uid: 'new-1', type: 'openai' })),
+      http.post(`${BASE}/configurations/configurations/00000007-0000-4000-8001-000000000000`, () => HttpResponse.json({ uid: 'new-1', type: 'openai' })),
     );
     const { wrapper, client } = createWrapper();
     const invalidated: unknown[] = [];
@@ -172,7 +172,7 @@ describe('useCreateConfiguration', () => {
     };
 
     const { result } = renderHook(() => useCreateConfiguration(), { wrapper });
-    result.current.mutate({ projectId: 7, body: { elitea_title: 'a', type: 'openai', data: {} } });
+    result.current.mutate({ projectId: '00000007-0000-4000-8001-000000000000', body: { elitea_title: 'a', type: 'openai', data: {} } });
     await waitFor(() => expect(result.current.isSuccess).toBe(true));
 
     expect(invalidated).toContainEqual(['settings', 'configurations']);
@@ -188,10 +188,10 @@ describe('useCreateConfiguration', () => {
 describe('useDeleteConfiguration', () => {
   it('resolves and invalidates on success', async () => {
     configureGeneratedClient({ baseUrl: BASE });
-    server.use(http.delete(`${BASE}/configurations/configuration/7/abc`, () => HttpResponse.json({})));
+    server.use(http.delete(`${BASE}/configurations/configuration/00000007-0000-4000-8001-000000000000/abc`, () => HttpResponse.json({})));
     const { wrapper } = createWrapper();
     const { result } = renderHook(() => useDeleteConfiguration(), { wrapper });
-    result.current.mutate({ projectId: 7, configId: 'abc' });
+    result.current.mutate({ projectId: '00000007-0000-4000-8001-000000000000', configId: 'abc' });
     await waitFor(() => expect(result.current.isSuccess).toBe(true));
   });
 
@@ -199,7 +199,7 @@ describe('useDeleteConfiguration', () => {
   // the user is returned to must refetch, not keep showing the deleted row.
   it('invalidates the settings namespace so the deleted row leaves the list', async () => {
     configureGeneratedClient({ baseUrl: BASE });
-    server.use(http.delete(`${BASE}/configurations/configuration/7/abc`, () => HttpResponse.json({})));
+    server.use(http.delete(`${BASE}/configurations/configuration/00000007-0000-4000-8001-000000000000/abc`, () => HttpResponse.json({})));
     const { wrapper, client } = createWrapper();
     const invalidated: unknown[] = [];
     const originalInvalidate = client.invalidateQueries.bind(client);
@@ -209,7 +209,7 @@ describe('useDeleteConfiguration', () => {
     };
 
     const { result } = renderHook(() => useDeleteConfiguration(), { wrapper });
-    result.current.mutate({ projectId: 7, configId: 'abc' });
+    result.current.mutate({ projectId: '00000007-0000-4000-8001-000000000000', configId: 'abc' });
     await waitFor(() => expect(result.current.isSuccess).toBe(true));
 
     expect(invalidated).toContainEqual(['credentials', 'configurations']);

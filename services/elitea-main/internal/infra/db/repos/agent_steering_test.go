@@ -15,11 +15,11 @@ import (
 )
 
 type steeringProjectDispatchStore struct {
-	byProject map[int64]*scriptedExecutor
+	byProject map[objectids.ProjectID]*scriptedExecutor
 }
 
 func (s *steeringProjectDispatchStore) WithinProjectTx(_ context.Context, projectID objectids.ProjectID, _ pgx.TxOptions, fn func(sqlExecutor) error) error {
-	exec, ok := s.byProject[projectID.Int64()]
+	exec, ok := s.byProject[projectID]
 	if !ok {
 		return errors.New("unexpected project tx")
 	}
@@ -27,16 +27,14 @@ func (s *steeringProjectDispatchStore) WithinProjectTx(_ context.Context, projec
 }
 
 func TestSteeringQueueRejectsCrossProjectCataloguePipeline(t *testing.T) {
-	const (
-		callerProjectID    int64 = 1
-		catalogueProjectID int32 = 99
-		catalogueVersionID int32 = 404
-	)
+	callerProjectID := objectids.ProjectIDFromTestNumber(1)
+	catalogueProjectID := objectids.ProjectIDFromTestNumber(99)
+	catalogueVersionID := objectids.ApplicationVersionIDFromTestNumber(404)
 
 	callerExec := &scriptedExecutor{
 		rowResults: []scriptedRow{
 			{err: pgx.ErrNoRows}, // idempotency replay lookup
-			{values: []any{int64(77), "exec-cat-pipe", int64(1), true, "application", int64(catalogueProjectID), catalogueVersionID, ""}},
+			{values: []any{int64(77), "exec-cat-pipe", int64(1), true, "application", catalogueProjectID, catalogueVersionID, ""}},
 		},
 	}
 	catalogueExec := &scriptedExecutor{
@@ -45,19 +43,19 @@ func TestSteeringQueueRejectsCrossProjectCataloguePipeline(t *testing.T) {
 		},
 	}
 	store := &steeringProjectDispatchStore{
-		byProject: map[int64]*scriptedExecutor{
-			callerProjectID:           callerExec,
-			int64(catalogueProjectID): catalogueExec,
+		byProject: map[objectids.ProjectID]*scriptedExecutor{
+			callerProjectID:    callerExec,
+			catalogueProjectID: catalogueExec,
 		},
 	}
-	repo, err := newSteeringRepository(store, callerExec, objectids.ProjectID(catalogueProjectID))
+	repo, err := newSteeringRepository(store, callerExec, catalogueProjectID)
 	if err != nil {
 		t.Fatal(err)
 	}
 
 	_, _, err = repo.QueueSteering(t.Context(), agentexecutionapp.SteeringQueueRequest{
 		SteeringTarget: agentexecutionapp.SteeringTarget{
-			ProjectID:         objectids.ProjectID(callerProjectID),
+			ProjectID:         callerProjectID,
 			ActorUserID:       11,
 			ResponseMessageID: "40000000-0000-4000-8000-000000000901",
 		},
@@ -76,22 +74,22 @@ func TestSteeringQueueRejectsForeignNonCatalogueProjectTarget(t *testing.T) {
 	callerExec := &scriptedExecutor{
 		rowResults: []scriptedRow{
 			{err: pgx.ErrNoRows}, // idempotency replay lookup
-			{values: []any{int64(78), "exec-foreign", int64(1), true, "application", int64(555), int32(12), ""}},
+			{values: []any{int64(78), "exec-foreign", int64(1), true, "application", objectids.ProjectIDFromTestNumber(555), objectids.ApplicationVersionIDFromTestNumber(12), ""}},
 		},
 	}
 	store := &steeringProjectDispatchStore{
-		byProject: map[int64]*scriptedExecutor{
-			1: callerExec,
+		byProject: map[objectids.ProjectID]*scriptedExecutor{
+			objectids.ProjectIDFromTestNumber(1): callerExec,
 		},
 	}
-	repo, err := newSteeringRepository(store, callerExec, 99)
+	repo, err := newSteeringRepository(store, callerExec, objectids.ProjectIDFromTestNumber(99))
 	if err != nil {
 		t.Fatal(err)
 	}
 
 	_, _, err = repo.QueueSteering(t.Context(), agentexecutionapp.SteeringQueueRequest{
 		SteeringTarget: agentexecutionapp.SteeringTarget{
-			ProjectID:         1,
+			ProjectID:         objectids.ProjectIDFromTestNumber(1),
 			ActorUserID:       11,
 			ResponseMessageID: "40000000-0000-4000-8000-000000000902",
 		},
@@ -119,13 +117,13 @@ func TestSteeringEditAndRemoveAttachChildHierarchyOnEvents(t *testing.T) {
 			{values: []any{int64(42)}},
 		},
 	}
-	repo, err := newSteeringRepository(&steeringProjectDispatchStore{byProject: map[int64]*scriptedExecutor{1: editExec}}, editExec, 99)
+	repo, err := newSteeringRepository(&steeringProjectDispatchStore{byProject: map[objectids.ProjectID]*scriptedExecutor{objectids.ProjectIDFromTestNumber(1): editExec}}, editExec, objectids.ProjectIDFromTestNumber(99))
 	if err != nil {
 		t.Fatal(err)
 	}
 
 	edited, effects, err := repo.EditSteering(t.Context(), agentexecutionapp.SteeringEditRequest{
-		SteeringTarget: agentexecutionapp.SteeringTarget{ProjectID: 1, ActorUserID: 11, ResponseMessageID: "40000000-0000-4000-8000-000000000903"},
+		SteeringTarget: agentexecutionapp.SteeringTarget{ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: 11, ResponseMessageID: "40000000-0000-4000-8000-000000000903"},
 		SteeringID:     "steer-1",
 		Content:        "updated",
 	})
@@ -155,12 +153,12 @@ func TestSteeringEditAndRemoveAttachChildHierarchyOnEvents(t *testing.T) {
 		},
 		execTags: []pgconn.CommandTag{pgconn.NewCommandTag("UPDATE 1")},
 	}
-	removeRepo, err := newSteeringRepository(&steeringProjectDispatchStore{byProject: map[int64]*scriptedExecutor{1: removeExec}}, removeExec, 99)
+	removeRepo, err := newSteeringRepository(&steeringProjectDispatchStore{byProject: map[objectids.ProjectID]*scriptedExecutor{objectids.ProjectIDFromTestNumber(1): removeExec}}, removeExec, objectids.ProjectIDFromTestNumber(99))
 	if err != nil {
 		t.Fatal(err)
 	}
 	remEffects, err := removeRepo.RemoveSteering(t.Context(), agentexecutionapp.SteeringRemoveRequest{
-		SteeringTarget: agentexecutionapp.SteeringTarget{ProjectID: 1, ActorUserID: 11, ResponseMessageID: "40000000-0000-4000-8000-000000000904"},
+		SteeringTarget: agentexecutionapp.SteeringTarget{ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: 11, ResponseMessageID: "40000000-0000-4000-8000-000000000904"},
 		SteeringID:     "steer-2",
 	})
 	if err != nil || len(remEffects) != 1 {

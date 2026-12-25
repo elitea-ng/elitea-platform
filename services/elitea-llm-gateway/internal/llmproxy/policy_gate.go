@@ -212,7 +212,7 @@ func (h *Handler) routingPick() func(total float64) float64 {
 // a request.
 func (h *Handler) budgetFractionFunc(ctx context.Context, projectID objectids.ProjectID) func() float64 {
 	usage := h.budget().usage
-	if usage == nil || projectID < 0 {
+	if usage == nil || !projectID.Valid() {
 		return nil
 	}
 	return func() float64 {

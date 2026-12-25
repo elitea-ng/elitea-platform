@@ -214,7 +214,7 @@ func (e *estimateHarness) request(t *testing.T, ctx context.Context, body string
 		t.Fatalf("build request: %v", err)
 	}
 	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set(headerProjectID, "30")
+	req.Header.Set(headerProjectID, "00000000-0000-0000-0000-000000000030")
 	client := &http.Client{Transport: &http.Transport{DisableKeepAlives: true}}
 	return client.Do(req)
 }

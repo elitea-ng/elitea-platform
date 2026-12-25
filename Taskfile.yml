@@ -88,11 +88,12 @@ tasks:
       - python3 scripts/contract/check_configuration_validation_contract.py
 
   openapi:
-    desc: Generate OpenAPI server interface for elitea-main
+    desc: Generate OpenAPI server interface for elitea-main (ids typed as libs/go/objectids)
     dir: "{{.SERVICE}}"
     cmds:
       - mkdir -p internal/api/generated
-      - oapi-codegen --config api/openapi/oapi-codegen.yaml api/openapi/v2.yaml
+      - node ../../scripts/guid-switch/server-types.mjs "${TMPDIR:-/tmp}/elitea-v2-server.yaml"
+      - oapi-codegen --config api/openapi/oapi-codegen.yaml "${TMPDIR:-/tmp}/elitea-v2-server.yaml"
 
   generate:
     desc: Run all code generation (sqlc + proto + openapi)

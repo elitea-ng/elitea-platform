@@ -18,6 +18,7 @@ import (
 
 	"github.com/elitea-ng/elitea-platform/libs/go/egresslib"
 	"github.com/elitea-ng/elitea-platform/libs/go/egresslib/addrcheck"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/egress"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal/signaltest"
@@ -183,10 +184,10 @@ func TestTheProcessObserverAndTheRequestProject(t *testing.T) {
 	rec := &recorder{}
 	t.Cleanup(egress.InstallRefusalObserver(rec.observe))
 	g := egress.NewForSurface(egress.SurfaceWebhook, nil, egress.WithResolver(testResolver()))
-	_ = g.Validate(egress.WithProject(context.Background(), 77), "https://internal.example/")
+	_ = g.Validate(egress.WithProject(context.Background(), objectids.ProjectIDFromTestNumber(77)), "https://internal.example/")
 	_ = g.Validate(context.Background(), "https://internal.example/")
 	got := rec.all()
-	if len(got) != 2 || got[0].ProjectID != 77 || got[1].ProjectID != 0 || got[0].Surface != egress.SurfaceWebhook {
+	if len(got) != 2 || got[0].ProjectID != objectids.ProjectIDFromTestNumber(77) || !got[1].ProjectID.IsZero() || got[0].Surface != egress.SurfaceWebhook {
 		t.Fatalf("observed %+v", got)
 	}
 	own := &recorder{}
@@ -221,12 +222,12 @@ func TestARefusalFloodNeverWaitsForTheSignalBuffer(t *testing.T) {
 // The signal the production observer derives: the type, the reason and
 // surface labels, the destination as host:port, no path, query or address.
 func TestTheDerivedSignalHoldsTheHostAndTheReasonOnly(t *testing.T) {
-	r := egress.Refusal{Surface: egress.SurfaceToolkitCheck, Verdict: addrcheck.VerdictForbidden, Host: "metadata.example", Port: "443", ProjectID: 9}
+	r := egress.Refusal{Surface: egress.SurfaceToolkitCheck, Verdict: addrcheck.VerdictForbidden, Host: "metadata.example", Port: "443", ProjectID: objectids.ProjectIDFromTestNumber(9)}
 	in, ok := securitysignal.EgressRefusalInput(r, 42, time.Now())
 	if !ok {
 		t.Fatal("no signal")
 	}
-	if in.Type != "egress.host_refused" || in.Disposition != securitysignal.DispositionBlocked || in.ProjectID != 9 ||
+	if in.Type != "egress.host_refused" || in.Disposition != securitysignal.DispositionBlocked || in.ProjectID != objectids.ProjectIDFromTestNumber(9) ||
 		in.Provenance == nil || in.Provenance.URLHost != "metadata.example:443" || in.Provenance.Kind != securitysignal.ProvenanceKindEgress ||
 		strings.Join(in.Labels, ",") != "reason:address-not-public,surface:toolkit_check" || in.Actor.UserID != 42 {
 		t.Fatalf("input = %+v", in)

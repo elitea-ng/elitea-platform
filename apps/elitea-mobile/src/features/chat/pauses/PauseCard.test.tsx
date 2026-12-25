@@ -5,9 +5,10 @@ import { PauseCard, jsonObjectError } from '@/features/chat/pauses/PauseCard';
 import { pauseOf, type TurnPause } from '@/features/chat/toolActivity';
 import { resetPolicy, setPolicy, STRICT_DEFAULTS } from '@/security/policy';
 import { copyableTexts } from '@/test/selectable';
+import { gid } from '@/test/ids';
 
 const CONV = '0b6c1f8e-1d2a-4f3b-8c4d-5e6f7a8b9c0d';
-const target = { projectId: 7, conversationUuid: CONV, messageId: 'resp-1', threadId: 'thread-1' };
+const target = { projectId: gid(7), conversationUuid: CONV, messageId: 'resp-1', threadId: 'thread-1' };
 const golden = (worker: 'python' | 'rust', name: string) => pauseOf(nodeOf(goldenData(worker, name))) as TurnPause;
 
 async function renderCard(pause: TurnPause, extra: Partial<Parameters<typeof PauseCard>[0]> = {}) {

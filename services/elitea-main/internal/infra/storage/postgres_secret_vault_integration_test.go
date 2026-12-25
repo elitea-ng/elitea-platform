@@ -3,10 +3,12 @@ package storage
 import (
 	"context"
 	"fmt"
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/testpg"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"os"
 	"testing"
 	"time"
+
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/testpg"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -31,15 +33,17 @@ CREATE TABLE centry.secrets_data (id TEXT PRIMARY KEY, data BYTEA)`); err != nil
 		t.Fatal(err)
 	}
 	if _, err := pool.Exec(ctx, `
-INSERT INTO centry.secrets_key (id, data) VALUES ('project-2', $1), ('admin', $2)`,
+INSERT INTO centry.secrets_key (id, data) VALUES ($3, $1), ('admin', $2)`,
 		[]byte(storagePythonProjectKey),
 		[]byte(storagePythonWrappedKey),
+		"project-"+objectids.ProjectIDFromTestNumber(2).String(),
 	); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := pool.Exec(ctx, `
-INSERT INTO centry.secrets_data (id, data) VALUES ('project-2', $1), ('admin', $1)`,
+INSERT INTO centry.secrets_data (id, data) VALUES ($2, $1), ('admin', $1)`,
 		[]byte(storagePythonVaultToken),
+		"project-"+objectids.ProjectIDFromTestNumber(2).String(),
 	); err != nil {
 		t.Fatal(err)
 	}
@@ -48,7 +52,7 @@ INSERT INTO centry.secrets_data (id, data) VALUES ('project-2', $1), ('admin', $
 	if err != nil {
 		t.Fatal(err)
 	}
-	project, err := unwrapped.LoadProjectVault(ctx, 2)
+	project, err := unwrapped.LoadProjectVault(ctx, objectids.ProjectIDFromTestNumber(2))
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -122,7 +122,7 @@ type Workspace = {
   id: string;               // 32 hex characters
   path: string;             // canonical absolute path
   name: string;             // the folder's name
-  project_id: number | null; // the project local turns run in; a turn needs one
+  project_id: string | null; // the project's GUID: the project local turns run in; a turn needs one
   is_git: boolean;          // inside a git work tree (computed when listed)
   kind: "git" | "code" | "documents" | "mixed"; // what the folder mostly holds (computed when listed, see below)
   parent_id?: string;       // a task worktree's workspace: the folder it was made from (#1235)
@@ -513,7 +513,7 @@ changed is inactive (`moved`).
 
 | Command | Arguments | Result |
 | --- | --- | --- |
-| `agent_turn_start` | `{workspace_id, project_id, conversation_id, application_id, version_id, prompt, plan_mode, mentions?: string[], skills?: (string \| {source: "project", id: number \| string})[], compact?: boolean, model?: {name: string, reasoning_effort?: "auto" \| "off" \| "low" \| "medium" \| "high"}, command?: {name, arguments?: string}, images?: {source: "clipboard" \| "file", token: string}[], bypass_approvals?: boolean, full_auto?: boolean, unattended?: UnattendedGrant, addressed_to?: number[], participant_id?: number, cloud_agent?: boolean, submit_id?: string, agent_models?: {application_id: number, name: string, reasoning_effort?: "auto" \| "off" \| "low" \| "medium" \| "high"}[]}` (**Unattended turns**, **Several agents in a thread**, **Model per agent**, below; `submit_id`: the message's client id, a UUID kept until the message is sent — a second call with it in the same workspace, while the first runs or after it started, answers the first call's `{turn_id, execution_id}` and starts nothing; a refused start is forgotten so its retry runs, #3077) (`reasoning_effort` `"none"`, from an older client or a kept choice, is read as `"off"`) | `{turn_id, execution_id}` |
+| `agent_turn_start` | `{workspace_id, project_id, conversation_id, application_id, version_id, prompt, plan_mode, mentions?: string[], skills?: (string \| {source: "project", id: string})[], compact?: boolean, model?: {name: string, reasoning_effort?: "auto" \| "off" \| "low" \| "medium" \| "high"}, command?: {name, arguments?: string}, images?: {source: "clipboard" \| "file", token: string}[], bypass_approvals?: boolean, full_auto?: boolean, unattended?: UnattendedGrant, addressed_to?: number[], participant_id?: number, cloud_agent?: boolean, submit_id?: string, agent_models?: {application_id: string, name: string, reasoning_effort?: "auto" \| "off" \| "low" \| "medium" \| "high"}[]}` (**Unattended turns**, **Several agents in a thread**, **Model per agent**, below; `submit_id`: the message's client id, a UUID kept until the message is sent — a second call with it in the same workspace, while the first runs or after it started, answers the first call's `{turn_id, execution_id}` and starts nothing; a refused start is forgotten so its retry runs, #3077) (`reasoning_effort` `"none"`, from an older client or a kept choice, is read as `"off"`) | `{turn_id, execution_id}` |
 | `attachment_add` | `{workspace_id, path}` | `{token, name, mime, bytes, width, height, thumbnail}` — attaches the image file at the **absolute** `path` (a `files_dropped` path, or a picked file) to the workspace's next turn ("Image input", below). Blocking work runs off the async workers. Rejects `path_denied`, `not_found`, `image_too_large`, `invalid_request` (not PNG/JPEG/WebP/GIF, a relative path, a link, not a regular file), `workspace_unknown`, `local_work_disabled`, `not_signed_in`. |
 | `attachment_add_bytes` | `{workspace_id, mime, data, name?}` | The same answer for a pasted image: `data` is base64, at most 10 MiB decoded; `mime` is what the clipboard said and is ignored (the type is sniffed from the bytes); `name` defaults to `pasted-image`. Rejects `image_too_large`, `invalid_request`, `workspace_unknown`, `local_work_disabled`. |
 | `attachment_remove` | `{workspace_id, token}` | `null`. Forgets an image the person took off the composer (an unknown token is not an error). |
@@ -604,10 +604,13 @@ every turn.
 
 `agent_turn_start` resolves the agent version, checks it, and starts the
 local turn on the platform before it resolves; the run then continues in
-the background and reports through events. `project_id` is a project's id
-as the server holds it (1 to 2147483647; anything else is refused with
-`invalid_request` before any request, and so is `workspace_bind_project`'s).
-`conversation_id` is the conversation's numeric id or its UUID. The conversation must hold the agent
+the background and reports through events. `project_id`, `application_id` and `version_id` are GUIDs (canonical, lower
+case, as client contract 2.0 names them; a number, the all-zero GUID or any
+other text is refused by the IPC layer's argument check before the command runs, as a
+plain argument error and not as `invalid_request`; the same holds for the ids inside `skills` and
+`agent_models`, where one bad entry refuses the call, so the UI must drop an old saved entry
+before it sends, and for `workspace_bind_project`'s id). `conversation_id` is the chat's GUID (or its
+conversation UUID). The conversation must hold the agent
 as a participant pinned to `version_id` (`entity_settings.version_id`) or
 not pinned to any version; when every entry of the agent is pinned to
 another version the start is refused with `agent_version_mismatch`. A refusal rejects the call **and** is sent
@@ -1257,7 +1260,7 @@ definition gives it a `toolkit_ref`; issue 1231) are the same kind of tool to
 the model: each selected tool is one tool named `<toolkit>_<tool>`, and a
 toolkit or server with every tool selected (`all_tools`) is one tool
 `<toolkit>_call` that takes `tool_name` and `arguments`. Every call goes to
-`executeRemoteToolkitTool` (a platform server's with toolkit id 0) with
+`executeRemoteToolkitTool` (a platform server's tools go to `executePlatformMcpTool`, which has no toolkit id) with
 its own `Idempotency-Key`, reused on each of its retries; the desktop never
 connects to an MCP server itself and holds no credential of one.
 
@@ -1354,8 +1357,8 @@ also stays in the runtime's catalogue, for `load_skill`, as before.
 
 **Project skills.** A `skills` entry `{source: "project", id}` is one of
 the bound project's own skills (the menu's "Project skills": `listSkills`,
-less the names the version carries), by its id (a positive integer, or its
-decimal string; else `invalid_request`). The host never takes its text
+less the names the version carries), by its id (a GUID; a number or any other text is
+refused with `invalid_request`). The host never takes its text
 from the UI: after the version is read and before the turn is started, it
 reads the skill itself under the person's token (all picked ids at once,
 an id picked twice read once)
@@ -1911,7 +1914,7 @@ audit entry (contract 1.20, #1415).
 | `thread_history` | `{workspace_id, conversation_id}` | `{turns: StoredTurn[]}` — the turns of that thread the host recorded for the signed-in account, oldest first. `[]` when it has none (the thread ran on the web or another machine, or before this version) or runs without a store. `conversation_id` is the id the turns started with or the conversation's UUID. Rejects `invalid_request`, `not_signed_in`, `storage`, or the platform's code when the user lookup fails. |
 | `thread_history_delete` | `{workspace_id, conversation_id}` | `{deleted: number}` — forgets that thread's stored turns (the signed-in account's only) and the agent's session of that conversation (below). The conversation on the server is untouched. |
 | `thread_history_fork` | `{workspace_id, source_conversation_id, target_conversation_id, target_conversation_uuid, up_to_turn_id?, message_ids?}` | `{copied: number}` — the local half of a fork. The UI first forks the conversation on the server (`forkConversation`), then copies the source thread's stored turns into the new conversation, in the same workspace: the turns oldest first up to and including `up_to_turn_id` (all of them when absent), never a turn still running, each with a new `turn_id` and all its events. `message_ids` is the fork answer's `forked_messages` (source message UUID → the copy's UUID): every id of a copied `done` event's `message_ids` it names is rewritten, so the new thread's turns name the new conversation's messages and can be fork points in turn. One SQLite transaction: all of the turns or none. The source thread is unchanged; the signed-in account's rows only. The new thread's agent session is not copied: its first turn seeds it from the server conversation. `0` without a store. Rejects `invalid_request` (a malformed id, `target_conversation_uuid` not a UUID), `turn_unknown` (`up_to_turn_id` is not a turn of the thread here), `turn_running`, `thread_not_empty` (the target has turns already: nothing copied), `not_signed_in`, `storage`. Files in the folder are not changed. |
-| `thread_skills_list` | `{workspace_id, conversation_id}` | `[{project_id, skill_id, available}]` — the project skills pinned to that local thread (ADR-0050 amendment 1, A1.5), oldest first; `available` is `false` when the person can no longer read the skill (deleted, or access lost: a `403` or `404`), so the UI can offer to unpin it; the signed-in account's only. A pin is the skill's id, kept by the host in `threads.sqlite` (`thread_skill_pins`, schema 6); never its text. `[]` without a store. |
+| `thread_skills_list` | `{workspace_id, conversation_id}` | `[{project_id, skill_id, available}] (ids are GUIDs)` — the project skills pinned to that local thread (ADR-0050 amendment 1, A1.5), oldest first; `available` is `false` when the person can no longer read the skill (deleted, or access lost: a `403` or `404`), so the UI can offer to unpin it; the signed-in account's only. A pin is the skill's id, kept by the host in `threads.sqlite` (`thread_skill_pins`, schema 6); never its text. `[]` without a store. |
 | `thread_skill_pin` | `{workspace_id, conversation_id, project_id, skill_id}` | `null` — pin a project skill to the thread. Every turn there then applies it like a skill the message picked (`ProjectSkillPick`). A thread holds at most five pins, a message picks at most five more, and all of their text together is at most 64 KiB. A picked skill stands before a pin of its name; the host reads the text at each turn under the person's token, and a pinned skill the person can no longer read is skipped. A skill pinned already changes nothing. Pins whose skill is gone are dropped first and never count toward the bound. Rejects `skill_unknown` (the person cannot read it), `thread_skills_full` (five readable ones are pinned), `invalid_request`, `not_signed_in`, `storage`. The host pins project skills only and never reads Marketplace listings: for a listing the UI first runs the fork-only `attach_public_skill` and pins the project's copy. |
 | `thread_skill_unpin` | `{workspace_id, conversation_id, skill_id}` | `boolean` — whether the skill was pinned. |
 | `thread_instructions_status` | `{workspace_id, conversation_id?}` | `{files: string[], respect: boolean}` — the project instruction files at the workspace folder's root (`AGENTS.md`, then `SOUL.md`; a turn also applies the nested `AGENTS.md` of the paths it references, which its `running` status names) and whether the thread respects them (**Respect project instructions**, above). Without `conversation_id` (a thread not created yet) `respect` is `true`. Only reads: it answers while a turn runs. Rejects `invalid_request`, `local_work_disabled`, `workspace_unknown`, `workspace_unavailable` (the folder cannot be opened), `not_signed_in`, `storage`, `internal`. |
@@ -1991,6 +1994,30 @@ the credentials file; SQLite WAL, versioned with `PRAGMA user_version`).
 Rows are keyed by the deployment origin, the signed-in user's id
 (`GET /api/v2/social/author`, looked up once per sign-in), the workspace
 and the conversation: another account or deployment never reads them.
+
+**Ids are GUIDs (ADR-0068, contract 2.0).** The ids of projects, agents, agent
+versions, toolkits, skills and chats are GUID text on every command and event
+above, in the API paths and bodies the host sends, in the toolkit and
+sub-agent names it builds, and in the files it keeps. An old number is never
+read, never sent and never matched: an old value that is saved is dropped, and
+nothing crashes. The ids of users, messages, message groups, participants and
+trace steps stay numbers. A platform server (a toolkit reference with no
+toolkit id) is called on `.../remote_toolkit_call/prompt_lib/{project}/platform_mcp`,
+and the "no project" and "no toolkit" of a saved value are `null`.
+
+**What the first start of this version clears.** `threads.sqlite` (schema 8)
+and `sessions.sqlite` (schema 3) of an older version held old numbers, and are
+emptied in one step when they open: the stored turns and their events, the
+resume and take-back records, the skills pinned to a thread, a thread's own
+settings, and the agent sessions with their seed boundaries. The threads are on
+the server, and a thread's next turn seeds its session again. In
+`workspaces.json` only each folder's `project_id` is cleared (bind the project
+again). A handoff record (`handoff/threads/<uuid>.json`) with a numeric project
+is dropped when it is read. Everything that holds no moved id is kept: the
+folders and their names and settings, the sign-in, the local agents, the
+compaction settings, the rules, hooks and MCP files, trust choices and the local
+index.
+
 **Sign-out keeps the history** (it is keyed by user, so the next sign-in of
 the same account sees it again, and another account does not);
 `workspace_remove` deletes the workspace's rows for every account.
@@ -2012,7 +2039,7 @@ command except `session_info`.
 
 * **The server conversation is canonical; the session is a cache.** Keyed by
   `sha256(deployment origin, user id, conversation UUID)`, never by workspace
-  or numeric id: another account or deployment never reads another's session.
+  or chat id: another account or deployment never reads another's session.
   Rows are adk `Event` JSON (plain `serde_json`) tagged with the turn's
   execution id and `executed_by` (`desktop` | `cloud_executor`).
 * **Seeding.** A session that is missing, empty, marked for re-seeding, or
@@ -2776,7 +2803,7 @@ stale epoch; and the quota. It needs:
   `S3_*`).
 
 ```sh
-ELITEA_HANDOFF_LIVE_URL=http://127.0.0.1:39880 ELITEA_HANDOFF_LIVE_PROJECT=1 \
+ELITEA_HANDOFF_LIVE_URL=http://127.0.0.1:39880 ELITEA_HANDOFF_LIVE_PROJECT=<project guid> \
 ELITEA_HANDOFF_LIVE_TOKEN=elnat_… ELITEA_HANDOFF_LIVE_OTHER_TOKEN=elnat_… \
 ELITEA_HANDOFF_LIVE_SIM=/path/to/cloudturn-sim \
 cargo test --lib handoff::tests::live -- --ignored --test-threads=1
@@ -3398,7 +3425,7 @@ compaction settings**); the thread's next turn starts from the summary:
 ```ts
 type WorkspaceContextCompacted = {
   workspace_id: string;
-  conversation_id: string; // as the thread's turns named it: the UUID, or the numeric id as a string
+  conversation_id: string; // as the thread's turns named it: the chat's GUID, or the conversation UUID
   reason: "idle";
   before_tokens: number;   // the estimated request before (ceil(bytes / 4))
   after_tokens: number;    // and after the fold

@@ -11,7 +11,7 @@ func TestPostgresListParticipantsMarksADeletedToolkit(t *testing.T) {
 
 	marked := func() bool {
 		t.Helper()
-		items, err := repo.ListParticipants(t.Context(), "1", toolkitTurnConversation)
+		items, err := repo.ListParticipants(t.Context(), "00000000-0000-0000-0000-000000000001", toolkitTurnConversation)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -34,11 +34,11 @@ func TestPostgresListParticipantsMarksADeletedToolkit(t *testing.T) {
 	if marked() {
 		t.Fatal("a toolkit that exists is marked as deleted")
 	}
-	exec(`DELETE FROM p_1.elitea_tools WHERE id = 51`)
+	exec(`DELETE FROM p_00000000000000000000000000000001.elitea_tools WHERE id = '00000000-0000-0000-0000-000000000051'`)
 	if !marked() {
 		t.Fatal("a deleted toolkit is not marked")
 	}
-	exec(`UPDATE p_1.chat_participants SET entity_meta = '{"id":51,"project_id":7}'::jsonb WHERE id = 24`)
+	exec(`UPDATE p_00000000000000000000000000000001.chat_participants SET entity_meta = '{"id":"00000000-0000-0000-0000-000000000051","project_id":"00000000-0000-0000-0000-000000000007"}'::jsonb WHERE id = 24`)
 	if marked() {
 		t.Fatal("a toolkit of another project is reported as deleted")
 	}

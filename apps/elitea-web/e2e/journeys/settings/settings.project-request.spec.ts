@@ -45,7 +45,7 @@ import { API_REASON_HEADERS } from '../../fixtures/dangerousAction';
 const MINE_URL = `${API_BASE}/admin/moderation_status/project_requests/mine`;
 
 /** Project ids this run provisioned, so `afterAll` can deprovision them regardless of where the test stopped. */
-const createdProjectIds: number[] = [];
+const createdProjectIds: string[] = [];
 
 test.afterAll(async () => {
   if (createdProjectIds.length === 0) return;
@@ -133,25 +133,28 @@ test('J-PR1: member requests a project, admin approves it from App Requests, mem
     await confirmDialog.getByRole('button', { name: 'Approve and create project' }).click({ timeout: 5_000 });
     const decisionWrite = await decided;
     expect(decisionWrite.status(), await decisionWrite.text()).toBe(200);
-    const decidedBody = (await decisionWrite.json()) as { status: string; created_project_id: number };
+    const decidedBody = (await decisionWrite.json()) as { status: string; created_project_id: string };
     expect(decidedBody.status).toBe('approved');
-    expect(decidedBody.created_project_id).toBeGreaterThan(0);
+    expect(decidedBody.created_project_id, 'the decision names the new project by its GUID').toMatch(/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/);
     createdProjectIds.push(decidedBody.created_project_id);
 
     // The decision INVALIDATES the queue query (useDecideAppRequest), and
     // the page is still filtered to the "Pending" tab — the request this
     // journey just approved is no longer pending, so the refetch this
-    // triggers drops its row from THAT view before "Project #N created" can
+    // triggers drops its row from THAT view before "Project created:" can
     // ever render there. Switch to "Approved" first, the way an operator
     // checking their own decision's outcome would.
     await adminPage.getByRole('tab', { name: 'Approved' }).click();
     const approvedRow = adminPage.getByRole('row').filter({ hasText: projectName });
     await expect(approvedRow).toHaveCount(1, { timeout: 15_000 });
 
-    // The queue itself shows the project id, not just the network response.
-    await expect(approvedRow.getByText(`Project #${decidedBody.created_project_id} created`)).toBeVisible({
-      timeout: 10_000,
-    });
+    // The queue itself names the new project, not just the network response:
+    // its name once the project list knows it, else the first 8 characters of
+    // its GUID (ProjectRef).
+    await expect(approvedRow.getByText('Project created:')).toContainText(
+      new RegExp(`${projectName}|${decidedBody.created_project_id.slice(0, 8)}`),
+      { timeout: 10_000 },
+    );
   } finally {
     await adminContext.close();
   }
@@ -163,7 +166,7 @@ test('J-PR1: member requests a project, admin approves it from App Requests, mem
   const mineAfterDecision = await page.request.get(MINE_URL);
   expect(mineAfterDecision.status()).toBe(200);
   const mineAfterBody = (await mineAfterDecision.json()) as {
-    rows: { id: number; status: string; created_project_id?: number }[];
+    rows: { id: number; status: string; created_project_id?: string }[];
   };
   const decidedRow = mineAfterBody.rows.find((row) => row.id === createdRequest.id);
   expect(decidedRow?.status).toBe('approved');

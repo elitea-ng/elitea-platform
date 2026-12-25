@@ -222,7 +222,7 @@ func NewCurrentConfigurationLifecycleEffectsReconciler(
 	deletedLLM CurrentDeletedLLMEffects,
 	policy CurrentProviderProjectPolicy,
 ) (*CurrentConfigurationLifecycleEffectsReconciler, error) {
-	if resolver == nil || status == nil || renames == nil || deletedLLM == nil || policy.PublicProjectID <= 0 {
+	if resolver == nil || status == nil || renames == nil || deletedLLM == nil || !policy.PublicProjectID.Valid() {
 		return nil, ErrInvalidCurrentConfigurationLifecycleEffectsReconciler
 	}
 	return &CurrentConfigurationLifecycleEffectsReconciler{
@@ -382,7 +382,7 @@ func (r *CurrentConfigurationLifecycleEffectsReconciler) releaseCurrentDeletedMo
 ) (CurrentConfigurationLifecycleReconcileResult, error, bool) {
 	section := CurrentModelSection(before.Section)
 	if r.defaults == nil || !IsSupportedCurrentModelSection(section) ||
-		before.ProjectID <= 0 || before.ProjectID == r.policy.PublicProjectID {
+		!before.ProjectID.Valid() || before.ProjectID == r.policy.PublicProjectID {
 		return CurrentConfigurationLifecycleReconcileResult{}, nil, false
 	}
 	name, _ := before.Data["name"].(string)
@@ -602,7 +602,7 @@ func validCurrentConfigurationLifecycleEffectsIntent(
 	intent CurrentConfigurationLifecycleIntent,
 ) bool {
 	if event.EventID == "" || intent.ID != event.EventID || intent.Operation != event.Operation ||
-		event.ProjectID <= 0 || event.ConfigurationUUID == "" || event.Revision <= 0 {
+		!event.ProjectID.Valid() || event.ConfigurationUUID == "" || event.Revision <= 0 {
 		return false
 	}
 	validSnapshot := func(snapshot *CurrentConfigurationLifecycleSnapshot) bool {

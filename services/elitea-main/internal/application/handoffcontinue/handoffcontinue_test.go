@@ -66,7 +66,7 @@ func (s *recordingStarter) StartCurrentAdhoc(
 
 func start(grant *unattended.Request) workspacehandoff.ContinueStart {
 	return workspacehandoff.ContinueStart{
-		ProjectID: 1, HandoffID: handoffID, ActorUserID: 7, Epoch: 3, HandoffRef: "refs/elitea/handoff/1",
+		ProjectID: objectids.ProjectIDFromTestNumber(1), HandoffID: handoffID, ActorUserID: 7, Epoch: 3, HandoffRef: "refs/elitea/handoff/1",
 		SHA: "4b825dc642cb6eb9a060e54bf8d69288fbee4904", TakeBackWhenDone: true, Prompt: "Finish it.", Grant: grant,
 	}
 }

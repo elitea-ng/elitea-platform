@@ -77,7 +77,7 @@ func TestStartupMoveSealsMCPHeaderValuesOnce(t *testing.T) {
 			if name == "X-Test" {
 				want = "plain"
 			}
-			if got, err := vault.ResolveSecretValue(ctx, "1", reference); err != nil || got != want {
+			if got, err := vault.ResolveSecretValue(ctx, sealProject1.String(), reference); err != nil || got != want {
 				t.Fatalf("row %d header %s: the vault does not give back the original value (%v)", id, name, err)
 			}
 		}

@@ -73,10 +73,10 @@ func NewService(
 }
 
 func validRequest(request indexmetaapp.Request) (projectID objectids.ProjectID, actorID int32, toolkitID objectids.ToolkitID, ok bool) {
-	if request.ProjectID <= 0 || request.ProjectID > math.MaxInt32 ||
+	if !request.ProjectID.Valid() ||
 		request.ActorUserID <= 0 || request.ActorUserID > math.MaxInt32 ||
-		request.ToolkitID <= 0 || request.ToolkitID > math.MaxInt32 {
-		return 0, 0, 0, false
+		!request.ToolkitID.Valid() {
+		return objectids.ProjectID{}, 0, objectids.ToolkitID{}, false
 	}
 	return request.ProjectID, int32(request.ActorUserID), request.ToolkitID, true
 }
@@ -97,7 +97,7 @@ func (s *Service) requireToolkit(ctx context.Context, projectID objectids.Projec
 }
 
 func checkSnapshot(toolkit indexingapp.CurrentToolkitSnapshot, toolkitID objectids.ToolkitID) error {
-	if toolkit.ID != toolkitID || toolkit.ID <= 0 || toolkit.Type == "" ||
+	if toolkit.ID != toolkitID || !toolkit.ID.Valid() || toolkit.Type == "" ||
 		strings.ContainsAny(toolkit.Type, "\x00\r\n") {
 		return indexmetaapp.ErrCurrentIndexMetaTargetMissing
 	}
@@ -209,9 +209,9 @@ func (s *Service) find(ctx context.Context, projectID objectids.ProjectID, toolk
 // slow store costs the user at most that, not the client's call timeout.
 func (s *Service) Delete(ctx context.Context, request indexmetaapp.DeleteRequest) error {
 	if s == nil || ctx == nil || !validText(request.IndexMetaID, indexmetaapp.MaxCurrentIndexMetaIDBytes) ||
-		request.ProjectID <= 0 || request.ProjectID > math.MaxInt32 ||
+		!request.ProjectID.Valid() ||
 		request.ActorUserID <= 0 || request.ActorUserID > math.MaxInt32 ||
-		request.ToolkitID <= 0 || request.ToolkitID > math.MaxInt32 {
+		!request.ToolkitID.Valid() {
 		return indexmetaapp.ErrInvalidCurrentIndexMetaRequest
 	}
 	if err := ctx.Err(); err != nil {
@@ -276,9 +276,9 @@ func (s *Service) Delete(ctx context.Context, request indexmetaapp.DeleteRequest
 // alone.
 func (s *Service) SaveConfiguration(ctx context.Context, request indexmetaapp.ConfigurationRequest) error {
 	if s == nil || ctx == nil || !validText(request.IndexName, indexmetaapp.MaxCurrentIndexMetaCollectionBytes) ||
-		request.ProjectID <= 0 || request.ProjectID > math.MaxInt32 ||
+		!request.ProjectID.Valid() ||
 		request.ActorUserID <= 0 || request.ActorUserID > math.MaxInt32 ||
-		request.ToolkitID <= 0 || request.ToolkitID > math.MaxInt32 {
+		!request.ToolkitID.Valid() {
 		return indexmetaapp.ErrInvalidCurrentIndexMetaRequest
 	}
 	if err := validConfiguration(request.Configuration); err != nil {

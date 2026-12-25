@@ -26,27 +26,27 @@ type ChatAdmission struct {
 
 // ConversationPath is the per-project conversation list.
 func ConversationPath(projectID objectids.ProjectID) string {
-	return fmt.Sprintf("/api/v2/elitea_core/conversations/prompt_lib/%d", projectID)
+	return fmt.Sprintf("/api/v2/elitea_core/conversations/prompt_lib/%s", projectID)
 }
 
 // ConversationItemPath is one conversation.
 func ConversationItemPath(projectID objectids.ProjectID, conversationID string) string {
-	return fmt.Sprintf("/api/v2/elitea_core/conversation/prompt_lib/%d/%s", projectID, conversationID)
+	return fmt.Sprintf("/api/v2/elitea_core/conversation/prompt_lib/%s/%s", projectID, conversationID)
 }
 
 // MessagesPath is a conversation's message list (and the chat send).
 func MessagesPath(projectID objectids.ProjectID, conversationID string) string {
-	return fmt.Sprintf("/api/v2/elitea_core/messages/prompt_lib/%d/%s", projectID, conversationID)
+	return fmt.Sprintf("/api/v2/elitea_core/messages/prompt_lib/%s/%s", projectID, conversationID)
 }
 
 // NotificationsPath is the per-project notification list.
 func NotificationsPath(projectID objectids.ProjectID) string {
-	return fmt.Sprintf("/api/v2/notifications/notifications/prompt_lib/%d", projectID)
+	return fmt.Sprintf("/api/v2/notifications/notifications/prompt_lib/%s", projectID)
 }
 
 // NotificationPath is one notification.
 func NotificationPath(projectID objectids.ProjectID, notificationID string) string {
-	return fmt.Sprintf("/api/v2/notifications/notification/prompt_lib/%d/%s", projectID, notificationID)
+	return fmt.Sprintf("/api/v2/notifications/notification/prompt_lib/%s/%s", projectID, notificationID)
 }
 
 // ProjectsPath is the project list; the trailing 1 is a literal segment.

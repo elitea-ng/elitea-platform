@@ -149,7 +149,7 @@ func (s *ChatTemplates) names(ctx context.Context, own objectids.ProjectID, part
 		project objectids.ProjectID
 		kind    chattemplates.Kind
 	}
-	grouped := map[group][]int64{}
+	grouped := map[group][]objectids.ObjectID{}
 	for _, participant := range participants {
 		key := group{participant.ProjectID, participant.Kind}
 		grouped[key] = append(grouped[key], participant.ID)
@@ -166,7 +166,7 @@ func (s *ChatTemplates) names(ctx context.Context, own objectids.ProjectID, part
 		return keys[i].kind < keys[j].kind
 	})
 	for _, key := range keys {
-		schema, err := tenantschema.QuoteInt(key.project.Int64())
+		schema, err := tenantschema.Quote(key.project.String())
 		if err != nil {
 			continue
 		}
@@ -174,7 +174,7 @@ func (s *ChatTemplates) names(ctx context.Context, own objectids.ProjectID, part
 		if err != nil {
 			return nil, fmt.Errorf("chat templates: read the %s names: %w", key.kind, err)
 		}
-		var id int64
+		var id objectids.ObjectID
 		var name string
 		if _, err := pgx.ForEachRow(rows, []any{&id, &name}, func() error {
 			found[chattemplates.Participant{Kind: key.kind, ID: id, ProjectID: key.project}] = name
@@ -203,15 +203,15 @@ func chatTemplateNameQuery(schema string, kind chattemplates.Kind, foreign bool)
 	}
 	switch kind {
 	case chattemplates.KindAgent:
-		return "SELECT id::bigint, name FROM " + schema + ".applications app WHERE id = ANY($1) AND NOT " + applicationIsPipelineSQL(schema, "app") + published
+		return "SELECT id, name FROM " + schema + ".applications app WHERE id = ANY($1) AND NOT " + applicationIsPipelineSQL(schema, "app") + published
 	case chattemplates.KindPipeline:
-		return "SELECT id::bigint, name FROM " + schema + ".applications app WHERE id = ANY($1) AND " + applicationIsPipelineSQL(schema, "app") + published
+		return "SELECT id, name FROM " + schema + ".applications app WHERE id = ANY($1) AND " + applicationIsPipelineSQL(schema, "app") + published
 	case chattemplates.KindToolkit:
-		return "SELECT id::bigint, name FROM " + schema + ".elitea_tools WHERE id = ANY($1) AND type <> 'application' AND NOT " + chatTemplateMCPToolkit
+		return "SELECT id, name FROM " + schema + ".elitea_tools WHERE id = ANY($1) AND type <> 'application' AND NOT " + chatTemplateMCPToolkit
 	case chattemplates.KindMCP:
-		return "SELECT id::bigint, name FROM " + schema + ".elitea_tools WHERE id = ANY($1) AND type <> 'application' AND " + chatTemplateMCPToolkit
+		return "SELECT id, name FROM " + schema + ".elitea_tools WHERE id = ANY($1) AND type <> 'application' AND " + chatTemplateMCPToolkit
 	default:
-		return "SELECT id::bigint, name FROM " + schema + ".skills WHERE id = ANY($1)"
+		return "SELECT id, name FROM " + schema + ".skills WHERE id = ANY($1)"
 	}
 }
 

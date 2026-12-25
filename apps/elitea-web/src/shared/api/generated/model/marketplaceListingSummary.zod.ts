@@ -56,7 +56,7 @@ export const MarketplaceListingSummary = zod
     id: zod.string().describe("The listing id."),
     kind: zod.string().describe("`agent` or `skill`."),
     entity_id: zod
-      .string()
+      .uuid()
       .describe(
         "The public catalogue agent or skill. Try in chat, likes and the public read use it.\n",
       ),

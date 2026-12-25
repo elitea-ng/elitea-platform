@@ -28,7 +28,6 @@ import (
 	"context"
 	"errors"
 	"net/http"
-	"strconv"
 
 	"github.com/go-chi/chi/v5"
 
@@ -56,13 +55,16 @@ func (h *Handler) DeleteAttachment(w http.ResponseWriter, r *http.Request) {
 	}
 	projectIDText := chi.URLParam(r, "projectID")
 	projectID, err := objectids.ParseProjectID(projectIDText)
-	if err != nil || projectID <= 0 {
+	if err != nil || !projectID.Valid() {
 		apierr.Write(w, apierr.BadRequest("invalid project id"))
 		return
 	}
 	conversationID := chi.URLParam(r, "conversationID")
-	if _, numeric := strconv.ParseUint(conversationID, 10, 64); numeric == nil {
-		apierr.Write(w, apierr.BadRequest("conversation id must be the conversation uuid"))
+	// A chat attachment is stored as {conversationGUID}/{filename}. Text that is
+	// not a chat GUID (a number, upper case, the nil GUID) names no chat: the
+	// same answer as for a GUID nobody has.
+	if _, ok := objectids.Param[objectids.ConversationID](conversationID); !ok {
+		apierr.Write(w, apierr.NotFound("chat resource not found"))
 		return
 	}
 	name, ok := attachmentDownloadName(chi.URLParam(r, "name"), r.URL.RawPath != "")

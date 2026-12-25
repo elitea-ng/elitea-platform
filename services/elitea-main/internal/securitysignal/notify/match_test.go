@@ -22,7 +22,7 @@ func defaultRoute() Route {
 }
 
 func view(typ string, severity securitysignal.Severity, confidence securitysignal.Confidence, project int64) SignalView {
-	e := securitysignal.Entry{ProjectID: objectids.ProjectIDFromInt64(project), Signal: securitysignal.Signal{
+	e := securitysignal.Entry{ProjectID: objectids.ProjectIDFromTestNumber(uint64(project)), Signal: securitysignal.Signal{
 		Type: typ, Category: categoryOf(typ), Severity: severity, Confidence: confidence,
 		Origin: securitysignal.OriginServer,
 	}}
@@ -47,7 +47,7 @@ func TestMatchTable(t *testing.T) {
 	narrowCategory := defaultRoute()
 	narrowCategory.ID, narrowCategory.IsDefault, narrowCategory.Categories = 2, false, []string{"prompt"}
 	narrowProject := defaultRoute()
-	narrowProject.ID, narrowProject.IsDefault, narrowProject.ProjectIDs = 3, false, []objectids.ProjectID{7}
+	narrowProject.ID, narrowProject.IsDefault, narrowProject.ProjectIDs = 3, false, []objectids.ProjectID{objectids.ProjectIDFromTestNumber(7)}
 	disabled := defaultRoute()
 	disabled.ID, disabled.IsDefault, disabled.Enabled = 4, false, false
 	noFloor := defaultRoute()
@@ -67,7 +67,7 @@ func TestMatchTable(t *testing.T) {
 		{"info of high confidence", defaultRoute(), view("access.authz_denied", "info", "high", 7), false},
 		{"high with no detector from the server", defaultRoute(), view("access.authz_denied", "high", "", 7), true},
 		{"high with no detector from a client", defaultRoute(),
-			SignalView{Type: "client.tamper", Category: "client", Severity: "high", Origin: securitysignal.OriginClient, ProjectID: 7}, false},
+			SignalView{Type: "client.tamper", Category: "client", Severity: "high", Origin: securitysignal.OriginClient, ProjectID: objectids.ProjectIDFromTestNumber(7)}, false},
 		{"floor type of low severity", defaultRoute(), view("platform.control_disabled", "low", "low", 0), true},
 		{"floor type with no confidence", defaultRoute(), view("platform.chain_broken", "info", "", 0), true},
 		{"break-glass floor type", defaultRoute(), view("access.break_glass_activated", "medium", "low", 0), true},
@@ -136,7 +136,6 @@ func TestValidateRefusesARouteThatDoesNotFitTheTable(t *testing.T) {
 		"mobile_push with bell": func(r *Route) { r.Channels = []Channel{ChannelBell, ChannelMobilePush} },
 		"zero cap":              func(r *Route) { r.RateCapPerHour = 0 },
 		"cap above the bound":   func(r *Route) { r.RateCapPerHour = MaxRateCapPerHour + 1 },
-		"negative project":      func(r *Route) { r.ProjectIDs = []objectids.ProjectID{-1} },
 		"category with a dot":   func(r *Route) { r.Categories = []string{"prompt.injection"} },
 		"permission and users":  func(r *Route) { r.Recipients.UserIDs = []int64{4} },
 		"users with a zero id":  func(r *Route) { r.Recipients = Recipients{Kind: RecipientUsers, UserIDs: []int64{0}} },

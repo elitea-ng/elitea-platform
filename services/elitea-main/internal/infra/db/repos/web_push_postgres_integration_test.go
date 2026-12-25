@@ -60,7 +60,7 @@ func seedPushNotification(t *testing.T, pool *pgxpool.Pool, user int64, eventTyp
 	var id int64
 	if err := pool.QueryRow(t.Context(), `
 INSERT INTO centry.notifications (uuid, is_seen, project_id, user_id, meta, event_type, created_at, updated_at)
-VALUES ($1::uuid, FALSE, 1, $2, $3::jsonb, $4, now() AT TIME ZONE 'UTC', now() AT TIME ZONE 'UTC')
+VALUES ($1::uuid, FALSE, '00000000-0000-0000-0000-000000000001', $2, $3::jsonb, $4, now() AT TIME ZONE 'UTC', now() AT TIME ZONE 'UTC')
 RETURNING id`, uuid.NewString(), user, meta, eventType).Scan(&id); err != nil {
 		t.Fatal(err)
 	}
@@ -201,7 +201,7 @@ func TestPostgresWebPushOutbox(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	const meta = `{"outcome":"failed","project_id":1,"chain_root_execution_id":"r","execution_id":"r","origin":"cloud","continuations":0}`
+	const meta = `{"outcome":"failed","project_id":"00000000-0000-0000-0000-000000000001","chain_root_execution_id":"r","execution_id":"r","origin":"cloud","continuations":0}`
 	seedPushNotification(t, pool, user, "chat_mention", `{}`)
 	seedPushNotification(t, pool, unsubscribed, webpush.EventRunFinished, meta)
 
@@ -214,7 +214,7 @@ func TestPostgresWebPushOutbox(t *testing.T) {
 	var lateID int64
 	if err := late.QueryRow(ctx, `
 INSERT INTO centry.notifications (uuid, is_seen, project_id, user_id, meta, event_type, created_at, updated_at)
-VALUES ($1::uuid, FALSE, 1, $2, $3::jsonb, $4, now() AT TIME ZONE 'UTC', now() AT TIME ZONE 'UTC')
+VALUES ($1::uuid, FALSE, '00000000-0000-0000-0000-000000000001', $2, $3::jsonb, $4, now() AT TIME ZONE 'UTC', now() AT TIME ZONE 'UTC')
 RETURNING id`, uuid.NewString(), user, meta, webpush.EventApprovalWaiting).Scan(&lateID); err != nil {
 		t.Fatal(err)
 	}
@@ -322,7 +322,7 @@ func TestPostgresWebPushRejectedSends(t *testing.T) {
 	sendOnce := func(action webpush.Action) {
 		t.Helper()
 		seedPushNotification(t, pool, user, webpush.EventRunFinished,
-			`{"outcome":"failed","project_id":1,"chain_root_execution_id":"r","execution_id":"r","origin":"cloud"}`)
+			`{"outcome":"failed","project_id":"00000000-0000-0000-0000-000000000001","chain_root_execution_id":"r","execution_id":"r","origin":"cloud"}`)
 		if _, err := repo.FanOut(ctx, 10, webpush.BuildPayload, expires); err != nil {
 			t.Fatal(err)
 		}
@@ -410,7 +410,7 @@ func TestPostgresWebPushDispatcherEndToEnd(t *testing.T) {
 		t.Fatal(err)
 	}
 	seedPushNotification(t, pool, user, webpush.EventRunFinished,
-		`{"outcome":"completed","project_id":1,"chain_root_execution_id":"r","execution_id":"r","origin":"cloud","continuations":2}`)
+		`{"outcome":"completed","project_id":"00000000-0000-0000-0000-000000000001","chain_root_execution_id":"r","execution_id":"r","origin":"cloud","continuations":2}`)
 	if err := dispatcher.Dispatch(ctx); err != nil {
 		t.Fatal(err)
 	}

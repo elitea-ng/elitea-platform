@@ -20,12 +20,12 @@ import { enabledWriteControls, findViewOnlyNotice, serveConsoleLevel } from './_
 
 const ROW: ConnectorRequest = {
   id: 5,
-  project_id: 12,
+  project_id: '00000012-0000-4000-8001-000000000000',
   target_kind: 'toolkit_type',
   target: 'jira',
   toolkit_type: 'jira',
   platform_wide: false,
-  project_ids: [12],
+  project_ids: ['00000012-0000-4000-8001-000000000000'],
   tools: [{ name: 'search_issues', category: 'read' }],
   egress_hosts: ['jira.example.com'],
   data_classes: ['internal'],

@@ -177,7 +177,7 @@ func (r *ClaimRemover) RemoveIndex(
 	if r == nil || ctx == nil {
 		return "", ErrInvalidClaimRemovalRequest
 	}
-	if request.ToolkitID <= 0 || request.ToolkitID > math.MaxInt32 ||
+	if !request.ToolkitID.Valid() ||
 		!validText(request.IndexName, indexmetaapp.MaxCurrentIndexMetaCollectionBytes) ||
 		!indexingapp.ValidCanonicalUUID(request.IndexID) {
 		return "", ErrInvalidClaimRemovalRequest
@@ -193,7 +193,7 @@ func (r *ClaimRemover) RemoveIndex(
 		}
 		return "", dependencyError(ctx, ErrClaimRemovalUnavailable, err)
 	}
-	if principal.ProjectID <= 0 || principal.ProjectID > math.MaxInt32 {
+	if !principal.ProjectID.Valid() {
 		return "", ErrClaimUnauthorized
 	}
 	// Only an interactive run has a user to check; a schedule's or an LLM's

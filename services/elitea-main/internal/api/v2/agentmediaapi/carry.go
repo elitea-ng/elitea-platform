@@ -206,9 +206,13 @@ func DecodeEmbeddedMedia(raw any) (map[string][]byte, error) {
 	return files, nil
 }
 
+// nameCheckProject stands in for the project when only the file name is judged:
+// any GUID does, it is not read.
+const nameCheckProject = "00000000-0000-4000-8000-000000000001"
+
 // checkFile holds bytes to the name they are stored under.
 func checkFile(file string, data []byte) error {
-	_, name, extension, ok := agentmedia.ParseURL(agentmedia.URLOf("1", file))
+	_, name, extension, ok := agentmedia.ParseURL(agentmedia.URLOf(nameCheckProject, file))
 	if !ok || name != file {
 		return errors.New("the name must be {sha256}.{ext}")
 	}

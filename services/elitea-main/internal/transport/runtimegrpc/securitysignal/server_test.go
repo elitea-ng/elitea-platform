@@ -17,6 +17,7 @@ import (
 	"google.golang.org/grpc/peer"
 	"google.golang.org/grpc/status"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	securityv1 "github.com/elitea-ng/elitea-platform/libs/proto/gen/go/elitea/security/v1"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/transport/grpcauth"
 )
@@ -165,7 +166,7 @@ func TestOutOfBoundsSignalsAreRefused(t *testing.T) {
 		{"more than five minutes ahead", ReasonTime, func(s *securityv1.ReportedSignalV1) {
 			s.OccurredAtUnixMs = now.Add(MaxClockAhead + time.Second).UnixMilli()
 		}},
-		{"a negative project", ReasonProject, func(s *securityv1.ReportedSignalV1) { s.ProjectId = -1 }},
+		{"a number as the project", ReasonProject, func(s *securityv1.ReportedSignalV1) { s.ProjectId = "-1" }},
 		{"a negative user id", ReasonActor, func(s *securityv1.ReportedSignalV1) { s.ActorUserId = -4 }},
 		{"a client key that is not an address", ReasonClientKey, func(s *securityv1.ReportedSignalV1) { s.ClientKey = "alice@example.com" }},
 		{"a full IPv6 address as client key", ReasonClientKey, func(s *securityv1.ReportedSignalV1) { s.ClientKey = "2001:db8::1" }},
@@ -276,7 +277,7 @@ func TestSummaryAndEdges(t *testing.T) {
 	edge.Labels = []string{strings.Repeat("a", MaxLabelBytes), "kind:x (y) #1+2/3"}
 	host := &securityv1.ReportedSignalV1{
 		EventId: eventID(8), Type: "egress.host_refused", Disposition: "blocked",
-		OccurredAtUnixMs: now.Add(MaxClockAhead).UnixMilli(), ProjectId: 12, ActorUserId: 5,
+		OccurredAtUnixMs: now.Add(MaxClockAhead).UnixMilli(), ProjectId: "00000000-0000-0000-0000-000000000012", ActorUserId: 5,
 	}
 	if _, err := server.Report(peerContext(caller), request(summary, edge, host)); err != nil {
 		t.Fatal(err)
@@ -285,7 +286,7 @@ func TestSummaryAndEdges(t *testing.T) {
 	if got[0].Count != 40 || !got[0].FirstSeen.Equal(now.Add(-30*time.Minute)) {
 		t.Fatalf("summary: %+v", got[0])
 	}
-	if got[2].ProjectID != 12 || got[2].ActorUserID != 5 || got[2].ClientKey != "" {
+	if got[2].ProjectID != objectids.ProjectIDFromTestNumber(12) || got[2].ActorUserID != 5 || got[2].ClientKey != "" {
 		t.Fatalf("host signal: %+v", got[2])
 	}
 }

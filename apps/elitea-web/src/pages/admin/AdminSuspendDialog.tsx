@@ -7,7 +7,7 @@
  * types STOP and chooses a reason code. The server refuses it without that
  * word too (`confirmation_required`), so the word is sent with the body.
  */
-import { parseObjectId, wireId } from '@elitea/client-core/ids';
+import { parseObjectId } from '@elitea/client-core/ids';
 import { useState, type ReactNode } from 'react';
 
 import Alert from '@mui/material/Alert';
@@ -76,15 +76,7 @@ const EMPTY: FormState = {
   resumeRequires: 'any_admin',
 };
 
-/** The largest project or agent id the API accepts (a PostgreSQL integer). */
-export const MAX_SUSPENSION_ID = 2_147_483_647;
-
-const idField = (value: string): number | undefined => {
-  const id = parseObjectId(value.trim());
-  if (id === null) return undefined;
-  const wire = wireId(id);
-  return wire <= MAX_SUSPENSION_ID ? wire : undefined;
-};
+const idField = (value: string): string | undefined => parseObjectId(value.trim()) ?? undefined;
 
 /** The request body, or undefined while the form is not complete. */
 export function suspensionBody(form: FormState): ExecutionSuspensionCreate | undefined {

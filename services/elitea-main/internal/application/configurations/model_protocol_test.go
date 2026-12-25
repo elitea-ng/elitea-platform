@@ -35,7 +35,7 @@ func (s *credentialCandidateRepositoryStub) CredentialTypes(
 }
 
 func linkedItem(name string, projectID objectids.ProjectID, shared bool, link ModelCredentialLink) CurrentModelCatalogItem {
-	return CurrentModelCatalogItem{Name: name, ProjectID: objectids.ProjectIDFromInt64(int64(projectID)), Shared: shared, Credential: link}
+	return CurrentModelCatalogItem{Name: name, ProjectID: projectID, Shared: shared, Credential: link}
 }
 
 func catalogueCompatible(t *testing.T, response CurrentModelCatalogResponse) map[string]bool {
@@ -80,9 +80,9 @@ func TestAnthropicNamedModelOnAnOpenAICompatibleProviderIsOpenAICompatible(t *te
 			}, nil
 		}},
 		types: map[credentialReaderCall]map[string]string{
-			{7, false}: {"own-proxy": "open_ai", "bedrock": "amazon_bedrock", "mine": "vllm"},
-			{1, true}:  {"platform-vllm": "vllm"},
-			{1, false}: {"demo-proxy": "vllm", "anthropic-key": "anthropic", "platform-vllm": "vllm"},
+			{objectids.ProjectIDFromTestNumber(7), false}: {"own-proxy": "open_ai", "bedrock": "amazon_bedrock", "mine": "vllm"},
+			{objectids.ProjectIDFromTestNumber(1), true}:  {"platform-vllm": "vllm"},
+			{objectids.ProjectIDFromTestNumber(1), false}: {"demo-proxy": "vllm", "anthropic-key": "anthropic", "platform-vllm": "vllm"},
 		},
 	}
 	service, err := NewCurrentModelCatalogService(repository, &currentModelDefaultsLoaderStub{})
@@ -90,7 +90,7 @@ func TestAnthropicNamedModelOnAnOpenAICompatibleProviderIsOpenAICompatible(t *te
 		t.Fatal(err)
 	}
 	response, err := service.Get(context.Background(), CurrentModelCatalogQuery{
-		Section: CurrentModelSectionLLM, ProjectID: 7, PublicProjectID: 1, IncludeShared: true,
+		Section: CurrentModelSectionLLM, ProjectID: objectids.ProjectIDFromTestNumber(7), PublicProjectID: objectids.ProjectIDFromTestNumber(1), IncludeShared: true,
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -151,7 +151,7 @@ func TestCatalogueKeepsTheRowFlagWhenTheProviderCredentialsCannotBeRead(t *testi
 	// A failed read must not empty the picker or refuse run starts: the
 	// model is served with its row flag, as before #4114.
 	response, err := service.Get(context.Background(), CurrentModelCatalogQuery{
-		Section: CurrentModelSectionLLM, ProjectID: 7, PublicProjectID: 1,
+		Section: CurrentModelSectionLLM, ProjectID: objectids.ProjectIDFromTestNumber(7), PublicProjectID: objectids.ProjectIDFromTestNumber(1),
 	})
 	if err != nil {
 		t.Fatalf("err = %v, want the catalogue served", err)
@@ -164,7 +164,7 @@ func TestCatalogueKeepsTheRowFlagWhenTheProviderCredentialsCannotBeRead(t *testi
 	repository.err = context.Canceled
 	cancel()
 	if _, err := service.Get(ctx, CurrentModelCatalogQuery{
-		Section: CurrentModelSectionLLM, ProjectID: 7, PublicProjectID: 1,
+		Section: CurrentModelSectionLLM, ProjectID: objectids.ProjectIDFromTestNumber(7), PublicProjectID: objectids.ProjectIDFromTestNumber(1),
 	}); !errors.Is(err, context.Canceled) {
 		t.Fatalf("err = %v, want context.Canceled", err)
 	}
@@ -183,7 +183,7 @@ func TestOnlyTheLLMSectionReadsProviderCredentials(t *testing.T) {
 		t.Fatal(err)
 	}
 	if _, err := service.Get(context.Background(), CurrentModelCatalogQuery{
-		Section: CurrentModelSectionEmbedding, ProjectID: 7, PublicProjectID: 1,
+		Section: CurrentModelSectionEmbedding, ProjectID: objectids.ProjectIDFromTestNumber(7), PublicProjectID: objectids.ProjectIDFromTestNumber(1),
 	}); err != nil {
 		t.Fatal(err)
 	}

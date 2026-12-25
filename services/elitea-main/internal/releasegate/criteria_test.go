@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/evaluation"
 )
 
@@ -217,15 +218,15 @@ func TestEvaluateNotRunnableAndSkippedSuites(t *testing.T) {
 func TestSuiteConfigValidate(t *testing.T) {
 	days := 0
 	bad := []SuiteConfig{
-		{ApplicationID: 1, DatasetID: 2},
-		{ApplicationID: 1, DatasetID: 2, Criteria: []Criterion{{DimensionID: "x", Kind: CriterionThreshold, MinScore: score(1)}}},
-		{ApplicationID: 1, DatasetID: 2, Criteria: []Criterion{{DimensionID: "1", Kind: CriterionThreshold}}},
-		{ApplicationID: 1, DatasetID: 2, Criteria: []Criterion{{DimensionID: "1", Kind: CriterionThreshold, MinScore: score(101)}}},
-		{ApplicationID: 1, DatasetID: 2, Criteria: []Criterion{{DimensionID: "1", Kind: CriterionNoWorseThan, MinScore: score(1)}}},
-		{ApplicationID: 1, DatasetID: 2, Criteria: []Criterion{{DimensionID: "1", Kind: "average", MinScore: score(1)}}},
-		{ApplicationID: 1, DatasetID: 2, Criteria: []Criterion{threshold("1", 1), noWorse("1", 2)}},
-		{ApplicationID: 1, DatasetID: 2, Criteria: []Criterion{threshold("1", 1)}, ReevaluateEveryDays: &days},
-		{ApplicationID: 1, DatasetID: 2, Criteria: []Criterion{
+		{ApplicationID: objectids.ApplicationIDFromTestNumber(1), DatasetID: 2},
+		{ApplicationID: objectids.ApplicationIDFromTestNumber(1), DatasetID: 2, Criteria: []Criterion{{DimensionID: "x", Kind: CriterionThreshold, MinScore: score(1)}}},
+		{ApplicationID: objectids.ApplicationIDFromTestNumber(1), DatasetID: 2, Criteria: []Criterion{{DimensionID: "1", Kind: CriterionThreshold}}},
+		{ApplicationID: objectids.ApplicationIDFromTestNumber(1), DatasetID: 2, Criteria: []Criterion{{DimensionID: "1", Kind: CriterionThreshold, MinScore: score(101)}}},
+		{ApplicationID: objectids.ApplicationIDFromTestNumber(1), DatasetID: 2, Criteria: []Criterion{{DimensionID: "1", Kind: CriterionNoWorseThan, MinScore: score(1)}}},
+		{ApplicationID: objectids.ApplicationIDFromTestNumber(1), DatasetID: 2, Criteria: []Criterion{{DimensionID: "1", Kind: "average", MinScore: score(1)}}},
+		{ApplicationID: objectids.ApplicationIDFromTestNumber(1), DatasetID: 2, Criteria: []Criterion{threshold("1", 1), noWorse("1", 2)}},
+		{ApplicationID: objectids.ApplicationIDFromTestNumber(1), DatasetID: 2, Criteria: []Criterion{threshold("1", 1)}, ReevaluateEveryDays: &days},
+		{ApplicationID: objectids.ApplicationIDFromTestNumber(1), DatasetID: 2, Criteria: []Criterion{
 			threshold("1", 1), threshold("2", 1), threshold("3", 1), threshold("4", 1), threshold("5", 1), threshold("6", 1),
 		}},
 	}
@@ -234,7 +235,7 @@ func TestSuiteConfigValidate(t *testing.T) {
 			t.Errorf("config %d: err = %v, want ErrInvalidConfig", index, err)
 		}
 	}
-	good := SuiteConfig{ApplicationID: 1, DatasetID: 2, Criteria: []Criterion{threshold("1", 70), noWorse("2", 5)}}
+	good := SuiteConfig{ApplicationID: objectids.ApplicationIDFromTestNumber(1), DatasetID: 2, Criteria: []Criterion{threshold("1", 70), noWorse("2", 5)}}
 	if err := good.Validate(); err != nil {
 		t.Fatalf("valid config: %v", err)
 	}

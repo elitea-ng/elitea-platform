@@ -32,7 +32,7 @@ import { DesktopFrame, useDesktopLayout } from '@/widgets/desktop-shell';
 import { ChatWithEditors } from './ChatWithEditors';
 
 const BASE = '/api/v2';
-const PROJECT = '77';
+const PROJECT = '00000077-0000-4000-8001-000000000000';
 const CONVERSATION = 41;
 const globals = globalThis as unknown as Record<string, unknown>;
 
@@ -54,7 +54,7 @@ function handlers() {
         id: String(CONVERSATION),
         uuid: 'conversation-uuid-41',
         name: 'Release notes',
-        participants: [{ id: 3, entity_name: 'application', entity_meta: { id: 5, project_id: PROJECT }, meta: { name: 'Coder' } }],
+        participants: [{ id: 3, entity_name: 'application', entity_meta: { id: '00000005-0000-4000-8001-000000000000', project_id: PROJECT }, meta: { name: 'Coder' } }],
       }),
     ),
     http.get(`${BASE}/elitea_core/messages/prompt_lib/${PROJECT}/${CONVERSATION}`, () => HttpResponse.json({ items: [], total: 0, page: 0, page_size: 50, total_pages: 1 })),
@@ -85,7 +85,7 @@ function mount(frame: (children: ReactNode) => ReactNode): void {
 }
 
 const inDesktopFrame = (children: ReactNode): ReactNode => (
-  <DesktopFrame permissions={new Set([PERMISSIONS.chat.folders.get])} projects={[{ id: Number(PROJECT), name: 'Platform', suspended: false }]} selectedProjectId={PROJECT} onSelectProject={() => undefined}>
+  <DesktopFrame permissions={new Set([PERMISSIONS.chat.folders.get])} projects={[{ id: PROJECT, name: 'Platform', suspended: false }]} selectedProjectId={PROJECT} onSelectProject={() => undefined}>
     {children}
   </DesktopFrame>
 );
@@ -95,7 +95,7 @@ let eventSources: ReturnType<typeof installTestEventSource>;
 
 beforeEach(() => {
   resetConfigForTests();
-  globals['elitea_ui_config'] = { vite_server_url: 'https://elitea.example', vite_base_uri: '/', vite_public_project_id: '1' };
+  globals['elitea_ui_config'] = { vite_server_url: 'https://elitea.example', vite_base_uri: '/', vite_public_project_id: '00000001-0000-4000-8001-000000000000' };
   configureGeneratedClient({ baseUrl: BASE });
   clearNamespace();
   eventSources = installTestEventSource();

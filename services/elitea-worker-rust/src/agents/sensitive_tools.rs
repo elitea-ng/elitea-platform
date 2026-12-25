@@ -1310,7 +1310,7 @@ mod tests {
         const TOOLS: usize = 256;
         let policy = policy(json!({"sensitive_tools": {"mcp": ["tool_0"]}}));
         let version = json!({
-            "tools": [{"id": 1, "type": "mcp", "toolkit_name": "kit", "settings": {}}]
+            "tools": [{"id": "00000000-0000-0000-0000-000000000001", "type": "mcp", "toolkit_name": "kit", "settings": {}}]
         });
         let snapshot =
             FrozenToolSnapshot::from_version_details(version.as_object().expect("version object"))
@@ -1345,8 +1345,8 @@ mod tests {
         }));
         let version = json!({
             "tools": [
-                {"id": 1, "type": "artifact", "toolkit_name": "attachments", "settings": {}},
-                {"id": 2, "type": "github", "toolkit_name": "repository", "settings": {}}
+                {"id": "00000000-0000-0000-0000-000000000001", "type": "artifact", "toolkit_name": "attachments", "settings": {}},
+                {"id": "00000000-0000-0000-0000-000000000002", "type": "github", "toolkit_name": "repository", "settings": {}}
             ]
         });
         let snapshot =

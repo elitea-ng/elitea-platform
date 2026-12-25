@@ -18,13 +18,15 @@ import (
 )
 
 type fakeResolver struct {
-	err                        error
-	project, actor             int64
-	application, versionCalled uint64
+	err           error
+	project       objectids.ProjectID
+	actor         int64
+	application   objectids.ApplicationID
+	versionCalled objectids.ApplicationVersionID
 }
 
 func (f *fakeResolver) Resolve(_ context.Context, project objectids.ProjectID, actor int64, application objectids.ApplicationID, version objectids.ApplicationVersionID) (storage.ClientApplicationVersion, error) {
-	f.project, f.actor, f.application, f.versionCalled = project.Int64(), actor, uint64(application), uint64(version)
+	f.project, f.actor, f.application, f.versionCalled = project, actor, application, version
 	if f.err != nil {
 		return storage.ClientApplicationVersion{}, f.err
 	}
@@ -57,7 +59,7 @@ func serveWith(t *testing.T, method, pattern, path, body string, user *auth.User
 	return recorder
 }
 
-const resolvedURL = "/api/v2/elitea_core/resolved_version/prompt_lib/3/11/12"
+const resolvedURL = "/api/v2/elitea_core/resolved_version/prompt_lib/00000000-0000-0000-0000-000000000003/00000000-0000-0000-0000-000000000011/00000000-0000-0000-0000-000000000012"
 
 func TestResolvedVersionServesTheCallersDocument(t *testing.T) {
 	resolver := &fakeResolver{}
@@ -68,7 +70,7 @@ func TestResolvedVersionServesTheCallersDocument(t *testing.T) {
 	if response.Code != http.StatusOK {
 		t.Fatalf("status = %d, body %s", response.Code, response.Body)
 	}
-	if resolver.project != 3 || resolver.actor != 7 || resolver.application != 11 || resolver.versionCalled != 12 {
+	if resolver.project != objectids.ProjectIDFromTestNumber(3) || resolver.actor != 7 || resolver.application != objectids.ApplicationIDFromTestNumber(11) || resolver.versionCalled != objectids.ApplicationVersionIDFromTestNumber(12) {
 		t.Fatalf("resolver called with %+v", resolver)
 	}
 	if response.Header().Get("ETag") != responseETag(response.Body.Bytes()) || response.Header().Get("Cache-Control") != "private, no-store" {
@@ -112,9 +114,9 @@ func TestResolvedVersionWithoutAnAgentPlaneAnswers501(t *testing.T) {
 func TestResolvedVersionRefusesABadIdentity(t *testing.T) {
 	h := &resolvedVersionHandler{useCase: &fakeResolver{}}
 	response := serveWith(t, http.MethodGet, ResolvedVersionPath,
-		"/api/v2/elitea_core/resolved_version/prompt_lib/3/011/12", "",
+		"/api/v2/elitea_core/resolved_version/prompt_lib/00000000-0000-0000-0000-000000000003/011/00000000-0000-0000-0000-000000000012", "",
 		&auth.User{ID: "7", UserID: "7", AuthType: "token", TokenID: "1"}, h.serve)
-	if response.Code != http.StatusBadRequest {
+	if response.Code != http.StatusNotFound {
 		t.Fatalf("status = %d", response.Code)
 	}
 }
@@ -308,7 +310,7 @@ func TestResolvedVersionNotModifiedStillChecksPermission(t *testing.T) {
 		if response := gated(t, resolver, nil, header); response.Code != http.StatusForbidden {
 			t.Fatalf("no permission, If-None-Match %s: status = %d", header, response.Code)
 		}
-		if resolver.project != 0 {
+		if !resolver.project.IsZero() {
 			t.Fatal("the version was resolved for a caller without the permission")
 		}
 		gone := gated(t, &fakeResolver{err: storage.ErrContentNotFound}, granted, header)

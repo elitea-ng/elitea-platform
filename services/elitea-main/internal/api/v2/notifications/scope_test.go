@@ -1,11 +1,10 @@
 package notifications
 
 // A platform notification (no project in the database, shared 0316, issue
-// 2485) reaches the wire as project_id 0 and scope "platform" on every read:
+// 2485) reaches the wire as project_id null and scope "platform" on every read:
 // the list, the delta, a single read, a mark-seen and the event stream. A
 // project row keeps its project and reads scope "project". Client contract
-// 1.75 keeps project_id a required integer (owner decision 2026-12-06), so
-// a client before 1.75 still parses the row.
+// 1.75 names the project by its GUID; a platform row has none (null).
 
 import (
 	"encoding/json"
@@ -29,7 +28,7 @@ func scopeFixtures() []notificationapp.Notification {
 			CreatedAt: createdAt,
 		},
 		{
-			ID: 22, UUID: "1b0c6f3e-6e3e-4c43-9b1e-6a3c2b8a0e22", UserID: 42, ProjectID: testProjectRef(objectids.ProjectIDFromInt64(9)),
+			ID: 22, UUID: "1b0c6f3e-6e3e-4c43-9b1e-6a3c2b8a0e22", UserID: 42, ProjectID: testProjectRef(objectids.ProjectIDFromTestNumber(9)),
 			Meta: json.RawMessage(`{"message":"Run finished"}`), EventType: "run_finished",
 			CreatedAt: createdAt,
 		},
@@ -42,17 +41,17 @@ type scopedRow struct {
 	Scope     *string              `json:"scope"`
 }
 
-func assertScope(t *testing.T, row scopedRow, project objectids.ProjectID, scope string) {
+func assertScope(t *testing.T, row scopedRow, project *objectids.ProjectID, scope string) {
 	t.Helper()
-	if row.ProjectID == nil || *row.ProjectID != project {
-		t.Fatalf("row %d: project_id = %v, want %d (always present)", row.ID, row.ProjectID, project)
+	if (row.ProjectID == nil) != (project == nil) || (project != nil && *row.ProjectID != *project) {
+		t.Fatalf("row %d: project_id = %v, want %v", row.ID, row.ProjectID, project)
 	}
 	if row.Scope == nil || *row.Scope != scope {
 		t.Fatalf("row %d: scope = %v, want %q", row.ID, row.Scope, scope)
 	}
 }
 
-func TestPlatformNotificationsListAsProjectZeroWithScope(t *testing.T) {
+func TestPlatformNotificationsListWithNullProjectAndScope(t *testing.T) {
 	store := &currentNotificationStoreStub{count: 2, notifications: scopeFixtures()}
 	handler := &currentNotificationAPIHandler{store: store}
 	response := httptest.NewRecorder()
@@ -66,16 +65,16 @@ func TestPlatformNotificationsListAsProjectZeroWithScope(t *testing.T) {
 	if err := json.Unmarshal(response.Body.Bytes(), &listing); err != nil || len(listing.Rows) != 2 {
 		t.Fatalf("decode %s: %v", response.Body.String(), err)
 	}
-	assertScope(t, listing.Rows[0], 0, NotificationScopePlatform)
-	assertScope(t, listing.Rows[1], 9, NotificationScopeProject)
-	if strings.Contains(response.Body.String(), `"project_id":null`) {
-		t.Fatalf("project_id must never be null on the wire: %s", response.Body.String())
+	assertScope(t, listing.Rows[0], nil, NotificationScopePlatform)
+	assertScope(t, listing.Rows[1], testProjectRef(objectids.ProjectIDFromTestNumber(9)), NotificationScopeProject)
+	if strings.Count(response.Body.String(), `"project_id":null`) != 1 {
+		t.Fatalf("exactly the platform row has a null project_id: %s", response.Body.String())
 	}
 }
 
 // A client marks a platform row seen the way it marks any row: the
 // notification route of the project it is working in (the path project is
-// authorization context; the row is found by user and id). No 0 in the path.
+// authorization context; the row is found by user and id). No project id of 0 in the path.
 func TestAPlatformNotificationIsMarkedSeenThroughTheCallersProject(t *testing.T) {
 	platform := scopeFixtures()[0]
 	platform.IsSeen = true
@@ -94,12 +93,12 @@ func TestAPlatformNotificationIsMarkedSeenThroughTheCallersProject(t *testing.T)
 			if err := json.Unmarshal(response.Body.Bytes(), &row); err != nil {
 				t.Fatal(err)
 			}
-			assertScope(t, row, 0, NotificationScopePlatform)
+			assertScope(t, row, nil, NotificationScopePlatform)
 		})
 	}
 }
 
-func TestPlatformNotificationEventCarriesProjectZeroAndScope(t *testing.T) {
+func TestPlatformNotificationEventCarriesNullProjectAndScope(t *testing.T) {
 	for _, fixture := range scopeFixtures() {
 		recorder := httptest.NewRecorder()
 		event := notificationapp.Event{
@@ -121,9 +120,9 @@ func TestPlatformNotificationEventCarriesProjectZeroAndScope(t *testing.T) {
 			t.Fatalf("decode %q: %v", line, err)
 		}
 		if fixture.ProjectID == nil {
-			assertScope(t, row, 0, NotificationScopePlatform)
+			assertScope(t, row, nil, NotificationScopePlatform)
 		} else {
-			assertScope(t, row, objectids.ProjectIDFromInt64(fixture.ProjectID.Int64()), NotificationScopeProject)
+			assertScope(t, row, fixture.ProjectID, NotificationScopeProject)
 		}
 	}
 }

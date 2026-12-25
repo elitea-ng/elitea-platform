@@ -11,6 +11,7 @@ import {
   useMarkConversationRead,
   type MarkReadEnvironment,
 } from '@/features/chat/useMarkConversationRead';
+import { gid } from '@/test/ids';
 
 jest.mock('expo-secure-store', () => require('@/test/fakeSecureStore').fakeSecureStoreModule());
 jest.mock('@/api/queries/markRead', () => ({ runMarkConversationRead: jest.fn() }));
@@ -44,7 +45,7 @@ function environment() {
   return env;
 }
 
-type Props = { revision?: unknown; enabled?: boolean; conversationId?: number | null };
+type Props = { revision?: unknown; enabled?: boolean; conversationId?: string | null };
 
 beforeEach(() => {
   jest.useFakeTimers();
@@ -59,13 +60,13 @@ describe('useMarkConversationRead (client contract 1.12)', () => {
   it('marks the open conversation read once it settles, again on a new answer and on return to the foreground', async () => {
     const env = environment();
     const { rerender } = await renderHook((props: Props) =>
-      useMarkConversationRead({ projectId: 7, conversationId: props.conversationId ?? 41, revision: props.revision, enabled: props.enabled ?? true, environment: env.value }),
+      useMarkConversationRead({ projectId: gid(7), conversationId: props.conversationId ?? gid(41), revision: props.revision, enabled: props.enabled ?? true, environment: env.value }),
       { initialProps: { revision: '3:false' } },
     );
     expect(run).not.toHaveBeenCalled();
     await settle();
     expect(run).toHaveBeenCalledTimes(1);
-    expect(run).toHaveBeenLastCalledWith(7, 41, env.value.deps);
+    expect(run).toHaveBeenLastCalledWith(gid(7), gid(41), env.value.deps);
 
     // A burst of answers sends one read.
     await rerender({ revision: '4:false' });
@@ -82,7 +83,7 @@ describe('useMarkConversationRead (client contract 1.12)', () => {
   it('sends nothing when off (a server before 1.12, the offline copy, covered), offline or in the background', async () => {
     const env = environment();
     const { rerender } = await renderHook((props: Props) =>
-      useMarkConversationRead({ projectId: 7, conversationId: props.conversationId === undefined ? 41 : props.conversationId, revision: props.revision, enabled: props.enabled ?? true, environment: env.value }),
+      useMarkConversationRead({ projectId: gid(7), conversationId: props.conversationId === undefined ? gid(41) : props.conversationId, revision: props.revision, enabled: props.enabled ?? true, environment: env.value }),
       { initialProps: { enabled: false } as Props },
     );
     await settle();
@@ -102,7 +103,7 @@ describe('useMarkConversationRead (client contract 1.12)', () => {
     const env = environment();
     let finish: () => void = () => {};
     run.mockImplementationOnce(() => new Promise((resolve) => (finish = () => resolve({ kind: 'read', unread: false }))));
-    const { rerender } = await renderHook((props: Props) => useMarkConversationRead({ projectId: 7, conversationId: 41, revision: props.revision, enabled: true, environment: env.value }), {
+    const { rerender } = await renderHook((props: Props) => useMarkConversationRead({ projectId: gid(7), conversationId: gid(41), revision: props.revision, enabled: true, environment: env.value }), {
       initialProps: { revision: 1 } as Props,
     });
     await settle();
@@ -116,7 +117,7 @@ describe('useMarkConversationRead (client contract 1.12)', () => {
   it('reads again shortly while still on screen when the workspace answered unread, a bounded number of times', async () => {
     const env = environment();
     run.mockResolvedValue({ kind: 'read', unread: true });
-    const { rerender } = await renderHook((props: Props) => useMarkConversationRead({ projectId: 7, conversationId: 41, revision: 1, enabled: props.enabled ?? true, environment: env.value }), {
+    const { rerender } = await renderHook((props: Props) => useMarkConversationRead({ projectId: gid(7), conversationId: gid(41), revision: 1, enabled: props.enabled ?? true, environment: env.value }), {
       initialProps: {} as Props,
     });
     await settle();
@@ -137,7 +138,7 @@ describe('useMarkConversationRead (client contract 1.12)', () => {
   it('never sends the read again for a conversation the workspace refused for good', async () => {
     const env = environment();
     run.mockResolvedValue({ kind: 'refused' });
-    const { rerender } = await renderHook((props: Props) => useMarkConversationRead({ projectId: 7, conversationId: 41, revision: props.revision, enabled: true, environment: env.value }), {
+    const { rerender } = await renderHook((props: Props) => useMarkConversationRead({ projectId: gid(7), conversationId: gid(41), revision: props.revision, enabled: true, environment: env.value }), {
       initialProps: { revision: 1 } as Props,
     });
     await settle();

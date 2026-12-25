@@ -7,6 +7,8 @@ package sqlcgen
 
 import (
 	"context"
+
+	objectids "github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 const acquireAuthProviderAdvisoryLock = `-- name: AcquireAuthProviderAdvisoryLock :exec
@@ -23,23 +25,23 @@ func (q *Queries) AcquireAuthProviderAdvisoryLock(ctx context.Context, providerR
 const assignExistingProjectRoles = `-- name: AssignExistingProjectRoles :execrows
 INSERT INTO public.auth_core__project_user_role (project_id, user_id, role_id)
 SELECT
+    role.project_id,
     $1::integer,
-    $2::integer,
     role.id
 FROM public.auth_core__project_role AS role
-WHERE role.project_id = $1::integer
+WHERE role.project_id = $2
   AND role.name = ANY($3::text[])
 ON CONFLICT (project_id, user_id, role_id) DO NOTHING
 `
 
 type AssignExistingProjectRolesParams struct {
-	ProjectID int32    `db:"project_id" json:"project_id"`
-	UserID    int32    `db:"user_id" json:"user_id"`
-	RoleNames []string `db:"role_names" json:"role_names"`
+	UserID    int32               `db:"user_id" json:"user_id"`
+	ProjectID objectids.ProjectID `db:"project_id" json:"project_id"`
+	RoleNames []string            `db:"role_names" json:"role_names"`
 }
 
 func (q *Queries) AssignExistingProjectRoles(ctx context.Context, arg AssignExistingProjectRolesParams) (int64, error) {
-	result, err := q.db.Exec(ctx, assignExistingProjectRoles, arg.ProjectID, arg.UserID, arg.RoleNames)
+	result, err := q.db.Exec(ctx, assignExistingProjectRoles, arg.UserID, arg.ProjectID, arg.RoleNames)
 	if err != nil {
 		return 0, err
 	}

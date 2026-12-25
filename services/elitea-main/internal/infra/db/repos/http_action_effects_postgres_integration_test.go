@@ -47,29 +47,22 @@ func newHTTPWorld(t *testing.T, method string) *httpWorld {
 	t.Helper()
 	pool := newMigratedPostgresIntegrationPool(t)
 	w := &httpWorld{effectsWorld: &effectsWorld{t: t, pool: pool}}
-	seedAuthCoreTables(t, pool)
-	w.exec(`
-CREATE TABLE IF NOT EXISTS public.auth_core__role (
-    id serial PRIMARY KEY, name varchar(64) NOT NULL, mode varchar(64) NOT NULL, UNIQUE (name, mode));
-CREATE TABLE IF NOT EXISTS public.auth_core__role_permission (
-    id serial PRIMARY KEY, role_id integer NOT NULL REFERENCES public.auth_core__role (id) ON DELETE CASCADE,
-    permission varchar(64), UNIQUE (role_id, permission));
-CREATE TABLE IF NOT EXISTS public.auth_core__project_role_permission (
-    id serial PRIMARY KEY, project_id integer NOT NULL,
-    role_id integer REFERENCES public.auth_core__project_role (id) ON UPDATE CASCADE ON DELETE CASCADE,
-    permission text NOT NULL, UNIQUE (project_id, role_id, permission))`)
 	w.exec(`INSERT INTO public.auth_core__user (id, email, name, suspended) VALUES (11, 'actor@example.com', 'Actor', false), (12, 'other@example.com', 'Other', false)`)
-	w.exec(`INSERT INTO public.auth_core__project_role (id, project_id, name) VALUES (9201, 1, 'editor')`)
-	w.exec(`INSERT INTO public.auth_core__project_role_permission (project_id, role_id, permission) VALUES (1, 9201, 'configurations.configuration.details')`)
-	w.exec(`INSERT INTO public.auth_core__project_user_role (project_id, user_id, role_id) VALUES (1, 11, 9201)`)
-	w.exec(`INSERT INTO p_1.configuration (id,uuid,project_id,elitea_title,type,section,data,meta,shared,status_ok,source,author_id,created_at)
-VALUES ($1,'60000000-0000-4000-8000-000000000077',1,'http_creds','openapi','credentials','{"api_key":"{{secret.k}}","auth_type":"Bearer"}'::jsonb,'{}'::jsonb,false,true,'user',11, now() AT TIME ZONE 'UTC')`, httpWorldConfig)
+	// The converted catalog already has the project roles; the world uses its editor.
+	var editor int64
+	if err := pool.QueryRow(t.Context(), `SELECT id FROM public.auth_core__project_role WHERE project_id = $1 AND name = 'editor'`, g7Project(1)).Scan(&editor); err != nil {
+		t.Fatalf("read the editor role: %v", err)
+	}
+	w.exec(`INSERT INTO public.auth_core__project_role_permission (project_id, role_id, permission) VALUES ($1, $2, 'configurations.configuration.details')`, g7Project(1), editor)
+	w.exec(`INSERT INTO public.auth_core__project_user_role (project_id, user_id, role_id) VALUES ($1, 11, $2)`, g7Project(1), editor)
+	w.exec(`INSERT INTO p_00000000000000000000000000000001.configuration (id,uuid,project_id,elitea_title,type,section,data,meta,shared,status_ok,source,author_id,created_at)
+VALUES ($1,'60000000-0000-4000-8000-000000000077','00000000-0000-0000-0000-000000000001','http_creds','openapi','credentials','{"api_key":"{{secret.k}}","auth_type":"Bearer"}'::jsonb,'{}'::jsonb,false,true,'user',11, now() AT TIME ZONE 'UTC')`, httpWorldConfig)
 	if err := pool.QueryRow(t.Context(), `INSERT INTO elitea_runtime.http_action_rules (project_id,name,origin,path_template,method,query_names,configuration_id,toolkit,tool,output_bucket,replay,enabled,created_by,updated_by)
-VALUES (1,'tracker.item','https://api.example.com','/items/{item}',$1,'{}',$2,'tracker','item','http-results','never',TRUE,11,11) RETURNING id`, method, httpWorldConfig).Scan(&w.ruleID); err != nil {
+VALUES ('00000000-0000-0000-0000-000000000001','tracker.item','https://api.example.com','/items/{item}',$1,'{}',$2,'tracker','item','http-results','never',TRUE,11,11) RETURNING id`, method, httpWorldConfig).Scan(&w.ruleID); err != nil {
 		t.Fatal(err)
 	}
-	w.job(httpWorldExecution, 1, "RUNNING")
-	w.access(httpWorldExecution, 1, httpWorldClaim, 1, 0x11)
+	w.job(httpWorldExecution, g7Project(1), "RUNNING")
+	w.access(httpWorldExecution, g7Project(1), httpWorldClaim, 1, 0x11)
 	w.admit(httpWorldExecution)
 	repo, err := NewHTTPActionRepository(pool)
 	if err != nil {
@@ -85,7 +78,7 @@ VALUES (1,'tracker.item','https://api.example.com','/items/{item}',$1,'{}',$2,'t
 }
 
 func (w *httpWorld) admission(claim string, epoch uint64) app.Admission {
-	return app.Admission{ExecutionID: httpWorldExecution, Generation: 1, ProjectID: 1, ActorID: httpWorldActor, RuleUpdatedBy: httpWorldActor, ClaimID: claim, LeaseEpoch: epoch, Deadline: time.Now().Add(time.Hour), Template: w.template, Tools: allowAllTools()}
+	return app.Admission{ExecutionID: httpWorldExecution, Generation: 1, ProjectID: g7Project(1), ActorID: httpWorldActor, RuleUpdatedBy: httpWorldActor, ClaimID: claim, LeaseEpoch: epoch, Deadline: time.Now().Add(time.Hour), Template: w.template, Tools: allowAllTools()}
 }
 
 func (w *httpWorld) invocation(attempt uint32, item string) app.Invocation {
@@ -105,7 +98,7 @@ func (w *httpWorld) credentialRevision() string {
 	w.t.Helper()
 	var revision string
 	if err := w.repo.store.WithinTx(w.t.Context(), pgx.TxOptions{}, func(tx sqlExecutor) error {
-		access, err := httpConfigurationAccess(w.t.Context(), tx, 1, httpWorldActor, httpWorldActor, httpWorldConfig, false)
+		access, err := httpConfigurationAccess(w.t.Context(), tx, g7Project(1), httpWorldActor, httpWorldActor, httpWorldConfig, false)
 		revision = access.revision
 		return err
 	}); err != nil {
@@ -116,7 +109,7 @@ func (w *httpWorld) credentialRevision() string {
 
 func (w *httpWorld) intent(admitted app.Admission, inv app.Invocation) app.Intent {
 	w.t.Helper()
-	rule, err := w.repo.Rule(w.t.Context(), 1, "tracker.item")
+	rule, err := w.repo.Rule(w.t.Context(), g7Project(1), "tracker.item")
 	if err != nil {
 		w.t.Fatal(err)
 	}
@@ -188,7 +181,7 @@ func TestHTTPEffectCrashWindowsPostgres(t *testing.T) {
 	}
 	// Case 10 / 3: Main dies, the lease is lost, a new claim takes over.
 	w.exec(`UPDATE elitea_runtime.execution_claims SET released_at=clock_timestamp(), release_reason='takeover' WHERE claim_id=$1`, httpWorldClaim)
-	w.access(httpWorldExecution, 1, httpWorldClaim2, 2, 0x12)
+	w.access(httpWorldExecution, g7Project(1), httpWorldClaim2, 2, 0x12)
 	takeover := w.admission(httpWorldClaim2, 2)
 	// A different claim cannot Commit the row begun under claim 1.
 	if err := w.repo.Commit(t.Context(), takeover, completedReceipt(begun)); !errors.Is(err, ErrHTTPEffectFenced) {
@@ -230,7 +223,7 @@ func TestHTTPEffectLookupFencesReleasedClaimAgainstLiveDispatchPostgres(t *testi
 	w := newHTTPWorld(t, "POST")
 	released := w.admission(httpWorldClaim, 1)
 	w.exec(`UPDATE elitea_runtime.execution_claims SET released_at=clock_timestamp(), release_reason='takeover' WHERE claim_id=$1`, httpWorldClaim)
-	w.access(httpWorldExecution, 1, httpWorldClaim2, 2, 0x12)
+	w.access(httpWorldExecution, g7Project(1), httpWorldClaim2, 2, 0x12)
 	live := w.admission(httpWorldClaim2, 2)
 	inv := w.invocation(0, "i")
 	begun, dispatch, err := w.repo.Begin(t.Context(), live, inv, w.intent(live, inv))
@@ -284,7 +277,7 @@ func TestHTTPEffectCommittedReceiptAndReplayDifferentInputsPostgres(t *testing.T
 		t.Fatal(err)
 	}
 	w.exec(`UPDATE elitea_runtime.execution_claims SET released_at=clock_timestamp() WHERE claim_id=$1`, httpWorldClaim)
-	w.access(httpWorldExecution, 1, httpWorldClaim2, 2, 0x12)
+	w.access(httpWorldExecution, g7Project(1), httpWorldClaim2, 2, 0x12)
 	replacement := w.admission(httpWorldClaim2, 2)
 	receipt, found, err := w.repo.Lookup(t.Context(), replacement, inv)
 	if err != nil || !found || receipt.State != "completed" || receipt.EffectID != begun.EffectID {
@@ -311,13 +304,17 @@ func TestHTTPEffectBeginRechecksAuthorityPostgres(t *testing.T) {
 		},
 		"permission removed": func(w *httpWorld) { w.exec(`DELETE FROM public.auth_core__project_user_role WHERE user_id=11`) },
 		"configuration edited": func(w *httpWorld) {
-			w.exec(`UPDATE p_1.configuration SET data='{"api_key":"{{secret.k2}}"}'::jsonb, updated_at=now() AT TIME ZONE 'UTC' WHERE id=$1`, httpWorldConfig)
+			w.exec(`UPDATE p_00000000000000000000000000000001.configuration SET data='{"api_key":"{{secret.k2}}"}'::jsonb, updated_at=now() AT TIME ZONE 'UTC' WHERE id=$1`, httpWorldConfig)
 		},
-		"configuration private": func(w *httpWorld) { w.exec(`UPDATE p_1.configuration SET author_id=12 WHERE id=$1`, httpWorldConfig) },
+		"configuration private": func(w *httpWorld) {
+			w.exec(`UPDATE p_00000000000000000000000000000001.configuration SET author_id=12 WHERE id=$1`, httpWorldConfig)
+		},
 		"private config rule edited by other admin": func(w *httpWorld) {
 			w.exec(`UPDATE elitea_runtime.http_action_rules SET updated_by=12 WHERE id=$1`, w.ruleID)
 		},
-		"configuration retyped": func(w *httpWorld) { w.exec(`UPDATE p_1.configuration SET type='github' WHERE id=$1`, httpWorldConfig) },
+		"configuration retyped": func(w *httpWorld) {
+			w.exec(`UPDATE p_00000000000000000000000000000001.configuration SET type='github' WHERE id=$1`, httpWorldConfig)
+		},
 		"claim released": func(w *httpWorld) {
 			w.exec(`UPDATE elitea_runtime.execution_claims SET released_at=clock_timestamp() WHERE claim_id=$1`, httpWorldClaim)
 		},
@@ -339,9 +336,9 @@ func TestHTTPEffectBeginRechecksAuthorityPostgres(t *testing.T) {
 	}
 	t.Run("foreign project rule", func(t *testing.T) {
 		w := newHTTPWorld(t, "POST")
-		w.exec(`INSERT INTO centry.project (id, create_success, suspended) VALUES (2, TRUE, FALSE)`)
-		w.exec(`UPDATE elitea_runtime.http_action_rules SET project_id=2 WHERE id=$1`, w.ruleID)
-		if _, err := w.repo.Rule(t.Context(), 1, "tracker.item"); app.FailureCode(err) != app.CodePolicyDenied {
+		w.exec(`INSERT INTO centry.project (id, name, owner_id, create_success, suspended) VALUES ('00000000-0000-0000-0000-000000000002', 'project 2', 1, TRUE, FALSE)`)
+		w.exec(`UPDATE elitea_runtime.http_action_rules SET project_id='00000000-0000-0000-0000-000000000002' WHERE id=$1`, w.ruleID)
+		if _, err := w.repo.Rule(t.Context(), g7Project(1), "tracker.item"); app.FailureCode(err) != app.CodePolicyDenied {
 			t.Fatalf("foreign project rule visible: %v", err)
 		}
 	})

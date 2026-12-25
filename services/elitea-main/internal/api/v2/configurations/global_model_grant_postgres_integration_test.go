@@ -28,15 +28,22 @@ import (
 	"strconv"
 	"testing"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/go-chi/chi/v5"
+)
+
+// The two projects the grants name.
+var (
+	grantProject90500 = objectids.ProjectIDFromTestNumber(90500).String()
+	grantProject42    = objectids.ProjectIDFromTestNumber(42).String()
 )
 
 // grantOfListedModel is the listing's report of one row's grant.
 type grantOfListedModel struct {
-	ID         int    `json:"id"`
-	Name       string `json:"elitea_title"`
-	ShareScope string `json:"share_scope"`
-	SharedWith []int  `json:"shared_with"`
+	ID         int      `json:"id"`
+	Name       string   `json:"elitea_title"`
+	ShareScope string   `json:"share_scope"`
+	SharedWith []string `json:"shared_with"`
 }
 
 // readModelGrant reads the listing and returns the grant of the row with this
@@ -79,10 +86,9 @@ func TestAPlatformModelsGrantIsStoredAndReadBack(t *testing.T) {
 				"name":           "autotest-scoped",
 				"ai_credentials": map[string]any{"elitea_title": provider},
 				"share_scope":    "projects",
-				// Sent as a string, which is what a client that stringifies its
-				// ids sends. It has to be STORED as a number, because that is
-				// the shape the gateway's own reader and every seed expect.
-				"shared_with": []any{"90500", 90500, 42},
+				// A repeated id, and a number that names no project: the number
+				// is left out, the repeat is stored once, as GUID text.
+				"shared_with": []any{grantProject90500, grantProject90500, 42, grantProject42},
 			},
 		})
 	if created.Code != http.StatusCreated {
@@ -98,15 +104,15 @@ func TestAPlatformModelsGrantIsStoredAndReadBack(t *testing.T) {
 	if err != nil {
 		t.Fatalf("marshal the stored list: %v", err)
 	}
-	// De-duplicated and numeric, in the order the operator authored.
-	if string(encoded) != "[90500,42]" {
-		t.Errorf("stored shared_with = %s, want [90500,42]", encoded)
+	// De-duplicated GUID text, in the order the operator authored.
+	if want := `["` + grantProject90500 + `","` + grantProject42 + `"]`; string(encoded) != want {
+		t.Errorf("stored shared_with = %s, want %s", encoded, want)
 	}
 
 	listed := readModelGrant(t, router, scoped)
 	if listed.ShareScope != "projects" || len(listed.SharedWith) != 2 ||
-		listed.SharedWith[0] != 90500 || listed.SharedWith[1] != 42 {
-		t.Errorf("the listing reports %#v, want projects [90500 42]", listed)
+		listed.SharedWith[0] != grantProject90500 || listed.SharedWith[1] != grantProject42 {
+		t.Errorf("the listing reports %#v, want projects [%s %s]", listed, grantProject90500, grantProject42)
 	}
 }
 
@@ -164,7 +170,7 @@ func TestWithdrawingAGrantClearsTheProjectList(t *testing.T) {
 				"name":           "autotest-withdrawn",
 				"ai_credentials": map[string]any{"elitea_title": provider},
 				"share_scope":    "projects",
-				"shared_with":    []any{90500},
+				"shared_with":    []any{grantProject90500},
 			},
 		})
 	if created.Code != http.StatusCreated {
@@ -181,7 +187,7 @@ func TestWithdrawingAGrantClearsTheProjectList(t *testing.T) {
 				"name":           "autotest-withdrawn",
 				"ai_credentials": map[string]any{"elitea_title": provider},
 				"share_scope":    "none",
-				"shared_with":    []any{90500},
+				"shared_with":    []any{grantProject90500},
 			},
 		})
 	if updated.Code != http.StatusOK {

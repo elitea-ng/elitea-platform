@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 	"slices"
-	"strconv"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/workerdelegation"
@@ -24,19 +23,19 @@ var _ workerdelegation.CompositionEdgeSource = (*DelegationGrants)(nil)
 // are excluded by tenant schema scoping, callee existence in p_<project>.applications,
 // and exact project_id verification on tool settings. Both caller input count
 // and returned edges per caller / per batch are strictly bounded.
-func (s *DelegationGrants) ReachableApplicationCallees(ctx context.Context, projectID objectids.ProjectID, callerIDs []int64) (map[int64][]int64, error) {
-	if projectID <= 0 || len(callerIDs) == 0 {
+func (s *DelegationGrants) ReachableApplicationCallees(ctx context.Context, projectID objectids.ProjectID, callerIDs []objectids.ApplicationID) (map[objectids.ApplicationID][]objectids.ApplicationID, error) {
+	if !projectID.Valid() || len(callerIDs) == 0 {
 		return nil, nil
 	}
 	boundedCallers := normalizeBoundedCallerIDs(callerIDs)
 	if len(boundedCallers) == 0 {
 		return nil, nil
 	}
-	schema, err := tenantSchema(strconv.FormatInt(projectID.Int64(), 10))
+	schema, err := tenantSchema(projectID.String())
 	if err != nil {
 		return nil, err
 	}
-	projectText := strconv.FormatInt(projectID.Int64(), 10)
+	projectText := projectID.String()
 	legacy, err := legacyApplicationToolsExists(ctx, pgxReader{s.pool}, schema)
 	if err != nil {
 		if undefinedTable(err) {
@@ -44,44 +43,43 @@ func (s *DelegationGrants) ReachableApplicationCallees(ctx context.Context, proj
 		}
 		return nil, fmt.Errorf("delegation grants: probe legacy application tools: %w", err)
 	}
-	// Guard the ::bigint cast inside JOIN ON via CASE so PostgreSQL never
-	// raises 22P02 when planning JOIN predicates before WHERE filters.
-	// Pattern ^[1-9][0-9]{0,17}$ matches strictPositiveJSONInt (positive
-	// canonical base-10 integer without zero or leading zeros).
+	// Guard the ::uuid cast inside JOIN ON via CASE so PostgreSQL never
+	// raises 22P02 when planning JOIN predicates before WHERE filters. The
+	// pattern is the canonical lower-case GUID text the settings hold.
 	unionQuery := fmt.Sprintf(`
-SELECT DISTINCT version.application_id::bigint AS caller_id, callee.id::bigint AS callee_id
+SELECT DISTINCT version.application_id AS caller_id, callee.id AS callee_id
 FROM %[1]s.entity_tool_mapping AS mapping
 JOIN %[1]s.elitea_tools AS tool ON tool.id = mapping.tool_id
 JOIN %[1]s.application_versions AS version ON version.id = mapping.entity_version_id
 JOIN %[1]s.applications AS callee
   ON callee.id = CASE
-    WHEN tool.settings->>'application_id' ~ '^[1-9][0-9]{0,17}$'
-    THEN (tool.settings->>'application_id')::bigint
+    WHEN tool.settings->>'application_id' ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+    THEN (tool.settings->>'application_id')::uuid
   END
 WHERE mapping.entity_type = 'agent'
   AND tool.type = 'application'
-  AND version.application_id = ANY($1::bigint[])
-  AND tool.settings->>'application_id' ~ '^[1-9][0-9]{0,17}$'
+  AND version.application_id = ANY($1::uuid[])
+  AND tool.settings->>'application_id' ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
   AND (tool.settings->>'project_id' IS NULL OR tool.settings->>'project_id' = '' OR tool.settings->>'project_id' = $2)
   AND version.application_id <> callee.id
-  AND (version.status = 'published' OR version.id = (SELECT max(latest.id) FROM %[1]s.application_versions AS latest WHERE latest.application_id = version.application_id))`, schema)
+  AND (version.status = 'published' OR version.id = (SELECT latest.id FROM %[1]s.application_versions AS latest WHERE latest.application_id = version.application_id ORDER BY latest.created_at DESC, latest.id DESC LIMIT 1))`, schema)
 	if legacy {
 		unionQuery += fmt.Sprintf(`
 UNION
-SELECT DISTINCT version.application_id::bigint AS caller_id, callee.id::bigint AS callee_id
+SELECT DISTINCT version.application_id AS caller_id, callee.id AS callee_id
 FROM %[1]s.application_tools AS tool
 JOIN %[1]s.application_versions AS version ON version.id = tool.application_version_id
 JOIN %[1]s.applications AS callee
   ON callee.id = CASE
-    WHEN tool.settings->>'application_id' ~ '^[1-9][0-9]{0,17}$'
-    THEN (tool.settings->>'application_id')::bigint
+    WHEN tool.settings->>'application_id' ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+    THEN (tool.settings->>'application_id')::uuid
   END
 WHERE tool.type = 'application'
-  AND version.application_id = ANY($1::bigint[])
-  AND tool.settings->>'application_id' ~ '^[1-9][0-9]{0,17}$'
+  AND version.application_id = ANY($1::uuid[])
+  AND tool.settings->>'application_id' ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
   AND (tool.settings->>'project_id' IS NULL OR tool.settings->>'project_id' = '' OR tool.settings->>'project_id' = $2)
   AND version.application_id <> callee.id
-  AND (version.status = 'published' OR version.id = (SELECT max(latest.id) FROM %[1]s.application_versions AS latest WHERE latest.application_id = version.application_id))`, schema)
+  AND (version.status = 'published' OR version.id = (SELECT latest.id FROM %[1]s.application_versions AS latest WHERE latest.application_id = version.application_id ORDER BY latest.created_at DESC, latest.id DESC LIMIT 1))`, schema)
 	}
 	query := fmt.Sprintf(`
 WITH edges AS (
@@ -104,18 +102,18 @@ LIMIT $4`, unionQuery)
 		return nil, fmt.Errorf("delegation grants: read reachable application callees: %w", err)
 	}
 	defer rows.Close()
-	out := map[int64][]int64{}
+	out := map[objectids.ApplicationID][]objectids.ApplicationID{}
 	scanned := 0
 	for rows.Next() {
 		if scanned >= maxReachableEdgeBatchRows {
 			break
 		}
-		var callerID, calleeID int64
+		var callerID, calleeID objectids.ApplicationID
 		if err := rows.Scan(&callerID, &calleeID); err != nil {
 			return nil, fmt.Errorf("delegation grants: scan reachable application callee: %w", err)
 		}
 		scanned++
-		if callerID > 0 && calleeID > 0 && len(out[callerID]) < workerdelegation.MaxGrantClosureNodes {
+		if callerID.Valid() && calleeID.Valid() && len(out[callerID]) < workerdelegation.MaxGrantClosureNodes {
 			out[callerID] = append(out[callerID], calleeID)
 		}
 	}
@@ -125,17 +123,17 @@ LIMIT $4`, unionQuery)
 	return out, nil
 }
 
-func normalizeBoundedCallerIDs(callerIDs []int64) []int64 {
-	positive := make([]int64, 0, min(len(callerIDs), workerdelegation.MaxGrantClosureNodes))
+func normalizeBoundedCallerIDs(callerIDs []objectids.ApplicationID) []objectids.ApplicationID {
+	valid := make([]objectids.ApplicationID, 0, min(len(callerIDs), workerdelegation.MaxGrantClosureNodes))
 	for _, id := range callerIDs {
-		if id > 0 {
-			positive = append(positive, id)
+		if id.Valid() {
+			valid = append(valid, id)
 		}
 	}
-	slices.Sort(positive)
-	positive = slices.Compact(positive)
-	if len(positive) > workerdelegation.MaxGrantClosureNodes {
-		positive = positive[:workerdelegation.MaxGrantClosureNodes]
+	slices.SortFunc(valid, objectids.ApplicationID.Compare)
+	valid = slices.Compact(valid)
+	if len(valid) > workerdelegation.MaxGrantClosureNodes {
+		valid = valid[:workerdelegation.MaxGrantClosureNodes]
 	}
-	return positive
+	return valid
 }

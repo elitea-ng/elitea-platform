@@ -22,14 +22,14 @@ func TestEvaluationAuthoringRoutesRequireEveryPermission(t *testing.T) {
 		method, path string
 		permissions  []string
 	}{
-		{http.MethodPost, "eval_dataset_import/prompt_lib/7/5", []string{v2evaluation.PermissionDatasetUpdate}},
-		{http.MethodGet, "eval_case_sources/prompt_lib/7/9?kind=other", []string{
+		{http.MethodPost, "eval_dataset_import/prompt_lib/00000000-0000-0000-0000-000000000007/5", []string{v2evaluation.PermissionDatasetUpdate}},
+		{http.MethodGet, "eval_case_sources/prompt_lib/00000000-0000-0000-0000-000000000007/00000000-0000-0000-0000-000000000009?kind=other", []string{
 			v2evaluation.PermissionDatasetUpdate, "models.chat.conversations.list", "models.chat.messages.list",
 		}},
-		{http.MethodPost, "eval_dataset_promote/prompt_lib/7/5", []string{
+		{http.MethodPost, "eval_dataset_promote/prompt_lib/00000000-0000-0000-0000-000000000007/5", []string{
 			v2evaluation.PermissionDatasetUpdate, "models.chat.messages.list",
 		}},
-		{http.MethodPost, "generate_eval_dimensions/prompt_lib/7", []string{
+		{http.MethodPost, "generate_eval_dimensions/prompt_lib/00000000-0000-0000-0000-000000000007", []string{
 			v2evaluation.PermissionDimensionCreate, "models.applications.versions.get",
 		}},
 	} {
@@ -40,8 +40,8 @@ func TestEvaluationAuthoringRoutesRequireEveryPermission(t *testing.T) {
 				EvalDimensionsRepo:        struct{ v2evaluation.Repository }{},
 				EvalDatasetsRepo:          struct{ v2evaluation.DatasetRepository }{},
 				EvalRunsRepo:              struct{ v2evaluation.RunRepository }{},
-				ProjectAccessQuerier:      &memberOfProject{project: "7"},
-				ProjectPermissionResolver: fakePermissionResolver{granted: granted, forProject: "7"},
+				ProjectAccessQuerier:      &memberOfProject{project: "00000000-0000-0000-0000-000000000007"},
+				ProjectPermissionResolver: fakePermissionResolver{granted: granted, forProject: "00000000-0000-0000-0000-000000000007"},
 			})
 			request := httptest.NewRequest(route.method, core+route.path, strings.NewReader(`{}`))
 			request.Header.Set("Content-Type", "application/json")

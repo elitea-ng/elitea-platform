@@ -5,7 +5,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"math"
 	"testing"
 	"time"
 
@@ -52,7 +51,7 @@ func (f *fakeAgentMemorySink) ForgetAgentMemory(_ context.Context, _ AgentMemory
 func agentMemoryService(t *testing.T, sink *fakeAgentMemorySink, conversation string) *RuntimeAgentMemoryService {
 	t.Helper()
 	authorizer := agentRuntimeContextAuthorizerFunc(func(context.Context, ContentClaim) (RuntimeContextAuthorization, error) {
-		return RuntimeContextAuthorization{ResourceProjectID: 7, ActorID: "3", ConversationID: conversation}, nil
+		return RuntimeContextAuthorization{ResourceProjectID: objectids.ProjectIDFromTestNumber(7), ActorID: "3", ConversationID: conversation}, nil
 	})
 	service, err := NewRuntimeAgentMemoryService(authorizer, sink)
 	if err != nil {
@@ -63,7 +62,7 @@ func agentMemoryService(t *testing.T, sink *fakeAgentMemorySink, conversation st
 
 func attendedRun() AgentMemoryRun {
 	return AgentMemoryRun{
-		ProjectID: 7, ApplicationID: 11, ActorID: 3, ConversationUUID: "c-1",
+		ProjectID: objectids.ProjectIDFromTestNumber(7), ApplicationID: objectids.ApplicationIDFromTestNumber(11), ActorID: 3, ConversationUUID: "c-1",
 		Settings: agentmemory.DefaultNew, Attended: true, Present: map[int64]string{3: "Dana"},
 	}
 }
@@ -93,7 +92,7 @@ func TestRuntimeAgentMemoryRememberDecidesTheStatus(t *testing.T) {
 		if got.Status != string(c.want) || len(sink.writes) != 1 || sink.writes[0].Status != c.want {
 			t.Fatalf("%s: got %+v %+v", c.name, got, sink.writes)
 		}
-		if got.ProjectID != 7 || got.SchemaVersion != RuntimeAgentMemoryRememberSchemaVersion {
+		if got.ProjectID != objectids.ProjectIDFromTestNumber(7) || got.SchemaVersion != RuntimeAgentMemoryRememberSchemaVersion {
 			t.Fatalf("%s: envelope %+v", c.name, got)
 		}
 	}
@@ -114,8 +113,8 @@ func TestRuntimeAgentMemoryRememberRefusals(t *testing.T) {
 		{"about an absent person", func(run *AgentMemoryRun) { run.Present = nil }, RuntimeAgentMemoryRememberRequest{Kind: "preference", Content: "bullets", AboutUser: true}, ErrContentRejected},
 		{"writes off", func(run *AgentMemoryRun) { run.Settings.Write = agentmemory.WriteOff }, RuntimeAgentMemoryRememberRequest{Kind: "fact", Content: "uses pnpm"}, ErrContentRejected},
 		{"memory disabled", func(run *AgentMemoryRun) { run.Settings = agentmemory.Off }, RuntimeAgentMemoryRememberRequest{Kind: "fact", Content: "uses pnpm"}, ErrContentRejected},
-		{"no agent", func(run *AgentMemoryRun) { run.ApplicationID = 0 }, RuntimeAgentMemoryRememberRequest{Kind: "fact", Content: "uses pnpm"}, ErrContentRejected},
-		{"another project", func(run *AgentMemoryRun) { run.ProjectID = 8 }, RuntimeAgentMemoryRememberRequest{Kind: "fact", Content: "uses pnpm"}, ErrContentUnauthorized},
+		{"no agent", func(run *AgentMemoryRun) { run.ApplicationID = objectids.ApplicationIDFromTestNumber(0) }, RuntimeAgentMemoryRememberRequest{Kind: "fact", Content: "uses pnpm"}, ErrContentRejected},
+		{"another project", func(run *AgentMemoryRun) { run.ProjectID = objectids.ProjectIDFromTestNumber(8) }, RuntimeAgentMemoryRememberRequest{Kind: "fact", Content: "uses pnpm"}, ErrContentUnauthorized},
 		{"another conversation", func(run *AgentMemoryRun) { run.ConversationUUID = "c-2" }, RuntimeAgentMemoryRememberRequest{Kind: "fact", Content: "uses pnpm"}, ErrContentUnauthorized},
 	}
 	for _, c := range cases {
@@ -189,31 +188,27 @@ func TestRuntimeAgentMemoryNestedTargetValidationAndSkew(t *testing.T) {
 
 	badTargets := []struct {
 		name string
-		app  int64
-		ver  int64
+		app  objectids.ApplicationID
+		ver  objectids.ApplicationVersionID
 	}{
-		{"only app id", 42, 0},
-		{"only version id", 0, 9},
-		{"negative app id", -1, 9},
-		{"negative version id", 42, -1},
-		{"overflow app id", math.MaxInt32 + 1, 9},
-		{"overflow version id", 42, math.MaxInt32 + 1},
+		{"only app id", objectids.ApplicationIDFromTestNumber(42), objectids.ApplicationVersionID{}},
+		{"only version id", objectids.ApplicationID{}, objectids.ApplicationVersionIDFromTestNumber(9)},
 	}
 	for _, tc := range badTargets {
 		sink := &fakeAgentMemorySink{run: attendedRun()}
 		svc := agentMemoryService(t, sink, "c-1")
 		if _, err := svc.Remember(ctx, claim, RuntimeAgentMemoryRememberRequest{
-			Kind: "fact", Content: "note", TargetApplicationID: objectids.ApplicationID(tc.app), TargetVersionID: objectids.ApplicationVersionID(tc.ver),
+			Kind: "fact", Content: "note", TargetApplicationID: tc.app, TargetVersionID: tc.ver,
 		}); !errors.Is(err, ErrContentRejected) {
 			t.Fatalf("remember %s: want ErrContentRejected, got %v", tc.name, err)
 		}
 		if _, err := svc.Recall(ctx, claim, RuntimeAgentMemoryRecallRequest{
-			Query: "q", TargetApplicationID: objectids.ApplicationID(tc.app), TargetVersionID: objectids.ApplicationVersionID(tc.ver),
+			Query: "q", TargetApplicationID: tc.app, TargetVersionID: tc.ver,
 		}); !errors.Is(err, ErrContentRejected) {
 			t.Fatalf("recall %s: want ErrContentRejected, got %v", tc.name, err)
 		}
 		if _, err := svc.Forget(ctx, claim, RuntimeAgentMemoryForgetRequest{
-			EntryID: "5", TargetApplicationID: objectids.ApplicationID(tc.app), TargetVersionID: objectids.ApplicationVersionID(tc.ver),
+			EntryID: "5", TargetApplicationID: tc.app, TargetVersionID: tc.ver,
 		}); !errors.Is(err, ErrContentRejected) {
 			t.Fatalf("forget %s: want ErrContentRejected, got %v", tc.name, err)
 		}
@@ -221,25 +216,25 @@ func TestRuntimeAgentMemoryNestedTargetValidationAndSkew(t *testing.T) {
 
 	// Valid nested target passes to sink and fails closed if sink returns another app.
 	mismatched := attendedRun()
-	mismatched.ApplicationID = 11 // root, not requested 42
+	mismatched.ApplicationID = objectids.ApplicationIDFromTestNumber(11) // root, not requested 42
 	sink := &fakeAgentMemorySink{run: mismatched}
 	if _, err := agentMemoryService(t, sink, "c-1").Recall(ctx, claim, RuntimeAgentMemoryRecallRequest{
-		Query: "q", TargetApplicationID: 42, TargetVersionID: 9,
+		Query: "q", TargetApplicationID: objectids.ApplicationIDFromTestNumber(42), TargetVersionID: objectids.ApplicationVersionIDFromTestNumber(9),
 	}); !errors.Is(err, ErrContentUnauthorized) {
 		t.Fatalf("mismatched sink app id: want ErrContentUnauthorized, got %v", err)
 	}
-	if sink.lastTarget != (AgentMemoryTarget{ApplicationID: 42, VersionID: 9}) {
+	if sink.lastTarget != (AgentMemoryTarget{ApplicationID: objectids.ApplicationIDFromTestNumber(42), VersionID: objectids.ApplicationVersionIDFromTestNumber(9)}) {
 		t.Fatalf("lastTarget = %+v, want {42 9}", sink.lastTarget)
 	}
 
 	// Matching nested target succeeds; unattended nested write lands pending (D3).
 	nestedRun := attendedRun()
-	nestedRun.ApplicationID = 42
-	nestedRun.DelegatedFromApplicationID = 11
+	nestedRun.ApplicationID = objectids.ApplicationIDFromTestNumber(42)
+	nestedRun.DelegatedFromApplicationID = objectids.ApplicationIDFromTestNumber(11)
 	nestedRun.Attended = false
 	sink = &fakeAgentMemorySink{run: nestedRun}
 	got, err := agentMemoryService(t, sink, "c-1").Remember(ctx, claim, RuntimeAgentMemoryRememberRequest{
-		Kind: "fact", Content: "nested note", TargetApplicationID: 42, TargetVersionID: 9,
+		Kind: "fact", Content: "nested note", TargetApplicationID: objectids.ApplicationIDFromTestNumber(42), TargetVersionID: objectids.ApplicationVersionIDFromTestNumber(9),
 	})
 	if err != nil || got.Status != string(agentmemory.StatusPending) {
 		t.Fatalf("nested remember: got %+v, err %v", got, err)
@@ -250,7 +245,7 @@ func TestRuntimeAgentMemoryNestedTargetValidationAndSkew(t *testing.T) {
 	// unknown extra field fails closed.
 	for _, body := range []string{
 		`{"kind":"fact","content":"root note","about_user":false,"from_tool_output":false}`,
-		`{"kind":"fact","content":"nested note","about_user":false,"from_tool_output":false,"target_application_id":42,"target_version_id":9}`,
+		`{"kind":"fact","content":"nested note","about_user":false,"from_tool_output":false,"target_application_id":"00000000-0000-0000-0000-000000000042","target_version_id":"00000000-0000-0000-0000-000000000009"}`,
 	} {
 		var req RuntimeAgentMemoryRememberRequest
 		dec := json.NewDecoder(bytes.NewReader([]byte(body)))
@@ -258,6 +253,11 @@ func TestRuntimeAgentMemoryNestedTargetValidationAndSkew(t *testing.T) {
 		if err := dec.Decode(&req); err != nil {
 			t.Fatalf("strict decode %s: %v", body, err)
 		}
+	}
+	// An id that is a number (the form before the switch) is a malformed body.
+	var numeric RuntimeAgentMemoryRememberRequest
+	if err := json.Unmarshal([]byte(`{"kind":"fact","content":"x","target_application_id":42}`), &numeric); err == nil {
+		t.Fatal("a number was accepted as the target agent id")
 	}
 	var unknown RuntimeAgentMemoryRememberRequest
 	dec := json.NewDecoder(bytes.NewReader([]byte(`{"kind":"fact","content":"x","unexpected":1}`)))

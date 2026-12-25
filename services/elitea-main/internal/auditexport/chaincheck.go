@@ -67,6 +67,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securityaudit"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal"
@@ -141,6 +142,10 @@ type chainSource struct {
 	// cursorAnchor: one cursor position covers one chain partition, so the
 	// cursor keeps the last chain values (admin_audit, the signal ledger).
 	cursorAnchor bool
+	// joinSQL, when set, reads the hash a partition's first row may start at
+	// instead of the zero hash ($1 the partition): the last hash of the chain
+	// that is closed to it (ADR-0068). No row: it starts at the zero hash.
+	joinSQL string
 }
 
 // chainRow is one checked row of a batch.
@@ -258,7 +263,13 @@ func (c *chainChecker) findings(ctx context.Context, rows []chainRow, anchor cha
 		}
 		if r.key.seq == 1 {
 			if !bytes.Equal(r.prev, securityaudit.ZeroHash[:]) {
-				findings = append(findings, chainFinding{key: r.key, status: chainStateBroken, reason: securitysignal.ReasonChainLinkMismatch})
+				joined, err := c.startsAtClosedChain(ctx, r)
+				if err != nil {
+					return nil, err
+				}
+				if !joined {
+					findings = append(findings, chainFinding{key: r.key, status: chainStateBroken, reason: securitysignal.ReasonChainLinkMismatch})
+				}
 			}
 			continue
 		}
@@ -300,6 +311,27 @@ func (c *chainChecker) findings(ctx context.Context, rows []chainRow, anchor cha
 		}
 	}
 	return findings, nil
+}
+
+// startsAtClosedChain reports whether the first row of a chain starts at the
+// last hash of the chain that was closed to its partition, as the switch
+// writes it (ADR-0068), instead of at the zero hash.
+func (c *chainChecker) startsAtClosedChain(ctx context.Context, r chainRow) (bool, error) {
+	if c.src.joinSQL == "" {
+		return false, nil
+	}
+	var end []byte
+	err := c.db.QueryRow(ctx, c.src.joinSQL, r.key.partition).Scan(&end)
+	var pgErr *pgconn.PgError
+	const undefinedColumn = "42703"
+	if errors.Is(err, pgx.ErrNoRows) || errors.As(err, &pgErr) && pgErr.Code == undefinedColumn {
+		// No such chain, or a database before the switch storage (shared 0432).
+		return false, nil
+	}
+	if err != nil {
+		return false, fmt.Errorf("chain check: read the chain closed to %s: %w", r.key.partition, err)
+	}
+	return bytes.Equal(r.prev, end), nil
 }
 
 func compareFindings(a, b chainFinding) int {
@@ -655,8 +687,13 @@ func (r *AuditEventsRelay) checkChain(
 	var anchor chainAnchor
 	if r.chain.src.cursorAnchor && chainSeq != nil && len(chainHash) == len(securityaudit.ZeroHash) {
 		key := chainKey{partition: r.spec.chainPartition, seq: *chainSeq}
-		if r.spec.partitioned {
+		switch {
+		case r.spec.partitioned:
 			key.partition = partition
+		case r.spec.stream == StreamAdminAudit:
+			// The chain the cursor's values are in: "0" or, after the
+			// switch, the chain it is closed to.
+			key.partition = adminChainPartition(ctx, r.db, chainSeq, chainHash)
 		}
 		if r.chain.src.epochs {
 			key.epoch = from.txid

@@ -33,6 +33,7 @@ use zeroize::Zeroizing;
 use super::gateway_call::build_request;
 use super::openai_compatible_facade::{ModelGatewayClient, ModelGatewayTransport};
 use super::runtime_context::ClaimScopedEliteaContext;
+use elitea_object_ids::ProjectId;
 
 /// What the worker lends the web families (#1238) beside a claim's meter:
 /// the egress allowlist provider calls are held to, and the origin the
@@ -89,7 +90,7 @@ const MAX_ANSWER_BYTES: usize = 64 * 1024;
 pub(crate) struct GatewayMeter {
     transport: Arc<dyn ModelGatewayTransport>,
     token: Zeroizing<String>,
-    project_id: u64,
+    project_id: ProjectId,
     execution_id: String,
 }
 
@@ -383,7 +384,7 @@ mod tests {
         assert_eq!(admission.nano_usd_per_unit, 8_000_000);
         let seen = gateway.seen.lock().expect("seen");
         assert_eq!(seen[0].path, METERED_ADMIT_ROUTE);
-        assert_eq!(seen[0].project, "17");
+        assert_eq!(seen[0].project, "00000000-0000-0000-0000-000000000017");
         assert_eq!(seen[0].authorization, "Bearer claim-pat");
         assert_eq!(seen[0].execution, "claim-execution");
         assert_eq!(

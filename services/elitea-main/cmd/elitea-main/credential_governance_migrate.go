@@ -6,8 +6,8 @@ package main
 //
 // Usage:
 //
-//	elitea-main credential-governance migrate-references [--project N] [--json]          # dry run (default)
-//	elitea-main credential-governance migrate-references --apply --operator USER_ID [--project N] [--json]
+//	elitea-main credential-governance migrate-references [--project GUID] [--json]          # dry run (default)
+//	elitea-main credential-governance migrate-references --apply --operator USER_ID [--project GUID] [--json]
 //	elitea-main credential-governance migrate-references --apply --operator USER_ID --copy-to vault [--policy-revision ID]
 //
 // It reads DATABASE_URL (and, for --copy-to vault, SECRETS_MASTER_KEY and the
@@ -249,7 +249,7 @@ func migrateSecretsFromEnv(lookup func(string) (string, bool), pool *pgxpool.Poo
 // runCredentialGovernance dispatches `elitea-main credential-governance`.
 func runCredentialGovernance(ctx context.Context, args []string, lookup func(string) (string, bool), stdout, stderr io.Writer) int {
 	if len(args) == 0 || args[0] != migrateReferencesSubcommand {
-		_, _ = fmt.Fprintln(stderr, "usage: elitea-main credential-governance migrate-references [--apply --operator USER_ID] [--project N] [--copy-to vault] [--json]")
+		_, _ = fmt.Fprintln(stderr, "usage: elitea-main credential-governance migrate-references [--apply --operator USER_ID] [--project GUID] [--copy-to vault] [--json]")
 		return 2
 	}
 	return runMigrateReferences(ctx, args[1:], lookup, stdout, stderr, defaultMigrateDeps())
@@ -269,7 +269,7 @@ func runMigrateReferences(ctx context.Context, args []string, lookup func(string
 	flags.SetOutput(stderr)
 	dryRun := flags.Bool("dry-run", false, "list the proposed references and write nothing (the default)")
 	apply := flags.Bool("apply", false, "stage the references (state staged only)")
-	project := flags.Int64("project", 0, "one tenant project id (default: every project)")
+	project := flags.String("project", "", "the GUID of one tenant project (default: every project)")
 	operator := flags.String("operator", "", "with --apply: the auth_core user id recorded as staged_by")
 	copyTo := flags.String("copy-to", "", "\"vault\": copy each static secret from pgvault to Vault/OpenBao (CAS, ledger)")
 	revision := flags.String("policy-revision", "", "with --copy-to vault: the policy revision the secret store calls name (default: the configured revision)")
@@ -277,7 +277,16 @@ func runMigrateReferences(ctx context.Context, args []string, lookup func(string
 	if err := flags.Parse(args); err != nil || flags.NArg() != 0 {
 		return 2
 	}
-	opts := migrateOptions{apply: *apply, projectID: objectids.ProjectIDFromInt64(*project), operator: strings.TrimSpace(*operator),
+	var projectID objectids.ProjectID
+	projectGiven := strings.TrimSpace(*project) != ""
+	if projectGiven {
+		var ok bool
+		if projectID, ok = objectids.Param[objectids.ProjectID](strings.TrimSpace(*project)); !ok {
+			_, _ = fmt.Fprintln(stderr, "--project must be the GUID of a project")
+			return 2
+		}
+	}
+	opts := migrateOptions{apply: *apply, projectID: projectID, operator: strings.TrimSpace(*operator),
 		copyToVault: *copyTo == "vault", policyRevision: strings.TrimSpace(*revision), json: *asJSON}
 	switch {
 	case *dryRun && *apply:
@@ -285,9 +294,6 @@ func runMigrateReferences(ctx context.Context, args []string, lookup func(string
 		return 2
 	case *copyTo != "" && *copyTo != "vault":
 		_, _ = fmt.Fprintln(stderr, "--copy-to takes only \"vault\"")
-		return 2
-	case *project < 0:
-		_, _ = fmt.Fprintln(stderr, "--project must be a project id")
 		return 2
 	case !opts.apply && opts.operator != "":
 		_, _ = fmt.Fprintln(stderr, "--operator only applies together with --apply")
@@ -406,15 +412,16 @@ type referenceMigration struct {
 	migrated map[string]repos.CredentialReferenceRecord
 }
 
-func (m *referenceMigration) projects(ctx context.Context) ([]int64, error) {
-	if m.opts.projectID > 0 {
-		return []int64{m.opts.projectID.Int64()}, nil
+func (m *referenceMigration) projects(ctx context.Context) ([]objectids.ProjectID, error) {
+	if m.opts.projectID.Valid() {
+		return []objectids.ProjectID{m.opts.projectID}, nil
 	}
-	rows, err := m.pool.Query(ctx, `SELECT id::bigint FROM centry.project ORDER BY id`)
+	// The order is only a stable walk through the projects, nobody reads it.
+	rows, err := m.pool.Query(ctx, `SELECT id FROM centry.project ORDER BY id`)
 	if err != nil {
 		return nil, fmt.Errorf("list projects: %w", err)
 	}
-	return pgx.CollectRows(rows, pgx.RowTo[int64])
+	return pgx.CollectRows(rows, pgx.RowTo[objectids.ProjectID])
 }
 
 func (m *referenceMigration) run(ctx context.Context) ([]migrateItem, error) {
@@ -426,12 +433,12 @@ func (m *referenceMigration) run(ctx context.Context) ([]migrateItem, error) {
 	for _, project := range projects {
 		planned, err := m.plan(ctx, project)
 		if err != nil {
-			return items, fmt.Errorf("project %d: %w", project, err)
+			return items, fmt.Errorf("project %s: %w", project, err)
 		}
 		for _, item := range planned {
 			if item.action != migrateSkipped {
 				if err := m.settle(ctx, &item); err != nil {
-					return items, fmt.Errorf("project %d toolkit %d: %w", project, item.ToolkitID, err)
+					return items, fmt.Errorf("project %s toolkit %s: %w", project, item.ToolkitID, err)
 				}
 			}
 			item.Action = string(item.action)
@@ -441,8 +448,8 @@ func (m *referenceMigration) run(ctx context.Context) ([]migrateItem, error) {
 	return items, nil
 }
 
-func (m *referenceMigration) tableExists(ctx context.Context, project int64, table string) (bool, error) {
-	name, err := tenantschema.Name(strconv.FormatInt(project, 10))
+func (m *referenceMigration) tableExists(ctx context.Context, project objectids.ProjectID, table string) (bool, error) {
+	name, err := tenantschema.Name(project.String())
 	if err != nil {
 		return false, nil
 	}
@@ -452,7 +459,7 @@ func (m *referenceMigration) tableExists(ctx context.Context, project int64, tab
 }
 
 type migrateToolkit struct {
-	id          int64
+	id          objectids.ToolkitID
 	toolkitType string
 	settings    map[string]any
 	// unreadable is a settings value that does not decode to an object.
@@ -465,8 +472,8 @@ type migrateConfiguration struct {
 }
 
 // plan reads one project's toolkits and applies the rule. It writes nothing.
-func (m *referenceMigration) plan(ctx context.Context, project int64) ([]migrateItem, error) {
-	schema, err := tenantschema.QuoteInt(project)
+func (m *referenceMigration) plan(ctx context.Context, project objectids.ProjectID) ([]migrateItem, error) {
+	schema, err := tenantschema.Quote(project.String())
 	if err != nil {
 		return nil, err
 	}
@@ -477,7 +484,7 @@ func (m *referenceMigration) plan(ctx context.Context, project int64) ([]migrate
 	if err != nil {
 		return nil, err
 	}
-	rows, err := m.pool.Query(ctx, fmt.Sprintf(`SELECT id::bigint, type, settings::text FROM %s.elitea_tools ORDER BY id`, schema))
+	rows, err := m.pool.Query(ctx, fmt.Sprintf(`SELECT id, type, settings::text FROM %s.elitea_tools ORDER BY id`, schema))
 	if err != nil {
 		return nil, fmt.Errorf("read toolkits: %w", err)
 	}
@@ -523,7 +530,7 @@ func (m *referenceMigration) plan(ctx context.Context, project int64) ([]migrate
 
 // configurations reads one project's configurations once, keyed by
 // elitea_title (unique per project).
-func (m *referenceMigration) configurations(ctx context.Context, project int64, schema string) (map[string]migrateConfiguration, error) {
+func (m *referenceMigration) configurations(ctx context.Context, project objectids.ProjectID, schema string) (map[string]migrateConfiguration, error) {
 	rows, err := m.pool.Query(ctx, fmt.Sprintf(
 		`SELECT elitea_title, uuid::text, type, data::text FROM %s.configuration WHERE project_id = $1`, schema), project)
 	if err != nil {
@@ -555,8 +562,8 @@ func skip(item migrateItem, reason string) (migrateItem, bool, error) {
 // planToolkit applies the rule to one toolkit. include is false for a
 // toolkit that holds no credential the rule knows about. A nil
 // configurations map is a project with no configuration table.
-func (m *referenceMigration) planToolkit(project int64, configurations map[string]migrateConfiguration, t migrateToolkit) (migrateItem, bool, error) {
-	item := migrateItem{ProjectID: objectids.ProjectIDFromInt64(project), ToolkitID: objectids.ToolkitIDFromInt64(t.id), ToolkitType: t.toolkitType, ProviderType: t.toolkitType,
+func (m *referenceMigration) planToolkit(project objectids.ProjectID, configurations map[string]migrateConfiguration, t migrateToolkit) (migrateItem, bool, error) {
+	item := migrateItem{ProjectID: project, ToolkitID: t.id, ToolkitType: t.toolkitType, ProviderType: t.toolkitType,
 		Backend: secretstore.BackendPGVault}
 	if t.unreadable {
 		// Never silently absent: the operator must see the toolkit the run
@@ -675,7 +682,7 @@ func (m *referenceMigration) planMCP(item migrateItem, t migrateToolkit) (migrat
 		return skip(item, "toolkit_not_governable")
 	}
 	item.TargetIdentity, item.Class, item.Locator = target, string(credentialgrant.ClassOAuthDelegated), migrateReferencesOAuthLocator
-	item.migratedFrom = "mcp:" + strconv.FormatInt(t.id, 10)
+	item.migratedFrom = "mcp:" + t.id.String()
 	item.action = migrateProposed
 	return item, true, nil
 }
@@ -689,8 +696,8 @@ func sealedSecretName(value string) (string, bool) {
 	return name, name != ""
 }
 
-func migrateVaultPath(project int64, configurationUUID string) string {
-	return "elitea/projects/" + strconv.FormatInt(project, 10) + "/credentials/" + configurationUUID
+func migrateVaultPath(project objectids.ProjectID, configurationUUID string) string {
+	return "elitea/projects/" + project.String() + "/credentials/" + configurationUUID
 }
 
 // migrateKeyMapName is the pgvault name of a configuration's composite
@@ -735,12 +742,12 @@ func keyMapValue(token, username []byte) []byte {
 
 // findMigrated is FindMigrated, memoised for the run. A miss is remembered
 // as the zero record.
-func (m *referenceMigration) findMigrated(ctx context.Context, project int64, migratedFrom string) (repos.CredentialReferenceRecord, bool, error) {
+func (m *referenceMigration) findMigrated(ctx context.Context, project objectids.ProjectID, migratedFrom string) (repos.CredentialReferenceRecord, bool, error) {
 	key := migratedKey(project, migratedFrom)
 	if rec, ok := m.migrated[key]; ok {
 		return rec, rec.ID != "", nil
 	}
-	rec, found, err := m.store.FindMigrated(ctx, objectids.ProjectIDFromInt64(project), migratedFrom)
+	rec, found, err := m.store.FindMigrated(ctx, project, migratedFrom)
 	if err != nil {
 		return repos.CredentialReferenceRecord{}, false, err
 	}
@@ -748,15 +755,15 @@ func (m *referenceMigration) findMigrated(ctx context.Context, project int64, mi
 	return rec, found, nil
 }
 
-func (m *referenceMigration) remember(project int64, migratedFrom string, rec repos.CredentialReferenceRecord) {
+func (m *referenceMigration) remember(project objectids.ProjectID, migratedFrom string, rec repos.CredentialReferenceRecord) {
 	if m.migrated == nil {
 		m.migrated = map[string]repos.CredentialReferenceRecord{}
 	}
 	m.migrated[migratedKey(project, migratedFrom)] = rec
 }
 
-func migratedKey(project int64, migratedFrom string) string {
-	return strconv.FormatInt(project, 10) + "/" + migratedFrom
+func migratedKey(project objectids.ProjectID, migratedFrom string) string {
+	return project.String() + "/" + migratedFrom
 }
 
 // copyPending is a static reference staged at generation 0 whose secret
@@ -779,7 +786,7 @@ func copyPending(rec repos.CredentialReferenceRecord) bool {
 // generation 0). A rerun that finds a reference still at generation 0
 // completes its write under that same id.
 func (m *referenceMigration) settle(ctx context.Context, item *migrateItem) error {
-	existing, found, err := m.findMigrated(ctx, item.ProjectID.Int64(), item.migratedFrom)
+	existing, found, err := m.findMigrated(ctx, item.ProjectID, item.migratedFrom)
 	if err != nil {
 		return err
 	}
@@ -827,7 +834,7 @@ func (m *referenceMigration) settle(ctx context.Context, item *migrateItem) erro
 		}
 		created = true
 	}
-	m.remember(item.ProjectID.Int64(), item.migratedFrom, rec)
+	m.remember(item.ProjectID, item.migratedFrom, rec)
 	item.fill(rec)
 	item.action = migrateStaged
 	if !created {
@@ -981,7 +988,7 @@ func printMigrateItems(w io.Writer, items []migrateItem, opts migrateOptions) {
 	_, _ = fmt.Fprintln(table, "ACTION\tPROJECT\tTOOLKIT\tTYPE\tCLASS\tTARGET\tSECRET\tREFERENCE\tSTATE\tREASON")
 	for _, item := range items {
 		counts[item.Action]++
-		_, _ = fmt.Fprintf(table, "%s\t%d\t%d\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n", item.Action, item.ProjectID, item.ToolkitID,
+		_, _ = fmt.Fprintf(table, "%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n", item.Action, item.ProjectID, item.ToolkitID,
 			item.ToolkitType, dash(item.Class), dash(item.TargetIdentity), dash(item.SecretLocation),
 			dash(item.CredentialReferenceID), dash(item.State), dash(item.Reason))
 	}

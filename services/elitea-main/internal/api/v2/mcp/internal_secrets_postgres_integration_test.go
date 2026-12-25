@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"testing"
 
@@ -26,26 +27,26 @@ func TestInternalSecretToolsLeaveEncryptedVaultToTheForm(t *testing.T) {
 		toolValue = "internal-mcp-private-marker-tool"
 	)
 
-	list, err := executor.Execute(ctx, 1, 73, internalListSecrets, nil)
+	list, err := executor.Execute(ctx, objectids.ProjectIDFromTestNumber(1), 73, internalListSecrets, nil)
 	if err != nil || list.status != http.StatusOK || string(list.body) != "[]" {
 		t.Fatalf("initial list: status=%d error=%v body=%s", list.status, err, list.body)
 	}
 
-	created, err := executor.Execute(ctx, 1, 73, internalCreateSecret, map[string]any{"name": name})
+	created, err := executor.Execute(ctx, objectids.ProjectIDFromTestNumber(1), 73, internalCreateSecret, map[string]any{"name": name})
 	if err != nil || created.status != http.StatusOK {
 		t.Fatalf("create: status=%d error=%v body=%s", created.status, err, created.body)
 	}
-	if after, _ := executor.Execute(ctx, 1, 73, internalListSecrets, nil); string(after.body) != "[]" {
+	if after, _ := executor.Execute(ctx, objectids.ProjectIDFromTestNumber(1), 73, internalListSecrets, nil); string(after.body) != "[]" {
 		t.Fatalf("create_secret stored a secret: %s", after.body)
 	}
 
 	// The person saves the value in the form (the same vault handler).
 	seeded, err := invokeInternalHandler(ctx, http.MethodPost, nil,
-		map[string]any{"name": name, "value": formValue}, map[string]string{"projectID": "1"}, handler.Create)
+		map[string]any{"name": name, "value": formValue}, map[string]string{"projectID": homeProjectText}, handler.Create)
 	if err != nil || seeded.status != http.StatusCreated {
 		t.Fatalf("form create: status=%d error=%v body=%s", seeded.status, err, seeded.body)
 	}
-	listed, err := executor.Execute(ctx, 1, 73, internalListSecrets, nil)
+	listed, err := executor.Execute(ctx, objectids.ProjectIDFromTestNumber(1), 73, internalListSecrets, nil)
 	var items []map[string]any
 	if err != nil || json.Unmarshal(listed.body, &items) != nil || len(items) != 1 || items[0]["name"] != name ||
 		bytes.Contains(listed.body, []byte(formValue)) {
@@ -62,7 +63,7 @@ func TestInternalSecretToolsLeaveEncryptedVaultToTheForm(t *testing.T) {
 		{internalUpdateSecret, map[string]any{"secret": name, "value": toolValue}, http.StatusForbidden},
 		{internalCreateSecret, map[string]any{"name": "OTHER", "value": toolValue}, http.StatusForbidden},
 	} {
-		result, err := executor.Execute(ctx, 1, 73, call.operation, call.arguments)
+		result, err := executor.Execute(ctx, objectids.ProjectIDFromTestNumber(1), 73, call.operation, call.arguments)
 		if err != nil || result.status != call.status || bytes.Contains(result.body, []byte(toolValue)) {
 			t.Fatalf("%s: status=%d error=%v body=%s", call.operation, result.status, err, result.body)
 		}
@@ -72,7 +73,7 @@ func TestInternalSecretToolsLeaveEncryptedVaultToTheForm(t *testing.T) {
 	}
 
 	plain, err := invokeInternalHandler(ctx, http.MethodGet, nil, nil,
-		map[string]string{"projectID": "1", "name": name}, handler.Get)
+		map[string]string{"projectID": homeProjectText, "name": name}, handler.Get)
 	if err != nil || plain.status != http.StatusOK || !bytes.Contains(plain.body, []byte(formValue)) {
 		t.Fatalf("direct vault verification: status=%d error=%v body=%s", plain.status, err, plain.body)
 	}
@@ -84,7 +85,7 @@ func TestInternalSecretToolsLeaveEncryptedVaultToTheForm(t *testing.T) {
 func readProjectVault(ctx context.Context, t *testing.T, pool *pgxpool.Pool) []byte {
 	t.Helper()
 	var encrypted []byte
-	if err := pool.QueryRow(ctx, `SELECT data FROM centry.secrets_data WHERE id = 'project-1'`).Scan(&encrypted); err != nil {
+	if err := pool.QueryRow(ctx, `SELECT data FROM centry.secrets_data WHERE id = $1`, "project-"+homeProjectText).Scan(&encrypted); err != nil {
 		t.Fatalf("read encrypted vault: %v", err)
 	}
 	return encrypted

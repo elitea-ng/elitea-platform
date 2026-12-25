@@ -33,14 +33,20 @@ func (s inputStub) InputEntries(_ context.Context, _ string, ids []string) (map[
 	return out, nil
 }
 
+// classKey is the registry row a fixture declares classes on.
+type classKey struct {
+	project     objectids.ProjectID
+	application objectids.ApplicationID
+}
+
 type classesStub struct {
-	classes map[[2]int64][]string
+	classes map[classKey][]string
 	reads   int
 }
 
 func (s *classesStub) AgentDataClasses(_ context.Context, projectID objectids.ProjectID, applicationID objectids.ApplicationID) ([]string, error) {
 	s.reads++
-	return s.classes[[2]int64{projectID.Int64(), applicationID.Int64()}], nil
+	return s.classes[classKey{projectID, applicationID}], nil
 }
 
 func agentInput(t *testing.T, application string) []byte {
@@ -54,7 +60,7 @@ func agentInput(t *testing.T, application string) []byte {
 
 func agentCommand() *runtimev1.WorkerCommandV1 {
 	return &runtimev1.WorkerCommandV1{
-		ResourceProjectId: "17",
+		ResourceProjectId: pid(17).String(),
 		InputBundleRef:    &runtimev1.ExecutionInputBundleReferenceV1{InputBundleId: "bundle-1"},
 		CapabilityCommand: &runtimev1.WorkerCommandV1_AgentExecution{
 			AgentExecution: &runtimev1.AgentExecutionCommandV1{RequestEntryId: "request"},
@@ -62,7 +68,7 @@ func agentCommand() *runtimev1.WorkerCommandV1 {
 	}
 }
 
-func resolver(t *testing.T, settings platformconfig.DelegationSettings, input []byte, classes map[[2]int64][]string) (*Resolver, *classesStub) {
+func resolver(t *testing.T, settings platformconfig.DelegationSettings, input []byte, classes map[classKey][]string) (*Resolver, *classesStub) {
 	t.Helper()
 	reader := &classesStub{classes: classes}
 	resolved, err := NewResolver(settingsStub{settings: settings}, inputStub{"request": input}, reader)
@@ -83,8 +89,8 @@ func savedDefaults() platformconfig.DelegationSettings {
 // workers, and an older worker rejects field 67.
 func TestAnUnsavedSectionLeavesTheCommandUnchanged(t *testing.T) {
 	t.Parallel()
-	r, classes := resolver(t, platformconfig.DefaultDelegationSettings(), agentInput(t, `{"id":5}`),
-		map[[2]int64][]string{{17, 5}: {"pii"}})
+	r, classes := resolver(t, platformconfig.DefaultDelegationSettings(), agentInput(t, `{"id":`+aj(5)+`}`),
+		map[classKey][]string{{pid(17), aid(5)}: {"pii"}})
 	policy, err := r.WorkerDelegationPolicy(context.Background(), agentCommand())
 	if err != nil || policy != nil {
 		t.Fatalf("policy = %v, err = %v; want nil, nil", policy, err)
@@ -111,7 +117,7 @@ func TestASavedDefaultSectionIsSent(t *testing.T) {
 func TestTheSettingAndTheRootDataClassesTravelOnTheCommand(t *testing.T) {
 	t.Parallel()
 	r, _ := resolver(t, platformconfig.DelegationSettings{MaxDepth: 2, Mode: platformconfig.DelegationReport, Stored: true},
-		agentInput(t, `{"id":5,"version_id":9}`), map[[2]int64][]string{{17, 5}: {"pii", "finance.restricted"}})
+		agentInput(t, `{"id":`+aj(5)+`,"version_id":`+vj(9)+`}`), map[classKey][]string{{pid(17), aid(5)}: {"pii", "finance.restricted"}})
 	policy, err := r.WorkerDelegationPolicy(context.Background(), agentCommand())
 	if err != nil {
 		t.Fatal(err)
@@ -139,8 +145,8 @@ func TestTheSettingAndTheRootDataClassesTravelOnTheCommand(t *testing.T) {
 
 func TestRootDataClassesTravelWithSavedDefaults(t *testing.T) {
 	t.Parallel()
-	r, _ := resolver(t, savedDefaults(), agentInput(t, `{"id":5}`),
-		map[[2]int64][]string{{17, 5}: {"pii"}})
+	r, _ := resolver(t, savedDefaults(), agentInput(t, `{"id":`+aj(5)+`}`),
+		map[classKey][]string{{pid(17), aid(5)}: {"pii"}})
 	policy, err := r.WorkerDelegationPolicy(context.Background(), agentCommand())
 	if err != nil {
 		t.Fatal(err)
@@ -194,8 +200,8 @@ func TestAnUnreadableSettingIsRetried(t *testing.T) {
 
 func TestAMalformedRegistryRowIsNeverNoClass(t *testing.T) {
 	t.Parallel()
-	r, _ := resolver(t, savedDefaults(), agentInput(t, `{"id":5}`),
-		map[[2]int64][]string{{17, 5}: {"Not A Class"}})
+	r, _ := resolver(t, savedDefaults(), agentInput(t, `{"id":`+aj(5)+`}`),
+		map[classKey][]string{{pid(17), aid(5)}: {"Not A Class"}})
 	if _, err := r.WorkerDelegationPolicy(context.Background(), agentCommand()); err == nil {
 		t.Fatal("a malformed class must not lift the constraint")
 	}
@@ -212,26 +218,26 @@ func TestPolicyClampsTheDepth(t *testing.T) {
 // A served child carries its data classes only once the section was saved.
 func TestChildDataClassesWaitForASavedSection(t *testing.T) {
 	t.Parallel()
-	classes := &classesStub{classes: map[[2]int64][]string{{17, 5}: {"pii"}}}
+	classes := &classesStub{classes: map[classKey][]string{{pid(17), aid(5)}: {"pii"}}}
 	unsaved, err := NewSavedSectionDataClasses(settingsStub{settings: platformconfig.DefaultDelegationSettings()}, classes)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got, err := unsaved.AgentDataClasses(context.Background(), 17, 5); err != nil || got != nil || classes.reads != 0 {
+	if got, err := unsaved.AgentDataClasses(context.Background(), pid(17), aid(5)); err != nil || got != nil || classes.reads != 0 {
 		t.Fatalf("unsaved: classes = %v, err = %v, reads = %d", got, err, classes.reads)
 	}
 	saved, err := NewSavedSectionDataClasses(settingsStub{settings: savedDefaults()}, classes)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got, err := saved.AgentDataClasses(context.Background(), 17, 5); err != nil || len(got) != 1 || got[0] != "pii" {
+	if got, err := saved.AgentDataClasses(context.Background(), pid(17), aid(5)); err != nil || len(got) != 1 || got[0] != "pii" {
 		t.Fatalf("saved: classes = %v, err = %v", got, err)
 	}
 	down, err := NewSavedSectionDataClasses(settingsStub{err: errors.New("down")}, classes)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := down.AgentDataClasses(context.Background(), 17, 5); err == nil {
+	if _, err := down.AgentDataClasses(context.Background(), pid(17), aid(5)); err == nil {
 		t.Fatal("an unreadable setting must not serve a child as declaring none")
 	}
 }

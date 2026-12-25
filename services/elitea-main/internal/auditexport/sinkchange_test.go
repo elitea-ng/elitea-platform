@@ -8,6 +8,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securityaudit"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal"
 )
@@ -25,7 +26,7 @@ func baseSink() SinkState {
 	return SinkState{
 		ID: "11111111-1111-1111-1111-111111111111", Name: "siem", Origin: SinkOriginAdministrator, Enabled: true,
 		Type: SinkTypeWebhook, Target: "https://siem.example.test/in",
-		Filter:         StoredFilter{MinSeverity: "medium", Categories: []string{"access", "content"}, Projects: []int64{1, 2}, ContentLevel: ContentLevelMetadata},
+		Filter:         StoredFilter{MinSeverity: "medium", Categories: []string{"access", "content"}, Projects: []objectids.ProjectID{objectids.V4FromTestNumber[objectids.ProjectID](1), objectids.V4FromTestNumber[objectids.ProjectID](2)}, ContentLevel: ContentLevelMetadata},
 		SignalsEnabled: &on,
 	}
 }

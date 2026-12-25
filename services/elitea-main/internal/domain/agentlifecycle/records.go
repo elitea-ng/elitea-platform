@@ -193,8 +193,10 @@ type NewMarketplaceChange struct {
 	Kind        ChangeKind
 	Summary     string
 	ListingID   int64
-	VersionID   objectids.ApplicationVersionID
-	Digest      [32]byte
+	// VersionID is the version of the listing: an agent version, a skill
+	// version or a team version, so it is an ObjectID.
+	VersionID objectids.ObjectID
+	Digest    [32]byte
 	// SelfApprove records the request as approved by its proposer, for a
 	// personal project under the platform policy
 	// marketplace_personal_self_approve. The audit event names the policy.
@@ -244,7 +246,7 @@ type MarketplaceApply struct {
 	ApplicationID objectids.ApplicationID
 	Kind          ChangeKind
 	ListingID     int64
-	VersionID     objectids.ApplicationVersionID
+	VersionID     objectids.ObjectID
 	Digest        [32]byte
 	Payload       json.RawMessage
 	// ActorID is the person who approved, or proposed a direct change.

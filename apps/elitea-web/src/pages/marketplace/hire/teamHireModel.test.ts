@@ -36,10 +36,10 @@ function member(position: number, overrides: Partial<MarketplaceTeamMember> = {}
 }
 
 const TEAM: MarketplaceTeamDetail = {
-  version_id: '3',
+  version_id: '00000003-0000-4000-8001-000000000000',
   floor_policy: 'addressed',
   lead_position: 0,
-  members: [member(1), member(2, { hired_application_id: '77' })],
+  members: [member(1), member(2, { hired_application_id: '00000077-0000-4000-8001-000000000000' })],
 };
 
 function refusal(body: object): EliteaApiError {
@@ -56,20 +56,20 @@ describe('team hire model', () => {
   it('lists the members whose required toolkits are still unbound', () => {
     expect(membersStillUnbound(TEAM, 'install', {})).toEqual([1]);
     expect(membersStillUnbound(TEAM, 'fork', {})).toEqual([1, 2]);
-    const bound = { 1: applyChoice({}, 'toolkit:github:Repo', '12') };
+    const bound = { 1: applyChoice({}, 'toolkit:github:Repo', '00000012-0000-4000-8001-000000000000') };
     expect(membersStillUnbound(TEAM, 'install', bound)).toEqual([]);
     const disabled = { ...bound, 2: applyChoice({}, 'toolkit:github:Repo', DISABLED_VALUE) };
     expect(membersStillUnbound(TEAM, 'fork', disabled)).toEqual([]);
   });
 
   it('builds the request with the bindings of the members the hire makes', () => {
-    const choices = { 1: applyChoice({}, 'toolkit:github:Repo', '12') };
+    const choices = { 1: applyChoice({}, 'toolkit:github:Repo', '00000012-0000-4000-8001-000000000000') };
     expect(teamHireRequest('9', TEAM, 'install', '  Crew  ', choices)).toEqual({
       listing_id: '9',
-      version_id: '3',
+      version_id: '00000003-0000-4000-8001-000000000000',
       mode: 'install',
       name: 'Crew',
-      members: [{ position: 1, bindings: [{ requirement_key: 'toolkit:github:Repo', toolkit_id: '12' }] }],
+      members: [{ position: 1, bindings: [{ requirement_key: 'toolkit:github:Repo', toolkit_id: '00000012-0000-4000-8001-000000000000' }] }],
     });
     expect(teamHireRequest('9', TEAM, 'fork', '', {}).members).toEqual([
       { position: 1, bindings: [] },

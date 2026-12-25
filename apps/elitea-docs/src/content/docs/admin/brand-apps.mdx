@@ -52,6 +52,6 @@ Set the client's `enabled` to `false`, either in the admin console or in the fil
 
 ## Hold an old version back
 
-`min_client_version` (`MAJOR.MINOR.PATCH`, optionally with a `-prerelease`) is the oldest version of that brand's app the deployment serves. An older app is refused with HTTP 426 and told to update; its sign-in code is not used up, so the updated app can finish signing in. A client's minimum can only raise the deployment-wide minimum in the [native client policy](/admin/features-and-configuration), never lower it.
+`min_client_version` (`MAJOR.MINOR.PATCH`, optionally with a `-prerelease`) is the oldest version of that brand's app the deployment serves. An older app is refused with HTTP 426 and told to update; its sign-in code is not used up, so the updated app can finish signing in. A client's minimum can only raise the deployment-wide minimum in the [native client policy](/admin/features-and-configuration), never lower it. The deployment-wide minimum is never lower than 2.0.0, the first version that reads GUIDs as ids: a lower value saved in the policy counts as 2.0.0.
 
 To deploy the apps to managed devices, see [Managed devices (MDM)](/admin/managed-devices).

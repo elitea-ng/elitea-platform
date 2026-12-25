@@ -80,7 +80,7 @@ describe('InventoryWorkspace', () => {
       get_sources_status: {
         sources: [
           {
-            source: 'github:9110',
+            source: 'github:00009110-0000-4000-8001-000000000000',
             status: 'completed',
             entity_count: 6,
             relation_count: 5,
@@ -89,7 +89,7 @@ describe('InventoryWorkspace', () => {
         ],
       },
     });
-    renderWorkspace({ id: 42, name: 'E2E Inventory', type: 'inventory', description: 'Checkout services' });
+    renderWorkspace({ id: '00000042-0000-4000-8001-000000000000', name: 'E2E Inventory', type: 'inventory', description: 'Checkout services' });
 
     expect(screen.getByTestId('inventory-header-name')).toHaveTextContent('E2E Inventory');
     expect(screen.getByTestId('inventory-header-description')).toHaveTextContent('Checkout services');
@@ -123,7 +123,7 @@ describe('InventoryWorkspace', () => {
   it('asks for a run, not a source, when the inventory has a source but no entities', async () => {
     serveInventory({
       get_sources_status: {
-        sources: [{ source: 'github:9110', status: 'error', entity_count: 0, error_message: 'Interrupted: …' }],
+        sources: [{ source: 'github:00009110-0000-4000-8001-000000000000', status: 'error', entity_count: 0, error_message: 'Interrupted: …' }],
       },
     });
     renderWorkspace();
@@ -135,7 +135,7 @@ describe('InventoryWorkspace', () => {
 
   it('shows no hint while the first run is under way', async () => {
     serveInventory({
-      get_sources_status: { sources: [{ source: 'github:9110', status: 'in_progress', entity_count: 0 }] },
+      get_sources_status: { sources: [{ source: 'github:00009110-0000-4000-8001-000000000000', status: 'in_progress', entity_count: 0 }] },
     });
     renderWorkspace();
 
@@ -305,9 +305,9 @@ describe('InventoryWorkspace', () => {
       http.get(TOOLKITS_ROUTE, () =>
         HttpResponse.json({
           rows: [
-            { id: 9110, name: 'e2e-github', type: 'github' },
-            { id: 9111, name: 'docs-repo', type: 'GitHub' },
-            { id: 9200, name: 'team-chat', type: 'slack' },
+            { id: '00009110-0000-4000-8001-000000000000', name: 'e2e-github', type: 'github' },
+            { id: '00009111-0000-4000-8001-000000000000', name: 'docs-repo', type: 'GitHub' },
+            { id: '00009200-0000-4000-8001-000000000000', name: 'team-chat', type: 'slack' },
           ],
           total: 3,
         }),
@@ -319,7 +319,7 @@ describe('InventoryWorkspace', () => {
     await userEvent.click(screen.getByTestId('inventory-add-source'));
     // 9110 is already a source and 9200 is not a repository: only 9111 is offered.
     const candidates = await screen.findAllByTestId('inventory-source-candidate');
-    expect(candidates.map((row) => row.getAttribute('data-toolkit-id'))).toEqual(['9111']);
+    expect(candidates.map((row) => row.getAttribute('data-toolkit-id'))).toEqual(['00009111-0000-4000-8001-000000000000']);
   });
 
   it('shows the estimate first, then starts the ingestion the reader confirmed', async () => {
@@ -337,7 +337,7 @@ describe('InventoryWorkspace', () => {
       await within(dialog).findByTestId('inventory-estimate-chunks', undefined, { timeout: 10_000 }),
     ).toHaveTextContent('60');
     expect(bodies.filter((body) => body['tool'] === 'run_ingestion')).toEqual([
-      { tool: 'run_ingestion', toolkit_id: 9110, estimate_only: true, output_format: 'json' },
+      { tool: 'run_ingestion', toolkit_id: '00009110-0000-4000-8001-000000000000', estimate_only: true, output_format: 'json' },
     ]);
 
     await userEvent.click(screen.getByTestId('inventory-estimate-run'));
@@ -349,7 +349,7 @@ describe('InventoryWorkspace', () => {
     // The run carries the confirmation: the user saw the numbers.
     expect(bodies.filter((body) => body['tool'] === 'run_ingestion').at(-1)).toEqual({
       tool: 'run_ingestion',
-      toolkit_id: 9110,
+      toolkit_id: '00009110-0000-4000-8001-000000000000',
       confirm: true,
     });
   });
@@ -409,7 +409,7 @@ describe('InventoryWorkspace', () => {
     await waitFor(() => {
       expect(saved).toEqual([
         {
-          '9110': { branch: 'main', file_patterns: 'services/a/*.go,docs/*', exclude_patterns: '*_test.go' },
+          '00009110-0000-4000-8001-000000000000': { branch: 'main', file_patterns: 'services/a/*.go,docs/*', exclude_patterns: '*_test.go' },
         },
       ]);
     });
@@ -537,7 +537,7 @@ describe('InventoryWorkspace', () => {
     serveInventory({
       get_ingestion_status: {
         has_active_ingestion: true,
-        current_ingestion: { toolkit_id: '9110', toolkit_name: 'e2e-github', invocation_id: 'run-elsewhere' },
+        current_ingestion: { toolkit_id: '00009110-0000-4000-8001-000000000000', toolkit_name: 'e2e-github', invocation_id: 'run-elsewhere' },
       },
     });
     server.use(

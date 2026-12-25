@@ -18,12 +18,14 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/guardrailoutcome"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/dbtest"
 )
 
 // groupUUIDOf is the uuid of a seeded message group.
 func groupUUIDOf(t *testing.T, pool *pgxpool.Pool, projectID, groupID int64) string {
 	t.Helper()
-	schema := pgx.Identifier{"p_" + strconv.FormatInt(projectID, 10)}.Sanitize()
+	schema := dbtest.On(pool).Schema(testProjectOf(projectID))
 	var u string
 	if err := pool.QueryRow(context.Background(), fmt.Sprintf(`SELECT uuid::text FROM %s.chat_message_group WHERE id = $1`, schema), groupID).Scan(&u); err != nil {
 		t.Fatalf("group uuid: %v", err)
@@ -34,7 +36,7 @@ func groupUUIDOf(t *testing.T, pool *pgxpool.Pool, projectID, groupID int64) str
 // groupOfAttachment is the message group an attachment item hangs on.
 func groupOfAttachment(t *testing.T, pool *pgxpool.Pool, projectID, attachmentID int64) int64 {
 	t.Helper()
-	schema := pgx.Identifier{"p_" + strconv.FormatInt(projectID, 10)}.Sanitize()
+	schema := dbtest.On(pool).Schema(testProjectOf(projectID))
 	var id int64
 	if err := pool.QueryRow(context.Background(), fmt.Sprintf(`SELECT message_group_id FROM %s.chat_message_items WHERE id = $1`, schema), attachmentID).Scan(&id); err != nil {
 		t.Fatalf("attachment group: %v", err)
@@ -50,7 +52,7 @@ func claimWire(t *testing.T, user int64, record string, claim bool) Input {
 	w := map[string]any{
 		"v": 1, "event_id": uuid.NewString(), "disposition": "blocked", "confidence": "medium",
 		"detector":   map[string]string{"component": guardrailoutcome.SignalComponent, "name": guardrailoutcome.DetectorClassifier, "type": "http"},
-		"project_id": 7, "user_id": user, "execution_id": "run-" + uuid.NewString(), "stage": "input",
+		"project_id": "00000000-0000-0000-0000-000000000007", "user_id": user, "execution_id": "run-" + uuid.NewString(), "stage": "input",
 		"time": time.Date(2026, 12, 5, 9, 0, 0, 0, time.UTC), "origin": "server",
 	}
 	prov := map[string]any{"kind": "attachment", "source_record_id": record, "document_id": record}
@@ -82,7 +84,7 @@ func skillClaimWire(t *testing.T, user int64, record string) Input {
 	w := map[string]any{
 		"v": 1, "event_id": uuid.NewString(), "disposition": "blocked", "confidence": "medium",
 		"detector":   map[string]string{"component": guardrailoutcome.SignalComponent, "name": guardrailoutcome.DetectorClassifier, "type": "http"},
-		"project_id": 7, "user_id": user, "execution_id": "run-" + uuid.NewString(), "stage": "input",
+		"project_id": "00000000-0000-0000-0000-000000000007", "user_id": user, "execution_id": "run-" + uuid.NewString(), "stage": "input",
 		"time": time.Date(2026, 12, 5, 9, 0, 0, 0, time.UTC), "origin": "server",
 		"type": guardrailoutcome.SignalJailbreak, "actor_role": "subject",
 		"labels":     []string{"confidence:medium", "found_in:self_supplied", "origin:server", "prompt_injection"},
@@ -106,7 +108,7 @@ func TestASkillClaimIsVerifiedInTheRunsProject(t *testing.T) {
 	pool := newLedgerPool(t, 4)
 	records := seedAuthorRecords(t, pool, 7)
 	ing := newTestIngester()
-	version := strconv.FormatInt(records.skillVersion, 10)
+	version := records.skillVersion
 	row, _ := ingestOne(t, pool, ing, skillClaimWire(t, authorUploaderUserID, version))
 	if c := canonicalOf(t, row); c.Signal.Type != TypeJailbreak || c.Actor.Role != "subject" {
 		t.Fatalf("the skill's author: %s %+v", c.Signal.Type, c.Actor)
@@ -211,7 +213,7 @@ func TestAReconciledSelfSuppliedVerdictIsUnverifiable(t *testing.T) {
 	seedAuthorRecords(t, pool, 7)
 	ing := newTestIngester()
 	w, ok := verdictWire(reconcileRow{
-		id: 1, at: time.Date(2026, 12, 5, 9, 0, 0, 0, time.UTC), eventID: uuid.NewString(), projectID: 7, userID: authorActorUserID,
+		id: 1, at: time.Date(2026, 12, 5, 9, 0, 0, 0, time.UTC), eventID: uuid.NewString(), projectID: objectids.ProjectIDFromTestNumber(uint64(7)), userID: authorActorUserID,
 		executionID: "run-r", detectorType: "http", outcome: "blocked", stage: "input",
 		labels: []string{"confidence:medium", "found_in:self_supplied", "origin:server", "prompt_injection", "slot:prompt_injection"},
 	})

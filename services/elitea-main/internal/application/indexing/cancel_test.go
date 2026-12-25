@@ -3,17 +3,18 @@ package indexing
 import (
 	"context"
 	"errors"
-	"math"
 	"strings"
 	"testing"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 func TestCurrentIndexCancelRequestValidatesCurrentGoExecutionIdentity(t *testing.T) {
 	t.Parallel()
 
 	valid := CurrentIndexCancelRequest{
-		ProjectID:   7,
-		ToolkitID:   9,
+		ProjectID:   objectids.ProjectIDFromTestNumber(7),
+		ToolkitID:   objectids.ToolkitIDFromTestNumber(9),
 		IndexName:   "documents",
 		ExecutionID: "0123456789abcdef0123456789abcdef",
 	}
@@ -22,11 +23,9 @@ func TestCurrentIndexCancelRequestValidatesCurrentGoExecutionIdentity(t *testing
 	}
 
 	tests := map[string]CurrentIndexCancelRequest{
-		"missing project":       withCurrentIndexCancel(valid, func(request *CurrentIndexCancelRequest) { request.ProjectID = 0 }),
-		"project exceeds int32": withCurrentIndexCancel(valid, func(request *CurrentIndexCancelRequest) { request.ProjectID = math.MaxInt32 + 1 }),
-		"missing toolkit":       withCurrentIndexCancel(valid, func(request *CurrentIndexCancelRequest) { request.ToolkitID = 0 }),
-		"toolkit exceeds int32": withCurrentIndexCancel(valid, func(request *CurrentIndexCancelRequest) { request.ToolkitID = math.MaxInt32 + 1 }),
-		"blank index":           withCurrentIndexCancel(valid, func(request *CurrentIndexCancelRequest) { request.IndexName = " \t" }),
+		"missing project": withCurrentIndexCancel(valid, func(request *CurrentIndexCancelRequest) { request.ProjectID = objectids.ProjectID{} }),
+		"missing toolkit": withCurrentIndexCancel(valid, func(request *CurrentIndexCancelRequest) { request.ToolkitID = objectids.ToolkitID{} }),
+		"blank index":     withCurrentIndexCancel(valid, func(request *CurrentIndexCancelRequest) { request.IndexName = " \t" }),
 		"long index": withCurrentIndexCancel(valid, func(request *CurrentIndexCancelRequest) {
 			request.IndexName = strings.Repeat("x", MaxCurrentIndexNameRunes+1)
 		}),
@@ -51,8 +50,8 @@ func TestCurrentIndexCancellationServicePreservesNoTransitionAndFailureSemantics
 	t.Parallel()
 
 	request := CurrentIndexCancelRequest{
-		ProjectID:   7,
-		ToolkitID:   9,
+		ProjectID:   objectids.ProjectIDFromTestNumber(7),
+		ToolkitID:   objectids.ToolkitIDFromTestNumber(9),
 		IndexName:   "documents",
 		ExecutionID: "0123456789abcdef0123456789abcdef",
 	}
@@ -129,8 +128,8 @@ func TestCurrentIndexCancellationServiceRejectsBeforeStore(t *testing.T) {
 	cancelled, cancel := context.WithCancel(context.Background())
 	cancel()
 	valid := CurrentIndexCancelRequest{
-		ProjectID:   7,
-		ToolkitID:   9,
+		ProjectID:   objectids.ProjectIDFromTestNumber(7),
+		ToolkitID:   objectids.ToolkitIDFromTestNumber(9),
 		IndexName:   "documents",
 		ExecutionID: "0123456789abcdef0123456789abcdef",
 	}

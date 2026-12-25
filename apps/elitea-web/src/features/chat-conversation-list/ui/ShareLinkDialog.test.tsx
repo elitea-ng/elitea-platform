@@ -40,7 +40,7 @@ function mount(): void {
     <ThemeProvider theme={theme} defaultMode={DEFAULT_COLOR_SCHEME}>
       <CssBaseline />
       <QueryClientProvider client={queryClient}>
-        <ShareLinkDialog open projectId="7" conversationId="42" conversationName="Quarterly plan" onClose={() => {}} />
+        <ShareLinkDialog open projectId={'00000007-0000-4000-8001-000000000000'} conversationId={'00000042-0000-4000-8001-000000000000'} conversationName="Quarterly plan" onClose={() => {}} />
       </QueryClientProvider>
     </ThemeProvider>,
   );
@@ -137,7 +137,7 @@ describe('ShareLinkDialog', () => {
     await userEvent.click(await screen.findByRole('button', { name: 'Revoke', hidden: false }));
 
     await waitFor(() => {
-      expect(revokedPath).toContain('/shared_chat_link/prompt_lib/7/42/1');
+      expect(revokedPath).toContain('/shared_chat_link/prompt_lib/00000007-0000-4000-8001-000000000000/00000042-0000-4000-8001-000000000000/1');
     });
   });
 

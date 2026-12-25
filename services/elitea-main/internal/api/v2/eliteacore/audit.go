@@ -81,24 +81,28 @@ func auditReadFailed(w http.ResponseWriter, what string) {
 // every route in this file read an empty table in every real deployment and the
 // empty state was indistinguishable from "nothing happened".
 type auditSpan struct {
-	ID           int64                `json:"id"`
-	Timestamp    *time.Time           `json:"timestamp"`
-	UserID       *int64               `json:"user_id"`
-	UserEmail    *string              `json:"user_email"`
-	ProjectID    *objectids.ProjectID `json:"project_id"`
-	EventType    string               `json:"event_type"`
-	Action       string               `json:"action"`
-	HTTPMethod   *string              `json:"http_method"`
-	HTTPRoute    *string              `json:"http_route"`
-	StatusCode   *int32               `json:"status_code"`
-	DurationMS   *float64             `json:"duration_ms"`
-	IsError      bool                 `json:"is_error"`
-	EntityName   *string              `json:"entity_name"`
-	ToolName     *string              `json:"tool_name"`
-	ModelName    *string              `json:"model_name"`
-	TraceID      *string              `json:"trace_id"`
-	SpanID       *string              `json:"span_id"`
-	ParentSpanID *string              `json:"parent_span_id"`
+	ID         int64                `json:"id"`
+	Timestamp  *time.Time           `json:"timestamp"`
+	UserID     *int64               `json:"user_id"`
+	UserEmail  *string              `json:"user_email"`
+	ProjectID  *objectids.ProjectID `json:"project_id"`
+	EventType  string               `json:"event_type"`
+	Action     string               `json:"action"`
+	HTTPMethod *string              `json:"http_method"`
+	HTTPRoute  *string              `json:"http_route"`
+	StatusCode *int32               `json:"status_code"`
+	DurationMS *float64             `json:"duration_ms"`
+	IsError    bool                 `json:"is_error"`
+	EntityName *string              `json:"entity_name"`
+	// EntityType is the kind of the entity the row names, EntityID its GUID, or
+	// its number as text for a kind that keeps its number (a user, a proposal).
+	EntityType   *string `json:"entity_type"`
+	EntityID     *string `json:"entity_id"`
+	ToolName     *string `json:"tool_name"`
+	ModelName    *string `json:"model_name"`
+	TraceID      *string `json:"trace_id"`
+	SpanID       *string `json:"span_id"`
+	ParentSpanID *string `json:"parent_span_id"`
 
 	// What an agent's step carries (ADR-0064 section 5): the way in, the
 	// registered client, the tool and the plan. A console apply of an agent's
@@ -214,8 +218,9 @@ func (h *Handler) listAuditSpans(
 	// disagree the way the admin user listing's LEFT JOIN made them.
 	order := orderBy(listing.sortBy, listing.sortOrder, spanSortColumns(identity.email), "timestamp", "e.id")
 	listSQL := fmt.Sprintf(`
-SELECT e.id, e.timestamp, e.user_id, %s AS user_email, e.project_id, e.event_type, e.action,
+SELECT e.id, e.timestamp, e.user_id, %s AS user_email, e.project_guid, e.event_type, e.action,
        e.http_method, e.http_route, e.status_code, e.duration_ms, e.is_error, e.entity_name,
+       e.entity_type, COALESCE(e.entity_guid::text, e.entity_id::text),
        e.tool_name, e.model_name, e.trace_id, e.span_id, e.parent_span_id,
        e.via, e.mcp_client, e.tool, e.plan_id, e.approval_id, e.critical_apply
 FROM (
@@ -302,7 +307,7 @@ SELECT ` + traceKeySQL + ` AS trace_id,
        (ARRAY_AGG(e.user_id ORDER BY e.timestamp, e.id) FILTER (WHERE e.user_id IS NOT NULL))[1] AS user_id,
        (ARRAY_AGG(coalesce(e.actor_label, e.user_email) ORDER BY e.timestamp, e.id)
             FILTER (WHERE coalesce(e.actor_label, e.user_email) IS NOT NULL))[1] AS user_label,
-       MIN(e.project_id) AS project_id,
+       (ARRAY_AGG(e.project_guid ORDER BY e.timestamp, e.id) FILTER (WHERE e.project_guid IS NOT NULL))[1] AS project_id,
        ARRAY_AGG(DISTINCT e.event_type) AS event_types
 FROM %s
 WHERE %s

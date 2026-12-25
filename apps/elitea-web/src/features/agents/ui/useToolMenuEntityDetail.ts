@@ -5,7 +5,7 @@ import type { ApplicationDetail } from '@/shared/api/generated/model';
 
 import type { AgentToolAssociation } from '../lib/types';
 import { resolveToolkitId } from '../lib/toolRelation';
-import { wireId, type AgentId, type ToolkitId, type VersionId } from '@elitea/client-core/ids';
+import { type AgentId, type ToolkitId, type VersionId } from '@elitea/client-core/ids';
 
 export interface ToolMenuEntityDetail {
   readonly numericApplicationId: AgentId | undefined;
@@ -18,7 +18,7 @@ export interface ToolMenuEntityDetail {
 
 /** What the caller already knows about the version it edits; see `ToolMenuProps`. */
 export interface PinnedVersion {
-  readonly versionId?: VersionId | string | undefined;
+  readonly versionId?: VersionId | undefined;
   readonly currentTools?: readonly AgentToolAssociation[] | undefined;
 }
 
@@ -26,12 +26,12 @@ function toApplicationTool(tool: unknown): AgentToolAssociation {
   return tool as AgentToolAssociation;
 }
 
-function computeAddedToolkitIds(currentTools: readonly AgentToolAssociation[]): ReadonlySet<string | number> {
+function computeAddedToolkitIds(currentTools: readonly AgentToolAssociation[]): ReadonlySet<string> {
   const ids = currentTools
     .filter((tool) => tool.type !== 'application')
     // The menu's rows are keyed by the toolkit instance id; `tool.id` is the attachment row's (#3776).
     .map(resolveToolkitId)
-    .filter((id): id is string | number => id !== undefined)
+    .filter((id): id is string => id !== undefined)
     // Strings: the list's rows carry string ids while a version's tools[] carry numbers.
     .map(String);
   return new Set(ids);
@@ -51,17 +51,17 @@ function resolveVersionId(pinned: PinnedVersion, defaultVersionId: VersionId | u
  * for the label and, when the caller does not name one, the default version.
  */
 export function useToolMenuEntityDetail(
-  applicationId: AgentId | string | undefined,
+  applicationId: AgentId | undefined,
   projectId: string | undefined,
   pinned: PinnedVersion,
 ): ToolMenuEntityDetail {
-  const numericApplicationId = applicationId === undefined ? undefined : wireId(applicationId);
-  const applicationQuery = useGetApplication(projectId ?? '', numericApplicationId ?? 0, {
+  const numericApplicationId = applicationId === undefined ? undefined : applicationId;
+  const applicationQuery = useGetApplication(projectId ?? '', numericApplicationId ?? '', {
     query: { enabled: projectId !== undefined && numericApplicationId !== undefined },
   });
   // Same error-envelope-unreachable cast as every other Wave-2 generated-client caller (eliteaFetch throws instead of resolving with the error variant).
   const versionDetails = (applicationQuery.data as { data: ApplicationDetail } | undefined)?.data.version_details;
-  const versionId = resolveVersionId(pinned, versionDetails?.id === undefined ? undefined : wireId(versionDetails.id));
+  const versionId = resolveVersionId(pinned, versionDetails?.id === undefined ? undefined : versionDetails.id);
   const detailTools = useMemo(() => (versionDetails?.tools ?? []).map(toApplicationTool), [versionDetails?.tools]);
   const currentTools = pinned.currentTools ?? detailTools;
   const addedToolkitIds = useMemo(() => computeAddedToolkitIds(currentTools), [currentTools]);

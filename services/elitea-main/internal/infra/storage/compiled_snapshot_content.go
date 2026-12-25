@@ -53,7 +53,7 @@ func (s *CompiledSnapshotContentService) authorize(ctx context.Context, root str
 		return nil, ErrContentUnauthorized
 	}
 	now := s.now().UnixMilli()
-	if c.Revision != 4 || c.Audience != peer || c.Generation == 0 || !sandboxClaimIdentity(c.TenantId) || !sandboxClaimIdentity(c.ExecutionId) || !sandboxClaimIdentity(c.ActivationId) || !sandboxClaimIdentity(c.SubmitterWorkloadIdentity) || c.ProjectId <= 0 || len(c.RequestDigest) != 32 || len(c.BasePreparedRequestSha256) != 32 || len(c.SnapshotKeySha256) != 32 || len(c.DescriptorSha256) != 32 || hex.EncodeToString(c.DescriptorSha256) != root || c.IssuedAtUnixMillis < 0 || c.IssuedAtUnixMillis > now || c.ExpiresAtUnixMillis <= now || c.ExpiresAtUnixMillis-c.IssuedAtUnixMillis > 30000 {
+	if c.Revision != 4 || c.Audience != peer || c.Generation == 0 || !sandboxClaimIdentity(c.TenantId) || !sandboxClaimIdentity(c.ExecutionId) || !sandboxClaimIdentity(c.ActivationId) || !sandboxClaimIdentity(c.SubmitterWorkloadIdentity) || !validRequestID[objectids.ProjectID](c.ProjectId) || len(c.RequestDigest) != 32 || len(c.BasePreparedRequestSha256) != 32 || len(c.SnapshotKeySha256) != 32 || len(c.DescriptorSha256) != 32 || hex.EncodeToString(c.DescriptorSha256) != root || c.IssuedAtUnixMillis < 0 || c.IssuedAtUnixMillis > now || c.ExpiresAtUnixMillis <= now || c.ExpiresAtUnixMillis-c.IssuedAtUnixMillis > 30000 {
 		return nil, ErrContentUnauthorized
 	}
 	if publishing {
@@ -77,7 +77,7 @@ func (s *CompiledSnapshotContentService) admission(ctx context.Context, root str
 }
 
 func compiledScope(c *runtimev1.RustCompiledSnapshotGrantClaimsV1) domain.SnapshotScope {
-	return domain.SnapshotScope{TenantID: c.TenantId, ProjectID: objectids.ProjectIDFromInt64(int64(c.ProjectId))}
+	return domain.SnapshotScope{TenantID: c.TenantId, ProjectID: mustRequestID[objectids.ProjectID](c.ProjectId)}
 }
 
 func compiledBindingClaims(candidate domain.SnapshotCandidate, c *runtimev1.RustCompiledSnapshotGrantClaimsV1) error {
@@ -115,7 +115,7 @@ func (s *CompiledSnapshotContentService) readyBundle(ctx context.Context, c *run
 		if err := compiledBindingClaims(candidate, c); err != nil {
 			return err
 		}
-		scope, _ := NewSandboxBundleScope(c.TenantId, c.ProjectId)
+		scope, _ := NewSandboxBundleScope(c.TenantId, mustRequestID[objectids.ProjectID](c.ProjectId))
 		bundle, err := s.store.OpenCompiledSnapshot(ctx, scope, candidate.Root)
 		if err != nil {
 			return err
@@ -205,7 +205,7 @@ func (server *ContentServer) UploadCompiledSnapshotFile(stream grpc.ClientStream
 		}
 		return chunk.Chunk, true, nil
 	}, domain.SnapshotExecutableLimit)
-	scope, _ := NewSandboxBundleScope(c.TenantId, c.ProjectId)
+	scope, _ := NewSandboxBundleScope(c.TenantId, mustRequestID[objectids.ProjectID](c.ProjectId))
 	err = s.index.WithPublishing(ctx, candidate, func() error {
 		if err := s.store.PutFile(ctx, scope, bundle, SnapshotExecutableName, body); err != nil {
 			return err
@@ -249,7 +249,7 @@ func (server *ContentServer) PublishCompiledSnapshot(ctx context.Context, reques
 	if err != nil {
 		return nil, compiledStatus(err)
 	}
-	scope, _ := NewSandboxBundleScope(c.TenantId, c.ProjectId)
+	scope, _ := NewSandboxBundleScope(c.TenantId, mustRequestID[objectids.ProjectID](c.ProjectId))
 	if err = s.index.CommitReady(ctx, candidate, func() error { return s.store.Publish(ctx, scope, bundle) }); err != nil {
 		return nil, compiledStatus(err)
 	}

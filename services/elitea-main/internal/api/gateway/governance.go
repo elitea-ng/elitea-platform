@@ -78,7 +78,7 @@ type GovernanceHandler struct {
 	// change (WithGovernanceCredentialChanges). Nil announces nothing.
 	credentialChanges credentialchange.Notifier
 	// announceOwner is the project id the announcement names.
-	announceOwner int64
+	announceOwner objectids.ProjectID
 }
 
 // GovernanceOption configures a GovernanceHandler.
@@ -99,19 +99,21 @@ func WithGovernanceAudit(audit securityaudit.Appender) GovernanceOption {
 // drops the entries it cached for a model scope. Every governance write is
 // announced: the kind of a deleted row is not read before the delete, and an
 // announcement costs one cache drop. ownerProjectID is the project the event
-// names (the public project); a value that is not positive names project 1.
+// names (the public project). A deployment with no public project has no owner
+// to name: nothing is announced, and the gateway reads a changed row when its
+// cache entry ends.
 func WithGovernanceCredentialChanges(n credentialchange.Notifier, ownerProjectID objectids.ProjectID) GovernanceOption {
-	if ownerProjectID <= 0 {
-		ownerProjectID = 1
-	}
-	return func(h *GovernanceHandler) { h.credentialChanges, h.announceOwner = n, ownerProjectID.Int64() }
+	return func(h *GovernanceHandler) { h.credentialChanges, h.announceOwner = n, ownerProjectID }
 }
 
 // announceModels announces one committed governance write. It never fails
 // the write.
 func (h *GovernanceHandler) announceModels(ctx context.Context) {
+	if !h.announceOwner.Valid() {
+		return
+	}
 	credentialchange.Notify(h.credentialChanges, func(n credentialchange.Notifier) {
-		n.ModelsChanged(context.WithoutCancel(ctx), objectids.ProjectIDFromInt64(h.announceOwner))
+		n.ModelsChanged(context.WithoutCancel(ctx), h.announceOwner)
 	})
 }
 

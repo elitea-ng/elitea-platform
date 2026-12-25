@@ -45,8 +45,8 @@ func TestRunStartBindsAHumanOnlyDimensionToTheHumanEngine(t *testing.T) {
 	queue := &recordingEnqueuer{}
 	router := runRouter(t, repo, dimensionLibrary{rows: []Dimension{humanLibraryDimension()}}, queue)
 
-	response := call(t, router, http.MethodPost, "/eval_runs/prompt_lib/1",
-		`{"dataset_id":"5","application_version_id":9,"dimension_ids":["7"]}`)
+	response := call(t, router, http.MethodPost, "/eval_runs/prompt_lib/00000000-0000-0000-0000-000000000001",
+		`{"dataset_id":"5","application_version_id":"00000000-0000-0000-0000-000000000009","dimension_ids":["7"]}`)
 	if response.Code != http.StatusCreated {
 		t.Fatalf("start: %d %s", response.Code, response.Body.String())
 	}
@@ -222,7 +222,7 @@ func TestHumanScoreCreateStoresTheNormalisedScoreAgainstTheSnapshot(t *testing.T
 	}}
 	router := humanRouter(repo, scores)
 
-	response := call(t, router, http.MethodPost, "/eval_human_scores/prompt_lib/1/1",
+	response := call(t, router, http.MethodPost, "/eval_human_scores/prompt_lib/00000000-0000-0000-0000-000000000001/1",
 		`{"dataset_case_id":"11","dimension_id":"7","score":4,"note":"warm"}`)
 	if response.Code != http.StatusCreated {
 		t.Fatalf("code = %d: %s", response.Code, response.Body.String())
@@ -255,11 +255,11 @@ func TestHumanScoreCreateRefusesWhatTheSnapshotRefuses(t *testing.T) {
 		"unknown field": `{"dataset_case_id":"11","dimension_id":"7","score":3,"rating":1}`,
 		"wrong case":    `{"dataset_case_id":"77","dimension_id":"7","score":3}`,
 	} {
-		if response := call(t, router, http.MethodPost, "/eval_human_scores/prompt_lib/1/1", body); response.Code != http.StatusBadRequest {
+		if response := call(t, router, http.MethodPost, "/eval_human_scores/prompt_lib/00000000-0000-0000-0000-000000000001/1", body); response.Code != http.StatusBadRequest {
 			t.Errorf("%s: code = %d, want 400: %s", name, response.Code, response.Body.String())
 		}
 	}
-	if response := call(t, router, http.MethodPost, "/eval_human_scores/prompt_lib/1/404",
+	if response := call(t, router, http.MethodPost, "/eval_human_scores/prompt_lib/00000000-0000-0000-0000-000000000001/404",
 		`{"dataset_case_id":"11","dimension_id":"7","score":3}`); response.Code == http.StatusCreated {
 		t.Errorf("a score was recorded against a run that does not exist")
 	}
@@ -273,7 +273,7 @@ func TestHumanScoreListAnswersRowsEnvelope(t *testing.T) {
 
 	repo, _ := humanRun()
 	scores := &fakeHumanScores{stored: []HumanScore{{ID: "1", Note: "first"}, {ID: "2", Note: "second"}}}
-	response := call(t, humanRouter(repo, scores), http.MethodGet, "/eval_human_scores/prompt_lib/1/1", "")
+	response := call(t, humanRouter(repo, scores), http.MethodGet, "/eval_human_scores/prompt_lib/00000000-0000-0000-0000-000000000001/1", "")
 	if response.Code != http.StatusOK {
 		t.Fatalf("code = %d", response.Code)
 	}

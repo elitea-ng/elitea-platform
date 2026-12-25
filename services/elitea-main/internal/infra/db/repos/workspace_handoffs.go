@@ -60,7 +60,7 @@ func lockWorkspaceThread(ctx context.Context, tx pgx.Tx, projectID objectids.Pro
 	if shared {
 		function = "pg_advisory_xact_lock_shared"
 	}
-	key := "elitea.workspace_handoff:" + strconv.FormatInt(projectID.Int64(), 10) + ":" + conversationUUID
+	key := "elitea.workspace_handoff:" + projectID.String() + ":" + conversationUUID
 	if _, err := tx.Exec(ctx, `SELECT `+function+`(hashtextextended($1::text, 0))`, key); err != nil {
 		return fmt.Errorf("workspace handoff: lock thread: %w", err)
 	}
@@ -234,7 +234,7 @@ RETURNING ` + handoffColumns
 // BEFORE UPDATE trigger, tenant/0144, writes the stamp). A schema without the
 // column, or a conversation that is gone, is left alone.
 func stampHandoffConversation(ctx context.Context, tx pgx.Tx, thread workspacehandoff.Thread) error {
-	schema, err := tenantSchema(strconv.FormatInt(thread.ProjectID.Int64(), 10))
+	schema, err := tenantSchema(thread.ProjectID.String())
 	if err != nil {
 		return nil
 	}
@@ -248,7 +248,7 @@ SELECT EXISTS (SELECT 1 FROM pg_attribute
 	if !present {
 		return nil
 	}
-	if _, err := tx.Exec(ctx, fmt.Sprintf(`UPDATE %s.chat_conversations SET sync_at = clock_timestamp() WHERE uuid = $1::uuid`, schema),
+	if _, err := tx.Exec(ctx, fmt.Sprintf(`UPDATE %s.chat_conversations SET sync_at = clock_timestamp() WHERE id = $1::uuid`, schema),
 		thread.ConversationUUID); err != nil {
 		return fmt.Errorf("workspace handoff: stamp conversation: %w", err)
 	}
@@ -289,7 +289,7 @@ func (r *WorkspaceHandoffsRepository) ProjectWorkspaceBytes(ctx context.Context,
 
 // Begin is the send (LOCAL → HANDING_OFF).
 func (r *WorkspaceHandoffsRepository) Begin(ctx context.Context, record workspacehandoff.BeginRecord) (workspacehandoff.BeginResult, error) {
-	schema, err := tenantSchema(strconv.FormatInt(record.Thread.ProjectID.Int64(), 10))
+	schema, err := tenantSchema(record.Thread.ProjectID.String())
 	if err != nil {
 		return workspacehandoff.BeginResult{}, workspacehandoff.ErrInvalid
 	}
@@ -304,7 +304,7 @@ func (r *WorkspaceHandoffsRepository) Begin(ctx context.Context, record workspac
 			author int64
 		)
 		err := tx.QueryRow(ctx, fmt.Sprintf(`
-SELECT source, author_id FROM %s.chat_conversations WHERE uuid = $1::uuid`, schema), thread.ConversationUUID).
+SELECT source, author_id FROM %s.chat_conversations WHERE id = $1::uuid`, schema), thread.ConversationUUID).
 			Scan(&source, &author)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return workspacehandoff.ErrNotFound
@@ -854,7 +854,7 @@ func startCloudTurnTx(
 // lockCloudTurnAnswer locks the turn's answer. A deleted answer, or a schema
 // without chat tables, is left alone.
 func lockCloudTurnAnswer(ctx context.Context, tx pgx.Tx, projectID objectids.ProjectID, responseMessageID string) error {
-	schema, err := tenantSchema(strconv.FormatInt(projectID.Int64(), 10))
+	schema, err := tenantSchema(projectID.String())
 	if err != nil {
 		return nil
 	}
@@ -913,7 +913,7 @@ var reclaimNotificationNamespace = uuid.MustParse("5b0f2a5e-3d7c-4c55-9f0e-6f2c8
 
 func (r *WorkspaceHandoffsRepository) NotifyReclaimRequest(ctx context.Context, handoff workspacehandoff.Handoff) error {
 	hour := time.Now().UTC().Truncate(time.Hour).Format(time.RFC3339)
-	id := uuid.NewSHA1(reclaimNotificationNamespace, []byte(fmt.Sprintf("%d:%s:%d:%s",
+	id := uuid.NewSHA1(reclaimNotificationNamespace, []byte(fmt.Sprintf("%s:%s:%d:%s",
 		handoff.ProjectID, handoff.ConversationUUID, handoff.Epoch, hour))).String()
 	// conversation_id carries the conversation UUID (the web toast matches
 	// it); conversation_uuid repeats it under its own name.
@@ -1046,7 +1046,7 @@ func (r *WorkspaceHandoffsRepository) DueIdle(
 		afterUUID = "00000000-0000-0000-0000-000000000000"
 	}
 	return r.due(ctx, `state = 'CLOUD_IDLE'
-  AND (state_changed_at, project_id, conversation_uuid) > ($1::timestamptz, $2::integer, $3::uuid)
+  AND (state_changed_at, project_id, conversation_uuid) > ($1::timestamptz, $2::uuid, $3::uuid)
 ORDER BY state_changed_at, project_id, conversation_uuid LIMIT $4`, after.StateChangedAt, after.ProjectID, afterUUID, limit)
 }
 
@@ -1058,7 +1058,7 @@ var idleNotificationNamespace = uuid.MustParse("0c6f3e4b-8a51-4f0d-9d2e-71a4c5b9
 func (r *WorkspaceHandoffsRepository) NotifyIdleExpiring(
 	ctx context.Context, handoff workspacehandoff.Handoff, deleteAt time.Time,
 ) (bool, error) {
-	id := uuid.NewSHA1(idleNotificationNamespace, []byte(fmt.Sprintf("%d:%s:%d:%d",
+	id := uuid.NewSHA1(idleNotificationNamespace, []byte(fmt.Sprintf("%s:%s:%d:%d",
 		handoff.ProjectID, handoff.ConversationUUID, handoff.Epoch, handoff.StateChangedAt.UnixMicro()))).String()
 	meta, _ := json.Marshal(map[string]any{
 		"project_id": handoff.ProjectID, "conversation_id": handoff.ConversationUUID,
@@ -1134,7 +1134,7 @@ SELECT EXISTS (SELECT 1 FROM public.auth_core__user WHERE id = $1 AND suspended 
 				continue
 			}
 		}
-		schema, err := tenantSchema(strconv.FormatInt(row.ProjectID.Int64(), 10))
+		schema, err := tenantSchema(row.ProjectID.String())
 		if err != nil {
 			continue
 		}
@@ -1144,7 +1144,7 @@ SELECT EXISTS (SELECT 1 FROM public.auth_core__user WHERE id = $1 AND suspended 
 		}
 		if exists {
 			if err := r.pool.QueryRow(ctx, fmt.Sprintf(
-				`SELECT EXISTS (SELECT 1 FROM %s.chat_conversations WHERE uuid = $1::uuid)`, schema),
+				`SELECT EXISTS (SELECT 1 FROM %s.chat_conversations WHERE id = $1::uuid)`, schema),
 				row.ConversationUUID).Scan(&exists); err != nil {
 				return nil, workspacehandoff.Thread{}, fmt.Errorf("workspace handoff: conversation: %w", err)
 			}
@@ -1230,7 +1230,7 @@ func appendHandoffEventAt(
 	if text == "" {
 		return nil
 	}
-	schema, err := tenantSchema(strconv.FormatInt(thread.ProjectID.Int64(), 10))
+	schema, err := tenantSchema(thread.ProjectID.String())
 	if err != nil {
 		return workspacehandoff.ErrInvalid
 	}
@@ -1242,7 +1242,7 @@ func appendHandoffEventAt(
 		return nil
 	}
 	var conversationID objectids.ConversationID
-	err = tx.QueryRow(ctx, fmt.Sprintf(`SELECT id FROM %s.chat_conversations WHERE uuid = $1::uuid`, schema),
+	err = tx.QueryRow(ctx, fmt.Sprintf(`SELECT id FROM %s.chat_conversations WHERE id = $1::uuid`, schema),
 		thread.ConversationUUID).Scan(&conversationID)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil
@@ -1306,7 +1306,7 @@ FROM elitea_runtime.workspace_handoffs WHERE running_execution_id = $1 ORDER BY 
 // answer has none: the rewind target, else the cloud ref, else the handoff
 // snapshot. A continuation of a paused turn keeps the base of its first claim.
 func startCloudTurnMarks(ctx context.Context, tx pgx.Tx, projectID objectids.ProjectID, responseMessageID string, cloud, handoffSHA *string) (*string, error) {
-	schema, err := tenantSchema(strconv.FormatInt(projectID.Int64(), 10))
+	schema, err := tenantSchema(projectID.String())
 	if err != nil {
 		return nil, nil
 	}
@@ -1426,7 +1426,7 @@ type cloudRegenerateRewind struct {
 // published keeps workspace_commit == base and rewinds nothing, so a
 // regenerate never undoes an earlier turn's work.
 func readCloudRegenerateRewind(ctx context.Context, tx pgx.Tx, projectID objectids.ProjectID, conversationUUID, responseMessageID string) (cloudRegenerateRewind, error) {
-	schema, err := tenantSchema(strconv.FormatInt(projectID.Int64(), 10))
+	schema, err := tenantSchema(projectID.String())
 	if err != nil {
 		return cloudRegenerateRewind{}, nil
 	}
@@ -1467,7 +1467,7 @@ func writeCloudRegenerateRewind(ctx context.Context, tx pgx.Tx, projectID object
 	if !rewind.present {
 		return nil
 	}
-	schema, err := tenantSchema(strconv.FormatInt(projectID.Int64(), 10))
+	schema, err := tenantSchema(projectID.String())
 	if err != nil {
 		return nil
 	}

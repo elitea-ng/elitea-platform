@@ -103,7 +103,7 @@ func TestNormalizeIsCanonicalAndStrict(t *testing.T) {
 		t.Error("an app that serves no type was accepted")
 	}
 	listed := validInput()
-	listed.ProjectIDs = []objectids.ProjectID{4}
+	listed.ProjectIDs = []objectids.ProjectID{objectids.ProjectIDFromTestNumber(4)}
 	if _, err := listed.Normalize(); err == nil {
 		t.Error("projects with scope all were accepted")
 	}
@@ -111,12 +111,12 @@ func TestNormalizeIsCanonicalAndStrict(t *testing.T) {
 
 func TestSelectedProjectsAreSortedAndDeduplicated(t *testing.T) {
 	in := validInput()
-	in.ProjectScope, in.ProjectIDs = ScopeSelected, []objectids.ProjectID{9, 3, 9, 5}
+	in.ProjectScope, in.ProjectIDs = ScopeSelected, []objectids.ProjectID{objectids.ProjectIDFromTestNumber(9), objectids.ProjectIDFromTestNumber(3), objectids.ProjectIDFromTestNumber(9), objectids.ProjectIDFromTestNumber(5)}
 	out, err := in.Normalize()
-	if err != nil || !reflect.DeepEqual(out.ProjectIDs, []objectids.ProjectID{3, 5, 9}) {
+	if err != nil || !reflect.DeepEqual(out.ProjectIDs, []objectids.ProjectID{objectids.ProjectIDFromTestNumber(3), objectids.ProjectIDFromTestNumber(5), objectids.ProjectIDFromTestNumber(9)}) {
 		t.Fatalf("%v %v", out.ProjectIDs, err)
 	}
-	in.ProjectIDs = []objectids.ProjectID{0}
+	in.ProjectIDs = []objectids.ProjectID{{}}
 	if _, err := in.Normalize(); err == nil {
 		t.Error("a non-positive project id was accepted")
 	}
@@ -124,11 +124,11 @@ func TestSelectedProjectsAreSortedAndDeduplicated(t *testing.T) {
 
 func TestServesProject(t *testing.T) {
 	all := App{ProjectScope: ScopeAll}
-	if !all.ServesProject(42) {
+	if !all.ServesProject(objectids.ProjectIDFromTestNumber(42)) {
 		t.Error("scope all must serve any project")
 	}
-	some := App{ProjectScope: ScopeSelected, ProjectIDs: []objectids.ProjectID{1, 2}}
-	if !some.ServesProject(2) || some.ServesProject(3) {
+	some := App{ProjectScope: ScopeSelected, ProjectIDs: []objectids.ProjectID{objectids.ProjectIDFromTestNumber(1), objectids.ProjectIDFromTestNumber(2)}}
+	if !some.ServesProject(objectids.ProjectIDFromTestNumber(2)) || some.ServesProject(objectids.ProjectIDFromTestNumber(3)) {
 		t.Error("selected scope must serve only its set")
 	}
 }

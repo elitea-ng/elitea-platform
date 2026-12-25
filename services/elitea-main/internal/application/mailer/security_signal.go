@@ -39,7 +39,7 @@ type SecuritySignal struct {
 	// Severity is info, low, medium, high or critical.
 	Severity string
 	Time     time.Time
-	// ProjectID is the project; 0 is the platform.
+	// ProjectID is the project; the zero id is the platform.
 	ProjectID objectids.ProjectID
 }
 
@@ -55,7 +55,7 @@ func (s SecuritySignal) validate() error {
 	if !slices.Contains(securitySignalSeverities, s.Severity) {
 		return fmt.Errorf("mailer: security signal severity is not a severity")
 	}
-	if _, err := uuid.Parse(s.EventID); err != nil || s.ID <= 0 || s.ProjectID < 0 {
+	if _, err := uuid.Parse(s.EventID); err != nil || s.ID <= 0 {
 		return fmt.Errorf("mailer: security signal ids are not ids")
 	}
 	return nil
@@ -63,10 +63,10 @@ func (s SecuritySignal) validate() error {
 
 // Scope is "platform" or "project <id>", for the message.
 func (s SecuritySignal) Scope() string {
-	if s.ProjectID == 0 {
+	if s.ProjectID.IsZero() {
 		return "platform"
 	}
-	return fmt.Sprintf("project %d", s.ProjectID)
+	return fmt.Sprintf("project %s", s.ProjectID)
 }
 
 // SendSecuritySignal mails one signal to the security contact. With the

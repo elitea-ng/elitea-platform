@@ -73,7 +73,7 @@ func (h *Handler) MarkRead(w http.ResponseWriter, r *http.Request) {
 	projectID := chi.URLParam(r, "projectID")
 	conversationID := chi.URLParam(r, "conversationID")
 	project, err := objectids.ParseProjectID(projectID)
-	if err != nil || project <= 0 || project > math.MaxInt32 {
+	if err != nil || !project.Valid() {
 		apierr.Write(w, apierr.NotFound("chat resource not found"))
 		return
 	}

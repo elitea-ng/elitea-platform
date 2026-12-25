@@ -6,7 +6,6 @@ import (
 	"errors"
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
-	"strconv"
 
 	apimw "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware"
 	socialapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/social"
@@ -86,7 +85,7 @@ func (handler *currentAuthorsHandler) get(writer http.ResponseWriter, request *h
 		return
 	}
 
-	authors, err := handler.reader.ListCurrentProjectAuthors(request.Context(), objectids.ProjectIDFromInt64(int64(projectID)))
+	authors, err := handler.reader.ListCurrentProjectAuthors(request.Context(), projectID)
 	if err != nil {
 		writeCurrentAuthorsError(writer, http.StatusInternalServerError)
 		return
@@ -119,20 +118,11 @@ func currentAuthorsProjectID(request *http.Request) (string, bool) {
 	if !ok {
 		return "", false
 	}
-	return strconv.FormatInt(int64(projectID), 10), true
+	return projectID.String(), true
 }
 
-func currentAuthorsID(value string) (int32, bool) {
-	if value == "" {
-		return 0, false
-	}
-	for _, digit := range value {
-		if digit < '0' || digit > '9' {
-			return 0, false
-		}
-	}
-	parsed, err := strconv.ParseInt(value, 10, 32)
-	return int32(parsed), err == nil && parsed > 0 && strconv.FormatInt(parsed, 10) == value
+func currentAuthorsID(value string) (objectids.ProjectID, bool) {
+	return objectids.Param[objectids.ProjectID](value)
 }
 
 func writeCurrentAuthorsError(writer http.ResponseWriter, status int) {

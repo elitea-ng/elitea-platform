@@ -36,7 +36,7 @@ import {
   type GovernanceType,
 } from './api/adminGovernanceApi';
 import { EMPTY_GUARDRAIL_DRAFT, guardrailDraftFromData, guardrailDraftToData, type GuardrailDraft } from './governanceGuardrailDraft';
-import { draftFieldErrors, splitIntList, splitList } from './governanceIdLists';
+import { draftFieldErrors, splitGuidList, splitIntList, splitList } from './governanceIdLists';
 
 export { draftFieldErrors } from './governanceIdLists';
 
@@ -146,7 +146,7 @@ function draftToScope(draft: GovernanceDraft): Record<string, unknown> | undefin
   // caused it is not on screen.
   if (isGlobalGovernanceType(draft.type)) return undefined;
   const scope: Record<string, unknown> = {};
-  const projectIds = splitIntList(draft.scopeProjectIds);
+  const projectIds = splitGuidList(draft.scopeProjectIds);
   if (projectIds.length > 0) scope.project_ids = projectIds;
   // `model_config` uses providers and models as its ALLOWLIST rather than as a
   // selector, which is why they are offered for it too.
@@ -157,7 +157,7 @@ function draftToScope(draft: GovernanceDraft): Record<string, unknown> | undefin
   // The throttle dimensions mean something to a rate limit only, and the
   // server refuses them on every other type.
   if (draft.type === 'rate_limit' || draft.type === 'guardrail') {
-    const agentIds = splitIntList(draft.scopeAgentIds);
+    const agentIds = splitGuidList(draft.scopeAgentIds);
     if (agentIds.length > 0) scope.agent_ids = agentIds;
   }
   // A guardrail can name agents, but not users (ADR-0043 decision 1).

@@ -28,7 +28,7 @@ import { useThreadFloor } from './useComposerMentions';
 import type { ThreadAgent } from './useEnsureConversation';
 import type { AgentModelEntry, ThreadFloor } from './useSendPrompt';
 import type { ThreadHistory } from './useThreadHistory';
-import { hasId, wireId, type AgentId, type ProjectId } from '@elitea/client-core/ids';
+import { type AgentId, hasId, type ProjectId } from '@elitea/client-core/ids';
 
 /** A choice made here, and the agent's own model when it was made (choosing that one shows no badge). */
 interface PendingChoice {
@@ -37,7 +37,7 @@ interface PendingChoice {
 }
 
 /** The choices made in a folder's new thread, handed with its first message to the worktree's thread (#3144). */
-export type HandedAgentModels = ReadonlyArray<readonly [number, PendingChoice]>;
+export type HandedAgentModels = ReadonlyArray<readonly [AgentId, PendingChoice]>;
 
 /** One turn as the kept choices read it: its agent (from `floor`) and the model it ran on. */
 export interface TurnModelRecord {
@@ -49,16 +49,16 @@ export interface TurnModelRecord {
  * The choices the host keeps, by agent (application id), from the thread's turns oldest first. A turn without an agent
  * ran the thread's one agent, else the lead (`leadApplicationId`), else the composer's agent.
  */
-export function keptModels(turns: readonly TurnModelRecord[], agents: readonly ThreadAgent[], leadApplicationId: AgentId): Map<number, TurnModelChoice> {
-  const kept = new Map<number, TurnModelChoice>();
+export function keptModels(turns: readonly TurnModelRecord[], agents: readonly ThreadAgent[], leadApplicationId: AgentId): Map<AgentId, TurnModelChoice> {
+  const kept = new Map<AgentId, TurnModelChoice>();
   for (const turn of turns) {
     if (turn.model === undefined) continue;
     const applicationId = turn.participantId === undefined ? leadApplicationId : agents.find((agent) => agent.participantId === turn.participantId)?.applicationId;
     if (!hasId(applicationId)) continue;
     if (turn.model.chosen) {
       const effort = toReasoningEffort(turn.model.reasoning_effort);
-      kept.set(wireId(applicationId), effort === undefined ? { name: turn.model.name } : { name: turn.model.name, reasoning_effort: effort });
-    } else kept.delete(wireId(applicationId));
+      kept.set(applicationId, effort === undefined ? { name: turn.model.name } : { name: turn.model.name, reasoning_effort: effort });
+    } else kept.delete(applicationId);
   }
   return kept;
 }
@@ -96,7 +96,7 @@ export interface AgentModels {
 }
 
 interface Store {
-  pending: Map<number, PendingChoice>;
+  pending: Map<AgentId, PendingChoice>;
   editing: AgentId | null;
   version: number;
   listeners: Set<() => void>;
@@ -124,16 +124,16 @@ export function useAgentModelStore(seed?: HandedAgentModels): Store {
 const isOwn = (pending: PendingChoice): boolean => pending.own !== null && pending.choice.name === pending.own && pending.choice.reasoning_effort === undefined;
 
 /** The store's view with the choices the host keeps (`kept`, from `keptModels`). */
-export function agentModelsOf(store: Store, kept: ReadonlyMap<number, TurnModelChoice>): AgentModels {
+export function agentModelsOf(store: Store, kept: ReadonlyMap<AgentId, TurnModelChoice>): AgentModels {
   return {
     overrideOf: (applicationId) => {
-      const pending = store.pending.get(wireId(applicationId));
-      if (pending === undefined) return kept.get(wireId(applicationId));
+      const pending = store.pending.get(applicationId);
+      if (pending === undefined) return kept.get(applicationId);
       return isOwn(pending) ? undefined : pending.choice;
     },
     choose: (applicationId, choice, own) => {
       if (!hasId(applicationId)) return;
-      store.pending.set(wireId(applicationId), { choice, own });
+      store.pending.set(applicationId, { choice, own });
       changed(store);
     },
     entries: () =>
@@ -176,9 +176,9 @@ const NO_AGENTS: readonly ThreadAgent[] = [];
  */
 function threadAgentOf(floor: ThreadFloor | undefined, composerAgentId: string): AgentId {
   const agents = floor?.agents ?? [];
-  if (agents.length === 1) return agents[0]?.applicationId ?? 0;
+  if (agents.length === 1) return agents[0]?.applicationId ?? '';
   const lead = floor === undefined ? 0 : floorOf(floor.meta).leadParticipantId;
-  return agents.find((agent) => agent.participantId === lead)?.applicationId ?? (hasId(composerAgentId) ? composerAgentId : 0);
+  return agents.find((agent) => agent.participantId === lead)?.applicationId ?? (hasId(composerAgentId) ? composerAgentId : '');
 }
 
 /** The session page's agent models: the store, the thread's agents and the turns it read. */

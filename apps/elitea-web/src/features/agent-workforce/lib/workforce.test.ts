@@ -35,9 +35,13 @@ describe('workforce rules', () => {
 
   it('builds the exact narrowing of a demotion', () => {
     expect(narrowingOf(EMPTY_DEMOTION)).toBeUndefined();
-    expect(narrowingOf({ ...EMPTY_DEMOTION, removeToolkitIds: '3, x' })).toBeUndefined();
-    expect(narrowingOf({ ...EMPTY_DEMOTION, removeToolkitIds: '3, 12', removeLead: true, removeReviewAgents: true })).toEqual({
-      remove_toolkit_ids: [3, 12],
+    const t3 = '00000003-0000-4000-8001-000000000000';
+    const t12 = '00000012-0000-4000-8001-000000000000';
+    expect(narrowingOf({ ...EMPTY_DEMOTION, removeToolkitIds: `${t3}, x` })).toBeUndefined();
+    // An old number names no toolkit: the whole narrowing is refused, nothing is sent.
+    expect(narrowingOf({ ...EMPTY_DEMOTION, removeToolkitIds: '3, 12' })).toBeUndefined();
+    expect(narrowingOf({ ...EMPTY_DEMOTION, removeToolkitIds: `${t3}, ${t12}`, removeLead: true, removeReviewAgents: true })).toEqual({
+      remove_toolkit_ids: [t3, t12],
       remove_lead: true,
       remove_capabilities: ['can_review_agents'],
     });

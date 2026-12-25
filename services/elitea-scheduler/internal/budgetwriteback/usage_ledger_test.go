@@ -14,6 +14,8 @@ import (
 	"context"
 	"strings"
 	"testing"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 // occurredAt is the gateway's billing instant carried on every delta. It is
@@ -35,8 +37,8 @@ func delta(eventID string, nano int64, usage *UsageDimensions) BudgetDelta {
 	return BudgetDelta{
 		EventID:      eventID,
 		Scope:        "project",
-		ScopeID:      "42",
-		ProjectID:    42,
+		ScopeID:      "00000000-0000-0000-0000-000000000042",
+		ProjectID:    objectids.ProjectIDFromTestNumber(42),
 		PeriodStart:  1000,
 		PeriodEnd:    2000,
 		DeltaNanoUSD: nano,
@@ -135,7 +137,7 @@ func TestApply_NoDimensionsWritesNoLedgerRow(t *testing.T) {
 
 	memberDelta := delta("m1", 1_000_000_000, nil)
 	memberDelta.Scope = "user"
-	memberDelta.ScopeID = "42:7"
+	memberDelta.ScopeID = "00000000-0000-0000-0000-000000000042:7"
 
 	if _, err := store.Apply(context.Background(), []BudgetDelta{memberDelta}); err != nil {
 		t.Fatal(err)
@@ -190,7 +192,7 @@ func TestApply_LedgerRowCarriesDimensions(t *testing.T) {
 	// and "not made from an execution" has to reach the column as NULL rather
 	// than as an empty string — the agent breakdown GROUPs on it, so '' would
 	// become a nameless agent collecting every unattributable request.
-	want := []any{"e1", int64(42), intPtr(7), "openai", "gpt-4o", int64(11), int64(22),
+	want := []any{"e1", objectids.ProjectIDFromTestNumber(42), intPtr(7), "openai", "gpt-4o", int64(11), int64(22),
 		int64(5_000_000_000), int64(1000), int64(2000), occurredAt, nil}
 	if len(args) != len(want) {
 		t.Fatalf("ledger insert took %d args, want %d", len(args), len(want))

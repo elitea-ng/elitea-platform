@@ -44,6 +44,7 @@
 //!   [`take_back_mode`] picks apply or a worktree, and a native notice says
 //!   which.
 
+use elitea_object_ids::ProjectId;
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -60,7 +61,6 @@ use elitea_local_tools::handoff::snapshot::{self, SendConfig, Snapshot, Source};
 use elitea_local_tools::handoff::{SendRecord, check_conversation};
 use elitea_local_tools::policy::LocalWorkPolicy;
 use elitea_local_tools::sandbox::SandboxConfig;
-use elitea_object_ids::ProjectId;
 use elitea_workspace_store::StoreError;
 use elitea_workspace_store::bundle::Limits;
 use elitea_workspace_store::refs::{self as store_refs, Allowlist, Writer};
@@ -245,6 +245,15 @@ fn turns_not_taken_of(release: Option<&Value>) -> u64 {
     release.map_or(0, |body| u64_of(body, "turns_not_taken"))
 }
 
+/// Whether a stored record's `project_id` is there but is not a GUID (an id from before
+/// contract 2.0).
+fn names_an_old_project(bytes: &[u8]) -> bool {
+    serde_json::from_slice::<Value>(bytes)
+        .ok()
+        .and_then(|record| record.get("project_id").cloned())
+        .is_some_and(|project| ProjectId::from_value(&project).is_none())
+}
+
 /// The records, one owner-only JSON file per thread.
 struct Records {
     dir: PathBuf,
@@ -262,9 +271,20 @@ impl Records {
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
         match std::fs::read(self.path(uuid)) {
-            Ok(bytes) => serde_json::from_slice(&bytes)
-                .map(Some)
-                .map_err(|_| HandoffError::new("storage", "the handoff record is unreadable")),
+            Ok(bytes) => match serde_json::from_slice::<ThreadRecord>(&bytes) {
+                Ok(record) => Ok(Some(record)),
+                // A record of an older version of the app holds its project as a number
+                // (ADR-0068): it cannot name the project any more, so it is dropped, as if the
+                // thread had never been sent from here.
+                Err(_) if names_an_old_project(&bytes) => {
+                    let _ = std::fs::remove_file(self.path(uuid));
+                    Ok(None)
+                }
+                Err(_) => Err(HandoffError::new(
+                    "storage",
+                    "the handoff record is unreadable",
+                )),
+            },
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
             Err(error) => Err(HandoffError::new(
                 "storage",
@@ -814,7 +834,7 @@ impl HandoffHost {
         Ok(RestStore::new(
             client,
             &bearer.origin,
-            project_id.as_i64(),
+            project_id,
             uuid,
             Arc::new(Tokens(self.deps.credentials.clone())),
         )

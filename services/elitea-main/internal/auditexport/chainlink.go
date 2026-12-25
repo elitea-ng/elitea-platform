@@ -28,7 +28,7 @@ package auditexport
 // receiver could not verify it; the audit trail names the person. The
 // signature is made once, when the link is written, so every sink receives
 // the same bytes. The golden vector is
-// libs/jsonschema/audit/v1/fixtures/chain_link_signature.golden.json.
+// libs/jsonschema/audit/v2/fixtures/chain_link_signature.golden.json.
 
 import (
 	"context"
@@ -188,7 +188,7 @@ const maxLinksPerBatch = 100
 
 // pendingLinksSQL reads the links of a stream above a sink's last one ($1
 // stream, $2 chain partition or NULL for every partition, $3 last link id,
-// $4 limit, $5 the project a project sink is scoped to or 0). A project
+// $4 limit, $5 the project a project sink is scoped to or the nil GUID). A project
 // sink on run_steps reads only the links of its project's runs
 // (run_step_heads.project_id, E4.13a).
 const pendingLinksSQL = `
@@ -196,9 +196,9 @@ SELECT id, partition_key, since_epoch, break_sequence, acknowledged_at_epoch, ac
        acknowledged_by_surrogate::text, reason, key_id, signature, created_at
   FROM elitea_runtime.audit_chain_links
  WHERE stream = $1 AND ($2::text IS NULL OR partition_key = $2::text) AND id > $3
-   AND ($5::bigint = 0 OR (stream = 'run_steps' AND EXISTS (
+   AND ($5::uuid = '00000000-0000-0000-0000-000000000000'::uuid OR (stream = 'run_steps' AND EXISTS (
         SELECT 1 FROM elitea_runtime.run_step_heads h
-         WHERE 'run:' || h.run_id = audit_chain_links.partition_key AND h.project_id = $5::bigint)))
+         WHERE 'run:' || h.run_id = audit_chain_links.partition_key AND h.project_id = $5::uuid)))
  ORDER BY id
  LIMIT $4`
 
@@ -206,10 +206,10 @@ SELECT id, partition_key, since_epoch, break_sequence, acknowledged_at_epoch, ac
 // acknowledger for an identified sink (an erased person is "unknown").
 // partition nil reads every partition of the stream (run_steps, whose one
 // position covers every run chain). project is the project a project sink
-// is scoped to (0: none): it then reads only the links of its project's
+// is scoped to (the zero id: none): it then reads only the links of its project's
 // runs, and on the other streams of one position none (the global
 // admin_audit chain is checked by the platform, ADR-0058 section 6).
-func readLinks(ctx context.Context, db DB, stream string, partition *string, after, project int64) ([]chainLink, []Event, error) {
+func readLinks(ctx context.Context, db DB, stream string, partition *string, after int64, project objectids.ProjectID) ([]chainLink, []Event, error) {
 	rows, err := db.Query(ctx, pendingLinksSQL, stream, partition, after, maxLinksPerBatch, project)
 	if err != nil {
 		return nil, nil, fmt.Errorf("read chain links: %w", err)
@@ -274,15 +274,13 @@ func collectLinks(ctx context.Context, db DB, stream string, rows pgx.Rows) ([]c
 }
 
 // linkPartition is the chain partition whose links a position receives: the
-// position's own on a partitioned stream, "0" on admin_audit, every one
-// (nil) on run_steps.
-func linkPartition(stream string, partitioned bool, position string) *string {
-	switch {
-	case partitioned:
+// position's own on a partitioned stream, every one (nil) on the streams of
+// one position: run_steps (every run's chain) and admin_audit ("0" and the
+// chain it is closed to after the switch, ADR-0068; the links of a chain a
+// sink has not reached yet are ahead of it, as those of a run are).
+func linkPartition(_ string, partitioned bool, position string) *string {
+	if partitioned {
 		return &position
-	case stream == StreamAdminAudit:
-		p := "0"
-		return &p
 	}
 	return nil
 }
@@ -290,15 +288,16 @@ func linkPartition(stream string, partitioned bool, position string) *string {
 // withProjectTenant names project as the tenant of a project sink's link
 // events (E4.13a). A link carries no tenant of its own; the links a project
 // sink reads are its own project's chains' (pendingLinksSQL,
-// pendingSinkLinksSQL), and it says so as its checkpoints do. project 0
-// (not a project sink) changes nothing; a negative scope (an unusable
-// record) is never served links, as it is never served events.
-func withProjectTenant(events []Event, project int64) {
-	if project <= 0 {
+// pendingSinkLinksSQL), and it says so as its checkpoints do. The zero id
+// (not a project sink, or an unusable record) changes nothing; an unusable
+// record is never served links (the relay does not read them), as it is never
+// served events.
+func withProjectTenant(events []Event, project objectids.ProjectID) {
+	if !project.Valid() {
 		return
 	}
 	for i := range events {
-		p := objectids.ProjectIDFromInt64(project)
+		p := project
 		events[i].Tenant.ProjectID = &p
 	}
 }

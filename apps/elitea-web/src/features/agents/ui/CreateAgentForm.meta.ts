@@ -53,7 +53,7 @@ export interface CreateAgentFormInstructions {
   /** The agent's project: the "~" skill list reads the version's skills from it. */
   readonly projectId?: string | undefined;
   /** The version being edited: the "~" skill list is that version's, and the "/" list's validation key names it. */
-  readonly versionId?: VersionId | string | undefined;
+  readonly versionId?: VersionId | undefined;
   /**
    * The version's attached toolkits, MCPs, agents and pipelines as the server sends them. Typing
    * "/" lists them (issue 3423); without them the list has nothing to offer.
@@ -71,7 +71,7 @@ export interface CreateAgentFormInstructions {
 interface InstructionsMentionProps {
   readonly applicationId: AgentId | undefined;
   readonly entityProjectId: string | undefined;
-  readonly versionId: VersionId | string | undefined;
+  readonly versionId: VersionId | undefined;
   readonly tools: readonly MentionableTool[];
 }
 

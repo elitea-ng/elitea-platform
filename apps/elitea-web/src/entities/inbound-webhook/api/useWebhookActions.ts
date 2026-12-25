@@ -2,7 +2,7 @@ import { useCallback, useState } from 'react';
 
 import { useQueryClient } from '@tanstack/react-query';
 
-import { wireId, type VersionId } from '@elitea/client-core/ids';
+import type { VersionId } from '@elitea/client-core/ids';
 
 import {
   createInboundWebhook,
@@ -63,7 +63,7 @@ export function useWebhookActions(scope: WebhookScope | undefined): WebhookActio
     await Promise.all([
       queryClient.invalidateQueries({ queryKey: getListVersionInboundWebhooksQueryKey(scope.project, scope.version) }),
       queryClient.invalidateQueries({ queryKey: getListProjectInboundWebhooksQueryKey(scope.project) }),
-      queryClient.invalidateQueries({ queryKey: getGetPipelineInboundTriggerQueryKey(scope.projectNumber, scope.versionNumber) }),
+      queryClient.invalidateQueries({ queryKey: getGetPipelineInboundTriggerQueryKey(scope.project, scope.version) }),
     ]);
   }, [queryClient, scope]);
 
@@ -108,12 +108,12 @@ export function useWebhookActions(scope: WebhookScope | undefined): WebhookActio
       [webhookCall],
     ),
     regenerate: useCallback((hook, token) => webhookCall((project) => regenerateInboundWebhookSecret(project, hook.id, secretBody(token))), [webhookCall]),
-    move: useCallback((hook, versionId) => webhookCall((project) => moveInboundWebhookToVersion(project, hook.id, { version_id: wireId(versionId) })), [webhookCall]),
+    move: useCallback((hook, versionId) => webhookCall((project) => moveInboundWebhookToVersion(project, hook.id, { version_id: versionId })), [webhookCall]),
     revoke: useCallback((hook) => webhookCall((project) => revokeInboundWebhook(project, hook.id)), [webhookCall]),
     revokeLegacy: useCallback(
       async () =>
         (await run(async () => {
-          await revokePipelineInboundTrigger(scope?.projectNumber ?? 0, scope?.versionNumber ?? 0);
+          await revokePipelineInboundTrigger(scope?.project ?? '', scope?.version ?? '');
           return true;
         })) === true,
       [run, scope],

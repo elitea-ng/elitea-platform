@@ -1,3 +1,4 @@
+import { requireId } from '@/api/ids';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
@@ -23,9 +24,9 @@ export default function PullRequestCredentialScreen() {
   const queryClient = useQueryClient();
   const enabled = projectId !== null && uuid !== null;
   const choices = useQuery({
-    queryKey: queryKeys.forgeCredentials(projectId ?? 0, personalId),
+    queryKey: queryKeys.forgeCredentials(projectId, personalId),
     enabled,
-    queryFn: ({ signal }) => loadCredentialChoices(projectId as number, personalId, signal),
+    queryFn: ({ signal }) => loadCredentialChoices(requireId(projectId), personalId, signal),
   });
   const current = enabled ? (queryClient.getQueryData<HandoffInfo>(queryKeys.handoff(projectId, uuid))?.pull_request_credential ?? null) : null;
   const [saving, setSaving] = useState(false);

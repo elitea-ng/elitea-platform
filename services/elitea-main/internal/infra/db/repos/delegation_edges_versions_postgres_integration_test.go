@@ -8,6 +8,7 @@ package repos
 import (
 	"testing"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	dg "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/delegationgrant"
 )
 
@@ -19,11 +20,11 @@ func TestDelegationMigrationIgnoresAVersionTheCallerReplaced(t *testing.T) {
 	ctx := t.Context()
 	attachFixtureCallee(t, pool)
 	// A newer draft of agent 32 that attaches nothing replaces version 42.
-	if _, err := pool.Exec(ctx, `
-INSERT INTO p_1.application_versions (id, application_id, name, status, author_id, uuid, llm_settings, instructions,
+	if _, err := pool.Exec(ctx, tq(`
+INSERT INTO p_00000000000000000000000000000001.application_versions (id, application_id, name, status, author_id, llm_settings, instructions,
     conversation_starters, welcome_message, agent_type, meta, pipeline_settings, created_at)
-VALUES (47, 32, 'newer', 'draft', 12, gen_random_uuid(), '{}'::jsonb, '', '[]'::json, '', 'openai',
-    '{}'::jsonb, '{}'::jsonb, now() AT TIME ZONE 'UTC')`); err != nil {
+VALUES ('00000000-0000-0000-0000-000000000047', '00000000-0000-0000-0000-000000000032', 'newer', 'draft', 12, '{}'::jsonb, '', '[]'::json, '', 'openai',
+    '{}'::jsonb, '{}'::jsonb, now() AT TIME ZONE 'UTC')`)); err != nil {
 		t.Fatal(err)
 	}
 	edges, err := NewDelegationEdges(store)
@@ -43,7 +44,7 @@ func TestDelegationMigrationFindsAnAttachmentThatPinsNoCalleeVersion(t *testing.
 	_, store := newGovernedDelegationStores(t, pool, false, holdsFixtureToolkit)
 	ctx := t.Context()
 	attachFixtureCallee(t, pool)
-	if _, err := pool.Exec(ctx, `UPDATE p_1.elitea_tools SET settings = '{"application_id":"31"}'::jsonb WHERE id = 52`); err != nil {
+	if _, err := pool.Exec(ctx, tq(`UPDATE p_00000000000000000000000000000001.elitea_tools SET settings = '{"application_id":"00000000-0000-0000-0000-000000000031"}'::jsonb WHERE id = '00000000-0000-0000-0000-000000000052'`)); err != nil {
 		t.Fatal(err)
 	}
 	edges, err := NewDelegationEdges(store)
@@ -54,7 +55,7 @@ func TestDelegationMigrationFindsAnAttachmentThatPinsNoCalleeVersion(t *testing.
 	if err != nil || report.Created != 1 {
 		t.Fatalf("an unpinned attachment: %+v %v", report, err)
 	}
-	if grant := edgeRows(t, store)[[2]int64{32, 31}]; grant.State != dg.StatePending || grant.CalleeVersionID != 41 {
+	if grant := edgeRows(t, store)[[2]objectids.ApplicationID{na(32), na(31)}]; grant.State != dg.StatePending || grant.CalleeVersionID != nv(41) {
 		t.Fatalf("grant = %+v, want a pending grant of the callee's newest version", grant)
 	}
 }
@@ -71,11 +72,11 @@ func TestDelegationSyncProposesAsTheMakerUnderTheGovernedProfile(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	result, err := edges.Run(ctx, 1, DelegationEdgeOptions{Origin: dg.OriginAttach, Actor: 9})
+	result, err := edges.Run(ctx, pn(1), DelegationEdgeOptions{Origin: dg.OriginAttach, Actor: 9})
 	if err != nil || result.Created != 1 {
 		t.Fatalf("sync: %+v %v", result, err)
 	}
-	grant := edgeRows(t, store)[[2]int64{32, 31}]
+	grant := edgeRows(t, store)[[2]objectids.ApplicationID{na(32), na(31)}]
 	if !grant.Governed || grant.ProposedBy == nil || *grant.ProposedBy != 12 {
 		t.Fatalf("grant = %+v, want proposed by the caller's last author (12), not the actor (9)", grant)
 	}

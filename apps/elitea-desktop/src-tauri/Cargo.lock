@@ -1899,7 +1899,7 @@ dependencies = [
 
 [[package]]
 name = "elitea-desktop"
-version = "0.1.0"
+version = "2.0.0"
 dependencies = [
  "adk-agent",
  "adk-core",
@@ -2044,6 +2044,7 @@ dependencies = [
  "serde_json",
  "sha2 0.11.3",
  "tokio",
+ "uuid",
 ]
 
 [[package]]
@@ -2143,6 +2144,8 @@ name = "elitea-object-ids"
 version = "0.1.0"
 dependencies = [
  "serde",
+ "serde_json",
+ "uuid",
 ]
 
 [[package]]

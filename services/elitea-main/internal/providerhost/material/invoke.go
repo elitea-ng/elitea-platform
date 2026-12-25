@@ -202,7 +202,7 @@ func (in Invocation) Serve(w http.ResponseWriter, r *http.Request) {
 		Revoke(r.Context(), in.Minter, logger, userID, grant.UUID)
 		status, message := Status(err, in.Status)
 		logger.Warn(in.Provider+" invoke rejected",
-			"project", projectID.Int64(), "status", status, "error", err)
+			"project", projectID, "status", status, "error", err)
 		WriteError(w, status, message)
 		return
 	}
@@ -223,7 +223,7 @@ func (in Invocation) Serve(w http.ResponseWriter, r *http.Request) {
 		outcome.CaptureLimit = in.limit()
 	}
 	in.Forward(w, r.WithContext(proxy.WithOutcome(r.Context(), outcome)),
-		in.Path(r), strconv.FormatInt(projectID.Int64(), 10), strconv.FormatInt(userID, 10))
+		in.Path(r), projectID.String(), strconv.FormatInt(userID, 10))
 
 	// Zero means the provider never answered, which is a transport failure —
 	// it was never reached, so the invocation certainly did not start.
@@ -323,23 +323,11 @@ func (r failingReader) Read([]byte) (int, error) { return 0, r.err }
 
 // PathProjectID reads and validates the {project_id} segment.
 //
-// THE UPPER BOUND IS NOT COSMETIC, and facade.ValidProjectID carries it. The
-// id is narrowed to int32 downstream to read a row (the columns are Postgres
-// `integer`), and in Go that narrowing is a silent truncation: without the
-// bound `4294967301` truncates to `5`, so a caller could name an out-of-range
-// project and have a facade resolve project 5's stored credentials — and push
-// them to the provider. CodeQL found the conversion
-// (go/incorrect-integer-conversion); the bound belongs at the only parse in
-// this request path rather than at each narrowing downstream, and NarrowRowID
-// refuses again at the narrowing itself for a caller that does not come
-// through here.
+// A path that is not a canonical GUID is not a project: the caller answers it
+// like a project nobody has. Upper case and the nil GUID are refused too, so
+// one project has one spelling in the permission resolver and the audit trail.
 func PathProjectID(r *http.Request) (objectids.ProjectID, bool) {
-	raw := chi.URLParam(r, "project_id")
-	if !facade.ValidProjectID(raw) {
-		return 0, false
-	}
-	value, err := objectids.ParseProjectID(raw)
-	return value, err == nil
+	return objectids.Param[objectids.ProjectID](chi.URLParam(r, "project_id"))
 }
 
 // OwnerID reads the database user a callback token can belong to.

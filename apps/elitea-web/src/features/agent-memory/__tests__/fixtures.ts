@@ -3,7 +3,7 @@ import type { AgentMemoryEntry } from '@/shared/api/generated/model';
 export function memoryEntry(overrides: Partial<AgentMemoryEntry> = {}): AgentMemoryEntry {
   return {
     id: 7,
-    application_id: 41,
+    application_id: '00000041-0000-4000-8001-000000000000',
     kind: 'preference',
     content: 'Prefers short answers',
     subject_user_id: 3,

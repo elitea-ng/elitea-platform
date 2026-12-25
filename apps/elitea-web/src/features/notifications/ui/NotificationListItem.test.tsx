@@ -51,7 +51,7 @@ describe('NotificationListItem', () => {
     renderItem(
       <NotificationListItem
         notification={notification()}
-        projectId="7"
+        projectId={'00000007-0000-4000-8001-000000000000'}
       />,
     );
     expect(screen.getByText('Project was successfully created.')).toBeInTheDocument();
@@ -62,7 +62,7 @@ describe('NotificationListItem', () => {
     renderItem(
       <NotificationListItem
         notification={notification()}
-        projectId="7"
+        projectId={'00000007-0000-4000-8001-000000000000'}
         showTime={false}
       />,
     );
@@ -73,7 +73,7 @@ describe('NotificationListItem', () => {
     const { container } = renderItem(
       <NotificationListItem
         notification={notification({ eventType: 'author_approval' })}
-        projectId="7"
+        projectId={'00000007-0000-4000-8001-000000000000'}
         showIcon={false}
       />,
     );
@@ -85,7 +85,7 @@ describe('NotificationListItem', () => {
     renderItem(
       <NotificationListItem
         notification={notification()}
-        projectId="7"
+        projectId={'00000007-0000-4000-8001-000000000000'}
         context="list"
       />,
     );
@@ -99,7 +99,7 @@ describe('NotificationListItem', () => {
     renderItem(
       <NotificationListItem
         notification={notification()}
-        projectId="7"
+        projectId={'00000007-0000-4000-8001-000000000000'}
         context="list"
       />,
     );
@@ -115,7 +115,7 @@ describe('NotificationListItem', () => {
     renderItem(
       <NotificationListItem
         notification={notification()}
-        projectId="7"
+        projectId={'00000007-0000-4000-8001-000000000000'}
         context="table"
       />,
     );
@@ -128,7 +128,7 @@ describe('NotificationListItem', () => {
     renderItem(
       <NotificationListItem
         notification={notification({ isSeen: true })}
-        projectId="7"
+        projectId={'00000007-0000-4000-8001-000000000000'}
       />,
     );
     await user.hover(screen.getByText('Project was successfully created.'));
@@ -139,7 +139,7 @@ describe('NotificationListItem', () => {
     configureGeneratedClient({ baseUrl: BASE });
     let sentBody: unknown;
     server.use(
-      http.put(`${BASE}/notifications/notifications/prompt_lib/7`, async ({ request }) => {
+      http.put(`${BASE}/notifications/notifications/prompt_lib/00000007-0000-4000-8001-000000000000`, async ({ request }) => {
         sentBody = await request.json();
         return HttpResponse.json({});
       }),
@@ -149,7 +149,7 @@ describe('NotificationListItem', () => {
     renderItem(
       <NotificationListItem
         notification={notification({ id: '99', isSeen: false })}
-        projectId="7"
+        projectId={'00000007-0000-4000-8001-000000000000'}
         onNotificationSeenChange={onChange}
       />,
     );
@@ -171,7 +171,7 @@ describe('NotificationListItem', () => {
   it('surfaces a mutation failure via onMarkToggleError instead of throwing', async () => {
     configureGeneratedClient({ baseUrl: BASE });
     server.use(
-      http.put(`${BASE}/notifications/notifications/prompt_lib/7`, () =>
+      http.put(`${BASE}/notifications/notifications/prompt_lib/00000007-0000-4000-8001-000000000000`, () =>
         HttpResponse.json({ message: 'nope' }, { status: 400 }),
       ),
     );
@@ -180,7 +180,7 @@ describe('NotificationListItem', () => {
     renderItem(
       <NotificationListItem
         notification={notification()}
-        projectId="7"
+        projectId={'00000007-0000-4000-8001-000000000000'}
         onMarkToggleError={onError}
       />,
     );
@@ -196,7 +196,7 @@ describe('NotificationListItem', () => {
     configureGeneratedClient({ baseUrl: BASE });
     let hit = false;
     server.use(
-      http.put(`${BASE}/notifications/notifications/prompt_lib/7`, () => {
+      http.put(`${BASE}/notifications/notifications/prompt_lib/00000007-0000-4000-8001-000000000000`, () => {
         hit = true;
         return HttpResponse.json({});
       }),
@@ -221,7 +221,7 @@ describe('NotificationListItem', () => {
     const { container } = renderItem(
       <NotificationListItem
         notification={notification()}
-        projectId="7"
+        projectId={'00000007-0000-4000-8001-000000000000'}
         sx={{ opacity: 0.5 }}
       />,
     );
@@ -234,7 +234,7 @@ describe('NotificationListItem', () => {
     const { container } = renderItem(
       <NotificationListItem
         notification={notification()}
-        projectId="7"
+        projectId={'00000007-0000-4000-8001-000000000000'}
         clampLines={0}
       />,
     );
@@ -244,7 +244,7 @@ describe('NotificationListItem', () => {
   it('falls back to console.error when no onMarkToggleError is supplied', async () => {
     configureGeneratedClient({ baseUrl: BASE });
     server.use(
-      http.put(`${BASE}/notifications/notifications/prompt_lib/7`, () =>
+      http.put(`${BASE}/notifications/notifications/prompt_lib/00000007-0000-4000-8001-000000000000`, () =>
         HttpResponse.json({ message: 'nope' }, { status: 400 }),
       ),
     );
@@ -253,7 +253,7 @@ describe('NotificationListItem', () => {
     renderItem(
       <NotificationListItem
         notification={notification()}
-        projectId="7"
+        projectId={'00000007-0000-4000-8001-000000000000'}
       />,
     );
     await user.hover(screen.getByText('Project was successfully created.'));

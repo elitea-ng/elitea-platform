@@ -331,7 +331,7 @@ func lockHTTPActionClaim(ctx context.Context, tx sqlExecutor, admitted app.Admis
 }
 
 func validHTTPAdmission(a app.Admission) bool {
-	return a.ExecutionID != "" && len(a.ExecutionID) <= 256 && a.Generation > 0 && a.Generation <= math.MaxInt64 && a.ProjectID > 0 && a.ActorID > 0 && a.ClaimID != "" && a.LeaseEpoch > 0 && a.LeaseEpoch <= math.MaxInt64
+	return a.ExecutionID != "" && len(a.ExecutionID) <= 256 && a.Generation > 0 && a.Generation <= math.MaxInt64 && a.ProjectID.Valid() && a.ActorID > 0 && a.ClaimID != "" && a.LeaseEpoch > 0 && a.LeaseEpoch <= math.MaxInt64
 }
 
 func rowMatchesSavedChildScope(row httpEffectRow, admitted app.Admission) bool {

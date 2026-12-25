@@ -65,7 +65,7 @@ export const AuditTrace = zod
       .describe(
         'The current email of the account `user_id` names; null when that account no longer exists (shown as "Deleted user (ID: n)"). For a trace that names no user, the first stored actor label.',
       ),
-    project_id: zod.int().nullable(),
+    project_id: zod.uuid().nullable(),
     event_types: zod
       .array(zod.string())
       .describe("The distinct event types of the trace's rows."),

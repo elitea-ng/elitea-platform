@@ -1,3 +1,4 @@
+import { isObjectId } from '@/api/ids';
 import { splitAppLink } from '@/linking/appLinkPath';
 
 /**
@@ -13,10 +14,9 @@ import { splitAppLink } from '@/linking/appLinkPath';
  * `marketplace/skills/...` and `?kind=skills` open the tab: skills are not on
  * the phone. The link may carry the app's scheme (`elitea://marketplace`) or be
  * the bare path expo-router hands over. A link a person made up (an id that is
- * not a number) opens the tab, never a route that does not exist. The route
+ * not a GUID, an old number included) opens the tab, never a route that does not exist. The route
  * keeps the name `discover`; only what a person reads says Marketplace.
  */
-const AGENT_ID = /^[0-9]{1,15}$/;
 
 const TAB = '/discover';
 
@@ -30,8 +30,8 @@ export function routeForMarketplaceLink(raw: string): string | null {
   if (link.unsafe) return TAB;
   if (namespace === 'marketplace') {
     const id = segments[1]?.toLowerCase() === 'agents' ? segments[2] : undefined;
-    return id !== undefined && AGENT_ID.test(id) ? `${TAB}/${id}` : TAB;
+    return id !== undefined && isObjectId(id) ? `${TAB}/${id.toLowerCase()}` : TAB;
   }
   const id = new URLSearchParams(link.query).get('agentId');
-  return id !== null && AGENT_ID.test(id) ? `${TAB}/${id}` : TAB;
+  return id !== null && isObjectId(id) ? `${TAB}/${id.toLowerCase()}` : TAB;
 }

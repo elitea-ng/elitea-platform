@@ -139,7 +139,7 @@ func TestProjectOverrideLoweredOrRemovedRaisesSeverityLowered(t *testing.T) {
 	set := func(sev securitysignal.Severity) {
 		t.Helper()
 		if err := pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
-			return signalconfig.SetSecuritySignalProjectOverrideTx(ctx, tx, nil, 41,
+			return signalconfig.SetSecuritySignalProjectOverrideTx(ctx, tx, nil, objectids.V4FromTestNumber[objectids.ProjectID](uint64(41)),
 				signalconfig.SeverityOverride{Type: "access.authz_denied", Severity: sev}, 7)
 		}); err != nil {
 			t.Fatalf("set %s: %v", sev, err)
@@ -148,7 +148,7 @@ func TestProjectOverrideLoweredOrRemovedRaisesSeverityLowered(t *testing.T) {
 	remove := func() {
 		t.Helper()
 		if err := pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
-			_, err := signalconfig.DeleteSecuritySignalProjectOverrideTx(ctx, tx, 41, "access.authz_denied", "", 7)
+			_, err := signalconfig.DeleteSecuritySignalProjectOverrideTx(ctx, tx, objectids.V4FromTestNumber[objectids.ProjectID](uint64(41)), "access.authz_denied", "", 7)
 			return err
 		}); err != nil {
 			t.Fatalf("delete: %v", err)

@@ -57,7 +57,7 @@ func (r *recordingRepo) RecordCaseRun(_ context.Context, _, runID, caseID, execu
 func runtimeRun(limits *RunLimits) (*recordingRepo, RunRef) {
 	repo, run := twoCaseRun()
 	app := 4
-	run.ApplicationID = new(objectids.ApplicationIDFromInt64(int64(app)))
+	run.ApplicationID = new(objectids.ApplicationIDFromTestNumber(uint64(int64(app))))
 	by := 7
 	run.CreatedBy = &by
 	run.ExecutionMode = ExecutionModeRuntimePlane
@@ -112,7 +112,7 @@ func TestRuntimePlaneRunsCasesThroughTheRunnerNotTheCompleter(t *testing.T) {
 		t.Fatalf("the runner ran %d cases, want 2", len(runner.requests))
 	}
 	first := runner.requests[0]
-	if first.Input != "what is Go?" || first.ApplicationID != 4 || first.VersionID != 9 || first.ActorUserID != 7 {
+	if first.Input != "what is Go?" || first.ApplicationID != objectids.ApplicationIDFromTestNumber(4) || first.VersionID != objectids.ApplicationVersionIDFromTestNumber(9) || first.ActorUserID != 7 {
 		t.Errorf("the first case was dispatched as %+v", first)
 	}
 	if first.TimeLimit != DefaultCaseTimeLimit || first.StepLimit != 0 || !first.KeepToolOutputs {

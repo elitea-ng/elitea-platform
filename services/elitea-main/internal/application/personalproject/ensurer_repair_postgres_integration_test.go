@@ -25,7 +25,7 @@ import (
 	platformmigrations "github.com/elitea-ng/elitea-platform/services/elitea-main/migrations"
 )
 
-func seedStrayJob(ctx context.Context, t *testing.T, pool *pgxpool.Pool, projectID int64) {
+func seedStrayJob(ctx context.Context, t *testing.T, pool *pgxpool.Pool, projectID objectids.ProjectID) {
 	t.Helper()
 	if _, err := pool.Exec(ctx, `
 INSERT INTO elitea_runtime.input_bundles
@@ -42,7 +42,7 @@ INSERT INTO elitea_runtime.execution_jobs (
     capability_version, input_bundle_id, request_digest, idempotency_scope,
     idempotency_key, state, desired_state
 ) VALUES (
-    'exec-stray', 1, 'cmd-stray', ($1::integer)::text, $1::integer, $1::integer, '7', '7', $2, 'v1',
+    'exec-stray', 1, 'cmd-stray', ($1::uuid)::text, $1::uuid, $1::uuid, '7', '7', $2, 'v1',
     'bundle-stray', decode(repeat('61', 32), 'hex'), 'scope-stray', 'key-stray', 'RUNNING', 'RUNNING')`,
 		projectID, execution.IndexIngestCapability); err != nil {
 		t.Fatalf("seed a stray running job: %v", err)
@@ -65,7 +65,7 @@ func TestEnsureRepairSkipsTheActiveWorkCountForAnUnfinishedProject(t *testing.T)
 	seedStrayJob(ctx, t, pool, strandedID)
 
 	// Premise: an explicit delete of this project IS refused by the count.
-	if _, err := provisioner.Deprovision(ctx, objectids.ProjectIDFromInt64(strandedID)); !errors.Is(err, projectprovisioning.ErrProjectWorkActive) {
+	if _, err := provisioner.Deprovision(ctx, strandedID); !errors.Is(err, projectprovisioning.ErrProjectWorkActive) {
 		t.Fatalf("premise: Deprovision err = %v, want ErrProjectWorkActive", err)
 	}
 
@@ -74,8 +74,8 @@ func TestEnsureRepairSkipsTheActiveWorkCountForAnUnfinishedProject(t *testing.T)
 	if err != nil {
 		t.Fatalf("Ensure over an unfinished project with a stray job: %v", err)
 	}
-	if repaired == 0 || repaired == strandedID {
-		t.Fatalf("Ensure returned %d for stranded project %d", repaired, strandedID)
+	if repaired.IsZero() || repaired == strandedID {
+		t.Fatalf("Ensure returned %s for stranded project %s", repaired, strandedID)
 	}
 	var left int
 	if err := pool.QueryRow(ctx, `SELECT count(*) FROM centry.project WHERE id = $1`, strandedID).Scan(&left); err != nil || left != 0 {
@@ -115,8 +115,8 @@ func TestEnsureRepairContinuesWhenAConcurrentDeleteRemovedTheRow(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Ensure after a concurrent delete removed the row: %v", err)
 	}
-	if repaired == 0 || repaired == strandedID {
-		t.Fatalf("Ensure returned %d for stranded project %d", repaired, strandedID)
+	if repaired.IsZero() || repaired == strandedID {
+		t.Fatalf("Ensure returned %s for stranded project %s", repaired, strandedID)
 	}
 	var left int
 	if err := pool.QueryRow(ctx, `SELECT count(*) FROM centry.project WHERE id = $1`, strandedID).Scan(&left); err != nil || left != 0 {

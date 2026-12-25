@@ -31,8 +31,7 @@ import (
 	"fmt"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
-	"math"
-	"strconv"
+	"slices"
 	"strings"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/configurations"
@@ -62,13 +61,13 @@ type CallRowSet struct {
 }
 
 type rowRef struct {
-	owner int64
+	owner objectids.ProjectID
 	id    string
 }
 
 // AdmitRow admits the row configurationID of owner (a model's expanded
 // link).
-func (s *CallRowSet) AdmitRow(owner int64, configurationID string) {
+func (s *CallRowSet) AdmitRow(owner objectids.ProjectID, configurationID string) {
 	if s.ids == nil {
 		s.ids = map[rowRef]struct{}{}
 	}
@@ -95,7 +94,7 @@ func (s *CallRowSet) AdmitProvider(provider string) {
 }
 
 // Admits reports whether the row of owner is in the set.
-func (s *CallRowSet) Admits(owner int64, row CredentialRow) bool {
+func (s *CallRowSet) Admits(owner objectids.ProjectID, row CredentialRow) bool {
 	if s == nil {
 		return false
 	}
@@ -139,25 +138,25 @@ const routingRulesSQL = `SELECT data FROM gateway.governance_config
 
 // CallRows implements RowReader.
 func (p *PostgresRows) CallRows(ctx context.Context, publicProjectID, callerProjectID objectids.ProjectID, model string) (*CallRowSet, error) {
-	public, caller := publicProjectID.Int64(), callerProjectID.Int64()
+	public, caller := publicProjectID, callerProjectID
 	set := &CallRowSet{}
-	if model == "" || caller <= 0 || caller > math.MaxInt32 {
+	if model == "" || !caller.Valid() {
 		return set, nil
 	}
 	candidates, requestProvider := modelCandidates(model)
 	matched := false
 	scopes := []struct {
-		owner      int64
+		owner      objectids.ProjectID
 		sharedOnly bool
 	}{{caller, false}}
-	if public > 0 && public != caller {
+	if public.Valid() && public != caller {
 		scopes = append(scopes, struct {
-			owner      int64
+			owner      objectids.ProjectID
 			sharedOnly bool
 		}{public, true})
 	}
 	for _, scope := range scopes {
-		found, err := p.admitModels(ctx, set, scope.owner, callerProjectID, scope.sharedOnly, candidates, requestProvider)
+		found, err := p.admitModels(ctx, set, scope.owner, caller, scope.sharedOnly, candidates, requestProvider)
 		if err != nil {
 			return nil, err
 		}
@@ -175,10 +174,10 @@ func (p *PostgresRows) CallRows(ctx context.Context, publicProjectID, callerProj
 
 // admitModels admits the rows the matching model rows of one schema can
 // use, and reports whether any model row matched.
-func (p *PostgresRows) admitModels(ctx context.Context, set *CallRowSet, owner int64, caller objectids.ProjectID, sharedOnly bool,
+func (p *PostgresRows) admitModels(ctx context.Context, set *CallRowSet, owner, caller objectids.ProjectID, sharedOnly bool,
 	candidates []string, requestProvider string,
 ) (bool, error) {
-	schema, err := tenantschema.QuoteInt(owner)
+	schema, err := tenantschema.Quote(owner.String())
 	if err != nil {
 		return false, nil
 	}
@@ -231,7 +230,7 @@ func admitModel(set *CallRowSet, data []byte, caller objectids.ProjectID, shared
 	}
 	if link := model.Link; link != nil {
 		if link.ConfigurationUUID != "" {
-			if linkOwner, err := strconv.ParseInt(link.ConfigurationProjectID.String(), 10, 64); err == nil {
+			if linkOwner, ok := objectids.Param[objectids.ProjectID](string(link.ConfigurationProjectID)); ok {
 				set.AdmitRow(linkOwner, link.ConfigurationUUID)
 			}
 		}
@@ -261,7 +260,7 @@ func admitModel(set *CallRowSet, data []byte, caller objectids.ProjectID, shared
 // enabled routing rule for caller can send the call to. A rule scoped to
 // other projects does not apply; every other scope dimension is ignored,
 // which can only admit more.
-func (p *PostgresRows) admitRoutingTargets(ctx context.Context, set *CallRowSet, caller int64) error {
+func (p *PostgresRows) admitRoutingTargets(ctx context.Context, set *CallRowSet, caller objectids.ProjectID) error {
 	rows, err := p.db.Query(ctx, routingRulesSQL)
 	if missingSchema(err) {
 		return nil
@@ -287,7 +286,7 @@ func (p *PostgresRows) admitRoutingTargets(ctx context.Context, set *CallRowSet,
 
 // admitRoutingRow reads a routing row in the gateway's two shapes (one rule
 // inline, or a routing.rules / rules array; policy.routingPayloads).
-func admitRoutingRow(set *CallRowSet, data []byte, caller int64) {
+func admitRoutingRow(set *CallRowSet, data []byte, caller objectids.ProjectID) {
 	var doc map[string]any
 	if err := json.Unmarshal(data, &doc); err != nil {
 		return
@@ -351,15 +350,15 @@ func scoped(scope map[string]any) bool {
 // scopedTo reports whether a scope admits caller by its project_ids. No
 // project_ids admits every project; the other dimensions are ignored, which
 // can only admit more.
-func scopedTo(scope map[string]any, caller int64) bool {
-	projects := guardrailProjects(map[string]any{"scope": scope})
+func scopedTo(scope map[string]any, caller objectids.ProjectID) bool {
+	projects, ok := guardrailProjects(map[string]any{"scope": scope})
+	if !ok {
+		// One entry that is not a project GUID rejects the row in the gateway,
+		// so the rule runs for nobody.
+		return false
+	}
 	if len(projects) == 0 {
 		return true
 	}
-	for _, p := range projects {
-		if p == objectids.ProjectIDFromInt64(caller) {
-			return true
-		}
-	}
-	return false
+	return slices.Contains(projects, caller)
 }

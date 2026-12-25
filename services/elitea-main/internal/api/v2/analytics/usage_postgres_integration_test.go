@@ -27,8 +27,11 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -37,9 +40,9 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/repos"
 )
 
-const (
-	usageProjectID = 41
-	usageOtherID   = 42
+var (
+	usageProjectID = objectids.ProjectIDFromTestNumber(41)
+	usageOtherID   = objectids.ProjectIDFromTestNumber(42)
 )
 
 // usageNow pins the clock the default window is measured back from, so a run
@@ -63,7 +66,7 @@ func usageRouter(pool *pgxpool.Pool) chi.Router {
 // member" and "member 0" are different claims.
 func plantRequest(
 	t *testing.T, pool *pgxpool.Pool,
-	projectID, userID int, at time.Time, model, provider string,
+	projectID objectids.ProjectID, userID int, at time.Time, model, provider string,
 	promptTokens, completionTokens int64,
 ) {
 	t.Helper()
@@ -91,7 +94,7 @@ VALUES ($1, $2, $3, '/llm/v1/chat/completions', 'POST', 200, 120, $4, $5, false,
 // request, so nothing there records a refusal or an upstream failure.
 func plantFailure(
 	t *testing.T, pool *pgxpool.Pool,
-	projectID, userID int, at time.Time, model, provider string,
+	projectID objectids.ProjectID, userID int, at time.Time, model, provider string,
 	status int, errorCode string, durationMS int, streaming bool,
 ) {
 	t.Helper()
@@ -114,7 +117,7 @@ VALUES ($1, $2, $3, '/llm/v1/chat/completions', 'POST', $4, $5, $6, $7, $8, $9, 
 // kind, for the latency assertions.
 func plantLatency(
 	t *testing.T, pool *pgxpool.Pool,
-	projectID int, at time.Time, model, provider string, durationMS int, streaming bool,
+	projectID objectids.ProjectID, at time.Time, model, provider string, durationMS int, streaming bool,
 ) {
 	t.Helper()
 	_, err := pool.Exec(context.Background(), `
@@ -141,7 +144,7 @@ VALUES ($1, 7, $2, '/llm/v1/chat/completions', 'POST', 200, $3, $4, $5, $6, 1, 1
 //
 // The column list is the one internal/infra/db/migrations/001_initial.sql
 // declares.
-func plantMembership(t *testing.T, pool *pgxpool.Pool, projectID int, grants map[int][]string) {
+func plantMembership(t *testing.T, pool *pgxpool.Pool, projectID objectids.ProjectID, grants map[int][]string) {
 	t.Helper()
 	plantMembershipWithEmails(t, pool, projectID, grants, nil)
 }
@@ -149,24 +152,11 @@ func plantMembership(t *testing.T, pool *pgxpool.Pool, projectID int, grants map
 // plantMembershipWithEmails is plantMembership with chosen addresses, for the
 // system-user exclusion (an address ending in @centry.user).
 func plantMembershipWithEmails(
-	t *testing.T, pool *pgxpool.Pool, projectID int,
+	t *testing.T, pool *pgxpool.Pool, projectID objectids.ProjectID,
 	grants map[int][]string, emails map[int]string,
 ) {
 	t.Helper()
 	ctx := context.Background()
-	for _, ddl := range []string{
-		`CREATE TABLE IF NOT EXISTS public.auth_core__user (
-			id SERIAL PRIMARY KEY, email TEXT, name TEXT)`,
-		`CREATE TABLE IF NOT EXISTS public.auth_core__project_role (
-			id SERIAL PRIMARY KEY, project_id INTEGER NOT NULL, name TEXT NOT NULL)`,
-		`CREATE TABLE IF NOT EXISTS public.auth_core__project_user_role (
-			id SERIAL PRIMARY KEY, project_id INTEGER NOT NULL,
-			user_id INTEGER NOT NULL, role_id INTEGER NOT NULL)`,
-	} {
-		if _, err := pool.Exec(ctx, ddl); err != nil {
-			t.Fatalf("create identity table: %v", err)
-		}
-	}
 	for userID, roles := range grants {
 		email := fmt.Sprintf("user%d@example.com", userID)
 		if chosen, ok := emails[userID]; ok {
@@ -181,7 +171,8 @@ ON CONFLICT (id) DO NOTHING`,
 		for _, role := range roles {
 			var roleID int
 			if err := pool.QueryRow(ctx, `
-INSERT INTO public.auth_core__project_role (project_id, name) VALUES ($1, $2) RETURNING id`,
+INSERT INTO public.auth_core__project_role (project_id, name) VALUES ($1, $2)
+ON CONFLICT (project_id, name) DO UPDATE SET name = EXCLUDED.name RETURNING id`,
 				projectID, role).Scan(&roleID); err != nil {
 				t.Fatalf("plant role: %v", err)
 			}
@@ -242,7 +233,7 @@ func TestUsageReportsWhatTheGatewayLogged(t *testing.T) {
 	plantRequest(t, pool, usageProjectID, 7, usageNow.Add(-40*24*time.Hour), "gpt-4o", "openai", 999, 999)
 	plantRequest(t, pool, usageProjectID, 7, usageNow.Add(time.Hour), "gpt-4o", "openai", 999, 999)
 
-	status, body := usageGet(t, router, fmt.Sprintf("/analytics/prompt_lib/%d", usageProjectID))
+	status, body := usageGet(t, router, fmt.Sprintf("/analytics/prompt_lib/%s", usageProjectID))
 	if status != http.StatusOK {
 		t.Fatalf("status %d: %v", status, body)
 	}
@@ -289,7 +280,7 @@ func TestUnresolvedModelCountsInTotalsAndNotInTheModelSplit(t *testing.T) {
 	plantRequest(t, pool, usageProjectID, 7, at, "gpt-4o", "openai", 10, 10)
 	plantRequest(t, pool, usageProjectID, 7, at, "", "", 0, 0) // refused before model resolution
 
-	_, body := usageGet(t, router, fmt.Sprintf("/analytics/prompt_lib/%d", usageProjectID))
+	_, body := usageGet(t, router, fmt.Sprintf("/analytics/prompt_lib/%s", usageProjectID))
 	kpis, _ := body["kpis"].(map[string]any)
 
 	wantNumber(t, kpis, "llm_calls", "2")
@@ -316,7 +307,7 @@ func TestAdoptionRateCountsAMemberOnceWhateverTheirRoles(t *testing.T) {
 	})
 	plantRequest(t, pool, usageProjectID, 7, usageNow.Add(-time.Hour), "gpt-4o", "openai", 1, 1)
 
-	_, body := usageGet(t, router, fmt.Sprintf("/analytics/prompt_lib/%d", usageProjectID))
+	_, body := usageGet(t, router, fmt.Sprintf("/analytics/prompt_lib/%s", usageProjectID))
 	kpis, _ := body["kpis"].(map[string]any)
 
 	wantNumber(t, kpis, "total_project_users", "4")
@@ -334,7 +325,7 @@ func TestUserListReportsWhenItWasCut(t *testing.T) {
 	at := usageNow.Add(-time.Hour)
 	plantRequest(t, pool, usageProjectID, 7, at, "gpt-4o", "openai", 1, 1)
 
-	_, body := usageGet(t, router, fmt.Sprintf("/analytics_users/prompt_lib/%d", usageProjectID))
+	_, body := usageGet(t, router, fmt.Sprintf("/analytics_users/prompt_lib/%s", usageProjectID))
 	// Present and false, not absent: an absent flag reads as false and is
 	// indistinguishable from a server that does not send one.
 	if truncated, ok := body["truncated"].(bool); !ok || truncated {
@@ -357,7 +348,7 @@ func TestAdoptionRateCountsOnlyMembersInItsNumerator(t *testing.T) {
 	plantRequest(t, pool, usageProjectID, 90, at, "gpt-4o", "openai", 1, 1) // not a member
 	plantRequest(t, pool, usageProjectID, 91, at, "gpt-4o", "openai", 1, 1) // not a member
 
-	_, body := usageGet(t, router, fmt.Sprintf("/analytics/prompt_lib/%d", usageProjectID))
+	_, body := usageGet(t, router, fmt.Sprintf("/analytics/prompt_lib/%s", usageProjectID))
 	kpis, _ := body["kpis"].(map[string]any)
 
 	// Every caller is still reported — it is a true figure about real usage.
@@ -384,12 +375,12 @@ func TestMembershipSurvivesAnAbsentUserTable(t *testing.T) {
 
 	plantMembership(t, pool, usageProjectID, map[int][]string{7: {"admin"}, 8: {"viewer"}, 9: {"viewer"}})
 	// The user table goes, the role tables stay.
-	if _, err := pool.Exec(context.Background(), "DROP TABLE public.auth_core__user"); err != nil {
+	if _, err := pool.Exec(context.Background(), "DROP TABLE public.auth_core__user CASCADE"); err != nil {
 		t.Fatalf("drop user table: %v", err)
 	}
 	plantRequest(t, pool, usageProjectID, 7, usageNow.Add(-time.Hour), "gpt-4o", "openai", 5, 5)
 
-	status, body := usageGet(t, router, fmt.Sprintf("/analytics/prompt_lib/%d", usageProjectID))
+	status, body := usageGet(t, router, fmt.Sprintf("/analytics/prompt_lib/%s", usageProjectID))
 	if status != http.StatusOK {
 		t.Fatalf("status %d: %v", status, body)
 	}
@@ -420,7 +411,7 @@ func TestMissingMembershipTablesDoNotFailTheRead(t *testing.T) {
 
 	plantRequest(t, pool, usageProjectID, 7, usageNow.Add(-time.Hour), "gpt-4o", "openai", 5, 5)
 
-	status, body := usageGet(t, router, fmt.Sprintf("/analytics/prompt_lib/%d", usageProjectID))
+	status, body := usageGet(t, router, fmt.Sprintf("/analytics/prompt_lib/%s", usageProjectID))
 	if status != http.StatusOK {
 		t.Fatalf("status %d with no identity tables: %v", status, body)
 	}
@@ -455,6 +446,10 @@ func TestAdoptionIgnoresACollidingCentralRoleGrant(t *testing.T) {
 		id SERIAL PRIMARY KEY, user_id INTEGER NOT NULL, role_id INTEGER NOT NULL)`); err != nil {
 		t.Fatalf("create central role table: %v", err)
 	}
+	if _, err := pool.Exec(ctx, `INSERT INTO public.auth_core__user (id, email, name)
+VALUES (90, 'user90@example.com', 'User 90') ON CONFLICT (id) DO NOTHING`); err != nil {
+		t.Fatalf("plant the non-member: %v", err)
+	}
 	if _, err := pool.Exec(ctx, `
 INSERT INTO public.auth_core__user_role (user_id, role_id)
 SELECT 90, id FROM public.auth_core__project_role WHERE project_id = $1 LIMIT 1`,
@@ -465,7 +460,7 @@ SELECT 90, id FROM public.auth_core__project_role WHERE project_id = $1 LIMIT 1`
 	plantRequest(t, pool, usageProjectID, 7, at, "gpt-4o", "openai", 1, 1)
 	plantRequest(t, pool, usageProjectID, 90, at, "gpt-4o", "openai", 1, 1)
 
-	_, body := usageGet(t, router, fmt.Sprintf("/analytics/prompt_lib/%d", usageProjectID))
+	_, body := usageGet(t, router, fmt.Sprintf("/analytics/prompt_lib/%s", usageProjectID))
 	kpis, _ := body["kpis"].(map[string]any)
 
 	// One member: user 7. User 90 holds a central grant and no membership row.
@@ -489,7 +484,7 @@ func TestAdoptionExcludesTheProjectSystemUser(t *testing.T) {
 		map[int]string{12: "system_user_41@centry.user"})
 	plantRequest(t, pool, usageProjectID, 7, usageNow.Add(-time.Hour), "gpt-4o", "openai", 1, 1)
 
-	_, body := usageGet(t, router, fmt.Sprintf("/analytics/prompt_lib/%d", usageProjectID))
+	_, body := usageGet(t, router, fmt.Sprintf("/analytics/prompt_lib/%s", usageProjectID))
 	kpis, _ := body["kpis"].(map[string]any)
 
 	wantNumber(t, kpis, "total_project_users", "1")
@@ -509,7 +504,7 @@ func TestMembershipPairIsAbsentWhenTheProjectHasNoMembers(t *testing.T) {
 	plantMembership(t, pool, usageOtherID, map[int][]string{7: {"admin"}})
 	plantRequest(t, pool, usageProjectID, 7, usageNow.Add(-time.Hour), "gpt-4o", "openai", 1, 1)
 
-	status, body := usageGet(t, router, fmt.Sprintf("/analytics/prompt_lib/%d", usageProjectID))
+	status, body := usageGet(t, router, fmt.Sprintf("/analytics/prompt_lib/%s", usageProjectID))
 	if status != http.StatusOK {
 		t.Fatalf("status %d: %v", status, body)
 	}
@@ -538,7 +533,7 @@ func TestUserActivityRanksByCallsAndResolvesIdentity(t *testing.T) {
 	// not a user to put on a leaderboard.
 	plantRequest(t, pool, usageProjectID, 0, at, "gpt-4o", "openai", 99, 99)
 
-	status, body := usageGet(t, router, fmt.Sprintf("/analytics_users/prompt_lib/%d", usageProjectID))
+	status, body := usageGet(t, router, fmt.Sprintf("/analytics_users/prompt_lib/%s", usageProjectID))
 	if status != http.StatusOK {
 		t.Fatalf("status %d: %v", status, body)
 	}
@@ -565,7 +560,7 @@ func TestUserActivitySurvivesMissingIdentityTables(t *testing.T) {
 
 	plantRequest(t, pool, usageProjectID, 7, usageNow.Add(-time.Hour), "gpt-4o", "openai", 4, 4)
 
-	status, body := usageGet(t, router, fmt.Sprintf("/analytics_users/prompt_lib/%d", usageProjectID))
+	status, body := usageGet(t, router, fmt.Sprintf("/analytics_users/prompt_lib/%s", usageProjectID))
 	if status != http.StatusOK {
 		t.Fatalf("status %d with no identity tables: %v", status, body)
 	}
@@ -617,7 +612,7 @@ func TestUserDetailCountsThePersonsCallsPerDay(t *testing.T) {
 	plantRequest(t, pool, usageOtherID, 7, today, "gpt-4o", "openai", 10, 5)
 	plantRequest(t, pool, usageProjectID, 7, usageNow.Add(-30*24*time.Hour), "gpt-4o", "openai", 10, 5)
 
-	status, body := usageGet(t, router, fmt.Sprintf("/analytics_users/prompt_lib/%d?user_id=7", usageProjectID))
+	status, body := usageGet(t, router, fmt.Sprintf("/analytics_users/prompt_lib/%s?user_id=7", usageProjectID))
 	if status != http.StatusOK {
 		t.Fatalf("status %d: %v", status, body)
 	}
@@ -673,12 +668,12 @@ VALUES ('shared', 'shared', 119, '0119_tool_call_records', decode(repeat('00', 3
 	}
 }
 
-func plantToolCall(t *testing.T, pool *pgxpool.Pool, projectID int, actor any, tool, ref string, at time.Time) {
+func plantToolCall(t *testing.T, pool *pgxpool.Pool, projectID objectids.ProjectID, actor any, tool, ref string, at time.Time) {
 	t.Helper()
 	if _, err := pool.Exec(context.Background(), `
 INSERT INTO elitea_runtime.tool_call_records
     (project_id, source, source_ref, toolkit_id, tool_name, started_at, finished_at, actor_user_id)
-VALUES ($1, 'explicit_run', $2, 3, $3, $4::timestamptz, $4::timestamptz + interval '200 milliseconds', $5::bigint)`,
+VALUES ($1, 'explicit_run', $2, '00000000-0000-4000-8000-000000000003'::uuid, $3, $4::timestamptz, $4::timestamptz + interval '200 milliseconds', $5::bigint)`,
 		projectID, ref, tool, at, actor); err != nil {
 		t.Fatalf("plant tool call: %v", err)
 	}
@@ -701,7 +696,7 @@ func TestUserDetailListsThePersonsToolCalls(t *testing.T) {
 	plantToolCall(t, pool, usageProjectID, nil, "search", "41:run-a", today)
 	plantToolCall(t, pool, usageOtherID, 7, "list_issues", "run-4", today)
 
-	status, body := usageGet(t, router, fmt.Sprintf("/analytics_users/prompt_lib/%d?user_id=7", usageProjectID))
+	status, body := usageGet(t, router, fmt.Sprintf("/analytics_users/prompt_lib/%s?user_id=7", usageProjectID))
 	if status != http.StatusOK {
 		t.Fatalf("status %d: %v", status, body)
 	}
@@ -743,7 +738,7 @@ func TestUserDetailNamesOnlyAPersonTheProjectKnows(t *testing.T) {
 	// The stranger is active, but in ANOTHER project.
 	plantRequest(t, pool, usageOtherID, 9, usageNow.Add(-time.Hour), "gpt-4o", "openai", 1, 1)
 
-	status, body := usageGet(t, router, fmt.Sprintf("/analytics_users/prompt_lib/%d?user_id=9", usageProjectID))
+	status, body := usageGet(t, router, fmt.Sprintf("/analytics_users/prompt_lib/%s?user_id=9", usageProjectID))
 	if status != http.StatusOK {
 		t.Fatalf("status %d: %v", status, body)
 	}
@@ -751,7 +746,7 @@ func TestUserDetailNamesOnlyAPersonTheProjectKnows(t *testing.T) {
 		t.Fatalf("entity_name = %v for an account this project does not know", body["entity_name"])
 	}
 
-	_, member := usageGet(t, router, fmt.Sprintf("/analytics_users/prompt_lib/%d?user_id=7", usageProjectID))
+	_, member := usageGet(t, router, fmt.Sprintf("/analytics_users/prompt_lib/%s?user_id=7", usageProjectID))
 	if member["entity_name"] != "User 7" {
 		t.Fatalf("entity_name = %v for a member with no activity, want User 7", member["entity_name"])
 	}
@@ -765,13 +760,21 @@ func TestUserDetailAgentsUnrecordedWithoutTheChatProjection(t *testing.T) {
 	for _, ddl := range []string{
 		`ALTER TABLE gateway.llm_request_logs ADD COLUMN IF NOT EXISTS execution_id TEXT`,
 		`CREATE SCHEMA IF NOT EXISTS elitea_runtime`,
-		`CREATE TABLE IF NOT EXISTS elitea_runtime.execution_jobs (
+		// The real table has many required columns; this test needs the
+		// four it reads, so it swaps in a lean one.
+		`DROP TABLE IF EXISTS elitea_runtime.execution_jobs CASCADE`,
+		`CREATE TABLE elitea_runtime.execution_jobs (
 			execution_id TEXT NOT NULL, generation INTEGER NOT NULL DEFAULT 1,
-			capability_id TEXT NOT NULL, resource_project_id BIGINT, projection_project_id BIGINT)`,
+			capability_id TEXT NOT NULL, resource_project_id UUID, projection_project_id UUID)`,
 	} {
 		if _, err := pool.Exec(ctx, ddl); err != nil {
 			t.Fatalf("schema: %v", err)
 		}
+	}
+	// A converted catalog has the chat projection; the shape under test is a
+	// project whose tenant has none.
+	if _, err := pool.Exec(ctx, "DROP TABLE p_"+strings.ReplaceAll(usageProjectID.String(), "-", "")+".chat_message_group CASCADE"); err != nil {
+		t.Fatalf("drop the chat projection: %v", err)
 	}
 	if _, err := pool.Exec(ctx, `
 INSERT INTO elitea_runtime.execution_jobs (execution_id, capability_id, resource_project_id, projection_project_id)
@@ -787,7 +790,7 @@ VALUES ($1, 7, $2, '/llm/v1/chat/completions', 'POST', 200, 120, 'openai', 'gpt-
 		t.Fatalf("plant attributed call: %v", err)
 	}
 
-	status, body := usageGet(t, router, fmt.Sprintf("/analytics_users/prompt_lib/%d?user_id=7", usageProjectID))
+	status, body := usageGet(t, router, fmt.Sprintf("/analytics_users/prompt_lib/%s?user_id=7", usageProjectID))
 	if status != http.StatusOK {
 		t.Fatalf("status %d: %v", status, body)
 	}
@@ -806,10 +809,17 @@ VALUES ($1, 7, $2, '/llm/v1/chat/completions', 'POST', 200, 120, 'openai', 'gpt-
 // has already decided it cannot give.
 func TestAgentsAndToolsRefuseFinally(t *testing.T) {
 	pool, router := newUsageEnvironment(t)
+	// A converted catalog carries the runtime tables that feed both tabs; the
+	// shape under test is a deployment without them.
+	for _, table := range []string{"elitea_runtime.execution_jobs", "elitea_runtime.tool_call_records"} {
+		if _, err := pool.Exec(context.Background(), "DROP TABLE IF EXISTS "+table+" CASCADE"); err != nil {
+			t.Fatalf("drop %s: %v", table, err)
+		}
+	}
 	plantRequest(t, pool, usageProjectID, 7, usageNow.Add(-time.Hour), "gpt-4o", "openai", 1, 1)
 
 	for _, path := range []string{"analytics_agents", "analytics_tools"} {
-		status, body := usageGet(t, router, fmt.Sprintf("/%s/prompt_lib/%d", path, usageProjectID))
+		status, body := usageGet(t, router, fmt.Sprintf("/%s/prompt_lib/%s", path, usageProjectID))
 		if status != http.StatusNotImplemented {
 			t.Errorf("%s answered %d, want 501", path, status)
 		}
@@ -822,21 +832,19 @@ func TestAgentsAndToolsRefuseFinally(t *testing.T) {
 	}
 }
 
-// A project id that cannot name a project is the CALLER's mistake, and must be
-// answered as one. It reached writeRepoFailure as a plain error first, matched
-// no branch, and came back `500 {"code":"query_failed"}` — the server taking
-// the blame for a value it was handed, on a request no retry can fix.
-// /analytics_costs has always answered 400 for the same input.
-func TestMalformedProjectIDIsABadRequest(t *testing.T) {
+// A number where a project GUID belongs answers like an unknown project: an
+// empty answer, never a 400 of its own (ADR-0068). The caller learns nothing
+// about which ids exist.
+func TestANumberAsProjectIDAnswersLikeAnUnknownProject(t *testing.T) {
 	_, router := newUsageEnvironment(t)
 
 	for _, target := range []string{"/analytics/prompt_lib/0", "/analytics_users/prompt_lib/0"} {
 		status, body := usageGet(t, router, target)
-		if status != http.StatusBadRequest {
-			t.Errorf("%s answered %d, want 400 (body %v)", target, status, body)
+		if status != http.StatusOK && status != http.StatusNotFound {
+			t.Errorf("%s answered %d, want 200 with nothing in it or 404 (body %v)", target, status, body)
 		}
-		if body["code"] != "bad_project_id" {
-			t.Errorf("%s carries code %v, want bad_project_id", target, body["code"])
+		if body["code"] == "bad_project_id" {
+			t.Errorf("%s answered with its own bad-id code: %v", target, body)
 		}
 	}
 }
@@ -874,7 +882,7 @@ func TestHealthCountsTheFailuresNothingElseRecords(t *testing.T) {
 	plantFailure(t, pool, usageOtherID, 7, at, "gpt-4o", "openai", 500, "upstream_error", 5, false)
 	plantFailure(t, pool, usageProjectID, 7, usageNow.Add(-40*24*time.Hour), "gpt-4o", "openai", 500, "upstream_error", 5, false)
 
-	_, body := usageGet(t, router, fmt.Sprintf("/analytics/prompt_lib/%d", usageProjectID))
+	_, body := usageGet(t, router, fmt.Sprintf("/analytics/prompt_lib/%s", usageProjectID))
 	health := healthBlock(t, body)
 
 	wantNumber(t, health, "requests", "4")
@@ -914,7 +922,7 @@ func TestUnclassifiedFailuresAreReportedNotDropped(t *testing.T) {
 	at := usageNow.Add(-time.Hour)
 	plantFailure(t, pool, usageProjectID, 7, at, "gpt-4o", "openai", 404, "", 3, false)
 
-	_, body := usageGet(t, router, fmt.Sprintf("/analytics/prompt_lib/%d", usageProjectID))
+	_, body := usageGet(t, router, fmt.Sprintf("/analytics/prompt_lib/%s", usageProjectID))
 	health := healthBlock(t, body)
 
 	wantNumber(t, health, "errors", "1")
@@ -947,7 +955,7 @@ func TestHealthKeepsStreamedAndBufferedLatencyApart(t *testing.T) {
 	plantLatency(t, pool, usageProjectID, at, "gpt-4o", "openai", 5000, true)
 	plantLatency(t, pool, usageProjectID, at, "gpt-4o", "openai", 9000, true)
 
-	_, body := usageGet(t, router, fmt.Sprintf("/analytics/prompt_lib/%d", usageProjectID))
+	_, body := usageGet(t, router, fmt.Sprintf("/analytics/prompt_lib/%s", usageProjectID))
 	health := healthBlock(t, body)
 
 	models, ok := health["by_model"].([]any)
@@ -987,7 +995,7 @@ func TestHealthReportsTheLatencyTailNotJustTheMean(t *testing.T) {
 	}
 	plantLatency(t, pool, usageProjectID, at, "gpt-4o", "openai", 10_000, false)
 
-	_, body := usageGet(t, router, fmt.Sprintf("/analytics/prompt_lib/%d", usageProjectID))
+	_, body := usageGet(t, router, fmt.Sprintf("/analytics/prompt_lib/%s", usageProjectID))
 	health := healthBlock(t, body)
 	models, _ := health["by_model"].([]any)
 	row, _ := models[0].(map[string]any)
@@ -1016,7 +1024,7 @@ func TestHealthTotalsIncludeRequestsTheModelBreakdownCannot(t *testing.T) {
 	plantLatency(t, pool, usageProjectID, at, "gpt-4o", "openai", 100, false)
 	plantFailure(t, pool, usageProjectID, 7, at, "", "", 401, "unauthorized", 2, false)
 
-	_, body := usageGet(t, router, fmt.Sprintf("/analytics/prompt_lib/%d", usageProjectID))
+	_, body := usageGet(t, router, fmt.Sprintf("/analytics/prompt_lib/%s", usageProjectID))
 	health := healthBlock(t, body)
 
 	wantNumber(t, health, "requests", "2")
@@ -1039,7 +1047,7 @@ func TestHealthTotalsIncludeRequestsTheModelBreakdownCannot(t *testing.T) {
 func TestHealthIsPresentAndZeroForAnIdleProject(t *testing.T) {
 	_, router := newUsageEnvironment(t)
 
-	_, body := usageGet(t, router, fmt.Sprintf("/analytics/prompt_lib/%d", usageProjectID))
+	_, body := usageGet(t, router, fmt.Sprintf("/analytics/prompt_lib/%s", usageProjectID))
 	health := healthBlock(t, body)
 
 	wantNumber(t, health, "requests", "0")
@@ -1062,7 +1070,7 @@ func TestHealthDailyTrendBucketsByUTCDay(t *testing.T) {
 	plantLatency(t, pool, usageProjectID, day1, "gpt-4o", "openai", 100, false)
 	plantFailure(t, pool, usageProjectID, 7, day2, "gpt-4o", "openai", 500, "upstream_error", 50, false)
 
-	_, body := usageGet(t, router, fmt.Sprintf("/analytics/prompt_lib/%d", usageProjectID))
+	_, body := usageGet(t, router, fmt.Sprintf("/analytics/prompt_lib/%s", usageProjectID))
 	health := healthBlock(t, body)
 
 	daily, ok := health["daily"].([]any)
@@ -1087,7 +1095,7 @@ func TestTheRemainingCapsAreReported(t *testing.T) {
 	plantRequest(t, pool, usageProjectID, 7, usageNow.Add(-time.Hour), "gpt-4o", "openai", 1, 1)
 	plantFailure(t, pool, usageProjectID, 7, usageNow.Add(-time.Hour), "gpt-4o", "openai", 500, "upstream_error", 5, false)
 
-	_, body := usageGet(t, router, fmt.Sprintf("/analytics/prompt_lib/%d", usageProjectID))
+	_, body := usageGet(t, router, fmt.Sprintf("/analytics/prompt_lib/%s", usageProjectID))
 
 	// Present and false, not absent: an absent flag reads as false and cannot be
 	// told apart from a server that does not send one.

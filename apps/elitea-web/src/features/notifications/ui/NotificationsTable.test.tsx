@@ -37,7 +37,7 @@ function renderTable(
           pageSize={5}
           sort={NOTIFICATION_DEFAULT_SORT}
           selectedIds={selectedIds}
-          personalProjectId="1"
+          personalProjectId={'00000001-0000-4000-8001-000000000000'}
           highlightedId={highlightedId}
           onSort={vi.fn()}
           onSelectAll={vi.fn()}

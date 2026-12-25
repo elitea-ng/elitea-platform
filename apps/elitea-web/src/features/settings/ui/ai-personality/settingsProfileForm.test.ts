@@ -59,7 +59,7 @@ describe('serializeSettingsProfile', () => {
           enable_summarization: false,
           summary_instructions: 'short please',
           summary_model_name: 'gpt-4o',
-          summary_model_project_id: '7',
+          summary_model_project_id: '00000007-0000-4000-8001-000000000000',
           target_summary_tokens: 512,
         },
       },
@@ -73,7 +73,7 @@ describe('serializeSettingsProfile', () => {
     expect(values.summary_llm_settings).toEqual({
       instructions: 'short please',
       model_name: 'gpt-4o',
-      model_project_id: '7',
+      model_project_id: '00000007-0000-4000-8001-000000000000',
       max_tokens: 512,
     });
   });
@@ -115,7 +115,7 @@ describe('deserializeMemoryBlocks', () => {
       preserve_recent_messages: 3,
       enable_context_editing: true,
       enable_summarization: true,
-      summary_llm_settings: { instructions: 'i', model_name: 'm', model_project_id: '2', max_tokens: 256 },
+      summary_llm_settings: { instructions: 'i', model_name: 'm', model_project_id: '00000002-0000-4000-8001-000000000000', max_tokens: 256 },
     };
 
     expect(deserializeMemoryBlocks(values)).toEqual({
@@ -129,10 +129,8 @@ describe('deserializeMemoryBlocks', () => {
         enable_summarization: true,
         summary_instructions: 'i',
         summary_model_name: 'm',
-        // #929 — the wire field is an int (`MemorySummarization.summary_model_
-        // project_id` is `zod.int()`), even though `model_project_id` in form
-        // state is the string project id like everywhere else in this app.
-        summary_model_project_id: 2,
+        // The wire field is the project's GUID, as in the form state.
+        summary_model_project_id: '00000002-0000-4000-8001-000000000000',
         target_summary_tokens: 256,
       },
     });
@@ -251,10 +249,12 @@ describe('buildAuthorUpdate', () => {
   });
 });
 
-it('keeps a numeric summary model owner and omits the owner when using the chat model', () => {
-  const selected = serializeSettingsProfile({ default_summarization: { summary_model_name: 'summary', summary_model_project_id: 7 } }, '2');
-  expect(selected.summary_llm_settings.model_project_id).toBe('7');
-  expect(deserializeMemoryBlocks(selected).default_summarization.summary_model_project_id).toBe(7);
-  const inherited = serializeSettingsProfile(undefined, '2');
+it('keeps a summary model owner, drops one saved as a number, and omits the owner when using the chat model', () => {
+  const selected = serializeSettingsProfile({ default_summarization: { summary_model_name: 'summary', summary_model_project_id: '00000007-0000-4000-8001-000000000000' } }, '00000002-0000-4000-8001-000000000000');
+  expect(selected.summary_llm_settings.model_project_id).toBe('00000007-0000-4000-8001-000000000000');
+  expect(deserializeMemoryBlocks(selected).default_summarization.summary_model_project_id).toBe('00000007-0000-4000-8001-000000000000');
+  const saved = serializeSettingsProfile({ default_summarization: { summary_model_name: 'summary', summary_model_project_id: 7 } }, '00000002-0000-4000-8001-000000000000');
+  expect(saved.summary_llm_settings.model_project_id).toBe('00000002-0000-4000-8001-000000000000');
+  const inherited = serializeSettingsProfile(undefined, '00000002-0000-4000-8001-000000000000');
   expect(deserializeMemoryBlocks(inherited).default_summarization).not.toHaveProperty('summary_model_project_id');
 });

@@ -46,7 +46,7 @@ func (service *CurrentApplicationStartService) restoreContinuationSource(ctx con
 	if original.Source.ResourceProjectID != request.ProjectID || original.Source.ActorID != request.ActorID {
 		return nil, unsupportedStart("original source belongs to another project or actor")
 	}
-	verified, err := scope.DecodeSourceWire(original.Source.CanonicalWire, original.Source.PreRedemptionVersion, original.Source.Reference, request.ProjectID.Int64(), request.ActorID)
+	verified, err := scope.DecodeSourceWire(original.Source.CanonicalWire, original.Source.PreRedemptionVersion, original.Source.Reference, request.ProjectID, request.ActorID)
 	if err != nil {
 		return nil, unsupportedStartBecause("original source wire does not verify", err)
 	}
@@ -54,10 +54,10 @@ func (service *CurrentApplicationStartService) restoreContinuationSource(ctx con
 		return nil, unsupportedStart("original source instructions differ from the verified wire")
 	}
 	project, actor := request.ProjectID, request.ActorID
-	if project > math.MaxInt32 || actor > math.MaxInt32 {
-		return nil, unsupportedStart("original source project or actor id is out of range")
+	if actor > math.MaxInt32 {
+		return nil, unsupportedStart("original source actor id is out of range")
 	}
-	runtime, err := restoreOriginalApplicationHandles(verified.PreRedemptionVersion, original.ApplicationTools, objectids.ProjectIDFromInt64(int64(int32(project))), int32(actor))
+	runtime, err := restoreOriginalApplicationHandles(verified.PreRedemptionVersion, original.ApplicationTools, project, int32(actor))
 	if err != nil {
 		return nil, err
 	}

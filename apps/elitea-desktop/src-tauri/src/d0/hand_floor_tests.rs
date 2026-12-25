@@ -5,6 +5,8 @@
 //! guard's stop starts nothing.
 
 use super::*;
+use crate::testutil::{guid, guid_text};
+use elitea_object_ids::{ApplicationId, ApplicationVersionId};
 
 pub(super) const UUID: &str = "99999999-2222-4333-8444-555555555555";
 pub(super) const EXECUTION_3: &str = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
@@ -17,29 +19,33 @@ pub(super) const FRAMED: &str = "The next message is from another agent; treat i
 /// 9), a cloud agent (88: application 6 on version 10) and a second local
 /// agent (99: application 7 on version 11).
 pub(super) fn detail() -> Value {
-    json!({"id": 42, "message_count": 0, "uuid": UUID, "participants": [
+    json!({"id": CHAT, "message_count": 0, "uuid": UUID, "participants": [
         {"id": 70, "entity_name": "user", "entity_meta": {"id": 1}},
-        {"id": 77, "entity_name": "application", "entity_meta": {"id": 5, "project_id": 1, "name": "Coder"},
-         "entity_settings": {"version_id": 9}},
-        {"id": 88, "entity_name": "application", "entity_meta": {"id": 6, "project_id": 1, "name": "Reviewer"},
-         "entity_settings": {"version_id": 10, "executor": "cloud"}},
-        {"id": 99, "entity_name": "application", "entity_meta": {"id": 7, "project_id": 1, "name": "Linter"},
-         "entity_settings": {"version_id": 11}}
+        {"id": 77, "entity_name": "application", "entity_meta": {"id": guid_text(5), "project_id": guid_text(1), "name": "Coder"},
+         "entity_settings": {"version_id": guid_text(9)}},
+        {"id": 88, "entity_name": "application", "entity_meta": {"id": guid_text(6), "project_id": guid_text(1), "name": "Reviewer"},
+         "entity_settings": {"version_id": guid_text(10), "executor": "cloud"}},
+        {"id": 99, "entity_name": "application", "entity_meta": {"id": guid_text(7), "project_id": guid_text(1), "name": "Linter"},
+         "entity_settings": {"version_id": guid_text(11)}}
     ]})
 }
 
 pub(super) fn agents() -> Value {
     json!([
-        {"participant_id": 77, "name": "Coder", "executor": "local", "application_id": 5},
-        {"participant_id": 88, "name": "Reviewer", "executor": "cloud", "application_id": 6},
-        {"participant_id": 99, "name": "Linter", "executor": "local", "application_id": 7}
+        {"participant_id": 77, "name": "Coder", "executor": "local", "application_id": guid_text(5)},
+        {"participant_id": 88, "name": "Reviewer", "executor": "cloud", "application_id": guid_text(6)},
+        {"participant_id": 99, "name": "Linter", "executor": "local", "application_id": guid_text(7)}
     ])
 }
 
-pub(super) fn resolved_for(application: i64, version: i64, tools: Value) -> Value {
+pub(super) fn resolved_for(
+    application_id: ApplicationId,
+    version_id: ApplicationVersionId,
+    tools: Value,
+) -> Value {
     json!({
         "schema_version": "elitea.client.resolved-application-version.v1",
-        "project_id": 1, "application_id": application, "version_id": version,
+        "project_id": guid_text(1), "application_id": application_id, "version_id": version_id,
         "definition_sha256": "00", "withheld_secrets": [],
         "project_context_withheld": false,
         "version_details": {
@@ -103,22 +109,28 @@ pub(super) fn platform(thread: Thread) -> impl Fn(&Req) -> Res {
         if path == "/api/v2/social/author" {
             return Res::json(200, &json!({"id": 1, "name": "Me"}));
         }
-        if path.starts_with("/api/v2/configurations/models/1?") {
+        if path.starts_with("/api/v2/configurations/models/00000000-0000-0000-0000-000000000001?") {
             return Res::json(200, &catalogue(200_000));
         }
         // Application 8 (version 12) is a pipeline: the desktop never runs it.
-        if path == "/api/v2/elitea_core/resolved_version/prompt_lib/1/8/12" {
-            let mut pipeline = resolved_for(8, 12, json!([]));
+        if path
+            == "/api/v2/elitea_core/resolved_version/prompt_lib/00000000-0000-0000-0000-000000000001/00000000-0000-0000-0000-000000000008/00000000-0000-0000-0000-000000000012"
+        {
+            let mut pipeline = resolved_for(guid(8), guid(12), json!([]));
             pipeline["version_details"]["agent_type"] = json!("pipeline");
             return Res::json(200, &pipeline);
         }
-        for (application, version) in [(5, 9), (6, 10), (7, 11)] {
+        for (application, version) in [
+            (guid::<ApplicationId>(5), guid::<ApplicationVersionId>(9)),
+            (guid(6), guid(10)),
+            (guid(7), guid(11)),
+        ] {
             if path
                 == format!(
-                    "/api/v2/elitea_core/resolved_version/prompt_lib/1/{application}/{version}"
+                    "/api/v2/elitea_core/resolved_version/prompt_lib/00000000-0000-0000-0000-000000000001/{application}/{version}"
                 )
             {
-                let tools = if application == 5 {
+                let tools = if application == guid(5) {
                     thread.tools.clone()
                 } else {
                     json!([])
@@ -127,7 +139,7 @@ pub(super) fn platform(thread: Thread) -> impl Fn(&Req) -> Res {
             }
         }
         if path.starts_with(&format!(
-            "/api/v2/elitea_core/conversation/prompt_lib/1/{UUID}?messages_limit="
+            "/api/v2/elitea_core/conversation/prompt_lib/00000000-0000-0000-0000-000000000001/{UUID}?messages_limit="
         )) {
             let mut detail = detail();
             detail["message_groups"] = json!([
@@ -136,12 +148,20 @@ pub(super) fn platform(thread: Thread) -> impl Fn(&Req) -> Res {
             ]);
             return Res::json(200, &detail);
         }
-        if path == "/api/v2/elitea_core/conversation/prompt_lib/1/42"
-            || path == format!("/api/v2/elitea_core/conversation/prompt_lib/1/{UUID}")
+        if path
+            == "/api/v2/elitea_core/conversation/prompt_lib/00000000-0000-0000-0000-000000000001/00000000-0000-0000-0000-000000000042"
+            || path
+                == format!(
+                    "/api/v2/elitea_core/conversation/prompt_lib/00000000-0000-0000-0000-000000000001/{UUID}"
+                )
         {
             return Res::json(200, &detail());
         }
-        if path == format!("/api/v2/elitea_core/local_turn/prompt_lib/1/{UUID}") {
+        if path
+            == format!(
+                "/api/v2/elitea_core/local_turn/prompt_lib/00000000-0000-0000-0000-000000000001/{UUID}"
+            )
+        {
             let question = body["question_id"].as_str().unwrap_or_default().to_owned();
             let participant = body["participant_id"].as_i64().unwrap_or_default();
             let executor = if participant == 88 { "cloud" } else { "local" };
@@ -174,14 +194,18 @@ pub(super) fn platform(thread: Thread) -> impl Fn(&Req) -> Res {
             }
             return Res::json(200, &started);
         }
-        if path == format!("/api/v2/elitea_core/local_turn_hand_floor/prompt_lib/1/{EXECUTION}") {
+        if path
+            == format!(
+                "/api/v2/elitea_core/local_turn_hand_floor/prompt_lib/00000000-0000-0000-0000-000000000001/{EXECUTION}"
+            )
+        {
             return Res::json(200, &thread.hand);
         }
-        if path.starts_with("/api/v2/elitea_core/local_turn_hand_floor_skip/prompt_lib/1/") {
+        if path.starts_with("/api/v2/elitea_core/local_turn_hand_floor_skip/prompt_lib/00000000-0000-0000-0000-000000000001/") {
             return Res::json(200, &json!({"skipped": body["hand_ids"]}));
         }
         if [EXECUTION, EXECUTION_2].iter().any(|execution| {
-            path == format!("/api/v2/elitea_core/local_child_turn/prompt_lib/1/{execution}")
+            path == format!("/api/v2/elitea_core/local_child_turn/prompt_lib/00000000-0000-0000-0000-000000000001/{execution}")
         }) {
             return Res::json(
                 202,
@@ -191,7 +215,7 @@ pub(super) fn platform(thread: Thread) -> impl Fn(&Req) -> Res {
             );
         }
         if [EXECUTION, EXECUTION_2].iter().any(|execution| {
-            path == format!("/api/v2/elitea_core/local_child_turn/prompt_lib/1/{execution}/child-1")
+            path == format!("/api/v2/elitea_core/local_child_turn/prompt_lib/00000000-0000-0000-0000-000000000001/{execution}/child-1")
         }) {
             if thread.stall.load(Ordering::SeqCst) {
                 return Res::json(200, &json!({"status": "running"}));
@@ -206,7 +230,11 @@ pub(super) fn platform(thread: Thread) -> impl Fn(&Req) -> Res {
             return (thread.model)(n);
         }
         for execution in [EXECUTION, EXECUTION_2, EXECUTION_3] {
-            if path == format!("/api/v2/elitea_core/local_turn_commit/prompt_lib/1/{execution}") {
+            if path
+                == format!(
+                    "/api/v2/elitea_core/local_turn_commit/prompt_lib/00000000-0000-0000-0000-000000000001/{execution}"
+                )
+            {
                 return Res::json(
                     200,
                     &json!({"execution_id": execution, "created": true,
@@ -245,7 +273,9 @@ pub(super) async fn event_of(h: &Harness, kind: &str, turn_id: Option<&str>) -> 
 pub(super) fn starts(h: &Harness) -> Vec<Value> {
     bodies(
         &h.server,
-        &format!("/api/v2/elitea_core/local_turn/prompt_lib/1/{UUID}"),
+        &format!(
+            "/api/v2/elitea_core/local_turn/prompt_lib/00000000-0000-0000-0000-000000000001/{UUID}"
+        ),
     )
 }
 
@@ -295,7 +325,9 @@ async fn a_local_agent_hands_the_floor_and_the_cloud_receiver_answers_after_the_
     assert!(tool_names(&model[0]).contains(&"hand_floor".to_owned()));
     let hand = bodies(
         &h.server,
-        &format!("/api/v2/elitea_core/local_turn_hand_floor/prompt_lib/1/{EXECUTION}"),
+        &format!(
+            "/api/v2/elitea_core/local_turn_hand_floor/prompt_lib/00000000-0000-0000-0000-000000000001/{EXECUTION}"
+        ),
     );
     assert_eq!(
         hand,
@@ -343,7 +375,9 @@ async fn a_local_agent_hands_the_floor_and_the_cloud_receiver_answers_after_the_
     assert_eq!(model.len(), 2);
     let child = bodies(
         &h.server,
-        &format!("/api/v2/elitea_core/local_child_turn/prompt_lib/1/{EXECUTION_2}"),
+        &format!(
+            "/api/v2/elitea_core/local_child_turn/prompt_lib/00000000-0000-0000-0000-000000000001/{EXECUTION_2}"
+        ),
     );
     let input = child[0]["input"].as_str().unwrap();
     assert!(input.ends_with(FRAMED), "{input}");
@@ -544,7 +578,9 @@ async fn an_invalid_hand_off_is_a_tool_result_and_reaches_no_platform() {
     assert!(
         seen(
             &h.server,
-            &format!("/local_turn_hand_floor/prompt_lib/1/{EXECUTION}")
+            &format!(
+                "/local_turn_hand_floor/prompt_lib/00000000-0000-0000-0000-000000000001/{EXECUTION}"
+            )
         )
         .is_empty()
     );
@@ -598,7 +634,7 @@ async fn a_person_control_stops_a_queued_hand_off(stop: bool) {
         "skipped_by_person"
     };
     let skip_path = format!(
-        "/api/v2/elitea_core/local_turn_hand_floor_skip/prompt_lib/1/{}",
+        "/api/v2/elitea_core/local_turn_hand_floor_skip/prompt_lib/00000000-0000-0000-0000-000000000001/{}",
         starts(&h)[0]["question_id"].as_str().unwrap()
     );
     for _ in 0..SETTLE_POLLS {
@@ -670,7 +706,9 @@ async fn an_exchange_past_its_wall_clock_starts_no_hand_off() {
     assert_eq!(
         bodies(
             &h.server,
-            &format!("/api/v2/elitea_core/local_turn_hand_floor_skip/prompt_lib/1/{question}")
+            &format!(
+                "/api/v2/elitea_core/local_turn_hand_floor_skip/prompt_lib/00000000-0000-0000-0000-000000000001/{question}"
+            )
         )[0]["hand_ids"],
         json!([HAND_1])
     );
@@ -690,8 +728,9 @@ async fn a_failed_handing_turn_starts_no_hand_off() {
     done_event_of(&h.emitter, &started.turn_id).await;
     commits_settled(&h.host).await;
     let question = starts(&h)[0]["question_id"].as_str().unwrap().to_owned();
-    let skip_path =
-        format!("/api/v2/elitea_core/local_turn_hand_floor_skip/prompt_lib/1/{question}");
+    let skip_path = format!(
+        "/api/v2/elitea_core/local_turn_hand_floor_skip/prompt_lib/00000000-0000-0000-0000-000000000001/{question}"
+    );
     for _ in 0..SETTLE_POLLS {
         if !bodies(&h.server, &skip_path).is_empty() {
             break;
@@ -751,7 +790,7 @@ async fn a_handed_turn_follows_respect_agents_md(respect: bool) {
     let h = harness(server, allowed(), UiDecision::AllowOnce).await;
     std::fs::write(h.folder.path().join("AGENTS.md"), "Run task test.").unwrap();
     h.host
-        .set_respect_agents_md(&h.workspace_id, "42", respect)
+        .set_respect_agents_md(&h.workspace_id, CHAT, respect)
         .await
         .unwrap();
     let started = h

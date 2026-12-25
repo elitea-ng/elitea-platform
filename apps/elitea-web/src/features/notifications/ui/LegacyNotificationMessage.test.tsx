@@ -13,7 +13,7 @@ describe('LegacyNotificationMessage', () => {
       <LegacyNotificationMessage
         eventType="rates"
         meta={undefined}
-        projectId="7"
+        projectId={'00000007-0000-4000-8001-000000000000'}
         textVariant="bodySmall"
         textColor="inherit"
       />,
@@ -33,7 +33,7 @@ describe('LegacyNotificationMessage', () => {
       <LegacyNotificationMessage
         eventType="token_expiring"
         meta={meta}
-        projectId="7"
+        projectId={'00000007-0000-4000-8001-000000000000'}
         textVariant="bodySmall"
         textColor="inherit"
       />,
@@ -52,7 +52,7 @@ describe('LegacyNotificationMessage', () => {
       <LegacyNotificationMessage
         eventType="author_approval"
         meta={meta}
-        projectId="7"
+        projectId={'00000007-0000-4000-8001-000000000000'}
         textVariant="bodySmall"
         textColor="inherit"
       />,
@@ -67,15 +67,15 @@ describe('LegacyNotificationMessage', () => {
       <LegacyNotificationMessage
         eventType="agent_unpublished"
         meta={meta}
-        projectId="7"
+        projectId={'00000007-0000-4000-8001-000000000000'}
         textVariant="bodySmall"
         textColor="inherit"
       />,
     );
     const link = screen.getByRole('link', { name: 'v1' });
-    expect(link.getAttribute('href')).toContain('/7/agents/all/a1/v1?viewMode=owner');
+    expect(link.getAttribute('href')).toContain('/00000007-0000-4000-8001-000000000000/agents/all/a1/v1?viewMode=owner');
     expect(link).toHaveAttribute('target', '_blank');
-    expect(screen.getByText(/from project id: 7\. Reason: policy/)).toBeInTheDocument();
+    expect(screen.getByText(/from project id: 00000007-0000-4000-8001-000000000000\. Reason: policy/)).toBeInTheDocument();
   });
 
   it('agent_unpublished: falls back to an empty project id in the trailing text when the notification carries none', () => {
@@ -97,7 +97,7 @@ describe('LegacyNotificationMessage', () => {
       <LegacyNotificationMessage
         eventType="agent_unpublished"
         meta={{}}
-        projectId="7"
+        projectId={'00000007-0000-4000-8001-000000000000'}
         textVariant="bodySmall"
         textColor="inherit"
       />,
@@ -111,13 +111,13 @@ describe('LegacyNotificationMessage', () => {
       <LegacyNotificationMessage
         eventType="index_data_changed"
         meta={meta}
-        projectId="7"
+        projectId={'00000007-0000-4000-8001-000000000000'}
         textVariant="bodySmall"
         textColor="inherit"
       />,
     );
     const link = screen.getByRole('link', { name: 'idx' });
-    expect(link.getAttribute('href')).toContain('/7/toolkits/indexes/t1');
+    expect(link.getAttribute('href')).toContain('/00000007-0000-4000-8001-000000000000/toolkits/indexes/t1');
   });
 
   it('index_data_changed with a link: substitutes the link for the {INDEX_LINK} placeholder mid-sentence instead of leaking the literal (LegacyNotificationMessage.jsx:120-142)', () => {
@@ -126,7 +126,7 @@ describe('LegacyNotificationMessage', () => {
       <LegacyNotificationMessage
         eventType="index_data_changed"
         meta={meta}
-        projectId="7"
+        projectId={'00000007-0000-4000-8001-000000000000'}
         textVariant="bodySmall"
         textColor="inherit"
       />,
@@ -138,7 +138,7 @@ describe('LegacyNotificationMessage', () => {
     expect(container.textContent).not.toContain('{INDEX_LINK}');
     expect(container.textContent).toBe('Index idx is successfully created: { "indexed": 5 }');
     const link = screen.getByRole('link', { name: 'idx' });
-    expect(link.getAttribute('href')).toContain('/7/toolkits/indexes/t1');
+    expect(link.getAttribute('href')).toContain('/00000007-0000-4000-8001-000000000000/toolkits/indexes/t1');
   });
 
   it('index_data_changed with a link: renders the full, untruncated index name (needTrim=false parity, LegacyNotificationMessage.jsx:134)', () => {
@@ -148,7 +148,7 @@ describe('LegacyNotificationMessage', () => {
       <LegacyNotificationMessage
         eventType="index_data_changed"
         meta={meta}
-        projectId="7"
+        projectId={'00000007-0000-4000-8001-000000000000'}
         textVariant="bodySmall"
         textColor="inherit"
       />,
@@ -162,7 +162,7 @@ describe('LegacyNotificationMessage', () => {
       <LegacyNotificationMessage
         eventType="index_data_changed"
         meta={meta}
-        projectId="7"
+        projectId={'00000007-0000-4000-8001-000000000000'}
         textVariant="bodySmall"
         textColor="inherit"
       />,
@@ -177,7 +177,7 @@ describe('LegacyNotificationMessage', () => {
       <LegacyNotificationMessage
         eventType="index_data_changed"
         meta={meta}
-        projectId="7"
+        projectId={'00000007-0000-4000-8001-000000000000'}
         textVariant="bodySmall"
         textColor="inherit"
       />,
@@ -194,7 +194,7 @@ describe('LegacyNotificationMessage', () => {
       <LegacyNotificationMessage
         eventType="index_data_changed"
         meta={meta}
-        projectId="7"
+        projectId={'00000007-0000-4000-8001-000000000000'}
         onCloseNotificationList={onClose}
         textVariant="bodySmall"
         textColor="inherit"
@@ -209,7 +209,7 @@ describe('LegacyNotificationMessage', () => {
       <LegacyNotificationMessage
         eventType="moderation_approved"
         meta={{}}
-        projectId="7"
+        projectId={'00000007-0000-4000-8001-000000000000'}
         textVariant="bodySmall"
         textColor="inherit"
       />,

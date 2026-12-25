@@ -49,8 +49,6 @@ import (
 	"context"
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"log/slog"
-	"strconv"
-	"strings"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/toolkitcatalogue"
 )
@@ -110,7 +108,7 @@ func (allowAllTypes) Allows(toolkitType string) bool {
 // never silent: a policy that stopped being applied and said nothing is
 // indistinguishable from one that was never configured.
 //
-// A projectID that is not a number resolves the same way. The catalogue route
+// A projectID that is not a canonical GUID resolves the same way. The catalogue route
 // takes the project from the URL, and a caller who asks about a project that
 // cannot exist gets the default catalogue rather than a 500 — the per-project
 // EXCEPTION is what needs the id, and there is no exception to find.
@@ -118,11 +116,7 @@ func (h *Handler) typePolicyFilter(ctx context.Context, surface, projectID strin
 	if h == nil || h.typePolicy == nil {
 		return allowAllTypes{}
 	}
-	numericProjectID, err := strconv.ParseInt(strings.TrimSpace(projectID), 10, 64)
-	if err != nil || numericProjectID <= 0 {
-		numericProjectID = 0
-	}
-	filter, err := h.typePolicy.ProjectFilter(ctx, objectids.ProjectIDFromInt64(numericProjectID))
+	filter, err := h.typePolicy.ProjectFilter(ctx, projectOf(projectID))
 	if err != nil {
 		slog.ErrorContext(ctx,
 			"toolkit_type_policy: policy read failed; serving this surface unfiltered",

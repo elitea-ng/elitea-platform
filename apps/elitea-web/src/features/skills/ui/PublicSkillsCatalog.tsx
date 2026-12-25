@@ -45,7 +45,7 @@ import type { PublicSkillSummary } from '../model/publishTypes';
  * published ones are attachable — the server refuses a draft by id. Picking the
  * first version regardless would offer a row whose attach can only fail.
  */
-export function publishedVersionIdOf(skill: PublicSkillSummary | undefined): number | undefined {
+export function publishedVersionIdOf(skill: PublicSkillSummary | undefined): string | undefined {
   const published = skill?.versions?.find((version) => version.status === 'published');
   return published?.id;
 }

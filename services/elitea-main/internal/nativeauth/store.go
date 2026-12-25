@@ -8,7 +8,6 @@ import (
 	"errors"
 	"fmt"
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
-	"math"
 	"strconv"
 	"time"
 
@@ -311,12 +310,12 @@ func (s *Store) decide(ctx context.Context, id int64, consent Consent, forResour
 		SET status = $2, user_id = $3, decided_at = $4, code_hash = $5, code_expires_at = $6,
 		    scopes = CASE WHEN $7::boolean THEN $8::text[] ELSE scopes END,
 		    device_name = CASE WHEN $7::boolean THEN $9::text ELSE device_name END,
-		    default_project_id = CASE WHEN $7::boolean THEN NULLIF($11::integer, 0) ELSE default_project_id END
+		    default_project_id = CASE WHEN $7::boolean THEN $11::uuid ELSE default_project_id END
 		WHERE id = $1 AND status = 'pending' AND expires_at > $4
 		  AND (NOT $10::boolean OR resource IS NOT NULL)
 		RETURNING redirect_uri, state`,
 		id, status, consent.UserID, now, codeHash, codeExpires,
-		replace, scopesColumn(consent.Scopes), consent.DeviceName, forResource, defaultProjectColumn(consent.DefaultProjectID.Int64())).Scan(&decision.RedirectURI, &decision.State)
+		replace, scopesColumn(consent.Scopes), consent.DeviceName, forResource, defaultProjectColumn(consent.DefaultProjectID)).Scan(&decision.RedirectURI, &decision.State)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Decision{}, ErrNotPending
 	}
@@ -406,7 +405,7 @@ func (s *Store) ExchangeCode(ctx context.Context, request ExchangeRequest) (Gran
 		sessionID                                *string
 		resource                                 string
 		scopes                                   []string
-		defaultProject                           *int32
+		defaultProject                           *objectids.ProjectID
 	)
 	err = tx.QueryRow(ctx, `
 		SELECT id, client_id, redirect_uri, code_challenge, status, device_name, platform,
@@ -473,7 +472,7 @@ func (s *Store) ExchangeCode(ctx context.Context, request ExchangeRequest) (Gran
 
 	var defaultProjectID objectids.ProjectID
 	if defaultProject != nil {
-		defaultProjectID = objectids.ProjectIDFromInt64(int64(*defaultProject))
+		defaultProjectID = *defaultProject
 	}
 	if err := s.admitDefaultProject(ctx, tx, audience, *userID, defaultProjectID); err != nil {
 		return Grant{}, nil, err
@@ -532,13 +531,13 @@ func (s *Store) audience(kind, approved, presented string, scopes []string) (*Re
 	return nil, ErrInvalidTarget
 }
 
-// defaultProjectColumn is a project id as the int4 column holds it. A value
-// outside the range is no project (0 reads as NULL).
-func defaultProjectColumn(id int64) int32 {
-	if id <= 0 || id > math.MaxInt32 {
-		return 0
+// defaultProjectColumn is a project id as the nullable uuid column holds it: no
+// project is NULL, and the nil GUID is never written.
+func defaultProjectColumn(id objectids.ProjectID) *objectids.ProjectID {
+	if !id.Valid() {
+		return nil
 	}
-	return int32(id)
+	return &id
 }
 
 // scopesColumn is the NOT NULL form of a scope list.
@@ -620,11 +619,11 @@ func (s *Store) createFamily(ctx context.Context, tx pgx.Tx, family newFamily, n
 		    (user_id, token_id, client_id, device_name, platform, client_version,
 		     created_at, last_seen_at, last_refreshed_at, idle_timeout_seconds, expires_at,
 		     resource, scopes, default_project_id)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $7, $7, $8, $9, NULLIF($10::text, ''), $11::text[], NULLIF($12::integer, 0))
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $7, $7, $8, $9, NULLIF($10::text, ''), $11::text[], $12::uuid)
 		RETURNING id::text`,
 		userID, anchorID, clientID, family.deviceName, family.platform, family.clientVersion, now,
 		int64(lifetimes.Idle/time.Second), expiresAt, resource, scopesColumn(family.scopes),
-		defaultProjectColumn(family.defaultProjectID.Int64())).Scan(&sessionID)
+		defaultProjectColumn(family.defaultProjectID)).Scan(&sessionID)
 	if err != nil {
 		return Grant{}, unavailable("insert device session", err)
 	}

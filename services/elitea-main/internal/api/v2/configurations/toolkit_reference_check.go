@@ -77,7 +77,7 @@ func (h *Handler) CheckToolkitCredentialReference(
 	reference map[string]any,
 ) ToolkitCredentialVerdict {
 	projectID := project
-	if h == nil || h.storedResolver == nil || h.toolkitChecker == nil || projectID <= 0 || reference == nil {
+	if h == nil || h.storedResolver == nil || h.toolkitChecker == nil || !projectID.Valid() || reference == nil {
 		return ToolkitCredentialVerdict{}
 	}
 	if !IsToolkitCheckableType(credentialType) {

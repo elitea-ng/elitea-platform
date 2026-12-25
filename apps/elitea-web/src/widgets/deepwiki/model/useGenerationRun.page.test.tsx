@@ -22,7 +22,7 @@ const theme = buildEliteaTheme(DEFAULT_BRAND_PACK);
 const PAGE = 'acme--svc--main/versions/V2/wiki_pages/core/store.md';
 
 function Harness() {
-  const run = useGenerationRun({ projectId: '7', toolkitId: '42', settings: { code_toolkit: 9 }, hasWiki: true });
+  const run = useGenerationRun({ projectId: '00000007-0000-4000-8001-000000000000', toolkitId: '00000042-0000-4000-8001-000000000000', settings: { code_toolkit: 9 }, hasWiki: true });
   return (
     <>
       <button type="button" onClick={() => void run.regeneratePage(PAGE, 'V2')}>
@@ -80,12 +80,12 @@ describe('regenerating one page', () => {
     // commit that shows "Page regenerated" (useWikiGeneration), so it is
     // waited for, not read in the same tick the headline was found.
     await waitFor(() => {
-      expect(createPageRegenerationStorage('7', '42').load()).toBeNull();
+      expect(createPageRegenerationStorage('00000007-0000-4000-8001-000000000000', '00000042-0000-4000-8001-000000000000').load()).toBeNull();
     });
   });
 
   it('resumes a page regeneration after a reload', async () => {
-    createPageRegenerationStorage('7', '42').save({ invocationId: 'page-2', startedAt: Date.now() });
+    createPageRegenerationStorage('00000007-0000-4000-8001-000000000000', '00000042-0000-4000-8001-000000000000').save({ invocationId: 'page-2', startedAt: Date.now() });
     const polled: string[] = [];
     server.use(
       http.get(`${BASE}/deepwiki/invocations/:p/:tk/:tool/:id`, ({ params }) => {

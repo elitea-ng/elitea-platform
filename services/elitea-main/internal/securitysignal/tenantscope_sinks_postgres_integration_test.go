@@ -56,6 +56,9 @@ import (
 // named type is received whatever the categories and the minimum severity
 // say; an opt-in type only when named; then the categories and the minimum
 // severity.
+// tsID is the project that a test names by a number.
+func tsID(n int64) objectids.ProjectID { return objectids.ProjectIDFromTestNumber(uint64(n)) }
+
 func tsSinkAdmits(f auditexport.StoredFilter, scopeProject int64, r tsRow) bool {
 	if scopeProject != 0 && r.partition != scopeProject {
 		return false
@@ -63,7 +66,7 @@ func tsSinkAdmits(f auditexport.StoredFilter, scopeProject int64, r tsRow) bool 
 	if securitysignal.IsFloorType(r.typ) {
 		return true
 	}
-	if scopeProject == 0 && len(f.Projects) > 0 && !slices.Contains(f.Projects, r.partition) {
+	if scopeProject == 0 && len(f.Projects) > 0 && !slices.Contains(f.Projects, tsID(r.partition)) {
 		return false
 	}
 	named := slices.Contains(f.Types, r.typ)
@@ -94,8 +97,8 @@ func relayAdmits(stored auditexport.StoredFilter, scope auditexport.SinkScope, e
 var tsSinkScopes = []auditexport.SinkScope{
 	{Origin: auditexport.SinkOriginOperator},
 	{Origin: auditexport.SinkOriginAdministrator},
-	{Origin: auditexport.SinkOriginProject, ProjectID: objectids.ProjectIDFromInt64(tsProjectA)},
-	{Origin: auditexport.SinkOriginProject, ProjectID: objectids.ProjectIDFromInt64(tsProjectB)},
+	{Origin: auditexport.SinkOriginProject, ProjectID: objectids.ProjectIDFromTestNumber(uint64(tsProjectA))},
+	{Origin: auditexport.SinkOriginProject, ProjectID: objectids.ProjectIDFromTestNumber(uint64(tsProjectB))},
 }
 
 // subsets is every subset of values, the empty one first.
@@ -125,7 +128,7 @@ func (f *tsFixture) tsFilterCombinations() []auditexport.StoredFilter {
 	for _, cats := range subsets(categories) {
 		for _, sev := range []string{"", "info", "low", "medium", "high", "critical"} {
 			for _, types := range subsets([]string{"content.prompt_injection", "resource.rate_limited"}) {
-				for _, projects := range subsets([]int64{tsProjectA, tsProjectB}) {
+				for _, projects := range subsets([]objectids.ProjectID{tsID(tsProjectA), tsID(tsProjectB)}) {
 					out = append(out, auditexport.StoredFilter{MinSeverity: sev, Categories: cats, Types: types, Projects: projects})
 				}
 			}
@@ -144,7 +147,7 @@ func (f *tsFixture) exportEvents(t *testing.T) []auditexport.Event {
 		if err != nil {
 			t.Fatalf("seed %d: map row %s: %v", f.seed, r.eventID, err)
 		}
-		if e.EventID != r.eventID || e.Tenant.ProjectID == nil || e.Tenant.ProjectID.Int64() != r.partition {
+		if e.EventID != r.eventID || (r.partition == 0) != (e.Tenant.ProjectID == nil) || (r.partition != 0 && *e.Tenant.ProjectID != tsID(r.partition)) {
 			t.Fatalf("seed %d: row %s of partition %d maps to event %s of tenant %v", f.seed, r.eventID, r.partition, e.EventID, e.Tenant.ProjectID)
 		}
 		out[i] = e
@@ -161,13 +164,13 @@ func checkSinkFilters(f *tsFixture, events []auditexport.Event, admits tsAdmits)
 			for i, e := range events {
 				r := f.rows[i]
 				got := admits(stored, scope, e)
-				want := tsSinkAdmits(stored, scope.Project(), r)
+				want := tsSinkAdmits(stored, numberOfTestProject(scope.Project()), r)
 				switch {
-				case got && scope.Project() != 0 && r.partition != scope.Project():
-					out = append(out, fmt.Sprintf("a project sink of %d with filter %+v admits %s (%s) of partition %d",
+				case got && scope.Project() != (objectids.ProjectID{}) && tsID(r.partition) != scope.Project():
+					out = append(out, fmt.Sprintf("a project sink of %s with filter %+v admits %s (%s) of partition %d",
 						scope.Project(), stored, r.eventID, r.typ, r.partition))
 				case got != want:
-					out = append(out, fmt.Sprintf("a %s sink of project %d with filter %+v: admits %s (%s %s %s, partition %d) = %v, want %v",
+					out = append(out, fmt.Sprintf("a %s sink of project %s with filter %+v: admits %s (%s %s %s, partition %d) = %v, want %v",
 						scope.Origin, scope.ProjectID, stored, r.eventID, r.typ, r.category, r.severity, r.partition, got, want))
 				}
 			}
@@ -233,7 +236,7 @@ func (s tsSink) bodies() [][]byte {
 func tsDrawFilter(r *rand.Rand) auditexport.StoredFilter {
 	f := auditexport.StoredFilter{
 		MinSeverity: []string{"info", "low", "medium", "high", "critical"}[r.IntN(5)],
-		Categories:  []string{}, Types: []string{}, Projects: []int64{},
+		Categories:  []string{}, Types: []string{}, Projects: []objectids.ProjectID{},
 	}
 	pick := func(all []string) []string {
 		var out []string
@@ -256,7 +259,7 @@ func tsDrawFilter(r *rand.Rand) auditexport.StoredFilter {
 	if r.IntN(2) == 0 {
 		for _, p := range []int64{tsProjectA, tsProjectB} {
 			if r.IntN(2) == 0 {
-				f.Projects = append(f.Projects, p)
+				f.Projects = append(f.Projects, tsID(p))
 			}
 		}
 	}
@@ -267,10 +270,10 @@ func tsDrawFilter(r *rand.Rand) auditexport.StoredFilter {
 // a loopback webhook receiver with signals on.
 func tsSinksFileEntry(name, url string, f auditexport.StoredFilter) (string, error) {
 	type filter struct {
-		MinSeverity string   `json:"minSeverity,omitempty"`
-		Categories  []string `json:"categories,omitempty"`
-		Projects    []int64  `json:"projects,omitempty"`
-		Types       []string `json:"types,omitempty"`
+		MinSeverity string                `json:"minSeverity,omitempty"`
+		Categories  []string              `json:"categories,omitempty"`
+		Projects    []objectids.ProjectID `json:"projects,omitempty"`
+		Types       []string              `json:"types,omitempty"`
 	}
 	entry := map[string]any{
 		"name": name, "type": "webhook", "url": url, "keysFile": "keys.json", "signalsEnabled": true,
@@ -304,8 +307,8 @@ func startTenantScopeExport(t *testing.T, pool *pgxpool.Pool, r *rand.Rand) *tsE
 
 	fileSinks := []tsSink{
 		{name: "ts_all", filter: auditexport.StoredFilter{MinSeverity: "info"}},
-		{name: "ts_project_a", filter: auditexport.StoredFilter{MinSeverity: "info", Projects: []int64{tsProjectA}}},
-		{name: "ts_project_b_content", filter: auditexport.StoredFilter{MinSeverity: "info", Projects: []int64{tsProjectB}, Categories: []string{"content"}}},
+		{name: "ts_project_a", filter: auditexport.StoredFilter{MinSeverity: "info", Projects: []objectids.ProjectID{tsID(tsProjectA)}}},
+		{name: "ts_project_b_content", filter: auditexport.StoredFilter{MinSeverity: "info", Projects: []objectids.ProjectID{tsID(tsProjectB)}, Categories: []string{"content"}}},
 		{name: "ts_opt_in", filter: auditexport.StoredFilter{MinSeverity: "critical", Types: []string{"resource.rate_limited"}}},
 	}
 	for i := range 4 {
@@ -338,7 +341,7 @@ func startTenantScopeExport(t *testing.T, pool *pgxpool.Pool, r *rand.Rand) *tsE
 		// console's service before the boot, below.
 		auditexport.EnvAdministratorSinksEnabled: "true",
 	}
-	admin := tsSink{name: "ts_administrator", filter: auditexport.StoredFilter{MinSeverity: "medium", Projects: []int64{tsProjectB}},
+	admin := tsSink{name: "ts_administrator", filter: auditexport.StoredFilter{MinSeverity: "medium", Projects: []objectids.ProjectID{tsID(tsProjectB)}},
 		webhook: exporttest.NewWebhookReceiver(t, tsKey)}
 	sealer := createTenantScopeAdministratorSink(t, pool, admin, keys)
 	// The environment sinks' records, with their filters, before the boot:
@@ -479,7 +482,7 @@ SELECT c.last_txid, c.last_id
   FROM elitea_runtime.audit_export_cursors AS c
   JOIN elitea_runtime.audit_export_sinks AS k ON k.id = c.sink_id
  WHERE k.name = $1 AND c.stream = $2 AND c.partition_key = $3`,
-				s.name, auditexport.StreamSecuritySignals, strconv.FormatInt(partition, 10)).Scan(&epoch, &seq)
+				s.name, auditexport.StreamSecuritySignals, part(strconv.FormatInt(partition, 10))).Scan(&epoch, &seq)
 			switch {
 			case err != nil:
 				out = append(out, fmt.Sprintf("%s holds no position in partition %d (%v)", s.name, partition, err))

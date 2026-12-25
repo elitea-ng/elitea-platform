@@ -12,6 +12,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	apimw "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware"
 	desktopopsapi "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/desktopops"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/legacyrbac"
@@ -41,7 +42,7 @@ func TestResolvedVersionCarriesNoSecretOverTheRealFreeze(t *testing.T) {
 	seedCredentialJourneyMember(t, pool)
 	seedResolvedVersionFixture(t, pool)
 
-	configurations, err := runtimecomposition.NewCurrentConfigurationsRuntime(pool, 1, nil)
+	configurations, err := runtimecomposition.NewCurrentConfigurationsRuntime(pool, testProject1, nil)
 	if err != nil {
 		t.Fatalf("compose the Configurations runtime: %v", err)
 	}
@@ -64,7 +65,7 @@ func TestResolvedVersionCarriesNoSecretOverTheRealFreeze(t *testing.T) {
 		return recorder.Code, recorder.Body.String()
 	}
 
-	status, body := get("/api/v2/elitea_core/resolved_version/prompt_lib/1/71/81")
+	status, body := get("/api/v2/elitea_core/resolved_version/prompt_lib/00000000-0000-0000-0000-000000000001/00000000-0000-0000-0000-000000000071/00000000-0000-0000-0000-000000000081")
 	if status != http.StatusOK {
 		t.Fatalf("resolving the seeded version answered %d, want 200. Body: %s", status, body)
 	}
@@ -114,17 +115,21 @@ func TestResolvedVersionCarriesNoSecretOverTheRealFreeze(t *testing.T) {
 		t.Fatalf("the seeded toolkit is not in the resolved version: %s", body)
 	}
 	ref, _ := toolkit["toolkit_ref"].(map[string]any)
-	if ref["toolkit_id"] != float64(61) || ref["project_id"] != float64(1) ||
-		ref["ref"] != storage.ClientToolkitRef(storage.ClientVersionIdentity{ProjectID: 1, ApplicationID: 71, VersionID: 81}, 61, "github") {
+	toolkitID := objectids.ToolkitIDFromTestNumber(61)
+	if ref["toolkit_id"] != toolkitID.String() || ref["project_id"] != testProject1.String() ||
+		ref["ref"] != storage.ClientToolkitRef(storage.ClientVersionIdentity{
+			ProjectID: testProject1, ApplicationID: objectids.ApplicationIDFromTestNumber(71),
+			VersionID: objectids.ApplicationVersionIDFromTestNumber(81),
+		}, toolkitID, "github") {
 		t.Fatalf("toolkit_ref = %v", ref)
 	}
 
 	// The tenant schema scopes the read: project 2's copy of the ids is
 	// another project, and the caller is not a member there.
-	if status, body := get("/api/v2/elitea_core/resolved_version/prompt_lib/2/71/81"); status != http.StatusForbidden {
+	if status, body := get("/api/v2/elitea_core/resolved_version/prompt_lib/00000000-0000-0000-0000-000000000002/00000000-0000-0000-0000-000000000071/00000000-0000-0000-0000-000000000081"); status != http.StatusForbidden {
 		t.Fatalf("a project the caller is not a member of answered %d. Body: %s", status, body)
 	}
-	if status, body := get("/api/v2/elitea_core/resolved_version/prompt_lib/1/71/999"); status != http.StatusNotFound {
+	if status, body := get("/api/v2/elitea_core/resolved_version/prompt_lib/00000000-0000-0000-0000-000000000001/00000000-0000-0000-0000-000000000071/00000000-0000-0000-0000-000000000999"); status != http.StatusNotFound {
 		t.Fatalf("an absent version answered %d. Body: %s", status, body)
 	}
 }
@@ -134,42 +139,42 @@ func seedResolvedVersionFixture(t *testing.T, pool *pgxpool.Pool) {
 	ctx, cancel := context.WithTimeout(context.Background(), credentialJourneyDeadline)
 	defer cancel()
 	if _, err := pool.Exec(ctx, strings.ReplaceAll(`
-INSERT INTO p_1.configuration (project_id, label, elitea_title, type, section, data, meta, shared, status_ok, source, created_at)
+INSERT INTO p_00000000000000000000000000000001.configuration (project_id, label, elitea_title, type, section, data, meta, shared, status_ok, source, created_at)
 VALUES
-  (1, 'Resolved canary model', 'resolved_canary_model', 'llm_model', 'llm',
+  ('00000000-0000-0000-0000-000000000001', 'Resolved canary model', 'resolved_canary_model', 'llm_model', 'llm',
    '{"name":"resolved-canary-model"}'::jsonb, '{}'::jsonb, true, true, 'test', now() AT TIME ZONE 'UTC'),
-  (1, 'Resolved canary credential', 'resolved_canary_credential', 'github', 'credentials',
+  ('00000000-0000-0000-0000-000000000001', 'Resolved canary credential', 'resolved_canary_credential', 'github', 'credentials',
    '{"base_url":"https://api.github.com","access_token":"{{secret.`+resolvedCanaryVaultEntry+`}}"}'::jsonb,
    '{}'::jsonb, false, true, 'test', now() AT TIME ZONE 'UTC');
-INSERT INTO p_1.applications (id, name, description, owner_id, created_at, updated_at)
-VALUES (71, 'Resolved canary agent', 'canary', 1, now() AT TIME ZONE 'UTC', now() AT TIME ZONE 'UTC');
-INSERT INTO p_1.application_versions (
-    id, application_id, name, status, author_id, uuid, llm_settings, instructions,
+INSERT INTO p_00000000000000000000000000000001.applications (id, name, description, owner_id, created_at, updated_at)
+VALUES ('00000000-0000-0000-0000-000000000071', 'Resolved canary agent', 'canary', '00000000-0000-0000-0000-000000000001', now() AT TIME ZONE 'UTC', now() AT TIME ZONE 'UTC');
+INSERT INTO p_00000000000000000000000000000001.application_versions (
+    id, application_id, name, status, author_id, llm_settings, instructions,
     conversation_starters, welcome_message, agent_type, meta, pipeline_settings
 , created_at) VALUES (
-    81, 71, 'base', 'draft', $1, '80000000-0000-4000-8000-000000000081',
+    '00000000-0000-0000-0000-000000000081', '00000000-0000-0000-0000-000000000071', 'base', 'draft', $1,
     '{"model_name":"resolved-canary-model"}'::jsonb,
     'Use {{secret.`+resolvedCanaryInstruction+`}} for the repo.',
     '[]'::json, '', 'agent', '{}'::jsonb, '{}'::jsonb
 , now() AT TIME ZONE 'UTC');
-INSERT INTO p_1.application_variables (application_version_id, name, value, created_at)
-VALUES (81, 'token', '{{secret.`+resolvedCanaryVariable+`}}', now() AT TIME ZONE 'UTC');
-INSERT INTO p_1.elitea_tools (id, type, name, description, settings, author_id, meta, owner_id, created_at)
-VALUES (61, 'github', 'canary-gh', 'GitHub',
+INSERT INTO p_00000000000000000000000000000001.application_variables (application_version_id, name, value, created_at)
+VALUES ('00000000-0000-0000-0000-000000000081', 'token', '{{secret.`+resolvedCanaryVariable+`}}', now() AT TIME ZONE 'UTC');
+INSERT INTO p_00000000000000000000000000000001.elitea_tools (id, type, name, description, settings, author_id, meta, owner_id, created_at)
+VALUES ('00000000-0000-0000-0000-000000000061', 'github', 'canary-gh', 'GitHub',
   '{"repository":"`+resolvedCanaryPlaintext+`",
     "github_configuration":{"elitea_title":"resolved_canary_credential","private":false},
-    "selected_tools":["read_file"]}'::jsonb, $1, '{}'::jsonb, 1, now() AT TIME ZONE 'UTC');
-INSERT INTO p_1.entity_tool_mapping (tool_id, entity_id, entity_version_id, entity_type, selected_tools, created_at)
-VALUES (61, 71, 81, 'agent', '["read_file"]'::jsonb, now() AT TIME ZONE 'UTC');`, "$1", strconv.Itoa(credentialJourneyUserID))); err != nil {
+    "selected_tools":["read_file"]}'::jsonb, $1, '{}'::jsonb, '00000000-0000-0000-0000-000000000001', now() AT TIME ZONE 'UTC');
+INSERT INTO p_00000000000000000000000000000001.entity_tool_mapping (tool_id, entity_id, entity_version_id, entity_type, selected_tools, created_at)
+VALUES ('00000000-0000-0000-0000-000000000061', '00000000-0000-0000-0000-000000000071', '00000000-0000-0000-0000-000000000081', 'agent', '["read_file"]'::jsonb, now() AT TIME ZONE 'UTC');`, "$1", strconv.Itoa(credentialJourneyUserID))); err != nil {
 		t.Fatalf("seed the resolved version fixture: %v", err)
 	}
 	// The fixture check: every canary is in what the database holds.
 	var stored string
 	if err := pool.QueryRow(ctx, `
-SELECT (SELECT settings::text FROM p_1.elitea_tools WHERE id = 61)
-    || (SELECT data::text FROM p_1.configuration WHERE elitea_title = 'resolved_canary_credential')
-    || (SELECT instructions FROM p_1.application_versions WHERE id = 81)
-    || (SELECT value FROM p_1.application_variables WHERE application_version_id = 81)`).Scan(&stored); err != nil {
+SELECT (SELECT settings::text FROM p_00000000000000000000000000000001.elitea_tools WHERE id = '00000000-0000-0000-0000-000000000061')
+    || (SELECT data::text FROM p_00000000000000000000000000000001.configuration WHERE elitea_title = 'resolved_canary_credential')
+    || (SELECT instructions FROM p_00000000000000000000000000000001.application_versions WHERE id = '00000000-0000-0000-0000-000000000081')
+    || (SELECT value FROM p_00000000000000000000000000000001.application_variables WHERE application_version_id = '00000000-0000-0000-0000-000000000081')`).Scan(&stored); err != nil {
 		t.Fatalf("read the fixture back: %v", err)
 	}
 	for _, canary := range []string{resolvedCanaryPlaintext, resolvedCanaryVaultEntry, resolvedCanaryInstruction, resolvedCanaryVariable} {

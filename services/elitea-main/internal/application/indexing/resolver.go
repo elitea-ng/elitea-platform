@@ -75,7 +75,7 @@ func NewCurrentAuthoritativeInputResolver(
 	embeddings CurrentEmbeddingBindingSelector,
 	publicProjectID objectids.ProjectID,
 ) (*CurrentAuthoritativeInputResolver, error) {
-	if toolkits == nil || models == nil || settings == nil || embeddings == nil || publicProjectID <= 0 {
+	if toolkits == nil || models == nil || settings == nil || embeddings == nil || !publicProjectID.Valid() {
 		return nil, errors.New("current index input resolver dependencies are required")
 	}
 	return &CurrentAuthoritativeInputResolver{
@@ -203,7 +203,7 @@ func (r *CurrentAuthoritativeInputResolver) resolveCurrentToolkitInputs(
 	}
 
 	toolkitConfiguration, err := json.Marshal(map[string]any{
-		"id":           toolkit.ID.Int64(),
+		"id":           toolkit.ID,
 		"type":         toolkit.Type,
 		"toolkit_name": currentToolkitName(toolkit.Name, toolkit.Type),
 		"settings":     cloneCurrentResolverObject(expandedSettings),
@@ -237,16 +237,16 @@ func (r *CurrentAuthoritativeInputResolver) resolveCurrentToolkitInputs(
 func currentResolverDatabaseIDs(
 	request StartRequest,
 ) (projectID objectids.ProjectID, actorUserID int32, toolkitID objectids.ToolkitID, ok bool) {
-	if !currentResolverDatabaseID(request.ProjectID.Int64()) ||
+	if !request.ProjectID.Valid() ||
 		!currentResolverDatabaseID(request.ActorUserID) ||
-		!currentResolverDatabaseID(request.ToolkitID.Int64()) {
-		return 0, 0, 0, false
+		!request.ToolkitID.Valid() {
+		return objectids.ProjectID{}, 0, objectids.ToolkitID{}, false
 	}
 	return request.ProjectID, int32(request.ActorUserID), request.ToolkitID, true
 }
 
 // currentResolverDatabaseID reports whether value fits the int32 key of the
-// toolkit tables.
+// user tables.
 func currentResolverDatabaseID(value int64) bool {
 	return value > 0 && value <= math.MaxInt32
 }
@@ -384,7 +384,7 @@ func (r *CurrentAuthoritativeInputResolver) resolveCurrentModelMetadata(
 }
 
 func validateCurrentToolkitSnapshot(toolkit CurrentToolkitSnapshot, requestedID objectids.ToolkitID) error {
-	if toolkit.ID != requestedID || toolkit.ID <= 0 || toolkit.Type == "" ||
+	if toolkit.ID != requestedID || !toolkit.ID.Valid() || toolkit.Type == "" ||
 		len(toolkit.Type) > maxCurrentToolkitIdentityBytes || strings.ContainsAny(toolkit.Type, "\x00\r\n") ||
 		len(toolkit.Name) > maxCurrentToolkitIdentityBytes || strings.ContainsAny(toolkit.Name, "\x00\r\n") ||
 		toolkit.Settings == nil {

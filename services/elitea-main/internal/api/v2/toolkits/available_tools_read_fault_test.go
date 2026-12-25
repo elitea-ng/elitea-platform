@@ -13,10 +13,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/dbtest"
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
-
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db"
 )
 
 // toolListFixture is one migrated tenant schema (p_1) holding two toolkits of
@@ -27,12 +27,12 @@ type toolListFixture struct {
 	router chi.Router
 }
 
-const (
-	populatedVersionID = "42"
-	emptyVersionID     = "43"
-	// p_9999 is never created by the migrations, so every statement against it
-	// fails with an undefined-table error.
-	missingSchemaProjectID = "9999"
+var (
+	populatedVersionID = objectids.ApplicationVersionIDFromTestNumber(42).String()
+	emptyVersionID     = objectids.ApplicationVersionIDFromTestNumber(43).String()
+	// The schema of this project is never created, so every statement against
+	// it fails with an undefined-table error.
+	missingSchemaProjectID = objectids.ProjectIDFromTestNumber(9999).String()
 )
 
 func newToolListFixture(t *testing.T) *toolListFixture {
@@ -40,24 +40,20 @@ func newToolListFixture(t *testing.T) *toolListFixture {
 	pool := newToolkitsIntegrationPool(t)
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	t.Cleanup(cancel)
-	if err := db.RunMigrations(ctx, pool); err != nil {
-		t.Fatalf("run baseline migrations: %v", err)
-	}
 
+	for _, n := range []uint64{42, 43} {
+		dbtest.On(pool).SeedAgent(t, dbtest.DefaultProject, dbtest.AgentSeed{
+			ID: objectids.ApplicationIDFromTestNumber(n), VersionID: objectids.ApplicationVersionIDFromTestNumber(n)})
+	}
 	for _, tool := range []struct{ name, description string }{
 		{"github-primary", "the first attached tool"},
 		{"github-secondary", ""},
 	} {
-		var toolID int64
-		if err := pool.QueryRow(ctx, `
-			INSERT INTO p_1.elitea_tools (name, type, description, owner_id, author_id, created_at)
-			VALUES ($1, 'github', NULLIF($2, ''), 1, 7, now() AT TIME ZONE 'UTC') RETURNING id`,
-			tool.name, tool.description).Scan(&toolID); err != nil {
-			t.Fatalf("insert %s: %v", tool.name, err)
-		}
+		toolID := dbtest.On(pool).SeedToolkit(t, dbtest.DefaultProject, dbtest.ToolkitSeed{
+			Name: tool.name, Description: tool.description, AuthorID: 7})
 		if _, err := pool.Exec(ctx, `
-			INSERT INTO p_1.entity_tool_mapping (entity_version_id, entity_type, tool_id, created_at)
-			VALUES ($1, 'application', $2, now() AT TIME ZONE 'UTC')`, populatedVersionID, toolID); err != nil {
+			INSERT INTO p_00000000000000000000000000000001.entity_tool_mapping (entity_version_id, entity_id, entity_type, tool_id, created_at)
+			VALUES ($1, $3, 'application', $2, now() AT TIME ZONE 'UTC')`, populatedVersionID, toolID, objectids.ApplicationIDFromTestNumber(42)); err != nil {
 			t.Fatalf("attach %s: %v", tool.name, err)
 		}
 	}
@@ -131,7 +127,7 @@ func assertRealReadFault(t *testing.T, rec *httptest.ResponseRecorder, wantReaso
 func TestAttachedToolsReturnsTheAttachedToolsFromTheDatabase(t *testing.T) {
 	fixture := newToolListFixture(t)
 
-	tools, err := fixture.attachedTools(t, "1", populatedVersionID)
+	tools, err := fixture.attachedTools(t, testProject, populatedVersionID)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -160,7 +156,7 @@ func TestAttachedToolsReturnsTheAttachedToolsFromTheDatabase(t *testing.T) {
 // success answer.
 func TestAttachedToolsReturnsAnEmptyListForAToolkitWithNoTools(t *testing.T) {
 	fixture := newToolListFixture(t)
-	tools, err := fixture.attachedTools(t, "1", emptyVersionID)
+	tools, err := fixture.attachedTools(t, testProject, emptyVersionID)
 	if err != nil || tools == nil || len(tools) != 0 {
 		t.Fatalf("empty attachment rows: %#v %v", tools, err)
 	}
@@ -183,11 +179,11 @@ func TestAttachedToolsReportsADroppedTableAsAFailure(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 
-	if _, err := fixture.pool.Exec(ctx, `DROP TABLE p_1.entity_tool_mapping`); err != nil {
+	if _, err := fixture.pool.Exec(ctx, `DROP TABLE p_00000000000000000000000000000001.entity_tool_mapping`); err != nil {
 		t.Fatalf("drop the mapping table: %v", err)
 	}
 
-	tools, err := fixture.attachedTools(t, "1", populatedVersionID)
+	tools, err := fixture.attachedTools(t, testProject, populatedVersionID)
 	if err == nil || tools != nil {
 		t.Fatalf("read fault: %#v %v", tools, err)
 	}
@@ -196,7 +192,7 @@ func TestAttachedToolsReportsADroppedTableAsAFailure(t *testing.T) {
 func TestDiscoverToolsReturnsTheTypesToolsFromTheDatabase(t *testing.T) {
 	fixture := newToolListFixture(t)
 
-	tools := decodeToolList(t, fixture.discoverTools(t, "1", "github"))
+	tools := decodeToolList(t, fixture.discoverTools(t, testProject, "github"))
 	if len(tools) != 2 {
 		t.Fatalf("expected the 2 github toolkits, got %d: %#v", len(tools), tools)
 	}
@@ -205,7 +201,7 @@ func TestDiscoverToolsReturnsTheTypesToolsFromTheDatabase(t *testing.T) {
 func TestDiscoverToolsReturnsAnEmptyListForATypeWithNoTools(t *testing.T) {
 	fixture := newToolListFixture(t)
 
-	if tools := decodeToolList(t, fixture.discoverTools(t, "1", "jira")); len(tools) != 0 {
+	if tools := decodeToolList(t, fixture.discoverTools(t, testProject, "jira")); len(tools) != 0 {
 		t.Fatalf("expected no tools, got %d: %#v", len(tools), tools)
 	}
 }
@@ -227,11 +223,11 @@ func TestAttachedToolsReportsARowThatFailsToScanAsAFailure(t *testing.T) {
 	defer cancel()
 
 	if _, err := fixture.pool.Exec(ctx,
-		`ALTER TABLE p_1.elitea_tools ALTER COLUMN name TYPE bytea USING name::bytea`); err != nil {
+		`ALTER TABLE p_00000000000000000000000000000001.elitea_tools ALTER COLUMN name TYPE bytea USING name::bytea`); err != nil {
 		t.Fatalf("change the name column type: %v", err)
 	}
 
-	tools, err := fixture.attachedTools(t, "1", populatedVersionID)
+	tools, err := fixture.attachedTools(t, testProject, populatedVersionID)
 	if err == nil || tools != nil {
 		t.Fatalf("read fault: %#v %v", tools, err)
 	}

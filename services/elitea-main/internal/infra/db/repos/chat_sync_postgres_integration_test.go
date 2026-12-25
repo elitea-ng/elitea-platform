@@ -9,7 +9,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"strconv"
 	"testing"
 	"time"
 
@@ -23,7 +22,7 @@ import (
 // backdate moves a row's sync stamp into the past. The stamp trigger rewrites
 // sync_at on every UPDATE, so the write runs with triggers off
 // (session_replication_role=replica) on one dedicated connection.
-func backdate(t *testing.T, pool *pgxpool.Pool, table string, id int64, ago time.Duration) {
+func backdate(t *testing.T, pool *pgxpool.Pool, table string, id any, ago time.Duration) {
 	t.Helper()
 	ctx := context.Background()
 	conn, err := pool.Acquire(ctx)
@@ -37,11 +36,11 @@ func backdate(t *testing.T, pool *pgxpool.Pool, table string, id int64, ago time
 	defer func() { _, _ = conn.Exec(ctx, `RESET session_replication_role`) }()
 	if _, err := conn.Exec(ctx, `UPDATE `+table+` SET sync_at = clock_timestamp() - $2::interval WHERE id = $1`,
 		id, ago.String()); err != nil {
-		t.Fatalf("backdate %s %d: %v", table, id, err)
+		t.Fatalf("backdate %s %v: %v", table, id, err)
 	}
 }
 
-func syncAt(t *testing.T, pool *pgxpool.Pool, table string, id int64) time.Time {
+func syncAt(t *testing.T, pool *pgxpool.Pool, table string, id any) time.Time {
 	t.Helper()
 	var at time.Time
 	if err := pool.QueryRow(context.Background(), `SELECT sync_at FROM `+table+` WHERE id = $1`, id).Scan(&at); err != nil {
@@ -52,7 +51,7 @@ func syncAt(t *testing.T, pool *pgxpool.Pool, table string, id int64) time.Time 
 
 func tombstoneCounts(t *testing.T, pool *pgxpool.Pool) map[string]int {
 	t.Helper()
-	rows, err := pool.Query(context.Background(), `SELECT kind, count(*) FROM p_1.chat_sync_tombstones GROUP BY kind`)
+	rows, err := pool.Query(context.Background(), `SELECT kind, count(*) FROM p_00000000000000000000000000000001.chat_sync_tombstones GROUP BY kind`)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -72,7 +71,7 @@ func tombstoneCounts(t *testing.T, pool *pgxpool.Pool) map[string]int {
 func groupIDByUUID(t *testing.T, pool *pgxpool.Pool, uuid string) int64 {
 	t.Helper()
 	var id int64
-	if err := pool.QueryRow(context.Background(), `SELECT id FROM p_1.chat_message_group WHERE uuid = $1::uuid`, uuid).Scan(&id); err != nil {
+	if err := pool.QueryRow(context.Background(), `SELECT id FROM p_00000000000000000000000000000001.chat_message_group WHERE uuid = $1::uuid`, uuid).Scan(&id); err != nil {
 		t.Fatal(err)
 	}
 	return id
@@ -83,60 +82,60 @@ func TestChatSyncTriggersStampAndBumpWithThrottle(t *testing.T) {
 	repo := NewConversationsRepo(pool)
 	ctx := context.Background()
 	numericID, _, groups := seedConversationWithParticipant(t, repo, "first")
-	conversationID, _ := strconv.ParseInt(numericID, 10, 64)
+	conversationID := numericID
 	groupID := groupIDByUUID(t, pool, groups[0])
 
 	// Insert stamps; an existing row backdated by a minute is bumped by a new
 	// message in it.
-	backdate(t, pool, "p_1.chat_conversations", conversationID, time.Minute)
-	before := syncAt(t, pool, "p_1.chat_conversations", conversationID)
+	backdate(t, pool, "p_00000000000000000000000000000001.chat_conversations", conversationID, time.Minute)
+	before := syncAt(t, pool, "p_00000000000000000000000000000001.chat_conversations", conversationID)
 	var participantID int64
-	if err := pool.QueryRow(ctx, `SELECT author_participant_id FROM p_1.chat_message_group WHERE id = $1`, groupID).Scan(&participantID); err != nil {
+	if err := pool.QueryRow(ctx, `SELECT author_participant_id FROM p_00000000000000000000000000000001.chat_message_group WHERE id = $1`, groupID).Scan(&participantID); err != nil {
 		t.Fatal(err)
 	}
 	insertGroup := func() int64 {
 		var id int64
-		if err := pool.QueryRow(ctx, `INSERT INTO p_1.chat_message_group (uuid, author_participant_id, conversation_id, created_at)
+		if err := pool.QueryRow(ctx, `INSERT INTO p_00000000000000000000000000000001.chat_message_group (uuid, author_participant_id, conversation_id, created_at)
 			VALUES (gen_random_uuid(), $1, $2, now() AT TIME ZONE 'UTC') RETURNING id`, participantID, conversationID).Scan(&id); err != nil {
 			t.Fatal(err)
 		}
 		return id
 	}
 	insertGroup()
-	bumped := syncAt(t, pool, "p_1.chat_conversations", conversationID)
+	bumped := syncAt(t, pool, "p_00000000000000000000000000000001.chat_conversations", conversationID)
 	if !bumped.After(before.Add(50 * time.Second)) {
 		t.Fatalf("a message insert did not bump its conversation: before=%v after=%v", before, bumped)
 	}
 
 	// Throttle: a second insert within a second leaves the stamp alone.
 	insertGroup()
-	if again := syncAt(t, pool, "p_1.chat_conversations", conversationID); !again.Equal(bumped) {
+	if again := syncAt(t, pool, "p_00000000000000000000000000000001.chat_conversations", conversationID); !again.Equal(bumped) {
 		t.Fatalf("the throttle did not hold: %v then %v", bumped, again)
 	}
 
 	// An item's text update bumps its group.
-	backdate(t, pool, "p_1.chat_message_group", groupID, time.Minute)
-	groupBefore := syncAt(t, pool, "p_1.chat_message_group", groupID)
-	if _, err := pool.Exec(ctx, `UPDATE p_1.chat_messages_text SET content = 'edited'
-		WHERE id IN (SELECT id FROM p_1.chat_message_items WHERE message_group_id = $1)`, groupID); err != nil {
+	backdate(t, pool, "p_00000000000000000000000000000001.chat_message_group", groupID, time.Minute)
+	groupBefore := syncAt(t, pool, "p_00000000000000000000000000000001.chat_message_group", groupID)
+	if _, err := pool.Exec(ctx, `UPDATE p_00000000000000000000000000000001.chat_messages_text SET content = 'edited'
+		WHERE id IN (SELECT id FROM p_00000000000000000000000000000001.chat_message_items WHERE message_group_id = $1)`, groupID); err != nil {
 		t.Fatal(err)
 	}
-	if groupAfter := syncAt(t, pool, "p_1.chat_message_group", groupID); !groupAfter.After(groupBefore.Add(50 * time.Second)) {
+	if groupAfter := syncAt(t, pool, "p_00000000000000000000000000000001.chat_message_group", groupID); !groupAfter.After(groupBefore.Add(50 * time.Second)) {
 		t.Fatalf("a text update did not bump its group: %v then %v", groupBefore, groupAfter)
 	}
 
 	// An explicit sync_at from a writer is overwritten by the server clock.
-	if _, err := pool.Exec(ctx, `UPDATE p_1.chat_conversations SET sync_at = '2001-01-01' WHERE id = $1`, conversationID); err != nil {
+	if _, err := pool.Exec(ctx, `UPDATE p_00000000000000000000000000000001.chat_conversations SET sync_at = '2001-01-01' WHERE id = $1`, conversationID); err != nil {
 		t.Fatal(err)
 	}
-	if stamped := syncAt(t, pool, "p_1.chat_conversations", conversationID); stamped.Year() == 2001 {
+	if stamped := syncAt(t, pool, "p_00000000000000000000000000000001.chat_conversations", conversationID); stamped.Year() == 2001 {
 		t.Fatal("a writer-supplied sync_at survived the stamp trigger")
 	}
 
 	// The wire meaning of updated_at is untouched: a message no writer
 	// rewrote still has none.
 	var updatedAt *time.Time
-	if err := pool.QueryRow(ctx, `SELECT updated_at FROM p_1.chat_message_group WHERE id = $1`, groupID).Scan(&updatedAt); err != nil {
+	if err := pool.QueryRow(ctx, `SELECT updated_at FROM p_00000000000000000000000000000001.chat_message_group WHERE id = $1`, groupID).Scan(&updatedAt); err != nil {
 		t.Fatal(err)
 	}
 	if updatedAt != nil {
@@ -149,7 +148,7 @@ func TestChatSyncConversationDeleteWritesOneTombstone(t *testing.T) {
 	repo := NewConversationsRepo(pool)
 	numericID, conversationUUID, _ := seedConversationWithParticipant(t, repo, "a", "b", "c")
 
-	if _, err := repo.Delete(context.Background(), "1", conversationUUID); err != nil {
+	if _, err := repo.Delete(context.Background(), "00000000-0000-0000-0000-000000000001", conversationUUID); err != nil {
 		t.Fatalf("Delete: %v", err)
 	}
 	counts := tombstoneCounts(t, pool)
@@ -161,15 +160,15 @@ func TestChatSyncConversationDeleteWritesOneTombstone(t *testing.T) {
 	if counts["access_participant"] != 1 {
 		t.Fatalf("access_participant markers = %d, want 1 (user 7)", counts["access_participant"])
 	}
-	var entityID int64
+	var entityID string
 	var uuid string
 	var isPrivate bool
-	if err := pool.QueryRow(context.Background(), `SELECT entity_id, entity_uuid::text, is_private
-		FROM p_1.chat_sync_tombstones WHERE kind = 'conversation'`).Scan(&entityID, &uuid, &isPrivate); err != nil {
+	if err := pool.QueryRow(context.Background(), `SELECT entity_id::text, entity_uuid::text, is_private
+		FROM p_00000000000000000000000000000001.chat_sync_tombstones WHERE kind = 'conversation'`).Scan(&entityID, &uuid, &isPrivate); err != nil {
 		t.Fatal(err)
 	}
-	if strconv.FormatInt(entityID, 10) != numericID || uuid != conversationUUID || !isPrivate {
-		t.Fatalf("conversation tombstone = (%d, %s, private=%v), want (%s, %s, true)", entityID, uuid, isPrivate, numericID, conversationUUID)
+	if entityID != numericID || uuid != conversationUUID || !isPrivate {
+		t.Fatalf("conversation tombstone = (%s, %s, private=%v), want (%s, %s, true)", entityID, uuid, isPrivate, numericID, conversationUUID)
 	}
 }
 
@@ -179,14 +178,14 @@ func TestChatSyncMessageDeltaMatchesTheLegacyRowsAndReportsDeletes(t *testing.T)
 	ctx := context.Background()
 	_, conversationUUID, groups := seedConversationWithParticipant(t, repo, "one", "two", "three")
 	for i, uuid := range groups {
-		backdate(t, pool, "p_1.chat_message_group", groupIDByUUID(t, pool, uuid), time.Duration(10-i)*time.Minute)
+		backdate(t, pool, "p_00000000000000000000000000000001.chat_message_group", groupIDByUUID(t, pool, uuid), time.Duration(10-i)*time.Minute)
 	}
 
 	// Paging a full sync, oldest change first, one row per page.
 	cursor := ""
 	var delta []conversations.Message
 	for page := 0; page < 10; page++ {
-		got, err := repo.ListMessageChanges(ctx, "1", conversationUUID, cursor, 1)
+		got, err := repo.ListMessageChanges(ctx, "00000000-0000-0000-0000-000000000001", conversationUUID, cursor, 1)
 		if err != nil {
 			t.Fatalf("ListMessageChanges page %d: %v", page, err)
 		}
@@ -204,7 +203,7 @@ func TestChatSyncMessageDeltaMatchesTheLegacyRowsAndReportsDeletes(t *testing.T)
 	}
 
 	// Byte-identical to the legacy row of the same group.
-	legacy, err := repo.ListMessages(ctx, "1", conversationUUID, conversations.MessagesQuery{Limit: 10, SortBy: "id", SortOrder: "asc"})
+	legacy, err := repo.ListMessages(ctx, "00000000-0000-0000-0000-000000000001", conversationUUID, conversations.MessagesQuery{Limit: 10, SortBy: "id", SortOrder: "asc"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -218,11 +217,11 @@ func TestChatSyncMessageDeltaMatchesTheLegacyRowsAndReportsDeletes(t *testing.T)
 
 	// The cursor has settled past all three; deleting the last one (the only
 	// message DeleteMessage accepts) surfaces a tombstone on the next call.
-	deleted, err := repo.DeleteMessage(ctx, "1", groups[2], conversationAuthorID)
+	deleted, err := repo.DeleteMessage(ctx, "00000000-0000-0000-0000-000000000001", groups[2], conversationAuthorID)
 	if err != nil {
 		t.Fatalf("DeleteMessage: %v", err)
 	}
-	next, err := repo.ListMessageChanges(ctx, "1", conversationUUID, cursor, 10)
+	next, err := repo.ListMessageChanges(ctx, "00000000-0000-0000-0000-000000000001", conversationUUID, cursor, 10)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -249,13 +248,13 @@ func TestChatSyncMessageDeltaSurvivesAnOutOfOrderCommit(t *testing.T) {
 	repo := NewConversationsRepo(pool)
 	ctx := context.Background()
 	numericID, conversationUUID, groups := seedConversationWithParticipant(t, repo, "seed")
-	backdate(t, pool, "p_1.chat_message_group", groupIDByUUID(t, pool, groups[0]), time.Hour)
+	backdate(t, pool, "p_00000000000000000000000000000001.chat_message_group", groupIDByUUID(t, pool, groups[0]), time.Hour)
 	var participantID int64
-	if err := pool.QueryRow(ctx, `SELECT author_participant_id FROM p_1.chat_message_group WHERE uuid = $1::uuid`, groups[0]).Scan(&participantID); err != nil {
+	if err := pool.QueryRow(ctx, `SELECT author_participant_id FROM p_00000000000000000000000000000001.chat_message_group WHERE uuid = $1::uuid`, groups[0]).Scan(&participantID); err != nil {
 		t.Fatal(err)
 	}
-	insert := `INSERT INTO p_1.chat_message_group (uuid, author_participant_id, conversation_id, created_at)
-		VALUES (gen_random_uuid(), $1, $2::int, now() AT TIME ZONE 'UTC') RETURNING uuid::text`
+	insert := `INSERT INTO p_00000000000000000000000000000001.chat_message_group (uuid, author_participant_id, conversation_id, created_at)
+		VALUES (gen_random_uuid(), $1, $2::uuid, now() AT TIME ZONE 'UTC') RETURNING uuid::text`
 
 	// A stamps first and commits last.
 	txA, err := pool.Begin(ctx)
@@ -272,7 +271,7 @@ func TestChatSyncMessageDeltaSurvivesAnOutOfOrderCommit(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	first, err := repo.ListMessageChanges(ctx, "1", conversationUUID, "", 100)
+	first, err := repo.ListMessageChanges(ctx, "00000000-0000-0000-0000-000000000001", conversationUUID, "", 100)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -287,7 +286,7 @@ func TestChatSyncMessageDeltaSurvivesAnOutOfOrderCommit(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	second, err := repo.ListMessageChanges(ctx, "1", conversationUUID, first.NextCursor, 100)
+	second, err := repo.ListMessageChanges(ctx, "00000000-0000-0000-0000-000000000001", conversationUUID, first.NextCursor, 100)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -305,19 +304,22 @@ func TestChatSyncMessageCursorRefusals(t *testing.T) {
 	ctx := context.Background()
 	numericID, conversationUUID, _ := seedConversationWithParticipant(t, repo, "x")
 	otherID, _, _ := seedConversationWithParticipant(t, repo, "y")
-	id, _ := strconv.ParseInt(numericID, 10, 64)
-	other, _ := strconv.ParseInt(otherID, 10, 64)
+	id, err := objectids.ParseConversationID(numericID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	other := otherID
 
-	page, err := repo.ListMessageChanges(ctx, "1", conversationUUID, "", 10)
+	page, err := repo.ListMessageChanges(ctx, "00000000-0000-0000-0000-000000000001", conversationUUID, "", 10)
 	if err != nil {
 		t.Fatal(err)
 	}
 	// The numeric id and the uuid name the same transcript, so its cursor
 	// works under either spelling of the path.
-	if _, err := repo.ListMessageChanges(ctx, "1", numericID, page.NextCursor, 10); err != nil {
+	if _, err := repo.ListMessageChanges(ctx, "00000000-0000-0000-0000-000000000001", numericID, page.NextCursor, 10); err != nil {
 		t.Fatalf("cursor under the numeric id: %v", err)
 	}
-	if _, err := repo.ListMessageChanges(ctx, "1", strconv.FormatInt(other, 10), page.NextCursor, 10); !errors.Is(err, changesync.ErrInvalidCursor) {
+	if _, err := repo.ListMessageChanges(ctx, "00000000-0000-0000-0000-000000000001", other, page.NextCursor, 10); !errors.Is(err, changesync.ErrInvalidCursor) {
 		t.Fatalf("another conversation's cursor: err = %v, want ErrInvalidCursor", err)
 	}
 
@@ -326,11 +328,11 @@ func TestChatSyncMessageCursorRefusals(t *testing.T) {
 		t.Fatal(err)
 	}
 	expired := changesync.Encode(changesync.Cursor{
-		Stream: changesync.StreamMessages, Scope: conversations.MessageScope("1", objectids.ConversationIDFromInt64(id)),
+		Stream: changesync.StreamMessages, Scope: conversations.MessageScope("00000000-0000-0000-0000-000000000001", id),
 		Rows:  changesync.Position{At: now.Add(-time.Hour)},
 		Tombs: changesync.Position{At: now.Add(-changesync.TombstoneRetention - time.Hour)},
 	})
-	if _, err := repo.ListMessageChanges(ctx, "1", conversationUUID, expired, 10); !errors.Is(err, changesync.ErrCursorExpired) {
+	if _, err := repo.ListMessageChanges(ctx, "00000000-0000-0000-0000-000000000001", conversationUUID, expired, 10); !errors.Is(err, changesync.ErrCursorExpired) {
 		t.Fatalf("back-dated cursor: err = %v, want ErrCursorExpired", err)
 	}
 }
@@ -347,10 +349,10 @@ func TestChatSyncMessageDeltaCarriesCanvasAndAttachmentEdits(t *testing.T) {
 	_, conversationUUID, groups := seedConversationWithParticipant(t, repo, "before CANVAS BODY after")
 	groupID := groupIDByUUID(t, pool, groups[0])
 	var itemID int64
-	if err := pool.QueryRow(ctx, `SELECT id FROM p_1.chat_message_items WHERE message_group_id = $1`, groupID).Scan(&itemID); err != nil {
+	if err := pool.QueryRow(ctx, `SELECT id FROM p_00000000000000000000000000000001.chat_message_items WHERE message_group_id = $1`, groupID).Scan(&itemID); err != nil {
 		t.Fatal(err)
 	}
-	canvas, err := repo.CreateCanvas(ctx, "1", map[string]any{
+	canvas, err := repo.CreateCanvas(ctx, "00000000-0000-0000-0000-000000000001", map[string]any{
 		"message_group_id": int(groupID), "message_item_id": int(itemID),
 		"name": "snippet", "canvas_type": "code", "code_language": "python",
 		"canvas_content_starts_at": 7, "canvas_content_ends_at": 18,
@@ -362,8 +364,8 @@ func TestChatSyncMessageDeltaCarriesCanvasAndAttachmentEdits(t *testing.T) {
 
 	settled := func() string {
 		t.Helper()
-		backdate(t, pool, "p_1.chat_message_group", groupID, 10*time.Minute)
-		page, err := repo.ListMessageChanges(ctx, "1", conversationUUID, "", 10)
+		backdate(t, pool, "p_00000000000000000000000000000001.chat_message_group", groupID, 10*time.Minute)
+		page, err := repo.ListMessageChanges(ctx, "00000000-0000-0000-0000-000000000001", conversationUUID, "", 10)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -371,7 +373,7 @@ func TestChatSyncMessageDeltaCarriesCanvasAndAttachmentEdits(t *testing.T) {
 	}
 	delivers := func(label, cursor string) {
 		t.Helper()
-		page, err := repo.ListMessageChanges(ctx, "1", conversationUUID, cursor, 10)
+		page, err := repo.ListMessageChanges(ctx, "00000000-0000-0000-0000-000000000001", conversationUUID, cursor, 10)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -384,20 +386,20 @@ func TestChatSyncMessageDeltaCarriesCanvasAndAttachmentEdits(t *testing.T) {
 	}
 
 	cursor := settled()
-	if err := repo.UpdateCanvas(ctx, "1", canvasUUID, map[string]any{"canvas_content": "rewritten"}); err != nil {
+	if err := repo.UpdateCanvas(ctx, "00000000-0000-0000-0000-000000000001", canvasUUID, map[string]any{"canvas_content": "rewritten"}); err != nil {
 		t.Fatalf("UpdateCanvas content: %v", err)
 	}
 	delivers("canvas content edit", cursor)
 
 	cursor = settled()
-	if err := repo.UpdateCanvas(ctx, "1", canvasUUID, map[string]any{"name": "renamed"}); err != nil {
+	if err := repo.UpdateCanvas(ctx, "00000000-0000-0000-0000-000000000001", canvasUUID, map[string]any{"name": "renamed"}); err != nil {
 		t.Fatalf("UpdateCanvas name: %v", err)
 	}
 	delivers("canvas rename", cursor)
 
 	cursor = settled()
-	if _, err := pool.Exec(ctx, `INSERT INTO p_1.chat_messages_attachment (id, name, bucket, attachment_type)
-		SELECT id, 'a.txt', 'b', 'file' FROM p_1.chat_message_items WHERE message_group_id = $1 LIMIT 1`, groupID); err != nil {
+	if _, err := pool.Exec(ctx, `INSERT INTO p_00000000000000000000000000000001.chat_messages_attachment (id, name, bucket, attachment_type)
+		SELECT id, 'a.txt', 'b', 'file' FROM p_00000000000000000000000000000001.chat_message_items WHERE message_group_id = $1 LIMIT 1`, groupID); err != nil {
 		t.Fatal(err)
 	}
 	delivers("attachment write", cursor)
@@ -413,26 +415,25 @@ func TestChatNewMessageMovesTheConversationsUpdatedAt(t *testing.T) {
 	ctx := context.Background()
 	olderID, _, groups := seedConversationWithParticipant(t, repo, "old question")
 	newerID, _, _ := seedConversationWithParticipant(t, repo, "newer question")
-	older, _ := strconv.ParseInt(olderID, 10, 64)
-	newer, _ := strconv.ParseInt(newerID, 10, 64)
+	older, newer := olderID, newerID
 
-	setUpdatedAt := func(id int64, ago string) {
+	setUpdatedAt := func(id string, ago string) {
 		t.Helper()
-		if _, err := pool.Exec(ctx, `UPDATE p_1.chat_conversations SET updated_at = (now() AT TIME ZONE 'UTC') - $2::interval WHERE id = $1`, id, ago); err != nil {
+		if _, err := pool.Exec(ctx, `UPDATE p_00000000000000000000000000000001.chat_conversations SET updated_at = (now() AT TIME ZONE 'UTC') - $2::interval WHERE id = $1`, id, ago); err != nil {
 			t.Fatal(err)
 		}
 	}
-	recent := func(id int64) bool {
+	recent := func(id string) bool {
 		t.Helper()
 		var fresh bool
-		if err := pool.QueryRow(ctx, `SELECT updated_at > (now() AT TIME ZONE 'UTC') - interval '10 seconds' FROM p_1.chat_conversations WHERE id = $1`, id).Scan(&fresh); err != nil {
+		if err := pool.QueryRow(ctx, `SELECT updated_at > (now() AT TIME ZONE 'UTC') - interval '10 seconds' FROM p_00000000000000000000000000000001.chat_conversations WHERE id = $1`, id).Scan(&fresh); err != nil {
 			t.Fatal(err)
 		}
 		return fresh
 	}
 	firstListed := func() string {
 		t.Helper()
-		listed, err := repo.List(ctx, "1", 1, 10)
+		listed, err := repo.List(ctx, "00000000-0000-0000-0000-000000000001", 1, 10)
 		if err != nil || len(listed.Items) < 2 {
 			t.Fatalf("List = %+v (%v)", listed, err)
 		}
@@ -443,19 +444,19 @@ func TestChatNewMessageMovesTheConversationsUpdatedAt(t *testing.T) {
 	if got := firstListed(); got != newerID {
 		t.Fatalf("before any message the list leads with %s, want the more recently renamed %s", got, newerID)
 	}
-	backdate(t, pool, "p_1.chat_conversations", older, time.Minute)
-	syncBefore := syncAt(t, pool, "p_1.chat_conversations", older)
+	backdate(t, pool, "p_00000000000000000000000000000001.chat_conversations", older, time.Minute)
+	syncBefore := syncAt(t, pool, "p_00000000000000000000000000000001.chat_conversations", older)
 	tombstonesBefore := tombstoneCounts(t, pool)
 
 	var participantID int64
-	if err := pool.QueryRow(ctx, `SELECT author_participant_id FROM p_1.chat_message_group WHERE id = $1`,
+	if err := pool.QueryRow(ctx, `SELECT author_participant_id FROM p_00000000000000000000000000000001.chat_message_group WHERE id = $1`,
 		groupIDByUUID(t, pool, groups[0])).Scan(&participantID); err != nil {
 		t.Fatal(err)
 	}
 	insertGroup := func() int64 {
 		t.Helper()
 		var id int64
-		if err := pool.QueryRow(ctx, `INSERT INTO p_1.chat_message_group (uuid, author_participant_id, conversation_id, created_at)
+		if err := pool.QueryRow(ctx, `INSERT INTO p_00000000000000000000000000000001.chat_message_group (uuid, author_participant_id, conversation_id, created_at)
 			VALUES (gen_random_uuid(), $1, $2, now() AT TIME ZONE 'UTC') RETURNING id`, participantID, older).Scan(&id); err != nil {
 			t.Fatal(err)
 		}
@@ -469,7 +470,7 @@ func TestChatNewMessageMovesTheConversationsUpdatedAt(t *testing.T) {
 		t.Fatalf("after a new message the list leads with %s, want the conversation just chatted in (%s)", got, olderID)
 	}
 	// Sync still sees the conversation move, and no access marker is written.
-	if after := syncAt(t, pool, "p_1.chat_conversations", older); !after.After(syncBefore.Add(50 * time.Second)) {
+	if after := syncAt(t, pool, "p_00000000000000000000000000000001.chat_conversations", older); !after.After(syncBefore.Add(50 * time.Second)) {
 		t.Fatalf("sync_at did not move with updated_at: %v then %v", syncBefore, after)
 	}
 	if after := tombstoneCounts(t, pool); len(after) != len(tombstonesBefore) || after["access_filter"] != tombstonesBefore["access_filter"] {
@@ -478,12 +479,12 @@ func TestChatNewMessageMovesTheConversationsUpdatedAt(t *testing.T) {
 
 	// Throttle: a second message within the second leaves the stamp alone.
 	var stamped time.Time
-	if err := pool.QueryRow(ctx, `SELECT updated_at FROM p_1.chat_conversations WHERE id = $1`, older).Scan(&stamped); err != nil {
+	if err := pool.QueryRow(ctx, `SELECT updated_at FROM p_00000000000000000000000000000001.chat_conversations WHERE id = $1`, older).Scan(&stamped); err != nil {
 		t.Fatal(err)
 	}
 	insertGroup()
 	var again time.Time
-	if err := pool.QueryRow(ctx, `SELECT updated_at FROM p_1.chat_conversations WHERE id = $1`, older).Scan(&again); err != nil {
+	if err := pool.QueryRow(ctx, `SELECT updated_at FROM p_00000000000000000000000000000001.chat_conversations WHERE id = $1`, older).Scan(&again); err != nil {
 		t.Fatal(err)
 	}
 	if !again.Equal(stamped) && again.Sub(stamped) < time.Second {
@@ -492,10 +493,10 @@ func TestChatNewMessageMovesTheConversationsUpdatedAt(t *testing.T) {
 
 	// A rewrite and a delete are not new activity.
 	setUpdatedAt(older, "1 hour")
-	if _, err := pool.Exec(ctx, `UPDATE p_1.chat_message_group SET updated_at = now() AT TIME ZONE 'UTC' WHERE id = $1`, added); err != nil {
+	if _, err := pool.Exec(ctx, `UPDATE p_00000000000000000000000000000001.chat_message_group SET updated_at = now() AT TIME ZONE 'UTC' WHERE id = $1`, added); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := pool.Exec(ctx, `DELETE FROM p_1.chat_message_group WHERE id = $1`, added); err != nil {
+	if _, err := pool.Exec(ctx, `DELETE FROM p_00000000000000000000000000000001.chat_message_group WHERE id = $1`, added); err != nil {
 		t.Fatal(err)
 	}
 	if recent(older) {

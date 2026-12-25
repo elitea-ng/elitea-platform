@@ -18,7 +18,7 @@ func (h heldStore) HeldRunIDs(context.Context, objectids.ProjectID, time.Time) (
 }
 
 type sandboxSpy struct {
-	project int64
+	project objectids.ProjectID
 	cutoff  time.Time
 	held    []string
 	limits  []int
@@ -26,7 +26,7 @@ type sandboxSpy struct {
 }
 
 func (s *sandboxSpy) PurgeSettledRuns(_ context.Context, project objectids.ProjectID, cutoff time.Time, held []string, limit int) (int, error) {
-	s.project, s.cutoff, s.held = project.Int64(), cutoff, held
+	s.project, s.cutoff, s.held = project, cutoff, held
 	s.limits = append(s.limits, limit)
 	n := s.answers[0]
 	s.answers = s.answers[1:]
@@ -50,7 +50,7 @@ func TestRecordPassClearsSandboxRunStateAtTheStepRecordCutoff(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if spy.project != 4 || !spy.cutoff.Equal(now.Add(-30*24*time.Hour)) || len(spy.limits) != 2 || stats.SandboxRuns != 13 || len(spy.held) != 1 || spy.held[0] != "held-run" {
-		t.Fatalf("project %d cutoff %s limits %v runs %d", spy.project, spy.cutoff, spy.limits, stats.SandboxRuns)
+	if spy.project != objectids.ProjectIDFromTestNumber(4) || !spy.cutoff.Equal(now.Add(-30*24*time.Hour)) || len(spy.limits) != 2 || stats.SandboxRuns != 13 || len(spy.held) != 1 || spy.held[0] != "held-run" {
+		t.Fatalf("project %s cutoff %s limits %v runs %d", spy.project, spy.cutoff, spy.limits, stats.SandboxRuns)
 	}
 }

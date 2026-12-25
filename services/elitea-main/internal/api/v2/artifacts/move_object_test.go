@@ -3,6 +3,7 @@ package artifacts_test
 import (
 	"context"
 	"encoding/json"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -23,7 +24,7 @@ func moveRouter(h *artifacts.Handler) chi.Router {
 }
 
 func postMove(r http.Handler, body string) *httptest.ResponseRecorder {
-	req := httptest.NewRequest(http.MethodPost, "/objects/1/reports:move", strings.NewReader(body))
+	req := httptest.NewRequest(http.MethodPost, "/objects/00000000-0000-0000-0000-000000000001/reports:move", strings.NewReader(body))
 	rr := httptest.NewRecorder()
 	r.ServeHTTP(rr, req)
 	return rr
@@ -34,7 +35,7 @@ func newObjectInput(bucketID int64, key string, size int64) repos.NewObjectInput
 }
 
 func storeHas(s *fakeStore, key string) bool {
-	ref, err := storage.NewObjectRef("1", "reports", key)
+	ref, err := storage.NewObjectRef("00000000-0000-0000-0000-000000000001", "reports", key)
 	if err != nil {
 		panic(err)
 	}
@@ -44,8 +45,8 @@ func storeHas(s *fakeStore, key string) bool {
 
 func TestMoveObject_RenamesAndKeepsTheBytes(t *testing.T) {
 	h, repo, store := newObjectTestHandler(t)
-	store.seedContent("1", "reports", "dir/old.png", []byte("PNGDATA"), "image/png")
-	row, _ := repo.GetBucket(t.Context(), 1, "reports")
+	store.seedContent("00000000-0000-0000-0000-000000000001", "reports", "dir/old.png", []byte("PNGDATA"), "image/png")
+	row, _ := repo.GetBucket(t.Context(), objectids.ProjectIDFromTestNumber(1), "reports")
 	if _, err := repo.UpsertObject(t.Context(), newObjectInput(row.ID, "dir/old.png", 7)); err != nil {
 		t.Fatal(err)
 	}
@@ -75,8 +76,8 @@ func TestMoveObject_RenamesAndKeepsTheBytes(t *testing.T) {
 
 func TestMoveObject_TargetExistsIsConflictUnlessOverwrite(t *testing.T) {
 	h, _, store := newObjectTestHandler(t)
-	store.seedContent("1", "reports", "a.txt", []byte("AAA"), "text/plain")
-	store.seedContent("1", "reports", "b.txt", []byte("BBBB"), "text/plain")
+	store.seedContent("00000000-0000-0000-0000-000000000001", "reports", "a.txt", []byte("AAA"), "text/plain")
+	store.seedContent("00000000-0000-0000-0000-000000000001", "reports", "b.txt", []byte("BBBB"), "text/plain")
 	r := moveRouter(h)
 
 	rr := postMove(r, `{"from":"a.txt","to":"b.txt"}`)
@@ -98,7 +99,7 @@ func TestMoveObject_TargetExistsIsConflictUnlessOverwrite(t *testing.T) {
 
 func TestMoveObject_Refusals(t *testing.T) {
 	h, _, store := newObjectTestHandler(t)
-	store.seedContent("1", "reports", "a.txt", []byte("A"), "")
+	store.seedContent("00000000-0000-0000-0000-000000000001", "reports", "a.txt", []byte("A"), "")
 	r := moveRouter(h)
 
 	for name, tc := range map[string]struct {
@@ -125,7 +126,7 @@ func TestMoveObject_Refusals(t *testing.T) {
 
 func TestMoveObject_UnknownBucketIs404(t *testing.T) {
 	h, _, _ := newObjectTestHandler(t)
-	req := httptest.NewRequest(http.MethodPost, "/objects/1/nobucket:move", strings.NewReader(`{"from":"a","to":"b"}`))
+	req := httptest.NewRequest(http.MethodPost, "/objects/00000000-0000-0000-0000-000000000001/nobucket:move", strings.NewReader(`{"from":"a","to":"b"}`))
 	rr := httptest.NewRecorder()
 	moveRouter(h).ServeHTTP(rr, req)
 	if rr.Code != http.StatusNotFound {
@@ -135,8 +136,8 @@ func TestMoveObject_UnknownBucketIs404(t *testing.T) {
 
 func seedMovable(t *testing.T, repo *fakeRepo, store *fakeStore, key string, data []byte) int64 {
 	t.Helper()
-	store.seedContent("1", "reports", key, data, "text/plain")
-	row, _ := repo.GetBucket(t.Context(), 1, "reports")
+	store.seedContent("00000000-0000-0000-0000-000000000001", "reports", key, data, "text/plain")
+	row, _ := repo.GetBucket(t.Context(), objectids.ProjectIDFromTestNumber(1), "reports")
 	if _, err := repo.UpsertObject(t.Context(), newObjectInput(row.ID, key, int64(len(data)))); err != nil {
 		t.Fatal(err)
 	}
@@ -256,7 +257,7 @@ func TestMoveObject_FallbackCopyIsCappedAtTheUploadLimit(t *testing.T) {
 	h, repo, store := newObjectTestHandler(t)
 	bucketID := seedMovable(t, repo, store, "a.txt", []byte("0123456789"))
 	limit := int64(4)
-	repo.setPolicy(repos.ProjectStoragePolicy{ProjectID: 1, MaxObjectBytes: &limit})
+	repo.setPolicy(repos.ProjectStoragePolicy{ProjectID: objectids.ProjectIDFromTestNumber(1), MaxObjectBytes: &limit})
 	rr := postMove(moveRouter(h), `{"from":"a.txt","to":"b.txt"}`)
 	if rr.Code != http.StatusRequestEntityTooLarge {
 		t.Fatalf("status = %d, want 413: %s", rr.Code, rr.Body.String())
@@ -271,7 +272,7 @@ func TestMoveObject_CancelledContextStopsTheCopy(t *testing.T) {
 	bucketID := seedMovable(t, repo, store, "a.txt", []byte("AAA"))
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
-	req := httptest.NewRequest(http.MethodPost, "/objects/1/reports:move", strings.NewReader(`{"from":"a.txt","to":"b.txt"}`)).WithContext(ctx)
+	req := httptest.NewRequest(http.MethodPost, "/objects/00000000-0000-0000-0000-000000000001/reports:move", strings.NewReader(`{"from":"a.txt","to":"b.txt"}`)).WithContext(ctx)
 	rr := httptest.NewRecorder()
 	moveRouter(h).ServeHTTP(rr, req)
 	if rr.Code == http.StatusOK || storeHas(store, "b.txt") || len(repo.objectKeys(bucketID)) != 1 {
@@ -283,8 +284,8 @@ func TestMoveObject_CancelledContextStopsTheCopy(t *testing.T) {
 // folder move that keeps the extension is still allowed.
 func TestMoveObject_KeepsTheExtension(t *testing.T) {
 	h, _, store := newObjectTestHandler(t)
-	store.seedContent("1", "reports", "a.tar.gz", []byte("A"), "")
-	store.seedContent("1", "reports", ".env", []byte("E"), "")
+	store.seedContent("00000000-0000-0000-0000-000000000001", "reports", "a.tar.gz", []byte("A"), "")
+	store.seedContent("00000000-0000-0000-0000-000000000001", "reports", ".env", []byte("E"), "")
 	r := moveRouter(h)
 
 	if rr := postMove(r, `{"from":"a.tar.gz","to":"dir/b.tar.gz"}`); rr.Code != http.StatusOK {

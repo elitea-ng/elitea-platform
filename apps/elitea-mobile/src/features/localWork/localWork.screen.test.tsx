@@ -13,6 +13,7 @@ import { resetPolicy } from '@/security/policy';
 import { __resetSessionForTests, setCredential, setSession } from '@/state/session';
 import { __resetWorkspaceInfoForTests, setWorkspaceInfo } from '@/state/workspaceInfo';
 import { FAKE_ORIGIN, fakeServer, type FakeServer } from '@/test/fakeServer';
+import { gid } from '@/test/ids';
 
 // A desktop "Local work" thread opened on the phone (ADR-0034): the composer works only while the
 // cloud executor runs the thread, and the notice offers Take back (owner) and Erase (owner or a
@@ -26,7 +27,7 @@ jest.mock('@/state/selfIdentity', () => ({
 const mockPush = jest.fn();
 jest.mock('expo-router', () => ({
   useIsFocused: () => true,
-  useLocalSearchParams: () => ({ id: '3' }),
+  useLocalSearchParams: () => ({ id: require('@/test/ids').gid(3) }),
   Stack: { Screen: () => null },
   router: { replace: jest.fn(), push: (...args: unknown[]) => mockPush(...args) },
 }));
@@ -36,7 +37,7 @@ jest.mock('expo-crypto', () => ({ randomUUID: () => '3f1c2a9e-7b4d-4c8e-9a10-5d6
 
 const P = CAPTURE.projectId;
 const UUID = CAPTURE.conversationUuid;
-const DETAIL = `/elitea_core/conversation/prompt_lib/${P}/3`;
+const DETAIL = `/elitea_core/conversation/prompt_lib/${P}/${gid(3)}`;
 const HANDOFF = `/elitea_core/workspace_handoff/prompt_lib/${P}/${UUID}`;
 const RECLAIM = `/elitea_core/workspace_handoff_reclaim_request/prompt_lib/${P}/${UUID}`;
 const SEND = `/elitea_core/messages/prompt_lib/${P}/${UUID}`;

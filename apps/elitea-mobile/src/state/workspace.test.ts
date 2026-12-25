@@ -21,6 +21,7 @@ import {
 } from '@/state/workspace';
 import { __resetWorkspaceListForTests, getWorkspaceList, refreshWorkspaceList } from '@/state/workspaceList';
 import { TEST_WORKSPACE, registryValue, wsKey, type FakeSecureStore } from '@/test/fakeSecureStore';
+import { gid } from '@/test/ids';
 
 jest.mock('expo-secure-store', () => require('@/test/fakeSecureStore').fakeSecureStoreModule());
 const fake = jest.requireMock<FakeSecureStore>('expo-secure-store');
@@ -88,11 +89,11 @@ function nativeSlot(id: string, origin: string) {
 
 /** Workspaces A (active, signed in) and B (connected, put aside). */
 function twoWorkspaces() {
-  slot(A, ORIGIN_A, 'token-a', '3');
-  slot(B, ORIGIN_B, 'token-b', '9');
+  slot(A, ORIGIN_A, 'token-a', gid(3));
+  slot(B, ORIGIN_B, 'token-b', gid(9));
   fake.values.set(DEVICE_KEYS.workspaces, registryValue([A, B], A));
   bindWorkspace(A);
-  setSession({ hydrated: true, serverOrigin: ORIGIN_A, workspaceId: A, projectId: 3 });
+  setSession({ hydrated: true, serverOrigin: ORIGIN_A, workspaceId: A, projectId: gid(3) });
   setCredential({ kind: 'pat', token: 'token-a' });
 }
 
@@ -121,7 +122,7 @@ describe('connectWorkspace', () => {
   });
 
   it('adds a slot next to the stored ones, which keep everything', async () => {
-    slot(A, ORIGIN_A, 'token-a', '3');
+    slot(A, ORIGIN_A, 'token-a', gid(3));
     fake.values.set(DEVICE_KEYS.workspaces, registryValue([A], null));
     const before = itemsOf(A);
     await connectWorkspace(ORIGIN_B);
@@ -132,7 +133,7 @@ describe('connectWorkspace', () => {
   });
 
   it('switches to the slot already stored for the same origin instead of adding a second one', async () => {
-    slot(A, ORIGIN_A, 'token-a', '3');
+    slot(A, ORIGIN_A, 'token-a', gid(3));
     fake.values.set(DEVICE_KEYS.workspaces, registryValue([A], null));
     await expect(connectWorkspace(ORIGIN_A)).resolves.toBe(true);
     expect(boundWorkspace()).toBe(A);
@@ -142,8 +143,8 @@ describe('connectWorkspace', () => {
 
   // WS-3: a lookup error is not "not connected".
   it('fails instead of adding a duplicate slot when the stored origins cannot be read', async () => {
-    slot(A, ORIGIN_A, 'token-a', '3');
-    slot(B, ORIGIN_B, 'token-b', '9');
+    slot(A, ORIGIN_A, 'token-a', gid(3));
+    slot(B, ORIGIN_B, 'token-b', gid(9));
     fake.values.set(DEVICE_KEYS.workspaces, registryValue([B, A], null));
     const read = fake.getItemAsync.getMockImplementation()!;
     fake.getItemAsync.mockImplementation(async (key: string) => {
@@ -163,7 +164,7 @@ describe('connectWorkspace', () => {
 
   // F3: a slot with an unfinished wipe keeps its origin for the retry.
   it('finishes the unfinished wipe of a slot for the same origin, then connects a fresh one', async () => {
-    slot(B, ORIGIN_B, 'token-b', '9');
+    slot(B, ORIGIN_B, 'token-b', gid(9));
     fake.values.set(wsKey(SECURE_KEYS.wipePending, B), JSON.stringify({ reason: 'user_logout' }));
     fake.values.set(DEVICE_KEYS.workspaces, registryValue([B], null));
     await expect(connectWorkspace(ORIGIN_B)).resolves.toBe(true);
@@ -218,7 +219,7 @@ describe('switchToWorkspace', () => {
     expect(getSession()).toMatchObject({
       serverOrigin: ORIGIN_B,
       workspaceId: B,
-      projectId: 9,
+      projectId: gid(9),
       credential: { kind: 'pat' },
       switching: false,
       ending: false,
@@ -232,7 +233,7 @@ describe('switchToWorkspace', () => {
     twoWorkspaces();
     await switchToWorkspace(B);
     await switchToWorkspace(A);
-    expect(getSession()).toMatchObject({ serverOrigin: ORIGIN_A, workspaceId: A, projectId: 3 });
+    expect(getSession()).toMatchObject({ serverOrigin: ORIGIN_A, workspaceId: A, projectId: gid(3) });
     expect(getBearerToken()).toBe('token-a');
     expect(registry().ids).toEqual([A, B]);
   });
@@ -293,7 +294,7 @@ describe('switchToWorkspace', () => {
     const reset = jest.fn();
     const off = registerWipeHook('probe', reset);
     setCredential({ kind: 'pat', token: 'stale' });
-    slot(B, ORIGIN_B, 'token-b', '9');
+    slot(B, ORIGIN_B, 'token-b', gid(9));
     fake.values.set(DEVICE_KEYS.workspaces, registryValue([B], null));
     await expect(switchToWorkspace(B)).resolves.toBe(true);
     expect(reset).toHaveBeenCalledTimes(1);

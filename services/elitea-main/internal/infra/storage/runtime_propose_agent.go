@@ -142,7 +142,7 @@ func (service *RuntimeProposeAgentService) Propose(ctx context.Context, claim Co
 		strconv.FormatInt(run.ActorID, 10) != authorization.ActorID {
 		return RuntimeProposeAgentResult{}, ErrContentUnauthorized
 	}
-	if run.ApplicationID <= 0 || !run.CanPropose {
+	if !run.ApplicationID.Valid() || !run.CanPropose {
 		return proposeResult(agentproposal.OutcomeNotAllowed,
 			"This agent may not propose agents: its version does not set capabilities.can_propose_agents."), nil
 	}
@@ -177,7 +177,7 @@ func (service *RuntimeProposeAgentService) Propose(ctx context.Context, claim Co
 func (service *RuntimeProposeAgentService) holdsCreate(ctx context.Context, run ProposeAgentRun) (bool, error) {
 	actor := strconv.FormatInt(run.ActorID, 10)
 	resolution, err := service.permissions.ResolvePermissions(ctx, auth.User{ID: actor, UserID: actor},
-		auth.PermissionModeDefault, strconv.FormatInt(run.ProjectID.Int64(), 10))
+		auth.PermissionModeDefault, run.ProjectID.String())
 	if errors.Is(err, auth.ErrPermissionDenied) {
 		return false, nil
 	}

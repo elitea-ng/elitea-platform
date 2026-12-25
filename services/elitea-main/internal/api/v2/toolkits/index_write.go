@@ -84,10 +84,10 @@ func tenantSchemaName(projectID string) (string, error) {
 	return tenantschema.Quote(projectID)
 }
 
-func toolkitRowID(toolkitID string) (int64, error) {
-	id, err := strconv.ParseInt(toolkitID, 10, 64)
-	if err != nil || id <= 0 {
-		return 0, fmt.Errorf("%q is not a toolkit id", toolkitID)
+func toolkitRowID(toolkitID string) (objectids.ToolkitID, error) {
+	id, ok := objectids.Param[objectids.ToolkitID](toolkitID)
+	if !ok {
+		return objectids.ToolkitID{}, fmt.Errorf("%q is not a toolkit id", toolkitID)
 	}
 	return id, nil
 }
@@ -110,7 +110,7 @@ func writeIndexInternalError(w http.ResponseWriter, r *http.Request, operation, 
 }
 
 // indexWriteTarget is the (schema, toolkit) pair every handler below needs,
-// resolved once with a single 400 for either half being unusable.
+// resolved once: a 400 for an unusable project, a 404 for a toolkit id that is no GUID.
 type indexWriteTarget struct {
 	schema    string
 	toolkitID objectids.ToolkitID
@@ -124,10 +124,11 @@ func resolveIndexWriteTarget(w http.ResponseWriter, r *http.Request) (indexWrite
 	}
 	toolkitID, err := toolkitRowID(chi.URLParam(r, "toolkitID"))
 	if err != nil {
-		writeJSON(w, http.StatusBadRequest, map[string]any{"ok": false, "error": err.Error()})
+		// A malformed id names no toolkit: it answers like an unknown GUID.
+		writeJSON(w, http.StatusNotFound, map[string]any{"ok": false, "error": "Toolkit not found"})
 		return indexWriteTarget{}, false
 	}
-	return indexWriteTarget{schema: schema, toolkitID: objectids.ToolkitIDFromInt64(toolkitID)}, true
+	return indexWriteTarget{schema: schema, toolkitID: toolkitID}, true
 }
 
 // ─────────────────────────────── DELETE ───────────────────────────────
@@ -470,7 +471,7 @@ func (h *Handler) IndexCancel(w http.ResponseWriter, r *http.Request) {
 	).Scan(&rowID, &status, &storedTaskID)
 	if errors.Is(err, pgx.ErrNoRows) {
 		writeJSON(w, http.StatusNotFound, map[string]any{
-			"ok": false, "error": fmt.Sprintf("index %q not found for toolkit %d", indexName, target.toolkitID),
+			"ok": false, "error": fmt.Sprintf("index %q not found for toolkit %s", indexName, target.toolkitID),
 		})
 		return
 	}

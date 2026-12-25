@@ -78,7 +78,7 @@ export function useVettedMedia<T>(
   const origin = useSession((s) => s.serverOrigin);
   const uri = publicAgentIconUrl(path, origin);
   const media = useQuery({
-    queryKey: [...queryKeys.agents(projectId ?? 0), segment, uri ?? ''],
+    queryKey: [...queryKeys.agents(projectId), segment, uri ?? ''],
     enabled: uri !== null && projectId !== null,
     staleTime: Infinity,
     ...(keep ? { gcTime: Infinity } : {}),

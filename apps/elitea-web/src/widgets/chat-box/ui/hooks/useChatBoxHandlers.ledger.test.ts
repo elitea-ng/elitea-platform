@@ -54,7 +54,7 @@ function tab() {
     chatHistory: history,
     setChatHistory: (update) => { history = typeof update === 'function' ? update(history) : update; },
     setStreamingInfo: () => undefined,
-    projectId: 1,
+    projectId: '00000001-0000-4000-8001-000000000000',
     conversationUuid: 'conv-uuid-1',
     continueStreamedExecution,
   } as ChatBoxHandlerDeps);

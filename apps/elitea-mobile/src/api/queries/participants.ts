@@ -5,7 +5,7 @@ import { sessionApiClient, type ApiClient } from '@/api/client';
 import type { components } from '@/api/generated/elitea.gen';
 import { queryKeys } from '@/api/queries/keys';
 import { fetchAgentVersion } from '@/api/queries/agents';
-import { type ObjectId, wireId } from '@/api/ids';
+import { type ObjectId, requireId } from '@/api/ids';
 
 /**
  * Conversation participants from mobile (client contract 1.1):
@@ -61,7 +61,7 @@ export async function addParticipants(
 ): Promise<Participant[]> {
   if (items.length === 0 || items.length > 100) throw new ParticipantError('invalid');
   const { data, response } = await client.POST('/elitea_core/participants/prompt_lib/{project_id}/{conversation_id}', {
-    params: { path: { project_id: String(projectId), conversation_id: conversationId } },
+    params: { path: { project_id: projectId, conversation_id: conversationId } },
     body: items,
   });
   if (!response.ok) throw failureOf(response.status);
@@ -94,8 +94,8 @@ export async function addAgentParticipant(
     [
       {
         entity_name: 'application',
-        entity_meta: { id: wireId(agent.id), project_id: wireId(agentProject), name: agent.name },
-        entity_settings: { version_id: wireId(version.versionId) },
+        entity_meta: { id: agent.id, project_id: agentProject, name: agent.name },
+        entity_settings: { version_id: version.versionId },
       },
     ],
     client,
@@ -130,7 +130,7 @@ export async function removeParticipant(
 ): Promise<void> {
   if (!RowId.safeParse(participantId).success) throw new ParticipantError('invalid');
   const { response } = await client.DELETE('/elitea_core/participant/prompt_lib/{project_id}/{conversation_id}/{participant_id}', {
-    params: { path: { project_id: String(projectId), conversation_id: conversationId, participant_id: participantId } },
+    params: { path: { project_id: projectId, conversation_id: conversationId, participant_id: participantId } },
   });
   if (!response.ok && response.status !== 404) throw failureOf(response.status);
 }
@@ -155,7 +155,7 @@ export async function fetchParticipantCandidates(
 ): Promise<CandidatePage | null> {
   const { data, response } = await client.GET('/elitea_core/participant_candidates/prompt_lib/{project_id}/{conversation_id}', {
     params: {
-      path: { project_id: String(projectId), conversation_id: conversationId },
+      path: { project_id: projectId, conversation_id: conversationId },
       query: { type: 'user', limit: 20, ...(q.trim() ? { q: q.trim().slice(0, 100) } : {}), ...(cursor ? { cursor } : {}) },
     },
     signal,
@@ -267,20 +267,20 @@ export function wholeTeamOutcomeText(result: TeamAddResult, total: number, compl
 
 export function useParticipantCandidates(projectId: ObjectId | null, conversationId: string | null, q: string, enabled: boolean) {
   return useQuery({
-    queryKey: [...queryKeys.projectRoot(projectId ?? 0), 'candidates', conversationId ?? '', q.trim()],
+    queryKey: [...queryKeys.projectRoot(projectId), 'candidates', conversationId ?? '', q.trim()],
     enabled: enabled && projectId !== null && conversationId !== null,
     retry: false,
-    queryFn: ({ signal }) => fetchParticipantCandidates(projectId as number, conversationId as string, q, null, sessionApiClient(), signal),
+    queryFn: ({ signal }) => fetchParticipantCandidates(requireId(projectId), conversationId as string, q, null, sessionApiClient(), signal),
   });
 }
 
 /** The "Whole team" snapshot: everyone not in the conversation yet. Read only while the people list shows with no search. */
 export function useTeamCandidates(projectId: ObjectId | null, conversationId: string | null, enabled: boolean) {
   return useQuery({
-    queryKey: [...queryKeys.projectRoot(projectId ?? 0), 'candidates-all', conversationId ?? ''],
+    queryKey: [...queryKeys.projectRoot(projectId), 'candidates-all', conversationId ?? ''],
     enabled: enabled && projectId !== null && conversationId !== null,
     retry: false,
     staleTime: 0,
-    queryFn: ({ signal }) => fetchTeamCandidates(projectId as number, conversationId as string, sessionApiClient(), signal),
+    queryFn: ({ signal }) => fetchTeamCandidates(requireId(projectId), conversationId as string, sessionApiClient(), signal),
   });
 }

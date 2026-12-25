@@ -10,6 +10,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/google/uuid"
 )
 
 func sampleEvent() SecurityEvent {
@@ -263,6 +265,10 @@ func sampleAccessEvent() SecurityEvent {
 			After:  []string{"admin", "editor"},
 		},
 	})
+	// The event is built on the chain that is named by a GUID. The locked forms
+	// below are those of the number-named chains, which hold the old evidence
+	// and verify as before, so the sample is put back on the platform chain 0.
+	event.TenantProjectID, event.GUIDChain, event.ProjectGUID = 0, false, uuid.Nil
 	event.ID = "0192f0c1-7b6e-7c3a-8f00-000000000009"
 	event.Source = "elitea-main/test"
 	event.Time = time.Date(2026, 11, 24, 9, 0, 0, 0, time.UTC)
@@ -397,7 +403,7 @@ func TestAccessChangeHasNoReasonText(t *testing.T) {
 		}
 	}
 
-	raw, err := os.ReadFile("../../../../libs/jsonschema/audit/v1/event.schema.json")
+	raw, err := os.ReadFile("../../../../libs/jsonschema/audit/v2/event.schema.json")
 	if err != nil {
 		t.Fatal(err)
 	}

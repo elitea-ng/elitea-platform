@@ -108,14 +108,14 @@ func (r *CatalogResolver) ToolkitIndexCatalogs(
 	if r == nil || r.store == nil {
 		return nil, errors.New("index catalog resolver is unavailable")
 	}
-	if projectID <= 0 {
-		return nil, fmt.Errorf("%w: project %d", ErrInvalid, projectID)
+	if !projectID.Valid() {
+		return nil, fmt.Errorf("%w: project %s", ErrInvalid, projectID)
 	}
 	result := make(map[objectids.ToolkitID][]map[string]any, len(toolkitIDs))
 	distinct := make([]objectids.ToolkitID, 0, len(toolkitIDs))
 	for _, toolkitID := range toolkitIDs {
-		if toolkitID <= 0 {
-			return nil, fmt.Errorf("%w: toolkit %d", ErrInvalid, toolkitID)
+		if !toolkitID.Valid() {
+			return nil, fmt.Errorf("%w: toolkit %s", ErrInvalid, toolkitID)
 		}
 		if _, repeated := result[toolkitID]; repeated {
 			continue
@@ -133,7 +133,7 @@ func (r *CatalogResolver) ToolkitIndexCatalogs(
 	byToolkit := make(map[objectids.ToolkitID][]CatalogRow, len(distinct))
 	for _, row := range rows {
 		if _, asked := result[row.ToolkitID]; !asked {
-			return nil, fmt.Errorf("index registry answered for toolkit %d, which was not asked", row.ToolkitID)
+			return nil, fmt.Errorf("index registry answered for toolkit %s, which was not asked", row.ToolkitID)
 		}
 		byToolkit[row.ToolkitID] = append(byToolkit[row.ToolkitID], row)
 	}
@@ -142,8 +142,8 @@ func (r *CatalogResolver) ToolkitIndexCatalogs(
 		if dropped > 0 || truncated {
 			slog.WarnContext(ctx, "index catalog: rows left out of the frozen catalog",
 				"event", "index_catalog_rows_left_out",
-				"project_id", projectID.Int64(),
-				"toolkit_id", toolkitID.Int64(),
+				"project_id", projectID.String(),
+				"toolkit_id", toolkitID.String(),
 				"dropped_outside_rule", dropped,
 				"truncated_at", indexcatalog.MaxEntries,
 				"truncated", truncated)

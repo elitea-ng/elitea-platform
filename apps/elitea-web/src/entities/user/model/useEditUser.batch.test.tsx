@@ -49,7 +49,7 @@ function wrapper({ children }: { readonly children: ReactNode }): ReactNode {
 
 function setup(onError: (error: unknown) => void = () => undefined) {
   return renderHook(
-    () => useBatchEditUsers({ userIds: ['3', '4', '5'], projectId: '2', onSuccess: () => undefined, onError }),
+    () => useBatchEditUsers({ userIds: ['3', '4', '5'], projectId: '00000002-0000-4000-8001-000000000000', onSuccess: () => undefined, onError }),
     { wrapper },
   );
 }
@@ -95,7 +95,7 @@ describe('batch role edit', () => {
       roles: index + 1 === 1050 ? ['editor', 'system'] : ['editor'],
     }));
     const { result } = renderHook(
-      () => useBatchEditUsers({ userIds: ['5', '1050'], projectId: '2', onSuccess: () => undefined, onError: () => undefined }),
+      () => useBatchEditUsers({ userIds: ['5', '1050'], projectId: '00000002-0000-4000-8001-000000000000', onSuccess: () => undefined, onError: () => undefined }),
       { wrapper },
     );
     act(() => result.current.saveUsers(['viewer'], OFFERED));

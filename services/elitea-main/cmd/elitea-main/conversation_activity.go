@@ -3,7 +3,6 @@ package main
 import (
 	"context"
 	"log/slog"
-	"strconv"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
@@ -22,7 +21,7 @@ type conversationActivityBus struct {
 }
 
 func (b conversationActivityBus) Publish(ctx context.Context, projectID objectids.ProjectID, audience conversationactivity.Audience, frame conversationactivity.Frame) error {
-	b.publisher.Emit(ctx, strconv.FormatInt(projectID.Int64(), 10), conversationactivity.EventType, struct {
+	b.publisher.Emit(ctx, projectID.String(), conversationactivity.EventType, struct {
 		conversationactivity.Frame
 		Audience        []int64 `json:"audience,omitempty"`
 		AudienceProject bool    `json:"audience_project,omitempty"`

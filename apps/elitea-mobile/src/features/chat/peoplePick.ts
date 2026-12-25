@@ -1,5 +1,4 @@
 import { isPeopleOnlyTurn, type TurnMentions } from '@/api/queries/sendMessage';
-import type { ObjectId } from '@/api/ids';
 
 /**
  * The agents a message addresses once the "To:" chip's deliberate pick is counted.
@@ -14,9 +13,9 @@ export function addressWithChosen(
   addressedTo: readonly number[],
   mentions: TurnMentions | null | undefined,
   chosen: number | null,
-  agentIds: readonly ObjectId[],
+  agentParticipantIds: readonly number[],
 ): number[] {
-  if (chosen === null || !agentIds.includes(chosen)) return [...addressedTo];
+  if (chosen === null || !agentParticipantIds.includes(chosen)) return [...addressedTo];
   return isPeopleOnlyTurn({ mentions: mentions ?? null, addressedTo: [...addressedTo] }) ? [chosen] : [...addressedTo];
 }
 

@@ -75,7 +75,7 @@ func (r *CurrentToolkitReaderAdapter) GetCurrentToolkit(
 		return indexingapp.CurrentToolkitSnapshot{}, false, fmt.Errorf("derive current toolkit name: %w", err)
 	}
 	return indexingapp.CurrentToolkitSnapshot{
-		ID:       objectids.ToolkitIDFromInt64(int64(toolkit.ID)),
+		ID:       toolkit.ID,
 		Type:     toolkit.Type,
 		Name:     name,
 		Settings: settings,
@@ -126,7 +126,7 @@ func readCurrentMCPToolkit(
 	userID int32,
 	toolkitID objectids.ToolkitID,
 ) (repos.CurrentToolkit, bool, error) {
-	toolkit, err := repository.GetMCPVisible(ctx, objectids.ProjectIDFromInt64(int64(int32(projectID.Int64()))), userID, objectids.ToolkitIDFromInt64(int64(int32(toolkitID.Int64()))))
+	toolkit, err := repository.GetMCPVisible(ctx, projectID, userID, toolkitID)
 	if errors.Is(err, repos.ErrCurrentToolkitNotFound) {
 		return repos.CurrentToolkit{}, false, nil
 	}
@@ -225,7 +225,7 @@ func (r *CurrentNestedToolkitReaderAdapter) GetCurrentNestedToolkit(
 	authorID := toolkit.AuthorID
 	createdAt := currentPythonTimestampISOFormat(toolkit.CreatedAt)
 	return configurationapp.CurrentNestedToolkit{
-		ID:          objectids.ToolkitIDFromInt64(int64(toolkit.ID)),
+		ID:          toolkit.ID,
 		ToolkitName: toolkitName,
 		Type:        toolkit.Type,
 		Settings:    settings,
@@ -272,7 +272,7 @@ func newCurrentModelVisibilityAdapter(
 	catalog currentModelCatalog,
 	publicProjectID objectids.ProjectID,
 ) (*CurrentModelVisibilityAdapter, error) {
-	if catalog == nil || publicProjectID <= 0 {
+	if catalog == nil || !publicProjectID.Valid() {
 		return nil, errors.New("current model catalog and public project are required")
 	}
 	return &CurrentModelVisibilityAdapter{catalog: catalog, publicProjectID: publicProjectID}, nil

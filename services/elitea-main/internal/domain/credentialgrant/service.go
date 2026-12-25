@@ -79,8 +79,8 @@ func (s *Service) ProposeGrant(ctx context.Context, proposal Proposal, proposedB
 
 // ListGrants lists the grants of one tenant project.
 func (s *Service) ListGrants(ctx context.Context, filter ListFilter) ([]CredentialUseGrant, error) {
-	if filter.TenantProjectID <= 0 {
-		return nil, fmt.Errorf("%w: tenant_project_id must be positive", ErrInvalidGrant)
+	if !filter.TenantProjectID.Valid() {
+		return nil, fmt.Errorf("%w: tenant_project_id must be a GUID", ErrInvalidGrant)
 	}
 	return s.store.ListGrants(ctx, filter)
 }

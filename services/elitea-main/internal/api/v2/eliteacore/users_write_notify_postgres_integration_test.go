@@ -36,7 +36,7 @@ func TestUsersCreateTellsTheInvitedNewMembersOnly(t *testing.T) {
 		eliteacore.WithMembershipNotifier(notifier)))
 
 	recorder := usersWriteDo(t, router, http.MethodPost,
-		fmt.Sprintf("/admin/users/default/%d", usersWriteProjectID),
+		fmt.Sprintf("/admin/users/default/%s", usersWriteProjectID),
 		map[string]any{
 			"emails": []string{"notify-new@autotest.local", "e2e-member@autotest.local", "not-an-email"},
 			"roles":  []string{"viewer"},

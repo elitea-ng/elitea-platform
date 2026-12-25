@@ -8,6 +8,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -36,7 +37,7 @@ func (m *createRecordingRepo) Create(ctx context.Context, req applications.Creat
 
 func (m *createRecordingRepo) CreateVersion(_ context.Context, _, _ string, v applications.Version) (applications.Version, error) {
 	m.versions = append(m.versions, v)
-	v.ID = "88"
+	v.ID = "00000000-0000-0000-0000-000000000088"
 	return v, nil
 }
 
@@ -77,7 +78,7 @@ func send(r http.Handler, method, target string, body any) *httptest.ResponseRec
 
 func TestANewAgentsFirstDraftHasUseProjectSkillsOn(t *testing.T) {
 	repo := &createRecordingRepo{}
-	rec := send(projectSkillsRouter(repo, &auditSink{}), http.MethodPost, "/applications/prompt_lib/1", map[string]any{
+	rec := send(projectSkillsRouter(repo, &auditSink{}), http.MethodPost, "/applications/prompt_lib/00000000-0000-0000-0000-000000000001", map[string]any{
 		"name": "Agent", "versions": []any{map[string]any{"name": "base", "instructions": "x"}},
 	})
 	if rec.Code != http.StatusCreated {
@@ -88,7 +89,7 @@ func TestANewAgentsFirstDraftHasUseProjectSkillsOn(t *testing.T) {
 	}
 	// A create that states it off keeps it off.
 	off := &createRecordingRepo{}
-	send(projectSkillsRouter(off, &auditSink{}), http.MethodPost, "/applications/prompt_lib/1", map[string]any{
+	send(projectSkillsRouter(off, &auditSink{}), http.MethodPost, "/applications/prompt_lib/00000000-0000-0000-0000-000000000001", map[string]any{
 		"name": "Agent", "versions": []any{map[string]any{"name": "base", "meta": map[string]any{projectskills.MetaKey: false}}},
 	})
 	if projectskills.Enabled(off.created.InitialVersion.Meta) {
@@ -102,7 +103,7 @@ func TestANewAgentsFirstDraftHasUseProjectSkillsOn(t *testing.T) {
 func TestANewVersionIsNotGivenUseProjectSkills(t *testing.T) {
 	repo := &createRecordingRepo{}
 	sink := &auditSink{}
-	rec := send(projectSkillsRouter(repo, sink), http.MethodPost, "/versions/prompt_lib/1/2", map[string]any{
+	rec := send(projectSkillsRouter(repo, sink), http.MethodPost, "/versions/prompt_lib/00000000-0000-0000-0000-000000000001/00000000-0000-0000-0000-000000000002", map[string]any{
 		"name": "draft-2", "meta": map[string]any{"step_limit": 10},
 	})
 	if rec.Code != http.StatusCreated {
@@ -115,20 +116,20 @@ func TestANewVersionIsNotGivenUseProjectSkills(t *testing.T) {
 		t.Fatalf("events = %+v", sink.events)
 	}
 	// One that turns it on is a change from off, and is audited.
-	send(projectSkillsRouter(repo, sink), http.MethodPost, "/versions/prompt_lib/1/2", map[string]any{
+	send(projectSkillsRouter(repo, sink), http.MethodPost, "/versions/prompt_lib/00000000-0000-0000-0000-000000000001/00000000-0000-0000-0000-000000000002", map[string]any{
 		"name": "draft-3", "meta": map[string]any{projectskills.MetaKey: true},
 	})
 	if len(sink.events) != 1 || !strings.Contains(sink.events[0].Action, "Turned on") ||
-		sink.events[0].EntityID == nil || *sink.events[0].EntityID != 88 {
+		sink.events[0].EntityGUID == nil || sink.events[0].EntityID != nil {
 		t.Fatalf("events = %+v", sink.events)
 	}
 }
 
 func TestUseProjectSkillsMustBeABoolean(t *testing.T) {
 	for target, body := range map[string]map[string]any{
-		"/applications/prompt_lib/1": {"name": "Agent", "versions": []any{map[string]any{"name": "base", "meta": map[string]any{projectskills.MetaKey: "yes"}}}},
-		"/versions/prompt_lib/1/2":   {"name": "draft", "meta": map[string]any{projectskills.MetaKey: 1}},
-		"/version/prompt_lib/1/2/3":  {"meta": map[string]any{projectskills.MetaKey: "on"}},
+		"/applications/prompt_lib/00000000-0000-0000-0000-000000000001":                                                                      {"name": "Agent", "versions": []any{map[string]any{"name": "base", "meta": map[string]any{projectskills.MetaKey: "yes"}}}},
+		"/versions/prompt_lib/00000000-0000-0000-0000-000000000001/00000000-0000-0000-0000-000000000002":                                     {"name": "draft", "meta": map[string]any{projectskills.MetaKey: 1}},
+		"/version/prompt_lib/00000000-0000-0000-0000-000000000001/00000000-0000-0000-0000-000000000002/00000000-0000-0000-0000-000000000003": {"meta": map[string]any{projectskills.MetaKey: "on"}},
 	} {
 		method := http.MethodPost
 		if strings.HasPrefix(target, "/version/") {
@@ -150,23 +151,23 @@ func TestAVersionSaveThatChangesUseProjectSkillsIsAudited(t *testing.T) {
 	sink := &auditSink{}
 	repo := &recordingRepo{}
 	r := projectSkillsRouter(repo, sink)
-	if rec := send(r, http.MethodPut, "/version/prompt_lib/1/2/3", map[string]any{"meta": map[string]any{projectskills.MetaKey: true}}); rec.Code != http.StatusCreated {
+	if rec := send(r, http.MethodPut, "/version/prompt_lib/00000000-0000-0000-0000-000000000001/00000000-0000-0000-0000-000000000002/00000000-0000-0000-0000-000000000003", map[string]any{"meta": map[string]any{projectskills.MetaKey: true}}); rec.Code != http.StatusCreated {
 		t.Fatalf("status = %d body=%s", rec.Code, rec.Body.String())
 	}
 	if len(sink.events) != 1 {
 		t.Fatalf("events = %+v", sink.events)
 	}
 	event := sink.events[0]
-	if event.UserID == nil || *event.UserID != 1 || event.ProjectID == nil || *event.ProjectID != 1 ||
-		event.EntityType != "application_version" || event.EntityID == nil || *event.EntityID != 3 ||
+	if event.UserID == nil || *event.UserID != 1 || event.ProjectID == nil || *event.ProjectID != objectids.ProjectIDFromTestNumber(1) ||
+		event.EntityType != "application_version" || event.EntityGUID == nil || event.EntityGUID.String() != "00000000-0000-0000-0000-000000000003" || event.EntityName != "" ||
 		!strings.Contains(event.Action, "Turned on \"Use project skills\"") {
 		t.Fatalf("event = %+v", event)
 	}
-	send(r, http.MethodPut, "/version/prompt_lib/1/2/3", map[string]any{"instructions": "y"})
+	send(r, http.MethodPut, "/version/prompt_lib/00000000-0000-0000-0000-000000000001/00000000-0000-0000-0000-000000000002/00000000-0000-0000-0000-000000000003", map[string]any{"instructions": "y"})
 	if len(sink.events) != 1 {
 		t.Fatalf("a save that does not state the setting was audited: %+v", sink.events)
 	}
-	send(r, http.MethodPut, "/version/prompt_lib/1/2/3", map[string]any{"meta": map[string]any{projectskills.MetaKey: false}})
+	send(r, http.MethodPut, "/version/prompt_lib/00000000-0000-0000-0000-000000000001/00000000-0000-0000-0000-000000000002/00000000-0000-0000-0000-000000000003", map[string]any{"meta": map[string]any{projectskills.MetaKey: false}})
 	if len(sink.events) != 2 || !strings.Contains(sink.events[1].Action, "Turned off") {
 		t.Fatalf("events = %+v", sink.events)
 	}

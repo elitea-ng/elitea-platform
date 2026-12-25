@@ -22,8 +22,8 @@ import { server } from '@/test/setup';
 import { PlaybackChatBox, toChatMessage } from './PlaybackChatBox';
 
 const BASE = '/api/v2';
-const PROJECT = '9';
-const CONVERSATION = '3';
+const PROJECT = '00000009-0000-4000-8001-000000000000';
+const CONVERSATION = '00000003-0000-4000-8001-000000000000';
 
 const CONVERSATION_WIRE = {
   id: CONVERSATION,

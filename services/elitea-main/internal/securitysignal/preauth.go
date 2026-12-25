@@ -244,7 +244,7 @@ func (t *preAuthTable) hashReason(in Input) uint64 {
 	str(string(in.Disposition))
 	str(in.AttributeValue)
 	str(string(in.Severity))
-	num(in.ProjectID.Int64())
+	_, _ = h.Write(in.ProjectID[:])
 	if in.SpansProjects {
 		num(1)
 	} else {
@@ -454,9 +454,7 @@ func (t *preAuthTable) hashOverflow(in Input) uint64 {
 		_, _ = h.WriteString(v)
 		_ = h.WriteByte(0)
 	}
-	var n [8]byte
-	binary.LittleEndian.PutUint64(n[:], uint64(in.ProjectID))
-	_, _ = h.Write(n[:])
+	_, _ = h.Write(in.ProjectID[:])
 	if d := in.Detector; d != nil {
 		_, _ = h.WriteString(d.Component)
 		_ = h.WriteByte(0)

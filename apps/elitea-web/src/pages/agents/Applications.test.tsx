@@ -48,15 +48,15 @@ afterEach(() => {
 
 describe('Applications', () => {
   it('redirects an unrecognised :tab to the first tab for the current project', async () => {
-    setConfig('1');
-    const { router } = renderAgentsRoute(<Applications />, '/agents/bogus', { projectId: '1' });
+    setConfig('00000001-0000-4000-8001-000000000000');
+    const { router } = renderAgentsRoute(<Applications />, '/agents/bogus', { projectId: '00000001-0000-4000-8001-000000000000' });
 
     await waitFor(() => expect(router.state.location.pathname).toBe('/agents/latest'));
   });
 
   it('shows Latest on the public project; the placeholder My liked / Trending tabs and Admin are hidden', async () => {
-    setConfig('1');
-    renderAgentsRoute(<Applications />, '/agents/latest', { projectId: '1' });
+    setConfig('00000001-0000-4000-8001-000000000000');
+    renderAgentsRoute(<Applications />, '/agents/latest', { projectId: '00000001-0000-4000-8001-000000000000' });
 
     expect(await screen.findByTestId('agents-tab-latest')).toBeInTheDocument();
     expect(screen.queryByTestId('agents-tab-my-liked')).not.toBeInTheDocument();
@@ -65,18 +65,18 @@ describe('Applications', () => {
   });
 
   it('shows the Admin tab on the public project when the caller has the applications-list permission', async () => {
-    setConfig('1');
+    setConfig('00000001-0000-4000-8001-000000000000');
     server.use(
       getPermissionListMockHandler([{ name: 'models.applications.applications.list', enabled: true }]),
     );
-    renderAgentsRoute(<Applications />, '/agents/latest', { projectId: '1' });
+    renderAgentsRoute(<Applications />, '/agents/latest', { projectId: '00000001-0000-4000-8001-000000000000' });
 
     expect(await screen.findByTestId('agents-tab-admin')).toBeInTheDocument();
   });
 
   it('shows no tabs on a private project: its agents are one list (ADR-0051)', async () => {
-    setConfig('1');
-    renderAgentsRoute(<Applications />, '/agents/all', { projectId: '9' });
+    setConfig('00000001-0000-4000-8001-000000000000');
+    renderAgentsRoute(<Applications />, '/agents/all', { projectId: '00000009-0000-4000-8001-000000000000' });
 
     expect(await screen.findByTestId('agent-summary-bar')).toBeInTheDocument();
     for (const tab of ['all', 'drafts', 'published', 'moderation', 'approval', 'rejected']) {
@@ -86,10 +86,10 @@ describe('Applications', () => {
   });
 
   it("clicking a tab navigates to its :tab URL", async () => {
-    setConfig('1');
+    setConfig('00000001-0000-4000-8001-000000000000');
     server.use(getPermissionListMockHandler([{ name: 'models.applications.applications.list', enabled: true }]));
     const user = userEvent.setup();
-    const { router } = renderAgentsRoute(<Applications />, '/agents/latest', { projectId: '1' });
+    const { router } = renderAgentsRoute(<Applications />, '/agents/latest', { projectId: '00000001-0000-4000-8001-000000000000' });
 
     await user.click(await screen.findByTestId('agents-tab-admin'));
 
@@ -97,7 +97,7 @@ describe('Applications', () => {
   });
 
   it('keeps a direct load of /agents/teams on the Teams mode while the permission list loads (issue 1620)', async () => {
-    setConfig('1');
+    setConfig('00000001-0000-4000-8001-000000000000');
     server.use(
       http.get('*/auth/permissions/prompt_lib/:projectId', async () => {
         await delay(50);
@@ -105,38 +105,38 @@ describe('Applications', () => {
       }),
       http.get('*/elitea_core/agent_teams/prompt_lib/:projectId', () => HttpResponse.json({ rows: [], total: 0 })),
     );
-    const { router } = renderAgentsRoute(<SidePanelHarness><Applications /></SidePanelHarness>, '/agents/teams', { projectId: '9' });
+    const { router } = renderAgentsRoute(<SidePanelHarness><Applications /></SidePanelHarness>, '/agents/teams', { projectId: '00000009-0000-4000-8001-000000000000' });
 
     expect(await screen.findByTestId('agents-mode-teams')).toHaveAttribute('aria-pressed', 'true');
     expect(router.state.location.pathname).toBe('/agents/teams');
   });
 
   it('shows the agents, not Teams, when the caller has no teams right', async () => {
-    setConfig('1');
-    renderAgentsRoute(<Applications />, '/agents/teams', { projectId: '9' });
+    setConfig('00000001-0000-4000-8001-000000000000');
+    renderAgentsRoute(<Applications />, '/agents/teams', { projectId: '00000009-0000-4000-8001-000000000000' });
 
     expect(await screen.findByText('No agents yet')).toBeInTheDocument();
   });
 
   it('sends an old status tab link to the list with its status filter on', async () => {
-    setConfig('1');
-    const { router } = renderAgentsRoute(<Applications />, '/agents/drafts', { projectId: '9' });
+    setConfig('00000001-0000-4000-8001-000000000000');
+    const { router } = renderAgentsRoute(<Applications />, '/agents/drafts', { projectId: '00000009-0000-4000-8001-000000000000' });
 
     await waitFor(() => expect(router.state.location.pathname).toBe('/agents/all'));
     expect(router.state.location.search).toMatchObject({ statuses: ['draft'] });
   });
 
   it('sends an old link to a hidden placeholder tab to the first tab', async () => {
-    setConfig('1');
-    const { router } = renderAgentsRoute(<Applications />, '/agents/trending', { projectId: '1' });
+    setConfig('00000001-0000-4000-8001-000000000000');
+    const { router } = renderAgentsRoute(<Applications />, '/agents/trending', { projectId: '00000001-0000-4000-8001-000000000000' });
 
     await waitFor(() => expect(router.state.location.pathname).toBe('/agents/latest'));
   });
 
   it('shows the tab-badge count when useApplicationsData resolves one, e.g. "Latest (3)"', async () => {
-    setConfig('1');
+    setConfig('00000001-0000-4000-8001-000000000000');
     server.use(getListPublicApplicationsMockHandler({ rows: [], total: 3 }));
-    renderAgentsRoute(<Applications />, '/agents/latest', { projectId: '1' });
+    renderAgentsRoute(<Applications />, '/agents/latest', { projectId: '00000001-0000-4000-8001-000000000000' });
 
     expect(await screen.findByText('Latest (3)')).toBeInTheDocument();
   });
@@ -149,7 +149,7 @@ describe('Applications', () => {
    */
   it('renders its search and import control inside the List tab, with no toolbar row and no heading of its own', async () => {
     server.use(getPermissionListMockHandler([{ name: 'models.applications.export_import.import', enabled: true }]));
-    renderAgentsRoute(<SidePanelHarness><Applications /></SidePanelHarness>, '/agents/all', { projectId: '9' });
+    renderAgentsRoute(<SidePanelHarness><Applications /></SidePanelHarness>, '/agents/all', { projectId: '00000009-0000-4000-8001-000000000000' });
 
     const tab = await screen.findByTestId('side-panel-tab-list');
     expect(await within(tab).findByTestId('agent-search-input')).toBeInTheDocument();
@@ -161,7 +161,7 @@ describe('Applications', () => {
   it('offers "+ New agent" to a caller who may create, and opens the create page', async () => {
     server.use(getPermissionListMockHandler([{ name: 'models.applications.applications.create', enabled: true }]));
     const user = userEvent.setup();
-    const { router } = renderAgentsRoute(<Applications />, '/agents/all', { projectId: '9' });
+    const { router } = renderAgentsRoute(<Applications />, '/agents/all', { projectId: '00000009-0000-4000-8001-000000000000' });
 
     const visited: string[] = [];
     router.subscribe('onBeforeNavigate', (event) => visited.push(event.toLocation.pathname));
@@ -173,7 +173,7 @@ describe('Applications', () => {
   });
 
   it('offers no create action without the create permission', async () => {
-    renderAgentsRoute(<Applications />, '/agents/all', { projectId: '9' });
+    renderAgentsRoute(<Applications />, '/agents/all', { projectId: '00000009-0000-4000-8001-000000000000' });
 
     await screen.findByTestId('agent-summary-bar');
     expect(screen.queryByTestId('agents-create')).toBeNull();
@@ -191,8 +191,8 @@ describe('Applications', () => {
  */
 describe('Applications — list controls', () => {
   it('mounts the search box and the view toggle in the List tab', async () => {
-    setConfig('1');
-    renderAgentsRoute(<SidePanelHarness><Applications /></SidePanelHarness>, '/agents/all', { projectId: '2' });
+    setConfig('00000001-0000-4000-8001-000000000000');
+    renderAgentsRoute(<SidePanelHarness><Applications /></SidePanelHarness>, '/agents/all', { projectId: '00000002-0000-4000-8001-000000000000' });
 
     expect(await screen.findByTestId('agent-search-input')).toBeInTheDocument();
     expect(screen.getByTestId('agent-table-view-button')).toBeInTheDocument();
@@ -200,7 +200,7 @@ describe('Applications — list controls', () => {
   });
 
   it('hands the typed query to the list, which sends it to the server', async () => {
-    setConfig('1');
+    setConfig('00000001-0000-4000-8001-000000000000');
     const seen: (string | null)[] = [];
     server.use(
       getListApplicationsMockHandler((info) => {
@@ -209,7 +209,7 @@ describe('Applications — list controls', () => {
       }),
     );
     const user = userEvent.setup();
-    renderAgentsRoute(<SidePanelHarness><Applications /></SidePanelHarness>, '/agents/all', { projectId: '2' });
+    renderAgentsRoute(<SidePanelHarness><Applications /></SidePanelHarness>, '/agents/all', { projectId: '00000002-0000-4000-8001-000000000000' });
 
     await user.type(await screen.findByTestId('agent-search-input'), 'alpha');
 

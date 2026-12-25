@@ -30,11 +30,13 @@ import { AdminScimGroupBindingsEditor } from "./AdminScimGroupBindingsEditor";
 import { confirmDangerousAction } from "./__tests__/dangerousDialog";
 import { renderAdminRoute } from "./__tests__/testRouter";
 
+const PLATFORM_ID = '00000012-0000-4000-8001-000000000000';
+
 const BINDING_TEMPLATE = {
   id: "7",
   display_name: "Platform Team",
   external_id: "grp-1",
-  project_id: 12,
+  project_id: '00000012-0000-4000-8001-000000000000',
   project_name: "Platform",
   role_name: "editor",
   members: [
@@ -48,7 +50,7 @@ const BINDINGS = [
     id: "7",
     display_name: "Platform Team",
     external_id: "grp-1",
-    project_id: 12,
+    project_id: '00000012-0000-4000-8001-000000000000',
     project_name: "Platform",
     role_name: "editor",
     members: [
@@ -70,7 +72,7 @@ function useBindingHandlers(
   options: {
     saveStatus?: number;
     saveBody?: Record<string, string>;
-    bindings?: (typeof BINDINGS)[number][];
+    bindings?: (Omit<(typeof BINDINGS)[number], "project_id"> & { project_id: string | null })[];
     total?: number;
     projectRoles?: string[];
   } = {},
@@ -155,7 +157,7 @@ function useBindingHandlers(
     // The project picker's sources. They are separate permissions from the
     // binding surface, which is why the dialog has a fallback for their absence.
     http.get("*/admin/projects/administration", () =>
-      HttpResponse.json({ rows: [{ id: 12, name: "Platform" }], total: 1 }),
+      HttpResponse.json({ rows: [{ id: "00000012-0000-4000-8001-000000000000", name: "Platform" }], total: 1 }),
     ),
     // The GENERAL role listing, which answers a hardcoded admin/editor/viewer
     // for a project with no roles. It is stubbed with a set this screen must
@@ -188,7 +190,7 @@ describe("Admin › Authentication › SCIM group bindings", () => {
     renderAdminRoute(<AdminScimGroupBindingsEditor />);
 
     expect(await screen.findByText("Platform Team")).toBeInTheDocument();
-    expect(screen.getByText("Platform (#12)")).toBeInTheDocument();
+    expect(screen.getByText(`Platform (#${PLATFORM_ID})`)).toBeInTheDocument();
     expect(screen.getByText("editor")).toBeInTheDocument();
   });
 
@@ -198,7 +200,7 @@ describe("Admin › Authentication › SCIM group bindings", () => {
       id: "8",
       display_name: "LLM Managers",
       mode: "administration",
-      project_id: 0,
+      project_id: null,
       project_name: "",
       role_name: "llm_manager",
     };
@@ -238,7 +240,7 @@ describe("Admin › Authentication › SCIM group bindings", () => {
     await user.type(screen.getByTestId("admin-scim-binding-name"), "Finance");
     await user.click(screen.getByLabelText("Project"));
     await user.click(
-      await screen.findByText("Platform (#12)", { selector: "li" }),
+      await screen.findByText(`Platform (#${PLATFORM_ID})`, { selector: "li" }),
     );
     await user.click(screen.getByLabelText("Role"));
     await user.click(await screen.findByRole("option", { name: "viewer" }));
@@ -253,7 +255,7 @@ describe("Admin › Authentication › SCIM group bindings", () => {
     expect(created?.body).toEqual({
       display_name: "Finance",
       mode: "project",
-      project_id: 12,
+      project_id: '00000012-0000-4000-8001-000000000000',
       role_name: "viewer",
       reason_code: "incident",
       reason: "ticket 42",
@@ -339,7 +341,7 @@ describe("Admin › Authentication › SCIM group bindings", () => {
     await user.click(screen.getByTestId("admin-scim-group-bindings-add"));
     await user.click(screen.getByLabelText("Project"));
     await user.click(
-      await screen.findByText("Platform (#12)", { selector: "li" }),
+      await screen.findByText(`Platform (#${PLATFORM_ID})`, { selector: "li" }),
     );
     await user.click(screen.getByLabelText("Role"));
 
@@ -362,7 +364,7 @@ describe("Admin › Authentication › SCIM group bindings", () => {
     await user.click(screen.getByTestId("admin-scim-group-bindings-add"));
     await user.click(screen.getByLabelText("Project"));
     await user.click(
-      await screen.findByText("Platform (#12)", { selector: "li" }),
+      await screen.findByText(`Platform (#${PLATFORM_ID})`, { selector: "li" }),
     );
 
     // A control that offered a role here would offer a value its own save

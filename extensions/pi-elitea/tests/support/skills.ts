@@ -13,10 +13,11 @@ import { createHash } from "node:crypto";
 import { deflateRawSync } from "node:zlib";
 import type { ServerResponse } from "node:http";
 import { TOKEN, type FakeElitea } from "./elitea.ts";
+import { baseVersionOf, publicSkillOf, skillGuid, OTHER_VERSION } from "./ids.ts";
 import { json, type StubRequest } from "./stub.ts";
 
 export interface FakeSkill {
-  id: number | string;
+  id: string;
   name: string;
   description: string;
   body: string;
@@ -46,7 +47,7 @@ export interface FakeSkills {
   /** The caller may create skills but not list them: the check and the 409 name no skill. */
   noList: boolean;
   /** Skills of the project that changed after the check: an import with their old state answers skill_target_changed. */
-  changedSince: Set<number | string>;
+  changedSince: Set<string>;
   published: Array<Record<string, unknown>>;
   validation: "PASS" | "FAIL" | "NOICON";
   /** Lists package files as unavailable (503), as a deployment without package storage does. */
@@ -83,17 +84,17 @@ export function makeZip(entries: Record<string, string | Buffer>, deflate = fals
   return Buffer.concat([...locals, directory, end]);
 }
 
-export function mountSkills(elitea: FakeElitea, project: number, skills: FakeSkill[]): FakeSkills {
-  const fake: FakeSkills = { skills, trustDown: false, imported: [], checked: [], checkDown: false, noList: false, changedSince: new Set<number | string>(), published: [], validation: "PASS", noPackageStorage: false };
-  const versionOf = (s: FakeSkill) => (typeof s.id === "number" ? String(s.id * 10) : s.id.replace(/.$/, "f"));
+export function mountSkills(elitea: FakeElitea, project: string, skills: FakeSkill[]): FakeSkills {
+  const fake: FakeSkills = { skills, trustDown: false, imported: [], checked: [], checkDown: false, noList: false, changedSince: new Set<string>(), published: [], validation: "PASS", noPackageStorage: false };
+  const versionOf = (s: FakeSkill) => baseVersionOf(s.id);
   const row = (s: FakeSkill) => ({
-    id: String(s.id), project_id: String(project), name: s.name, description: s.description, type: "skill", is_default: false, created_at: "2026-12-22T00:00:00Z", updated_at: "2026-12-22T00:00:00Z",
+    id: s.id, project_id: project, name: s.name, description: s.description, type: "skill", is_default: false, created_at: "2026-12-22T00:00:00Z", updated_at: "2026-12-22T00:00:00Z",
     instructions: s.body, tags: [], versions: [{ id: versionOf(s), name: "base", instructions: s.body, tags: [] }], version_details: { id: versionOf(s), name: "base", instructions: s.body, tags: [] },
     trust: { foreign: s.foreign, state: !s.foreign ? "not_required" : s.trusted ? "trusted" : "untrusted" },
   });
   const stateOf = (s: FakeSkill) => `state-${s.id}-${fake.changedSince.has(s.id) ? "later" : "now"}`;
   const matchesOf = (name: string) => fake.skills.filter((s) => s.name.trim().toLowerCase() === name.trim().toLowerCase()).map((s) => ({
-    name, existing_name: s.name, id: String(s.id), created_at: "2026-11-02T08:00:00Z", exact: s.name === name, package_file_count: Object.keys(s.files).length,
+    name, existing_name: s.name, id: s.id, created_at: "2026-11-02T08:00:00Z", exact: s.name === name, package_file_count: Object.keys(s.files).length,
     base_version_id: versionOf(s), base_state: stateOf(s), can_replace: !s.basePublished && !s.noUpdate,
     ...(s.noUpdate ? { blocked_reason: "no_update_permission" } : s.basePublished ? { blocked_reason: "base_not_draft" } : {}),
   }));
@@ -102,12 +103,12 @@ export function mountSkills(elitea: FakeElitea, project: number, skills: FakeSki
 
   elitea.intercept = async (req: StubRequest, res: ServerResponse) => {
     const url = new URL(req.url, "http://x");
-    const m = /^\/api\/v2\/elitea_core\/(skills|skill_trust|skill_files|skill_file|skill_export|skill_import|skill_name_check|publish_skill_validate|publish_skill)\/prompt_lib\/(\d+)(?:\/(.*))?$/.exec(url.pathname);
+    const m = /^\/api\/v2\/elitea_core\/(skills|skill_trust|skill_files|skill_file|skill_export|skill_import|skill_name_check|publish_skill_validate|publish_skill)\/prompt_lib\/([0-9a-f-]{36})(?:\/(.*))?$/.exec(url.pathname);
     if (!m) return false;
     if (req.headers.authorization !== `Bearer ${TOKEN}`) return done(res, 401, { error: "unauthorized" });
-    if (Number(m[2]) !== project) return done(res, 403, { error: "forbidden" });
+    if (m[2] !== project) return done(res, 403, { error: "forbidden" });
     const [sid, vid, ...pathParts] = (m[3] ?? "").split("/");
-    const skill = fake.skills.find((s) => String(s.id) === sid);
+    const skill = fake.skills.find((s) => s.id === sid);
     const needSkill = () => (skill ? null : done(res, 404, { error: "not_found" }));
 
     switch (m[1]) {
@@ -165,7 +166,7 @@ export function mountSkills(elitea: FakeElitea, project: number, skills: FakeSki
         const name = /^name:\s*(.+)$/m.exec(head[2] as string)?.[1]?.trim() ?? "";
         const taken = matchesOf(name);
         const create = (final: string, extra: Record<string, unknown>) => {
-          const created: FakeSkill = { id: 100 + fake.skills.length, name: final, description: "d", body: "b", foreign: false, trusted: false, files: {} };
+          const created: FakeSkill = { id: skillGuid(100 + fake.skills.length), name: final, description: "d", body: "b", foreign: false, trusted: false, files: {} };
           fake.skills.push(created);
           return done(res, 201, { ...row(created), ...extra });
         };
@@ -179,8 +180,8 @@ export function mountSkills(elitea: FakeElitea, project: number, skills: FakeSki
         if (taken.length === 0) return create(name, { outcome: "created" });
         if (onConflict === "ask") return conflict("skill_name_exists");
         if (onConflict === "duplicate") return create(freeName(name), { outcome: "duplicated" });
-        const target = fake.skills.find((s) => String(s.id) === field("target_id"));
-        if (!target || !taken.some((t) => t.id === String(target.id)) || field("expected_base") !== stateOf(target)) return conflict("skill_target_changed");
+        const target = fake.skills.find((s) => s.id === field("target_id"));
+        if (!target || !taken.some((t) => t.id === target.id) || field("expected_base") !== stateOf(target)) return conflict("skill_target_changed");
         if (target.basePublished) return conflict("skill_base_not_draft");
         target.body = "replaced";
         return done(res, 200, { ...row(target), outcome: "replaced", saved_version_name: "before-import-20261223-101500" });
@@ -196,7 +197,7 @@ export function mountSkills(elitea: FakeElitea, project: number, skills: FakeSki
         if (!/^[a-zA-Z0-9._-]{1,50}$/.test(String(body.version_name))) return done(res, 400, { error: [{ loc: ["body", "version_name"], msg: "invalid", type: "value_error" }] });
         if (body.validation_token !== `token-${skill.id}`) return done(res, 400, { error: "validation_token_invalid" });
         fake.published.push(body);
-        return done(res, 200, { msg: "ok", public_skill_id: 900 + Number(skill.id), public_version_id: 1, version_name: body.version_name, source_version_id: Number(vid) });
+        return done(res, 200, { msg: "ok", public_skill_id: publicSkillOf(skill.id), public_version_id: OTHER_VERSION, version_name: body.version_name, source_version_id: vid });
       }
       default:
         return false;

@@ -46,7 +46,7 @@ export const MemoryEntryWriteRequest = zod
   .object({
     content: zod.string(),
     tags: zod.array(zod.string()).optional(),
-    source_conversation_id: zod.string().optional(),
+    source_conversation_id: zod.uuid().optional(),
     enabled: zod
       .boolean()
       .optional()

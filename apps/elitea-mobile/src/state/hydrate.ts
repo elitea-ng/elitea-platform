@@ -152,6 +152,9 @@ export async function restoreWorkspace(
   const kind = await getSecureItem(SECURE_KEYS.credentialKind);
   const projectRaw = await getSecureItem(SECURE_KEYS.projectSelected);
   const projectId = parseObjectId(projectRaw);
+  // A project saved by a build before contract 2.0 is a number. It is never sent: forget it, and
+  // the person chooses a project again.
+  if (projectRaw !== null && projectId === null) await deleteSecureItem(SECURE_KEYS.projectSelected);
 
   // The workspace's last server policy decides the launch lock (refreshed by
   // the next token response), and its last brand avoids an unbranded flash.

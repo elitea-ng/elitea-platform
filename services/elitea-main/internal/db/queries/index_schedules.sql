@@ -3,40 +3,40 @@
 -- exact p_<project_id> tenant schema.
 
 -- name: ListCurrentIndexScheduleProjects :many
-SELECT project.id::integer
+SELECT project.id
 FROM centry.project AS project
 WHERE project.create_success IS TRUE
-  AND project.id > sqlc.arg('after_project_id')::integer
+  AND project.id > sqlc.arg(after_project_id)
 ORDER BY project.id
-LIMIT sqlc.arg('page_limit')::integer;
+LIMIT sqlc.arg(page_limit)::integer;
 
 -- name: ListCurrentIndexScheduleToolkits :many
 SELECT toolkit.id,
        toolkit.type,
        jsonb_extract_path(toolkit.meta, 'indexes_meta') AS indexes_meta
 FROM elitea_tools AS toolkit
-WHERE toolkit.id > sqlc.arg('after_toolkit_id')::integer
+WHERE toolkit.id > sqlc.arg(after_toolkit_id)
   AND jsonb_typeof(toolkit.meta -> 'indexes_meta') = 'object'
 ORDER BY toolkit.id
-LIMIT sqlc.arg('page_limit')::integer;
+LIMIT sqlc.arg(page_limit)::integer;
 
 -- name: LockCurrentIndexScheduleToolkit :one
 SELECT settings, meta
 FROM elitea_tools
-WHERE id = sqlc.arg('toolkit_id')::integer
+WHERE id = sqlc.arg(toolkit_id)
 FOR UPDATE;
 
 -- name: LockCurrentIndexScheduleToolkitMeta :one
 SELECT meta
 FROM elitea_tools
-WHERE id = sqlc.arg('toolkit_id')::integer
+WHERE id = sqlc.arg(toolkit_id)
 FOR UPDATE;
 
 -- name: UpdateCurrentIndexScheduleToolkitMeta :execrows
 UPDATE elitea_tools
-SET meta = sqlc.arg('meta')::jsonb,
+SET meta = sqlc.arg(meta)::jsonb,
     updated_at = (clock_timestamp() AT TIME ZONE 'UTC')
-WHERE id = sqlc.arg('toolkit_id')::integer;
+WHERE id = sqlc.arg(toolkit_id);
 
 -- name: InsertCurrentIndexScheduleNotification :execrows
 INSERT INTO centry.notifications (
@@ -49,11 +49,11 @@ INSERT INTO centry.notifications (
     created_at,
     updated_at
 ) VALUES (
-    sqlc.arg('notification_uuid')::text::uuid,
+    sqlc.arg(notification_uuid)::text::uuid,
     FALSE,
-    sqlc.arg('project_id')::integer,
-    sqlc.arg('user_id')::integer,
-    sqlc.arg('meta')::jsonb,
+    sqlc.arg(project_id),
+    sqlc.arg(user_id)::integer,
+    sqlc.arg(meta)::jsonb,
     'index_data_changed',
     now(),
     now()

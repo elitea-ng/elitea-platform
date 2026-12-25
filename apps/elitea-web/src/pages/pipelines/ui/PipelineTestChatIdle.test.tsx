@@ -21,10 +21,10 @@ import { resetPipelineTestConversationsForTests } from "../lib/usePipelineTestCo
 import { PipelineTestChat } from "./PipelineTestChat";
 
 const IDENTITY = {
-  projectId: "9",
-  applicationId: "42",
+  projectId: '00000009-0000-4000-8001-000000000000',
+  applicationId: '00000042-0000-4000-8001-000000000000',
   pipelineName: "Saved pipeline",
-  versionId: "7",
+  versionId: '00000007-0000-4000-8001-000000000000',
   agentType: "pipeline",
 };
 const USER = { id: "6", name: "Test user" };
@@ -44,9 +44,9 @@ function context(index: number): Record<string, unknown> {
       editor_test: {
         revision: 1,
         actor_id: "6",
-        project_id: "9",
-        application_id: "42",
-        application_version_id: "7",
+        project_id: '00000009-0000-4000-8001-000000000000',
+        application_id: '00000042-0000-4000-8001-000000000000',
+        application_version_id: '00000007-0000-4000-8001-000000000000',
       },
     },
     participants: [
@@ -54,8 +54,8 @@ function context(index: number): Record<string, unknown> {
       {
         id: String(900 + index),
         entity_name: "application",
-        entity_meta: { id: "42", project_id: "9" },
-        entity_settings: { version_id: "7", agent_type: "pipeline" },
+        entity_meta: { id: "00000042-0000-4000-8001-000000000000", project_id: '00000009-0000-4000-8001-000000000000' },
+        entity_settings: { version_id: '00000007-0000-4000-8001-000000000000', agent_type: "pipeline" },
       },
     ],
   };
@@ -68,7 +68,7 @@ function installRoutes(pending?: Promise<void>, participantPending?: Promise<voi
   const participantReads: URL[] = [];
   server.use(
     http.post(
-      "*/elitea_core/conversations/prompt_lib/9",
+      "*/elitea_core/conversations/prompt_lib/00000009-0000-4000-8001-000000000000",
       async ({ request }) => {
         created.push((await request.json()) as Record<string, unknown>);
         await pending;
@@ -76,7 +76,7 @@ function installRoutes(pending?: Promise<void>, participantPending?: Promise<voi
       },
     ),
     http.post(
-      "*/elitea_core/messages/prompt_lib/9/:uuid",
+      "*/elitea_core/messages/prompt_lib/00000009-0000-4000-8001-000000000000/:uuid",
       async ({ request }) => {
         admitted.push({
           url: new URL(request.url),
@@ -93,26 +93,26 @@ function installRoutes(pending?: Promise<void>, participantPending?: Promise<voi
       deleted.push(new URL(request.url));
       return new HttpResponse(null, { status: 204 });
     }),
-    http.get("*/configurations/models/9", () =>
+    http.get("*/configurations/models/00000009-0000-4000-8001-000000000000", () =>
       HttpResponse.json({
-        items: [{ name: "fixture-model", project_id: "9", default: true }],
+        items: [{ name: "fixture-model", project_id: '00000009-0000-4000-8001-000000000000', default: true }],
         default_model_name: "fixture-model",
       }),
     ),
     http.get("*/configurations/tts_voices/*", () =>
       HttpResponse.json({ items: [] }),
     ),
-    http.get("*/elitea_core/message_traces/prompt_lib/9/:conversationId", () =>
+    http.get("*/elitea_core/message_traces/prompt_lib/00000009-0000-4000-8001-000000000000/:conversationId", () =>
       HttpResponse.json({ rows: [], limit: 50, offset: 0, has_more: false }),
     ),
-    http.get("*/elitea_core/application/prompt_lib/9/42", async ({ request }) => {
+    http.get("*/elitea_core/application/prompt_lib/00000009-0000-4000-8001-000000000000/00000042-0000-4000-8001-000000000000", async ({ request }) => {
       participantReads.push(new URL(request.url));
       await participantPending;
       return HttpResponse.json({
-        id: "42",
+        id: "00000042-0000-4000-8001-000000000000",
         name: "Saved pipeline",
-        versions: [{ id: "7", name: "Saved version" }],
-        version_details: { id: "7", agent_type: "pipeline" },
+        versions: [{ id: "00000007-0000-4000-8001-000000000000", name: "Saved version" }],
+        version_details: { id: "00000007-0000-4000-8001-000000000000", agent_type: "pipeline" },
       });
     }),
   );
@@ -133,8 +133,8 @@ function renderDisconnectedPane(restore?: { conversationId: string; onComplete: 
         user={USER}
       />
     </SocketClientContext.Provider>,
-    "/pipelines/all/42",
-    { projectId: "9" },
+    "/pipelines/all/00000042-0000-4000-8001-000000000000",
+    { projectId: '00000009-0000-4000-8001-000000000000' },
   );
   return socket;
 }
@@ -223,11 +223,11 @@ describe("idle editor Test context", () => {
     await user.keyboard("{Enter}");
     await waitFor(() => expect(routes.admitted).toHaveLength(1));
     expect(routes.admitted[0]?.body).toMatchObject({
-      project_id: 9, participant_id: 901,
+      project_id: '00000009-0000-4000-8001-000000000000', participant_id: 901,
       conversation_uuid: context(1)["uuid"], payload: { user_input: question },
     });
     expect(routes.created[0]?.["participants"]).toMatchObject([
-      { entity_settings: { version_id: "7" } },
+      { entity_settings: { version_id: '00000007-0000-4000-8001-000000000000' } },
     ]);
     await user.keyboard("{Enter}");
     expect(routes.admitted).toHaveLength(1);
@@ -238,7 +238,7 @@ describe("idle editor Test context", () => {
     const user = userEvent.setup();
     const routes = installRoutes();
     const response = "20000000-0000-4000-8000-000000000001";
-    server.use(http.get("*/elitea_core/conversation/prompt_lib/9/501", () => HttpResponse.json({
+    server.use(http.get("*/elitea_core/conversation/prompt_lib/00000009-0000-4000-8001-000000000000/00000501-0000-4000-8001-000000000000", () => HttpResponse.json({
       ...context(1),
       editor_test_runs: { rows: [{
         response_message_id: response,
@@ -251,7 +251,7 @@ describe("idle editor Test context", () => {
       }], limit: 50, offset: 0, has_more: false },
     })));
     const onComplete = vi.fn();
-    const socket = renderDisconnectedPane({ conversationId: "501", onComplete });
+    const socket = renderDisconnectedPane({ conversationId: '00000501-0000-4000-8001-000000000000', onComplete });
     await waitFor(() => expect(screen.getByRole("combobox", { name: "Existing run" })).toHaveValue(response));
     const input = screen.getByTestId("chat-message-input");
     expect(input).toBeDisabled();
@@ -297,14 +297,14 @@ describe("idle editor Test context", () => {
     await waitFor(() => expect(routes.admitted).toHaveLength(1));
     await waitFor(() => expect(streams.getOpen()).toHaveLength(1));
     expect(routes.admitted[0]?.body).toMatchObject({
-      project_id: 9,
+      project_id: '00000009-0000-4000-8001-000000000000',
       conversation_uuid: context(1)["uuid"],
       participant_id: 901,
       payload: { user_input: question },
     });
     expect(routes.admitted[0]?.url.searchParams.get("execution_contract")).toBe("agent.execute.application.v1");
     expect(routes.created[0]?.["participants"]).toMatchObject([
-      { entity_settings: { version_id: "7" } },
+      { entity_settings: { version_id: '00000007-0000-4000-8001-000000000000' } },
     ]);
     expect(input).toHaveValue("");
     await user.keyboard("{Enter}");
@@ -339,7 +339,7 @@ describe("idle editor Test context", () => {
     await waitFor(() => expect(routes.admitted).toHaveLength(1));
     await waitFor(() => expect(streams.getOpen()).toHaveLength(1));
     expect(routes.admitted[0]?.body).toMatchObject({
-      project_id: 9,
+      project_id: '00000009-0000-4000-8001-000000000000',
       conversation_uuid: context(1)["uuid"],
       participant_id: 901,
     });

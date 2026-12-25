@@ -29,7 +29,7 @@ func WithCredentialChanges(n credentialchange.Notifier) Option {
 func announceCredentialRow(
 	ctx context.Context, n credentialchange.Notifier, ownerProjectID objectids.ProjectID, section, uuid string, id int,
 ) {
-	if ownerProjectID <= 0 {
+	if !ownerProjectID.Valid() {
 		return
 	}
 	if isModelSection(section) {

@@ -17,7 +17,30 @@ use crate::agents::pipeline::scoped_applications::MAX_ORDINARY_GRAPH_SCOPES;
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
 
+use elitea_object_ids::ProjectId;
+
+/// A saved application and version by test number; the wire carries the GUIDs
+/// `ApplicationId::from_test_number` and `ApplicationVersionId::from_test_number` make of them.
 pub(crate) type Saved = (u64, u64);
+
+pub(crate) fn application_guid(number: u64) -> String {
+    ApplicationId::from_test_number(u128::from(number)).to_string()
+}
+
+pub(crate) fn version_guid(number: u64) -> String {
+    ApplicationVersionId::from_test_number(u128::from(number)).to_string()
+}
+
+/// The test number a GUID of `from_test_number` carries: its last twelve digits.
+pub(crate) fn test_number(guid: &str) -> Option<u64> {
+    if !guid
+        .parse::<ApplicationId>()
+        .is_ok_and(ApplicationId::is_valid)
+    {
+        return None;
+    }
+    guid.get(24..)?.parse::<u64>().ok()
+}
 
 pub(super) struct SavedVersions {
     versions: BTreeMap<Saved, Value>,
@@ -31,23 +54,25 @@ impl ContextRoutes for SavedVersions {
     async fn answer(&self, call: ContextCall) -> RuntimeReply {
         let unavailable = || tonic::Status::unavailable("saved version fixture");
         let value = if call.route == "elitea-client-token" {
-            json!({"schema_version":"elitea.runtime.elitea-client-token.v1","project_id":self.project_id,
+            json!({"schema_version":"elitea.runtime.elitea-client-token.v1","project_id":ProjectId::from_test_number(u128::from(self.project_id)).to_string(),
                 "token":"ephemeral-scoped-token"})
         } else {
             // `applications/{a}/versions/{v}`
             let parts = call.route.split('/').collect::<Vec<_>>();
             let identity = parts
                 .get(1)
-                .and_then(|value| value.parse::<u64>().ok())
-                .zip(parts.get(3).and_then(|value| value.parse::<u64>().ok()))
+                .and_then(|value| test_number(value))
+                .zip(parts.get(3).and_then(|value| test_number(value)))
                 .filter(|_| {
                     parts.len() == 4 && parts[0] == "applications" && parts[2] == "versions"
                 })
                 .ok_or_else(unavailable)?;
             self.reads.lock().map_err(|_| unavailable())?.push(identity);
             let details = self.versions.get(&identity).ok_or_else(unavailable)?;
-            json!({"schema_version":"elitea.runtime.application-version.v1","project_id":self.project_id,
-                "application_id":identity.0,"version_id":identity.1,"version_details":details})
+            json!({"schema_version":"elitea.runtime.application-version.v1",
+                "project_id":ProjectId::from_test_number(u128::from(self.project_id)).to_string(),
+                "application_id":application_guid(identity.0),"version_id":version_guid(identity.1),
+                "version_details":details})
         };
         runtime_response(&value)
     }
@@ -101,9 +126,9 @@ pub(crate) fn saved_runtime_for_project(
 }
 
 pub(crate) fn reference(identity: Saved, kind: &str, alias: &str) -> Value {
-    json!({"id":identity.0,"type":"application","name":alias,"toolkit_name":alias,
+    json!({"id":ToolkitId::from_test_number(u128::from(identity.0)).to_string(),"type":"application","name":alias,"toolkit_name":alias,
         "description":"A saved application.","agent_type":kind,"author_id":11,
-        "settings":{"application_id":identity.0,"application_version_id":identity.1},
+        "settings":{"application_id":application_guid(identity.0),"application_version_id":version_guid(identity.1)},
         "meta":{},"variables":[],"is_pinned":false,"created_at":"2026-08-21T10:00:00Z"})
 }
 
@@ -115,7 +140,7 @@ pub(crate) fn saved_version(
 ) -> Value {
     json!({"agent_type":kind,"instructions":instructions,"meta":meta,"variables":[],
         "tools":Value::Array(tools),
-        "llm_settings":{"model_name":"child-model","model_project_id":23,"max_tokens":2048,
+        "llm_settings":{"model_name":"child-model","model_project_id": "00000000-0000-0000-0000-000000000023","max_tokens":2048,
             "reasoning_effort":null,"temperature":0.2,"openai_compatible":true}})
 }
 
@@ -431,7 +456,7 @@ async fn a_nested_agent_offers_its_saved_pipeline_child_as_a_tool_and_runs_it() 
         vec![
             TestModelGatewayOutcome::Response(tool_call_response(
                 "inner-call",
-                "elitea_agent_7_v_8",
+                "elitea_agent_0e82efb7b93bb9c8974344cc",
                 &json!({"task":"inner work"}),
             )),
             text("worker used inner"),
@@ -447,7 +472,7 @@ async fn a_nested_agent_offers_its_saved_pipeline_child_as_a_tool_and_runs_it() 
         .expect("an ordinary Agent with a saved pipeline attachment assembles");
     let browser = collect_pipeline_completion(invocation).await;
     assert!(
-        offered_tools(&captured, 0).contains(&"elitea_agent_7_v_8".to_owned()),
+        offered_tools(&captured, 0).contains(&"elitea_agent_0e82efb7b93bb9c8974344cc".to_owned()),
         "the nested Agent's saved pipeline must be offered as a tool: {:?}",
         offered_tools(&captured, 0)
     );
@@ -557,7 +582,7 @@ async fn an_ordinary_agent_offers_a_static_saved_pipeline_and_continues_it_once(
         &versions,
         vec![TestModelGatewayOutcome::Response(tool_call_response(
             "inner-call",
-            "elitea_agent_7_v_8",
+            "elitea_agent_0e82efb7b93bb9c8974344cc",
             &json!({"task":"inner work"}),
         ))],
     );
@@ -568,7 +593,7 @@ async fn an_ordinary_agent_offers_a_static_saved_pipeline_and_continues_it_once(
     // the lifecycle has no card for.
     assert!(!paused, "the static pause completes the turn: {browser:?}");
     assert!(
-        offered_tools(&captured, 0).contains(&"elitea_agent_7_v_8".to_owned()),
+        offered_tools(&captured, 0).contains(&"elitea_agent_0e82efb7b93bb9c8974344cc".to_owned()),
         "a static saved pipeline must be offered as a tool: {:?}",
         offered_tools(&captured, 0)
     );
@@ -714,7 +739,7 @@ async fn an_unbuildable_attachment_of_a_pipeline_agent_node_is_skipped_and_the_n
     assert!(
         !offered_tools(&captured, 0)
             .iter()
-            .any(|tool| tool.starts_with("elitea_agent_7")),
+            .any(|tool| tool == "elitea_agent_0e82efb7b93bb9c8974344cc"),
         "the unbuildable attachment is not offered: {:?}",
         offered_tools(&captured, 0)
     );
@@ -728,7 +753,7 @@ async fn an_unbuildable_attachment_of_a_pipeline_agent_node_is_skipped_and_the_n
 
 /// #3598: a Jira toolkit saved with no credential, as the person stores it.
 fn jira_without_credential(alias: &str) -> Value {
-    json!({"id": 41, "type": "jira", "toolkit_name": alias,
+    json!({"id": ToolkitId::from_test_number(41), "type": "jira", "toolkit_name": alias,
         "settings": {"selected_tools": ["search_using_jql"]}})
 }
 
@@ -1145,9 +1170,10 @@ async fn the_ordinary_graph_scope_budget_admits_the_limit_and_refuses_one_more()
 fn foreign_reference(identity: Saved, kind: &str, alias: &str) -> Value {
     json!({"id":null,"type":"application","name":alias,"toolkit_name":alias,
         "description":"A saved application.","author_id":11,"created_at":"2026-08-21T10:00:00Z",
-        "settings":{"application_id":identity.0,"application_version_id":identity.1,
+        "settings":{"application_id":application_guid(identity.0),
+            "application_version_id":version_guid(identity.1),
             "variables":[],"selected_tools":[]},
-        "project_id":99,"participant_id":7,"agent_type":kind})
+        "project_id": "00000000-0000-0000-0000-000000000099","participant_id":7,"agent_type":kind})
 }
 
 #[tokio::test(flavor = "current_thread")]
@@ -1412,12 +1438,12 @@ pub(super) fn batch_agent() -> Value {
     json!({
         "agent_type": "agent", "instructions": "Run the three tools and report.",
         "meta": {}, "variables": [],
-        "tools": [{"id": 92, "type": "mcp", "toolkit_name": "batch",
+        "tools": [{"id": ToolkitId::from_test_number(92), "type": "mcp", "toolkit_name": "batch",
             "settings": {"url": "https://mcp.example.invalid/v1/mcp", "headers": null,
                 "client_id": null, "client_secret": null, "scopes": null, "timeout": 30,
                 "selected_tools": ["get_issues", "echo", "reverse"], "enable_caching": true,
                 "cache_ttl": 300, "ssl_verify": true}}],
-        "llm_settings": {"model_name": "child-model", "model_project_id": 23,
+        "llm_settings": {"model_name": "child-model", "model_project_id": "00000000-0000-0000-0000-000000000023",
             "max_tokens": 2048, "reasoning_effort": null, "temperature": 0.2,
             "openai_compatible": true}
     })
@@ -1531,12 +1557,12 @@ async fn a_static_pause_of_a_sub_agents_pipeline_completes_and_continues_once() 
         vec![
             TestModelGatewayOutcome::Response(tool_call_response(
                 "helper-call",
-                "elitea_agent_5_v_6",
+                "elitea_agent_ea20acc06a6ce2bf73c1a6c4",
                 &json!({"task":"help"}),
             )),
             TestModelGatewayOutcome::Response(tool_call_response(
                 "inner-call",
-                "elitea_agent_7_v_8",
+                "elitea_agent_0e82efb7b93bb9c8974344cc",
                 &json!({"task":"inner work"}),
             )),
         ],
@@ -1617,7 +1643,7 @@ async fn a_gate_pipeline_tool_under_a_graph_root_is_skipped_and_the_agent_answer
         .expect("the graph root runs without the unsupported tool");
     let browser = collect_pipeline_completion(invocation).await;
     assert!(
-        !offered_tools(&captured, 0).contains(&"elitea_agent_7_v_8".to_owned()),
+        !offered_tools(&captured, 0).contains(&"elitea_agent_0e82efb7b93bb9c8974344cc".to_owned()),
         "the gate pipeline is not offered: {:?}",
         offered_tools(&captured, 0)
     );

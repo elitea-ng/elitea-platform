@@ -3,7 +3,6 @@ package repos
 import (
 	"context"
 	"fmt"
-	"strconv"
 	"time"
 
 	executionapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/execution"
@@ -30,7 +29,7 @@ func (r *ToolkitCallToolJobsRepository) prepareAdmissionEnvelope(ctx context.Con
 		CapabilityVersion: r.policy.CapabilityVersion, ResourceClass: r.policy.ResourceClass,
 		IsolationClass: r.policy.IsolationClass, Priority: uint32(r.policy.Priority), Deadline: deadline,
 		LimitsRevision: r.policy.LimitsRevision, ToolkitType: binding.ToolkitType, ToolName: binding.ToolName,
-		ToolkitID: strconv.FormatInt(binding.ToolkitID.Int64(), 10), ToolkitVersion: binding.ToolkitVersion,
+		ToolkitID: binding.ToolkitID.String(), ToolkitVersion: binding.ToolkitVersion,
 		SettingsEntryID: binding.SettingsEntryID, ArgumentsEntryID: binding.ArgumentsEntryID,
 		SecurityContext: securityContext,
 	}

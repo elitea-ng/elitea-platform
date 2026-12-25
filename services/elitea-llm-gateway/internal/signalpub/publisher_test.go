@@ -22,6 +22,8 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-llm-gateway/internal/metrics"
 	"github.com/elitea-ng/elitea-platform/services/elitea-llm-gateway/internal/policy"
 	"github.com/elitea-ng/elitea-platform/services/elitea-llm-gateway/internal/signalkeys"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 // testKeys is a signalkeys.Signer over one fixed key, or none.
@@ -103,7 +105,7 @@ func testSignal(t *testing.T, n int, typ string) Signal {
 	}
 	s := NewSignal(id, st, Disposition("blocked"), time.Date(2026, 12, 4, 10, 0, 0, 0, time.UTC))
 	s.ExecutionID = "exec-1"
-	s.ProjectID = 42
+	s.ProjectID = objectids.ProjectIDFromTestNumber(42)
 	return s
 }
 
@@ -192,7 +194,7 @@ func TestPublishedMessageIsSignedAndCarriesTheApplicationID(t *testing.T) {
 	tr := &fakeTransport{}
 	p := newTestPublisher(t, Config{
 		Transport: func() Transport { return tr },
-		Resolver:  fakeResolver{ref: policy.AgentRef{ProjectID: 42, ApplicationID: 1001}},
+		Resolver:  fakeResolver{ref: policy.AgentRef{ProjectID: objectids.ProjectIDFromTestNumber(42), ApplicationID: objectids.ApplicationIDFromTestNumber(1001)}},
 	})
 	p.Publish(testSignal(t, 1, "content.prompt_injection"))
 	waitFor(t, func() bool { return len(tr.published()) == 1 })
@@ -213,7 +215,7 @@ func TestPublishedMessageIsSignedAndCarriesTheApplicationID(t *testing.T) {
 	}
 	var got Signal
 	unmarshalStrict(t, msg.Data, &got)
-	if got.ApplicationID != 1001 {
+	if got.ApplicationID != objectids.ApplicationIDFromTestNumber(1001) {
 		t.Errorf("application_id = %d, want 1001", got.ApplicationID)
 	}
 	if p.Published() != 1 {
@@ -229,7 +231,7 @@ func TestUnresolvedAgentLeavesTheApplicationIDEmptyAndStillPublishes(t *testing.
 	waitFor(t, func() bool { return len(tr.published()) == 1 })
 	var got Signal
 	unmarshalStrict(t, tr.published()[0].Data, &got)
-	if got.ApplicationID != 0 {
+	if !got.ApplicationID.IsZero() {
 		t.Errorf("application_id = %d, want empty", got.ApplicationID)
 	}
 }
@@ -242,7 +244,7 @@ func TestRealResolverErrorLeavesTheApplicationIDEmpty(t *testing.T) {
 	waitFor(t, func() bool { return len(tr.published()) == 1 })
 	var got Signal
 	unmarshalStrict(t, tr.published()[0].Data, &got)
-	if got.ApplicationID != 0 {
+	if !got.ApplicationID.IsZero() {
 		t.Errorf("application_id = %d, want empty after a lookup error", got.ApplicationID)
 	}
 }
@@ -432,7 +434,7 @@ func TestASlowAgentLookupDoesNotThrottlePublishing(t *testing.T) {
 	}
 	var got Signal
 	unmarshalStrict(t, tr.published()[0].Data, &got)
-	if got.ApplicationID != 0 {
+	if !got.ApplicationID.IsZero() {
 		t.Errorf("application_id = %d, want empty", got.ApplicationID)
 	}
 }

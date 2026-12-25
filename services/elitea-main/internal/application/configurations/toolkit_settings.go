@@ -6,7 +6,6 @@ import (
 	"errors"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
-	"math"
 	"sort"
 	"strconv"
 	"strings"
@@ -194,7 +193,7 @@ func (r *CurrentToolkitSettingsResolver) Resolve(
 	ctx context.Context,
 	request CurrentToolkitSettingsRequest,
 ) (map[string]any, error) {
-	if ctx == nil || request.ProjectID <= 0 || request.UserID <= 0 ||
+	if ctx == nil || !request.ProjectID.Valid() || request.UserID <= 0 ||
 		request.ToolkitType == "" || len(request.ToolkitType) > MaxCurrentToolkitSettingsIdentifier ||
 		strings.ContainsAny(request.ToolkitType, "\x00\r\n") || request.Settings == nil ||
 		(request.Mode != CurrentToolkitSettingsReferenceMode && request.Mode != CurrentToolkitSettingsClaimMode) {
@@ -631,7 +630,7 @@ func (w *currentToolkitSettingsWalker) resolveToolkitReferenceValue(
 	}
 
 	result := map[string]any{
-		"id":           int32(toolkit.ID.Int64()),
+		"id":           toolkit.ID.String(),
 		"toolkit_name": toolkit.ToolkitName,
 		"type":         toolkit.Type,
 		"settings":     expandedSettings,
@@ -1029,62 +1028,15 @@ func currentToolkitJSONFalsy(value any) bool {
 }
 
 func currentToolkitReferenceID(value any) (objectids.ToolkitID, bool) {
-	var id int64
-	switch value := value.(type) {
-	case json.Number:
-		parsed, err := value.Int64()
-		if err != nil {
-			return 0, false
-		}
-		id = parsed
-	case int:
-		id = int64(value)
-	case int8:
-		id = int64(value)
-	case int16:
-		id = int64(value)
-	case int32:
-		id = int64(value)
-	case int64:
-		id = value
-	case uint:
-		if uint64(value) > math.MaxInt32 {
-			return 0, false
-		}
-		id = int64(value)
-	case uint8:
-		id = int64(value)
-	case uint16:
-		id = int64(value)
-	case uint32:
-		id = int64(value)
-	case uint64:
-		if value > math.MaxInt32 {
-			return 0, false
-		}
-		id = int64(value)
-	case float32:
-		floatValue := float64(value)
-		if math.Trunc(floatValue) != floatValue {
-			return 0, false
-		}
-		id = int64(floatValue)
-	case float64:
-		if math.Trunc(value) != value {
-			return 0, false
-		}
-		id = int64(value)
-	default:
-		return 0, false
+	text, isText := value.(string)
+	if !isText {
+		return objectids.ToolkitID{}, false
 	}
-	if id <= 0 || id > math.MaxInt32 {
-		return 0, false
-	}
-	return objectids.ToolkitID(id), true
+	return objectids.Param[objectids.ToolkitID](text)
 }
 
 func currentNestedToolkitValid(toolkit CurrentNestedToolkit, requestedID objectids.ToolkitID) bool {
-	if toolkit.ID != requestedID || toolkit.ID <= 0 || toolkit.Type == "" || toolkit.ToolkitName == "" ||
+	if toolkit.ID != requestedID || !toolkit.ID.Valid() || toolkit.Type == "" || toolkit.ToolkitName == "" ||
 		len(toolkit.Type) > MaxCurrentToolkitSettingsIdentifier ||
 		len(toolkit.ToolkitName) > MaxCurrentToolkitSettingsIdentifier ||
 		strings.ContainsAny(toolkit.Type, "\x00\r\n") ||

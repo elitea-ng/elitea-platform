@@ -4,8 +4,9 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"testing"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 func TestAppendCurrentInstructionsMemories(t *testing.T) {
@@ -99,7 +100,7 @@ type stubMemoryRecallResolver struct {
 	resolveErr  error
 	recordErr   error
 	recordCalls []struct {
-		projectID         int64
+		projectID         objectids.ProjectID
 		responseMessageID string
 		count             int
 	}
@@ -114,17 +115,17 @@ func (s *stubMemoryRecallResolver) ResolveCurrentMemoryRecall(_ context.Context,
 
 func (s *stubMemoryRecallResolver) RecordCurrentMemoryUsage(_ context.Context, projectID objectids.ProjectID, responseMessageID string, count int) error {
 	s.recordCalls = append(s.recordCalls, struct {
-		projectID         int64
+		projectID         objectids.ProjectID
 		responseMessageID string
 		count             int
-	}{projectID.Int64(), responseMessageID, count})
+	}{projectID, responseMessageID, count})
 	return s.recordErr
 }
 
 func TestResolveCurrentMemoryRecallDegradesOnAbsentOrFailingResolver(t *testing.T) {
 	t.Run("no resolver attached answers the zero value", func(t *testing.T) {
 		service := &CurrentApplicationStartService{}
-		got := service.resolveCurrentMemoryRecall(context.Background(), 1, 7, "hello")
+		got := service.resolveCurrentMemoryRecall(context.Background(), objectids.ProjectIDFromTestNumber(1), 7, "hello")
 		if got.Text != "" || got.Count != 0 || len(got.IDs) != 0 {
 			t.Errorf("resolveCurrentMemoryRecall with no resolver = %+v, want zero value", got)
 		}
@@ -133,7 +134,7 @@ func TestResolveCurrentMemoryRecallDegradesOnAbsentOrFailingResolver(t *testing.
 	t.Run("a failing resolver degrades to the zero value, not an error", func(t *testing.T) {
 		service := &CurrentApplicationStartService{}
 		service = service.WithMemories(&stubMemoryRecallResolver{resolveErr: errors.New("store unavailable")})
-		got := service.resolveCurrentMemoryRecall(context.Background(), 1, 7, "hello")
+		got := service.resolveCurrentMemoryRecall(context.Background(), objectids.ProjectIDFromTestNumber(1), 7, "hello")
 		if got.Text != "" || got.Count != 0 || len(got.IDs) != 0 {
 			t.Errorf("resolveCurrentMemoryRecall on a failing resolver = %+v, want zero value (fail open)", got)
 		}
@@ -143,7 +144,7 @@ func TestResolveCurrentMemoryRecallDegradesOnAbsentOrFailingResolver(t *testing.
 		want := CurrentMemoryRecall{Text: "Remembers: likes Go.", Count: 1, IDs: []string{"9"}}
 		service := &CurrentApplicationStartService{}
 		service = service.WithMemories(&stubMemoryRecallResolver{recall: want})
-		got := service.resolveCurrentMemoryRecall(context.Background(), 1, 7, "hello")
+		got := service.resolveCurrentMemoryRecall(context.Background(), objectids.ProjectIDFromTestNumber(1), 7, "hello")
 		if got.Text != want.Text || got.Count != want.Count {
 			t.Errorf("resolveCurrentMemoryRecall = %+v, want %+v", got, want)
 		}
@@ -153,14 +154,14 @@ func TestResolveCurrentMemoryRecallDegradesOnAbsentOrFailingResolver(t *testing.
 func TestRecordCurrentMemoryUsageIsBestEffortAndNeverCalledForZero(t *testing.T) {
 	t.Run("no resolver attached is a silent no-op", func(t *testing.T) {
 		service := &CurrentApplicationStartService{}
-		service.recordCurrentMemoryUsage(context.Background(), 1, "resp-id", CurrentMemoryRecall{Count: 3})
+		service.recordCurrentMemoryUsage(context.Background(), objectids.ProjectIDFromTestNumber(1), "resp-id", CurrentMemoryRecall{Count: 3})
 		// No panic, nothing to assert beyond "did not blow up".
 	})
 
 	t.Run("zero count never calls the resolver", func(t *testing.T) {
 		stub := &stubMemoryRecallResolver{}
 		service := (&CurrentApplicationStartService{}).WithMemories(stub)
-		service.recordCurrentMemoryUsage(context.Background(), 1, "resp-id", CurrentMemoryRecall{Count: 0})
+		service.recordCurrentMemoryUsage(context.Background(), objectids.ProjectIDFromTestNumber(1), "resp-id", CurrentMemoryRecall{Count: 0})
 		if len(stub.recordCalls) != 0 {
 			t.Errorf("recordCurrentMemoryUsage called the resolver for a zero count: %+v", stub.recordCalls)
 		}
@@ -169,12 +170,12 @@ func TestRecordCurrentMemoryUsageIsBestEffortAndNeverCalledForZero(t *testing.T)
 	t.Run("a positive count calls RecordCurrentMemoryUsage with the turn's own ids", func(t *testing.T) {
 		stub := &stubMemoryRecallResolver{}
 		service := (&CurrentApplicationStartService{}).WithMemories(stub)
-		service.recordCurrentMemoryUsage(context.Background(), 42, "resp-id", CurrentMemoryRecall{Count: 3})
+		service.recordCurrentMemoryUsage(context.Background(), objectids.ProjectIDFromTestNumber(42), "resp-id", CurrentMemoryRecall{Count: 3})
 		if len(stub.recordCalls) != 1 {
 			t.Fatalf("recordCurrentMemoryUsage called the resolver %d times, want 1", len(stub.recordCalls))
 		}
 		call := stub.recordCalls[0]
-		if call.projectID != 42 || call.responseMessageID != "resp-id" || call.count != 3 {
+		if call.projectID != objectids.ProjectIDFromTestNumber(42) || call.responseMessageID != "resp-id" || call.count != 3 {
 			t.Errorf("recordCurrentMemoryUsage call = %+v, want {42 resp-id 3}", call)
 		}
 	})
@@ -183,6 +184,6 @@ func TestRecordCurrentMemoryUsageIsBestEffortAndNeverCalledForZero(t *testing.T)
 		stub := &stubMemoryRecallResolver{recordErr: errors.New("write failed")}
 		service := (&CurrentApplicationStartService{}).WithMemories(stub)
 		// Must not panic even though RecordCurrentMemoryUsage errors.
-		service.recordCurrentMemoryUsage(context.Background(), 1, "resp-id", CurrentMemoryRecall{Count: 1})
+		service.recordCurrentMemoryUsage(context.Background(), objectids.ProjectIDFromTestNumber(1), "resp-id", CurrentMemoryRecall{Count: 1})
 	})
 }

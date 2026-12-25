@@ -304,8 +304,8 @@ type consentChoice struct {
 	deviceName string
 	notice     string
 	// project is the project the page shows as chosen after an answer that was
-	// not accepted, 0 for the default.
-	project int64
+	// not accepted, the zero id for the default.
+	project objectids.ProjectID
 }
 
 func (h *Handler) renderResourceConsent(
@@ -328,7 +328,7 @@ func (h *Handler) renderResourceConsent(
 		resource.ProjectLabel = projects.Label
 		for _, option := range projects.Options {
 			resource.Projects = append(resource.Projects, browserauth.NativeProject{
-				ID: strconv.FormatInt(option.ID, 10), Name: option.Name, Selected: option.ID == selected,
+				ID: option.ID.String(), Name: option.Name, Selected: option.ID == selected,
 			})
 		}
 	}
@@ -369,12 +369,12 @@ func (h *Handler) approveResource(
 		// it. What was posted is held to what the person belongs to NOW: a
 		// project of another person, a deleted one or a made-up one is refused,
 		// and nothing is issued.
-		posted, valid := strconv.ParseInt(form.Get("project_id"), 10, 64)
-		if len(form["project_id"]) != 1 || valid != nil || !offer.Projects.Has(posted) {
+		posted, valid := objectids.Param[objectids.ProjectID](form.Get("project_id"))
+		if len(form["project_id"]) != 1 || !valid || !offer.Projects.Has(posted) {
 			h.refuseConsent(w, r, authorization, userID, ConsentReasonProjectNotHeld, faults.NativeAuthInvalidTarget)
 			return domain.Decision{}, "", false
 		}
-		defaultProject = objectids.ProjectIDFromInt64(posted)
+		defaultProject = posted
 	} else if form.Has("project_id") {
 		h.refuseConsent(w, r, authorization, userID, ConsentReasonProjectNotHeld, faults.NativeAuthInvalidTarget)
 		return domain.Decision{}, "", false
@@ -400,7 +400,7 @@ func (h *Handler) approveResource(
 	}
 	if notice != "" {
 		h.renderResourceConsent(w, r, h.consentPage(client, authorization, handle, user, userID), authorization, offer,
-			consentChoice{answered: true, scopes: scopes, deviceName: name, notice: notice, project: defaultProject.Int64()})
+			consentChoice{answered: true, scopes: scopes, deviceName: name, notice: notice, project: defaultProject})
 		return domain.Decision{}, "", false
 	}
 	decision, err := h.cfg.Store.DecideResource(r.Context(), authorization.ID, domain.Consent{

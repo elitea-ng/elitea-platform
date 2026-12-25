@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	configurationapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/configurations"
 	executionapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/execution"
 	"github.com/jackc/pgx/v5"
@@ -44,7 +43,7 @@ func (r *ConfigurationTargetsRepository) ResolveValidationTarget(ctx context.Con
 	}
 	var target configurationapp.ValidationTarget
 	var catalogDigest, schemaDigest, settingsDigest []byte
-	err = r.projects.WithinProjectTx(ctx, objectids.ProjectIDFromInt64(resourceProjectID), pgx.TxOptions{IsoLevel: pgx.ReadCommitted, AccessMode: pgx.ReadOnly}, func(tx sqlExecutor) error {
+	err = r.projects.WithinProjectTx(ctx, resourceProjectID, pgx.TxOptions{IsoLevel: pgx.ReadCommitted, AccessMode: pgx.ReadOnly}, func(tx sqlExecutor) error {
 		if err := tx.QueryRow(ctx, `
 SELECT configuration_type,
        catalog_revision,

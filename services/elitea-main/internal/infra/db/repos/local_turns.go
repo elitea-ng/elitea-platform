@@ -74,7 +74,7 @@ LEFT JOIN LATERAL (
     ORDER BY participant.id
     LIMIT 1
 ) AS answering ON TRUE
-WHERE conversation.uuid = $1::uuid
+WHERE conversation.id = $1::uuid
 ORDER BY author.id
 LIMIT 1`, schema), conversationUUID, actorUserID, participantID).
 		Scan(&target.conversationID, &target.userParticipantID, &targetID)
@@ -94,7 +94,7 @@ LIMIT 1`, schema), conversationUUID, actorUserID, participantID).
 // StartLocalTurn opens the execution, or replays the one this caller already
 // opened for the same question.
 func (r *LocalTurnsRepo) StartLocalTurn(ctx context.Context, record localturn.StartRecord) (localturn.StartedTurn, error) {
-	schema, err := tenantSchema(strconv.FormatInt(record.ProjectID.Int64(), 10))
+	schema, err := tenantSchema(record.ProjectID.String())
 	if err != nil {
 		return localturn.StartedTurn{}, localturn.ErrInvalid
 	}
@@ -289,7 +289,7 @@ UPDATE elitea_runtime.local_turn_executions SET memories_used = $2 WHERE executi
 
 // CommitLocalTurn writes the finished turn, once per execution.
 func (r *LocalTurnsRepo) CommitLocalTurn(ctx context.Context, record localturn.CommitRecord) (localturn.CommittedTurn, error) {
-	schema, err := tenantSchema(strconv.FormatInt(record.ProjectID.Int64(), 10))
+	schema, err := tenantSchema(record.ProjectID.String())
 	if err != nil {
 		return localturn.CommittedTurn{}, localturn.ErrInvalid
 	}
@@ -657,12 +657,12 @@ func readLocalTurnAgent(
 		applicationProject *objectids.ProjectID
 	)
 	err := tx.QueryRow(ctx, fmt.Sprintf(`
-SELECT CASE WHEN participant.entity_meta ->> 'id' ~ '^[1-9][0-9]{0,9}$'
-            THEN (participant.entity_meta ->> 'id')::bigint END,
-       CASE WHEN participant.entity_meta ->> 'project_id' ~ '^[1-9][0-9]{0,9}$'
-            THEN (participant.entity_meta ->> 'project_id')::bigint END,
-       CASE WHEN mapping.entity_settings ->> 'version_id' ~ '^[1-9][0-9]{0,9}$'
-            THEN (mapping.entity_settings ->> 'version_id')::bigint END
+SELECT CASE WHEN participant.entity_meta ->> 'id' ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+            THEN (participant.entity_meta ->> 'id')::uuid END,
+       CASE WHEN participant.entity_meta ->> 'project_id' ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+            THEN (participant.entity_meta ->> 'project_id')::uuid END,
+       CASE WHEN mapping.entity_settings ->> 'version_id' ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+            THEN (mapping.entity_settings ->> 'version_id')::uuid END
 FROM %[1]s.chat_participant_mapping AS mapping
 JOIN %[1]s.chat_participants AS participant
   ON participant.id = mapping.participant_id AND participant.entity_name = 'application'
@@ -677,10 +677,8 @@ LIMIT 1`, schema), conversationID, participantID).Scan(&applicationID, &applicat
 	// The project must be stated and equal, as the cloud admission requires
 	// (agent_start.go compares entity_meta.project_id): an id alone could name
 	// a catalogue agent that shares its number with one of this project's.
-	// Both ids fit the INTEGER columns: the patterns admit at most 10 digits,
-	// and an id above MaxInt32 is no agent.
-	if applicationID == nil || versionID == nil || applicationProject == nil || *applicationProject != projectID ||
-		*applicationID > 2147483647 || *versionID > 2147483647 {
+	// An id that is not a GUID reads as no agent.
+	if applicationID == nil || versionID == nil || applicationProject == nil || *applicationProject != projectID {
 		return nil, nil, nil
 	}
 	return applicationID, versionID, nil
@@ -697,7 +695,7 @@ func (r *LocalTurnsRepo) ReadLocalTurnBinding(
 	actorUserID int64,
 	executionID string,
 ) (localturn.StoredBinding, error) {
-	if _, err := tenantSchema(strconv.FormatInt(projectID.Int64(), 10)); err != nil {
+	if _, err := tenantSchema(projectID.String()); err != nil {
 		return localturn.StoredBinding{}, localturn.ErrInvalid
 	}
 	var (

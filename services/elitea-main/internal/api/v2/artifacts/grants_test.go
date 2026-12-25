@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
@@ -67,7 +68,7 @@ func TestArtifactGrantCreatePresignedPutReturnsRealPresignedURL(t *testing.T) {
 
 	before := time.Now()
 	rr := httptest.NewRecorder()
-	r.ServeHTTP(rr, newGrantRequest(t, "/grants/1/reports", `{"method":"PUT","content_type":"image/png","max_bytes":1024}`))
+	r.ServeHTTP(rr, newGrantRequest(t, "/grants/00000000-0000-0000-0000-000000000001/reports", `{"method":"PUT","content_type":"image/png","max_bytes":1024}`))
 	if rr.Code != http.StatusOK {
 		t.Fatalf("status = %d, want 200; body=%s", rr.Code, rr.Body.String())
 	}
@@ -100,12 +101,12 @@ func TestArtifactGrantCreateFallsBackToFacadeURLWhenPresignUnsupported(t *testin
 	r := newGrantTestRouter(h)
 
 	rr := httptest.NewRecorder()
-	r.ServeHTTP(rr, newGrantRequest(t, "/grants/1/reports", `{"method":"PUT","content_type":"image/png","max_bytes":1024}`))
+	r.ServeHTTP(rr, newGrantRequest(t, "/grants/00000000-0000-0000-0000-000000000001/reports", `{"method":"PUT","content_type":"image/png","max_bytes":1024}`))
 	if rr.Code != http.StatusOK {
 		t.Fatalf("status = %d, want 200; body=%s", rr.Code, rr.Body.String())
 	}
 	resp := decodeGrantResponse(t, rr.Body)
-	if resp.URL != "/api/v2/artifacts/objects/1/reports" {
+	if resp.URL != "/api/v2/artifacts/objects/00000000-0000-0000-0000-000000000001/reports" {
 		t.Fatalf("url = %q, want the facade upload endpoint", resp.URL)
 	}
 }
@@ -124,7 +125,7 @@ func TestArtifactGrantCreateRefusesADownloadGrant(t *testing.T) {
 	r := newGrantTestRouter(h)
 
 	rr := httptest.NewRecorder()
-	r.ServeHTTP(rr, newGrantRequest(t, "/grants/1/reports", `{"method":"GET","content_type":"image/png","max_bytes":1024}`))
+	r.ServeHTTP(rr, newGrantRequest(t, "/grants/00000000-0000-0000-0000-000000000001/reports", `{"method":"GET","content_type":"image/png","max_bytes":1024}`))
 
 	if rr.Code != http.StatusBadRequest {
 		t.Fatalf("status = %d, want 400; body=%s", rr.Code, rr.Body.String())
@@ -138,7 +139,7 @@ func TestArtifactGrantCreateRejectsInvalidMethod(t *testing.T) {
 	h, _, _ := newObjectTestHandler(t)
 	r := newGrantTestRouter(h)
 	rr := httptest.NewRecorder()
-	r.ServeHTTP(rr, newGrantRequest(t, "/grants/1/reports", `{"method":"DELETE","content_type":"image/png","max_bytes":1024}`))
+	r.ServeHTTP(rr, newGrantRequest(t, "/grants/00000000-0000-0000-0000-000000000001/reports", `{"method":"DELETE","content_type":"image/png","max_bytes":1024}`))
 	if rr.Code != http.StatusBadRequest {
 		t.Fatalf("status = %d, want 400; body=%s", rr.Code, rr.Body.String())
 	}
@@ -148,7 +149,7 @@ func TestArtifactGrantCreateRejectsMissingContentType(t *testing.T) {
 	h, _, _ := newObjectTestHandler(t)
 	r := newGrantTestRouter(h)
 	rr := httptest.NewRecorder()
-	r.ServeHTTP(rr, newGrantRequest(t, "/grants/1/reports", `{"method":"PUT","max_bytes":1024}`))
+	r.ServeHTTP(rr, newGrantRequest(t, "/grants/00000000-0000-0000-0000-000000000001/reports", `{"method":"PUT","max_bytes":1024}`))
 	if rr.Code != http.StatusBadRequest {
 		t.Fatalf("status = %d, want 400; body=%s", rr.Code, rr.Body.String())
 	}
@@ -158,7 +159,7 @@ func TestArtifactGrantCreateRejectsNonPositiveMaxBytes(t *testing.T) {
 	h, _, _ := newObjectTestHandler(t)
 	r := newGrantTestRouter(h)
 	rr := httptest.NewRecorder()
-	r.ServeHTTP(rr, newGrantRequest(t, "/grants/1/reports", `{"method":"PUT","content_type":"image/png","max_bytes":0}`))
+	r.ServeHTTP(rr, newGrantRequest(t, "/grants/00000000-0000-0000-0000-000000000001/reports", `{"method":"PUT","content_type":"image/png","max_bytes":0}`))
 	if rr.Code != http.StatusBadRequest {
 		t.Fatalf("status = %d, want 400; body=%s", rr.Code, rr.Body.String())
 	}
@@ -178,7 +179,7 @@ func TestArtifactGrantCreateRejectsPartialDigestDeclaration(t *testing.T) {
 		`{"method":"PUT","content_type":"image/png","max_bytes":1024,"digest":"` + strings.Repeat("00", 32) + `"}`,
 	} {
 		rr := httptest.NewRecorder()
-		r.ServeHTTP(rr, newGrantRequest(t, "/grants/1/reports", body))
+		r.ServeHTTP(rr, newGrantRequest(t, "/grants/00000000-0000-0000-0000-000000000001/reports", body))
 		if rr.Code != http.StatusBadRequest {
 			t.Fatalf("status = %d, want 400; body=%s", rr.Code, rr.Body.String())
 		}
@@ -189,7 +190,7 @@ func TestArtifactGrantCreateRejectsUnsupportedDigestAlgorithm(t *testing.T) {
 	h, _, _ := newObjectTestHandler(t)
 	r := newGrantTestRouter(h)
 	rr := httptest.NewRecorder()
-	r.ServeHTTP(rr, newGrantRequest(t, "/grants/1/reports",
+	r.ServeHTTP(rr, newGrantRequest(t, "/grants/00000000-0000-0000-0000-000000000001/reports",
 		`{"method":"PUT","content_type":"image/png","max_bytes":1024,"digest_alg":"md5","digest":"`+strings.Repeat("00", 16)+`"}`))
 	if rr.Code != http.StatusBadRequest {
 		t.Fatalf("status = %d, want 400; body=%s", rr.Code, rr.Body.String())
@@ -211,7 +212,7 @@ func TestArtifactGrantCreateRejectsMalformedDigest(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			rr := httptest.NewRecorder()
-			r.ServeHTTP(rr, newGrantRequest(t, "/grants/1/reports",
+			r.ServeHTTP(rr, newGrantRequest(t, "/grants/00000000-0000-0000-0000-000000000001/reports",
 				`{"method":"PUT","content_type":"image/png","max_bytes":1024,"digest_alg":"sha256","digest":"`+digest+`"}`))
 			if rr.Code != http.StatusBadRequest {
 				t.Fatalf("status = %d, want 400; body=%s", rr.Code, rr.Body.String())
@@ -226,7 +227,7 @@ func TestArtifactGrantCreateRejectsMalformedDigest(t *testing.T) {
 func createTestGrant(t *testing.T, r chi.Router, body string) string {
 	t.Helper()
 	rr := httptest.NewRecorder()
-	r.ServeHTTP(rr, newGrantRequest(t, "/grants/1/reports", body))
+	r.ServeHTTP(rr, newGrantRequest(t, "/grants/00000000-0000-0000-0000-000000000001/reports", body))
 	if rr.Code != http.StatusOK {
 		t.Fatalf("create grant: status = %d, want 200; body=%s", rr.Code, rr.Body.String())
 	}
@@ -239,7 +240,7 @@ func createTestGrant(t *testing.T, r chi.Router, body string) string {
 // difference.
 func simulateGrantUpload(t *testing.T, store *fakeStore, grantID, contentType string, content []byte) {
 	t.Helper()
-	ref, err := storage.NewObjectRef("1", "reports", grantID)
+	ref, err := storage.NewObjectRef("00000000-0000-0000-0000-000000000001", "reports", grantID)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -258,7 +259,7 @@ func TestArtifactGrantCommitProducesListableObjectAndConsumesGrant(t *testing.T)
 	simulateGrantUpload(t, store, grantID, "text/plain", content)
 
 	rr := httptest.NewRecorder()
-	r.ServeHTTP(rr, httptest.NewRequest(http.MethodPost, "/grants/1/"+grantID+":commit", nil))
+	r.ServeHTTP(rr, httptest.NewRequest(http.MethodPost, "/grants/00000000-0000-0000-0000-000000000001/"+grantID+":commit", nil))
 	if rr.Code != http.StatusOK {
 		t.Fatalf("status = %d, want 200; body=%s", rr.Code, rr.Body.String())
 	}
@@ -274,7 +275,7 @@ func TestArtifactGrantCommitProducesListableObjectAndConsumesGrant(t *testing.T)
 		t.Fatalf("resp = %+v", resp)
 	}
 
-	bucket, err := repo.GetBucket(t.Context(), 1, "reports")
+	bucket, err := repo.GetBucket(t.Context(), objectids.ProjectIDFromTestNumber(1), "reports")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -284,7 +285,7 @@ func TestArtifactGrantCommitProducesListableObjectAndConsumesGrant(t *testing.T)
 
 	// Single-use: a second commit on the same grant must fail.
 	rr2 := httptest.NewRecorder()
-	r.ServeHTTP(rr2, httptest.NewRequest(http.MethodPost, "/grants/1/"+grantID+":commit", nil))
+	r.ServeHTTP(rr2, httptest.NewRequest(http.MethodPost, "/grants/00000000-0000-0000-0000-000000000001/"+grantID+":commit", nil))
 	if rr2.Code != http.StatusConflict {
 		t.Fatalf("second commit: status = %d, want 409; body=%s", rr2.Code, rr2.Body.String())
 	}
@@ -306,7 +307,7 @@ func downloadGrantObject(t *testing.T, h *artifacts.Handler, key string) []byte 
 	r := chi.NewRouter()
 	r.Get("/objects/{projectID}/{bucket}/*", h.DownloadObject)
 	rr := httptest.NewRecorder()
-	r.ServeHTTP(rr, httptest.NewRequest(http.MethodGet, "/objects/1/reports/"+key, nil))
+	r.ServeHTTP(rr, httptest.NewRequest(http.MethodGet, "/objects/00000000-0000-0000-0000-000000000001/reports/"+key, nil))
 	if rr.Code != http.StatusOK {
 		t.Fatalf("download %q: status = %d; body=%s", key, rr.Code, rr.Body.String())
 	}
@@ -327,7 +328,7 @@ func TestArtifactGrantPresignedPutAfterCommitDoesNotChangeTheServedObject(t *tes
 	content := []byte("verified bytes")
 	digest := sha256.Sum256(content)
 	rr := httptest.NewRecorder()
-	r.ServeHTTP(rr, newGrantRequest(t, "/grants/1/reports", `{"method":"PUT","content_type":"text/plain","max_bytes":64,"digest_alg":"sha256","digest":"`+hex.EncodeToString(digest[:])+`"}`))
+	r.ServeHTTP(rr, newGrantRequest(t, "/grants/00000000-0000-0000-0000-000000000001/reports", `{"method":"PUT","content_type":"text/plain","max_bytes":64,"digest_alg":"sha256","digest":"`+hex.EncodeToString(digest[:])+`"}`))
 	if rr.Code != http.StatusOK {
 		t.Fatalf("create grant: status = %d; body=%s", rr.Code, rr.Body.String())
 	}
@@ -339,7 +340,7 @@ func TestArtifactGrantPresignedPutAfterCommitDoesNotChangeTheServedObject(t *tes
 	simulateGrantUpload(t, store, urlKey, "text/plain", content)
 
 	rr = httptest.NewRecorder()
-	r.ServeHTTP(rr, httptest.NewRequest(http.MethodPost, "/grants/1/"+grant.GrantID+":commit", nil))
+	r.ServeHTTP(rr, httptest.NewRequest(http.MethodPost, "/grants/00000000-0000-0000-0000-000000000001/"+grant.GrantID+":commit", nil))
 	if rr.Code != http.StatusOK {
 		t.Fatalf("commit: status = %d; body=%s", rr.Code, rr.Body.String())
 	}
@@ -363,7 +364,7 @@ func TestArtifactGrantPresignedPutAfterCommitDoesNotChangeTheServedObject(t *tes
 	if got := downloadGrantObject(t, h, grant.GrantID); !bytes.Equal(got, content) {
 		t.Fatalf("served %q after a post-commit PUT, want %q", got, content)
 	}
-	bucket, err := repo.GetBucket(t.Context(), 1, "reports")
+	bucket, err := repo.GetBucket(t.Context(), objectids.ProjectIDFromTestNumber(1), "reports")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -406,7 +407,7 @@ func TestArtifactGrantStagedCommitUsesTheServerSideCopy(t *testing.T) {
 	simulateGrantUpload(t, fake, grant+".upload", "text/plain", []byte("copied"))
 
 	rr := httptest.NewRecorder()
-	r.ServeHTTP(rr, httptest.NewRequest(http.MethodPost, "/grants/1/"+grant+":commit", nil))
+	r.ServeHTTP(rr, httptest.NewRequest(http.MethodPost, "/grants/00000000-0000-0000-0000-000000000001/"+grant+":commit", nil))
 	if rr.Code != http.StatusOK {
 		t.Fatalf("commit: status = %d; body=%s", rr.Code, rr.Body.String())
 	}
@@ -458,18 +459,31 @@ func TestArtifactGrantConcurrentStagedCommitsHaveOneWinnerAndKeepItsObject(t *te
 
 	commit := func() *httptest.ResponseRecorder {
 		rr := httptest.NewRecorder()
-		r.ServeHTTP(rr, httptest.NewRequest(http.MethodPost, "/grants/1/"+grant+":commit", nil))
+		r.ServeHTTP(rr, httptest.NewRequest(http.MethodPost, "/grants/00000000-0000-0000-0000-000000000001/"+grant+":commit", nil))
 		return rr
 	}
 	firstDone := make(chan *httptest.ResponseRecorder, 1)
 	go func() { firstDone <- commit() }()
-	<-store.entered
+	// The first commit must reach the copy. When it answers before that (a
+	// refusal), fail with its answer; without this the wait never ends.
+	select {
+	case <-store.entered:
+	case first := <-firstDone:
+		t.Fatalf("the first commit ended before its copy: status = %d; body=%s", first.Code, first.Body.String())
+	case <-time.After(30 * time.Second):
+		t.Fatal("the first commit never reached its copy")
+	}
 
 	second := commit()
 	// The still-valid URL is rewritten while the first commit is mid-copy.
 	simulateGrantUpload(t, fake, grant+".upload", "text/plain", []byte("second, longer bytes"))
 	close(store.release)
-	first := <-firstDone
+	var first *httptest.ResponseRecorder
+	select {
+	case first = <-firstDone:
+	case <-time.After(30 * time.Second):
+		t.Fatal("the first commit did not end after its copy was released")
+	}
 
 	var winner *httptest.ResponseRecorder
 	for _, rr := range []*httptest.ResponseRecorder{first, second} {
@@ -497,7 +511,7 @@ func TestArtifactGrantConcurrentStagedCommitsHaveOneWinnerAndKeepItsObject(t *te
 	if int64(len(served)) != committed.SizeBytes {
 		t.Fatalf("served %q (%d bytes), but the winning commit registered %d bytes", served, len(served), committed.SizeBytes)
 	}
-	bucket, err := repo.GetBucket(t.Context(), 1, "reports")
+	bucket, err := repo.GetBucket(t.Context(), objectids.ProjectIDFromTestNumber(1), "reports")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -519,14 +533,14 @@ func TestArtifactGrantStagedCommitCanBeRetriedAfterARejection(t *testing.T) {
 	simulateGrantUpload(t, store, grant+".upload", "text/plain", []byte("something else"))
 
 	rr := httptest.NewRecorder()
-	r.ServeHTTP(rr, httptest.NewRequest(http.MethodPost, "/grants/1/"+grant+":commit", nil))
+	r.ServeHTTP(rr, httptest.NewRequest(http.MethodPost, "/grants/00000000-0000-0000-0000-000000000001/"+grant+":commit", nil))
 	if rr.Code != http.StatusConflict {
 		t.Fatalf("first commit: status = %d, want 409; body=%s", rr.Code, rr.Body.String())
 	}
 
 	simulateGrantUpload(t, store, grant+".upload", "text/plain", content)
 	rr = httptest.NewRecorder()
-	r.ServeHTTP(rr, httptest.NewRequest(http.MethodPost, "/grants/1/"+grant+":commit", nil))
+	r.ServeHTTP(rr, httptest.NewRequest(http.MethodPost, "/grants/00000000-0000-0000-0000-000000000001/"+grant+":commit", nil))
 	if rr.Code != http.StatusOK {
 		t.Fatalf("retried commit: status = %d, want 200; body=%s", rr.Code, rr.Body.String())
 	}
@@ -545,24 +559,24 @@ func TestArtifactGrantStagedCommitWithMismatchedDigestDeletesTheCopy(t *testing.
 
 	declared := sha256.Sum256([]byte("expected"))
 	rr := httptest.NewRecorder()
-	r.ServeHTTP(rr, newGrantRequest(t, "/grants/1/reports", `{"method":"PUT","content_type":"text/plain","max_bytes":64,"digest_alg":"sha256","digest":"`+hex.EncodeToString(declared[:])+`"}`))
+	r.ServeHTTP(rr, newGrantRequest(t, "/grants/00000000-0000-0000-0000-000000000001/reports", `{"method":"PUT","content_type":"text/plain","max_bytes":64,"digest_alg":"sha256","digest":"`+hex.EncodeToString(declared[:])+`"}`))
 	grant := decodeGrantResponse(t, rr.Body)
 	urlKey := presignedGrantKey(t, grant.URL)
 	simulateGrantUpload(t, store, urlKey, "text/plain", []byte("something else"))
 
 	rr = httptest.NewRecorder()
-	r.ServeHTTP(rr, httptest.NewRequest(http.MethodPost, "/grants/1/"+grant.GrantID+":commit", nil))
+	r.ServeHTTP(rr, httptest.NewRequest(http.MethodPost, "/grants/00000000-0000-0000-0000-000000000001/"+grant.GrantID+":commit", nil))
 	if rr.Code != http.StatusConflict {
 		t.Fatalf("commit: status = %d, want 409; body=%s", rr.Code, rr.Body.String())
 	}
-	ref, err := storage.NewObjectRef("1", "reports", grant.GrantID)
+	ref, err := storage.NewObjectRef("00000000-0000-0000-0000-000000000001", "reports", grant.GrantID)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if _, err := store.Stat(t.Context(), ref); err == nil {
 		t.Fatal("the rejected copy is still at the final key")
 	}
-	bucket, err := repo.GetBucket(t.Context(), 1, "reports")
+	bucket, err := repo.GetBucket(t.Context(), objectids.ProjectIDFromTestNumber(1), "reports")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -580,7 +594,7 @@ func TestArtifactGrantCommitWithMismatchedDigestReturns409AndDeletesObject(t *te
 	simulateGrantUpload(t, store, grantID, "text/plain", []byte("different content actually uploaded"))
 
 	rr := httptest.NewRecorder()
-	r.ServeHTTP(rr, httptest.NewRequest(http.MethodPost, "/grants/1/"+grantID+":commit", nil))
+	r.ServeHTTP(rr, httptest.NewRequest(http.MethodPost, "/grants/00000000-0000-0000-0000-000000000001/"+grantID+":commit", nil))
 	if rr.Code != http.StatusConflict {
 		t.Fatalf("status = %d, want 409; body=%s", rr.Code, rr.Body.String())
 	}
@@ -608,7 +622,7 @@ func TestArtifactGrantCommitWithMismatchedMediaTypeReturns409AndDeletesObject(t 
 	simulateGrantUpload(t, store, grantID, "application/pdf", []byte("not actually a png"))
 
 	rr := httptest.NewRecorder()
-	r.ServeHTTP(rr, httptest.NewRequest(http.MethodPost, "/grants/1/"+grantID+":commit", nil))
+	r.ServeHTTP(rr, httptest.NewRequest(http.MethodPost, "/grants/00000000-0000-0000-0000-000000000001/"+grantID+":commit", nil))
 	if rr.Code != http.StatusConflict {
 		t.Fatalf("status = %d, want 409; body=%s", rr.Code, rr.Body.String())
 	}
@@ -636,7 +650,7 @@ func TestArtifactGrantCommitExceedingMaxBytesReturns413AndDeletesObject(t *testi
 	simulateGrantUpload(t, store, grantID, "text/plain", []byte("this is way more than 4 bytes"))
 
 	rr := httptest.NewRecorder()
-	r.ServeHTTP(rr, httptest.NewRequest(http.MethodPost, "/grants/1/"+grantID+":commit", nil))
+	r.ServeHTTP(rr, httptest.NewRequest(http.MethodPost, "/grants/00000000-0000-0000-0000-000000000001/"+grantID+":commit", nil))
 	if rr.Code != http.StatusRequestEntityTooLarge {
 		t.Fatalf("status = %d, want 413; body=%s", rr.Code, rr.Body.String())
 	}
@@ -649,7 +663,7 @@ func TestArtifactGrantCommitUnknownGrantReturns404(t *testing.T) {
 	h, _, _ := newObjectTestHandler(t)
 	r := newGrantTestRouter(h)
 	rr := httptest.NewRecorder()
-	r.ServeHTTP(rr, httptest.NewRequest(http.MethodPost, "/grants/1/00000000-0000-4000-8000-000000000000:commit", nil))
+	r.ServeHTTP(rr, httptest.NewRequest(http.MethodPost, "/grants/00000000-0000-0000-0000-000000000001/00000000-0000-4000-8000-000000000000:commit", nil))
 	if rr.Code != http.StatusNotFound {
 		t.Fatalf("status = %d, want 404; body=%s", rr.Code, rr.Body.String())
 	}
@@ -663,7 +677,7 @@ func TestArtifactGrantCommitMalformedGrantIDReturns404(t *testing.T) {
 	h, _, _ := newObjectTestHandler(t)
 	r := newGrantTestRouter(h)
 	rr := httptest.NewRecorder()
-	r.ServeHTTP(rr, httptest.NewRequest(http.MethodPost, "/grants/1/not-a-uuid:commit", nil))
+	r.ServeHTTP(rr, httptest.NewRequest(http.MethodPost, "/grants/00000000-0000-0000-0000-000000000001/not-a-uuid:commit", nil))
 	if rr.Code != http.StatusNotFound {
 		t.Fatalf("status = %d, want 404; body=%s", rr.Code, rr.Body.String())
 	}
@@ -683,7 +697,7 @@ func TestArtifactGrantCommitMalformedGrantIDVariantsReturn404(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			rr := httptest.NewRecorder()
-			r.ServeHTTP(rr, httptest.NewRequest(http.MethodPost, "/grants/1/"+id+":commit", nil))
+			r.ServeHTTP(rr, httptest.NewRequest(http.MethodPost, "/grants/00000000-0000-0000-0000-000000000001/"+id+":commit", nil))
 			if rr.Code != http.StatusNotFound {
 				t.Fatalf("status = %d, want 404; body=%s", rr.Code, rr.Body.String())
 			}
@@ -707,7 +721,7 @@ func TestArtifactGrantCommitExpiredGrantReturns412(t *testing.T) {
 	repo.grants[grantID] = grant
 
 	rr := httptest.NewRecorder()
-	r.ServeHTTP(rr, httptest.NewRequest(http.MethodPost, "/grants/1/"+grantID+":commit", nil))
+	r.ServeHTTP(rr, httptest.NewRequest(http.MethodPost, "/grants/00000000-0000-0000-0000-000000000001/"+grantID+":commit", nil))
 	if rr.Code != http.StatusPreconditionFailed {
 		t.Fatalf("status = %d, want 412; body=%s", rr.Code, rr.Body.String())
 	}
@@ -727,7 +741,7 @@ func TestArtifactGrantCommitWithEmptyBackendContentTypeReturns409(t *testing.T) 
 	simulateGrantUpload(t, store, grantID, "", []byte("no content-type reported by the backend"))
 
 	rr := httptest.NewRecorder()
-	r.ServeHTTP(rr, httptest.NewRequest(http.MethodPost, "/grants/1/"+grantID+":commit", nil))
+	r.ServeHTTP(rr, httptest.NewRequest(http.MethodPost, "/grants/00000000-0000-0000-0000-000000000001/"+grantID+":commit", nil))
 	if rr.Code != http.StatusConflict {
 		t.Fatalf("status = %d, want 409; body=%s", rr.Code, rr.Body.String())
 	}
@@ -756,13 +770,13 @@ func TestArtifactGrantCommitWithEmptyBackendContentTypeReturns409(t *testing.T) 
 func TestArtifactGrantCommitExceedingProjectQuotaReturns413AndRollsBack(t *testing.T) {
 	h, repo, store := newObjectTestHandler(t)
 	limit := int64(150)
-	repo.setPolicy(repos.ProjectStoragePolicy{ProjectID: 1, MaxTotalBytes: &limit})
+	repo.setPolicy(repos.ProjectStoragePolicy{ProjectID: objectids.ProjectIDFromTestNumber(1), MaxTotalBytes: &limit})
 	r := newGrantTestRouter(h)
 
 	firstGrantID := createTestGrant(t, r, `{"method":"PUT","content_type":"text/plain","max_bytes":1024}`)
 	simulateGrantUpload(t, store, firstGrantID, "text/plain", bytes.Repeat([]byte("A"), 100))
 	firstRR := httptest.NewRecorder()
-	r.ServeHTTP(firstRR, httptest.NewRequest(http.MethodPost, "/grants/1/"+firstGrantID+":commit", nil))
+	r.ServeHTTP(firstRR, httptest.NewRequest(http.MethodPost, "/grants/00000000-0000-0000-0000-000000000001/"+firstGrantID+":commit", nil))
 	if firstRR.Code != http.StatusOK {
 		t.Fatalf("first commit: status = %d, want 200; body=%s", firstRR.Code, firstRR.Body.String())
 	}
@@ -770,7 +784,7 @@ func TestArtifactGrantCommitExceedingProjectQuotaReturns413AndRollsBack(t *testi
 	secondGrantID := createTestGrant(t, r, `{"method":"PUT","content_type":"text/plain","max_bytes":1024}`)
 	simulateGrantUpload(t, store, secondGrantID, "text/plain", bytes.Repeat([]byte("B"), 100))
 	secondRR := httptest.NewRecorder()
-	r.ServeHTTP(secondRR, httptest.NewRequest(http.MethodPost, "/grants/1/"+secondGrantID+":commit", nil))
+	r.ServeHTTP(secondRR, httptest.NewRequest(http.MethodPost, "/grants/00000000-0000-0000-0000-000000000001/"+secondGrantID+":commit", nil))
 	if secondRR.Code != http.StatusRequestEntityTooLarge {
 		t.Fatalf("second commit: status = %d, want 413; body=%s", secondRR.Code, secondRR.Body.String())
 	}
@@ -791,7 +805,7 @@ func TestArtifactGrantCommitExceedingProjectQuotaReturns413AndRollsBack(t *testi
 		t.Fatalf("expected only the first commit's object to remain in the store, got %d objects", store.objectCount())
 	}
 	// ...nor count toward the project's metadata total.
-	total, err := repo.SumProjectBytes(t.Context(), 1)
+	total, err := repo.SumProjectBytes(t.Context(), objectids.ProjectIDFromTestNumber(1))
 	if err != nil {
 		t.Fatalf("SumProjectBytes: %v", err)
 	}
@@ -802,7 +816,7 @@ func TestArtifactGrantCommitExceedingProjectQuotaReturns413AndRollsBack(t *testi
 	// The grant itself is not marked consumed on rollback — the plan's
 	// existing rejectCommit path deletes the object but does not, and must
 	// not, call MarkTransferGrantConsumed on a rejected commit.
-	if _, err := repo.GetTransferGrant(t.Context(), secondGrantID, 1); err != nil {
+	if _, err := repo.GetTransferGrant(t.Context(), secondGrantID, objectids.ProjectIDFromTestNumber(1)); err != nil {
 		t.Fatalf("GetTransferGrant after rollback: %v", err)
 	}
 }
@@ -819,7 +833,7 @@ func TestArtifactGrantCommitNonPutGrantReturns400(t *testing.T) {
 	const grantID = "11111111-2222-4333-8444-555555555555"
 	if _, err := repo.CreateTransferGrant(t.Context(), repos.NewTransferGrantInput{
 		ID:          grantID,
-		ProjectID:   1,
+		ProjectID:   objectids.ProjectIDFromTestNumber(1),
 		BucketID:    1,
 		Key:         grantID,
 		Method:      "GET",
@@ -831,7 +845,7 @@ func TestArtifactGrantCommitNonPutGrantReturns400(t *testing.T) {
 	}
 
 	rr := httptest.NewRecorder()
-	r.ServeHTTP(rr, httptest.NewRequest(http.MethodPost, "/grants/1/"+grantID+":commit", nil))
+	r.ServeHTTP(rr, httptest.NewRequest(http.MethodPost, "/grants/00000000-0000-0000-0000-000000000001/"+grantID+":commit", nil))
 	if rr.Code != http.StatusBadRequest {
 		t.Fatalf("status = %d, want 400; body=%s", rr.Code, rr.Body.String())
 	}
@@ -876,7 +890,7 @@ func TestArtifactGrantCreateEmitsAuditLogOnSuccess(t *testing.T) {
 	r := newGrantTestRouter(h)
 
 	rr := httptest.NewRecorder()
-	r.ServeHTTP(rr, newGrantRequest(t, "/grants/1/reports", `{"method":"PUT","content_type":"image/png","max_bytes":1024}`))
+	r.ServeHTTP(rr, newGrantRequest(t, "/grants/00000000-0000-0000-0000-000000000001/reports", `{"method":"PUT","content_type":"image/png","max_bytes":1024}`))
 	if rr.Code != http.StatusOK {
 		t.Fatalf("status = %d, want 200; body=%s", rr.Code, rr.Body.String())
 	}
@@ -896,7 +910,7 @@ func TestArtifactGrantCreateEmitsAuditLogOnSuccess(t *testing.T) {
 		"operation":  "grant_issued",
 		"bucket":     "reports",
 		"key":        resp.GrantID,
-		"project_id": "1",
+		"project_id": "00000000-0000-0000-0000-000000000001",
 		"outcome":    "success",
 	}
 	for k, wantV := range want {

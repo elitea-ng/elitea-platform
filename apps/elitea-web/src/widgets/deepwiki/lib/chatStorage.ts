@@ -40,21 +40,21 @@ import type { ProjectId, ToolkitId } from '@elitea/client-core/ids';
 const store = createStorage('local');
 
 /** The key the pre-server drawer kept its whole conversation under. */
-function legacyMessagesKey(projectId: ProjectId | string, toolkitId: ToolkitId | string): string {
+function legacyMessagesKey(projectId: ProjectId, toolkitId: ToolkitId): string {
   return `deepwiki.chat.${projectId}.${toolkitId}`;
 }
 
-function capabilityKey(projectId: ProjectId | string, toolkitId: ToolkitId | string): string {
+function capabilityKey(projectId: ProjectId, toolkitId: ToolkitId): string {
   return `deepwiki.chat.capability.${projectId}.${toolkitId}`;
 }
 
-function conversationKey(projectId: ProjectId | string, toolkitId: ToolkitId | string): string {
+function conversationKey(projectId: ProjectId, toolkitId: ToolkitId): string {
   return `deepwiki.chat.conversation.${projectId}.${toolkitId}`;
 }
 
 export function createWikiChatStorage(
-  projectId: ProjectId | string,
-  toolkitId: ToolkitId | string,
+  projectId: ProjectId,
+  toolkitId: ToolkitId,
 ): ChatStorage {
   const forCapability = capabilityKey(projectId, toolkitId);
 
@@ -94,8 +94,8 @@ export interface WikiConversationKey {
 }
 
 export function createWikiConversationKey(
-  projectId: ProjectId | string,
-  toolkitId: ToolkitId | string,
+  projectId: ProjectId,
+  toolkitId: ToolkitId,
   newId: () => string,
 ): WikiConversationKey {
   const key = conversationKey(projectId, toolkitId);
@@ -127,8 +127,8 @@ export function createWikiConversationKey(
  * rejected value into null, so there is one rule and not two.
  */
 export function readLocalWikiMessages(
-  projectId: ProjectId | string,
-  toolkitId: ToolkitId | string,
+  projectId: ProjectId,
+  toolkitId: ToolkitId,
 ): readonly ChatMessage[] {
   const stored = store.getJSON<readonly ChatMessage[]>(
     legacyMessagesKey(projectId, toolkitId),
@@ -147,8 +147,8 @@ export function readLocalWikiMessages(
  * has not already got back.
  */
 export function forgetLocalWikiMessages(
-  projectId: ProjectId | string,
-  toolkitId: ToolkitId | string,
+  projectId: ProjectId,
+  toolkitId: ToolkitId,
 ): void {
   store.remove(legacyMessagesKey(projectId, toolkitId));
 }

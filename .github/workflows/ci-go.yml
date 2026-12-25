@@ -40,6 +40,8 @@ jobs:
           fetch-depth: 0
       # eng-runner: caches and TMPDIR on the work volume (does nothing on hosted).
       - uses: ./.github/actions/eng-runner-env
+        with:
+          node: "true"
       - name: Did the contracts change?
         id: changes
         env:
@@ -122,7 +124,22 @@ jobs:
         if: steps.changes.outputs.changed == 'true'
         env:
           BASE: ${{ steps.changes.outputs.base }}
-        run: '"$ELITEA_PROTO_GO_TOOLS/buf" breaking libs/proto --against ".git#ref=${BASE},subdir=libs/proto"'
+        # A deliberate break (ADR-0068: ids become GUID text in one change) is
+        # listed finding by finding in libs/proto/breaking-allowed.json; every
+        # other finding still fails, and a dropped field must have its number
+        # reserved (scripts/ci/check-proto-breaking.mjs). buf exits 100 when it
+        # finds a break; any other non-zero exit is a failure of buf itself.
+        run: |
+          findings="$RUNNER_TEMP/buf-breaking.jsonl"
+          status=0
+          "$ELITEA_PROTO_GO_TOOLS/buf" breaking libs/proto --error-format=json \
+            --against ".git#ref=${BASE},subdir=libs/proto" > "$findings" || status=$?
+          if [ "$status" != 0 ] && [ "$status" != 100 ]; then
+            cat "$findings"
+            echo "::error::buf breaking failed with exit code ${status}"
+            exit 1
+          fi
+          node scripts/ci/check-proto-breaking.mjs "$findings"
       - name: Generated stubs match the contracts
         if: steps.changes.outputs.changed == 'true'
         run: |
@@ -145,9 +162,16 @@ jobs:
       - uses: actions/checkout@v7
       # eng-runner: caches and TMPDIR on the work volume (does nothing on hosted).
       - uses: ./.github/actions/eng-runner-env
+        with:
+          node: "true"
       - uses: sqlc-dev/setup-sqlc@v5
         with:
           sqlc-version: "1.31.1"
+      # The schema that sqlc reads is the schema after the switch to GUIDs (ADR-0068),
+      # derived from migrations/id_columns.json. A column that moves must be uuid
+      # there and have its objectids override in sqlc.yaml.
+      - name: The sqlc schema is the schema after the switch
+        run: node scripts/guid-switch/sqlc-schema.mjs --check
       - name: Generate and vet type-safe SQL
         working-directory: services/elitea-main
         run: |
@@ -330,6 +354,8 @@ jobs:
       - uses: actions/checkout@v7
       # eng-runner: caches and TMPDIR on the work volume (does nothing on hosted).
       - uses: ./.github/actions/eng-runner-env
+        with:
+          node: "true"
       - uses: actions/setup-go@v7
         with:
           # The cache is .github/actions/go-cache below: setup-go's own
@@ -349,6 +375,9 @@ jobs:
             libs/go/*/go.sum
             libs/proto/gen/go/go.sum
 
+      # The server types of the ids are objectids types (ADR-0068): the spec is copied
+      # with x-go-type on each id, and the generator reads the copy. v2.yaml is not changed.
+      - uses: ./.github/actions/ci-scripts-deps
       - name: Verify generated OpenAPI server is current
         run: |
           set -euo pipefail
@@ -363,9 +392,10 @@ jobs:
             echo "::warning::go install $module failed (attempt $attempt); retrying"
             sleep $((attempt * 10))
           done
+          node scripts/guid-switch/server-types.mjs "$RUNNER_TEMP/v2-server.yaml"
           cd services/elitea-main
           "$tools/oapi-codegen" \
-            --config api/openapi/oapi-codegen.yaml api/openapi/v2.yaml
+            --config api/openapi/oapi-codegen.yaml "$RUNNER_TEMP/v2-server.yaml"
           git diff --exit-code -- internal/api/generated/api.gen.go
 
       # The response SHAPE each listed handler writes, against what the SPA
@@ -658,7 +688,11 @@ jobs:
           # workspace-run.sh runs only these packages and names each module
           # it leaves to another shard.
           ELITEA_GO_PACKAGES_FILE: "${{ runner.temp }}/go-shard-packages.tsv"
-
+          # The limit of ONE package. internal/infra/db/repos has over 2,000
+          # tests, each with its own copy of the converted database, and needs
+          # more than 15 minutes on a busy runner. A test that waits for ever
+          # still ends with its stack.
+          ELITEA_GO_TEST_TIMEOUT: 25m
           S3_ENDPOINT_URL: "http://127.0.0.1:19000"
           S3_ACCESS_KEY: "testaccesskey"
           S3_SECRET_KEY: "testsecretkey"
@@ -856,8 +890,11 @@ jobs:
           --health-retries=10
     steps:
       - uses: actions/checkout@v7
-      # eng-runner: caches and TMPDIR on the work volume. Does nothing on a hosted runner.
+      # eng-runner: caches and TMPDIR on the work volume, and node (none in its
+      # image) for the failure report of the script. Does nothing on a hosted runner.
       - uses: ./.github/actions/eng-runner-env
+        with:
+          node: "true"
       # eng-runner: the services block's PostgreSQL as a process.
       # Does nothing on a hosted runner, where the services block runs them.
       - name: Start the services as processes (eng-runner)
@@ -883,7 +920,9 @@ jobs:
             libs/go/*/go.sum
             libs/proto/gen/go/go.sum
       - name: Check the editor fixture CI gate
-        run: python3 -m unittest discover -s scripts/go/tests -p 'test_editor_lifecycle_ci.py' -v
+        run: |
+          python3 -m unittest discover -s scripts/go/tests -p 'test_editor_lifecycle_ci.py' -v
+          node --test scripts/go/editor-lifecycle-failures.test.mjs
       - name: Run required editor PostgreSQL acceptance
         env:
           ELITEA_EDITOR_TEST_DATABASE_URL: "postgres://postgres:editor_fixture@127.0.0.1:15444/elitea_it_editor_lifecycle_20261002?sslmode=disable"
@@ -1125,10 +1164,12 @@ jobs:
             libs/proto/gen/go/go.sum
       - name: Run database integration tests
         env:
-          INTEGRATION_DATABASE_URL: postgres://elitea:elitea@localhost:5432/elitea?sslmode=disable
+          # The test database helper (internal/infra/db/dbtest) builds the converted
+          # template on this server first, which takes most of the time.
+          ELITEA_TEST_DATABASE_URL: postgres://elitea:elitea@localhost:5432/elitea?sslmode=disable
         run: |
           cd services/elitea-main
-          go test -count=1 -timeout=120s ./tests/integration/
+          go test -count=1 -timeout=600s ./tests/integration/
 
   # The `container-scan` job that PR #432 added here (issue #224) now lives in
   # .github/workflows/ci-image-scan.yml (since 2026-10-20 the nightly scan of

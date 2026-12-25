@@ -57,22 +57,22 @@ func TestCurrentModelCatalogRouteBindsCurrentPathAndSafeReadPermission(t *testin
 		authConfig      apimw.AuthConfig
 		permissions     auth.PermissionResolver
 	}{
-		"missing reader":         {publicProjectID: 1, authConfig: authConfig, permissions: permissions},
+		"missing reader":         {publicProjectID: objectids.ProjectIDFromTestNumber(1), authConfig: authConfig, permissions: permissions},
 		"missing public project": {reader: reader, authConfig: authConfig, permissions: permissions},
 		"missing principal": {
-			reader: reader, publicProjectID: 1,
+			reader: reader, publicProjectID: objectids.ProjectIDFromTestNumber(1),
 			authConfig: apimw.AuthConfig{FormSessions: authtest.FormSessions{}}, permissions: permissions,
 		},
 		"no credential reader": {
-			reader: reader, publicProjectID: 1,
+			reader: reader, publicProjectID: objectids.ProjectIDFromTestNumber(1),
 			authConfig: apimw.AuthConfig{PrincipalValidator: principal}, permissions: permissions,
 		},
-		"missing permissions": {reader: reader, publicProjectID: 1, authConfig: authConfig},
+		"missing permissions": {reader: reader, publicProjectID: objectids.ProjectIDFromTestNumber(1), authConfig: authConfig},
 	} {
 		t.Run(name, func(t *testing.T) {
 			if _, err := handler.NewCurrentModelCatalogRoute(
 				test.reader,
-				objectids.ProjectIDFromInt64(int64(test.publicProjectID)),
+				test.publicProjectID,
 				test.authConfig,
 				test.permissions,
 			); !errors.Is(err, handler.ErrInvalidCurrentModelCatalogRoute) {
@@ -85,16 +85,16 @@ func TestCurrentModelCatalogRouteBindsCurrentPathAndSafeReadPermission(t *testin
 func TestCurrentModelCatalogRoutePreservesSelectionAndResponse(t *testing.T) {
 	reader := &currentModelCatalogReaderStub{
 		get: func(_ context.Context, query configurationapp.CurrentModelCatalogQuery) (configurationapp.CurrentModelCatalogResponse, error) {
-			if query.ProjectID != 7 || query.PublicProjectID != 1 ||
+			if query.ProjectID != objectids.ProjectIDFromTestNumber(7) || query.PublicProjectID != objectids.ProjectIDFromTestNumber(1) ||
 				query.Section != configurationapp.CurrentModelSectionEmbedding || !query.IncludeShared {
 				t.Fatalf("unexpected model query: %+v", query)
 			}
 			name := "embed-current"
-			projectID := objectids.ProjectID(7)
+			projectID := objectids.ProjectIDFromTestNumber(7)
 			return configurationapp.CurrentModelCatalogResponse{
 				Total: 1,
 				Items: []configurationapp.CurrentModelCatalogItem{{
-					Name: name, ProjectID: objectids.ProjectIDFromInt64(int64(projectID)), Shared: false, Default: true,
+					Name: name, ProjectID: projectID, Shared: false, Default: true,
 				}},
 				DefaultModelName:      &name,
 				DefaultModelProjectID: &projectID,
@@ -104,7 +104,7 @@ func TestCurrentModelCatalogRoutePreservesSelectionAndResponse(t *testing.T) {
 	permissionCalls := 0
 	permissions := permissionResolverFunc(func(_ context.Context, user auth.User, mode, projectID string) (auth.PermissionResolution, error) {
 		permissionCalls++
-		if user.UserID != "11" || mode != auth.PermissionModeDefault || projectID != "7" {
+		if user.UserID != "11" || mode != auth.PermissionModeDefault || projectID != "00000000-0000-0000-0000-000000000007" {
 			t.Fatalf("permission input user=%+v mode=%q project=%q", user, mode, projectID)
 		}
 		return auth.PermissionResolution{UserID: 11, Permissions: []string{handler.CurrentModelCatalogPermission}}, nil
@@ -114,7 +114,7 @@ func TestCurrentModelCatalogRoutePreservesSelectionAndResponse(t *testing.T) {
 	response := httptest.NewRecorder()
 	route.ServeHTTP(response, currentReadRequest(
 		http.MethodGet,
-		"/api/v2/configurations/models/007?section=EmBeDdInG&include_shared=TrUe",
+		"/api/v2/configurations/models/00000000-0000-0000-0000-000000000007?section=EmBeDdInG&include_shared=TrUe",
 		"10.0.0.8:43120",
 	))
 
@@ -122,7 +122,7 @@ func TestCurrentModelCatalogRoutePreservesSelectionAndResponse(t *testing.T) {
 		t.Fatalf("status=%d reader_calls=%d permission_calls=%d body=%s", response.Code, reader.calls, permissionCalls, response.Body.String())
 	}
 	for _, fragment := range []string{
-		`"total":1`, `"name":"embed-current"`, `"project_id":7`,
+		`"total":1`, `"name":"embed-current"`, `"project_id":"00000000-0000-0000-0000-000000000007"`,
 		`"shared":false`, `"default":true`, `"default_model_name":"embed-current"`,
 	} {
 		if !strings.Contains(response.Body.String(), fragment) {
@@ -148,7 +148,7 @@ func TestCurrentModelCatalogRouteDefaultsToLLMAndFailsClosed(t *testing.T) {
 	invalid := httptest.NewRecorder()
 	route.ServeHTTP(invalid, currentReadRequest(
 		http.MethodGet,
-		"/api/v2/configurations/models/7",
+		"/api/v2/configurations/models/00000000-0000-0000-0000-000000000007",
 		"10.0.0.8:43120",
 	))
 	if invalid.Code != http.StatusBadRequest || invalid.Body.String() != "{\"error\":\"invalid model catalog request\"}\n" {
@@ -160,7 +160,7 @@ func TestCurrentModelCatalogRouteDefaultsToLLMAndFailsClosed(t *testing.T) {
 	unknownResponse := httptest.NewRecorder()
 	unknown.ServeHTTP(unknownResponse, currentReadRequest(
 		http.MethodGet,
-		"/api/v2/configurations/models/7?section=unknown-current-section",
+		"/api/v2/configurations/models/00000000-0000-0000-0000-000000000007?section=unknown-current-section",
 		"10.0.0.8:43120",
 	))
 	if unknownResponse.Code != http.StatusOK || unknownReader.calls != 0 ||
@@ -177,7 +177,7 @@ func TestCurrentModelCatalogRouteDefaultsToLLMAndFailsClosed(t *testing.T) {
 	response := httptest.NewRecorder()
 	denied.ServeHTTP(response, currentReadRequest(
 		http.MethodGet,
-		"/api/v2/configurations/models/7",
+		"/api/v2/configurations/models/00000000-0000-0000-0000-000000000007",
 		"10.0.0.8:43120",
 	))
 	if response.Code != http.StatusForbidden || deniedReader.calls != 0 {
@@ -194,7 +194,7 @@ func newCurrentModelCatalogRoute(
 	principal := currentReadPrincipalValidatorFunc(func(_ context.Context, user auth.User) (auth.User, error) { return user, nil })
 	route, err := handler.NewCurrentModelCatalogRoute(
 		reader,
-		1,
+		objectids.ProjectIDFromTestNumber(1),
 		apimw.AuthConfig{PrincipalValidator: principal, FormSessions: authtest.FormSessions{}},
 		permissions,
 	)

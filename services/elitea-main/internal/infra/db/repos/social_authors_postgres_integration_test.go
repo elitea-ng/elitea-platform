@@ -3,11 +3,13 @@ package repos
 import (
 	"context"
 	"errors"
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/testpg"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"os"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/testpg"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/db/sqlcgen"
 	"github.com/jackc/pgx/v5"
@@ -68,7 +70,7 @@ CREATE TABLE public.auth_core__user (
 );
 CREATE TABLE public.auth_core__project_user_role (
     id integer PRIMARY KEY,
-    project_id integer NOT NULL,
+    project_id uuid NOT NULL,
     user_id integer,
     role_id integer,
     UNIQUE (project_id, user_id, role_id)
@@ -84,14 +86,14 @@ CREATE TABLE centry.social_users (
 INSERT INTO public.auth_core__user (id, email, name, last_login, suspended) VALUES
     (1, 'member@example.test', 'Member', TIMESTAMP '2026-07-27 11:12:13', false),
     (2, NULL, NULL, NULL, true),
-    (3, 'system_user_7@centry.user', 'Project system', NULL, false),
+    (3, 'system_user_00000000-0000-0000-0000-000000000007@centry.user', 'Project system', NULL, false),
     (4, 'other-project@example.test', 'Other project', NULL, false);
 INSERT INTO public.auth_core__project_user_role (id, project_id, user_id, role_id) VALUES
-    (11, 7, 1, 101),
-    (12, 7, 1, 102),
-    (13, 7, 2, 103),
-    (14, 7, 3, 104),
-    (15, 8, 4, 105);
+    (11, '00000000-0000-0000-0000-000000000007', 1, 101),
+    (12, '00000000-0000-0000-0000-000000000007', 1, 102),
+    (13, '00000000-0000-0000-0000-000000000007', 2, 103),
+    (14, '00000000-0000-0000-0000-000000000007', 3, 104),
+    (15, '00000000-0000-0000-0000-000000000008', 4, 105);
 INSERT INTO centry.social_users (id, user_id, avatar) VALUES
     (21, 1, 'avatar-data'),
     (22, 3, 'system-avatar'),
@@ -103,7 +105,7 @@ INSERT INTO centry.social_users (id, user_id, avatar) VALUES
 	if err != nil {
 		t.Fatal(err)
 	}
-	authors, err := repository.ListCurrentProjectAuthors(ctx, 7)
+	authors, err := repository.ListCurrentProjectAuthors(ctx, objectids.ProjectIDFromTestNumber(7))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -120,11 +122,11 @@ INSERT INTO centry.social_users (id, user_id, avatar) VALUES
 		t.Fatalf("nullable/suspended author=%+v", authors[1])
 	}
 
-	empty, err := repository.ListCurrentProjectAuthors(ctx, 99)
+	empty, err := repository.ListCurrentProjectAuthors(ctx, objectids.ProjectIDFromTestNumber(99))
 	if err != nil || empty == nil || len(empty) != 0 {
 		t.Fatalf("empty-membership authors=%#v error=%v", empty, err)
 	}
-	otherProject, err := repository.ListCurrentProjectAuthors(ctx, 8)
+	otherProject, err := repository.ListCurrentProjectAuthors(ctx, objectids.ProjectIDFromTestNumber(8))
 	if err != nil || len(otherProject) != 1 || otherProject[0].ID != 4 {
 		t.Fatalf("other-project authors=%+v error=%v", otherProject, err)
 	}
@@ -146,10 +148,10 @@ JOIN public.auth_core__user AS user_account
     ON user_account.id = assignment.user_id
 LEFT JOIN centry.social_users AS social_user
     ON social_user.user_id = user_account.id
-WHERE assignment.project_id = $1::integer
+WHERE assignment.project_id = $1::uuid
   AND user_account.email IS DISTINCT FROM
-      ('system_user_' || $1::integer::text || '@centry.user')
-ORDER BY user_account.id`, int32(7))
+      ('system_user_' || $1::uuid::text || '@centry.user')
+ORDER BY user_account.id`, objectids.ProjectIDFromTestNumber(7))
 	if err != nil {
 		t.Fatal(err)
 	}

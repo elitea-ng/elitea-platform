@@ -77,9 +77,9 @@ func (h *Handler) RevalidateConfiguration(w http.ResponseWriter, r *http.Request
 	}
 	ctx := r.Context()
 
-	pID, convErr := objectids.ParseProjectID(projectID)
-	if convErr != nil {
-		apierr.WriteStatus(w, http.StatusBadRequest, "invalid project")
+	pID, parsed := objectids.Param[objectids.ProjectID](projectID)
+	if !parsed {
+		apierr.WriteStatus(w, http.StatusNotFound, "project not found")
 		return
 	}
 	if h.pool == nil {

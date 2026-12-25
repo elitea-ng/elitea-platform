@@ -21,7 +21,7 @@ var signalFixtureNames = []string{
 	"chain_link.golden.json",
 }
 
-const signalFixturesDir = "../../../../libs/jsonschema/audit/v1/fixtures"
+const signalFixturesDir = "../../../../libs/jsonschema/audit/v2/fixtures"
 
 func loadSignalFixture(t *testing.T, name string) map[string]any {
 	t.Helper()
@@ -173,7 +173,7 @@ func TestSignalOnNonSignalSourceRefused(t *testing.T) {
 	for _, name := range []string{"admin_audit_role_use", "admin_audit_no_roles"} {
 		t.Run(name, func(t *testing.T) {
 			v := map[string]any{}
-			raw, err := os.ReadFile(filepath.Join("../../../../libs/jsonschema/audit/v1/testdata", name+".golden.json"))
+			raw, err := os.ReadFile(filepath.Join("../../../../libs/jsonschema/audit/v2/testdata", name+".golden.json"))
 			if err != nil {
 				t.Fatal(err)
 			}

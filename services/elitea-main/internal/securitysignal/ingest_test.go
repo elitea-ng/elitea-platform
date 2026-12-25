@@ -90,7 +90,7 @@ func (f fixedOverride) SeverityOverride(context.Context, pgx.Tx, objectids.Proje
 
 func validInput() Input {
 	return Input{
-		EventID: uuid.NewString(), Time: time.Date(2026, 12, 2, 9, 0, 0, 0, time.UTC), ProjectID: 7,
+		EventID: uuid.NewString(), Time: time.Date(2026, 12, 2, 9, 0, 0, 0, time.UTC), ProjectID: objectids.ProjectIDFromTestNumber(uint64(7)),
 		Actor: InputActor{Type: "user", UserID: 11, Role: "affected"},
 		Type:  "content.prompt_injection", Disposition: DispositionBlocked,
 	}
@@ -208,7 +208,7 @@ func TestSeverityOverridesAndTheFloor(t *testing.T) {
 		{"an override", validInput, SeverityCritical, SeverityCritical, []Severity{"", SeverityHigh, SeverityCritical}},
 		{"an override below a floor type's default is ignored", func() Input {
 			in := validInput()
-			in.Type, in.Disposition, in.ProjectID = "platform.signal_dropped", DispositionObserved, 0
+			in.Type, in.Disposition, in.ProjectID = "platform.signal_dropped", DispositionObserved, objectids.ProjectIDFromTestNumber(uint64(0))
 			in.Actor = InputActor{Type: "system", ID: "elitea-main"}
 			return in
 		}, SeverityLow, SeverityHigh, []Severity{"", SeverityHigh}},
@@ -261,14 +261,14 @@ func TestOwningProject(t *testing.T) {
 		if !ok {
 			t.Fatalf("%s is not registered", c.typ)
 		}
-		if got := owningProject(Input{ProjectID: objectids.ProjectIDFromInt64(c.project), SpansProjects: c.spans}, typ); got != c.expected {
+		if got := numberOfTestProject(owningProject(Input{ProjectID: objectids.ProjectIDFromTestNumber(uint64(c.project)), SpansProjects: c.spans}, typ)); got != c.expected {
 			t.Errorf("%s: partition %d, want %d", c.name, got, c.expected)
 		}
 	}
 }
 
 func TestAttributionIsNeverUpgraded(t *testing.T) {
-	known := runFacts{known: true, projectID: 4}
+	known := runFacts{known: true, projectID: objectids.ProjectIDFromTestNumber(uint64(4))}
 	cases := []struct {
 		caller, execution string
 		projectID         int64
@@ -288,11 +288,11 @@ func TestAttributionIsNeverUpgraded(t *testing.T) {
 		{AttributionUnresolved, "exec", 4, known, AttributionUnresolved, false},
 	}
 	// A platform signal that names the run's project (partition 0, project 4).
-	if got, attach := attributionOf(prepared{in: Input{ExecutionID: "exec", ProjectID: 4}, projectID: 0}, known); got != AttributionResolved || !attach {
+	if got, attach := attributionOf(prepared{in: Input{ExecutionID: "exec", ProjectID: objectids.ProjectIDFromTestNumber(uint64(4))}, projectID: objectids.ProjectIDFromTestNumber(uint64(0))}, known); got != AttributionResolved || !attach {
 		t.Errorf("a platform signal naming the run's project: %q/%v", got, attach)
 	}
 	for _, c := range cases {
-		p := prepared{in: Input{Attribution: c.caller, ExecutionID: c.execution, ProjectID: objectids.ProjectIDFromInt64(c.projectID)}, projectID: objectids.ProjectIDFromInt64(c.projectID)}
+		p := prepared{in: Input{Attribution: c.caller, ExecutionID: c.execution, ProjectID: objectids.ProjectIDFromTestNumber(uint64(c.projectID))}, projectID: objectids.ProjectIDFromTestNumber(uint64(c.projectID))}
 		got, attach := attributionOf(p, c.facts)
 		if got != c.want || attach != c.attach {
 			t.Errorf("caller %q execution %q project %d: got %q/%v, want %q/%v", c.caller, c.execution, c.projectID, got, attach, c.want, c.attach)
@@ -323,20 +323,20 @@ func TestIngestBatchCountsEverythingWhenItFails(t *testing.T) {
 func TestOnlyAnApplicationTargetGetsTheRunsRelease(t *testing.T) {
 	ing := NewIngester(IngesterConfig{Keys: testKeys()})
 	app, release := int64(42), int64(8)
-	facts := runFacts{known: true, projectID: 7, applicationID: new(objectids.ApplicationIDFromInt64(app)), releaseID: &release}
+	facts := runFacts{known: true, projectID: objectids.ProjectIDFromTestNumber(uint64(7)), applicationID: new(objectids.ApplicationIDFromTestNumber(uint64(app))), releaseID: &release}
 	for _, c := range []struct {
 		target *Target
 		want   string
 	}{
 		{nil, "8"},
-		{&Target{Type: "application", ID: "42"}, "8"},
+		{&Target{Type: "application", ID: objectids.ApplicationIDFromTestNumber(42).String()}, "8"},
 		{&Target{Type: "toolkit", ID: "42"}, ""},
-		{&Target{Type: "application", ID: "43", ReleaseID: "3"}, "3"},
+		{&Target{Type: "application", ID: objectids.ApplicationIDFromTestNumber(43).String(), ReleaseID: "3"}, "3"},
 	} {
 		in := validInput()
 		in.Actor = InputActor{Type: "system", ID: "elitea-main"}
 		in.ExecutionID, in.Target = "exec", c.target
-		e, _, err := ing.entry(context.Background(), nil, prepared{in: in, projectID: 7, severity: SeverityHigh, defaultSeverity: SeverityHigh, origin: OriginServer}, facts)
+		e, _, err := ing.entry(context.Background(), nil, prepared{in: in, projectID: objectids.ProjectIDFromTestNumber(uint64(7)), severity: SeverityHigh, defaultSeverity: SeverityHigh, origin: OriginServer}, facts)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -348,7 +348,7 @@ func TestOnlyAnApplicationTargetGetsTheRunsRelease(t *testing.T) {
 	in := validInput()
 	in.Actor = InputActor{Type: "system", ID: "elitea-main"}
 	in.ExecutionID, in.Target = "exec", &Target{Type: "application", ID: "42", ReleaseID: "5"}
-	e, _, err := ing.entry(context.Background(), nil, prepared{in: in, projectID: 7, origin: OriginServer}, runFacts{known: true, projectID: 7, applicationID: new(objectids.ApplicationIDFromInt64(app))})
+	e, _, err := ing.entry(context.Background(), nil, prepared{in: in, projectID: objectids.ProjectIDFromTestNumber(uint64(7)), origin: OriginServer}, runFacts{known: true, projectID: objectids.ProjectIDFromTestNumber(uint64(7)), applicationID: new(objectids.ApplicationIDFromTestNumber(uint64(app)))})
 	if err != nil || e.Target.ReleaseID != "5" {
 		t.Fatalf("producer release dropped: %+v %v", e.Target, err)
 	}

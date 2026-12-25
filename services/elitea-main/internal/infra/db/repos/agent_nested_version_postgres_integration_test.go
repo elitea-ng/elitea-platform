@@ -3,6 +3,7 @@ package repos
 import (
 	"context"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"strings"
 	"testing"
 
@@ -30,7 +31,7 @@ func TestPostgresNestedApplicationVersionProjectsTheSameDocumentAsTheTurn(t *tes
 		t.Fatal(err)
 	}
 	defer func() { _ = tx.Rollback(context.Background()) }()
-	if err := tenant.BindProject(t.Context(), tx, tenant.Project{ID: 1}); err != nil {
+	if err := tenant.BindProject(t.Context(), tx, tenant.Project{ID: objectids.ProjectIDFromTestNumber(1)}); err != nil {
 		t.Fatal(err)
 	}
 	// The seed attaches a skill to version 41 but no toolkit. Both subqueries
@@ -38,27 +39,27 @@ func TestPostgresNestedApplicationVersionProjectsTheSameDocumentAsTheTurn(t *tes
 	// `tools` array would match between the two projections no matter how far
 	// their tool clauses had drifted.
 	if _, err := tx.Exec(t.Context(), `
-INSERT INTO applications (id, name, description, owner_id) VALUES
-    (32, 'Full Name Resolver', 'Resolve a full name', 11);
+INSERT INTO applications (id, name, description, owner_id, created_at, updated_at) VALUES
+    ('00000000-0000-0000-0000-000000000032', 'Full Name Resolver', 'Resolve a full name', '00000000-0000-0000-0000-000000000001', now() AT TIME ZONE 'UTC', now() AT TIME ZONE 'UTC');
 INSERT INTO application_versions (
-    id, application_id, name, status, author_id, uuid, llm_settings, instructions,
+    id, application_id, name, status, author_id, llm_settings, instructions,
     conversation_starters, welcome_message, agent_type, meta, pipeline_settings
 , created_at) VALUES (
-    42, 32, 'without_nesting', 'draft', 11,
-    '80000000-0000-4000-8000-000000000032', '{}'::jsonb, 'Resolve names',
+    '00000000-0000-0000-0000-000000000042', '00000000-0000-0000-0000-000000000032', 'without_nesting', 'draft', 11,
+    '{}'::jsonb, 'Resolve names',
     '[]'::json, '', 'agent', '{}'::jsonb, '{}'::jsonb
 , now() AT TIME ZONE 'UTC');
 INSERT INTO elitea_tools (
-    id, type, name, description, settings, author_id, meta
+    id, type, name, description, settings, owner_id, author_id, meta
 , created_at) VALUES (
-    52, 'application', 'without_nesting', NULL,
-    '{"application_id":32,"application_version_id":42}'::jsonb, 11, '{}'::jsonb
+    '00000000-0000-0000-0000-000000000052', 'application', 'without_nesting', NULL,
+    '{"application_id":"00000000-0000-0000-0000-000000000032","application_version_id":"00000000-0000-0000-0000-000000000042"}'::jsonb, '00000000-0000-0000-0000-000000000001', 11, '{}'::jsonb
 , now() AT TIME ZONE 'UTC');
 INSERT INTO entity_tool_mapping (
-    id, tool_id, entity_id, entity_version_id, entity_type, selected_tools
+    tool_id, entity_id, entity_version_id, entity_type, selected_tools, created_at
 ) VALUES
-    (91, 51, 31, 41, 'agent', '["list_products"]'::jsonb),
-    (92, 52, 31, 41, 'agent', NULL);`); err != nil {
+    ('00000000-0000-0000-0000-000000000051', '00000000-0000-0000-0000-000000000031', '00000000-0000-0000-0000-000000000041', 'agent', '["list_products"]'::jsonb, now() AT TIME ZONE 'UTC'),
+    ('00000000-0000-0000-0000-000000000052', '00000000-0000-0000-0000-000000000031', '00000000-0000-0000-0000-000000000041', 'agent', NULL, now() AT TIME ZONE 'UTC');`); err != nil {
 		t.Fatal(err)
 	}
 
@@ -67,9 +68,9 @@ INSERT INTO entity_tool_mapping (
 		t.Context(),
 		sqlcgen.ResolveCurrentApplicationTurnParams{
 			ActorUserID: 11, TargetParticipantID: 21,
-			QuestionID:       mustCurrentPGUUID(t, "20000000-0000-4000-8000-000000000031"),
-			ConversationUuid: mustCurrentPGUUID(t, "10000000-0000-4000-8000-000000000031"),
-			ProjectID:        1,
+			QuestionID:     mustCurrentPGUUID(t, "20000000-0000-4000-8000-000000000031"),
+			ConversationID: objectids.ConversationID(mustCurrentPGUUID(t, "10000000-0000-4000-8000-000000000031").Bytes),
+			ProjectID:      objectids.PG(objectids.ProjectIDFromTestNumber(1)),
 		},
 	)
 	if err != nil {
@@ -78,14 +79,14 @@ INSERT INTO entity_tool_mapping (
 	nested, err := queries.ResolveCurrentApplicationVersionDetails(
 		t.Context(),
 		sqlcgen.ResolveCurrentApplicationVersionDetailsParams{
-			ApplicationVersionID: 41,
-			ApplicationID:        31,
+			ApplicationVersionID: objectids.ApplicationVersionIDFromTestNumber(41),
+			ApplicationID:        objectids.ApplicationIDFromTestNumber(31),
 		},
 	)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if nested.ApplicationVersionID != 41 || nested.ApplicationID != 31 {
+	if nested.ApplicationVersionID != objectids.ApplicationVersionIDFromTestNumber(41) || nested.ApplicationID != objectids.ApplicationIDFromTestNumber(31) {
 		t.Fatalf(
 			"nested projection returned identity %d/%d, want 41/31",
 			nested.ApplicationVersionID,
@@ -130,8 +131,8 @@ INSERT INTO entity_tool_mapping (
 	if _, err := queries.ResolveCurrentApplicationVersionDetails(
 		t.Context(),
 		sqlcgen.ResolveCurrentApplicationVersionDetailsParams{
-			ApplicationVersionID: 41,
-			ApplicationID:        32,
+			ApplicationVersionID: objectids.ApplicationVersionIDFromTestNumber(41),
+			ApplicationID:        objectids.ApplicationIDFromTestNumber(32),
 		},
 	); !errors.Is(err, pgx.ErrNoRows) {
 		t.Fatalf("mismatched application identity resolved a version: %v", err)
@@ -139,8 +140,8 @@ INSERT INTO entity_tool_mapping (
 	if _, err := queries.ResolveCurrentApplicationVersionDetails(
 		t.Context(),
 		sqlcgen.ResolveCurrentApplicationVersionDetailsParams{
-			ApplicationVersionID: 999,
-			ApplicationID:        31,
+			ApplicationVersionID: objectids.ApplicationVersionIDFromTestNumber(999),
+			ApplicationID:        objectids.ApplicationIDFromTestNumber(31),
 		},
 	); !errors.Is(err, pgx.ErrNoRows) {
 		t.Fatalf("absent version resolved a document: %v", err)

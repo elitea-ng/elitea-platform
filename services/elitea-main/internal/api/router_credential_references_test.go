@@ -46,7 +46,7 @@ func TestCredentialReferenceRoutesAreUnmountedWhenTheDependencyIsNil(t *testing.
 	unknown := serveStatus(t, router, http.MethodGet, "/api/v2/admin/no_such_surface_1124")
 	const id = "0192f5e2-7c3a-7b1e-8a9d-2b4c6d8e0f11"
 	for _, probe := range []struct{ method, path string }{
-		{http.MethodGet, "/api/v2/admin/credential_references?project_id=7"},
+		{http.MethodGet, "/api/v2/admin/credential_references?project_id=00000000-0000-0000-0000-000000000007"},
 		{http.MethodPost, "/api/v2/admin/credential_references"},
 		{http.MethodGet, "/api/v2/admin/credential_references/" + id},
 		{http.MethodPost, "/api/v2/admin/credential_references/" + id + ":activate"},

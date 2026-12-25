@@ -12,7 +12,7 @@ import type { ApplicationVersionDetail, ApplicationVersionSummary } from '@/shar
 describe('normaliseVersion', () => {
   const minimalWire: ApplicationVersionDetail = {
     id: '42',
-    application_id: '7',
+    application_id: '00000007-0000-4000-8001-000000000000',
     name: 'v1',
     status: 'draft',
   };
@@ -20,7 +20,7 @@ describe('normaliseVersion', () => {
   it('maps the four common required fields and adds nothing else', () => {
     expect(normaliseVersion(minimalWire)).toEqual({
       id: '42',
-      applicationId: '7',
+      applicationId: '00000007-0000-4000-8001-000000000000',
       name: 'v1',
       status: 'draft',
     });
@@ -96,9 +96,9 @@ describe('normaliseVersion', () => {
           step_limit: 5,
           icon_meta: { emoji: 'rocket' },
           category: 'assistant',
-          source_version_id: '10',
+          source_version_id: '00000010-0000-4000-8001-000000000000',
           parent_entity_id: '11',
-          parent_project_id: '12',
+          parent_project_id: '00000012-0000-4000-8001-000000000000',
           parent_author_id: '13',
           attachment_storage: { toolkit_id: 'tk-1' },
         },
@@ -107,9 +107,9 @@ describe('normaliseVersion', () => {
         stepLimit: 5,
         iconMeta: { emoji: 'rocket' },
         category: 'assistant',
-        sourceVersionId: '10',
+        sourceVersionId: '00000010-0000-4000-8001-000000000000',
         parentEntityId: '11',
-        parentProjectId: '12',
+        parentProjectId: '00000012-0000-4000-8001-000000000000',
         parentAuthorId: '13',
         attachmentStorage: { toolkitId: 'tk-1' },
       });
@@ -130,18 +130,18 @@ describe('normaliseVersion', () => {
     it('renames the entity_tool_mapping row shape', () => {
       const result = normaliseVersion({
         ...minimalWire,
-        tools: [{ id: 1, tool_id: 99, entity_type: 'toolkit', selected_tools: { a: 1 } }],
+        tools: [{ id: 1, tool_id: '00000099-0000-4000-8001-000000000000', entity_type: 'toolkit', selected_tools: { a: 1 } }],
       });
-      expect(result.tools).toEqual([{ id: 1, toolId: 99, entityType: 'toolkit', selectedTools: { a: 1 } }]);
+      expect(result.tools).toEqual([{ id: 1, toolId: '00000099-0000-4000-8001-000000000000', entityType: 'toolkit', selectedTools: { a: 1 } }]);
     });
 
     it('renames the application_tools row shape', () => {
       const result = normaliseVersion({
         ...minimalWire,
-        tools: [{ id: 2, name: 'search', type: 'function', settings: { key: 'v' }, author_id: 'u1', project_id: 3 }],
+        tools: [{ id: 2, name: 'search', type: 'function', settings: { key: 'v' }, author_id: 'u1', project_id: '00000003-0000-4000-8001-000000000000' }],
       });
       expect(result.tools).toEqual([
-        { id: 2, name: 'search', type: 'function', settings: { key: 'v' }, authorId: 'u1', projectId: 3 },
+        { id: 2, name: 'search', type: 'function', settings: { key: 'v' }, authorId: 'u1', projectId: '00000003-0000-4000-8001-000000000000' },
       ]);
     });
 

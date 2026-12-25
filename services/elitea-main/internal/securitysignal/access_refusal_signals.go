@@ -188,7 +188,7 @@ func DeriveAccessRefusalSignal(r accesssignal.Refusal) (Input, bool) {
 	}
 	in.EventID = id.String()
 	in.Time = at.UTC()
-	in.ProjectID = max(r.ProjectID, 0)
+	in.ProjectID = r.ProjectID
 	in.Actor = InputActor{Type: "unknown", Role: "subject"}
 	if r.UserID > 0 {
 		in.Actor = InputActor{Type: "user", UserID: r.UserID, Role: "subject"}

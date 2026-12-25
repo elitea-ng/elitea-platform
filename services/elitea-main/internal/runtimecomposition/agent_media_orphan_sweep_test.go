@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/agentmediaapi"
 	schedulingapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/scheduling"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/repos"
@@ -15,7 +16,7 @@ import (
 )
 
 type fakeMediaReferences struct {
-	projects   []int64
+	projects   []objectids.ProjectID
 	referenced map[string]struct{}
 	err        error
 	// later, when set, is the set every read AFTER the first answers.
@@ -23,7 +24,9 @@ type fakeMediaReferences struct {
 	reads *int
 }
 
-func (f fakeMediaReferences) TenantProjects(context.Context) ([]int64, error) { return f.projects, nil }
+func (f fakeMediaReferences) TenantProjects(context.Context) ([]objectids.ProjectID, error) {
+	return f.projects, nil
+}
 func (f fakeMediaReferences) Referenced(context.Context) (map[string]struct{}, error) {
 	if f.reads != nil {
 		*f.reads++
@@ -79,22 +82,22 @@ func TestAgentMediaOrphanSweepDeletesOnlyOldUnnamedFiles(t *testing.T) {
 	old := now.Add(-agentMediaOrphanGrace - time.Hour)
 	fresh := now.Add(-time.Hour)
 	store := &listingMediaStore{objects: map[string][]storage.ObjectInfo{
-		"1": {
+		objectids.ProjectIDFromTestNumber(1).String(): {
 			{Key: mediaFile("a"), LastModified: old},   // named by a pack: kept
 			{Key: mediaFile("b"), LastModified: old},   // unnamed and old: deleted
 			{Key: mediaFile("c"), LastModified: fresh}, // unnamed but a recent draft: kept
 			{Key: mediaFile("d")},                      // unknown age: kept
 			{Key: mediaFile("e"), LastModified: old},   // second page, unnamed: deleted
 		},
-		"7": {
+		objectids.ProjectIDFromTestNumber(7).String(): {
 			{Key: mediaFile("f"), LastModified: old}, // named only by ANOTHER project: kept
 		},
 	}}
 	references := fakeMediaReferences{
-		projects: []int64{1, 7, 9}, // 9 has no bucket
+		projects: []objectids.ProjectID{objectids.ProjectIDFromTestNumber(1), objectids.ProjectIDFromTestNumber(7), objectids.ProjectIDFromTestNumber(9)}, // 9 has no bucket
 		referenced: map[string]struct{}{
-			repos.AgentMediaReferenceKey(1, mediaFile("a")): {},
-			repos.AgentMediaReferenceKey(7, mediaFile("f")): {},
+			repos.AgentMediaReferenceKey(objectids.ProjectIDFromTestNumber(1), mediaFile("a")): {},
+			repos.AgentMediaReferenceKey(objectids.ProjectIDFromTestNumber(7), mediaFile("f")): {},
 		},
 	}
 	sweep, err := newAgentMediaOrphanSweep(references, store)
@@ -107,7 +110,7 @@ func TestAgentMediaOrphanSweepDeletesOnlyOldUnnamedFiles(t *testing.T) {
 		t.Fatal(err)
 	}
 	sort.Strings(store.deleted)
-	want := []string{"1/" + mediaFile("b"), "1/" + mediaFile("e")}
+	want := []string{objectids.ProjectIDFromTestNumber(1).String() + "/" + mediaFile("b"), objectids.ProjectIDFromTestNumber(1).String() + "/" + mediaFile("e")}
 	if deleted != 2 || strings.Join(store.deleted, ",") != strings.Join(want, ",") {
 		t.Fatalf("deleted %d: %v, want %v", deleted, store.deleted, want)
 	}
@@ -115,9 +118,9 @@ func TestAgentMediaOrphanSweepDeletesOnlyOldUnnamedFiles(t *testing.T) {
 
 func TestAgentMediaOrphanSweepFailsClosedWithoutTheReferenceSet(t *testing.T) {
 	store := &listingMediaStore{objects: map[string][]storage.ObjectInfo{
-		"1": {{Key: mediaFile("b"), LastModified: time.Unix(0, 1)}},
+		objectids.ProjectIDFromTestNumber(1).String(): {{Key: mediaFile("b"), LastModified: time.Unix(0, 1)}},
 	}}
-	sweep, err := newAgentMediaOrphanSweep(fakeMediaReferences{projects: []int64{1}, err: errors.New("a tenant failed")}, store)
+	sweep, err := newAgentMediaOrphanSweep(fakeMediaReferences{projects: []objectids.ProjectID{objectids.ProjectIDFromTestNumber(1)}, err: errors.New("a tenant failed")}, store)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -147,14 +150,14 @@ func TestAgentMediaOrphanSweepRechecksCandidatesAgainstAFreshRead(t *testing.T) 
 	now := time.Date(2026, 11, 11, 3, 23, 0, 0, time.UTC)
 	old := now.Add(-agentMediaOrphanGrace - time.Hour)
 	store := &listingMediaStore{objects: map[string][]storage.ObjectInfo{
-		"1": {{Key: mediaFile("a"), LastModified: old}, {Key: mediaFile("b"), LastModified: old}},
+		objectids.ProjectIDFromTestNumber(1).String(): {{Key: mediaFile("a"), LastModified: old}, {Key: mediaFile("b"), LastModified: old}},
 	}}
 	reads := 0
 	references := fakeMediaReferences{
-		projects:   []int64{1},
+		projects:   []objectids.ProjectID{objectids.ProjectIDFromTestNumber(1)},
 		referenced: map[string]struct{}{},
 		// A fork names "a" while the tick is running.
-		later: map[string]struct{}{repos.AgentMediaReferenceKey(1, mediaFile("a")): {}},
+		later: map[string]struct{}{repos.AgentMediaReferenceKey(objectids.ProjectIDFromTestNumber(1), mediaFile("a")): {}},
 		reads: &reads,
 	}
 	sweep, err := newAgentMediaOrphanSweep(references, store)
@@ -165,7 +168,7 @@ func TestAgentMediaOrphanSweepRechecksCandidatesAgainstAFreshRead(t *testing.T) 
 	if _, err := sweep.sweep(context.Background()); err != nil {
 		t.Fatal(err)
 	}
-	if strings.Join(store.deleted, ",") != "1/"+mediaFile("b") {
+	if strings.Join(store.deleted, ",") != objectids.ProjectIDFromTestNumber(1).String()+"/"+mediaFile("b") {
 		t.Fatalf("deleted %v, want only the file nobody claimed", store.deleted)
 	}
 }

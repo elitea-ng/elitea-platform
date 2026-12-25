@@ -186,7 +186,12 @@ impl Tool for Lookup {
     }
 }
 
-fn mcp_tool(id: Option<u64>, name: &str, url: &str, extra: &Value) -> Value {
+/// The toolkit GUID of a fixture number.
+fn tk(n: u128) -> elitea_object_ids::ToolkitId {
+    elitea_object_ids::ToolkitId::from_test_number(n)
+}
+
+fn mcp_tool(id: Option<u128>, name: &str, url: &str, extra: &Value) -> Value {
     let mut settings = json!({
         "url": url, "headers": null, "client_id": null, "client_secret": null,
         "timeout": 12, "selected_tools": [], "enable_caching": true, "cache_ttl": 300,
@@ -197,7 +202,7 @@ fn mcp_tool(id: Option<u64>, name: &str, url: &str, extra: &Value) -> Value {
     }
     let mut tool = json!({"type": "mcp", "toolkit_name": name, "settings": settings});
     if let Some(id) = id {
-        tool["id"] = json!(id);
+        tool["id"] = json!(tk(id).to_string());
     }
     tool
 }
@@ -205,10 +210,12 @@ fn mcp_tool(id: Option<u64>, name: &str, url: &str, extra: &Value) -> Value {
 /// A redeemer that answers each toolkit with its own server's envelope.
 fn per_server() -> Box<Respond> {
     Box::new(|invocation: &BoundToolInvocation| {
-        let (target, token) = match invocation.toolkit_id {
-            41 => (SERVER_A, "token-for-a"),
-            42 => (SERVER_B, "token-for-b"),
-            other => panic!("unexpected toolkit {other}"),
+        let (target, token) = if invocation.toolkit_id == tk(41) {
+            (SERVER_A, "token-for-a")
+        } else if invocation.toolkit_id == tk(42) {
+            (SERVER_B, "token-for-b")
+        } else {
+            panic!("unexpected toolkit {}", invocation.toolkit_id)
         };
         Ok(RedeemOutcome::Envelope(envelope(
             EnvelopeKind::OauthAccess,
@@ -324,7 +331,7 @@ async fn a_redeemed_token_reaches_only_its_own_server() {
     let call = calls.last().expect("call redemption");
     assert_eq!(call.operation_id, MCP_TOOL_CALL);
     assert_eq!(call.resource_ref, "mcp:tool/lookup");
-    assert_eq!(call.toolkit_id, 41);
+    assert_eq!(call.toolkit_id, tk(41));
     assert_eq!(call.tool_call_id, "call-1");
     let sessions = servers.sessions();
     assert_eq!(
@@ -832,7 +839,10 @@ async fn a_server_outside_the_runs_allowlist_is_never_contacted() {
         .expect("governed MCP");
 
     assert!(
-        redeemer.calls().iter().all(|call| call.toolkit_id == 41),
+        redeemer
+            .calls()
+            .iter()
+            .all(|call| call.toolkit_id == tk(41)),
         "nothing is redeemed for the refused server"
     );
     assert!(

@@ -8,6 +8,7 @@ package sqlcgen
 import (
 	"context"
 
+	objectids "github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
@@ -33,7 +34,7 @@ WHERE project_id = $1 AND deleted_at IS NULL
 
 // Counts the rows ListProjectBucketsForTeardown lists: what project deletion
 // still has to purge.
-func (q *Queries) CountProjectBucketsForTeardown(ctx context.Context, projectID int64) (int64, error) {
+func (q *Queries) CountProjectBucketsForTeardown(ctx context.Context, projectID objectids.ProjectID) (int64, error) {
 	row := q.db.QueryRow(ctx, countProjectBucketsForTeardown, projectID)
 	var column_1 int64
 	err := row.Scan(&column_1)
@@ -51,12 +52,12 @@ RETURNING id, project_id, name, display_name, bucket_type, is_pinned, tags,
 `
 
 type CreateArtifactBucketParams struct {
-	ProjectID     int64              `db:"project_id" json:"project_id"`
-	Name          string             `db:"name" json:"name"`
-	DisplayName   string             `db:"display_name" json:"display_name"`
-	BucketType    string             `db:"bucket_type" json:"bucket_type"`
-	RetentionDays *int32             `db:"retention_days" json:"retention_days"`
-	ExpiresAt     pgtype.Timestamptz `db:"expires_at" json:"expires_at"`
+	ProjectID     objectids.ProjectID `db:"project_id" json:"project_id"`
+	Name          string              `db:"name" json:"name"`
+	DisplayName   string              `db:"display_name" json:"display_name"`
+	BucketType    string              `db:"bucket_type" json:"bucket_type"`
+	RetentionDays *int32              `db:"retention_days" json:"retention_days"`
+	ExpiresAt     pgtype.Timestamptz  `db:"expires_at" json:"expires_at"`
 }
 
 func (q *Queries) CreateArtifactBucket(ctx context.Context, arg CreateArtifactBucketParams) (EliteaStorageBucket, error) {
@@ -125,8 +126,8 @@ WHERE project_id = $1 AND name = $2 AND deleted_at IS NULL AND bucket_type <> 'w
 `
 
 type GetArtifactBucketParams struct {
-	ProjectID int64  `db:"project_id" json:"project_id"`
-	Name      string `db:"name" json:"name"`
+	ProjectID objectids.ProjectID `db:"project_id" json:"project_id"`
+	Name      string              `db:"name" json:"name"`
 }
 
 func (q *Queries) GetArtifactBucket(ctx context.Context, arg GetArtifactBucketParams) (EliteaStorageBucket, error) {
@@ -192,7 +193,7 @@ SELECT owner_id FROM centry.project WHERE id = $1
 // notification recipient via centry.project.owner_id instead, the only
 // existing project->user mapping that needs no new schema. See
 // docs/plans/storage-migration-plan.md S14's note on this open question.
-func (q *Queries) GetArtifactBucketOwningProjectUserID(ctx context.Context, id int32) (int32, error) {
+func (q *Queries) GetArtifactBucketOwningProjectUserID(ctx context.Context, id objectids.ProjectID) (int32, error) {
 	row := q.db.QueryRow(ctx, getArtifactBucketOwningProjectUserID, id)
 	var owner_id int32
 	err := row.Scan(&owner_id)
@@ -206,7 +207,7 @@ FROM elitea_storage.project_storage_policy
 WHERE project_id = $1
 `
 
-func (q *Queries) GetArtifactProjectStoragePolicy(ctx context.Context, projectID int64) (EliteaStorageProjectStoragePolicy, error) {
+func (q *Queries) GetArtifactProjectStoragePolicy(ctx context.Context, projectID objectids.ProjectID) (EliteaStorageProjectStoragePolicy, error) {
 	row := q.db.QueryRow(ctx, getArtifactProjectStoragePolicy, projectID)
 	var i EliteaStorageProjectStoragePolicy
 	err := row.Scan(
@@ -226,16 +227,16 @@ INSERT INTO centry.notifications (
     uuid, is_seen, project_id, user_id, meta, event_type, created_at, updated_at
 ) VALUES (
     $1::text::uuid, FALSE,
-    $2::integer, $3::integer,
+    $2, $3::integer,
     $4::jsonb, 'artifact_bucket_expiring', now(), now()
 ) ON CONFLICT (uuid) DO NOTHING
 `
 
 type InsertArtifactBucketExpiryNotificationParams struct {
-	NotificationUuid string `db:"notification_uuid" json:"notification_uuid"`
-	ProjectID        int32  `db:"project_id" json:"project_id"`
-	UserID           int32  `db:"user_id" json:"user_id"`
-	Meta             []byte `db:"meta" json:"meta"`
+	NotificationUuid string               `db:"notification_uuid" json:"notification_uuid"`
+	ProjectID        *objectids.ProjectID `db:"project_id" json:"project_id"`
+	UserID           int32                `db:"user_id" json:"user_id"`
+	Meta             []byte               `db:"meta" json:"meta"`
 }
 
 func (q *Queries) InsertArtifactBucketExpiryNotification(ctx context.Context, arg InsertArtifactBucketExpiryNotificationParams) (int64, error) {
@@ -262,7 +263,7 @@ ORDER BY name
 // The hidden workspace bucket (ADR-0034 decision 3, shared/0168) is never
 // listed, read or resolved by an artifact query: every artifact path answers
 // it as absent.
-func (q *Queries) ListArtifactBuckets(ctx context.Context, projectID int64) ([]EliteaStorageBucket, error) {
+func (q *Queries) ListArtifactBuckets(ctx context.Context, projectID objectids.ProjectID) ([]EliteaStorageBucket, error) {
 	rows, err := q.db.Query(ctx, listArtifactBuckets, projectID)
 	if err != nil {
 		return nil, err
@@ -408,15 +409,15 @@ ORDER BY project_id
 // service owns no "projects" table of its own (see elitea_storage.buckets'
 // own project_id column, a bare BIGINT with no local FK) — the set of
 // known projects is defined operationally as "has at least one bucket."
-func (q *Queries) ListArtifactProjectIDsWithBuckets(ctx context.Context) ([]int64, error) {
+func (q *Queries) ListArtifactProjectIDsWithBuckets(ctx context.Context) ([]objectids.ProjectID, error) {
 	rows, err := q.db.Query(ctx, listArtifactProjectIDsWithBuckets)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	items := []int64{}
+	items := []objectids.ProjectID{}
 	for rows.Next() {
-		var project_id int64
+		var project_id objectids.ProjectID
 		if err := rows.Scan(&project_id); err != nil {
 			return nil, err
 		}
@@ -489,7 +490,7 @@ ORDER BY name
 // above hides the workspace bucket; deletion must not, or its objects leak and
 // the step that counts what is left never reaches zero (#3530).
 // CountProjectBucketsForTeardown below counts exactly this set.
-func (q *Queries) ListProjectBucketsForTeardown(ctx context.Context, projectID int64) ([]EliteaStorageBucket, error) {
+func (q *Queries) ListProjectBucketsForTeardown(ctx context.Context, projectID objectids.ProjectID) ([]EliteaStorageBucket, error) {
 	rows, err := q.db.Query(ctx, listProjectBucketsForTeardown, projectID)
 	if err != nil {
 		return nil, err
@@ -639,7 +640,7 @@ WHERE b.project_id = $1 AND b.deleted_at IS NULL AND b.bucket_type <> 'workspace
 
 // The workspace bucket does not count against the artifact quota (ADR-0034
 // decision 3): its size is bounded by max_project_workspace_gb instead.
-func (q *Queries) SumArtifactProjectBytes(ctx context.Context, projectID int64) (int64, error) {
+func (q *Queries) SumArtifactProjectBytes(ctx context.Context, projectID objectids.ProjectID) (int64, error) {
 	row := q.db.QueryRow(ctx, sumArtifactProjectBytes, projectID)
 	var column_1 int64
 	err := row.Scan(&column_1)

@@ -30,12 +30,12 @@ class BoundToolInvocationV1(_message.Message):
     CREDENTIAL_REFERENCE_ID_FIELD_NUMBER: _ClassVar[int]
     invocation_id: str
     tool_call_id: str
-    toolkit_id: int
+    toolkit_id: str
     operation_id: str
     resource_ref: str
     arguments_digest: _common_pb2.DigestV1
     credential_reference_id: str
-    def __init__(self, invocation_id: _Optional[str] = ..., tool_call_id: _Optional[str] = ..., toolkit_id: _Optional[int] = ..., operation_id: _Optional[str] = ..., resource_ref: _Optional[str] = ..., arguments_digest: _Optional[_Union[_common_pb2.DigestV1, _Mapping]] = ..., credential_reference_id: _Optional[str] = ...) -> None: ...
+    def __init__(self, invocation_id: _Optional[str] = ..., tool_call_id: _Optional[str] = ..., toolkit_id: _Optional[str] = ..., operation_id: _Optional[str] = ..., resource_ref: _Optional[str] = ..., arguments_digest: _Optional[_Union[_common_pb2.DigestV1, _Mapping]] = ..., credential_reference_id: _Optional[str] = ...) -> None: ...
 
 class CredentialEnvelopeV1(_message.Message):
     __slots__ = ("redemption_id", "kind", "material", "not_after_unix_millis", "target_identity", "obligations", "decision_id")

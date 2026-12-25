@@ -20,7 +20,7 @@ describe('ApplicationAnswer', () => {
       },
       provided_settings: { mcp_client_id: 'public-client', mcp_client_secret: '********', scopes: ['offline_access', 'read'] },
       configuration_uuid: 'config-1',
-      toolkit_id: '12',
+      toolkit_id: '00000012-0000-4000-8001-000000000000',
     };
     const answer = normaliseAssistantMessage({
       id: 'response-row', uuid: 'answer-configured', content: '',
@@ -38,7 +38,7 @@ describe('ApplicationAnswer', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Authorize' }));
     expect(onContinue).not.toHaveBeenCalled();
     expect(renderAuthModal.mock.lastCall?.[0]).toMatchObject({
-      toolkitId: '12',
+      toolkitId: '00000012-0000-4000-8001-000000000000',
       mcpAuthMetadata: { configurationUuid: 'config-1', providedSettings: publicMetadata.provided_settings,
         oauthAuthorizationServer: publicMetadata.oauth_authorization_server },
     });
@@ -674,7 +674,7 @@ describe('ApplicationAnswer caption time', () => {
   it('shows the skills the run applied as steps, and none for a skill the model loaded itself', () => {
     const answer = {
       id: 'answer-skills', role: 'assistant', content: 'Hi! Nice to meet you.',
-      responseMetadata: { invoked_skills: [{ skill_id: 7, name: 'first' }, { skill_id: 8, name: 'by-model', loaded_by_model: true }] },
+      responseMetadata: { invoked_skills: [{ skill_id: '00000007-0000-4000-8001-000000000000', name: 'first' }, { skill_id: '00000008-0000-4000-8001-000000000000', name: 'by-model', loaded_by_model: true }] },
     } as unknown as ChatMessage;
     renderWithTheme(<ApplicationAnswer answer={answer} messageId={answer.id} toolActions={[]} />);
     expect(screen.getByText('Skill applied:')).toBeInTheDocument();
@@ -683,7 +683,7 @@ describe('ApplicationAnswer caption time', () => {
   });
 
   it('shows the same step for a reply read back from the stored message', () => {
-    const answer = { id: 'answer-stored', role: 'assistant', content: 'Hi!', invokedSkills: [{ skill_id: 7, name: 'first' }] } as unknown as ChatMessage;
+    const answer = { id: 'answer-stored', role: 'assistant', content: 'Hi!', invokedSkills: [{ skill_id: '00000007-0000-4000-8001-000000000000', name: 'first' }] } as unknown as ChatMessage;
     renderWithTheme(<ApplicationAnswer answer={answer} messageId={answer.id} toolActions={[]} />);
     expect(screen.getByText('Skill applied:')).toBeInTheDocument();
   });

@@ -23,6 +23,8 @@ import (
 	securityv1 "github.com/elitea-ng/elitea-platform/libs/proto/gen/go/elitea/security/v1"
 	"github.com/elitea-ng/elitea-platform/services/elitea-subapp-host/internal/apps/deepwiki/run"
 	"github.com/elitea-ng/elitea-platform/services/elitea-subapp-host/internal/spi"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 type cloneReporter struct {
@@ -59,7 +61,7 @@ func gitlabParams(url string) map[string]any {
 
 func TestARefusedCloneIsReportedWithTheHostEngineAndProject(t *testing.T) {
 	reporter := &cloneReporter{}
-	identity := spi.Identity{ProjectID: "41", UserID: "9", ExecutionID: "exec-77"}
+	identity := spi.Identity{ProjectID: "00000000-0000-0000-0000-000000000041", UserID: "9", ExecutionID: "exec-77"}
 	_, err := run.CheckEgressReporting(spi.ParseEgressPolicy("github.com"), gitlabParams("https://gitlab.example.com"), reporter, identity)
 	if spi.Classify(err) != spi.CategoryInvalidInput {
 		t.Fatalf("err = %v, want the invalid_input refusal", err)
@@ -69,7 +71,7 @@ func TestARefusedCloneIsReportedWithTheHostEngineAndProject(t *testing.T) {
 		t.Fatalf("reported %d signals, want 1", len(got))
 	}
 	s := got[0]
-	if s.Type != "egress.host_refused" || s.Disposition != "blocked" || s.ProjectID != 41 || s.ActorUserID != 9 || s.ClientKey != "" {
+	if s.Type != "egress.host_refused" || s.Disposition != "blocked" || s.ProjectID != objectids.ProjectIDFromTestNumber(41) || s.ActorUserID != 9 || s.ClientKey != "" {
 		t.Fatalf("signal %+v", s)
 	}
 	want := []string{"reason:host-not-allowed", "engine:DeepWiki", "host:gitlab.example.com", "execution:exec-77"}
@@ -84,7 +86,7 @@ func TestEmptyAllowlistReportsAndPermittedHostsDoNot(t *testing.T) {
 		t.Fatal("an empty allowlist permitted a clone")
 	}
 	got := reporter.all()
-	if len(got) != 1 || got[0].Labels[0] != "reason:host-not-allowed" || got[0].ProjectID != 0 {
+	if len(got) != 1 || got[0].Labels[0] != "reason:host-not-allowed" || !got[0].ProjectID.IsZero() {
 		t.Fatalf("empty allowlist reported %+v", got)
 	}
 	for _, policy := range []string{"gitlab.example.com", "*", "*.example.com"} {
@@ -197,19 +199,19 @@ func TestTheRunnerReportsThroughTheServersReporter(t *testing.T) {
 	aware.AttachRefusalReporter(reporter)
 	request := map[string]any{"configuration": map[string]any{"parameters": map[string]any{
 		"code_toolkit": map[string]any{"gitlab_configuration": map[string]any{"url": "https://gitlab.example.com"}},
-		"llm_settings": map[string]any{"organization": "52"},
+		"llm_settings": map[string]any{"organization": "00000000-0000-0000-0000-000000000052"},
 	}}, "parameters": map[string]any{"query": "q"}}
 	if _, err := invoke(t, runner, "generate_wiki", request); err == nil {
 		t.Fatal("the clone was not refused")
 	}
 	got := reporter.all()
-	if len(got) != 1 || got[0].ProjectID != 0 || !slices.Contains(got[0].Labels, "host:gitlab.example.com") {
+	if len(got) != 1 || !got[0].ProjectID.IsZero() || !slices.Contains(got[0].Labels, "host:gitlab.example.com") {
 		t.Fatalf("reported %+v, want the platform partition for an unverified project", got)
 	}
-	if _, err := run.CheckEgressReporting(runner.Egress, run.MergeParameters(request), reporter, spi.Identity{ProjectID: "52", UserID: "9"}); err == nil {
+	if _, err := run.CheckEgressReporting(runner.Egress, run.MergeParameters(request), reporter, spi.Identity{ProjectID: "00000000-0000-0000-0000-000000000052", UserID: "9"}); err == nil {
 		t.Fatal("the clone was not refused")
 	}
-	if got := reporter.all(); len(got) != 2 || got[1].ProjectID != 52 || got[1].ActorUserID != 9 {
+	if got := reporter.all(); len(got) != 2 || got[1].ProjectID != objectids.ProjectIDFromTestNumber(52) || got[1].ActorUserID != 9 {
 		t.Fatalf("reported %+v, want the verified project", got)
 	}
 }

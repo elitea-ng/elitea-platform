@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -38,7 +39,9 @@ func (f editorLifecycleFixture) projectTrace(t *testing.T, request agentapp.Subm
 	}
 	projector := &postgresCurrentAgentTraceProjector{}
 	frame := outputapp.NodeEventFrame{Fence: runtimedomain.Fence{ExecutionID: outcome.ExecutionID, Generation: 1}, BrowserData: raw, OccurredAt: time.Now()}
-	if err := projects.WithinProjectTx(t.Context(), 1, pgx.TxOptions{}, func(tx sqlExecutor) error { return projector.projectAgentTraceDelta(t.Context(), tx, 1, frame) }); err != nil {
+	if err := projects.WithinProjectTx(t.Context(), editorProjectID, pgx.TxOptions{}, func(tx sqlExecutor) error {
+		return projector.projectAgentTraceDelta(t.Context(), tx, editorProjectID, frame)
+	}); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -46,7 +49,7 @@ func (f editorLifecycleFixture) projectTrace(t *testing.T, request agentapp.Subm
 func editorTraceRequest(ctx context.Context, f editorLifecycleFixture, c conversations.Conversation, actor, target string, detail bool) *httptest.ResponseRecorder {
 	request := httptest.NewRequest(http.MethodGet, "/fixture"+target, nil)
 	route := chi.NewRouteContext()
-	route.URLParams.Add("projectID", "1")
+	route.URLParams.Add("projectID", editorProject)
 	if detail {
 		route.URLParams.Add("stepID", c.ID)
 	} else {
@@ -84,7 +87,7 @@ func editorTraceRows(t *testing.T, response *httptest.ResponseRecorder) []map[st
 
 func TestEditorLifecyclePostgresTraceReceiptIdentity(t *testing.T) {
 	for _, key := range []string{"ELITEA_AI_PROJECT_ID", "AI_PROJECT_ID", "PUBLIC_PROJECT_ID", "SHARED_PROJECT_ID"} {
-		t.Setenv(key, "99")
+		t.Setenv(key, objectids.ProjectIDFromTestNumber(99).String())
 	}
 	pool := editorLifecyclePostgresPool(t)
 	f := newEditorLifecycleFixture(t, pool)
@@ -96,7 +99,7 @@ func TestEditorLifecyclePostgresTraceReceiptIdentity(t *testing.T) {
 		t.Fatal(err)
 	}
 	read := func() conversations.EditorTestRunsPage {
-		page, err := f.repo.EditorTestRuns(editorLifecycleContext(t.Context(), "1"), "1", c.ID, 50, 0)
+		page, err := f.repo.EditorTestRuns(editorLifecycleContext(t.Context(), "1"), editorProject, c.ID, 50, 0)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -238,7 +241,7 @@ func containsEditorTrace(response *httptest.ResponseRecorder, label string) bool
 
 func TestEditorLifecyclePostgresTracePagination(t *testing.T) {
 	for _, key := range []string{"ELITEA_AI_PROJECT_ID", "AI_PROJECT_ID", "PUBLIC_PROJECT_ID", "SHARED_PROJECT_ID"} {
-		t.Setenv(key, "99")
+		t.Setenv(key, objectids.ProjectIDFromTestNumber(99).String())
 	}
 	pool := editorLifecyclePostgresPool(t)
 	f := newEditorLifecycleFixture(t, pool)
@@ -257,7 +260,7 @@ func TestEditorLifecyclePostgresTracePagination(t *testing.T) {
 			t.Fatal(err)
 		}
 		var group int64
-		if err := pool.QueryRow(t.Context(), "SELECT id FROM p_1.chat_message_group WHERE uuid=$1", request.ClientMessageID).Scan(&group); err != nil {
+		if err := pool.QueryRow(t.Context(), "SELECT id FROM "+editorSchema+".chat_message_group WHERE uuid=$1", request.ClientMessageID).Scan(&group); err != nil {
 			t.Fatal(err)
 		}
 		receipts[outcome.ExecutionID] = receipt{request, outcome, group}
@@ -270,7 +273,7 @@ func TestEditorLifecyclePostgresTracePagination(t *testing.T) {
 	seen := map[string]bool{}
 	available := 0
 	for _, offset := range []int{0, 50} {
-		page, err := f.repo.EditorTestRuns(editorLifecycleContext(t.Context(), "1"), "1", c.ID, 50, offset)
+		page, err := f.repo.EditorTestRuns(editorLifecycleContext(t.Context(), "1"), editorProject, c.ID, 50, offset)
 		if err != nil {
 			t.Fatal(err)
 		}

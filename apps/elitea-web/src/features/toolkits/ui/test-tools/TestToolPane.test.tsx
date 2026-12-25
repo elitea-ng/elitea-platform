@@ -62,7 +62,7 @@ function renderWithHarness(ui: ReactElement, staleTime = 0) {
   const router = createRouter({
     routeTree: rootRoute,
     history: createMemoryHistory({ initialEntries: ['/'] }),
-    context: { auth: { getSelectedProjectId: () => '7' } },
+    context: { auth: { getSelectedProjectId: () => '00000007-0000-4000-8001-000000000000' } },
   });
   return render(<RouterProvider router={router} />);
 }
@@ -70,7 +70,7 @@ function renderWithHarness(ui: ReactElement, staleTime = 0) {
 function renderPane() {
   return renderWithHarness(
     <TestToolPane
-      projectId="7"
+      projectId={'00000007-0000-4000-8001-000000000000'}
       toolkitId="tk-1"
       values={{ type: 'github', settings: { selected_tools: ['list_branches_in_repo'] } }}
     />,
@@ -123,7 +123,7 @@ describe('TestToolPane', () => {
     });
     expect(seen).toEqual({
       body: { request_id: expect.any(String) as unknown, tool_name: 'list_branches_in_repo', tool_params: { repository: 'octo/repo' } },
-      params: { projectId: '7', toolkitId: 'tk-1' },
+      params: { projectId: '00000007-0000-4000-8001-000000000000', toolkitId: 'tk-1' },
     });
     expect(screen.getByTestId('test-tool-result-payload')).toHaveTextContent('main');
   });
@@ -132,16 +132,16 @@ describe('TestToolPane', () => {
     let body: unknown;
     server.use(
       http.get('/api/v2/elitea_core/toolkits/prompt_lib/:projectId', () => HttpResponse.json({ openapi: {} })),
-      http.get('/api/v2/elitea_core/toolkit_available_tools/prompt_lib/7/31', () => HttpResponse.json({
+      http.get('/api/v2/elitea_core/toolkit_available_tools/prompt_lib/00000007-0000-4000-8001-000000000000/00000031-0000-4000-8001-000000000000', () => HttpResponse.json({
         tools: [{ name: 'echo_marker' }],
         args_schemas: { echo_marker: { type: 'object', properties: { marker: { type: 'string', title: 'Marker' } }, required: ['marker'] } },
       })),
-      http.post('/api/v2/elitea_core/test_tool/prompt_lib/7/31', async ({ request }) => {
+      http.post('/api/v2/elitea_core/test_tool/prompt_lib/00000007-0000-4000-8001-000000000000/00000031-0000-4000-8001-000000000000', async ({ request }) => {
         body = await request.json();
         return HttpResponse.json({ ok: true, result: { marker: 'dynamic-test' } });
       }),
     );
-    renderWithHarness(<TestToolPane projectId="7" toolkitId="31" values={{ type: 'openapi', settings: { selected_tools: selectedTools } }} />);
+    renderWithHarness(<TestToolPane projectId={'00000007-0000-4000-8001-000000000000'} toolkitId={'00000031-0000-4000-8001-000000000000'} values={{ type: 'openapi', settings: { selected_tools: selectedTools } }} />);
     const user = userEvent.setup();
     await user.click(await screen.findByRole('combobox'));
     await user.click(await screen.findByRole('option', { name: /echo marker/i }));
@@ -207,19 +207,19 @@ describe('TestToolPane', () => {
 
 
 it('shows one authorization control for a recovered call and reuses its grant for discovery', async () => {
-  const challenge = { toolkit_id: '19', toolkit_name: 'Saved', toolkit_type: 'mcp', server_url: 'https://example.test/' };
+  const challenge = { toolkit_id: '00000019-0000-4000-8001-000000000000', toolkit_name: 'Saved', toolkit_type: 'mcp', server_url: 'https://example.test/' };
   let submitted: unknown;
   let authorizedDiscovery = false;
-  rememberToolkitTest('7', '19', 'saved-auth');
+  rememberToolkitTest('00000007-0000-4000-8001-000000000000', '00000019-0000-4000-8001-000000000000', 'saved-auth');
   server.use(
     http.get('/api/v2/elitea_core/toolkits/prompt_lib/:projectId', () => HttpResponse.json({ mcp: {} })),
-    http.get('/api/v2/elitea_core/toolkit_available_tools/prompt_lib/7/19', ({ request }) => {
+    http.get('/api/v2/elitea_core/toolkit_available_tools/prompt_lib/00000007-0000-4000-8001-000000000000/00000019-0000-4000-8001-000000000000', ({ request }) => {
       authorizedDiscovery = request.headers.get('X-MCP-Authorization-Reference') === 'a'.repeat(43);
       return HttpResponse.json(authorizedDiscovery
         ? { tools: [{ name: 'echo_marker' }], args_schemas: {} }
         : { tools: [], args_schemas: {}, authorization_required: challenge });
     }),
-    http.get('/api/v2/elitea_core/test_tool/prompt_lib/7/19/saved-auth', () => HttpResponse.json({
+    http.get('/api/v2/elitea_core/test_tool/prompt_lib/00000007-0000-4000-8001-000000000000/00000019-0000-4000-8001-000000000000/saved-auth', () => HttpResponse.json({
       task_id: 'saved-auth', reason: 'authorization_required', authorization_required: challenge,
       authorization_retry: { tool_name: 'echo_marker', tool_params: { marker: 'frozen-input' } },
     }, { status: 409 })),
@@ -229,7 +229,7 @@ it('shows one authorization control for a recovered call and reuses its grant fo
     }),
   );
   try {
-    renderWithHarness(<TestToolPane projectId="7" toolkitId="19" values={{ type: 'mcp', settings: {} }} renderAuthorization={({ onAuthorized }) => <button onClick={() => { void onAuthorized('a'.repeat(43)); }}>Authorize</button>} />, 30_000);
+    renderWithHarness(<TestToolPane projectId={'00000007-0000-4000-8001-000000000000'} toolkitId={'00000019-0000-4000-8001-000000000000'} values={{ type: 'mcp', settings: {} }} renderAuthorization={({ onAuthorized }) => <button onClick={() => { void onAuthorized('a'.repeat(43)); }}>Authorize</button>} />, 30_000);
     await waitFor(() => expect(screen.getByTestId('test-tool-result')).toHaveAttribute('data-status', 'authorizationRequired'));
     expect(screen.getAllByRole('button', { name: /^Authorize$/ })).toHaveLength(1);
     expect(screen.queryByRole('combobox')).not.toBeInTheDocument();
@@ -238,5 +238,5 @@ it('shows one authorization control for a recovered call and reuses its grant fo
     expect(submitted).toMatchObject({ tool_name: 'echo_marker', tool_params: { marker: 'frozen-input' }, mcp_authorization_reference: 'a'.repeat(43) });
     await waitFor(() => expect(authorizedDiscovery).toBe(true));
     expect(screen.queryByRole('button', { name: /^Authorize$/ })).not.toBeInTheDocument();
-  } finally { forgetToolkitTest('7', '19'); }
+  } finally { forgetToolkitTest('00000007-0000-4000-8001-000000000000', '00000019-0000-4000-8001-000000000000'); }
 });

@@ -180,7 +180,7 @@ func TestStreamDisconnect_NoTrailer_BillsNothingAndMetersLoss(t *testing.T) {
 		WithStreamGrace(50*time.Millisecond))
 
 	w := &nonFlusherWriter{} // the stream cannot start: the grace drain settles it
-	h.Chat(w, chatReqWithProject(t, "30", true))
+	h.Chat(w, chatReqWithProject(t, "00000000-0000-0000-0000-000000000030", true))
 
 	events.waitForEvent(t)
 	h.DrainBilling()
@@ -190,8 +190,8 @@ func TestStreamDisconnect_NoTrailer_BillsNothingAndMetersLoss(t *testing.T) {
 			"(an observed-bytes estimate on the money path is forbidden by DECISIONS.md)", got)
 	}
 	p := events.decodeUnbilled(t)
-	if p.ProjectID != "30" {
-		t.Errorf("event project_id = %q, want 30", p.ProjectID)
+	if p.ProjectID != "00000000-0000-0000-0000-000000000030" {
+		t.Errorf("event project_id = %q, want 00000000-0000-0000-0000-000000000030", p.ProjectID)
 	}
 	if p.Reason != lossReasonBeginStreamFail {
 		t.Errorf("event reason = %q, want %q", p.Reason, lossReasonBeginStreamFail)
@@ -232,7 +232,7 @@ func TestStreamDisconnect_SilentProvider_LoopExitsOnClientGone(t *testing.T) {
 		WithStreamGrace(MaxStreamGrace))
 
 	reqCtx, cancelReq := context.WithCancel(context.Background())
-	req := chatReqWithProject(t, "30", true).WithContext(reqCtx)
+	req := chatReqWithProject(t, "00000000-0000-0000-0000-000000000030", true).WithContext(reqCtx)
 
 	returned := make(chan struct{})
 	go func() {
@@ -305,7 +305,7 @@ func TestStreamDisconnect_UnsentPayload_IsNotBilledAsOutput(t *testing.T) {
 		WithStreamGrace(MaxStreamGrace))
 
 	w := &failAfterWriter{okWrites: 0} // disconnected before the first frame lands
-	h.Chat(w, chatReqWithProject(t, "30", true))
+	h.Chat(w, chatReqWithProject(t, "00000000-0000-0000-0000-000000000030", true))
 
 	gate.waitForUpdate(t)
 	h.DrainBilling()
@@ -353,7 +353,7 @@ func TestStreamDisconnect_DrainSaturated_StillRecoversTheTrailer(t *testing.T) {
 	}
 
 	start := time.Now()
-	h.Chat(&nonFlusherWriter{}, chatReqWithProject(t, "30", true))
+	h.Chat(&nonFlusherWriter{}, chatReqWithProject(t, "00000000-0000-0000-0000-000000000030", true))
 	gate.waitForUpdate(t)
 	h.DrainBilling()
 
@@ -387,7 +387,7 @@ func TestStreamDisconnect_DrainSaturated_MetersLossWhenGraceTooShort(t *testing.
 		t.Fatal("could not take the single drain slot")
 	}
 
-	h.Chat(&nonFlusherWriter{}, chatReqWithProject(t, "30", true))
+	h.Chat(&nonFlusherWriter{}, chatReqWithProject(t, "00000000-0000-0000-0000-000000000030", true))
 	events.waitForEvent(t)
 	h.DrainBilling()
 
@@ -418,7 +418,7 @@ func TestStreamDisconnect_DrainReleasesItsSlot(t *testing.T) {
 		WithStreamDrainLimit(1))
 
 	w := &nonFlusherWriter{}
-	h.Chat(w, chatReqWithProject(t, "30", true))
+	h.Chat(w, chatReqWithProject(t, "00000000-0000-0000-0000-000000000030", true))
 	events.waitForEvent(t)
 	h.DrainBilling()
 
@@ -438,7 +438,7 @@ func TestStreamDisconnect_DrainBillingDoesNotWaitFullGrace(t *testing.T) {
 		WithStreamGrace(MaxStreamGrace)) // 15 s
 
 	w := &nonFlusherWriter{}
-	h.Chat(w, chatReqWithProject(t, "30", true))
+	h.Chat(w, chatReqWithProject(t, "00000000-0000-0000-0000-000000000030", true))
 
 	done := make(chan struct{})
 	go func() { defer close(done); h.DrainBilling() }()
@@ -465,7 +465,7 @@ func TestStreamContext_CancelledWhenBudgetBlocks(t *testing.T) {
 	h.streamCtxHook = func(ctx *schemas.BifrostContext) { captured <- ctx }
 
 	rec := httptest.NewRecorder()
-	h.Chat(rec, chatReqWithProject(t, "30", true))
+	h.Chat(rec, chatReqWithProject(t, "00000000-0000-0000-0000-000000000030", true))
 
 	if rec.Code != http.StatusPaymentRequired {
 		t.Fatalf("status = %d, want 402", rec.Code)
@@ -492,7 +492,7 @@ func TestStreamContext_CancelledWhenBudgetBlocks(t *testing.T) {
 func TestStreamContext_PreservesIdentityValues(t *testing.T) {
 	h := newTestHandler(&fakeRouter{}, nil, nil, WithStreamGrace(DefaultStreamGrace))
 	req := httptest.NewRequest(http.MethodPost, "/llm/v1/chat/completions", strings.NewReader("{}"))
-	req.Header.Set(headerProjectID, "4242")
+	req.Header.Set(headerProjectID, "00000000-0000-0000-0000-000000004242")
 	req.Header.Set(headerUserID, "user-7")
 
 	reqCtx, cancelReq := context.WithCancel(context.Background())
@@ -502,8 +502,8 @@ func TestStreamContext_PreservesIdentityValues(t *testing.T) {
 	}
 	defer sc.cancel()
 
-	if got, _ := ctx.Value(schemas.BifrostContextKeyVirtualKey).(string); got != "4242" {
-		t.Errorf("virtual key = %q, want 4242 (per-project credentials resolve from this)", got)
+	if got, _ := ctx.Value(schemas.BifrostContextKeyVirtualKey).(string); got != "00000000-0000-0000-0000-000000004242" {
+		t.Errorf("virtual key = %q, want 00000000-0000-0000-0000-000000004242 (per-project credentials resolve from this)", got)
 	}
 	if got, _ := ctx.Value(schemas.BifrostContextKeyUserID).(string); got != "user-7" { //nolint:staticcheck // SA1019: the key the handler sets
 		t.Errorf("user id = %q, want user-7", got)
@@ -530,7 +530,7 @@ func TestStreamContext_PreservesIdentityValues(t *testing.T) {
 func TestStreamGraceDisabled_KeepsRequestBoundContext(t *testing.T) {
 	h := newTestHandler(&fakeRouter{}, nil, nil, WithStreamGrace(0))
 	req := httptest.NewRequest(http.MethodPost, "/llm/v1/chat/completions", strings.NewReader("{}"))
-	req.Header.Set(headerProjectID, "1")
+	req.Header.Set(headerProjectID, "00000000-0000-0000-0000-000000000001")
 	reqCtx, cancelReq := context.WithCancel(context.Background())
 
 	ctx, sc, ok := h.newStreamContext(httptest.NewRecorder(), req.WithContext(reqCtx))
@@ -615,7 +615,7 @@ func TestShutdown_RecoveredTrailerIsBilled(t *testing.T) {
 		WithOpsEventPublisher(events),
 		WithStreamGrace(MaxStreamGrace))
 
-	h.Chat(&nonFlusherWriter{}, chatReqWithProject(t, "30", true))
+	h.Chat(&nonFlusherWriter{}, chatReqWithProject(t, "00000000-0000-0000-0000-000000000030", true))
 
 	// Let the trailer reach the drain, which then stays parked on the still-open
 	// channel — exactly the state a SIGTERM finds it in.
@@ -649,7 +649,7 @@ func TestShutdown_RefusedBillingIsMetered(t *testing.T) {
 	// Billing is already closed: the drain's settle races a completed shutdown.
 	h.DrainBilling()
 
-	req := chatReqWithProject(t, "30", true)
+	req := chatReqWithProject(t, "00000000-0000-0000-0000-000000000030", true)
 	ctx, sc, ok := h.newStreamContext(httptest.NewRecorder(), req)
 	if !ok {
 		t.Fatal("newStreamContext rejected the request")
@@ -669,8 +669,8 @@ func TestShutdown_RefusedBillingIsMetered(t *testing.T) {
 			"loss and must be distinguishable from a provider that never reported usage",
 			p.Reason, lossReasonBillingRefused)
 	}
-	if p.ProjectID != "30" {
-		t.Errorf("event project_id = %q, want 30", p.ProjectID)
+	if p.ProjectID != "00000000-0000-0000-0000-000000000030" {
+		t.Errorf("event project_id = %q, want 00000000-0000-0000-0000-000000000030", p.ProjectID)
 	}
 }
 
@@ -775,7 +775,7 @@ func TestUnbilledStream_ReasonAndOutcomeDimensions(t *testing.T) {
 				WithOpsEventPublisher(events),
 				WithStreamGrace(tc.grace))
 
-			h.Chat(tc.writer, chatReqWithProject(t, "30", true))
+			h.Chat(tc.writer, chatReqWithProject(t, "00000000-0000-0000-0000-000000000030", true))
 			events.waitForEvent(t)
 			h.DrainBilling()
 
@@ -807,7 +807,7 @@ func TestUnbilledStream_ResponsesDialectCountsObservedBytes(t *testing.T) {
 	req := httptest.NewRequest(http.MethodPost, "/llm/v1/responses",
 		strings.NewReader(`{"model":"openai/gpt-4o","input":"hi","stream":true}`))
 	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set(headerProjectID, "30")
+	req.Header.Set(headerProjectID, "00000000-0000-0000-0000-000000000030")
 	h.Responses(&nonFlusherWriter{}, req)
 
 	events.waitForEvent(t)
@@ -831,13 +831,13 @@ func TestUnbilledStream_ProjectIDNormalisation(t *testing.T) {
 		projectID string
 		wantOut   string // "" = must not publish
 	}{
-		{"unparsable", "not-a-number", ""},
+		{"unparsable", "not-a-guid", ""},
 		{"empty", "", ""},
-		{"zero is not a project", "0", ""},
-		{"negative", "-7", ""},
-		{"injection attempt in the subject token", "42.events.>", ""},
-		{"plain", "42", "42"},
-		{"normalised", "042", "42"},
+		{"the nil GUID is not a project", "00000000-0000-0000-0000-000000000000", ""},
+		{"an old number", "42", ""},
+		{"upper case is another spelling", "0193A1B2-C3D4-7E5F-8A9B-0C1D2E3F4A5B", ""},
+		{"injection attempt in the subject token", "00000000-0000-0000-0000-000000000042.events.>", ""},
+		{"plain", "00000000-0000-0000-0000-000000000042", "00000000-0000-0000-0000-000000000042"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -947,7 +947,7 @@ func TestAnthropicDialect_PartialUsageIsNotAuthoritative(t *testing.T) {
 		WithOpsEventPublisher(events),
 		WithStreamGrace(50*time.Millisecond))
 
-	h.Messages(&nonFlusherWriter{}, messagesStreamReqWithProject(t, "30"))
+	h.Messages(&nonFlusherWriter{}, messagesStreamReqWithProject(t, "00000000-0000-0000-0000-000000000030"))
 	events.waitForEvent(t)
 	h.DrainBilling()
 
@@ -974,7 +974,7 @@ func TestAnthropicDialect_TerminalUsageStillBills(t *testing.T) {
 		WithOpsEventPublisher(events),
 		WithStreamGrace(2*time.Second))
 
-	h.Messages(&nonFlusherWriter{}, messagesStreamReqWithProject(t, "30"))
+	h.Messages(&nonFlusherWriter{}, messagesStreamReqWithProject(t, "00000000-0000-0000-0000-000000000030"))
 	gate.waitForUpdate(t)
 	h.DrainBilling()
 
@@ -1016,7 +1016,7 @@ func TestBillingRefused_OnlyAlarmsOnRealDrops(t *testing.T) {
 	// the pool is nil or governance assembly fails.
 	h := newTestHandler(&fakeRouter{}, nil, nil, WithOpsEventPublisher(events))
 
-	req := chatReqWithProject(t, "30", true)
+	req := chatReqWithProject(t, "00000000-0000-0000-0000-000000000030", true)
 	ctx, sc, ok := h.newStreamContext(httptest.NewRecorder(), req)
 	if !ok {
 		t.Fatal("newStreamContext rejected the request")
@@ -1062,7 +1062,7 @@ func TestShutdown_DisconnectDuringHTTPDrainIsBilled(t *testing.T) {
 	// srv.ShutdownHTTP is running: the HTTP surface is draining, but the grace
 	// is still ARMED. A client that hangs up here must be billed exactly as on
 	// a normal day — this is the ~150 s window of every rolling deploy.
-	h.Chat(&nonFlusherWriter{}, chatReqWithProject(t, "30", true))
+	h.Chat(&nonFlusherWriter{}, chatReqWithProject(t, "00000000-0000-0000-0000-000000000030", true))
 
 	if router.tornDown.Load() {
 		t.Fatal("the provider stream was cut during the HTTP drain window — disconnect billing is " +
@@ -1157,7 +1157,7 @@ func TestSSELoop_PanicDoesNotLeakTheProviderStream(t *testing.T) {
 	router := &panickingRouter{}
 	h := newTestHandler(router, nil, nil, WithStreamGrace(DefaultStreamGrace))
 
-	req := chatReqWithProject(t, "30", true)
+	req := chatReqWithProject(t, "00000000-0000-0000-0000-000000000030", true)
 	func() {
 		defer func() {
 			if recover() == nil {
@@ -1216,7 +1216,7 @@ func TestCheckBudget_BoundedOnTheDetachedContext(t *testing.T) {
 	h := newTestHandler(&fakeRouter{}, nil, nil,
 		WithBudgetGate(gate, &fakeCostEstimator{totalNano: 1}))
 
-	req := chatReqWithProject(t, "30", true)
+	req := chatReqWithProject(t, "00000000-0000-0000-0000-000000000030", true)
 	ctx, sc, ok := h.newStreamContext(httptest.NewRecorder(), req)
 	if !ok {
 		t.Fatal("newStreamContext rejected the request")
@@ -1266,7 +1266,7 @@ func TestDrain_ShutdownShrinksTheHardBackstop(t *testing.T) {
 		WithBudgetGate(gate, &fakeCostEstimator{totalNano: 1_000}),
 		WithStreamGrace(MaxStreamGrace))
 
-	h.Chat(&failAfterWriter{okWrites: 1}, chatReqWithProject(t, "30", true))
+	h.Chat(&failAfterWriter{okWrites: 1}, chatReqWithProject(t, "00000000-0000-0000-0000-000000000030", true))
 
 	start := time.Now()
 	h.DrainBilling()

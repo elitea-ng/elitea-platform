@@ -13,6 +13,7 @@ import (
 	"context"
 	"fmt"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/safety"
@@ -27,20 +28,20 @@ func init() {
 func triggerRuntimeSafety(ctx context.Context, env Env) ([]string, error) {
 	m := env.Markers
 	approval := securityaudit.SecurityEvent{
-		ID: "0190a6c8-0000-7000-8000-00000000e377", Type: securityaudit.TypeAgentApproval, TenantProjectID: 7,
+		ID: "0190a6c8-0000-7000-8000-00000000e377", Type: securityaudit.TypeAgentApproval,
 		Action: securitysignal.ApprovalRejectedAction, PrincipalRef: "user:1",
 		Reasons:     []string{"path:interrupt", "origin:manual", "guardrail:" + m.PromptText(), m.SecretText()},
 		ExecutionID: "exec-runtime-safety", InvocationID: m.ToolResultText(), ResourceID: m.PromptText(),
 		ToolName: m.ToolResultText(), ToolkitName: m.SecretText(),
 		ArgumentsDigest: "sha256:" + fmt.Sprintf("%064x", 7),
-	}
+	}.InProject(uuid.UUID(Project))
 	trip := securityaudit.SecurityEvent{
-		ID: "0190a6c8-0000-7000-8000-00000000e378", Type: securityaudit.TypeAgentBreaker, TenantProjectID: 7,
+		ID: "0190a6c8-0000-7000-8000-00000000e378", Type: securityaudit.TypeAgentBreaker,
 		Action: securitysignal.BreakerTrippedAction, PrincipalRef: "system:agent_breaker",
 		Reasons: []string{"rule:tool_failure_streak", "observed:6", "threshold:5", "unit:consecutive_failures",
 			"tier:" + m.PromptText(), m.SecretText()},
-		ResourceType: "agent", ResourceID: "31", ExecutionID: "exec-runtime-safety", ToolName: m.ToolResultText(),
-	}
+		ResourceType: "agent", ResourceID: Application.String(), ExecutionID: "exec-runtime-safety", ToolName: m.ToolResultText(),
+	}.InProject(uuid.UUID(Project))
 	inputs := append(securitysignal.DeriveRuntimeSafetySignals(approval), securitysignal.DeriveRuntimeSafetySignals(trip)...)
 	if len(inputs) != 3 {
 		return nil, fmt.Errorf("the runtime safety producer derived %d signals from the approval and the trip, want 3", len(inputs))
@@ -58,12 +59,12 @@ func triggerRuntimeSafety(ctx context.Context, env Env) ([]string, error) {
 	// run them.
 	hook := securitysignal.SafetySignals(env.Ingester)
 	suspension := safety.Suspension{
-		ID: 9001, Target: safety.Target{Scope: safety.ScopeAgent, ProjectID: 7, ApplicationID: 31},
+		ID: 9001, Target: safety.Target{Scope: safety.ScopeAgent, ProjectID: Project, ApplicationID: Application},
 		Reason: m.PromptText(), Source: safety.SourceManual, ResumeRequires: safety.ResumeAnyAdmin,
 		Detail: map[string]any{"tool_name": m.ToolResultText(), "note": m.SecretText()},
 	}
 	stop := safety.CapStop{
-		Source: safety.CapStopWorker, ProjectID: 7, ExecutionID: "exec-runtime-safety", Generation: 1, Cap: "max_tool_calls",
+		Source: safety.CapStopWorker, ProjectID: Project, ExecutionID: "exec-runtime-safety", Generation: 1, Cap: "max_tool_calls",
 	}
 	changes := []safety.SuspensionChange{
 		{Phase: safety.SuspensionStart, Suspension: suspension, ActorID: 1},

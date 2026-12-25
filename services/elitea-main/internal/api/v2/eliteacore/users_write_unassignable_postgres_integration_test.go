@@ -43,7 +43,7 @@ func unassignableRouter(t *testing.T) (*pgxpool.Pool, chi.Router) {
 func putRoles(t *testing.T, router chi.Router, ids string, roles []string) int {
 	t.Helper()
 	recorder := usersWriteDo(t, router, http.MethodPut,
-		fmt.Sprintf("/admin/users/default/%d", usersWriteProjectID),
+		fmt.Sprintf("/admin/users/default/%s", usersWriteProjectID),
 		map[string]any{"userId": ids, "roles": roles})
 	return recorder.Code
 }
@@ -134,7 +134,7 @@ func TestUsersListSearchesTheWholeProject(t *testing.T) {
 	router := usersWriteRouter(eliteacore.NewHandler(pool, eliteacore.WithPermissionResolver(superAdminCaller{})))
 	list := func(query string) usersListBody {
 		recorder := usersWriteDo(t, router, http.MethodGet,
-			fmt.Sprintf("/admin/users/default/%d?%s", usersWriteProjectID, query), nil)
+			fmt.Sprintf("/admin/users/default/%s?%s", usersWriteProjectID, query), nil)
 		if recorder.Code != http.StatusOK {
 			t.Fatalf("GET %s = %d", query, recorder.Code)
 		}
@@ -178,7 +178,7 @@ func TestUsersBatchInviteWithAnExistingMemberCommitsTheNewAddress(t *testing.T) 
 	router := usersWriteRouter(eliteacore.NewHandler(pool, eliteacore.WithPermissionResolver(superAdminCaller{})))
 	const existing = "e2e-member@autotest.local"
 	const fresh = "e2e-fresh@autotest.local"
-	target := fmt.Sprintf("/admin/users/default/%d", usersWriteProjectID)
+	target := fmt.Sprintf("/admin/users/default/%s", usersWriteProjectID)
 
 	recorder := usersWriteDo(t, router, http.MethodPost, target,
 		map[string]any{"emails": []string{existing, fresh}, "roles": []string{"viewer"}})

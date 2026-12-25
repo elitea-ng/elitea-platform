@@ -16,10 +16,12 @@ import { renderWithProviders } from './testUtils';
 
 const BASE = '/api/v2';
 
-let attached: { id: number; name: string; description?: string }[] = [];
+const sid = (n: number): string => `${String(n).padStart(8, '0')}-0000-4000-8001-000000000000`;
+
+let attached: { id: string; name: string; description?: string }[] = [];
 
 function skills(count: number): typeof attached {
-  return Array.from({ length: count }, (_, index) => ({ id: index + 1, name: `skill-${String(index + 1).padStart(2, '0')}` }));
+  return Array.from({ length: count }, (_, index) => ({ id: sid(index + 1), name: `skill-${String(index + 1).padStart(2, '0')}` }));
 }
 
 beforeEach(() => {
@@ -40,23 +42,23 @@ afterEach(() => {
 function renderPanel(): void {
   renderWithProviders(
     <AgentSkillsPanel
-      projectId="2"
-      appVersionId="11"
+      projectId={'00000002-0000-4000-8001-000000000000'}
+      appVersionId={'00000011-0000-4000-8001-000000000000'}
     />,
   );
 }
 
 describe('filterAttachedSkills', () => {
   const list = [
-    { id: 1, name: 'Ledger-Sync', description: 'books entries' },
-    { id: 2, name: 'Migrator', description: 'Moves PostgreSQL schemas' },
-    { id: 3, name: 'Echo' },
+    { id: sid(1), name: 'Ledger-Sync', description: 'books entries' },
+    { id: sid(2), name: 'Migrator', description: 'Moves PostgreSQL schemas' },
+    { id: sid(3), name: 'Echo' },
   ];
 
   it('matches the name or the description, case ignored', () => {
-    expect(filterAttachedSkills(list, 'ledger').map((skill) => skill.id)).toEqual([1]);
-    expect(filterAttachedSkills(list, 'postgresql').map((skill) => skill.id)).toEqual([2]);
-    expect(filterAttachedSkills(list, '  ECHO ').map((skill) => skill.id)).toEqual([3]);
+    expect(filterAttachedSkills(list, 'ledger').map((skill) => skill.id)).toEqual([sid(1)]);
+    expect(filterAttachedSkills(list, 'postgresql').map((skill) => skill.id)).toEqual([sid(2)]);
+    expect(filterAttachedSkills(list, '  ECHO ').map((skill) => skill.id)).toEqual([sid(3)]);
     expect(filterAttachedSkills(list, 'nothing-here')).toEqual([]);
     expect(filterAttachedSkills(list, '   ')).toBe(list);
   });
@@ -72,7 +74,7 @@ describe('AgentSkillsPanel search (#3712)', () => {
 
   it('filters past eight skills and keeps the counter at the total', async () => {
     const user = userEvent.setup();
-    attached = [...skills(8), { id: 99, name: 'migrator', description: 'Moves PostgreSQL schemas' }];
+    attached = [...skills(8), { id: sid(99), name: 'migrator', description: 'Moves PostgreSQL schemas' }];
     renderPanel();
     await waitFor(() => expect(screen.getByTestId('agent-skills-counter')).toHaveTextContent('9/50'));
 

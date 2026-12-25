@@ -26,6 +26,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/url"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -299,13 +300,13 @@ func (in Input) Normalize() (Input, error) {
 	}
 	out.ProjectIDs = nil
 	if out.ProjectScope == ScopeSelected {
-		ids := map[int64]bool{}
+		ids := map[objectids.ProjectID]bool{}
 		for _, id := range in.ProjectIDs {
-			if id <= 0 {
-				return Input{}, invalid("project_ids", "a project id must be positive")
+			if !id.Valid() {
+				return Input{}, invalid("project_ids", "a project id must be a project GUID")
 			}
-			if !ids[id.Int64()] {
-				ids[id.Int64()] = true
+			if !ids[id] {
+				ids[id] = true
 				out.ProjectIDs = append(out.ProjectIDs, id)
 			}
 		}
@@ -315,7 +316,7 @@ func (in Input) Normalize() (Input, error) {
 		if len(out.ProjectIDs) > MaxProjects {
 			return Input{}, invalid("project_ids", "an app serves at most %d projects; serve every project instead", MaxProjects)
 		}
-		sort.Slice(out.ProjectIDs, func(i, j int) bool { return out.ProjectIDs[i] < out.ProjectIDs[j] })
+		slices.SortFunc(out.ProjectIDs, objectids.Compare[objectids.ProjectID])
 	} else if len(in.ProjectIDs) > 0 {
 		return Input{}, invalid("project_ids", "projects are listed only when the scope is selected")
 	}

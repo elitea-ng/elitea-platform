@@ -10,7 +10,7 @@ import { renderWithTheme } from '@/shared/ui/lib/testTheme';
 
 import { WorkspaceList } from './WorkspaceList';
 
-const folder = (id: string, extra: Partial<Workspace>): Workspace => ({ id, path: `/f/${id}`, name: id, project_id: 1, is_git: false, ...extra });
+const folder = (id: string, extra: Partial<Workspace>): Workspace => ({ id, path: `/f/${id}`, name: id, project_id: '00000001-0000-4000-8001-000000000000', is_git: false, ...extra });
 
 describe('WorkspaceList folder kind chips', () => {
   it('shows Git, Code or Documents by what the folder holds, and nothing for a mixed folder', () => {
@@ -23,7 +23,7 @@ describe('WorkspaceList folder kind chips', () => {
           folder('both', { kind: 'mixed' }),
           folder('older-host', {}),
         ]}
-        projects={[{ id: 1, name: 'P' }]}
+        projects={[{ id: '00000001-0000-4000-8001-000000000000', name: 'P' }]}
         onSelect={vi.fn()}
         onContextMenu={vi.fn()}
       />,

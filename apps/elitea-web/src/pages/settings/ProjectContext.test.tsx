@@ -47,7 +47,7 @@ function mount(overrides: { canView?: boolean; canEdit?: boolean } = {}) {
   return renderWithTheme(
     <QueryClientProvider client={client}>
       <ProjectContext
-        projectId="7"
+        projectId={'00000007-0000-4000-8001-000000000000'}
         projectName="Demo"
         canView={overrides.canView ?? true}
         canEdit={overrides.canEdit ?? true}

@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
-	"math"
 	"time"
 )
 
@@ -74,7 +73,7 @@ type CurrentAgentTaskStatusRequest struct {
 }
 
 func (request CurrentAgentTaskStatusRequest) Validate() error {
-	if request.ProjectID <= 0 || request.ProjectID > math.MaxInt32 ||
+	if !request.ProjectID.Valid() ||
 		request.ActorUserID <= 0 || !validUUID(request.ResponseMessageID) {
 		return ErrInvalidCurrentAgentTaskStatus
 	}

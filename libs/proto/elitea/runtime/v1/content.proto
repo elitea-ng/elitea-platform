@@ -235,9 +235,10 @@ message RedeemCredentialResponseV1 {
 
 message GetApplicationVersionRequestV1 {
   RuntimeContentScopeV1 scope = 1;
-  uint64 application_id = 2;
-  uint64 version_id = 3;
+  string application_id = 16;
+  string version_id = 17;
   reserved 4 to 15;
+  reserved 2, 3;
 }
 
 message GetApplicationVersionResponseV1 {
@@ -374,9 +375,9 @@ message ProposeAgentResponseV1 {
 
 message ProposeDismissalRequestV1 {
   RuntimeContentScopeV1 scope = 1;
-  // {"application_id": int64, "stage": "watch" | "demote" | "suspend" |
+  // {"application_id": string, "stage": "watch" | "demote" | "suspend" |
   // "retire", "rationale": string, "narrowing": {"remove_toolkit_ids":
-  // [int64], "memory_review": bool, "proactivity_off": bool,
+  // [string], "memory_review": bool, "proactivity_off": bool,
   // "remove_capabilities": [string], "remove_lead": bool,
   // "toolkit_type_ceiling": [string]}}
   bytes request_json = 2;
@@ -482,11 +483,12 @@ message AdmitCodeDebugResponseV1 {
 // polls; tool_call_id names the paused call.
 message AdmitExternalWaitRequestV1 {
   RuntimeContentScopeV1 scope = 1;
-  uint64 toolkit_id = 2;
+  string toolkit_id = 16;
   string tool_call_id = 3;
   string condition_type = 4;
   bytes spec_json = 5;
   reserved 6 to 15;
+  reserved 2;
 }
 
 // ExternalWaitAdmissionOutcomeV1 is Main's answer to one admission.

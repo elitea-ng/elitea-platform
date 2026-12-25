@@ -65,14 +65,14 @@ function version(
 const LISTING: MarketplaceListingSummary = {
   id: '7',
   kind: 'agent',
-  entity_id: '70',
+  entity_id: '00000070-0000-4000-8001-000000000000',
   name: 'Release Notes Writer',
   description: 'Drafts release notes from merged pull requests.',
   category: 'Development',
   tags: ['github'],
   publisher: { id: '3', name: 'Dana Owner' },
   tier: 'medium',
-  current_version: { id: '311', name: 'v2.3', published_at: '2026-10-30T09:00:00Z' },
+  current_version: { id: '00000311-0000-4000-8001-000000000000', name: 'v2.3', published_at: '2026-10-30T09:00:00Z' },
   hires: 12,
   rating_avg: null,
   rating_count: 0,
@@ -92,7 +92,7 @@ function detailOf(overrides: Partial<MarketplaceListingDetail> = {}): Marketplac
     conversation_starters: ['Summarise the last release'],
     soul_summary: '',
     versions: [
-      version('311', 'v2.3', 'current', { release_notes: 'Adds a release tool.' }),
+      version('00000311-0000-4000-8001-000000000000', 'v2.3', 'current', { release_notes: 'Adds a release tool.' }),
       version('300', 'v2.0', 'deprecated', { release_notes: 'First release.', requirements: NO_REQUIREMENTS }),
       version('250', 'v1.0', 'yanked', { state_reason: 'It leaked a token.' }),
     ],
@@ -107,7 +107,7 @@ const EMPTY_FEEDBACK = {
   total: 0,
   versions: [],
   overall: {
-    version_id: '0',
+    version_id: null,
     version_name: '',
     rating_avg: null,
     rating_count: 0,
@@ -170,7 +170,7 @@ function mockListing(
     http.get('/api/v2/elitea_core/toolkits/prompt_lib/:projectId', () =>
       HttpResponse.json({
         rows: [
-          { id: '12', type: 'github', name: 'GitHub (release bot)' },
+          { id: '00000012-0000-4000-8001-000000000000', type: 'github', name: 'GitHub (release bot)' },
           { id: '13', type: 'jira', name: 'Jira' },
         ],
         total: 2,
@@ -182,8 +182,8 @@ function mockListing(
       hireBodies.push(await request.json());
       return HttpResponse.json(
         {
-          application_id: '88',
-          version_id: '99',
+          application_id: '00000088-0000-4000-8001-000000000000',
+          version_id: '00000099-0000-4000-8001-000000000000',
           mode: 'install',
           tools_enabled: false,
           awaiting_approval: true,
@@ -201,20 +201,20 @@ function mockListing(
     ),
     http.post('/api/v2/elitea_core/conversations/prompt_lib/:projectId', async ({ request }) => {
       createBodies.push(await request.json());
-      return HttpResponse.json({ id: '55', name: LISTING.name }, { status: 201 });
+      return HttpResponse.json({ id: '00000055-0000-4000-8001-000000000000', name: LISTING.name }, { status: 201 });
     }),
     http.post('/api/v2/elitea_core/participants/prompt_lib/:projectId/:conversationId', async ({ request }) => {
       participantBodies.push(await request.json());
       return HttpResponse.json([]);
     }),
-    http.get('/api/v2/elitea_core/public_application/prompt_lib/70/v2.3', () =>
+    http.get('/api/v2/elitea_core/public_application/prompt_lib/00000070-0000-4000-8001-000000000000/v2.3', () =>
       HttpResponse.json({
-        id: '70',
+        id: '00000070-0000-4000-8001-000000000000',
         name: LISTING.name,
         description: LISTING.description,
         version_details: {
-          id: '311',
-          application_id: '70',
+          id: '00000311-0000-4000-8001-000000000000',
+          application_id: '00000070-0000-4000-8001-000000000000',
           name: 'v2.3',
           status: 'published',
           agent_type: 'agent',
@@ -266,7 +266,7 @@ function mount(path: string) {
     ]),
     history: createMemoryHistory({ initialEntries: [path] }),
     // The project the conversation starts in.
-    context: { auth: { getSelectedProjectId: () => '5' } },
+    context: { auth: { getSelectedProjectId: () => '00000005-0000-4000-8001-000000000000' } },
   } as never);
   renderWithTheme(<RouterProvider router={router} />);
   return router;
@@ -277,7 +277,7 @@ beforeEach(() => {
   resetConfigForTests();
   vi.stubEnv('VITE_SERVER_URL', 'https://elitea.example');
   vi.stubEnv('VITE_BASE_URI', '/app/');
-  vi.stubEnv('VITE_PUBLIC_PROJECT_ID', '1');
+  vi.stubEnv('VITE_PUBLIC_PROJECT_ID', '00000001-0000-4000-8001-000000000000');
 });
 
 afterEach(() => {
@@ -305,7 +305,7 @@ describe('MarketplaceListing', () => {
     expect(requests).toEqual([]);
 
     // Versions, newest first, each with its state as TEXT, notes and digest.
-    expect(screen.getByTestId('marketplace-version-state-311')).toHaveTextContent('State: current');
+    expect(screen.getByTestId('marketplace-version-state-00000311-0000-4000-8001-000000000000')).toHaveTextContent('State: current');
     expect(screen.getByTestId('marketplace-version-state-300')).toHaveTextContent('State: deprecated');
     expect(screen.getByTestId('marketplace-version-state-250')).toHaveTextContent('State: yanked');
     expect(screen.getByText('Adds a release tool.')).toBeInTheDocument();
@@ -322,14 +322,14 @@ describe('MarketplaceListing', () => {
     const user = userEvent.setup();
 
     await user.click(await screen.findByTestId('marketplace-try-in-chat'));
-    await waitFor(() => expect(router.state.location.pathname).toBe('/5/chat/55'));
+    await waitFor(() => expect(router.state.location.pathname).toBe('/00000005-0000-4000-8001-000000000000/chat/00000055-0000-4000-8001-000000000000'));
     expect(createBodies).toEqual([{ name: 'Release Notes Writer', participants: [] }]);
     expect(participantBodies).toEqual([
       [
         {
           entity_name: 'application',
-          entity_meta: { id: '70', name: 'Release Notes Writer', project_id: '1' },
-          entity_settings: { version_id: '311' },
+          entity_meta: { id: '00000070-0000-4000-8001-000000000000', name: 'Release Notes Writer', project_id: '00000001-0000-4000-8001-000000000000' },
+          entity_settings: { version_id: '00000311-0000-4000-8001-000000000000' },
         },
       ],
     ]);
@@ -369,11 +369,11 @@ describe('MarketplaceListing', () => {
     mount('/marketplace/agents/7');
     const user = userEvent.setup();
 
-    await user.click(await screen.findByTestId('marketplace-version-deprecated-311'));
+    await user.click(await screen.findByTestId('marketplace-version-deprecated-00000311-0000-4000-8001-000000000000'));
     const confirm = await screen.findByTestId('marketplace-version-confirm');
     await user.type(within(confirm).getByLabelText('Reason (optional)'), 'Use v2.4');
     await user.click(within(confirm).getByRole('button', { name: 'Deprecate' }));
-    await waitFor(() => expect(stateBodies).toEqual([{ version: '311', state: 'deprecated', reason: 'Use v2.4' }]));
+    await waitFor(() => expect(stateBodies).toEqual([{ version: '00000311-0000-4000-8001-000000000000', state: 'deprecated', reason: 'Use v2.4' }]));
     // A yanked version can only be restored.
     expect(screen.getByTestId('marketplace-version-available-250')).toBeInTheDocument();
     expect(screen.queryByTestId('marketplace-version-yanked-250')).not.toBeInTheDocument();
@@ -384,8 +384,8 @@ describe('MarketplaceListing', () => {
     mockListing(detailOf({ can_moderate: true }));
     mount('/marketplace/agents/7');
 
-    expect(await screen.findByTestId('marketplace-version-yanked-311')).toBeInTheDocument();
-    expect(screen.queryByTestId('marketplace-version-deprecated-311')).not.toBeInTheDocument();
+    expect(await screen.findByTestId('marketplace-version-yanked-00000311-0000-4000-8001-000000000000')).toBeInTheDocument();
+    expect(screen.queryByTestId('marketplace-version-deprecated-00000311-0000-4000-8001-000000000000')).not.toBeInTheDocument();
     expect(screen.getByTestId('marketplace-feature')).toHaveTextContent('Feature');
     expect(screen.getByTestId('marketplace-delist')).toHaveTextContent('Delist');
   });
@@ -396,7 +396,7 @@ describe('MarketplaceListing', () => {
     mount('/marketplace/agents/7');
 
     await screen.findByTestId('marketplace-listing-name');
-    expect(screen.queryByTestId('marketplace-version-yanked-311')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('marketplace-version-yanked-00000311-0000-4000-8001-000000000000')).not.toBeInTheDocument();
     expect(screen.queryByTestId('marketplace-admin-bar')).not.toBeInTheDocument();
   });
 
@@ -406,7 +406,7 @@ describe('MarketplaceListing', () => {
       detailOf({
         listing: {
           ...LISTING,
-          hired: [{ application_id: '88', mode: 'install', version_id: '311', version_name: 'v2.3' }],
+          hired: [{ application_id: '00000088-0000-4000-8001-000000000000', mode: 'install', version_id: '00000311-0000-4000-8001-000000000000', version_name: 'v2.3' }],
         },
       }),
     );
@@ -416,7 +416,7 @@ describe('MarketplaceListing', () => {
     expect(screen.getByTestId('marketplace-hire')).toHaveTextContent('Hire again');
     expect(within(screen.getByTestId('marketplace-used-by')).getByRole('link')).toHaveAttribute(
       'href',
-      '/agents/all/88',
+      '/agents/all/00000088-0000-4000-8001-000000000000',
     );
   });
 });
@@ -470,15 +470,15 @@ describe('the hire wizard', () => {
       expect(hireBodies).toEqual([
         {
           listing_id: '7',
-          version_id: '311',
+          version_id: '00000311-0000-4000-8001-000000000000',
           mode: 'install',
-          bindings: [{ requirement_key: 'toolkit:github', toolkit_id: '12' }],
+          bindings: [{ requirement_key: 'toolkit:github', toolkit_id: '00000012-0000-4000-8001-000000000000' }],
         },
       ]),
     );
     expect(await within(wizard).findByTestId('hire-done')).toHaveTextContent('approves the hire change request');
     await user.click(within(wizard).getByTestId('hire-open-agent'));
-    await waitFor(() => expect(router.state.location.pathname).toBe('/agents/all/88'));
+    await waitFor(() => expect(router.state.location.pathname).toBe('/agents/all/00000088-0000-4000-8001-000000000000'));
   });
 
   it('lets a person hire with a toolkit disabled for now', async () => {
@@ -500,7 +500,7 @@ describe('the hire wizard', () => {
       expect(hireBodies).toEqual([
         {
           listing_id: '7',
-          version_id: '311',
+          version_id: '00000311-0000-4000-8001-000000000000',
           mode: 'install',
           bindings: [{ requirement_key: 'toolkit:github', disabled: true }],
         },
@@ -525,7 +525,7 @@ describe('the hire wizard', () => {
 
   it('says a personal project needs a shared one when the server refuses the hire', async () => {
     configureGeneratedClient({ baseUrl: '/api/v2' });
-    mockListing(detailOf({ versions: [version('311', 'v2.3', 'current', { requirements: NO_REQUIREMENTS })] }));
+    mockListing(detailOf({ versions: [version('00000311-0000-4000-8001-000000000000', 'v2.3', 'current', { requirements: NO_REQUIREMENTS })] }));
     server.use(
       http.post('/api/v2/elitea_core/marketplace_hire/prompt_lib/:projectId', () =>
         HttpResponse.json({ error: 'hire_needs_shared_project' }, { status: 409 }),
@@ -563,7 +563,7 @@ describe('a skill listing', () => {
       ...LISTING,
       id: '7',
       kind: 'skill',
-      entity_id: '41',
+      entity_id: '00000041-0000-4000-8001-000000000000',
       name: 'PR Reviewer',
       description: 'Reviews pull requests',
       tags: ['Development'],
@@ -572,21 +572,21 @@ describe('a skill listing', () => {
       detailOf({
         listing: skill,
         versions: [
-          version('6', 'v1.1', 'current', { requirements: NO_REQUIREMENTS }),
+          version('00000006-0000-4000-8001-000000000000', 'v1.1', 'current', { requirements: NO_REQUIREMENTS }),
           version('5', 'v1.0', 'yanked', { requirements: NO_REQUIREMENTS }),
         ],
       }),
       ['models.applications.fork.post'],
     );
     server.use(
-      http.get('/api/v2/elitea_core/public_skill/prompt_lib/41', () =>
+      http.get('/api/v2/elitea_core/public_skill/prompt_lib/00000041-0000-4000-8001-000000000000', () =>
         HttpResponse.json({
-          id: 41,
+          id: '00000041-0000-4000-8001-000000000000',
           name: 'PR Reviewer',
           description: 'Reviews pull requests',
           versions: [],
           version_details: {
-            id: 6,
+            id: '00000006-0000-4000-8001-000000000000',
             name: 'v1.1',
             status: 'published',
             instructions: 'Check the diff.',
@@ -616,8 +616,8 @@ describe('a skill listing', () => {
         liked.push(new URL(request.url).pathname);
         return HttpResponse.json({ ok: true });
       }),
-      http.get('/api/v2/elitea_core/public_skill/prompt_lib/41', () =>
-        HttpResponse.json({ id: 41, name: 'PR Reviewer', description: 'd', versions: [], version_details: null }),
+      http.get('/api/v2/elitea_core/public_skill/prompt_lib/00000041-0000-4000-8001-000000000000', () =>
+        HttpResponse.json({ id: '00000041-0000-4000-8001-000000000000', name: 'PR Reviewer', description: 'd', versions: [], version_details: null }),
       ),
     );
     mockListing(
@@ -626,12 +626,12 @@ describe('a skill listing', () => {
           ...LISTING,
           id: '7',
           kind: 'skill',
-          entity_id: '41',
+          entity_id: '00000041-0000-4000-8001-000000000000',
           name: 'PR Reviewer',
           likes: 3,
           is_liked: false,
         },
-        versions: [version('6', 'v1.1', 'current', { requirements: NO_REQUIREMENTS })],
+        versions: [version('00000006-0000-4000-8001-000000000000', 'v1.1', 'current', { requirements: NO_REQUIREMENTS })],
       }),
       ['models.applications.fork.post'],
     );
@@ -645,7 +645,7 @@ describe('a skill listing', () => {
     await waitFor(() => expect(heart).toHaveAttribute('aria-pressed', 'true'));
     expect(within(heart).getByTestId('marketplace-like-count')).toHaveTextContent('4');
     expect(liked).toHaveLength(1);
-    expect(liked[0]).toMatch(/\/skill\/41$/);
+    expect(liked[0]).toMatch(/\/skill\/00000041-0000-4000-8001-000000000000$/);
   });
 });
 
@@ -659,8 +659,8 @@ describe('Try on a skill listing (skills epic 2169)', () => {
     const calls: { url: string; body: unknown }[] = [];
     mockListing(
       detailOf({
-        listing: { ...LISTING, id: '7', kind: 'skill', entity_id: '41', name: 'PR Reviewer' },
-        versions: [version('6', 'v1.1', 'current', { requirements: NO_REQUIREMENTS })],
+        listing: { ...LISTING, id: '7', kind: 'skill', entity_id: '00000041-0000-4000-8001-000000000000', name: 'PR Reviewer' },
+        versions: [version('00000006-0000-4000-8001-000000000000', 'v1.1', 'current', { requirements: NO_REQUIREMENTS })],
       }),
       ['models.applications.fork.post'],
     );
@@ -668,15 +668,15 @@ describe('Try on a skill listing (skills epic 2169)', () => {
       http.get('/api/v2/configurations/models/:projectId', () =>
         HttpResponse.json({
           items: [
-            { name: 'shared-small', project_id: 1 },
-            { name: 'gpt-main', project_id: 1, default: true },
+            { name: 'shared-small', project_id: '00000001-0000-4000-8001-000000000000' },
+            { name: 'gpt-main', project_id: '00000001-0000-4000-8001-000000000000', default: true },
           ],
           default_model_name: '',
         }),
       ),
       http.post('/api/v2/elitea_core/conversations/prompt_lib/:projectId', async ({ request }) => {
         calls.push({ url: new URL(request.url).pathname, body: await request.json() });
-        return HttpResponse.json({ id: 55 }, { status: 201 });
+        return HttpResponse.json({ id: '00000055-0000-4000-8001-000000000000' }, { status: 201 });
       }),
       http.post('/api/v2/elitea_core/conversation_skills/prompt_lib/:projectId/:conversationId', async ({ request }) => {
         calls.push({ url: new URL(request.url).pathname, body: await request.json() });
@@ -686,8 +686,8 @@ describe('Try on a skill listing (skills epic 2169)', () => {
         calls.push({ url: 'attach', body: null });
         return HttpResponse.json({});
       }),
-      http.get('/api/v2/elitea_core/public_skill/prompt_lib/41', () =>
-        HttpResponse.json({ id: 41, name: 'PR Reviewer', description: 'd', versions: [], version_details: null }),
+      http.get('/api/v2/elitea_core/public_skill/prompt_lib/00000041-0000-4000-8001-000000000000', () =>
+        HttpResponse.json({ id: '00000041-0000-4000-8001-000000000000', name: 'PR Reviewer', description: 'd', versions: [], version_details: null }),
       ),
     );
     mount('/marketplace/skills/7');
@@ -697,11 +697,11 @@ describe('Try on a skill listing (skills epic 2169)', () => {
     // The project's default model rides on the model responder, and nothing else (no toolkit, no internal tool): A1.3.
     // Issue 3360: an `llm` participant is refused by Main, so the model is the `dummy` participant's settings.
     expect(calls[0]?.body).toMatchObject({
-      participants: [{ entity_name: 'dummy', entity_meta: {}, entity_settings: { llm_settings: { model_name: 'gpt-main', model_project_id: 1 } } }],
+      participants: [{ entity_name: 'dummy', entity_meta: {}, entity_settings: { llm_settings: { model_name: 'gpt-main', model_project_id: '00000001-0000-4000-8001-000000000000' } } }],
       meta: { origin: 'skill_try' },
     });
-    expect(calls[1]?.url).toMatch(/conversation_skills\/prompt_lib\/[^/]+\/55$/);
-    expect(calls[1]?.body).toEqual({ listing_id: 7, listing_version_id: 6 });
+    expect(calls[1]?.url).toMatch(/conversation_skills\/prompt_lib\/[^/]+\/00000055-0000-4000-8001-000000000000$/);
+    expect(calls[1]?.body).toEqual({ listing_id: 7, listing_version_id: '00000006-0000-4000-8001-000000000000' });
     expect(calls.some((call) => call.url === 'attach')).toBe(false);
   });
 });
@@ -728,8 +728,8 @@ describe('Try on a skill listing when the project has no model (issue 3360)', ()
     const bodies: unknown[] = [];
     mockListing(
       detailOf({
-        listing: { ...LISTING, id: '7', kind: 'skill', entity_id: '41', name: 'PR Reviewer' },
-        versions: [version('6', 'v1.1', 'current', { requirements: NO_REQUIREMENTS })],
+        listing: { ...LISTING, id: '7', kind: 'skill', entity_id: '00000041-0000-4000-8001-000000000000', name: 'PR Reviewer' },
+        versions: [version('00000006-0000-4000-8001-000000000000', 'v1.1', 'current', { requirements: NO_REQUIREMENTS })],
       }),
       ['models.applications.fork.post'],
     );
@@ -739,8 +739,8 @@ describe('Try on a skill listing when the project has no model (issue 3360)', ()
         bodies.push(await request.json());
         return HttpResponse.json({ id: 57 }, { status: 201 });
       }),
-      http.get('/api/v2/elitea_core/public_skill/prompt_lib/41', () =>
-        HttpResponse.json({ id: 41, name: 'PR Reviewer', description: 'd', versions: [], version_details: null }),
+      http.get('/api/v2/elitea_core/public_skill/prompt_lib/00000041-0000-4000-8001-000000000000', () =>
+        HttpResponse.json({ id: '00000041-0000-4000-8001-000000000000', name: 'PR Reviewer', description: 'd', versions: [], version_details: null }),
       ),
     );
     mount('/marketplace/skills/7');
@@ -762,8 +762,8 @@ describe('Use in a chat and Add to a conversation on a skill listing (A1.4)', ()
     const calls: { url: string; body: unknown }[] = [];
     mockListing(
       detailOf({
-        listing: { ...LISTING, id: '7', kind: 'skill', entity_id: '41', name: 'PR Reviewer' },
-        versions: [version('6', 'v1.1', 'current', { requirements: NO_REQUIREMENTS })],
+        listing: { ...LISTING, id: '7', kind: 'skill', entity_id: '00000041-0000-4000-8001-000000000000', name: 'PR Reviewer' },
+        versions: [version('00000006-0000-4000-8001-000000000000', 'v1.1', 'current', { requirements: NO_REQUIREMENTS })],
       }),
       permissions,
     );
@@ -778,10 +778,10 @@ describe('Use in a chat and Add to a conversation on a skill listing (A1.4)', ()
       }),
       http.post('/api/v2/elitea_core/attach_public_skill/prompt_lib/:projectId', async ({ request }) => {
         calls.push({ url: 'attach', body: await request.json() });
-        return HttpResponse.json({ results: [], skill_id: 904, skill_version_id: 905 });
+        return HttpResponse.json({ results: [], skill_id: '00000904-0000-4000-8001-000000000000', skill_version_id: '00000905-0000-4000-8001-000000000000' });
       }),
-      http.get('/api/v2/elitea_core/public_skill/prompt_lib/41', () =>
-        HttpResponse.json({ id: 41, name: 'PR Reviewer', description: 'd', versions: [], version_details: null }),
+      http.get('/api/v2/elitea_core/public_skill/prompt_lib/00000041-0000-4000-8001-000000000000', () =>
+        HttpResponse.json({ id: '00000041-0000-4000-8001-000000000000', name: 'PR Reviewer', description: 'd', versions: [], version_details: null }),
       ),
     );
     return { calls };
@@ -809,7 +809,7 @@ describe('Use in a chat and Add to a conversation on a skill listing (A1.4)', ()
     await userEvent.setup().click(await screen.findByTestId('marketplace-use-skill'));
     await pickConversation('Standup', 'Use');
 
-    await waitFor(() => expect(calls).toEqual([{ url: 'pin:32', body: { listing_id: 7, listing_version_id: 6 } }]));
+    await waitFor(() => expect(calls).toEqual([{ url: 'pin:32', body: { listing_id: 7, listing_version_id: '00000006-0000-4000-8001-000000000000' } }]));
     expect(await screen.findByTestId('chat-page')).toBeInTheDocument();
   });
 
@@ -822,8 +822,8 @@ describe('Use in a chat and Add to a conversation on a skill listing (A1.4)', ()
     await pickConversation('Release chat', 'Add');
 
     await waitFor(() => expect(calls).toHaveLength(2));
-    expect(calls[0]).toEqual({ url: 'attach', body: { public_skill_id: 41, public_version_id: 6, fork_only: true } });
-    expect(calls[1]).toEqual({ url: 'pin:31', body: { skill_id: 904 } });
+    expect(calls[0]).toEqual({ url: 'attach', body: { public_skill_id: '00000041-0000-4000-8001-000000000000', public_version_id: '00000006-0000-4000-8001-000000000000', fork_only: true } });
+    expect(calls[1]).toEqual({ url: 'pin:31', body: { skill_id: '00000904-0000-4000-8001-000000000000' } });
   });
 
   it('on a local thread, Use in a chat forks the listing into the project, then pins the copy in the desktop host (#2183)', async () => {
@@ -836,9 +836,9 @@ describe('Use in a chat and Add to a conversation on a skill listing (A1.4)', ()
     await userEvent.setup().click(await screen.findByTestId('marketplace-use-skill'));
     await pickConversation('Standup', 'Use');
 
-    await waitFor(() => expect(hostPin).toHaveBeenCalledWith(904));
+    await waitFor(() => expect(hostPin).toHaveBeenCalledWith('00000904-0000-4000-8001-000000000000'));
     // Forked (the fork-only Add), and the server's own pin was not written.
-    expect(calls).toEqual([{ url: 'attach', body: { public_skill_id: 41, public_version_id: 6, fork_only: true } }]);
+    expect(calls).toEqual([{ url: 'attach', body: { public_skill_id: '00000041-0000-4000-8001-000000000000', public_version_id: '00000006-0000-4000-8001-000000000000', fork_only: true } }]);
   });
 
   it('on a local thread, says why the host refused the pin', async () => {
@@ -902,11 +902,11 @@ describe('Try on a skill listing that was yanked meanwhile', () => {
   it('removes the empty conversation when the pin is refused, instead of leaving it behind', async () => {
     configureGeneratedClient({ baseUrl: '/api/v2' });
     const deleted: string[] = [];
-    server.use(http.get('/api/v2/configurations/models/:projectId', () => HttpResponse.json({ items: [{ name: 'gpt-main', project_id: 1, default: true }] })));
+    server.use(http.get('/api/v2/configurations/models/:projectId', () => HttpResponse.json({ items: [{ name: 'gpt-main', project_id: '00000001-0000-4000-8001-000000000000', default: true }] })));
     mockListing(
       detailOf({
-        listing: { ...LISTING, id: '7', kind: 'skill', entity_id: '41', name: 'PR Reviewer' },
-        versions: [version('6', 'v1.1', 'current', { requirements: NO_REQUIREMENTS })],
+        listing: { ...LISTING, id: '7', kind: 'skill', entity_id: '00000041-0000-4000-8001-000000000000', name: 'PR Reviewer' },
+        versions: [version('00000006-0000-4000-8001-000000000000', 'v1.1', 'current', { requirements: NO_REQUIREMENTS })],
       }),
       ['models.applications.fork.post'],
     );
@@ -919,8 +919,8 @@ describe('Try on a skill listing that was yanked meanwhile', () => {
         deleted.push(String(params['conversationId']));
         return new HttpResponse(null, { status: 204 });
       }),
-      http.get('/api/v2/elitea_core/public_skill/prompt_lib/41', () =>
-        HttpResponse.json({ id: 41, name: 'PR Reviewer', description: 'd', versions: [], version_details: null }),
+      http.get('/api/v2/elitea_core/public_skill/prompt_lib/00000041-0000-4000-8001-000000000000', () =>
+        HttpResponse.json({ id: '00000041-0000-4000-8001-000000000000', name: 'PR Reviewer', description: 'd', versions: [], version_details: null }),
       ),
     );
     mount('/marketplace/skills/7');
@@ -986,7 +986,7 @@ describe('moderator restore and double submit', () => {
     mount('/marketplace/agents/7');
     const user = userEvent.setup();
 
-    await user.click(await screen.findByTestId('marketplace-version-deprecated-311'));
+    await user.click(await screen.findByTestId('marketplace-version-deprecated-00000311-0000-4000-8001-000000000000'));
     const confirm = within(await screen.findByTestId('marketplace-version-confirm')).getByRole('button', {
       name: 'Deprecate',
     });
@@ -1032,7 +1032,7 @@ describe('the hire wizard state', () => {
 
   it('forgets the bindings when another version is picked, and a refusal when the person goes back', async () => {
     const other = version('300', 'v2.0', 'available', { requirements: REQUIREMENTS });
-    const { user, wizard } = await openAt(detailOf({ versions: [version('311', 'v2.3', 'current'), other] }));
+    const { user, wizard } = await openAt(detailOf({ versions: [version('00000311-0000-4000-8001-000000000000', 'v2.3', 'current'), other] }));
     server.use(
       http.post('/api/v2/elitea_core/marketplace_hire/prompt_lib/:projectId', () =>
         HttpResponse.json({ error: 'binding_missing' }, { status: 409 }),
@@ -1070,7 +1070,7 @@ describe('the hire wizard state', () => {
       has_write_tools: false,
     };
     configureGeneratedClient({ baseUrl: '/api/v2' });
-    mockListing(detailOf({ versions: [version('311', 'v2.3', 'current', { requirements: needs })] }));
+    mockListing(detailOf({ versions: [version('00000311-0000-4000-8001-000000000000', 'v2.3', 'current', { requirements: needs })] }));
     let agentListReads = 0;
     server.use(
       http.get('/api/v2/elitea_core/applications/prompt_lib/:projectId', () => {

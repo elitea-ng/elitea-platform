@@ -84,7 +84,7 @@ import {
 const API = `${BASE_URL}/api/v2`;
 
 /** Matched WITHOUT a project id: the chat persona works inside its own personal project (#290). */
-const START_RE = /\/elitea_core\/messages\/prompt_lib\/(\d+)\/[0-9a-f-]+/;
+const START_RE = /\/elitea_core\/messages\/prompt_lib\/([0-9a-f-]{36})\/[0-9a-f-]+/;
 
 /** The model the standalone stack seeds; overridable for the real-model lane. */
 const MOCK_MODEL = process.env['E2E_MOCK_MODEL'] ?? 'vllm/E2E-MOCK-MODEL';
@@ -178,7 +178,7 @@ async function openConversation(
       data: [
         ...agents.map((agent) => ({
           entity_name: 'application',
-          entity_meta: { id: agent.agentId, project_id: Number(projectId), name: agent.name },
+          entity_meta: { id: agent.agentId, project_id: projectId, name: agent.name },
           entity_settings: { version_id: agent.versionId },
         })),
         { entity_name: 'user', entity_meta: { id: Number(callerId) } },
@@ -442,8 +442,8 @@ test('Project Context is omitted for a sub-agent with Ignore enabled', async ({ 
       `${API}/elitea_core/application_relation/prompt_lib/${projectId}/${child.agentId}/${child.versionId}`,
       {
         data: {
-          application_id: Number(parent.agentId),
-          version_id: Number(parent.versionId),
+          application_id: parent.agentId,
+          version_id: parent.versionId,
           has_relation: true,
         },
       },

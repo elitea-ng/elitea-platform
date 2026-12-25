@@ -69,6 +69,20 @@ func applyAccessTables(t *testing.T, pool *pgxpool.Pool) {
 			t.Fatalf("apply shared %s: %v", name, err)
 		}
 	}
+	// 0284 makes the project of a membership grant a number; after the switch
+	// it is a GUID (the table is empty in a fixture, so the switch's change of
+	// the column is the type alone).
+	if _, err := pool.Exec(context.Background(), `
+DO $$
+BEGIN
+    IF (SELECT data_type FROM information_schema.columns WHERE table_schema = 'elitea_auth'
+          AND table_name = 'admin_provisional_grants' AND column_name = 'project_id') = 'bigint' THEN
+        ALTER TABLE elitea_auth.admin_provisional_grants ALTER COLUMN project_id TYPE uuid USING NULL;
+    END IF;
+END
+$$`); err != nil {
+		t.Fatalf("convert the provisional grants to a GUID project: %v", err)
+	}
 }
 
 func elevatedAdminEnvironment(t *testing.T) escalationEnvironment {

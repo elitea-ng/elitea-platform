@@ -297,8 +297,9 @@ func (h *Handler) PublishValidate(w http.ResponseWriter, r *http.Request) {
 	}
 	skillID := chi.URLParam(r, "skillID")
 	versionID := chi.URLParam(r, "versionID")
-	if !isPositiveInt(skillID) || !isPositiveInt(versionID) {
-		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "invalid skill or version id"})
+	if !isGUID(skillID) || !isGUID(versionID) {
+		// The answer for a GUID nobody has.
+		writeJSON(w, http.StatusNotFound, map[string]any{"error": fmt.Sprintf("Skill version %s not found", versionID)})
 		return
 	}
 	ctx := r.Context()

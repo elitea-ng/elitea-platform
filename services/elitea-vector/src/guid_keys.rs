@@ -1,371 +1,488 @@
-//! The GUID keys of ADR-0068 (story 12): `project_guid` on every point, and the
-//! owner's GUID (`toolkit_guid`, or `agent_guid` for agent memory) on the
-//! points that have an owner object.
+//! The move of old points to the GUID keys (ADR-0068).
 //!
-//! Two things live here. The filters that find the points that still lack a
-//! key (they are pure, and tested without Qdrant), and the resolver through
-//! which a new point learns its GUIDs from elitea-main.
+//! A point that an earlier release wrote holds the project's NUMBER in the
+//! payload key `project_id`. A memory point holds its toolkit's number in
+//! `toolkit_id`. Its namespace is a hash of numbers. The platform now reads
+//! `project_guid`, `toolkit_guid` and a namespace that is a hash of GUIDs, so
+//! the upgrade moves every point. It never embeds anything again: a point
+//! keeps its vector and its text.
 //!
-//! The number keys stay as they are: nothing here changes a vector, a text or
-//! another payload key, and nothing is embedded again.
+//! Two ways, by source:
+//!
+//! * A toolkit index keeps its namespace (the registry's index id holds no
+//!   number). Its points get `project_guid` where they are.
+//! * Every other source has a namespace that is a hash of numbers. Its points
+//!   are COPIED, with vector and payload, under the new namespace, the project
+//!   GUID and (memory) the toolkit GUID. The old points stay until the
+//!   clean-up, so a return to the old platform finds its points as they were.
+//!
+//! This module holds what needs no Qdrant: the filters, the payload and the id
+//! of a copy. The calls are in `service::guid_move`.
 
-use std::sync::Arc;
-use std::time::Duration;
+use std::collections::HashMap;
 
-use async_trait::async_trait;
 use elitea_object_ids::{ProjectId, ToolkitId};
-use qdrant_client::qdrant::{Condition, Filter};
+use qdrant_client::Payload;
+use qdrant_client::qdrant::value::Kind;
+use qdrant_client::qdrant::{Condition, Filter, Value};
 use tonic::Status;
+use uuid::Uuid;
 
-use crate::layout::{self, key, owner_guid_key};
+use crate::layout::{self, Family, Space, key};
 use crate::pb;
 
-/// The most points one `StampGuidKeys` call writes, whatever the caller asks.
-pub const MAX_STAMP_POINTS: u32 = 5_000;
-/// What a call writes when the caller names no limit.
-pub const DEFAULT_STAMP_POINTS: u32 = 1_000;
+/// The payload keys of the release before the GUIDs.
+pub mod old_key {
+    /// The project's number, as decimal text.
+    pub const PROJECT_ID: &str = "project_id";
+    /// The memory toolkit's number, as decimal text.
+    pub const TOOLKIT_ID: &str = "toolkit_id";
+    /// The GUID of the agent of an agent-memory point. Nothing reads it now.
+    pub const AGENT_GUID: &str = "agent_guid";
+}
 
-/// The sources a collection family holds, in the order the work is listed.
+/// How many points a call that names no limit moves.
+pub const DEFAULT_PAGE_POINTS: u32 = 128;
+/// The most points one call moves, whatever the caller asks. It is the most one
+/// upsert batch holds.
+pub const MAX_PAGE_POINTS: u32 = 512;
+
+/// The limit of one page, after the default and the bound.
 #[must_use]
-pub fn sources_of(family: layout::Family) -> &'static [pb::Source] {
-    match family {
-        layout::Family::Shared => &[
-            pb::Source::ToolkitIndex,
-            pb::Source::Deepwiki,
-            pb::Source::Memory,
-            pb::Source::AgentMemory,
-        ],
-        layout::Family::Inventory => &[pb::Source::Inventory],
-    }
-}
-
-/// Every point of `source` in `project_id`: what a listing of the project's
-/// groups reads. It filters on the project's NUMBER, as every read does.
-#[must_use]
-pub fn project_points(project_id: ProjectId, source: pb::Source) -> Filter {
-    Filter::must([
-        Condition::matches(key::PROJECT_ID, project_id.to_string()),
-        Condition::matches(key::SOURCE, source_name(source)),
-    ])
-}
-
-/// The conditions that choose one group: the project's number, the source and
-/// the namespace (or, for memory, the toolkit's number). Never a GUID.
-fn group_selector(
-    project_id: ProjectId,
-    group: &pb::GuidKeyGroup,
-) -> Result<(pb::Source, Vec<Condition>), Status> {
-    let source = pb::Source::try_from(group.source)
-        .ok()
-        .filter(|source| *source != pb::Source::Unspecified)
-        .ok_or_else(|| Status::invalid_argument("group.source is required"))?;
-    let mut must = vec![
-        Condition::matches(key::PROJECT_ID, project_id.to_string()),
-        Condition::matches(key::SOURCE, source_name(source)),
-    ];
-    if source == pb::Source::Memory {
-        if group.toolkit_id <= 0 || !group.namespace_id.is_empty() {
-            return Err(Status::invalid_argument(
-                "a memory group names toolkit_id and no namespace_id",
-            ));
-        }
-        must.push(Condition::matches(
-            key::TOOLKIT_ID,
-            group.toolkit_id.to_string(),
-        ));
-    } else {
-        if group.toolkit_id != 0 {
-            return Err(Status::invalid_argument(
-                "toolkit_id belongs to a memory group",
-            ));
-        }
-        layout::namespace_uuid(&group.namespace_id)?;
-        must.push(Condition::matches(
-            key::NAMESPACE_ID,
-            group.namespace_id.clone(),
-        ));
-    }
-    Ok((source, must))
-}
-
-/// The points of one group that the call would change: those that do not hold
-/// exactly the GUIDs the call writes, and that it may write. A point that holds
-/// another `project_guid` is not one of them (see [`group_conflicts`]).
-///
-/// `owner_guid` is empty for a group whose owner is gone, and then only the
-/// project's key is checked. A wrong owner GUID is not "present": it is
-/// replaced.
-///
-/// # Errors
-/// `INVALID_ARGUMENT` for a group that does not name its points the way its
-/// source needs.
-pub fn group_needs(
-    project_id: ProjectId,
-    project_guid: &str,
-    owner_guid: &str,
-    group: &pb::GuidKeyGroup,
-) -> Result<Filter, Status> {
-    let (source, mut must) = group_selector(project_id, group)?;
-    let mut complete = vec![Condition::matches(
-        key::PROJECT_GUID,
-        project_guid.to_owned(),
-    )];
-    if !owner_guid.is_empty() {
-        let owner = owner_guid_key(source).ok_or_else(|| {
-            Status::invalid_argument("this source has no owner object: owner_guid must be empty")
-        })?;
-        complete.push(Condition::matches(owner, owner_guid.to_owned()));
-    }
-    must.push(Condition::from(Filter::must_not([Condition::from(
-        Filter::must(complete),
-    )])));
-    // Only a point without a project GUID, or with this one, is written.
-    must.push(Condition::from(Filter::should([
-        Condition::is_empty(key::PROJECT_GUID),
-        Condition::matches(key::PROJECT_GUID, project_guid.to_owned()),
-    ])));
-    Ok(Filter::must(must))
-}
-
-/// The points of one group that hold a `project_guid` other than
-/// `project_guid`. A project number that was used by another project leaves
-/// such points; they are never overwritten, only counted.
-///
-/// # Errors
-/// As [`group_needs`].
-pub fn group_conflicts(
-    project_id: ProjectId,
-    project_guid: &str,
-    group: &pb::GuidKeyGroup,
-) -> Result<Filter, Status> {
-    let (_, mut must) = group_selector(project_id, group)?;
-    must.push(Condition::from(Filter::must_not([
-        Condition::is_empty(key::PROJECT_GUID),
-        Condition::matches(key::PROJECT_GUID, project_guid.to_owned()),
-    ])));
-    Ok(Filter::must(must))
-}
-
-/// The limit of one stamp call, after the default and the bound.
-#[must_use]
-pub const fn stamp_limit(requested: u32) -> u32 {
+pub const fn page_limit(requested: u32) -> u32 {
     if requested == 0 {
-        DEFAULT_STAMP_POINTS
-    } else if requested > MAX_STAMP_POINTS {
-        MAX_STAMP_POINTS
+        DEFAULT_PAGE_POINTS
+    } else if requested > MAX_PAGE_POINTS {
+        MAX_PAGE_POINTS
     } else {
         requested
     }
 }
 
-/// The payload value of a source.
-fn source_name(source: pb::Source) -> String {
-    // A source reaching here was checked by the caller.
-    layout::source_keyword(source as i32)
-        .unwrap_or("")
-        .to_owned()
-}
-
-/// The GUIDs elitea-main answers for one namespace. An empty value is an
-/// object that does not exist (or, for the owner, a source that has none).
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct ObjectGuids {
-    /// The project's GUID.
-    pub project_guid: String,
-    /// The owner's GUID.
-    pub owner_guid: String,
-}
-
-/// What a new point's GUIDs are asked of.
-#[derive(Clone, Debug, Hash, PartialEq, Eq)]
-pub struct GuidQuestion {
-    /// The verified project.
-    pub project_id: ProjectId,
-    /// The source of the points.
-    pub source: i32,
-    /// The namespace, for every source but memory.
-    pub namespace_id: String,
-    /// The memory toolkit's number, for memory.
-    pub toolkit_id: ToolkitId,
-}
-
-/// Where a new point learns its GUIDs: elitea-main's database is the only
-/// authority, never the payload of a request.
-#[async_trait]
-pub trait GuidResolver: Send + Sync {
-    /// The GUIDs of `question`.
-    ///
-    /// # Errors
-    /// Any failure to ask. A write goes on without the keys, and the job adds
-    /// them.
-    async fn resolve(&self, question: &GuidQuestion) -> Result<ObjectGuids, Status>;
-}
-
-#[async_trait]
-impl GuidResolver for crate::auth::GrpcIntrospector {
-    async fn resolve(&self, question: &GuidQuestion) -> Result<ObjectGuids, Status> {
-        let answer = self
-            .resolve_object_guids(pb::ResolveObjectGuidsRequest {
-                project_id: question.project_id.as_i64(),
-                source: question.source,
-                namespace_id: question.namespace_id.clone(),
-                toolkit_id: question.toolkit_id.as_i64(),
-            })
-            .await?;
-        Ok(ObjectGuids {
-            project_guid: answer.project_guid,
-            owner_guid: answer.owner_guid,
-        })
+/// A number as the old payload holds it: canonical decimal text, at most 18
+/// digits, no sign and no leading zero.
+///
+/// # Errors
+/// `INVALID_ARGUMENT` for anything else.
+pub fn number(text: &str, name: &str) -> Result<String, Status> {
+    let canonical = !text.is_empty()
+        && text.len() <= 18
+        && text.bytes().all(|byte| byte.is_ascii_digit())
+        && !text.starts_with('0');
+    if canonical {
+        Ok(text.to_owned())
+    } else {
+        Err(Status::invalid_argument(format!(
+            "{name} must be a positive number in decimal text"
+        )))
     }
 }
 
-/// How long a write waits before asking for its GUIDs again.
-pub const RESOLVE_RETRY_DELAYS: [Duration; 2] =
-    [Duration::from_millis(100), Duration::from_millis(400)];
+/// The sources a collection family holds, in the order the work is listed.
+#[must_use]
+pub fn sources_of(family: Family) -> &'static [pb::Source] {
+    match family {
+        Family::Shared => &[
+            pb::Source::ToolkitIndex,
+            pb::Source::Deepwiki,
+            pb::Source::Memory,
+            pb::Source::AgentMemory,
+        ],
+        Family::Inventory => &[pb::Source::Inventory],
+    }
+}
 
-/// The GUIDs of a new point's namespace, asked up to three times.
-///
-/// `Ok(None)`: the caller's elitea-main does not know the question
-/// (`UNIMPLEMENTED`, an older server during a rolling upgrade). The write goes
-/// on without the keys, and the next pass adds them: the status is complete
-/// only for a comparison made after that rollout (see `--since`).
-///
-/// # Errors
-/// `UNAVAILABLE` for any other failure after the last try. The write fails and
-/// its caller retries it: a write must never replace a point that holds its
-/// keys with one that does not.
-pub async fn resolve_for_write(
-    resolver: &dyn GuidResolver,
-    question: &GuidQuestion,
-    delays: &[Duration],
-) -> Result<Option<ObjectGuids>, Status> {
-    let mut tries = 0;
-    loop {
-        match resolver.resolve(question).await {
-            Ok(guids) => return Ok(Some(guids)),
-            Err(status) if status.code() == tonic::Code::Unimplemented => return Ok(None),
-            Err(status) => {
-                let Some(delay) = delays.get(tries) else {
-                    return Err(Status::unavailable(format!(
-                        "the GUIDs of the new points could not be read from the platform: {}",
-                        status.message()
-                    )));
-                };
-                tries += 1;
-                tokio::time::sleep(*delay).await;
+/// The points that one group names: the points of one project number in one
+/// source and namespace of one collection.
+#[derive(Clone, Debug)]
+pub struct Group {
+    /// The project's number.
+    pub project_number: String,
+    /// The source.
+    pub source: pb::Source,
+    /// The family of the source's collections.
+    pub family: Family,
+    /// The embedding space, so one collection.
+    pub space: Space,
+    /// The namespace the points hold now.
+    pub old_namespace: Uuid,
+}
+
+impl Group {
+    /// Reads a group from the protocol.
+    ///
+    /// # Errors
+    /// `INVALID_ARGUMENT` for a number, a source, a space or a namespace that is
+    /// not valid.
+    pub fn from_proto(project_number: &str, group: &pb::OldKeyGroup) -> Result<Self, Status> {
+        let source = pb::Source::try_from(group.source)
+            .ok()
+            .filter(|source| *source != pb::Source::Unspecified)
+            .ok_or_else(|| Status::invalid_argument("group.source is required"))?;
+        let family = Family::of(source)
+            .ok_or_else(|| Status::invalid_argument("group.source is required"))?;
+        Ok(Self {
+            project_number: number(project_number, "project_number")?,
+            source,
+            family,
+            space: Space::from_proto(group.space.as_ref())?,
+            old_namespace: layout::namespace_uuid(&group.namespace_id)?,
+        })
+    }
+
+    /// The payload value of the source.
+    #[must_use]
+    pub fn source_name(&self) -> &'static str {
+        // The source was checked when the group was read.
+        layout::source_keyword(self.source as i32).unwrap_or("")
+    }
+
+    /// The points of the group, chosen by the project's NUMBER and the old
+    /// namespace. Never by a GUID.
+    #[must_use]
+    pub fn old_points(&self) -> Filter {
+        Filter::must(self.old_conditions())
+    }
+
+    /// The points of the group that hold no project GUID.
+    #[must_use]
+    pub fn unmoved_points(&self) -> Filter {
+        let mut must = self.old_conditions();
+        must.push(Condition::is_empty(key::PROJECT_GUID));
+        Filter::must(must)
+    }
+
+    fn old_conditions(&self) -> Vec<Condition> {
+        vec![
+            Condition::matches(old_key::PROJECT_ID, self.project_number.clone()),
+            Condition::matches(key::SOURCE, self.source_name().to_owned()),
+            Condition::matches(
+                key::NAMESPACE_ID,
+                self.old_namespace.hyphenated().to_string(),
+            ),
+        ]
+    }
+}
+
+/// The points of a source that the clean-up deletes, and the points whose
+/// number keys it removes.
+#[must_use]
+pub const fn is_copied(source: pb::Source) -> bool {
+    !matches!(source, pb::Source::ToolkitIndex | pb::Source::Unspecified)
+}
+
+/// The points of a project GUID that hold no number key. They are what an earlier
+/// attempt of the upgrade copied: the platform that writes under a GUID alone is
+/// not running while the upgrade works.
+#[must_use]
+pub fn copies_of(project: ProjectId) -> Filter {
+    Filter::must([
+        Condition::matches(key::PROJECT_GUID, project.to_string()),
+        Condition::is_empty(old_key::PROJECT_ID),
+    ])
+}
+
+/// The copies of a project in one source: its points under the project GUID that
+/// hold no number key. The clean-up looks for them before it deletes the old
+/// points of that source.
+#[must_use]
+pub fn copies_in(project: ProjectId, source: &str) -> Filter {
+    Filter::must([
+        Condition::matches(key::PROJECT_GUID, project.to_string()),
+        Condition::matches(key::SOURCE, source.to_owned()),
+        Condition::is_empty(old_key::PROJECT_ID),
+    ])
+}
+
+/// The keys that a toolkit index's points lose in the clean-up.
+#[must_use]
+pub fn number_keys() -> Vec<String> {
+    vec![
+        old_key::PROJECT_ID.to_owned(),
+        old_key::TOOLKIT_ID.to_owned(),
+        old_key::AGENT_GUID.to_owned(),
+    ]
+}
+
+/// Where the points of a group go.
+#[derive(Clone, Debug)]
+pub enum Target {
+    /// The points stay and get `project_guid` (a toolkit index).
+    InPlace,
+    /// The points are copied under a new namespace.
+    Copy {
+        /// The new namespace.
+        namespace: Uuid,
+        /// The memory toolkit, for memory only: its old number and its GUID.
+        toolkit: Option<(String, ToolkitId)>,
+    },
+}
+
+/// What one `RewriteKeys` call moves, after the request was checked.
+#[derive(Clone, Debug)]
+pub struct Plan {
+    /// The points.
+    pub group: Group,
+    /// The project's GUID.
+    pub project: ProjectId,
+    /// Where they go.
+    pub target: Target,
+}
+
+impl Plan {
+    /// Reads a request.
+    ///
+    /// # Errors
+    /// `INVALID_ARGUMENT` for a request that does not name its points and their
+    /// new keys the way its source needs.
+    pub fn from_request(request: &pb::RewriteKeysRequest) -> Result<Self, Status> {
+        let group = request
+            .group
+            .as_ref()
+            .ok_or_else(|| Status::invalid_argument("group is required"))?;
+        let group = Group::from_proto(&request.project_number, group)?;
+        let project = request
+            .project_guid
+            .parse::<ProjectId>()
+            .ok()
+            .filter(|id| id.is_valid())
+            .ok_or_else(|| {
+                Status::invalid_argument("project_guid must be a canonical lower-case GUID")
+            })?;
+        let target = Self::target(&group, request)?;
+        Ok(Self {
+            group,
+            project,
+            target,
+        })
+    }
+
+    fn target(group: &Group, request: &pb::RewriteKeysRequest) -> Result<Target, Status> {
+        let memory = group.source == pb::Source::Memory;
+        if !memory && (!request.toolkit_number.is_empty() || !request.toolkit_guid.is_empty()) {
+            return Err(Status::invalid_argument(
+                "toolkit_number and toolkit_guid belong to a memory group",
+            ));
+        }
+        if group.source == pb::Source::ToolkitIndex {
+            return if request.new_namespace_id.is_empty() {
+                Ok(Target::InPlace)
+            } else {
+                Err(Status::invalid_argument(
+                    "a toolkit index keeps its namespace: new_namespace_id must be empty",
+                ))
+            };
+        }
+        let namespace = layout::namespace_uuid(&request.new_namespace_id)?;
+        let toolkit = if memory {
+            let toolkit = request
+                .toolkit_guid
+                .parse::<ToolkitId>()
+                .ok()
+                .filter(|id| id.is_valid())
+                .ok_or_else(|| {
+                    Status::invalid_argument("toolkit_guid must be a canonical lower-case GUID")
+                })?;
+            Some((number(&request.toolkit_number, "toolkit_number")?, toolkit))
+        } else {
+            None
+        };
+        Ok(Target::Copy { namespace, toolkit })
+    }
+
+    /// The points to move: the group's, and for memory only those of the toolkit
+    /// the request names.
+    #[must_use]
+    pub fn old_points(&self) -> Filter {
+        let mut must = self.group.old_conditions();
+        if let Target::Copy {
+            toolkit: Some((number, _)),
+            ..
+        } = &self.target
+        {
+            must.push(Condition::matches(old_key::TOOLKIT_ID, number.clone()));
+        }
+        Filter::must(must)
+    }
+
+    /// The moved points: what the platform reads now.
+    #[must_use]
+    pub fn done_points(&self) -> Filter {
+        match &self.target {
+            Target::InPlace => {
+                let mut must = self.group.old_conditions();
+                must.push(Condition::matches(
+                    key::PROJECT_GUID,
+                    self.project.to_string(),
+                ));
+                Filter::must(must)
+            }
+            Target::Copy { namespace, toolkit } => {
+                let mut must = vec![
+                    Condition::matches(key::PROJECT_GUID, self.project.to_string()),
+                    Condition::matches(key::SOURCE, self.group.source_name().to_owned()),
+                    Condition::matches(key::NAMESPACE_ID, namespace.hyphenated().to_string()),
+                ];
+                if let Some((_, guid)) = toolkit {
+                    must.push(Condition::matches(key::TOOLKIT_GUID, guid.to_string()));
+                }
+                Filter::must(must)
             }
         }
     }
-}
 
-/// A resolver that knows nothing: points are written without GUID keys and the
-/// job adds them. What a service starts with before one is configured.
-pub struct NoGuids;
-
-#[async_trait]
-impl GuidResolver for NoGuids {
-    async fn resolve(&self, _: &GuidQuestion) -> Result<ObjectGuids, Status> {
-        Ok(ObjectGuids::default())
-    }
-}
-
-/// A cache in front of a resolver. A full answer is kept for [`Self::HIT`], an
-/// answer that lacks an object for [`Self::MISS`], so an object created a
-/// moment later is seen soon. A failure is not kept.
-pub struct CachingGuids {
-    inner: Arc<dyn GuidResolver>,
-    cache: moka::future::Cache<GuidQuestion, ObjectGuids>,
-}
-
-impl CachingGuids {
-    /// How long a full answer is kept.
-    pub const HIT: Duration = Duration::from_secs(300);
-    /// How long an answer with a missing object is kept.
-    pub const MISS: Duration = Duration::from_secs(15);
-
-    /// A cache of up to 10 000 answers over `inner`.
+    /// The payload keys that `project_guid` alone is written as, for an in-place
+    /// move.
     #[must_use]
-    pub fn new(inner: Arc<dyn GuidResolver>) -> Self {
-        Self {
-            inner,
-            cache: moka::future::Cache::builder()
-                .max_capacity(10_000)
-                .expire_after(Expiry)
-                .build(),
+    pub fn stamp(&self) -> Payload {
+        let mut payload = Payload::new();
+        payload.insert(key::PROJECT_GUID, self.project.to_string());
+        payload
+    }
+
+    /// The payload of the copy of a point.
+    ///
+    /// The number keys and the keys of the release before are left out. The text,
+    /// the metadata, the generation, the document keys, the chunk keys, the ACL
+    /// and the owner are copied as they are.
+    #[must_use]
+    pub fn copied_payload(&self, old: &HashMap<String, Value>) -> Payload {
+        let mut payload = Payload::new();
+        for (name, value) in old {
+            if !is_replaced_key(name) {
+                payload.insert(name.clone(), value.clone());
+            }
         }
+        payload.insert(key::PROJECT_GUID, self.project.to_string());
+        if let Target::Copy { namespace, toolkit } = &self.target {
+            payload.insert(key::NAMESPACE_ID, namespace.hyphenated().to_string());
+            if let Some((_, guid)) = toolkit {
+                payload.insert(key::TOOLKIT_GUID, guid.to_string());
+            }
+        }
+        payload
+    }
+
+    /// The id of the copy of a point: the id the platform computes for it now.
+    /// It differs from the old id, because the project is part of the name, so
+    /// the old point is never overwritten. It is fixed, so a repeat writes the
+    /// same point.
+    ///
+    /// `None` for an in-place move, which keeps the id.
+    #[must_use]
+    pub fn copied_id(&self, old: &HashMap<String, Value>) -> Option<Uuid> {
+        let Target::Copy { namespace, toolkit } = &self.target else {
+            return None;
+        };
+        // A memory point's identity is its owner and its toolkit.
+        let identity = toolkit
+            .as_ref()
+            .map(|(_, guid)| format!("{}@{guid}", text_of(old, key::OWNER)))
+            .unwrap_or_default();
+        let generation = text_of(old, key::GENERATION);
+        Some(layout::point_id(
+            self.project,
+            self.group.source_name(),
+            *namespace,
+            (!generation.is_empty()).then_some(generation.as_str()),
+            &text_of(old, key::DOCUMENT_KEY),
+            &text_of(old, key::CHUNK_ID),
+            &text_of(old, key::CHUNK_TYPE),
+            &identity,
+        ))
     }
 }
 
-struct Expiry;
-
-impl moka::Expiry<GuidQuestion, ObjectGuids> for Expiry {
-    fn expire_after_create(
-        &self,
-        question: &GuidQuestion,
-        value: &ObjectGuids,
-        _: std::time::Instant,
-    ) -> Option<Duration> {
-        let owner_wanted = pb::Source::try_from(question.source)
-            .ok()
-            .and_then(owner_guid_key)
-            .is_some();
-        let complete =
-            !value.project_guid.is_empty() && (!owner_wanted || !value.owner_guid.is_empty());
-        Some(if complete {
-            CachingGuids::HIT
-        } else {
-            CachingGuids::MISS
-        })
-    }
+/// The keys that a copy does not take from the old point: it is given its own.
+fn is_replaced_key(name: &str) -> bool {
+    matches!(
+        name,
+        old_key::PROJECT_ID
+            | old_key::TOOLKIT_ID
+            | old_key::AGENT_GUID
+            | key::PROJECT_GUID
+            | key::TOOLKIT_GUID
+            | key::NAMESPACE_ID
+    )
 }
 
-#[async_trait]
-impl GuidResolver for CachingGuids {
-    async fn resolve(&self, question: &GuidQuestion) -> Result<ObjectGuids, Status> {
-        self.cache
-            .try_get_with_by_ref(question, self.inner.resolve(question))
-            .await
-            .map_err(|error| (*error).clone())
+/// A string key of a payload; empty when the key is missing or no string.
+#[must_use]
+pub fn text_of<S: std::hash::BuildHasher>(
+    payload: &HashMap<String, Value, S>,
+    name: &str,
+) -> String {
+    match payload.get(name).and_then(|value| value.kind.as_ref()) {
+        Some(Kind::StringValue(text)) => text.clone(),
+        _ => String::new(),
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use super::*;
-    use std::sync::atomic::{AtomicUsize, Ordering};
+    use std::fmt::Write as _;
 
-    const P7: ProjectId = ProjectId::from_i64(7);
+    use sha2::{Digest, Sha256};
+
+    use super::*;
+
     const PROJECT: &str = "0b0f8c1e-6c1a-4d8e-9b1a-2f6d1c3e4a5b";
     const TOOLKIT: &str = "1c1f8c1e-6c1a-4d8e-9b1a-2f6d1c3e4a5c";
-    const NAMESPACE: &str = "2d2f8c1e-6c1a-4d8e-9b1a-2f6d1c3e4a5d";
+    const OLD: &str = "2d2f8c1e-6c1a-4d8e-9b1a-2f6d1c3e4a5d";
+    const NEW: &str = "3e3f8c1e-6c1a-4d8e-9b1a-2f6d1c3e4a5e";
 
-    fn group(source: pb::Source, namespace: &str, toolkit: i64) -> pb::GuidKeyGroup {
-        pb::GuidKeyGroup {
+    fn group(source: pb::Source) -> pb::OldKeyGroup {
+        pb::OldKeyGroup {
+            space: Some(pb::EmbeddingSpace {
+                model_slug: "m".to_owned(),
+                dimension: 3,
+            }),
             source: source as i32,
-            namespace_id: namespace.to_owned(),
-            toolkit_id: toolkit,
+            namespace_id: OLD.to_owned(),
             points: 0,
         }
     }
 
-    #[test]
-    fn a_group_is_chosen_by_project_source_and_namespace_and_never_by_a_guid() {
-        let filter = group_needs(
-            P7,
-            PROJECT,
-            TOOLKIT,
-            &group(pb::Source::ToolkitIndex, NAMESPACE, 0),
-        )
-        .expect("valid");
-        let text = format!("{filter:?}");
-        // The project number and the namespace choose the points: the GUIDs
-        // only decide which of them still need a write.
-        assert!(
-            text.contains("project_id") && text.contains("namespace_id"),
-            "{text}"
-        );
-        assert!(text.contains("source"), "{text}");
-        let keys: Vec<_> = filter
+    fn request(source: pb::Source) -> pb::RewriteKeysRequest {
+        pb::RewriteKeysRequest {
+            project_number: "7".to_owned(),
+            project_guid: PROJECT.to_owned(),
+            group: Some(group(source)),
+            new_namespace_id: NEW.to_owned(),
+            ..pb::RewriteKeysRequest::default()
+        }
+    }
+
+    fn memory_request() -> pb::RewriteKeysRequest {
+        pb::RewriteKeysRequest {
+            toolkit_number: "12".to_owned(),
+            toolkit_guid: TOOLKIT.to_owned(),
+            ..request(pb::Source::Memory)
+        }
+    }
+
+    fn string(text: &str) -> Value {
+        Value::from(text.to_owned())
+    }
+
+    fn old_point() -> HashMap<String, Value> {
+        HashMap::from([
+            (old_key::PROJECT_ID.to_owned(), string("7")),
+            (old_key::TOOLKIT_ID.to_owned(), string("12")),
+            (old_key::AGENT_GUID.to_owned(), string("x")),
+            (key::NAMESPACE_ID.to_owned(), string(OLD)),
+            (key::SOURCE.to_owned(), string("memory")),
+            (key::OWNER.to_owned(), string("user:7")),
+            (key::GENERATION.to_owned(), string("g1")),
+            (key::DOCUMENT_KEY.to_owned(), string("doc")),
+            (key::CHUNK_ID.to_owned(), string("0")),
+            (key::CHUNK_TYPE.to_owned(), string("memory")),
+            (key::TEXT.to_owned(), string("a memory")),
+        ])
+    }
+
+    fn field_keys(filter: &Filter) -> Vec<String> {
+        filter
             .must
             .iter()
             .filter_map(|condition| match &condition.condition_one_of {
@@ -374,165 +491,350 @@ mod tests {
                 }
                 _ => None,
             })
-            .collect();
-        assert_eq!(keys, ["project_id", "source", "namespace_id"]);
+            .collect()
     }
 
     #[test]
-    fn a_group_must_name_its_points_the_way_its_source_needs() {
+    fn a_group_is_chosen_by_the_number_and_the_old_namespace_and_never_by_a_guid() {
+        let plan = Plan::from_request(&request(pb::Source::Deepwiki)).expect("valid");
+        assert_eq!(
+            field_keys(&plan.old_points()),
+            ["project_id", "source", "namespace_id"]
+        );
+        let text = format!("{:?}", plan.old_points());
+        assert!(text.contains(OLD) && !text.contains(NEW) && !text.contains(PROJECT));
+    }
+
+    #[test]
+    fn a_memory_group_is_narrowed_by_the_toolkit_number() {
+        let plan = Plan::from_request(&memory_request()).expect("valid");
+        assert_eq!(
+            field_keys(&plan.old_points()),
+            ["project_id", "source", "namespace_id", "toolkit_id"]
+        );
+        assert_eq!(
+            field_keys(&plan.done_points()),
+            ["project_guid", "source", "namespace_id", "toolkit_guid"]
+        );
+    }
+
+    #[test]
+    fn a_request_must_name_its_points_and_keys_the_way_its_source_needs() {
         let bad = [
-            group(pb::Source::Unspecified, NAMESPACE, 0),
-            group(pb::Source::Memory, "", 0),
-            group(pb::Source::Memory, NAMESPACE, 5),
-            group(pb::Source::ToolkitIndex, "", 0),
-            group(pb::Source::ToolkitIndex, "not-a-uuid", 0),
-            group(pb::Source::ToolkitIndex, NAMESPACE, 5),
+            // A toolkit index keeps its namespace.
+            request(pb::Source::ToolkitIndex),
+            // Every other source needs the new namespace.
+            pb::RewriteKeysRequest {
+                new_namespace_id: String::new(),
+                ..request(pb::Source::Inventory)
+            },
+            // Only memory has a toolkit.
+            pb::RewriteKeysRequest {
+                toolkit_number: "12".to_owned(),
+                ..request(pb::Source::Inventory)
+            },
+            // Memory needs both forms of its toolkit.
+            request(pb::Source::Memory),
+            pb::RewriteKeysRequest {
+                toolkit_guid: String::new(),
+                ..memory_request()
+            },
+            pb::RewriteKeysRequest {
+                toolkit_number: "012".to_owned(),
+                ..memory_request()
+            },
+            // The project, the source and the namespaces must be valid.
+            pb::RewriteKeysRequest {
+                project_number: "0".to_owned(),
+                ..request(pb::Source::Deepwiki)
+            },
+            pb::RewriteKeysRequest {
+                project_guid: PROJECT.to_uppercase(),
+                ..request(pb::Source::Deepwiki)
+            },
+            pb::RewriteKeysRequest {
+                group: None,
+                ..request(pb::Source::Deepwiki)
+            },
+            request(pb::Source::Unspecified),
+            pb::RewriteKeysRequest {
+                new_namespace_id: "not-a-uuid".to_owned(),
+                ..request(pb::Source::Deepwiki)
+            },
         ];
         for one in bad {
-            assert!(group_needs(P7, PROJECT, "", &one).is_err(), "{one:?}");
+            assert!(Plan::from_request(&one).is_err(), "{one:?}");
         }
-        assert!(group_needs(P7, PROJECT, "", &group(pb::Source::Memory, "", 5)).is_ok());
-    }
-
-    #[test]
-    fn deepwiki_has_no_owner_and_refuses_one() {
-        let wiki = group(pb::Source::Deepwiki, NAMESPACE, 0);
-        assert!(group_needs(P7, PROJECT, "", &wiki).is_ok());
-        assert!(group_needs(P7, PROJECT, TOOLKIT, &wiki).is_err());
-    }
-
-    #[test]
-    fn a_wrong_guid_is_replaced_but_another_projects_guid_is_only_counted() {
-        let one = group(pb::Source::ToolkitIndex, NAMESPACE, 0);
-        let needs = format!(
-            "{:?}",
-            group_needs(P7, PROJECT, TOOLKIT, &one).expect("valid")
-        );
-        // The owner must MATCH the GUID that is sent: a present but wrong key is
-        // work. The write is limited to a point with no project GUID or this one.
-        assert!(
-            needs.contains(TOOLKIT) && needs.contains(PROJECT),
-            "{needs}"
-        );
-        let conflicts = format!("{:?}", group_conflicts(P7, PROJECT, &one).expect("valid"));
-        assert!(
-            conflicts.contains("project_guid") && conflicts.contains(PROJECT),
-            "{conflicts}"
-        );
-        assert!(group_conflicts(P7, PROJECT, &group(pb::Source::Memory, "", 0)).is_err());
-    }
-
-    #[test]
-    fn the_listing_filter_names_the_project_number_and_the_source() {
-        let filter = project_points(P7, pb::Source::Inventory);
-        assert_eq!(filter.must.len(), 2);
-        let text = format!("{filter:?}");
-        assert!(
-            text.contains("project_id") && text.contains("source"),
-            "{text}"
+        let in_place = pb::RewriteKeysRequest {
+            new_namespace_id: String::new(),
+            ..request(pb::Source::ToolkitIndex)
+        };
+        let plan = Plan::from_request(&in_place).expect("valid");
+        assert!(matches!(plan.target, Target::InPlace));
+        assert_eq!(
+            field_keys(&plan.done_points()),
+            ["project_id", "source", "namespace_id", "project_guid"]
         );
     }
 
     #[test]
-    fn stamp_limits_have_a_default_and_a_bound() {
-        assert_eq!(stamp_limit(0), DEFAULT_STAMP_POINTS);
-        assert_eq!(stamp_limit(7), 7);
-        assert_eq!(stamp_limit(u32::MAX), MAX_STAMP_POINTS);
-    }
-
-    struct Counting {
-        calls: AtomicUsize,
-        answer: Result<ObjectGuids, Status>,
-    }
-
-    #[async_trait]
-    impl GuidResolver for Counting {
-        async fn resolve(&self, _: &GuidQuestion) -> Result<ObjectGuids, Status> {
-            self.calls.fetch_add(1, Ordering::SeqCst);
-            self.answer.clone()
+    fn the_numbers_are_canonical_decimal_text() {
+        assert_eq!(number("7", "n").expect("ok"), "7");
+        assert_eq!(
+            number("123456789012345678", "n").expect("ok"),
+            "123456789012345678"
+        );
+        for bad in [
+            "",
+            "0",
+            "07",
+            "-1",
+            "+1",
+            "1.0",
+            "a",
+            "1234567890123456789",
+            " 1",
+        ] {
+            assert!(number(bad, "n").is_err(), "{bad:?}");
         }
     }
 
-    fn question() -> GuidQuestion {
-        GuidQuestion {
-            project_id: P7,
-            source: pb::Source::ToolkitIndex as i32,
-            namespace_id: NAMESPACE.to_owned(),
-            toolkit_id: ToolkitId::default(),
+    #[test]
+    fn a_copy_has_the_new_keys_and_none_of_the_old_ones_and_keeps_the_rest() {
+        let plan = Plan::from_request(&memory_request()).expect("valid");
+        let payload: HashMap<String, Value> = plan.copied_payload(&old_point()).into();
+        assert_eq!(text_of(&payload, key::PROJECT_GUID), PROJECT);
+        assert_eq!(text_of(&payload, key::NAMESPACE_ID), NEW);
+        assert_eq!(text_of(&payload, key::TOOLKIT_GUID), TOOLKIT);
+        for gone in [
+            old_key::PROJECT_ID,
+            old_key::TOOLKIT_ID,
+            old_key::AGENT_GUID,
+        ] {
+            assert!(!payload.contains_key(gone), "{gone}");
         }
+        for kept in [
+            key::SOURCE,
+            key::OWNER,
+            key::GENERATION,
+            key::DOCUMENT_KEY,
+            key::CHUNK_ID,
+            key::CHUNK_TYPE,
+            key::TEXT,
+        ] {
+            assert_eq!(
+                text_of(&payload, kept),
+                text_of(&old_point(), kept),
+                "{kept}"
+            );
+        }
+        // A source without a toolkit gets no toolkit GUID.
+        let wiki = Plan::from_request(&request(pb::Source::Deepwiki)).expect("valid");
+        let payload: HashMap<String, Value> = wiki.copied_payload(&old_point()).into();
+        assert!(!payload.contains_key(key::TOOLKIT_GUID));
     }
 
-    #[tokio::test]
-    async fn a_write_retries_a_short_while_then_fails_and_only_an_old_server_goes_on() {
-        let delays = [Duration::from_millis(1), Duration::from_millis(1)];
-        let down = Counting {
-            calls: AtomicUsize::new(0),
-            answer: Err(Status::unavailable("down")),
-        };
-        let error = resolve_for_write(&down, &question(), &delays)
-            .await
-            .expect_err("a failure fails the write");
-        assert_eq!(error.code(), tonic::Code::Unavailable);
-        assert_eq!(down.calls.load(Ordering::SeqCst), 3, "three tries");
+    #[test]
+    fn a_copy_has_the_id_the_platform_computes_and_never_the_old_one() {
+        let plan = Plan::from_request(&memory_request()).expect("valid");
+        let old = old_point();
+        let project: ProjectId = PROJECT.parse().expect("project");
+        let new = Uuid::parse_str(NEW).expect("namespace");
+        // What a memory write computes today: the owner and the toolkit GUID are
+        // the identity.
+        let expected = layout::point_id(
+            project,
+            "memory",
+            new,
+            Some("g1"),
+            "doc",
+            "0",
+            "memory",
+            &format!("user:7@{TOOLKIT}"),
+        );
+        assert_eq!(plan.copied_id(&old), Some(expected));
+        // The old id: the number, the old namespace and the toolkit number.
+        let old_id = legacy_point_id(
+            "7",
+            Uuid::parse_str(OLD).expect("old"),
+            &["memory", "g1", "doc", "0", "memory", "user:7@12"],
+        );
+        assert_ne!(old_id, expected);
+        let wiki = Plan::from_request(&request(pb::Source::Deepwiki)).expect("valid");
+        assert!(wiki.copied_id(&old).is_some());
+        let in_place = Plan::from_request(&pb::RewriteKeysRequest {
+            new_namespace_id: String::new(),
+            ..request(pb::Source::ToolkitIndex)
+        })
+        .expect("valid");
+        assert_eq!(in_place.copied_id(&old), None);
+    }
 
-        let old = Counting {
-            calls: AtomicUsize::new(0),
-            answer: Err(Status::unimplemented("old main")),
-        };
+    /// The id of a point before the switch: the same name as
+    /// [`layout::point_id`], with the project's decimal number in it. `parts` are
+    /// the source, the generation, the document key, the chunk id, the chunk type
+    /// and, for memory, the identity.
+    fn legacy_point_id(project_number: &str, namespace: Uuid, parts: &[&str]) -> Uuid {
+        let mut name = String::new();
+        for part in std::iter::once(&project_number).chain(parts) {
+            name.push_str(&part.len().to_string());
+            name.push(':');
+            name.push_str(part);
+        }
+        Uuid::new_v5(&namespace, name.as_bytes())
+    }
+
+    #[test]
+    fn the_old_point_id_formula_is_pinned() {
+        // Pinned values: the id of a toolkit index point of project 7 before the
+        // switch, and the id of the same point with the project's GUID in the
+        // name. The same values are pinned in Go. If the first changes, an old
+        // point can no longer be recognised.
+        let namespace = Uuid::from_u128(7);
+        let parts = ["toolkit_index", "g", "doc", "0", "document"];
+        let old = legacy_point_id("7", namespace, &parts);
+        assert_eq!(old.to_string(), "f4679146-b1f8-5904-8769-386b56372e68");
+        let project: ProjectId = PROJECT.parse().expect("project");
+        let new = layout::point_id(
+            project,
+            "toolkit_index",
+            namespace,
+            Some("g"),
+            "doc",
+            "0",
+            "document",
+            "",
+        );
+        assert_eq!(new.to_string(), "7e16d7be-c502-5153-8ddb-5c8173c61a4d");
+        assert_eq!(new, legacy_point_id(PROJECT, namespace, &parts));
+    }
+
+    fn pinned(root: &str, name: &str) -> String {
+        Uuid::new_v5(&Uuid::parse_str(root).expect("root"), name.as_bytes())
+            .hyphenated()
+            .to_string()
+    }
+
+    /// The memory namespace of the release before the switch: the first 16
+    /// bytes of `SHA-256("elitea.memory.namespace.v4\0" || toolkit number as
+    /// i64 big-endian || len(label) as u64 big-endian || label)`, with the
+    /// version 8 and the variant bits set.
+    fn legacy_memory_namespace(toolkit_number: i64, label: &str) -> String {
+        let mut hasher = Sha256::new();
+        hasher.update(b"elitea.memory.namespace.v4\0");
+        hasher.update(toolkit_number.to_be_bytes());
+        hasher.update(
+            u64::try_from(label.len())
+                .expect("short label")
+                .to_be_bytes(),
+        );
+        hasher.update(label.as_bytes());
+        let digest = hasher.finalize();
+        let mut bytes = [0_u8; 16];
+        bytes.copy_from_slice(&digest[..16]);
+        bytes[6] = (bytes[6] & 0x0f) | 0x80;
+        bytes[8] = (bytes[8] & 0x3f) | 0x80;
+        let mut hex = String::new();
+        for byte in bytes {
+            let _ = write!(hex, "{byte:02x}");
+        }
+        format!(
+            "{}-{}-{}-{}-{}",
+            &hex[0..8],
+            &hex[8..12],
+            &hex[12..16],
+            &hex[16..20],
+            &hex[20..32]
+        )
+    }
+
+    /// The namespace formulas of the four sources, before and after the switch.
+    /// The same values are pinned in Go (`vectorguids/namespaces_test.go`), where
+    /// the upgrade computes them: the two languages must agree to the character.
+    #[test]
+    fn the_namespaces_of_both_formulas_are_pinned_and_agree_with_the_engines() {
+        const INVENTORY: &str = "634fdd4c-7b6b-5648-80b0-46de40560443";
+        const DEEPWIKI: &str = "5669574f-401d-4878-a59e-0c34ecc43970";
+        let agent_root = Uuid::new_v5(&Uuid::NAMESPACE_URL, b"https://elitea.ai/ns/agent-memory");
         assert_eq!(
-            resolve_for_write(&old, &question(), &delays)
-                .await
-                .expect("goes on"),
-            None
+            agent_root.to_string(),
+            "69ed2747-e517-5e63-bc96-de8b97d5d76a"
         );
         assert_eq!(
-            old.calls.load(Ordering::SeqCst),
-            1,
-            "no retry for an old server"
+            pinned(INVENTORY, "7/12"),
+            "61022cdb-2ce9-59d9-b99f-a09b768b240e"
         );
-
-        let full = ObjectGuids {
-            project_guid: PROJECT.to_owned(),
-            owner_guid: String::new(),
-        };
-        let fine = Counting {
-            calls: AtomicUsize::new(0),
-            answer: Ok(full.clone()),
-        };
         assert_eq!(
-            resolve_for_write(&fine, &question(), &delays)
-                .await
-                .expect("ok"),
-            Some(full)
+            pinned(INVENTORY, &format!("{PROJECT}/{TOOLKIT}")),
+            "dddf8a4e-1eee-52a5-a26b-10089e8125c5"
+        );
+        assert_eq!(
+            pinned(DEEPWIKI, "7/octo-repo"),
+            "d2573875-878f-59e6-b922-71fca8e54c52"
+        );
+        assert_eq!(
+            pinned(DEEPWIKI, &format!("{PROJECT}/octo-repo")),
+            "813d6d97-691a-5cf7-829f-7d6fd3549400"
+        );
+        assert_eq!(
+            pinned(&agent_root.to_string(), "7/21"),
+            "df3758d7-fc8d-54dd-a28d-fbc8ec29b555"
+        );
+        assert_eq!(
+            pinned(
+                &agent_root.to_string(),
+                &format!("{PROJECT}/a0a0a0a0-1111-4222-8333-444455556666")
+            ),
+            "96837dcd-2dc9-528e-9a2c-4b8f9e91cc84"
+        );
+        assert_eq!(
+            legacy_memory_namespace(12, "default"),
+            "69bebc3d-aca9-8053-a7e8-b366c5c96d3f"
+        );
+        let toolkit: ToolkitId = TOOLKIT.parse().expect("toolkit");
+        assert_eq!(
+            elitea_vector_index::memory::namespace_id(toolkit, "default"),
+            "42816a91-1f2a-845d-ab03-2284676c676c"
+        );
+        // The shared helper the engines use for the first three.
+        assert_eq!(
+            elitea_vector_index::ids::namespace_v5(
+                Uuid::parse_str(INVENTORY).expect("root").into_bytes(),
+                &format!("{PROJECT}/{TOOLKIT}")
+            ),
+            pinned(INVENTORY, &format!("{PROJECT}/{TOOLKIT}"))
         );
     }
 
-    #[tokio::test]
-    async fn an_answer_is_asked_once_and_a_failure_is_not_kept() {
-        let full = ObjectGuids {
-            project_guid: PROJECT.to_owned(),
-            owner_guid: TOOLKIT.to_owned(),
-        };
-        let counting = Arc::new(Counting {
-            calls: AtomicUsize::new(0),
-            answer: Ok(full.clone()),
-        });
-        let cached = CachingGuids::new(counting.clone());
-        assert_eq!(cached.resolve(&question()).await.expect("answer"), full);
-        assert_eq!(cached.resolve(&question()).await.expect("cached"), full);
-        assert_eq!(counting.calls.load(Ordering::SeqCst), 1);
-
-        let failing = Arc::new(Counting {
-            calls: AtomicUsize::new(0),
-            answer: Err(Status::unavailable("down")),
-        });
-        let cached = CachingGuids::new(failing.clone());
-        assert!(cached.resolve(&question()).await.is_err());
-        assert!(cached.resolve(&question()).await.is_err());
+    #[test]
+    fn page_limits_have_a_default_and_a_bound() {
+        assert_eq!(page_limit(0), DEFAULT_PAGE_POINTS);
+        assert_eq!(page_limit(7), 7);
+        assert_eq!(page_limit(u32::MAX), MAX_PAGE_POINTS);
         assert_eq!(
-            failing.calls.load(Ordering::SeqCst),
-            2,
-            "a failure is asked again"
+            usize::try_from(MAX_PAGE_POINTS).expect("fits"),
+            crate::service::MAX_BATCH_POINTS
         );
+    }
+
+    #[test]
+    fn the_filters_of_a_purge_and_of_the_clean_up_name_the_keys_they_mean() {
+        let project: ProjectId = PROJECT.parse().expect("project");
+        let purge = format!("{:?}", copies_of(project));
+        assert!(purge.contains("project_guid") && purge.contains("project_id"));
+        assert!(purge.contains(PROJECT));
+        let group = Group::from_proto("7", &group(pb::Source::ToolkitIndex)).expect("valid");
+        assert_eq!(
+            field_keys(&group.unmoved_points()),
+            ["project_id", "source", "namespace_id"]
+        );
+        assert!(format!("{:?}", group.unmoved_points()).contains("IsEmpty"));
+        assert_eq!(
+            field_keys(&copies_in(PROJECT.parse().expect("project"), "deepwiki")),
+            ["project_guid", "source"]
+        );
+        assert_eq!(number_keys(), ["project_id", "toolkit_id", "agent_guid"]);
+        assert!(is_copied(pb::Source::Memory) && is_copied(pb::Source::Deepwiki));
+        assert!(!is_copied(pb::Source::ToolkitIndex));
     }
 }

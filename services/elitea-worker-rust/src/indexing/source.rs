@@ -931,7 +931,7 @@ mod tests {
         let platform = PlatformAccess {
             artifacts: &artifacts,
             bearer: "pat",
-            project_id: "1",
+            project_id: "00000000-0000-0000-0000-000000000001",
         };
         let error = IndexSource::build(
             &configuration,
@@ -965,7 +965,7 @@ mod tests {
         let platform = PlatformAccess {
             artifacts: &artifacts,
             bearer: "pat",
-            project_id: "1",
+            project_id: "00000000-0000-0000-0000-000000000001",
         };
         let build = |settings: Value| {
             let configuration = ToolkitConfiguration {
@@ -1032,7 +1032,7 @@ mod tests {
         let platform = PlatformAccess {
             artifacts: &artifacts,
             bearer: "pat",
-            project_id: "1",
+            project_id: "00000000-0000-0000-0000-000000000001",
         };
         let build = |kind: &str, settings: Value, arguments: Value| {
             let configuration = ToolkitConfiguration {
@@ -1118,7 +1118,7 @@ mod tests {
         let platform = PlatformAccess {
             artifacts: &artifacts,
             bearer: "pat",
-            project_id: "1",
+            project_id: "00000000-0000-0000-0000-000000000001",
         };
         let build = |kind: &str, settings: Value, arguments: Value| {
             let configuration = ToolkitConfiguration {
@@ -1219,7 +1219,7 @@ mod tests {
         let platform = PlatformAccess {
             artifacts: &artifacts,
             bearer: "pat",
-            project_id: "1",
+            project_id: "00000000-0000-0000-0000-000000000001",
         };
         let build = |arguments: Value| {
             let configuration = ToolkitConfiguration {
@@ -1285,7 +1285,7 @@ mod tests {
         let platform = PlatformAccess {
             artifacts: &artifacts,
             bearer: "pat",
-            project_id: "1",
+            project_id: "00000000-0000-0000-0000-000000000001",
         };
         let build = |settings: Value, arguments: Value, allowlist: &str| {
             let configuration = ToolkitConfiguration {
@@ -1388,14 +1388,14 @@ mod tests {
         };
         let filter = PathFilter::for_run("artifact", &parameters).expect("a valid filter");
         let store = FakeArtifactStore::new()
-            .grant("pat", ProjectId::from_i64(7))
-            .with_object(ProjectId::from_i64(7), "docs", "a.md", b"alpha");
+            .grant("pat", ProjectId::from_test_number(7))
+            .with_object(ProjectId::from_test_number(7), "docs", "a.md", b"alpha");
         let artifacts = ArtifactClient::new(serve(Some(store.clone()), None));
         let connectors_transport = Arc::new(Recording(Mutex::new(Vec::new())));
         let platform = PlatformAccess {
             artifacts: &artifacts,
             bearer: "pat",
-            project_id: "7",
+            project_id: "00000000-0000-0000-0000-000000000007",
         };
         let source = IndexSource::build(
             &configuration,
@@ -1413,7 +1413,7 @@ mod tests {
         assert_eq!(calls.len(), 1);
         assert_eq!(calls[0].op, "ListObjects");
         assert_eq!(calls[0].bucket, "docs");
-        assert_eq!(calls[0].project_id, ProjectId::from_i64(7));
+        assert_eq!(calls[0].project_id, ProjectId::from_test_number(7));
         assert_eq!(calls[0].bearer.as_deref(), Some("pat"));
         assert!(
             connectors_transport.0.lock().expect("lock").is_empty(),

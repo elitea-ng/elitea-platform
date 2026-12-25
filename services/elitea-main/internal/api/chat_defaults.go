@@ -3,11 +3,10 @@ package api
 import (
 	"context"
 	"errors"
-
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
-	"strconv"
+	"fmt"
 	"strings"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	v2secrets "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/secrets"
 	configurationapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/configurations"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/repos"
@@ -45,11 +44,11 @@ func (d chatDefaults) model(ctx context.Context, projectID, name string) (config
 	if d.models == nil {
 		return configurationapp.CurrentModelCatalogItem{}, false, nil
 	}
-	id, err := strconv.ParseInt(projectID, 10, 32)
-	if err != nil {
-		return configurationapp.CurrentModelCatalogItem{}, false, err
+	id, ok := objectids.Param[objectids.ProjectID](projectID)
+	if !ok {
+		return configurationapp.CurrentModelCatalogItem{}, false, fmt.Errorf("the project %q is not a project GUID", projectID)
 	}
-	items, err := d.models.List(ctx, objectids.ProjectIDFromInt64(int64(id)), configurationapp.CurrentModelSectionLLM, false)
+	items, err := d.models.List(ctx, id, configurationapp.CurrentModelSectionLLM, false)
 	if err != nil {
 		return configurationapp.CurrentModelCatalogItem{}, false, err
 	}

@@ -94,7 +94,7 @@ func TestSkillsRepoPostgres_PackageFilesRefCountsCloningAndIntegrity(t *testing.
 	ctx, cancel := context.WithTimeout(auth.ContextWithUser(context.Background(), auth.User{UserID: "1"}), 30*time.Second)
 	defer cancel()
 
-	created, err := repo.Create(ctx, "1", skills.Skill{
+	created, err := repo.Create(ctx, skillsProject, skills.Skill{
 		AuthorID:     1,
 		Name:         "package-skill",
 		Description:  "package lifecycle test",
@@ -109,7 +109,7 @@ func TestSkillsRepoPostgres_PackageFilesRefCountsCloningAndIntegrity(t *testing.
 	}
 	baseVerID := created.VersionDetails.ID
 
-	entry, err := repo.PutVersionFile(ctx, "1", created.ID, baseVerID, "references/guide.md", []byte("# Guide v1\n"))
+	entry, err := repo.PutVersionFile(ctx, skillsProject, created.ID, baseVerID, "references/guide.md", []byte("# Guide v1\n"))
 	if err != nil {
 		t.Fatalf("PutVersionFile: %v", err)
 	}
@@ -118,7 +118,7 @@ func TestSkillsRepoPostgres_PackageFilesRefCountsCloningAndIntegrity(t *testing.
 	}
 
 	// Verify manifest_sha256 persisted and returned on Get.
-	fetched, err := repo.Get(ctx, "1", created.ID)
+	fetched, err := repo.Get(ctx, skillsProject, created.ID)
 	if err != nil {
 		t.Fatalf("Get: %v", err)
 	}
@@ -127,17 +127,17 @@ func TestSkillsRepoPostgres_PackageFilesRefCountsCloningAndIntegrity(t *testing.
 	}
 
 	// Clone into named version v2 -> shares ref_count=2 on the blob.
-	v2, err := repo.CreateVersion(ctx, "1", created.ID, skills.VersionCreateInput{AuthorID: 1, Name: "v2"})
+	v2, err := repo.CreateVersion(ctx, skillsProject, created.ID, skills.VersionCreateInput{AuthorID: 1, Name: "v2"})
 	if err != nil {
 		t.Fatalf("CreateVersion: %v", err)
 	}
-	v2Files, err := repo.ListVersionFiles(ctx, "1", created.ID, v2.VersionDetails.ID)
+	v2Files, err := repo.ListVersionFiles(ctx, skillsProject, created.ID, v2.VersionDetails.ID)
 	if err != nil || len(v2Files) != 1 || v2Files[0].SHA256 != entry.SHA256 {
 		t.Fatalf("cloned files mismatch: %+v err=%v", v2Files, err)
 	}
 
 	var refCount int
-	if err := pool.QueryRow(ctx, "SELECT ref_count FROM p_1.skill_file_content_refs WHERE project_id = '1' AND sha256 = $1", entry.SHA256).Scan(&refCount); err != nil {
+	if err := pool.QueryRow(ctx, "SELECT ref_count FROM p_00000000000000000000000000000001.skill_file_content_refs WHERE project_id = '00000000-0000-0000-0000-000000000001' AND sha256 = $1", entry.SHA256).Scan(&refCount); err != nil {
 		t.Fatalf("query ref_count: %v", err)
 	}
 	if refCount != 2 {
@@ -145,26 +145,26 @@ func TestSkillsRepoPostgres_PackageFilesRefCountsCloningAndIntegrity(t *testing.
 	}
 
 	// Delete file in v2 -> ref_count drops to 1; base still reads intact.
-	if err := repo.DeleteVersionFile(ctx, "1", created.ID, v2.VersionDetails.ID, "references/guide.md"); err != nil {
+	if err := repo.DeleteVersionFile(ctx, skillsProject, created.ID, v2.VersionDetails.ID, "references/guide.md"); err != nil {
 		t.Fatalf("DeleteVersionFile: %v", err)
 	}
-	_, gotBytes, err := repo.GetVersionFile(ctx, "1", created.ID, baseVerID, "references/guide.md")
+	_, gotBytes, err := repo.GetVersionFile(ctx, skillsProject, created.ID, baseVerID, "references/guide.md")
 	if err != nil || string(gotBytes) != "# Guide v1\n" {
 		t.Fatalf("GetVersionFile base: %q err=%v", string(gotBytes), err)
 	}
 
 	// Rename file on base version.
-	renamed, err := repo.RenameVersionFile(ctx, "1", created.ID, baseVerID, "references/guide.md", "references/handbook.md")
+	renamed, err := repo.RenameVersionFile(ctx, skillsProject, created.ID, baseVerID, "references/guide.md", "references/handbook.md")
 	if err != nil || renamed.Path != "references/handbook.md" {
 		t.Fatalf("RenameVersionFile: %+v err=%v", renamed, err)
 	}
 
 	// Corrupt stored bytes -> GetVersionFile must fail closed with 503.
-	ref, _ := storage.NewObjectRef("1", skills.SkillFilesBucket, entry.SHA256)
+	ref, _ := storage.NewObjectRef(skillsProject, skills.SkillFilesBucket, entry.SHA256)
 	store.mu.Lock()
 	store.objects[objectMapKey(ref)] = memSkillObject{data: []byte("corrupt!"), contentType: "text/markdown"}
 	store.mu.Unlock()
-	if _, _, corruptErr := repo.GetVersionFile(ctx, "1", created.ID, baseVerID, "references/handbook.md"); corruptErr == nil {
+	if _, _, corruptErr := repo.GetVersionFile(ctx, skillsProject, created.ID, baseVerID, "references/handbook.md"); corruptErr == nil {
 		t.Fatal("expected checksum mismatch error")
 	} else {
 		var ae *apierr.APIError
@@ -175,7 +175,7 @@ func TestSkillsRepoPostgres_PackageFilesRefCountsCloningAndIntegrity(t *testing.
 
 	// Missing blob -> 410 Gone.
 	_ = store.Delete(ctx, ref)
-	if _, _, goneErr := repo.GetVersionFile(ctx, "1", created.ID, baseVerID, "references/handbook.md"); goneErr == nil {
+	if _, _, goneErr := repo.GetVersionFile(ctx, skillsProject, created.ID, baseVerID, "references/handbook.md"); goneErr == nil {
 		t.Fatal("expected missing blob error")
 	} else {
 		var ae *apierr.APIError
@@ -188,10 +188,10 @@ func TestSkillsRepoPostgres_PackageFilesRefCountsCloningAndIntegrity(t *testing.
 	sum := sha256.Sum256([]byte("# Guide v1\n"))
 	_, _ = store.Put(ctx, ref, bytes.NewReader([]byte("# Guide v1\n")), storage.PutOptions{ChecksumSHA256: sum[:]})
 
-	if err := repo.DeleteVersionFile(ctx, "1", created.ID, baseVerID, "references/handbook.md"); err != nil {
+	if err := repo.DeleteVersionFile(ctx, skillsProject, created.ID, baseVerID, "references/handbook.md"); err != nil {
 		t.Fatalf("DeleteVersionFile base: %v", err)
 	}
-	swept, err := repo.SweepOrphanSkillFiles(ctx, "1", 0, false)
+	swept, err := repo.SweepOrphanSkillFiles(ctx, skillsProject, 0, false)
 	if err != nil || len(swept.Deleted) != 1 || swept.Deleted[0] != entry.SHA256 {
 		t.Fatalf("SweepOrphanSkillFiles got %+v err=%v", swept, err)
 	}
@@ -201,7 +201,7 @@ func TestSkillsRepoPostgres_PackageFilesRefCountsCloningAndIntegrity(t *testing.
 
 	// Atomic ImportPluginPackages writes skills + files together.
 	f1, _ := skills.BuildSkillFileEntry("scripts/check.py", []byte("print(1)\n"))
-	pluginSkills, err := repo.ImportPluginPackages(ctx, "1", 1, []skills.SkillPackageImport{
+	pluginSkills, err := repo.ImportPluginPackages(ctx, skillsProject, 1, []skills.SkillPackageImport{
 		{
 			Name:           "plugin-one",
 			Description:    "one",
@@ -219,7 +219,7 @@ func TestSkillsRepoPostgres_PackageFilesRefCountsCloningAndIntegrity(t *testing.
 	if err != nil || len(pluginSkills) != 2 {
 		t.Fatalf("ImportPluginPackages: %d err=%v", len(pluginSkills), err)
 	}
-	exp, err := repo.ExportVersionPackage(ctx, "1", pluginSkills[0].ID, "")
+	exp, err := repo.ExportVersionPackage(ctx, skillsProject, pluginSkills[0].ID, "")
 	if err != nil || len(exp.Files) != 1 || hex.EncodeToString(sha256.New().Sum(nil)) == "" {
 		t.Fatalf("ExportVersionPackage: %+v err=%v", exp, err)
 	}
@@ -235,7 +235,7 @@ func TestSkillsRepoPostgres_NewVersionWithInstructionsKeepsBasePackageFiles(t *t
 	ctx, cancel := context.WithTimeout(auth.ContextWithUser(context.Background(), auth.User{UserID: "1"}), 30*time.Second)
 	defer cancel()
 
-	created, err := repo.Create(ctx, "1", skills.Skill{
+	created, err := repo.Create(ctx, skillsProject, skills.Skill{
 		AuthorID: 1, Name: "keeps-files", Description: "keeps files", Instructions: "Base instructions",
 		VersionDetails: &skills.SkillVersion{RunSettings: map[string]any{"ignore_project_context": true}},
 	})
@@ -243,22 +243,22 @@ func TestSkillsRepoPostgres_NewVersionWithInstructionsKeepsBasePackageFiles(t *t
 		t.Fatalf("Create: %v", err)
 	}
 	baseID := created.VersionDetails.ID
-	if _, err := pool.Exec(ctx, `UPDATE p_1.skill_versions SET meta = '{"icon_meta": {"name": "i.png", "url": "/icons/i.png"}}'::jsonb WHERE id = $1`, baseID); err != nil {
+	if _, err := pool.Exec(ctx, `UPDATE p_00000000000000000000000000000001.skill_versions SET meta = '{"icon_meta": {"name": "i.png", "url": "/icons/i.png"}}'::jsonb WHERE id = $1`, baseID); err != nil {
 		t.Fatalf("set icon: %v", err)
 	}
 	for path, body := range map[string]string{"references/rules.md": "# Rules\n", "scripts/calc.py": "print(1)\n"} {
-		if _, err := repo.PutVersionFile(ctx, "1", created.ID, baseID, path, []byte(body)); err != nil {
+		if _, err := repo.PutVersionFile(ctx, skillsProject, created.ID, baseID, path, []byte(body)); err != nil {
 			t.Fatalf("PutVersionFile %s: %v", path, err)
 		}
 	}
 
-	v2, err := repo.CreateVersion(ctx, "1", created.ID, skills.VersionCreateInput{
+	v2, err := repo.CreateVersion(ctx, skillsProject, created.ID, skills.VersionCreateInput{
 		AuthorID: 1, Name: "v2", Instructions: "Edited instructions",
 	})
 	if err != nil {
 		t.Fatalf("CreateVersion: %v", err)
 	}
-	files, err := repo.ListVersionFiles(ctx, "1", created.ID, v2.VersionDetails.ID)
+	files, err := repo.ListVersionFiles(ctx, skillsProject, created.ID, v2.VersionDetails.ID)
 	if err != nil {
 		t.Fatalf("ListVersionFiles: %v", err)
 	}
@@ -268,7 +268,7 @@ func TestSkillsRepoPostgres_NewVersionWithInstructionsKeepsBasePackageFiles(t *t
 	if v2.VersionDetails.ParentVersionID != "" {
 		t.Errorf("parent_version_id = %q, want empty: the content was not cloned", v2.VersionDetails.ParentVersionID)
 	}
-	baseNow, err := repo.Get(ctx, "1", created.ID)
+	baseNow, err := repo.Get(ctx, skillsProject, created.ID)
 	if err != nil || baseNow.VersionDetails.ManifestSHA256 == "" || v2.VersionDetails.ManifestSHA256 != baseNow.VersionDetails.ManifestSHA256 {
 		t.Errorf("manifest sha: new %q, base %q (err %v)", v2.VersionDetails.ManifestSHA256, baseNow.VersionDetails.ManifestSHA256, err)
 	}
@@ -290,7 +290,7 @@ func TestSkillsRepoPostgres_CrossSkillSourceVersionAndVersionLifecycleRefs(t *te
 	ctx, cancel := context.WithTimeout(auth.ContextWithUser(context.Background(), auth.User{UserID: "1"}), 30*time.Second)
 	defer cancel()
 
-	skillA, err := repo.Create(ctx, "1", skills.Skill{
+	skillA, err := repo.Create(ctx, skillsProject, skills.Skill{
 		AuthorID:     1,
 		Name:         "source-skill-a",
 		Description:  "A",
@@ -299,7 +299,7 @@ func TestSkillsRepoPostgres_CrossSkillSourceVersionAndVersionLifecycleRefs(t *te
 	if err != nil {
 		t.Fatalf("Create A: %v", err)
 	}
-	skillB, err := repo.Create(ctx, "1", skills.Skill{
+	skillB, err := repo.Create(ctx, skillsProject, skills.Skill{
 		AuthorID:     1,
 		Name:         "target-skill-b",
 		Description:  "B",
@@ -309,14 +309,14 @@ func TestSkillsRepoPostgres_CrossSkillSourceVersionAndVersionLifecycleRefs(t *te
 		t.Fatalf("Create B: %v", err)
 	}
 	verA := skillA.VersionDetails.ID
-	secretEntry, err := repo.PutVersionFile(ctx, "1", skillA.ID, verA, "references/secret.md", []byte("only-in-A\n"))
+	secretEntry, err := repo.PutVersionFile(ctx, skillsProject, skillA.ID, verA, "references/secret.md", []byte("only-in-A\n"))
 	if err != nil {
 		t.Fatalf("PutVersionFile A: %v", err)
 	}
 
 	// Cross-skill source_version_id must fail closed whether instructions are empty or non-empty.
 	for _, instr := range []string{"", "explicit override"} {
-		_, crossErr := repo.CreateVersion(ctx, "1", skillB.ID, skills.VersionCreateInput{
+		_, crossErr := repo.CreateVersion(ctx, skillsProject, skillB.ID, skills.VersionCreateInput{
 			Name:            "stolen-" + instr,
 			AuthorID:        1,
 			SourceVersionID: verA,
@@ -330,12 +330,12 @@ func TestSkillsRepoPostgres_CrossSkillSourceVersionAndVersionLifecycleRefs(t *te
 			t.Fatalf("expected 404 NotFound for cross-skill source_version_id, got %v", crossErr)
 		}
 	}
-	if bFiles, listErr := repo.ListVersionFiles(ctx, "1", skillB.ID, skillB.VersionDetails.ID); listErr != nil || len(bFiles) != 0 {
+	if bFiles, listErr := repo.ListVersionFiles(ctx, skillsProject, skillB.ID, skillB.VersionDetails.ID); listErr != nil || len(bFiles) != 0 {
 		t.Fatalf("expected zero files on skill B, got %+v err=%v", bFiles, listErr)
 	}
 
 	// Same-skill clone -> RestoreVersion -> DeleteVersion -> Delete releases all ref counts cleanly.
-	vA2, err := repo.CreateVersion(ctx, "1", skillA.ID, skills.VersionCreateInput{
+	vA2, err := repo.CreateVersion(ctx, skillsProject, skillA.ID, skills.VersionCreateInput{
 		Name:            "v2",
 		AuthorID:        1,
 		SourceVersionID: verA,
@@ -343,17 +343,17 @@ func TestSkillsRepoPostgres_CrossSkillSourceVersionAndVersionLifecycleRefs(t *te
 	if err != nil {
 		t.Fatalf("CreateVersion A v2: %v", err)
 	}
-	if _, err := repo.RestoreVersion(ctx, "1", skillA.ID, verA); err != nil {
+	if _, err := repo.RestoreVersion(ctx, skillsProject, skillA.ID, verA); err != nil {
 		t.Fatalf("RestoreVersion A: %v", err)
 	}
-	if err := repo.DeleteVersion(ctx, "1", skillA.ID, vA2.VersionDetails.ID); err != nil {
+	if err := repo.DeleteVersion(ctx, skillsProject, skillA.ID, vA2.VersionDetails.ID); err != nil {
 		t.Fatalf("DeleteVersion A v2: %v", err)
 	}
-	if err := repo.Delete(ctx, "1", skillA.ID); err != nil {
+	if err := repo.Delete(ctx, skillsProject, skillA.ID); err != nil {
 		t.Fatalf("Delete skill A: %v", err)
 	}
 	var refCount int
-	if err := pool.QueryRow(ctx, "SELECT ref_count FROM p_1.skill_file_content_refs WHERE project_id = '1' AND sha256 = $1", secretEntry.SHA256).Scan(&refCount); err != nil {
+	if err := pool.QueryRow(ctx, "SELECT ref_count FROM p_00000000000000000000000000000001.skill_file_content_refs WHERE project_id = '00000000-0000-0000-0000-000000000001' AND sha256 = $1", secretEntry.SHA256).Scan(&refCount); err != nil {
 		t.Fatalf("query ref_count after Delete: %v", err)
 	}
 	if refCount != 0 {

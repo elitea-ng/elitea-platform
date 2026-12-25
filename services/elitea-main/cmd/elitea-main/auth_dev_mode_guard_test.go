@@ -18,7 +18,7 @@ import (
 // made the outcome depend on whether unrelated startup happened to fail first
 // — on a host with the dev stack up and :8080 free, the test hung until the
 // Go test timeout. Worse, the bootstrap case would have reached
-// infradb.RunMigrations against the default local DSN if the guard ever
+// the development bootstrap against the default local DSN if the guard ever
 // regressed, so the test guarding destructive behaviour could itself cause it.
 //
 // The middleware half — that the variable cannot inject a principal even if

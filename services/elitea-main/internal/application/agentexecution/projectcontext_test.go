@@ -14,19 +14,20 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"strings"
 	"testing"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 type stubProjectContextResolver struct {
 	context    CurrentProjectContext
 	err        error
-	projectIDs []int64
+	projectIDs []objectids.ProjectID
 }
 
 func (s *stubProjectContextResolver) ResolveCurrentProjectContext(_ context.Context, projectID objectids.ProjectID) (CurrentProjectContext, error) {
-	s.projectIDs = append(s.projectIDs, projectID.Int64())
+	s.projectIDs = append(s.projectIDs, projectID)
 	if s.err != nil {
 		return CurrentProjectContext{}, s.err
 	}
@@ -56,7 +57,7 @@ func TestCurrentProjectContextInjectableText(t *testing.T) {
 func TestResolveCurrentProjectContextTextFailsOpen(t *testing.T) {
 	t.Run("no resolver attached injects nothing", func(t *testing.T) {
 		service := &CurrentApplicationStartService{}
-		if got := service.resolveCurrentProjectContextText(context.Background(), 7); got != "" {
+		if got := service.resolveCurrentProjectContextText(context.Background(), objectids.ProjectIDFromTestNumber(7)); got != "" {
 			t.Errorf("resolveCurrentProjectContextText with no resolver = %q", got)
 		}
 	})
@@ -67,7 +68,7 @@ func TestResolveCurrentProjectContextTextFailsOpen(t *testing.T) {
 	t.Run("a failing read degrades to no injection, not an error", func(t *testing.T) {
 		service := (&CurrentApplicationStartService{}).
 			WithProjectContext(&stubProjectContextResolver{err: errors.New("configuration unreadable")})
-		if got := service.resolveCurrentProjectContextText(context.Background(), 7); got != "" {
+		if got := service.resolveCurrentProjectContextText(context.Background(), objectids.ProjectIDFromTestNumber(7)); got != "" {
 			t.Errorf("resolveCurrentProjectContextText on a failing resolver = %q, want \"\" (fail open)", got)
 		}
 	})
@@ -75,10 +76,10 @@ func TestResolveCurrentProjectContextTextFailsOpen(t *testing.T) {
 	t.Run("the turn's own project is the one read", func(t *testing.T) {
 		stub := &stubProjectContextResolver{context: CurrentProjectContext{Content: "ctx", Enabled: true}}
 		service := (&CurrentApplicationStartService{}).WithProjectContext(stub)
-		if got := service.resolveCurrentProjectContextText(context.Background(), 42); got != "ctx" {
+		if got := service.resolveCurrentProjectContextText(context.Background(), objectids.ProjectIDFromTestNumber(42)); got != "ctx" {
 			t.Errorf("resolveCurrentProjectContextText = %q", got)
 		}
-		if len(stub.projectIDs) != 1 || stub.projectIDs[0] != 42 {
+		if len(stub.projectIDs) != 1 || stub.projectIDs[0] != objectids.ProjectIDFromTestNumber(42) {
 			t.Errorf("resolver was asked for %v, want [42]", stub.projectIDs)
 		}
 	})
@@ -210,10 +211,10 @@ func decodeInstructions(t *testing.T, versionDetails []byte) string {
 	return instructions
 }
 
-const projectContextVersionDetails = `{"id":41,"application_id":31,"agent_type":"agent",` +
+const projectContextVersionDetails = `{"id":"00000000-0000-0000-0000-000000000041","application_id":"00000000-0000-0000-0000-000000000031","agent_type":"agent",` +
 	`"instructions":"Be concise","llm_settings":{"model_name":"test"},"meta":{},"tools":[]}`
 
-const projectContextIgnoringVersionDetails = `{"id":41,"application_id":31,"agent_type":"agent",` +
+const projectContextIgnoringVersionDetails = `{"id":"00000000-0000-0000-0000-000000000041","application_id":"00000000-0000-0000-0000-000000000031","agent_type":"agent",` +
 	`"instructions":"Be concise","llm_settings":{"model_name":"test"},` +
 	`"meta":{"ignore_project_context":true},"tools":[]}`
 
@@ -222,7 +223,7 @@ const projectContextIgnoringVersionDetails = `{"id":41,"application_id":31,"agen
 func TestCurrentApplicationStartInjectsTheProjectContextIntoTheTurnsInstructions(t *testing.T) {
 	const phrase = "QA-TEST-PHRASE: Green heron dives at twilight"
 	resolver := &currentApplicationResolverStub{target: CurrentApplicationTarget{
-		ApplicationID: 31, ApplicationVersionID: 41,
+		ApplicationID: objectids.ApplicationIDFromTestNumber(31), ApplicationVersionID: objectids.ApplicationVersionIDFromTestNumber(41),
 		Variables:      json.RawMessage(`[]`),
 		VersionDetails: json.RawMessage(projectContextVersionDetails),
 		ChatHistory:    json.RawMessage(`[]`),
@@ -248,7 +249,7 @@ func TestCurrentApplicationStartInjectsTheProjectContextIntoTheTurnsInstructions
 func TestCurrentApplicationStartOmitsADisabledProjectContext(t *testing.T) {
 	const phrase = "QA-TEST-PHRASE: Green heron dives at twilight"
 	resolver := &currentApplicationResolverStub{target: CurrentApplicationTarget{
-		ApplicationID: 31, ApplicationVersionID: 41,
+		ApplicationID: objectids.ApplicationIDFromTestNumber(31), ApplicationVersionID: objectids.ApplicationVersionIDFromTestNumber(41),
 		Variables:      json.RawMessage(`[]`),
 		VersionDetails: json.RawMessage(projectContextVersionDetails),
 		ChatHistory:    json.RawMessage(`[]`),
@@ -271,7 +272,7 @@ func TestCurrentApplicationStartOmitsADisabledProjectContext(t *testing.T) {
 func TestCurrentApplicationStartHonoursIgnoreProjectContext(t *testing.T) {
 	const phrase = "QA-TEST-PHRASE: Golden crane flies at noon"
 	resolver := &currentApplicationResolverStub{target: CurrentApplicationTarget{
-		ApplicationID: 31, ApplicationVersionID: 41,
+		ApplicationID: objectids.ApplicationIDFromTestNumber(31), ApplicationVersionID: objectids.ApplicationVersionIDFromTestNumber(41),
 		Variables:      json.RawMessage(`[]`),
 		VersionDetails: json.RawMessage(projectContextIgnoringVersionDetails),
 		ChatHistory:    json.RawMessage(`[]`),
@@ -295,7 +296,7 @@ func TestCurrentApplicationStartHonoursIgnoreProjectContext(t *testing.T) {
 // ErrUnsupportedCurrentAgentStart the way the SQL gate made the route do.
 func TestCurrentApplicationStartIsAdmittedWithAnEnabledProjectContext(t *testing.T) {
 	resolver := &currentApplicationResolverStub{target: CurrentApplicationTarget{
-		ApplicationID: 31, ApplicationVersionID: 41,
+		ApplicationID: objectids.ApplicationIDFromTestNumber(31), ApplicationVersionID: objectids.ApplicationVersionIDFromTestNumber(41),
 		Variables:      json.RawMessage(`[]`),
 		VersionDetails: json.RawMessage(projectContextVersionDetails),
 		ChatHistory:    json.RawMessage(`[]`),
@@ -381,7 +382,7 @@ func TestCurrentProjectContextIsNeverSplicedOntoAPipelineGraph(t *testing.T) {
 	t.Parallel()
 
 	version, err := json.Marshal(map[string]any{
-		"id":           7,
+		"id":           "00000000-0000-0000-0000-000000000007",
 		"agent_type":   "pipeline",
 		"instructions": currentPipelineGraphForInjectionTest,
 		"meta":         map[string]any{"step_limit": 25},

@@ -155,7 +155,7 @@ function useMentionableItems(
 
 function isMentionableTool(
   tool: MentionableTool,
-  toolsValidationInfo: Record<string | number, boolean>,
+  toolsValidationInfo: Record<string, boolean>,
   isToolLoggedIn: ((tool: MentionableTool) => boolean) | undefined,
 ): boolean {
   if (toolsValidationInfo[tool.id]) return false;

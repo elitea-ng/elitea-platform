@@ -17,6 +17,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
 	safetyapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/safety"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal/response"
@@ -107,7 +108,7 @@ func headerHolds(permission string) HoldsCentral {
 }
 
 func newFakeReviews() *fakeReviews {
-	return &fakeReviews{signal: ReviewedSignal{ID: 9001, EventID: reviewedEventID, ProjectID: 7, AgentID: 31, NamesPerson: true}}
+	return &fakeReviews{signal: ReviewedSignal{ID: 9001, EventID: reviewedEventID, ProjectID: objectids.ProjectIDFromTestNumber(uint64(7)), AgentID: objectids.ApplicationIDFromTestNumber(uint64(31)), NamesPerson: true}}
 }
 
 func reviewRouter(store ReviewStore, suspender Suspender) http.Handler {
@@ -228,7 +229,7 @@ func TestAReviewWritesItsRowAndAnnotatesWithoutTheNote(t *testing.T) {
 		if annotation.Action != AuditActionReviewed || annotation.EntityType != "security_signal" ||
 			annotation.EntityID == nil || *annotation.EntityID != 9001 ||
 			!strings.Contains(annotation.EntityName, reviewedEventID) || !strings.Contains(annotation.EntityName, "state:"+state) ||
-			annotation.ReasonCode != "test_traffic" || annotation.ProjectID == nil || *annotation.ProjectID != 7 {
+			annotation.ReasonCode != "test_traffic" || annotation.ProjectID == nil || *annotation.ProjectID != objectids.ProjectIDFromTestNumber(uint64(7)) {
 			t.Fatalf("%s: annotation %+v", state, annotation)
 		}
 		if raw, _ := json.Marshal(annotation); strings.Contains(string(raw), "load test") {
@@ -283,7 +284,7 @@ func TestEachActionWritesARowAndAnAuditAnnotationWithTheSignalID(t *testing.T) {
 		t.Fatalf("%d suspensions, want 1", len(suspender.created))
 	}
 	got := suspender.created[0]
-	if got.Target != (safetyapp.Target{Scope: safetyapp.ScopeAgent, ProjectID: 7, ApplicationID: 31}) ||
+	if got.Target != (safetyapp.Target{Scope: safetyapp.ScopeAgent, ProjectID: objectids.ProjectIDFromTestNumber(uint64(7)), ApplicationID: objectids.ApplicationIDFromTestNumber(uint64(31))}) ||
 		!strings.Contains(got.Reason, reviewedEventID) {
 		t.Fatalf("suspension %+v, want agent 31 of project 7 naming the signal", got)
 	}
@@ -311,7 +312,7 @@ func TestSuspendAgentWithoutSafetySuspendIsRefusedAndSuspendsNothing(t *testing.
 
 func TestActionsOnASignalWithoutAnAgentOrAPerson(t *testing.T) {
 	store := newFakeReviews()
-	store.signal.AgentID, store.signal.NamesPerson = 0, false
+	store.signal.AgentID, store.signal.NamesPerson = objectids.ApplicationIDFromTestNumber(uint64(0)), false
 	suspender := &fakeSuspender{}
 	h := reviewRouter(store, suspender)
 	for _, action := range []string{ActionSuspendAgent, ActionOpenUser} {
@@ -325,7 +326,7 @@ func TestActionsOnASignalWithoutAnAgentOrAPerson(t *testing.T) {
 		t.Fatal("an action on a signal that names nothing wrote something")
 	}
 	// An agent already suspended answers 409 and writes no row.
-	store.signal.AgentID = 31
+	store.signal.AgentID = objectids.ApplicationIDFromTestNumber(uint64(31))
 	suspender.err = &safetyapp.AlreadySuspendedError{}
 	rec, _ := serveRule(t, h, ruleCall{method: http.MethodPost, path: actionPath(ActionSuspendAgent), user: reviewerUser,
 		permissions: []string{PermissionReview, safetyapp.Permission}})

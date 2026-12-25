@@ -365,7 +365,7 @@ func (c *CurrentCompositeToolkitSchemaCatalog) FindEffectiveToolkitSchema(
 	userID int32,
 	toolkitType string,
 ) (configurationapp.CurrentToolkitSchema, bool, error) {
-	if ctx == nil || projectID <= 0 || userID <= 0 || !validCurrentToolkitSchemaIdentifier(toolkitType) {
+	if ctx == nil || !projectID.Valid() || userID <= 0 || !validCurrentToolkitSchemaIdentifier(toolkitType) {
 		return configurationapp.CurrentToolkitSchema{}, false, ErrCurrentToolkitSchemaLookupInvalid
 	}
 	if err := ctx.Err(); err != nil {
@@ -422,7 +422,7 @@ func (d *CurrentBuiltInToolkitNameDeriver) DeriveCurrentToolkitName(
 	ctx context.Context,
 	input CurrentToolkitNameInput,
 ) (string, error) {
-	if ctx == nil || input.ProjectID <= 0 || input.UserID <= 0 ||
+	if ctx == nil || !input.ProjectID.Valid() || input.UserID <= 0 ||
 		!validCurrentToolkitSchemaIdentifier(input.ToolkitType) || input.Settings == nil ||
 		d == nil || d.builtIn == nil {
 		return "", ErrCurrentToolkitNameInputInvalid

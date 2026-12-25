@@ -67,7 +67,7 @@ export interface SyncManagerDeps {
   onChanged?: (projectId: ObjectId) => void;
 }
 
-function conversationsSpec(_db: Db, client: ApiClient, projectId: ObjectId, kind: ListKind = 'chat', archived = false): ScopeSpec<ConversationSummary> {
+function conversationsSpec(_db: Db, client: ApiClient, projectId: ObjectId, kind: ListKind = 'chat', archived = false): ScopeSpec<ConversationSummary, ObjectId> {
   return {
     scope: kind === 'chat' ? conversationsScope(projectId) : localWorkScope(projectId),
     projectId,

@@ -42,6 +42,8 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-llm-gateway/internal/failmode"
 	"github.com/elitea-ng/elitea-platform/services/elitea-llm-gateway/internal/llmproxy"
 	"github.com/elitea-ng/elitea-platform/services/elitea-llm-gateway/internal/preflight"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 // bff9eErrorBody is the OpenAI-shaped error envelope we assert against.
@@ -76,11 +78,11 @@ func TestBFF9E_BudgetHardBlockAndSoftAlert(t *testing.T) {
 		t.Parallel()
 
 		const (
-			projectID     = 9001
-			projectIDStr  = "9001"
+			projectIDStr  = "00000000-0000-0000-0000-000000009001"
 			hardLimitNano = int64(100) * failmode.NanoUSD // 100 USD
 			spentNano     = int64(100) * failmode.NanoUSD // 100 USD spent — exactly at limit → Block402
 		)
+		projectID := objectids.ProjectIDFromTestNumber(9001)
 
 		router := preflight.NewMockRouter(preflight.MockRouterConfig{
 			InputTokens:  100,
@@ -151,8 +153,7 @@ func TestBFF9E_BudgetHardBlockAndSoftAlert(t *testing.T) {
 		t.Parallel()
 
 		const (
-			projectID    = 9002
-			projectIDStr = "9002"
+			projectIDStr = "00000000-0000-0000-0000-000000009002"
 
 			// A small limit in nano-USD (NOT multiplied by failmode.NanoUSD) so one
 			// request's billing can cross the 80% threshold.
@@ -161,6 +162,7 @@ func TestBFF9E_BudgetHardBlockAndSoftAlert(t *testing.T) {
 
 			softAlertPct = 80
 		)
+		projectID := objectids.ProjectIDFromTestNumber(9002)
 
 		router := preflight.NewMockRouter(preflight.MockRouterConfig{
 			InputTokens:  100,
@@ -289,11 +291,11 @@ func TestBFF9E_BudgetHardBlockAndSoftAlert(t *testing.T) {
 		t.Parallel()
 
 		const (
-			projectID     = 9003
-			projectIDStr  = "9003"
+			projectIDStr  = "00000000-0000-0000-0000-000000009003"
 			hardLimitNano = int64(100) * failmode.NanoUSD // 100 USD
 			spentNano     = int64(10) * failmode.NanoUSD  // 10 USD — well under limit
 		)
+		projectID := objectids.ProjectIDFromTestNumber(9003)
 
 		router := preflight.NewMockRouter(preflight.MockRouterConfig{
 			InputTokens:  100,

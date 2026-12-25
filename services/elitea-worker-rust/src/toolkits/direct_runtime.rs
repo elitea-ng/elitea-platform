@@ -659,7 +659,7 @@ mod shared_tests {
     async fn standalone_discovery_reuses_native_selection_without_provider_execution() {
         let request = DirectToolkitRequest::parse_discovery(
             "openapi",
-            "19",
+            "00000000-0000-0000-0000-000000000019",
             &settings(),
             br#"{"toolkit_security":{}}"#,
         )
@@ -682,10 +682,10 @@ mod shared_tests {
             "oauth_discovery_endpoint":"https://login.example.test/tenant", "scope":"records.read"
         });
         let config = serde_json::to_vec(
-            &json!({"id":7,"type":"openapi","toolkit_name":"saved","settings":settings}),
+            &json!({"id": "00000000-0000-0000-0000-000000000007","type":"openapi","toolkit_name":"saved","settings":settings}),
         )
         .expect("config");
-        let request = DirectToolkitRequest::parse_call("openapi", "7", "read", &config, b"{}",
+        let request = DirectToolkitRequest::parse_call("openapi", "00000000-0000-0000-0000-000000000007", "read", &config, b"{}",
             br#"{"toolkit_security":{},"llm_model":"selected-model","llm_configuration":{"temperature":0.2}}"#).expect("request");
         let error = DirectToolkitRuntime::default()
             .execute_test(
@@ -707,9 +707,15 @@ mod shared_tests {
         );
         assert!(!format!("{error:?} {error}").contains("stored-secret"));
         let wrong_context = br#"{"toolkit_security":{},"mcp_tokens":{"config-2:https://login.example.test/tenant":{"access_token":"token"}}}"#;
-        let wrong_request =
-            DirectToolkitRequest::parse_call("openapi", "7", "read", &config, b"{}", wrong_context)
-                .expect("request");
+        let wrong_request = DirectToolkitRequest::parse_call(
+            "openapi",
+            "00000000-0000-0000-0000-000000000007",
+            "read",
+            &config,
+            b"{}",
+            wrong_context,
+        )
+        .expect("request");
         assert!(
             DirectToolkitRuntime::default()
                 .materialize(
@@ -724,9 +730,15 @@ mod shared_tests {
                 .is_some()
         );
         let context = br#"{"toolkit_security":{},"mcp_tokens":{"config-1:https://login.example.test/tenant":{"access_token":"token"}}}"#;
-        let authorized =
-            DirectToolkitRequest::parse_call("openapi", "7", "read", &config, b"{}", context)
-                .expect("request");
+        let authorized = DirectToolkitRequest::parse_call(
+            "openapi",
+            "00000000-0000-0000-0000-000000000007",
+            "read",
+            &config,
+            b"{}",
+            context,
+        )
+        .expect("request");
         assert_eq!(
             DirectToolkitRuntime::default()
                 .materialize(
@@ -743,13 +755,13 @@ mod shared_tests {
 
     #[test]
     fn shared_requests_require_identity_and_authoritative_policy() {
-        let config = serde_json::to_vec(&json!({"id":7,"type":"openapi","toolkit_name":"saved",
+        let config = serde_json::to_vec(&json!({"id": "00000000-0000-0000-0000-000000000007","type":"openapi","toolkit_name":"saved",
             "settings":serde_json::from_slice::<Value>(&settings()).expect("settings")}))
         .expect("config");
         assert!(
             DirectToolkitRequest::parse_call(
                 "openapi",
-                "8",
+                "00000000-0000-0000-0000-000000000008",
                 "read",
                 &config,
                 b"{}",
@@ -758,13 +770,20 @@ mod shared_tests {
             .is_err()
         );
         assert!(
-            DirectToolkitRequest::parse_call("openapi", "7", "read", &config, b"{}", b"{}")
-                .is_err()
+            DirectToolkitRequest::parse_call(
+                "openapi",
+                "00000000-0000-0000-0000-000000000007",
+                "read",
+                &config,
+                b"{}",
+                b"{}"
+            )
+            .is_err()
         );
         assert!(
             DirectToolkitRequest::parse_call(
                 "openapi",
-                "7",
+                "00000000-0000-0000-0000-000000000007",
                 "read",
                 &config,
                 b"{}",
@@ -775,7 +794,7 @@ mod shared_tests {
         assert!(
             DirectToolkitRequest::parse_call(
                 "openapi",
-                "7",
+                "00000000-0000-0000-0000-000000000007",
                 "read",
                 &config,
                 b"{}",
@@ -786,7 +805,7 @@ mod shared_tests {
         assert!(
             DirectToolkitRequest::parse_call(
                 "openapi",
-                "7",
+                "00000000-0000-0000-0000-000000000007",
                 "read",
                 &config,
                 b"{}",
@@ -801,13 +820,13 @@ mod shared_tests {
     #[tokio::test]
     async fn a_direct_run_of_a_toolkit_without_a_credential_keeps_the_reason() {
         let config = serde_json::to_vec(&json!({
-            "id": 7, "type": "jira", "toolkit_name": "qa-tk-bad",
+            "id": "00000000-0000-0000-0000-000000000007", "type": "jira", "toolkit_name": "qa-tk-bad",
             "settings": {"selected_tools": ["search_using_jql"]}
         }))
         .expect("config");
         let request = DirectToolkitRequest::parse_call(
             "jira",
-            "7",
+            "00000000-0000-0000-0000-000000000007",
             "search_using_jql",
             &config,
             br#"{"jql":"project = QA"}"#,

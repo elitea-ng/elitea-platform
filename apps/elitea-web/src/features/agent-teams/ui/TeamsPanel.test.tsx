@@ -25,7 +25,7 @@ function Panel(props: Partial<TeamsPanelProps> & Pick<TeamsPanelProps, 'onStarte
   const [creating, setCreating] = useState(false);
   return (
     <TeamsPanel
-      projectId="1"
+      projectId={'00000001-0000-4000-8001-000000000000'}
       creating={creating}
       onCreatingChange={setCreating}
       {...props}
@@ -35,14 +35,14 @@ function Panel(props: Partial<TeamsPanelProps> & Pick<TeamsPanelProps, 'onStarte
 
 const TEAM_ROW = {
   id: 3,
-  project_id: 1,
+  project_id: '00000001-0000-4000-8001-000000000000',
   name: 'Release crew',
   description: 'Writes the notes',
   floor_policy: 'lead',
   lead_position: 1,
   members: [
-    { application_id: 31, project_id: 1, version_id: 41, name: 'Mira' },
-    { application_id: 32, project_id: 1, version_id: 42, name: 'CI Doctor' },
+    { application_id: '00000031-0000-4000-8001-000000000000', project_id: '00000001-0000-4000-8001-000000000000', version_id: '00000041-0000-4000-8001-000000000000', name: 'Mira' },
+    { application_id: '00000032-0000-4000-8001-000000000000', project_id: '00000001-0000-4000-8001-000000000000', version_id: '00000042-0000-4000-8001-000000000000', name: 'CI Doctor' },
   ],
   created_by: 7,
   created_at: '2026-11-09T10:00:00Z',
@@ -58,7 +58,7 @@ beforeEach(() => {
   // The project's agents, for the member avatars: Mira has an uploaded icon, CI Doctor none.
   server.use(
     http.get(APPLICATIONS, () =>
-      HttpResponse.json({ rows: [{ id: '31', name: 'Mira', tags: [], created_at: '2026-11-01T00:00:00Z', updated_at: '2026-11-01T00:00:00Z', owner_id: '1', is_forked: false, has_interrupt: false, meta: { icon_meta: { url: '/media/mira.png' } } }], total: 1 }),
+      HttpResponse.json({ rows: [{ id: '00000031-0000-4000-8001-000000000000', name: 'Mira', tags: [], created_at: '2026-11-01T00:00:00Z', updated_at: '2026-11-01T00:00:00Z', owner_id: '1', is_forked: false, has_interrupt: false, meta: { icon_meta: { url: '/media/mira.png' } } }], total: 1 }),
     ),
   );
 });
@@ -162,7 +162,7 @@ describe('TeamsPanel', () => {
       http.get(TEAMS, () => HttpResponse.json({ rows: [TEAM_ROW], total: 1 })),
       http.post(START, ({ params }) => {
         started = String(params['teamId']);
-        return HttpResponse.json({ id: '77', project_id: '1', name: 'Release crew', created_at: '', updated_at: '', created_by: '7', message_count: 0 }, { status: 201 });
+        return HttpResponse.json({ id: '77', project_id: '00000001-0000-4000-8001-000000000000', name: 'Release crew', created_at: '', updated_at: '', created_by: '7', message_count: 0 }, { status: 201 });
       }),
     );
     const onStarted = vi.fn();
@@ -219,7 +219,7 @@ describe('TeamsPanel', () => {
     const onCreatingChange = vi.fn();
     renderWithQueryAndTheme(
       <TeamsPanel
-        projectId="1"
+        projectId={'00000001-0000-4000-8001-000000000000'}
         onStarted={vi.fn()}
         creating
         onCreatingChange={onCreatingChange}
@@ -235,7 +235,7 @@ describe('TeamsPanel', () => {
   it('draws a member with an avatar through the page\'s renderer and the others as a monogram', async () => {
     grant('models.teams.list');
     // Application ids are per project: agent 31 of project 2 is not this project's agent 31.
-    const elsewhere = { application_id: 31, project_id: 2, version_id: 51, name: 'Elsewhere' };
+    const elsewhere = { application_id: '00000031-0000-4000-8001-000000000000', project_id: '00000002-0000-4000-8001-000000000000', version_id: '00000051-0000-4000-8001-000000000000', name: 'Elsewhere' };
     server.use(http.get(TEAMS, () => HttpResponse.json({ rows: [{ ...TEAM_ROW, members: [...TEAM_ROW.members, elsewhere] }], total: 1 })));
     renderWithQueryAndTheme(<Panel onStarted={vi.fn()} renderMemberAvatar={(avatar) => <span data-testid="live-avatar-probe">{avatar.iconUrl}</span>} />);
     expect(await screen.findByTestId('live-avatar-probe')).toHaveTextContent('/media/mira.png');
@@ -300,19 +300,19 @@ describe('SaveAsTeamDialog', () => {
       }),
     );
     const onClose = vi.fn();
-    renderWithQueryAndTheme(<SaveAsTeamDialog projectId="1" conversationId="12" defaultName="Release 1.62" open onClose={onClose} />);
+    renderWithQueryAndTheme(<SaveAsTeamDialog projectId={'00000001-0000-4000-8001-000000000000'} conversationId={'00000012-0000-4000-8001-000000000000'} defaultName="Release 1.62" open onClose={onClose} />);
     const name = await screen.findByTestId('agent-team-save-as-name');
     expect(name).toHaveValue('Release 1.62');
     await userEvent.clear(name);
     await userEvent.type(name, 'Crew');
     await userEvent.click(screen.getByRole('button', { name: 'Save' }));
     await waitFor(() => expect(body).toEqual({ name: 'Crew', description: '' }));
-    expect(from).toBe('12');
+    expect(from).toBe('00000012-0000-4000-8001-000000000000');
     await waitFor(() => expect(onClose).toHaveBeenCalled());
   });
 
   it('renders nothing while closed', () => {
-    renderWithQueryAndTheme(<SaveAsTeamDialog projectId="1" conversationId="12" defaultName="x" open={false} onClose={vi.fn()} />);
+    renderWithQueryAndTheme(<SaveAsTeamDialog projectId={'00000001-0000-4000-8001-000000000000'} conversationId={'00000012-0000-4000-8001-000000000000'} defaultName="x" open={false} onClose={vi.fn()} />);
     expect(screen.queryByTestId('agent-team-save-as-name')).not.toBeInTheDocument();
   });
 });

@@ -130,7 +130,7 @@ func (r *RetentionPolicyRepo) PlatformPolicy(ctx context.Context, class retentio
 }
 
 // ProjectOverrides returns the project overrides of class, keyed by project.
-func (r *RetentionPolicyRepo) ProjectOverrides(ctx context.Context, class retention.DataClass) (map[int64]retention.Policy, error) {
+func (r *RetentionPolicyRepo) ProjectOverrides(ctx context.Context, class retention.DataClass) (map[objectids.ProjectID]retention.Policy, error) {
 	rows, err := r.pool.Query(ctx, `SELECT `+retentionPolicyColumns+`
 		FROM elitea_runtime.retention_policy WHERE scope = 'project' AND data_class = $1`, string(class))
 	if err != nil {
@@ -142,10 +142,10 @@ func (r *RetentionPolicyRepo) ProjectOverrides(ctx context.Context, class retent
 	if err != nil {
 		return nil, fmt.Errorf("retention: project overrides: %w", err)
 	}
-	out := make(map[int64]retention.Policy, len(list))
+	out := make(map[objectids.ProjectID]retention.Policy, len(list))
 	for _, p := range list {
 		if p.ProjectID != nil {
-			out[(*p.ProjectID).Int64()] = p
+			out[*p.ProjectID] = p
 		}
 	}
 	return out, nil
@@ -404,13 +404,16 @@ func (r *RetentionPolicyRepo) DeleteProjectOverride(
 	return nil
 }
 
-const legalHoldColumns = `id, scope, project_id, agent_id, user_id, reason, created_by, created_at,
+// A hold keeps the old number of its project or agent (project_id, agent_id)
+// only when it was made before the switch to GUIDs: evidence of the old
+// numbers. A new hold names its object by GUID alone.
+const legalHoldColumns = `id, scope, project_id, agent_id, project_guid, agent_guid, user_id, reason, created_by, created_at,
 	released_by, released_at, release_reason`
 
 func scanLegalHold(row pgx.Row) (retention.Hold, error) {
 	var h retention.Hold
 	var scope string
-	err := row.Scan(&h.ID, &scope, &h.ProjectID, &h.AgentID, &h.UserID, &h.Reason, &h.CreatedBy, &h.CreatedAt,
+	err := row.Scan(&h.ID, &scope, &h.ProjectNumber, &h.AgentNumber, &h.ProjectID, &h.AgentID, &h.UserID, &h.Reason, &h.CreatedBy, &h.CreatedAt,
 		&h.ReleasedBy, &h.ReleasedAt, &h.ReleaseReason)
 	h.Scope = retention.HoldScope(scope)
 	return h, err
@@ -440,10 +443,10 @@ func (r *RetentionPolicyRepo) CreateHold(ctx context.Context, h retention.Hold) 
 		return retention.Hold{}, apierr.BadRequest("a hold needs a creating user")
 	}
 	stored, err := scanLegalHold(r.pool.QueryRow(ctx, `
-		INSERT INTO elitea_runtime.legal_holds (scope, project_id, agent_id, user_id, reason, created_by)
-		VALUES ($1, $2, $3, $4, $5, $6)
+		INSERT INTO elitea_runtime.legal_holds (scope, project_id, agent_id, project_guid, agent_guid, user_id, reason, created_by)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
 		RETURNING `+legalHoldColumns,
-		string(h.Scope), h.ProjectID, h.AgentID, h.UserID, h.Reason, h.CreatedBy))
+		string(h.Scope), h.ProjectNumber, h.AgentNumber, h.ProjectID, h.AgentID, h.UserID, h.Reason, h.CreatedBy))
 	if err != nil {
 		return retention.Hold{}, fmt.Errorf("retention: create hold: %w", err)
 	}

@@ -74,7 +74,7 @@ import type { VersionId } from '@elitea/client-core/ids';
  * the §3.5 400-line file budget.
  */
 export interface AgentPipelineVersionSelectorProps {
-  readonly applicationVersionId: VersionId | string | undefined;
+  readonly applicationVersionId: VersionId | undefined;
   readonly disabled?: boolean | undefined;
   readonly versions: readonly AgentPipelineVersionOption[];
   readonly isRefreshingVersions?: boolean | undefined;

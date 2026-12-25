@@ -3,7 +3,7 @@ package mcp
 import (
 	"context"
 	"encoding/json"
-	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"testing"
 
@@ -16,7 +16,7 @@ func TestInternalToolkitLifecyclePersistsAndChangesAgentAttachment(t *testing.T)
 	executor := newHandlerInternalToolkitExecutor(toolkitsapi.NewHandler(pool))
 	ctx := context.Background()
 
-	created, err := executor.Execute(ctx, 1, 73, internalCreateToolkit, map[string]any{
+	created, err := executor.Execute(ctx, objectids.ProjectIDFromTestNumber(1), 73, internalCreateToolkit, map[string]any{
 		"type":        "custom",
 		"name":        "durable_tools",
 		"description": "Internal MCP toolkit fixture.",
@@ -36,7 +36,7 @@ func TestInternalToolkitLifecyclePersistsAndChangesAgentAttachment(t *testing.T)
 		t.Fatalf("created toolkit identity = %v", createdBody)
 	}
 	var storedAuthor int64
-	if err := pool.QueryRow(ctx, `SELECT author_id FROM p_1.elitea_tools WHERE id = $1`, toolkitID).
+	if err := pool.QueryRow(ctx, `SELECT author_id FROM p_00000000000000000000000000000001.elitea_tools WHERE id = $1`, toolkitID).
 		Scan(&storedAuthor); err != nil {
 		t.Fatalf("read toolkit author: %v", err)
 	}
@@ -44,7 +44,7 @@ func TestInternalToolkitLifecyclePersistsAndChangesAgentAttachment(t *testing.T)
 		t.Fatalf("stored author = %d, want 73", storedAuthor)
 	}
 
-	updated, err := executor.Execute(ctx, 1, 73, internalUpdateToolkit, map[string]any{
+	updated, err := executor.Execute(ctx, objectids.ProjectIDFromTestNumber(1), 73, internalUpdateToolkit, map[string]any{
 		"toolkit_id": toolkitID,
 		"name":       "durable_tools_renamed",
 	})
@@ -52,7 +52,7 @@ func TestInternalToolkitLifecyclePersistsAndChangesAgentAttachment(t *testing.T)
 		t.Fatalf("update toolkit: status=%d error=%v body=%s", updated.status, err, updated.body)
 	}
 	var storedName string
-	if err := pool.QueryRow(ctx, `SELECT name FROM p_1.elitea_tools WHERE id = $1`, toolkitID).
+	if err := pool.QueryRow(ctx, `SELECT name FROM p_00000000000000000000000000000001.elitea_tools WHERE id = $1`, toolkitID).
 		Scan(&storedName); err != nil {
 		t.Fatalf("read toolkit name: %v", err)
 	}
@@ -60,10 +60,10 @@ func TestInternalToolkitLifecyclePersistsAndChangesAgentAttachment(t *testing.T)
 		t.Fatalf("stored name = %q", storedName)
 	}
 
-	attached, err := executor.Execute(ctx, 1, 73, internalUpdateToolRelation, map[string]any{
+	attached, err := executor.Execute(ctx, objectids.ProjectIDFromTestNumber(1), 73, internalUpdateToolRelation, map[string]any{
 		"toolkit_id":        toolkitID,
-		"entity_id":         fmt.Sprintf("%d", applicationID),
-		"entity_version_id": fmt.Sprintf("%d", applicationVersionID),
+		"entity_id":         applicationID.String(),
+		"entity_version_id": applicationVersionID.String(),
 		"has_relation":      true,
 	})
 	if err != nil || attached.status != http.StatusCreated {
@@ -71,7 +71,7 @@ func TestInternalToolkitLifecyclePersistsAndChangesAgentAttachment(t *testing.T)
 	}
 	var selectedBefore string
 	if err := pool.QueryRow(ctx, `
-		SELECT COALESCE(selected_tools, 'null'::jsonb)::text FROM p_1.entity_tool_mapping
+		SELECT COALESCE(selected_tools, 'null'::jsonb)::text FROM p_00000000000000000000000000000001.entity_tool_mapping
 		WHERE entity_version_id = $1 AND tool_id = $2`, applicationVersionID, toolkitID).
 		Scan(&selectedBefore); err != nil {
 		t.Fatalf("read attached toolkit selection: %v", err)
@@ -80,10 +80,10 @@ func TestInternalToolkitLifecyclePersistsAndChangesAgentAttachment(t *testing.T)
 		t.Fatalf("new relation selection = %s, want database default without an invented selection", selectedBefore)
 	}
 
-	selectedEmpty, err := executor.Execute(ctx, 1, 73, internalUpdateToolRelation, map[string]any{
+	selectedEmpty, err := executor.Execute(ctx, objectids.ProjectIDFromTestNumber(1), 73, internalUpdateToolRelation, map[string]any{
 		"toolkit_id":        toolkitID,
-		"entity_id":         fmt.Sprintf("%d", applicationID),
-		"entity_version_id": fmt.Sprintf("%d", applicationVersionID),
+		"entity_id":         applicationID.String(),
+		"entity_version_id": applicationVersionID.String(),
 		"has_relation":      true,
 		"selected_tools":    []any{},
 	})
@@ -92,7 +92,7 @@ func TestInternalToolkitLifecyclePersistsAndChangesAgentAttachment(t *testing.T)
 	}
 	var selectedAfter string
 	if err := pool.QueryRow(ctx, `
-		SELECT selected_tools::text FROM p_1.entity_tool_mapping
+		SELECT selected_tools::text FROM p_00000000000000000000000000000001.entity_tool_mapping
 		WHERE entity_version_id = $1 AND tool_id = $2`, applicationVersionID, toolkitID).
 		Scan(&selectedAfter); err != nil {
 		t.Fatalf("read replaced toolkit selection: %v", err)
@@ -101,10 +101,10 @@ func TestInternalToolkitLifecyclePersistsAndChangesAgentAttachment(t *testing.T)
 		t.Fatalf("replaced relation selection = %s, want []", selectedAfter)
 	}
 
-	detached, err := executor.Execute(ctx, 1, 73, internalUpdateToolRelation, map[string]any{
+	detached, err := executor.Execute(ctx, objectids.ProjectIDFromTestNumber(1), 73, internalUpdateToolRelation, map[string]any{
 		"toolkit_id":        toolkitID,
-		"entity_id":         fmt.Sprintf("%d", applicationID),
-		"entity_version_id": fmt.Sprintf("%d", applicationVersionID),
+		"entity_id":         applicationID.String(),
+		"entity_version_id": applicationVersionID.String(),
 		"has_relation":      false,
 	})
 	if err != nil || detached.status != http.StatusCreated {
@@ -112,7 +112,7 @@ func TestInternalToolkitLifecyclePersistsAndChangesAgentAttachment(t *testing.T)
 	}
 	var remaining int
 	if err := pool.QueryRow(ctx, `
-		SELECT count(*) FROM p_1.entity_tool_mapping
+		SELECT count(*) FROM p_00000000000000000000000000000001.entity_tool_mapping
 		WHERE entity_version_id = $1 AND tool_id = $2`, applicationVersionID, toolkitID).
 		Scan(&remaining); err != nil {
 		t.Fatalf("count detached toolkit relation: %v", err)
@@ -121,7 +121,7 @@ func TestInternalToolkitLifecyclePersistsAndChangesAgentAttachment(t *testing.T)
 		t.Fatalf("detached toolkit relation count = %d", remaining)
 	}
 
-	listed, err := executor.Execute(ctx, 1, 73, internalListToolkits, map[string]any{
+	listed, err := executor.Execute(ctx, objectids.ProjectIDFromTestNumber(1), 73, internalListToolkits, map[string]any{
 		"limit": json.Number("100"), "offset": json.Number("0"),
 	})
 	if err != nil || listed.status != http.StatusOK {

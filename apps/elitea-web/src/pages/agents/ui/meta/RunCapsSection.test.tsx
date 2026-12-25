@@ -29,7 +29,7 @@ beforeEach(() => {
 
 afterEach(() => resetGeneratedClient());
 
-function Harness(): ReactNode {
+function Harness({ unsaved = false }: { readonly unsaved?: boolean }): ReactNode {
   const [blocks, setBlocks] = useState<MetaBlocks>(readMetaBlocks(undefined));
   const [caps, setCaps] = useState<TierRunCaps>({});
   const metaProblems = useMemo(() => metaBlockProblems(blocks, caps), [blocks, caps]);
@@ -41,7 +41,7 @@ function Harness(): ReactNode {
   };
   return (
     <>
-      <RunCapsSection versionFields={versionFields} projectId="7" applicationId={3} />
+      <RunCapsSection versionFields={versionFields} projectId={'00000007-0000-4000-8001-000000000000'} applicationId={unsaved ? undefined : '00000003-0000-4000-8001-000000000000'} />
       <output data-testid="blocks">{JSON.stringify(blocks.run_caps)}</output>
     </>
   );
@@ -55,6 +55,20 @@ describe('RunCapsSection', () => {
     expect(within(region).getByRole('heading', { name: 'Run caps', level: 3 })).toBeInTheDocument();
     expect(await within(region).findByText(/risk tier, medium/)).toBe(screen.getByTestId('agent-meta-run-caps-tier'));
     expect(region).toHaveAccessibleDescription(/risk tier, medium/);
+  });
+
+  it('reads the tier of a new agent from its own route while the agent is not saved', async () => {
+    const seen: string[] = [];
+    server.use(
+      http.get(`${BASE}/elitea_core/run_caps/prompt_lib/:projectId`, ({ request }) => {
+        seen.push(new URL(request.url).pathname);
+        return HttpResponse.json({ tier: 'low', caps: { max_tool_calls: 200, max_model_turns: 50, max_records_read: 100000, max_spend: 5 } });
+      }),
+    );
+    renderWithQueryAndTheme(<Harness unsaved />);
+    expect(await screen.findByText(/risk tier, low/)).toBeInTheDocument();
+    expect(seen).toEqual([`${BASE}/elitea_core/run_caps/prompt_lib/00000007-0000-4000-8001-000000000000`]);
+    expect(screen.getByTestId('agent-meta-run-caps-max-tool-calls')).toHaveAttribute('placeholder', '200');
   });
 
   it('names the tier and shows its caps as placeholders', async () => {

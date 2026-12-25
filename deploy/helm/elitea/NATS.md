@@ -283,7 +283,7 @@ took `ELITEA_RT_V1_VALIDATE` from 0 to 4 messages.
   `GATEWAY` imports it unmapped. elitea-main publishes one event after it
   commits a change of an `ai_credentials` row or of a project vault; the
   gateway drops the credential cache entries the event names. The payload is
-  JSON of at most 256 bytes, `{"v":1,"owner_project_id":N}` with an optional
+  JSON of at most 256 bytes, `{"v":1,"owner_project_id":"<project GUID>"}` with an optional
   `"configuration_id"`; it never carries a secret value or a secret name.
   Core NATS, at most once: a lost event costs at most one
   `GATEWAY_CREDENTIAL_CACHE_TTL`, and the gateway drops its whole cache when
@@ -416,7 +416,7 @@ endpoint addresses you list
 | `GATEWAY_BUDGET_DELTAS` | GATEWAY | stream (72h / 1 GiB / 5M, 12m dedup) | write-behind deltas, drained by `budget-writeback` |
 | `GATEWAY_ALERT_COOLDOWN` | GATEWAY | KV (TTL 4h) | 80% soft-alert cooldown (`kv.Create` = SETNX-with-TTL) |
 | `ELITEA_CANVAS_PRESENCE` | MAIN | KV (TTL 2m, history 1) | canvas presence rosters |
-| `ELITEA_PLATFORM_MCP_REPLAY` | MAIN | KV (TTL 15m, history 1, 256 KiB values, 512 MiB) | platform MCP call claims and answers: a retried `executeRemoteToolkitTool` call (toolkit id 0) with the same Idempotency-Key replays on any replica instead of running again |
+| `ELITEA_PLATFORM_MCP_REPLAY` | MAIN | KV (TTL 15m, history 1, 256 KiB values, 512 MiB) | platform MCP call claims and answers: a retried `executePlatformMcpTool` call (a platform server has no toolkit id) with the same Idempotency-Key replays on any replica instead of running again |
 | `GATEWAY_SECURITY_SIGNALS` | GATEWAY | stream (subjects `gateway.security.signal.v1.*`, file, **discard new**, MaxAge = the reconcile window min(7d, `natsBootstrap.securitySignals.retentionDays`), 1 GiB, 12m dedup) | the gateway's security signals (ADR-0058 section 4), drained by `security-signal-ingest`; a full stream refuses the publish and never evicts an old signal |
 | `GATEWAY_SECURITY_SIGNALS` / `security-signal-ingest` | GATEWAY | durable pull consumer (explicit ack, AckWait 30s, MaxDeliver -1, MaxAckPending 1000) | elitea-main's signal drain, through service imports from MAIN; it binds only |
 | `GATEWAY_SECURITY_SIGNALS_VOLUME` | GATEWAY | stream (subjects `gateway.security.volume.v1.*`, file, **discard new**, MaxAge `natsBootstrap.securitySignalsVolume.maxAge` (24h; whole hours, 1h or more, the chart refuses a value above the content stream's MaxAge), 256 MiB, 12m dedup) | the gateway's high-volume security signals (`resource.*`, `access.authn_*`; #2569), its own byte limit so a flood never refuses a content signal |

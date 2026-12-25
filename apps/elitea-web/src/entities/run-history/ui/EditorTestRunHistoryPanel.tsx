@@ -227,7 +227,7 @@ function contextRows(
 
 function selectedContext(
   rows: readonly ConversationSummary[],
-  selectedId: number | undefined,
+  selectedId: string | undefined,
 ): ConversationSummary | undefined {
   return rows.find((row) => row.id === selectedId) ?? rows[0];
 }
@@ -239,7 +239,7 @@ function TestHistoryBody(
   },
 ): ReactNode {
   const [offset, setOffset] = useState(0);
-  const [selectedId, setSelectedId] = useState<number>();
+  const [selectedId, setSelectedId] = useState<string>();
   const [filter, setFilter] = useState<RunHistoryFilterValue>(DEFAULT_RUN_FILTER);
   const isTest = filter.start === "test";
   const { query, listing } = useRunHistoryListing(
@@ -312,7 +312,7 @@ function TestContexts(
     readonly applicationId: string;
     readonly rows: readonly ConversationSummary[];
     readonly selected: ConversationSummary | undefined;
-    readonly onSelect: (id: number) => void;
+    readonly onSelect: (id: string) => void;
   },
 ): ReactNode {
   const { selected } = props;

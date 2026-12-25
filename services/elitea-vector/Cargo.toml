@@ -53,6 +53,8 @@ protoc-bin-vendored = "=3.3.0"
 tonic-prost-build = "=0.14.11"
 
 [dev-dependencies]
+# Test ids such as `ProjectId::from_test_number(7)`.
+elitea-object-ids = { path = "../../libs/rust/object-ids", features = ["fixtures"] }
 # The log capture of tests/log_format.rs (ADR-0058 E8.11b).
 elitea-faults = { path = "../../libs/rust/faults", features = ["logtest"] }
 rcgen = "=0.14.12"

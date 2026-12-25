@@ -13,7 +13,6 @@
  */
 import { getArtifactSource, type RepositoryIdentity, type ToolkitSettings } from '@/entities/wiki';
 import { readCommonSettings } from '@/features/wiki-settings';
-import { parseObjectId, type ToolkitId } from '@elitea/client-core/ids';
 
 /**
  * The run arguments a generation sends itself (the popover's choice), never
@@ -40,8 +39,11 @@ export function generationDefaults(settings: ToolkitSettings | undefined): {
   return { planner: saved.planner === '' ? 'cluster' : saved.planner, excludeTests: saved.skipTests ?? true };
 }
 
-function codeToolkitOf(settings: ToolkitSettings): ToolkitId | null {
-  return parseObjectId(settings['code_toolkit'] ?? settings['toolkit_configuration_code_toolkit']);
+/** The configuration row the repository toolkit names: a row number, which stays a number (ADR-0068). */
+function codeToolkitOf(settings: ToolkitSettings): number | null {
+  const raw = settings['code_toolkit'] ?? settings['toolkit_configuration_code_toolkit'];
+  const row = typeof raw === 'string' && /^[1-9]\d*$/.test(raw) ? Number(raw) : raw;
+  return typeof row === 'number' && Number.isSafeInteger(row) && row > 0 ? row : null;
 }
 
 /**

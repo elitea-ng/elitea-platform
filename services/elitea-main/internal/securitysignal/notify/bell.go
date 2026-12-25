@@ -36,7 +36,6 @@ import (
 	"fmt"
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/url"
-	"strconv"
 	"strings"
 	"time"
 
@@ -78,7 +77,7 @@ const SignalsLinkBase = "/security/signals"
 // linkScope is the scope a recipient's link carries.
 type linkScope struct {
 	kind    string
-	project int64
+	project objectids.ProjectID
 }
 
 // scopeFor is the link scope of a signal for a recipient. Its default (no
@@ -88,8 +87,8 @@ func scopeFor(centralViewer bool, projectID objectids.ProjectID) linkScope {
 	switch {
 	case centralViewer:
 		return linkScope{kind: ScopeCentral}
-	case projectID > 0:
-		return linkScope{kind: ScopeProject, project: projectID.Int64()}
+	case projectID.Valid():
+		return linkScope{kind: ScopeProject, project: projectID}
 	default:
 		return linkScope{kind: ScopeNone}
 	}
@@ -105,10 +104,10 @@ func (s linkScope) link(signalID string) *string {
 		path += "/" + url.PathEscape(signalID)
 	}
 	// The scope first, as the clients read it: scope=central, or
-	// scope=project&project=<id>. Both values are fixed words and digits.
+	// scope=project&project=<GUID>. Both values are fixed words and a GUID.
 	out := path + "?scope=" + s.kind
 	if s.kind == ScopeProject {
-		out += "&project=" + strconv.FormatInt(s.project, 10)
+		out += "&project=" + s.project.String()
 	}
 	return &out
 }
@@ -165,7 +164,7 @@ VALUES ($1::text::uuid, FALSE, $2, $3, $4::jsonb, $5, now(), now())`,
 }
 
 func projectOrNull(projectID objectids.ProjectID) *objectids.ProjectID {
-	if projectID <= 0 {
+	if !projectID.Valid() {
 		return nil
 	}
 	return &projectID
@@ -222,7 +221,7 @@ func signalMessage(m SignalMeta) string {
 	b.WriteString(m.SignalType)
 	if m.ProjectID != nil {
 		b.WriteString(" in project ")
-		b.WriteString(strconv.FormatInt((*m.ProjectID).Int64(), 10))
+		b.WriteString(m.ProjectID.String())
 	} else {
 		b.WriteString(" on the platform")
 	}

@@ -52,9 +52,9 @@ function baseProps(overrides: Partial<ComponentProps<typeof ConfigurationTab>> =
   return {
     isFetching: false,
     isError: false,
-    applicationId: '1',
+    applicationId: '00000001-0000-4000-8001-000000000000',
     pipelineName: 'My Pipeline',
-    versionDetails: { id: 5 },
+    versionDetails: { id: '00000005-0000-4000-8001-000000000000' },
     setFieldValue: vi.fn(),
     setYamlDirty: vi.fn(),
     adapter: stubAdapter(),
@@ -66,7 +66,7 @@ function baseProps(overrides: Partial<ComponentProps<typeof ConfigurationTab>> =
   };
 }
 
-function renderConfigurationTab(props: Partial<ComponentProps<typeof ConfigurationTab>> = {}, path = '/pipelines/latest/1') {
+function renderConfigurationTab(props: Partial<ComponentProps<typeof ConfigurationTab>> = {}, path = '/pipelines/latest/00000001-0000-4000-8001-000000000000') {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const socket = createTestSocketClient();
   const rootRoute = createRootRoute({
@@ -120,7 +120,7 @@ describe('ConfigurationTab', () => {
   it('passes testPaneSettings-equivalent live data down to renderChat (llmSettings/type/tools/interaction_uuid)', async () => {
     let received: Record<string, unknown> | null = null;
     renderConfigurationTab({
-      versionDetails: { id: 5, type: 'chat', tools: [{ id: 't1', type: 'toolkit' }], llm_settings: { model_name: 'gpt-4' } },
+      versionDetails: { id: '00000005-0000-4000-8001-000000000000', type: 'chat', tools: [{ id: 't1', type: 'toolkit' }], llm_settings: { model_name: 'gpt-4' } },
       slots: {
         renderConfigurationForm: () => <div data-testid="configuration-form" />,
         renderChat: (slotProps) => {
@@ -137,7 +137,7 @@ describe('ConfigurationTab', () => {
       llmSettings: { model_name: 'gpt-4' },
       existingToolkitIds: ['t1'],
     });
-    expect((received as unknown as Record<string, string>)['interaction_uuid']).toMatch(/^pipeline_1_/);
+    expect((received as unknown as Record<string, string>)['interaction_uuid']).toMatch(/^pipeline_00000001-0000-4000-8001-000000000000_/);
   });
 
   it('does not render an onShowHistory-driven history view by default, and shows it via ChatPanel once triggered', async () => {
@@ -224,7 +224,7 @@ describe('ConfigurationTab', () => {
         renderRunHistory: ({ onRestoreConversation }) => (
           <button
             type="button"
-            onClick={() => onRestoreConversation(42)}
+            onClick={() => onRestoreConversation('00000042-0000-4000-8001-000000000000')}
           >
             restore-conversation
           </button>
@@ -358,7 +358,7 @@ describe('ConfigurationTab', () => {
   it('derives EditorPanel\'s versionTools/llmSettings from versionDetails.tools/llm_settings without crashing (see flowEditorVersionInputs.helpers.test.ts for the mapping\'s own field-level coverage — EditorPanel\'s lazy FlowWrapper/FlowEditor chain has a real, unrelated broken transitive dependency, so a value-level assertion that these two reach FlowEditor itself is not possible from this composition-root-level test)', async () => {
     renderConfigurationTab({
       versionDetails: {
-        id: 5,
+        id: '00000005-0000-4000-8001-000000000000',
         tools: [{ id: 't1', type: 'toolkit', toolkit_name: 'GitHub' }],
         llm_settings: { model_name: 'gpt-4o', temperature: 0.8, max_tokens: 2048 },
       },
@@ -371,7 +371,7 @@ describe('ConfigurationTab', () => {
     const mcpTool = { id: 'mcp-1', type: 'mcp', meta: { mcp: true } };
     const { socket } = renderConfigurationTab({
       setFieldValue,
-      versionDetails: { id: 5, tools: [mcpTool] },
+      versionDetails: { id: '00000005-0000-4000-8001-000000000000', tools: [mcpTool] },
     });
     await screen.findByTestId('chat-slot');
 

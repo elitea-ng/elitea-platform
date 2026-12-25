@@ -48,7 +48,7 @@ import { renderAdminRoute } from './__tests__/testRouter';
 
 function project(id: number, name: string): AdminProjectRow {
   return {
-    id,
+    id: `${String(id).padStart(8, '0')}-0000-4000-8001-000000000000`,
     name,
     owner_id: 1,
     owner_name: 'Ada Owner',
@@ -134,18 +134,18 @@ describe('Admin › Projects › activity drawer', () => {
   it('names the project it was opened for', async () => {
     renderAdminRoute(<ProjectActivityDrawer project={project(41, 'atlas')} onClose={() => {}} />);
 
-    expect(await screen.findByText('atlas (ID: 41)')).toBeInTheDocument();
+    expect(await screen.findByText('atlas (ID: 00000041-0000-4000-8001-000000000000)')).toBeInTheDocument();
   });
 
   it('scopes EVERY audit query to that project', async () => {
     renderAdminRoute(<ProjectActivityDrawer project={project(41, 'atlas')} onClose={() => {}} />);
-    await screen.findByText('atlas (ID: 41)');
+    await screen.findByText('atlas (ID: 00000041-0000-4000-8001-000000000000)');
 
     // Both the listing and the heatmap must carry it: a heatmap filtered
     // differently from the table below it is a lie about the same data.
     await waitFor(() => expect(auditUrls().length).toBeGreaterThanOrEqual(3));
     for (const url of auditUrls()) {
-      expect(url).toContain('project_id=41');
+      expect(url).toContain('project_id=00000041-0000-4000-8001-000000000000');
     }
   });
 
@@ -171,14 +171,14 @@ describe('Admin › Projects › activity drawer', () => {
   it('switches to spans and re-queries the span endpoint, still scoped', async () => {
     const user = userEvent.setup();
     renderAdminRoute(<ProjectActivityDrawer project={project(41, 'atlas')} onClose={() => {}} />);
-    await screen.findByText('atlas (ID: 41)');
+    await screen.findByText('atlas (ID: 00000041-0000-4000-8001-000000000000)');
 
     await user.click(screen.getByRole('tab', { name: 'Spans' }));
 
     await waitFor(() =>
       expect(
         auditUrls().some(
-          (url) => url.includes('/elitea_core/audit/administration') && url.includes('project_id=41'),
+          (url) => url.includes('/elitea_core/audit/administration') && url.includes('project_id=00000041-0000-4000-8001-000000000000'),
         ),
       ).toBe(true),
     );
@@ -187,7 +187,7 @@ describe('Admin › Projects › activity drawer', () => {
   it('does not query at all while it is closed', async () => {
     renderAdminRoute(<ProjectActivityDrawer project={null} onClose={() => {}} />);
 
-    // A drawer that queries for `project_id=0` on every page render is the
+    // A drawer that queries for `project_id=` with no id on every page render is the
     // reference's `skip: !open || !projectId` guard, restated.
     await waitFor(() => expect(auditUrls()).toHaveLength(0));
     expect(screen.queryByRole('tab', { name: 'Traces' })).not.toBeInTheDocument();
@@ -211,7 +211,7 @@ describe('Admin › Projects › activity drawer', () => {
 
     const user = userEvent.setup();
     renderAdminRoute(<SwitchableDrawer />);
-    await screen.findByText('atlas (ID: 41)');
+    await screen.findByText('atlas (ID: 00000041-0000-4000-8001-000000000000)');
 
     // Leave the first project on the Spans view.
     await user.click(screen.getByRole('tab', { name: 'Spans' }));
@@ -223,7 +223,7 @@ describe('Admin › Projects › activity drawer', () => {
     // the switch control is outside the accessibility tree while it is open.
     await user.click(screen.getByRole('button', { name: 'switch', hidden: true }));
 
-    expect(await screen.findByText('borealis (ID: 42)')).toBeInTheDocument();
+    expect(await screen.findByText('borealis (ID: 00000042-0000-4000-8001-000000000000)')).toBeInTheDocument();
     // The reference leaks the view mode, page size and sort between projects.
     expect(screen.getByRole('tab', { name: 'Traces' })).toHaveAttribute('aria-selected', 'true');
   });

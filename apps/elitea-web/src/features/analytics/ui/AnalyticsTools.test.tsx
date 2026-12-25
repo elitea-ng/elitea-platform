@@ -32,7 +32,7 @@ afterEach(() => {
 describe('AnalyticsTools', () => {
   it('renders the table with tool rows once the list resolves', async () => {
     server.use(
-      http.get(`${BASE}/elitea_core/analytics_tools/prompt_lib/7`, () =>
+      http.get(`${BASE}/elitea_core/analytics_tools/prompt_lib/00000007-0000-4000-8001-000000000000`, () =>
         HttpResponse.json({
           tool_dimension_available: true,
           items: [{ toolkit_id: 'tk1', tool_name: 'web_search', run_count: 8, avg_duration_ms: 150, error_rate: 0 }],
@@ -41,7 +41,7 @@ describe('AnalyticsTools', () => {
     );
     const { findByText } = renderScreen(
       <AnalyticsTools
-        projectId="7"
+        projectId={'00000007-0000-4000-8001-000000000000'}
         dateFrom={RANGE.dateFrom}
         dateTo={RANGE.dateTo}
       />,
@@ -54,11 +54,11 @@ describe('AnalyticsTools', () => {
   // row recorded before the producers named their toolkit shows a dash.
   it('names the toolkit of each row and searches by it', async () => {
     server.use(
-      http.get(`${BASE}/elitea_core/analytics_tools/prompt_lib/7`, () =>
+      http.get(`${BASE}/elitea_core/analytics_tools/prompt_lib/00000007-0000-4000-8001-000000000000`, () =>
         HttpResponse.json({
           tool_dimension_available: true,
           items: [
-            { toolkit_id: '17', toolkit_name: 'my_github', tool_name: 'search', run_count: 5, avg_duration_ms: 10, error_rate: 0 },
+            { toolkit_id: '00000017-0000-4000-8001-000000000000', toolkit_name: 'my_github', tool_name: 'search', run_count: 5, avg_duration_ms: 10, error_rate: 0 },
             { toolkit_id: '', toolkit_name: 'docs_mcp', tool_name: 'search', run_count: 3, avg_duration_ms: 10, error_rate: 0 },
             { toolkit_id: '', toolkit_name: '', tool_name: 'legacy_tool', run_count: 1, avg_duration_ms: 10, error_rate: 0 },
           ],
@@ -67,7 +67,7 @@ describe('AnalyticsTools', () => {
     );
     const { findByText, getByText, getByPlaceholderText, queryByText } = renderScreen(
       <AnalyticsTools
-        projectId="7"
+        projectId={'00000007-0000-4000-8001-000000000000'}
         dateFrom={RANGE.dateFrom}
         dateTo={RANGE.dateTo}
       />,
@@ -92,13 +92,13 @@ describe('AnalyticsTools', () => {
   // prevent, now reachable through a successful response.
   it('says the dimension is unavailable, and renders NO table, when the window predates the producer', async () => {
     server.use(
-      http.get(`${BASE}/elitea_core/analytics_tools/prompt_lib/7`, () =>
+      http.get(`${BASE}/elitea_core/analytics_tools/prompt_lib/00000007-0000-4000-8001-000000000000`, () =>
         HttpResponse.json({ tool_dimension_available: false }),
       ),
     );
     const { findByText, queryByText } = renderScreen(
       <AnalyticsTools
-        projectId="7"
+        projectId={'00000007-0000-4000-8001-000000000000'}
         dateFrom={RANGE.dateFrom}
         dateTo={RANGE.dateTo}
       />,
@@ -117,13 +117,13 @@ describe('AnalyticsTools', () => {
   // a measurement, so the table renders empty rather than claiming absence.
   it('renders the empty table when the dimension is available and nothing ran', async () => {
     server.use(
-      http.get(`${BASE}/elitea_core/analytics_tools/prompt_lib/7`, () =>
+      http.get(`${BASE}/elitea_core/analytics_tools/prompt_lib/00000007-0000-4000-8001-000000000000`, () =>
         HttpResponse.json({ tool_dimension_available: true, items: [] }),
       ),
     );
     const { findByText, queryByText } = renderScreen(
       <AnalyticsTools
-        projectId="7"
+        projectId={'00000007-0000-4000-8001-000000000000'}
         dateFrom={RANGE.dateFrom}
         dateTo={RANGE.dateTo}
       />,
@@ -137,13 +137,13 @@ describe('AnalyticsTools', () => {
   // enough: a page rendering error text AND an empty table would pass it.
   it('shows the load error and NO table when the list query fails', async () => {
     server.use(
-      http.get(`${BASE}/elitea_core/analytics_tools/prompt_lib/7`, () =>
+      http.get(`${BASE}/elitea_core/analytics_tools/prompt_lib/00000007-0000-4000-8001-000000000000`, () =>
         HttpResponse.json({ detail: 'analytics: no data source' }, { status: 500 }),
       ),
     );
     const { findByText, queryByText } = renderScreen(
       <AnalyticsTools
-        projectId="7"
+        projectId={'00000007-0000-4000-8001-000000000000'}
         dateFrom={RANGE.dateFrom}
         dateTo={RANGE.dateTo}
       />,
@@ -159,7 +159,7 @@ describe('AnalyticsTools', () => {
   // Control: without it, an always-erroring component would look correct.
   it('still renders the table with its headers and count when the list query succeeds', async () => {
     server.use(
-      http.get(`${BASE}/elitea_core/analytics_tools/prompt_lib/7`, () =>
+      http.get(`${BASE}/elitea_core/analytics_tools/prompt_lib/00000007-0000-4000-8001-000000000000`, () =>
         HttpResponse.json({
           tool_dimension_available: true,
           items: [{ toolkit_id: 'tk1', tool_name: 'web_search', run_count: 8, avg_duration_ms: 150, error_rate: 0 }],
@@ -168,7 +168,7 @@ describe('AnalyticsTools', () => {
     );
     const { findByText, getByText, queryByText } = renderScreen(
       <AnalyticsTools
-        projectId="7"
+        projectId={'00000007-0000-4000-8001-000000000000'}
         dateFrom={RANGE.dateFrom}
         dateTo={RANGE.dateTo}
       />,
@@ -183,7 +183,7 @@ describe('AnalyticsTools', () => {
 
   it('renders a real error_rate fraction scaled ×100 as a percentage, not the raw fraction (the 100x display defect fix)', async () => {
     server.use(
-      http.get(`${BASE}/elitea_core/analytics_tools/prompt_lib/7`, () =>
+      http.get(`${BASE}/elitea_core/analytics_tools/prompt_lib/00000007-0000-4000-8001-000000000000`, () =>
         HttpResponse.json({
           tool_dimension_available: true,
           items: [{ toolkit_id: 'tk1', tool_name: 'web_search', run_count: 8, avg_duration_ms: 150, error_rate: 0.2 }],
@@ -192,7 +192,7 @@ describe('AnalyticsTools', () => {
     );
     const { findByText, queryByText } = renderScreen(
       <AnalyticsTools
-        projectId="7"
+        projectId={'00000007-0000-4000-8001-000000000000'}
         dateFrom={RANGE.dateFrom}
         dateTo={RANGE.dateTo}
       />,
@@ -203,13 +203,13 @@ describe('AnalyticsTools', () => {
 
   it("drills into AnalyticsToolDetailed sending toolkit_id (the defect fix), not tool_id or tool_name", async () => {
     server.use(
-      http.get(`${BASE}/elitea_core/analytics_tools/prompt_lib/7`, () =>
+      http.get(`${BASE}/elitea_core/analytics_tools/prompt_lib/00000007-0000-4000-8001-000000000000`, () =>
         HttpResponse.json({
           tool_dimension_available: true,
           items: [{ toolkit_id: 'tk1', tool_name: 'web_search', run_count: 8, avg_duration_ms: 150, error_rate: 0 }],
         }),
       ),
-      http.get(`${BASE}/elitea_core/analytics_tool_detail/prompt_lib/7`, ({ request }) => {
+      http.get(`${BASE}/elitea_core/analytics_tool_detail/prompt_lib/00000007-0000-4000-8001-000000000000`, ({ request }) => {
         const url = new URL(request.url);
         expect(url.searchParams.get('toolkit_id')).toBe('tk1');
         expect(url.searchParams.has('tool_id')).toBe(false);
@@ -220,7 +220,7 @@ describe('AnalyticsTools', () => {
     const user = userEvent.setup();
     const { findByText, findByRole, queryByText } = renderScreen(
       <AnalyticsTools
-        projectId="7"
+        projectId={'00000007-0000-4000-8001-000000000000'}
         dateFrom={RANGE.dateFrom}
         dateTo={RANGE.dateTo}
       />,

@@ -3,6 +3,7 @@ package repos
 import (
 	"context"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"os"
 	"strings"
 	"testing"
@@ -17,11 +18,11 @@ import (
 )
 
 func TestCurrentIndexMetaTerminalBindingUsesFrozenAdmissionEvidence(t *testing.T) {
-	frozen := []byte(`{"id":19,"type":"github","settings":{"pgvector_configuration":{"__elitea_frozen_configuration_v1":true}}}`)
+	frozen := []byte(`{"id":"00000000-0000-0000-0000-000000000019","type":"github","settings":{"pgvector_configuration":{"__elitea_frozen_configuration_v1":true}}}`)
 	store := &scriptedExecutor{rowResults: []scriptedRow{{values: []any{
-		int32(7),
+		objectids.ProjectIDFromTestNumber(7),
 		"13",
-		int32(19),
+		objectids.ToolkitIDFromTestNumber(19),
 		"Docs",
 		"meta-1",
 		"execution-1",
@@ -37,8 +38,8 @@ func TestCurrentIndexMetaTerminalBindingUsesFrozenAdmissionEvidence(t *testing.T
 	if err != nil {
 		t.Fatal(err)
 	}
-	if binding.ResourceProjectID != 7 || binding.ActorUserID != 13 ||
-		binding.ToolkitID != 19 || binding.IndexName != "Docs" ||
+	if binding.ResourceProjectID != objectids.ProjectIDFromTestNumber(7) || binding.ActorUserID != 13 ||
+		binding.ToolkitID != objectids.ToolkitIDFromTestNumber(19) || binding.IndexName != "Docs" ||
 		binding.MetaID != "meta-1" || binding.ExecutionID != "execution-1" ||
 		binding.Generation != 3 || binding.IndexGeneration != 8 ||
 		string(binding.ToolkitConfiguration) != string(frozen) {

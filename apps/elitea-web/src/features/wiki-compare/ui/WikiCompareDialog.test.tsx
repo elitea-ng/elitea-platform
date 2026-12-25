@@ -65,7 +65,7 @@ function show(openId = 'v2') {
   render(
     <QueryClientProvider client={client}>
       <ThemeProvider theme={theme} defaultMode={DEFAULT_COLOR_SCHEME}>
-        <WikiCompareDialog open onClose={onClose} projectId="7" versions={VERSIONS} openId={openId} />
+        <WikiCompareDialog open onClose={onClose} projectId={'00000007-0000-4000-8001-000000000000'} versions={VERSIONS} openId={openId} />
       </ThemeProvider>
     </QueryClientProvider>,
   );

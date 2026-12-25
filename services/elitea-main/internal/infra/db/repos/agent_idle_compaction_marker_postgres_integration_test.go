@@ -45,7 +45,7 @@ func TestIdleCompactionCallsStayTaggedAfterTheSourceIsPruned(t *testing.T) {
 INSERT INTO elitea_runtime.agent_idle_compactions
     (project_id, conversation_uuid, participant_id, source_execution_id, source_generation, request_started_at,
      cache_ttl_seconds, due_at, idempotency_key, state, idle_execution_id)
-VALUES (1, gen_random_uuid(), 1, $1, 1, $3, 300, $3, 'idle-compaction/' || $1, 'DONE', $2)`,
+VALUES ('00000000-0000-0000-0000-000000000001', gen_random_uuid(), 1, $1, 1, $3, 300, $3, 'idle-compaction/' || $1, 'DONE', $2)`,
 		source, idle, now.Add(-time.Minute))
 	require.NoError(t, err)
 	_, err = pool.Exec(ctx, `UPDATE elitea_runtime.execution_jobs SET idle_compaction = true WHERE execution_id = $1`, idle)
@@ -59,7 +59,7 @@ VALUES (1, gen_random_uuid(), 1, $1, 1, $3, 300, $3, 'idle-compaction/' || $1, '
 	require.NoError(t, pool.QueryRow(ctx, `SELECT count(*) FROM elitea_runtime.agent_idle_compactions WHERE idle_execution_id = $1`, idle).Scan(&rows))
 	require.Zero(t, rows, "the idle row CASCADE-deletes with the source's job")
 
-	params := analytics.QueryParams{ProjectID: "1", From: now.Add(-time.Hour), To: now.Add(time.Hour)}
+	params := analytics.QueryParams{ProjectID: "00000000-0000-0000-0000-000000000001", From: now.Add(-time.Hour), To: now.Add(time.Hour)}
 	summary, err := repo.GetUsageSummary(ctx, params)
 	require.NoError(t, err)
 	require.EqualValues(t, 0, summary.ActiveUsers, "an idle run is still no person's activity")
@@ -67,7 +67,7 @@ VALUES (1, gen_random_uuid(), 1, $1, 1, $3, 300, $3, 'idle-compaction/' || $1, '
 	require.Equal(t, "idle_compaction", summary.Automated[0].TriggerOrigin)
 	require.EqualValues(t, 1, summary.Automated[0].LLMCalls)
 
-	execution, err := repo.GetExecutionAnalytics(ctx, "1", idle)
+	execution, err := repo.GetExecutionAnalytics(ctx, "00000000-0000-0000-0000-000000000001", idle)
 	require.NoError(t, err)
 	require.Equal(t, "idle_compaction", execution.TriggerOrigin)
 }

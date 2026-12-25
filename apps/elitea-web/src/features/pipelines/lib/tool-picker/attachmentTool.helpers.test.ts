@@ -16,7 +16,7 @@ describe('attachmentTool.helpers', () => {
   it('builds toolkit and MCP attachments preserving selected_tools as available_tools', () => {
     const attached = buildToolkitAttachment(
       {
-        id: 7,
+        id: '00000007-0000-4000-8001-000000000000',
         type: 'github',
         name: 'GitHub',
         description: 'Repo access',
@@ -27,7 +27,7 @@ describe('attachmentTool.helpers', () => {
     );
 
     expect(attached).toMatchObject({
-      id: 7,
+      id: '00000007-0000-4000-8001-000000000000',
       type: 'github',
       name: 'GitHub',
       toolkit_name: 'gh_main',
@@ -43,11 +43,11 @@ describe('attachmentTool.helpers', () => {
 
   it('builds application attachment and updates version cleanly', () => {
     const app = buildApplicationAttachment({
-      id: 42,
+      id: '00000042-0000-4000-8001-000000000000',
       name: 'CodeReviewer',
       description: 'Reviews PRs',
       version_details: {
-        id: 5,
+        id: '00000005-0000-4000-8001-000000000000',
         agent_type: 'classic',
         icon_meta: { icon_id: 'badge-a' },
         variables: [{ name: 'env', value: 'prod' }],
@@ -58,12 +58,12 @@ describe('attachmentTool.helpers', () => {
       type: 'application',
       name: 'CodeReviewer',
       agent_type: 'classic',
-      settings: { application_id: 42, application_version_id: 5 },
+      settings: { application_id: '00000042-0000-4000-8001-000000000000', application_version_id: '00000005-0000-4000-8001-000000000000' },
       variables: [{ name: 'env', value: 'prod' }],
     });
 
-    const updated = withApplicationVersion(app, { id: 6, icon_meta: { icon_id: 'badge-b' } });
-    expect(updated.settings?.application_version_id).toBe(6);
+    const updated = withApplicationVersion(app, { id: '00000006-0000-4000-8001-000000000000', icon_meta: { icon_id: 'badge-b' } });
+    expect(updated.settings?.application_version_id).toBe('00000006-0000-4000-8001-000000000000');
     expect(updated.icon_meta).toEqual({ icon_id: 'badge-b' });
   });
 
@@ -72,18 +72,18 @@ describe('attachmentTool.helpers', () => {
       getAttachmentPagePath({
         type: 'application',
         agent_type: 'pipeline',
-        settings: { application_id: 12, application_version_id: 34 },
+        settings: { application_id: '00000012-0000-4000-8001-000000000000', application_version_id: '00000034-0000-4000-8001-000000000000' },
       }),
-    ).toBe('/pipelines/all/12/34');
+    ).toBe('/pipelines/all/00000012-0000-4000-8001-000000000000/00000034-0000-4000-8001-000000000000');
     expect(
       getAttachmentPagePath({
         type: 'application',
         agent_type: 'classic',
-        settings: { application_id: 12 },
+        settings: { application_id: '00000012-0000-4000-8001-000000000000' },
       }),
-    ).toBe('/agents/all/12');
-    expect(getAttachmentPagePath({ id: 5, type: 'github' })).toBe('/toolkits/all/5');
-    expect(getAttachmentPagePath({ id: 6, type: 'mcp', meta: { mcp: true } })).toBe('/mcps/all/6');
+    ).toBe('/agents/all/00000012-0000-4000-8001-000000000000');
+    expect(getAttachmentPagePath({ id: '00000005-0000-4000-8001-000000000000', type: 'github' })).toBe('/toolkits/all/00000005-0000-4000-8001-000000000000');
+    expect(getAttachmentPagePath({ id: '00000006-0000-4000-8001-000000000000', type: 'mcp', meta: { mcp: true } })).toBe('/mcps/all/00000006-0000-4000-8001-000000000000');
 
     // Security encoding checks: reject traversal, slashes, %2F, and CRLF
     expect(getAttachmentPagePath({ id: '../admin', type: 'github' })).toBeNull();
@@ -92,27 +92,25 @@ describe('attachmentTool.helpers', () => {
     expect(getAttachmentPagePath({ id: '5\r\nX-Injected: 1', type: 'github' })).toBeNull();
   });
 
-  it('reads the numeric-string ids the contract serves as positive integers (issue 4077)', () => {
+  it('reads the GUID ids the contract serves (issue 4077)', () => {
     const app = buildApplicationAttachment({
-      id: '42' as unknown as number,
+      id: '00000042-0000-4000-8001-000000000000',
       name: 'Child',
-      version_details: { id: '118', agent_type: 'classic' },
+      version_details: { id: '00000118-0000-4000-8001-000000000000', agent_type: 'classic' },
     });
-    expect(app.settings).toEqual({ application_id: 42, application_version_id: 118 });
+    expect(app.settings).toEqual({ application_id: '00000042-0000-4000-8001-000000000000', application_version_id: '00000118-0000-4000-8001-000000000000' });
   });
 
   it('keeps a freshly picked agent\'s default version visible to the Agent node (issue 4077)', () => {
-    const app = buildApplicationAttachment({ id: 42, name: 'Child', version_details: { id: '118' } });
+    const app = buildApplicationAttachment({ id: '00000042-0000-4000-8001-000000000000', name: 'Child', version_details: { id: '00000118-0000-4000-8001-000000000000' } });
     const [entry] = toPipelineToolEntries(toNodeToolRows([app]));
-    expect(entry?.settings?.application_id).toBe(42);
-    expect(entry?.settings?.application_version_id).toBe(118);
+    expect(entry?.settings?.application_id).toBe('00000042-0000-4000-8001-000000000000');
+    expect(entry?.settings?.application_version_id).toBe('00000118-0000-4000-8001-000000000000');
   });
 
   it('toObjectId rejects anything that is not an id', () => {
-    expect(toObjectId('7')).toBe(7);
     expect(toObjectId('0F8FAD5B-D9CB-469F-A165-70867728950E')).toBe('0f8fad5b-d9cb-469f-a165-70867728950e');
-    expect(toObjectId(7)).toBe(7);
-    for (const bad of ['', '0', '-1', '1.5', '07', 'abc', 0, -3, 1.5, null, undefined, {}]) {
+    for (const bad of ['', '0', '-1', '1.5', 'abc', 0, 7, -3, 1.5, null, undefined, {}]) {
       expect(toObjectId(bad)).toBeUndefined();
     }
   });

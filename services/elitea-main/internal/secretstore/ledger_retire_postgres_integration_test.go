@@ -12,15 +12,12 @@ import (
 )
 
 // newRetireLedgerPool is newLedgerPool plus 0220, which adds the ledger
-// state 'retired'. 0220 also alters credential_references; a stub table
-// stands in for it here.
+// state 'retired'. The converted catalogue has 0220 already; it is applied
+// again here, where it must be a no-op.
 func newRetireLedgerPool(t *testing.T) *pgxpool.Pool {
 	t.Helper()
 	pool := newLedgerPool(t)
 	ctx := context.Background()
-	if _, err := pool.Exec(ctx, `CREATE TABLE elitea_identity.credential_references (id uuid PRIMARY KEY)`); err != nil {
-		t.Fatal(err)
-	}
 	migration, err := os.ReadFile("../../migrations/shared/0220_credential_reference_rotation.sql")
 	if err != nil {
 		t.Fatalf("the migration file must be readable: %v", err)

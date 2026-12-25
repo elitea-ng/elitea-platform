@@ -118,7 +118,7 @@ export type invokeInventoryToolResponse =
   invokeInventoryToolResponseSuccess | invokeInventoryToolResponseError;
 
 export const getInvokeInventoryToolUrl = (
-  projectId: number,
+  projectId: string,
   toolkitName: string,
   toolName: string,
 ) => {
@@ -163,7 +163,7 @@ export const getInvokeInventoryToolUrl = (
  * @summary Start an Inventory tool invocation
  */
 export const invokeInventoryTool = async (
-  projectId: number,
+  projectId: string,
   toolkitName: string,
   toolName: string,
   inventoryInvokeRequest: InventoryInvokeRequest,
@@ -205,7 +205,7 @@ export const invokeInventoryTool = async (
 };
 
 export const getInvokeInventoryToolQueryKey = (
-  projectId: number,
+  projectId: string,
   toolkitName: string,
   toolName: string,
   inventoryInvokeRequest?: InventoryInvokeRequest,
@@ -221,7 +221,7 @@ export const getInvokeInventoryToolQueryOptions = <
   TData = Awaited<ReturnType<typeof invokeInventoryTool>>,
   TError = ErrorResponse,
 >(
-  projectId: number,
+  projectId: string,
   toolkitName: string,
   toolName: string,
   inventoryInvokeRequest: InventoryInvokeRequest,
@@ -285,7 +285,7 @@ export function useInvokeInventoryTool<
   TData = Awaited<ReturnType<typeof invokeInventoryTool>>,
   TError = ErrorResponse,
 >(
-  projectId: number,
+  projectId: string,
   toolkitName: string,
   toolName: string,
   inventoryInvokeRequest: InventoryInvokeRequest,
@@ -315,7 +315,7 @@ export function useInvokeInventoryTool<
   TData = Awaited<ReturnType<typeof invokeInventoryTool>>,
   TError = ErrorResponse,
 >(
-  projectId: number,
+  projectId: string,
   toolkitName: string,
   toolName: string,
   inventoryInvokeRequest: InventoryInvokeRequest,
@@ -345,7 +345,7 @@ export function useInvokeInventoryTool<
   TData = Awaited<ReturnType<typeof invokeInventoryTool>>,
   TError = ErrorResponse,
 >(
-  projectId: number,
+  projectId: string,
   toolkitName: string,
   toolName: string,
   inventoryInvokeRequest: InventoryInvokeRequest,
@@ -371,7 +371,7 @@ export function useInvokeInventoryTool<
   TData = Awaited<ReturnType<typeof invokeInventoryTool>>,
   TError = ErrorResponse,
 >(
-  projectId: number,
+  projectId: string,
   toolkitName: string,
   toolName: string,
   inventoryInvokeRequest: InventoryInvokeRequest,
@@ -441,7 +441,7 @@ export type getInventoryInvocationResponse =
   getInventoryInvocationResponseSuccess | getInventoryInvocationResponseError;
 
 export const getGetInventoryInvocationUrl = (
-  projectId: number,
+  projectId: string,
   toolkitName: string,
   toolName: string,
   invocationId: string,
@@ -467,7 +467,7 @@ export const getGetInventoryInvocationUrl = (
  * @summary Poll an Inventory invocation
  */
 export const getInventoryInvocation = async (
-  projectId: number,
+  projectId: string,
   toolkitName: string,
   toolName: string,
   invocationId: string,
@@ -488,7 +488,7 @@ export const getInventoryInvocation = async (
 };
 
 export const getGetInventoryInvocationQueryKey = (
-  projectId: number,
+  projectId: string,
   toolkitName: string,
   toolName: string,
   invocationId: string,
@@ -502,7 +502,7 @@ export const getGetInventoryInvocationQueryOptions = <
   TData = Awaited<ReturnType<typeof getInventoryInvocation>>,
   TError = ErrorResponse,
 >(
-  projectId: number,
+  projectId: string,
   toolkitName: string,
   toolName: string,
   invocationId: string,
@@ -565,7 +565,7 @@ export function useGetInventoryInvocation<
   TData = Awaited<ReturnType<typeof getInventoryInvocation>>,
   TError = ErrorResponse,
 >(
-  projectId: number,
+  projectId: string,
   toolkitName: string,
   toolName: string,
   invocationId: string,
@@ -595,7 +595,7 @@ export function useGetInventoryInvocation<
   TData = Awaited<ReturnType<typeof getInventoryInvocation>>,
   TError = ErrorResponse,
 >(
-  projectId: number,
+  projectId: string,
   toolkitName: string,
   toolName: string,
   invocationId: string,
@@ -625,7 +625,7 @@ export function useGetInventoryInvocation<
   TData = Awaited<ReturnType<typeof getInventoryInvocation>>,
   TError = ErrorResponse,
 >(
-  projectId: number,
+  projectId: string,
   toolkitName: string,
   toolName: string,
   invocationId: string,
@@ -651,7 +651,7 @@ export function useGetInventoryInvocation<
   TData = Awaited<ReturnType<typeof getInventoryInvocation>>,
   TError = ErrorResponse,
 >(
-  projectId: number,
+  projectId: string,
   toolkitName: string,
   toolName: string,
   invocationId: string,
@@ -722,7 +722,7 @@ export type cancelInventoryInvocationResponse =
   | cancelInventoryInvocationResponseError;
 
 export const getCancelInventoryInvocationUrl = (
-  projectId: number,
+  projectId: string,
   toolkitName: string,
   toolName: string,
   invocationId: string,
@@ -741,7 +741,7 @@ export const getCancelInventoryInvocationUrl = (
  * @summary Cancel an Inventory invocation
  */
 export const cancelInventoryInvocation = async (
-  projectId: number,
+  projectId: string,
   toolkitName: string,
   toolName: string,
   invocationId: string,
@@ -762,7 +762,7 @@ export const cancelInventoryInvocation = async (
 };
 
 export const getCancelInventoryInvocationQueryKey = (
-  projectId: number,
+  projectId: string,
   toolkitName: string,
   toolName: string,
   invocationId: string,
@@ -777,7 +777,7 @@ export const getCancelInventoryInvocationQueryOptions = <
   TData = Awaited<ReturnType<typeof cancelInventoryInvocation>>,
   TError = ErrorResponse,
 >(
-  projectId: number,
+  projectId: string,
   toolkitName: string,
   toolName: string,
   invocationId: string,
@@ -840,7 +840,7 @@ export function useCancelInventoryInvocation<
   TData = Awaited<ReturnType<typeof cancelInventoryInvocation>>,
   TError = ErrorResponse,
 >(
-  projectId: number,
+  projectId: string,
   toolkitName: string,
   toolName: string,
   invocationId: string,
@@ -870,7 +870,7 @@ export function useCancelInventoryInvocation<
   TData = Awaited<ReturnType<typeof cancelInventoryInvocation>>,
   TError = ErrorResponse,
 >(
-  projectId: number,
+  projectId: string,
   toolkitName: string,
   toolName: string,
   invocationId: string,
@@ -900,7 +900,7 @@ export function useCancelInventoryInvocation<
   TData = Awaited<ReturnType<typeof cancelInventoryInvocation>>,
   TError = ErrorResponse,
 >(
-  projectId: number,
+  projectId: string,
   toolkitName: string,
   toolName: string,
   invocationId: string,
@@ -926,7 +926,7 @@ export function useCancelInventoryInvocation<
   TData = Awaited<ReturnType<typeof cancelInventoryInvocation>>,
   TError = ErrorResponse,
 >(
-  projectId: number,
+  projectId: string,
   toolkitName: string,
   toolName: string,
   invocationId: string,

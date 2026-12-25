@@ -44,7 +44,7 @@ func (r *ConversationsRepo) List(ctx context.Context, projectID string, page, pa
 
 	offset := (page - 1) * pageSize
 	q := fmt.Sprintf(`
-		SELECT c.id::text, c.name, COALESCE(c.uuid::text, ''), c.author_id, c.created_at, COALESCE(c.updated_at, c.created_at),
+		SELECT c.id::text, c.name, c.id::text, c.author_id, c.created_at, COALESCE(c.updated_at, c.created_at),
 			(SELECT COUNT(*) FROM %s.chat_message_group mg WHERE mg.conversation_id = c.id)
 		FROM %s.chat_conversations c
 		ORDER BY c.updated_at DESC NULLS LAST, c.created_at DESC
@@ -85,36 +85,20 @@ func (r *ConversationsRepo) List(ctx context.Context, projectID string, page, pa
 	}, nil
 }
 
-// idPredicate picks the column a conversation identifier addresses.
-//
-// `chat_conversations.id` is a SERIAL, so handing it a UUID made Postgres
-// raise a type error and the route answered 500 — #128 defect 5, a status
-// that says "the server is broken" for what is really "look this up
-// differently". A conversation's UUID is a real, unique identity for the same
-// row, so it resolves against `uuid` instead; an identifier that is neither
-// is a 404, because no row can ever carry it.
+// idPredicate says whether a conversation identifier is a chat GUID, and the
+// predicate that addresses it. The chat has one identifier, its GUID
+// (ADR-0068), so there is no second column and no numeric form: a number, a
+// GUID in upper case, the nil GUID or any other text names no row and is a 404,
+// the same answer as for a GUID nobody has.
 func idPredicate(conversationID string) (predicate string, ok bool) {
-	if conversationID == "" {
+	if _, ok := objectids.Param[objectids.ConversationID](conversationID); !ok {
 		return "", false
 	}
-	numeric := true
-	for i := 0; i < len(conversationID); i++ {
-		if conversationID[i] < '0' || conversationID[i] > '9' {
-			numeric = false
-			break
-		}
-	}
-	if numeric {
-		return "c.id = $1::bigint", true
-	}
-	if _, err := uuid.Parse(conversationID); err == nil {
-		return "c.uuid = $1::uuid", true
-	}
-	return "", false
+	return "c.id = $1::uuid", true
 }
 
-// resolveConversationID maps whichever identifier form a route carries onto the
-// numeric primary key the child tables actually hold.
+// resolveConversationID maps the identifier a route carries onto the chat id
+// the child tables hold, and proves the chat is in this project's schema.
 //
 // DEFECT #599: every conversation child table — chat_message_group,
 // chat_messages, chat_participant_mapping, chat_selected_conversations — keys
@@ -133,15 +117,15 @@ func idPredicate(conversationID string) (predicate string, ok bool) {
 func (r *ConversationsRepo) resolveConversationID(ctx context.Context, projectID, conversationID string) (objectids.ConversationID, error) {
 	predicate, ok := idPredicate(conversationID)
 	if !ok {
-		return 0, apierr.NotFound("conversation not found")
+		return objectids.ConversationID{}, apierr.NotFound("conversation not found")
 	}
 	q := fmt.Sprintf(`SELECT c.id FROM %s.chat_conversations c WHERE %s`, schema(projectID), predicate)
 	var id objectids.ConversationID
 	if err := r.pool.QueryRow(ctx, q, conversationID).Scan(&id); err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
-			return 0, apierr.NotFound("conversation not found")
+			return objectids.ConversationID{}, apierr.NotFound("conversation not found")
 		}
-		return 0, fmt.Errorf("conversations: resolve conversation id: %w", err)
+		return objectids.ConversationID{}, fmt.Errorf("conversations: resolve conversation id: %w", err)
 	}
 	return id, nil
 }
@@ -154,7 +138,7 @@ func (r *ConversationsRepo) Get(ctx context.Context, projectID, conversationID s
 	}
 
 	q := fmt.Sprintf(`
-		SELECT c.id::text, c.name, COALESCE(c.uuid::text, ''), c.author_id, c.folder_id::text, c.created_at, COALESCE(c.updated_at, c.created_at),
+		SELECT c.id::text, c.name, c.id::text, c.author_id, c.folder_id::text, c.created_at, COALESCE(c.updated_at, c.created_at),
 			c.meta, c.is_private,COALESCE(c.source,''),COALESCE(c.instructions,''),
 			(SELECT COUNT(*) FROM %s.chat_message_group mg WHERE mg.conversation_id = c.id)
 		FROM %s.chat_conversations c WHERE %s`, s, s, predicate)
@@ -228,8 +212,7 @@ func (r *ConversationsRepo) ListParticipants(ctx context.Context, projectID, con
 		authorIdentityJoin = `
 		LEFT JOIN auth_core__user au
 			ON p.entity_name = 'user'
-			AND p.entity_meta->>'id' ~ '^[0-9]+$'
-			AND au.id = (p.entity_meta->>'id')::integer`
+			AND au.id = CASE WHEN p.entity_meta->>'id' ~ '^[0-9]+$' THEN (p.entity_meta->>'id')::integer END`
 	}
 	q := fmt.Sprintf(`
 		SELECT p.id, p.entity_name, p.entity_meta, p.meta, pm.entity_settings,
@@ -328,14 +311,14 @@ func (r *ConversationsRepo) enrichParticipantNesting(ctx context.Context, s stri
 		if items[i].EntityName != participantEntityApplication {
 			continue
 		}
-		applicationID, okApplication := positiveInteger(items[i].EntityMeta["id"])
+		applicationID, okApplication := guidOf[objectids.ApplicationID](items[i].EntityMeta["id"])
 		versionID, okVersion := participantVersionID(items[i].EntitySettings)
-		project, okProject := positiveInteger(items[i].EntityMeta["project_id"])
+		project, okProject := guidOf[objectids.ProjectID](items[i].EntityMeta["project_id"])
 		name, _ := items[i].Meta["name"].(string)
-		if !okApplication || !okVersion || !okProject || name == "" || schema(strconv.FormatInt(project, 10)) != s {
+		if !okApplication || !okVersion || !okProject || name == "" || schema(project.String()) != s {
 			continue
 		}
-		candidates = append(candidates, applicationcomposition.Identity{ApplicationID: objectids.ApplicationIDFromInt64(applicationID), VersionID: objectids.ApplicationVersionIDFromInt64(int64(versionID))})
+		candidates = append(candidates, applicationcomposition.Identity{ApplicationID: applicationID, VersionID: versionID})
 		indexes = append(indexes, i)
 	}
 	if len(candidates) == 0 {
@@ -409,7 +392,7 @@ func (r *ConversationsRepo) enrichParticipantNesting(ctx context.Context, s stri
 // conversation's reader has no standing in that project. (Before #3438 such a
 // participant was read in the conversation's schema, which described some
 // other agent's version with the same serial.) A participant whose
-// `project_id` is not a number keeps that older reading in the conversation's
+// `project_id` is not a GUID keeps that older reading in the conversation's
 // schema.
 //
 // A row counts only when it belongs to the participant's application, when
@@ -432,7 +415,7 @@ func (r *ConversationsRepo) enrichAgentParticipantPublication(
 	items []conversations.Participant,
 ) {
 	public := schema(publicproject.IDString())
-	groups := map[string]map[int32][]int{}
+	groups := map[string]map[objectids.ApplicationVersionID][]int{}
 	for i := range items {
 		if items[i].EntityName != participantEntityApplication {
 			continue
@@ -446,7 +429,7 @@ func (r *ConversationsRepo) enrichAgentParticipantPublication(
 			continue
 		}
 		if groups[target] == nil {
-			groups[target] = map[int32][]int{}
+			groups[target] = map[objectids.ApplicationVersionID][]int{}
 		}
 		groups[target][versionID] = append(groups[target][versionID], i)
 	}
@@ -479,7 +462,7 @@ func (r *ConversationsRepo) enrichAgentParticipantPublication(
 type versionPublication struct {
 	status      string
 	withdrawn   bool
-	application int64
+	application objectids.ApplicationID
 	pack        map[string]any
 	// name is the application's CURRENT name (#2096, #2118). A participant
 	// stores the name it had when it was attached; a later rename never
@@ -497,11 +480,11 @@ func participantPublicationSchema(item conversations.Participant, s, public stri
 	if !present || raw == nil {
 		return s, true
 	}
-	project, ok := positiveInteger(raw)
+	project, ok := guidOf[objectids.ProjectID](raw)
 	if !ok {
 		return s, true
 	}
-	switch target := schema(strconv.FormatInt(project, 10)); target {
+	switch target := schema(project.String()); target {
 	case s, public:
 		return target, true
 	default:
@@ -512,9 +495,9 @@ func participantPublicationSchema(item conversations.Participant, s, public stri
 // publicationBelongsTo reports whether a version row of the application
 // `application` may answer for this participant: it may not when both ids are
 // known and differ.
-func publicationBelongsTo(item conversations.Participant, application int64) bool {
-	applicationID, ok := positiveInteger(item.EntityMeta["id"])
-	return !ok || application == 0 || application == applicationID
+func publicationBelongsTo(item conversations.Participant, application objectids.ApplicationID) bool {
+	applicationID, ok := guidOf[objectids.ApplicationID](item.EntityMeta["id"])
+	return !ok || application.IsZero() || application == applicationID
 }
 
 // markRemovedTwinWithdrawn records that a Marketplace participant's twin was
@@ -532,9 +515,9 @@ func markRemovedTwinWithdrawn(item *conversations.Participant) {
 func (r *ConversationsRepo) readParticipantPublications(
 	ctx context.Context,
 	target string,
-	byVersion map[int32][]int,
-) (map[int32]versionPublication, bool) {
-	versionIDs := make([]int32, 0, len(byVersion))
+	byVersion map[objectids.ApplicationVersionID][]int,
+) (map[objectids.ApplicationVersionID]versionPublication, bool) {
+	versionIDs := make([]objectids.ApplicationVersionID, 0, len(byVersion))
 	for versionID := range byVersion {
 		versionIDs = append(versionIDs, versionID)
 	}
@@ -556,13 +539,13 @@ func (r *ConversationsRepo) readParticipantPublications(
 		       (SELECT a.name FROM %[1]s.applications a WHERE a.id = av.application_id),
 		       COALESCE(av.agent_type, '')
 		FROM %[1]s.application_versions av
-		WHERE av.id = ANY($1::int[])`, target), versionIDs)
+		WHERE av.id = ANY($1::uuid[])`, target), versionIDs)
 	if err != nil {
 		return nil, false
 	}
 	defer rows.Close()
 
-	resolved := map[int32]versionPublication{}
+	resolved := map[objectids.ApplicationVersionID]versionPublication{}
 	for rows.Next() {
 		var versionID objectids.ApplicationVersionID
 		var status, name, withdrawnFrom, agentType string
@@ -581,7 +564,7 @@ func (r *ConversationsRepo) readParticipantPublications(
 			agentType: strings.TrimSpace(agentType),
 		}
 		if applicationID != nil {
-			state.application = (*applicationID).Int64()
+			state.application = *applicationID
 		}
 		if applicationName != nil {
 			state.name = *applicationName
@@ -592,7 +575,7 @@ func (r *ConversationsRepo) readParticipantPublications(
 				state.pack = pack
 			}
 		}
-		resolved[int32(versionID.Int64())] = state
+		resolved[versionID] = state
 	}
 	if rows.Err() != nil {
 		return nil, false
@@ -634,7 +617,7 @@ func applyParticipantPublication(item *conversations.Participant, s string, stat
 // applyResolvedAgentType enriches `entity_settings.agent_type` from the owned
 // application version when missing/empty in the mapping JSONB, without
 // overwriting an explicit value or touching cross-project participants.
-func applyResolvedAgentType(item *conversations.Participant, s string, application int64, agentType string) {
+func applyResolvedAgentType(item *conversations.Participant, s string, application objectids.ApplicationID, agentType string) {
 	trimmed := strings.TrimSpace(agentType)
 	if item == nil || trimmed == "" || !participantOwnsVersion(*item, s, application) {
 		return
@@ -683,10 +666,10 @@ const participantAvatarPackKey = "avatar_pack_v1"
 // version 42 is not this project's version 42 (the same guard as
 // enrichParticipantNesting). The publication fields are read in the
 // participant's own schema instead (participantPublicationSchema, #3438).
-func participantOwnsVersion(item conversations.Participant, s string, application int64) bool {
-	applicationID, okApplication := positiveInteger(item.EntityMeta["id"])
-	project, okProject := positiveInteger(item.EntityMeta["project_id"])
-	return okApplication && okProject && application == applicationID && schema(strconv.FormatInt(project, 10)) == s
+func participantOwnsVersion(item conversations.Participant, s string, application objectids.ApplicationID) bool {
+	applicationID, okApplication := guidOf[objectids.ApplicationID](item.EntityMeta["id"])
+	project, okProject := guidOf[objectids.ProjectID](item.EntityMeta["project_id"])
+	return okApplication && okProject && application == applicationID && schema(project.String()) == s
 }
 
 // applicationVersionStatusPublished is the status a version in the catalogue
@@ -724,7 +707,7 @@ const withdrawnVersionNameMarker = "-withdrawn-"
 // open because one attached agent was deleted is worse than a rail with a
 // missing tool list.
 func (r *ConversationsRepo) enrichAgentParticipantTools(ctx context.Context, s string, items []conversations.Participant) {
-	byVersion := map[int32][]int{}
+	byVersion := map[objectids.ApplicationVersionID][]int{}
 	for i := range items {
 		if items[i].EntityName != participantEntityApplication {
 			continue
@@ -738,7 +721,7 @@ func (r *ConversationsRepo) enrichAgentParticipantTools(ctx context.Context, s s
 	if len(byVersion) == 0 {
 		return
 	}
-	versionIDs := make([]int32, 0, len(byVersion))
+	versionIDs := make([]objectids.ApplicationVersionID, 0, len(byVersion))
 	for versionID := range byVersion {
 		versionIDs = append(versionIDs, versionID)
 	}
@@ -753,14 +736,14 @@ func (r *ConversationsRepo) enrichAgentParticipantTools(ctx context.Context, s s
 		       COALESCE(etm.selected_tools::text, '[]')
 		FROM %s.entity_tool_mapping etm
 		LEFT JOIN %s.elitea_tools t ON t.id = etm.tool_id
-		WHERE etm.entity_version_id = ANY($1::int[])
+		WHERE etm.entity_version_id = ANY($1::uuid[])
 		ORDER BY etm.id`, s, s), versionIDs)
 	if err != nil {
 		return // no toolkit tables on this tenant: the participants stand as read
 	}
 	defer rows.Close()
 
-	resolved := map[int32][]map[string]any{}
+	resolved := map[objectids.ApplicationVersionID][]map[string]any{}
 	for rows.Next() {
 		var versionID objectids.ApplicationVersionID
 		var toolID objectids.ToolkitID
@@ -769,7 +752,7 @@ func (r *ConversationsRepo) enrichAgentParticipantTools(ctx context.Context, s s
 			continue
 		}
 		tool := map[string]any{
-			"id":   toolID.Int64(),
+			"id":   toolID,
 			"name": name,
 			"type": toolType,
 			// `toolkit_name` repeats the toolkit's own name because the legacy
@@ -782,7 +765,7 @@ func (r *ConversationsRepo) enrichAgentParticipantTools(ctx context.Context, s s
 		if json.Unmarshal([]byte(selected), &selectedTools) == nil {
 			tool["selected_tools"] = selectedTools
 		}
-		resolved[int32(versionID.Int64())] = append(resolved[int32(versionID.Int64())], tool)
+		resolved[versionID] = append(resolved[versionID], tool)
 	}
 	if rows.Err() != nil {
 		return // a partial tool list would read as "these are all the tools"
@@ -812,32 +795,8 @@ const participantEntityApplication = "application"
 // The document is written by clients as well as by this service, so the number
 // arrives as a JSON number or as a string, and neither form may be trusted to
 // be a version id at all.
-func participantVersionID(settings map[string]any) (int32, bool) {
-	raw, ok := settings["version_id"]
-	if !ok || raw == nil {
-		return 0, false
-	}
-	switch value := raw.(type) {
-	case float64:
-		if value < 1 || value > math.MaxInt32 {
-			return 0, false
-		}
-		return int32(value), true
-	case json.Number:
-		parsed, err := strconv.ParseInt(value.String(), 10, 32)
-		if err != nil || parsed < 1 {
-			return 0, false
-		}
-		return int32(parsed), true
-	case string:
-		parsed, err := strconv.ParseInt(strings.TrimSpace(value), 10, 32)
-		if err != nil || parsed < 1 {
-			return 0, false
-		}
-		return int32(parsed), true
-	default:
-		return 0, false
-	}
+func participantVersionID(settings map[string]any) (objectids.ApplicationVersionID, bool) {
+	return guidOf[objectids.ApplicationVersionID](settings["version_id"])
 }
 
 func (r *ConversationsRepo) Create(ctx context.Context, projectID string, conv conversations.Conversation) (conversations.Conversation, error) {
@@ -919,11 +878,11 @@ func (r *ConversationsRepo) Create(ctx context.Context, projectID string, conv c
 	var metaBytes []byte
 	err = tx.QueryRow(ctx, fmt.Sprintf(`INSERT INTO %s.chat_conversations (name,author_id,is_private,meta,source,instructions, created_at)
  VALUES ($1,$2,$3,$4::jsonb,$5,$6, now() AT TIME ZONE 'UTC')
- RETURNING id::text,name,uuid::text,created_at,COALESCE(updated_at,created_at),meta`, s), conv.Name, access.ActorID, private, encodedMeta, source, conv.Instructions).Scan(&c.ID, &c.Name, &c.UUID, &c.CreatedAt, &c.UpdatedAt, &metaBytes)
+ RETURNING id::text,name,id::text,created_at,COALESCE(updated_at,created_at),meta`, s), conv.Name, access.ActorID, private, encodedMeta, source, conv.Instructions).Scan(&c.ID, &c.Name, &c.UUID, &c.CreatedAt, &c.UpdatedAt, &metaBytes)
 	if err != nil {
 		return conversations.Conversation{}, fmt.Errorf("conversations: create: %w", err)
 	}
-	id, _ := strconv.ParseInt(c.ID, 10, 64)
+	id, _ := objectids.Param[objectids.ConversationID](c.ID)
 	participants := append([]conversations.Participant{}, conv.Participants...)
 	participants = append(participants,
 		conversations.Participant{EntityName: "user", EntityMeta: map[string]any{"id": access.ActorID}},
@@ -1009,7 +968,7 @@ func (r *ConversationsRepo) replayCreate(ctx context.Context, tx pgx.Tx, project
 	}
 	var id string
 	err := tx.QueryRow(ctx, fmt.Sprintf(`SELECT id::text FROM %s.chat_conversations
- WHERE author_id = $1 AND (meta->>'%s') = $2 ORDER BY id LIMIT 1`, s, conversations.ClientRequestIDMetaKey), actorID, clientRequestID).Scan(&id)
+ WHERE author_id = $1 AND (meta->>'%s') = $2 ORDER BY created_at, id LIMIT 1`, s, conversations.ClientRequestIDMetaKey), actorID, clientRequestID).Scan(&id)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return conversations.Conversation{}, false, nil
 	}
@@ -1153,7 +1112,7 @@ func (r *ConversationsRepo) Update(ctx context.Context, projectID, conversationI
 	// 6: every update answered with `"created_by": ""`, so a client that
 	// refreshed its cache from the mutation response lost the owner.
 	q := fmt.Sprintf(`UPDATE %s.chat_conversations SET %s WHERE id = $%d%s
-		RETURNING id::text, name, COALESCE(uuid::text, ''), author_id, folder_id::text, created_at, COALESCE(updated_at, created_at), meta, is_private, COALESCE(instructions,'')`,
+		RETURNING id::text, name, id::text, author_id, folder_id::text, created_at, COALESCE(updated_at, created_at), meta, is_private, COALESCE(instructions,'')`,
 		s, setClauses, argIdx, privacyCondition)
 
 	var c conversations.Conversation
@@ -1217,7 +1176,7 @@ func (r *ConversationsRepo) UpdateInternalTools(ctx context.Context, projectID, 
 		SET meta = jsonb_set(COALESCE(c.meta, '{}'::jsonb), '{internal_tools}', $2::jsonb, true),
 		    updated_at = (now() AT TIME ZONE 'UTC')
 		WHERE %s
-		RETURNING c.id::text, c.name, COALESCE(c.uuid::text, ''), c.author_id, c.folder_id::text, c.created_at, COALESCE(c.updated_at, c.created_at), c.meta, c.is_private, COALESCE(c.instructions,''), COALESCE(c.source,'')`,
+		RETURNING c.id::text, c.name, c.id::text, c.author_id, c.folder_id::text, c.created_at, COALESCE(c.updated_at, c.created_at), c.meta, c.is_private, COALESCE(c.instructions,''), COALESCE(c.source,'')`,
 		schema(projectID), predicate)
 	var c conversations.Conversation
 	var authorID int
@@ -1380,7 +1339,7 @@ func (r *ConversationsRepo) Delete(ctx context.Context, projectID, conversationI
 	// A legal hold (ADR-0042 decision 4, shared 0195) suspends every deletion
 	// of the conversations it covers, the owner's own included: a hold a user
 	// could clear by pressing delete would hold nothing.
-	held, err := conversationHeld(ctx, transaction, projectID, id.Int64())
+	held, err := conversationHeld(ctx, transaction, projectID, id)
 	if err != nil {
 		return nil, err
 	}
@@ -1388,7 +1347,7 @@ func (r *ConversationsRepo) Delete(ctx context.Context, projectID, conversationI
 		return nil, legalHoldRefusal()
 	}
 
-	if err := beginAnswerDelete(ctx, transaction, projectID, "conversation_id", []int64{id.Int64()}); err != nil {
+	if err := beginAnswerDelete(ctx, transaction, projectID, "conversation_id", []objectids.ConversationID{id}); err != nil {
 		return nil, err
 	}
 	attachments, err := deleteConversationInTx(ctx, transaction, projectID, id)
@@ -1460,7 +1419,7 @@ func deleteConversationInTx(ctx context.Context, transaction pgx.Tx, projectID s
 	// The conversation's personal-memory taint (shared/0166) goes with the
 	// row: tenant/0149's AFTER DELETE trigger, which every delete path fires.
 	var conversationUUID string
-	q := fmt.Sprintf(`DELETE FROM %s.chat_conversations WHERE id = $1 RETURNING uuid::text`, s)
+	q := fmt.Sprintf(`DELETE FROM %s.chat_conversations WHERE id = $1 RETURNING id::text`, s)
 	err = transaction.QueryRow(ctx, q, id).Scan(&conversationUUID)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, apierr.NotFound("conversation not found")
@@ -1486,8 +1445,8 @@ func deleteConversationInTx(ctx context.Context, transaction pgx.Tx, projectID s
 // to_regclass because fixtures build tenant tables without the shared schema;
 // on a deployment shared/0064 always declares it.
 func deleteConversationPin(ctx context.Context, tx pgx.Tx, projectID string, conversationID objectids.ConversationID) error {
-	project, err := strconv.ParseInt(projectID, 10, 32)
-	if err != nil {
+	project, ok := objectids.Param[objectids.ProjectID](projectID)
+	if !ok {
 		return nil // not a tenant id, so no pin can name it
 	}
 	var present bool
@@ -1591,13 +1550,8 @@ func toolkitNameForParticipant(ctx context.Context, transaction pgx.Tx, s, entit
 	if name, _ := entityMeta["name"].(string); strings.TrimSpace(name) != "" {
 		return nil, false
 	}
-	toolkitID := intFromAny(entityMeta["id"])
-	if toolkitID == 0 {
-		if text, ok := entityMeta["id"].(string); ok {
-			toolkitID, _ = strconv.Atoi(strings.TrimSpace(text))
-		}
-	}
-	if toolkitID <= 0 {
+	toolkitID, ok := guidOf[objectids.ToolkitID](entityMeta["id"])
+	if !ok {
 		return nil, false
 	}
 	// elitea_tools is legacy-owned, so a corpus-only database has none, and a
@@ -1690,7 +1644,7 @@ func (r *ConversationsRepo) AddParticipants(ctx context.Context, projectID, conv
 
 	participantIDs := make([]int, 0, len(bodies))
 	for _, body := range bodies {
-		participantID, err := addConversationParticipant(ctx, transaction, s, id.Int64(), body)
+		participantID, err := addConversationParticipant(ctx, transaction, s, id, body)
 		if err != nil {
 			return nil, err
 		}
@@ -1792,9 +1746,9 @@ func (r *ConversationsRepo) UpdateEntitySettings(ctx context.Context, projectID,
 		if !hasVersion {
 			versionID, hasVersion = participantVersionID(existingSettings)
 		}
-		appID, okApp := positiveInteger(meta["id"])
-		project, okProject := positiveInteger(meta["project_id"])
-		if hasVersion && okApp && okProject && schema(strconv.FormatInt(project, 10)) == s {
+		appID, okApp := guidOf[objectids.ApplicationID](meta["id"])
+		project, okProject := guidOf[objectids.ProjectID](meta["project_id"])
+		if hasVersion && okApp && okProject && schema(project.String()) == s {
 			_ = tx.QueryRow(ctx, fmt.Sprintf(`SELECT COALESCE(agent_type, '') FROM %s.application_versions WHERE id = $1 AND application_id = $2`, s), versionID, appID).Scan(&resolvedAgentType)
 		}
 	}
@@ -1978,7 +1932,7 @@ func (r *ConversationsRepo) CreateCanvas(ctx context.Context, projectID string, 
 		messageGroupID).Scan(&conversationID); err != nil {
 		return nil, fmt.Errorf("fetch message conversation: %w", err)
 	}
-	if err := refuseIfHeld(ctx, r.pool, projectID, conversationID.Int64()); err != nil {
+	if err := refuseIfHeld(ctx, r.pool, projectID, conversationID); err != nil {
 		return nil, err
 	}
 
@@ -2049,7 +2003,7 @@ func (r *ConversationsRepo) CreateCanvas(ctx context.Context, projectID string, 
 	// Insert canvas version
 	insertVersionQ := fmt.Sprintf(`INSERT INTO %s.chat_canvas_versions (canvas_content, code_language, canvas_item_id, created_at)
 		VALUES ($1, $2, $3, now() AT TIME ZONE 'UTC') RETURNING id, created_at`, s)
-	var versionID objectids.ApplicationVersionID
+	var versionID int
 	var versionCreatedAt time.Time
 	err = r.pool.QueryRow(ctx, insertVersionQ, canvasContent, nilIfEmpty(codeLang), canvasItemID).Scan(&versionID, &versionCreatedAt)
 	if err != nil {
@@ -2134,7 +2088,7 @@ type canvasRow struct {
 	// The newest `chat_canvas_versions` row. `versionID` is 0 when the canvas
 	// carries none, which is a real state: `CreateCanvas` writes one, but a
 	// row imported from elsewhere need not have.
-	versionID objectids.ApplicationVersionID
+	versionID int
 	content   string
 	language  string
 	createdAt time.Time
@@ -2219,7 +2173,7 @@ type canvasItemDetailsInput struct {
 	itemUUID  string
 	name      string
 	canvasT   string
-	versionID *objectids.ApplicationVersionID
+	versionID *int
 	content   *string
 	language  *string
 	createdAt *time.Time
@@ -2239,7 +2193,7 @@ func canvasItemDetails(in canvasItemDetailsInput) map[string]any {
 	}
 	versionID := 0
 	if in.versionID != nil {
-		versionID = int((*in.versionID).Int64())
+		versionID = *in.versionID
 	}
 	latest := map[string]any{
 		"id":             versionID,
@@ -2648,7 +2602,7 @@ func (r *ConversationsRepo) DeleteAttachments(ctx context.Context, projectID, co
 	}
 	// The handler asks ConversationHeld before it deletes the bytes; this is
 	// the same refusal for any other caller of the repository.
-	if err := refuseIfHeld(ctx, r.pool, projectID, id.Int64()); err != nil {
+	if err := refuseIfHeld(ctx, r.pool, projectID, id); err != nil {
 		return err
 	}
 	q := fmt.Sprintf(`UPDATE %s.chat_conversations SET meta = (COALESCE(meta, '{}')::jsonb - 'attachments') WHERE id = $1`, s)
@@ -2693,7 +2647,7 @@ func (r *ConversationsRepo) GetContextState(ctx context.Context, projectID, conv
 			 FROM %s.chat_message_group mg
 			 WHERE mg.conversation_id = c.id AND NULLIF(mg.task_id, '') IS NOT NULL
 			 ORDER BY mg.is_streaming DESC, COALESCE(mg.updated_at, mg.created_at) DESC, mg.id DESC LIMIT 1),
-			c.uuid::text
+			c.id::text
 		FROM %s.chat_conversations c WHERE c.id = $1`, s, s, s)
 
 	var state contextsettings.ConversationState
@@ -2706,11 +2660,11 @@ func (r *ConversationsRepo) GetContextState(ctx context.Context, projectID, conv
 	}
 	// Each agent's own meter (issue 1610): its latest answer's measurement,
 	// or its latest idle compaction's when that is newer.
-	project, err := strconv.ParseInt(projectID, 10, 64)
-	if err != nil {
+	project, ok := objectids.Param[objectids.ProjectID](projectID)
+	if !ok {
 		return state, nil
 	}
-	agents, err := (&AgentIdleCompactionsRepository{pool: r.pool}).LatestAgentContexts(ctx, objectids.ProjectIDFromInt64(project), conversationUUID)
+	agents, err := (&AgentIdleCompactionsRepository{pool: r.pool}).LatestAgentContexts(ctx, project, conversationUUID)
 	if err != nil {
 		return contextsettings.ConversationState{}, fmt.Errorf("conversations: get agent contexts: %w", err)
 	}
@@ -2776,10 +2730,10 @@ func (r *ConversationsRepo) DeleteMessages(ctx context.Context, projectID, conve
 
 	// A legal hold keeps the transcript (ADR-0042 decision 4): clearing it
 	// would delete everything the hold exists to keep.
-	if err := refuseIfHeld(ctx, transaction, projectID, id.Int64()); err != nil {
+	if err := refuseIfHeld(ctx, transaction, projectID, id); err != nil {
 		return err
 	}
-	if err := beginAnswerDelete(ctx, transaction, projectID, "conversation_id", []int64{id.Int64()}); err != nil {
+	if err := beginAnswerDelete(ctx, transaction, projectID, "conversation_id", []objectids.ConversationID{id}); err != nil {
 		return err
 	}
 
@@ -2957,7 +2911,7 @@ func (r *ConversationsRepo) DeleteMessage(ctx context.Context, projectID, groupU
 	}
 	// After the author check, so a caller who may not touch the message
 	// learns nothing about holds; before anything is read for deletion.
-	if err := refuseIfHeld(ctx, transaction, projectID, conversationID.Int64()); err != nil {
+	if err := refuseIfHeld(ctx, transaction, projectID, conversationID); err != nil {
 		return result, err
 	}
 
@@ -3286,7 +3240,7 @@ func (r *ConversationsRepo) canvasItemsByGroup(ctx context.Context, s string, gr
 	for rows.Next() {
 		var groupID, itemID, orderIndex int
 		var itemUUID, name, canvasType string
-		var versionID *objectids.ApplicationVersionID
+		var versionID *int
 		var content, language *string
 		var createdAt *time.Time
 		if err := rows.Scan(&groupID, &itemID, &itemUUID, &orderIndex, &name, &canvasType,
@@ -3501,7 +3455,7 @@ func (r *ConversationsRepo) ListMessageGroups(ctx context.Context, projectID, co
 			var attachmentName, attachmentBucket, attachmentType *string
 			var attachmentContent []byte
 			var canvasName, canvasType, canvasContent, canvasLanguage *string
-			var canvasVersionID *objectids.ApplicationVersionID
+			var canvasVersionID *int
 			var canvasCreatedAt *time.Time
 
 			// A scan failure used to `continue`, silently dropping one message
@@ -3687,7 +3641,7 @@ func nilIfEmpty(s string) *string {
 }
 
 // addConversationParticipant writes a participant and mapping in the caller's transaction.
-func addConversationParticipant(ctx context.Context, transaction pgx.Tx, s string, id int64, body map[string]any) (int, error) {
+func addConversationParticipant(ctx context.Context, transaction pgx.Tx, s string, id objectids.ConversationID, body map[string]any) (int, error) {
 	entityName, _ := body["entity_name"].(string)
 	entityMetaMap, _ := body["entity_meta"].(map[string]any)
 	entitySettingsMap, _ := body["entity_settings"].(map[string]any)

@@ -23,12 +23,12 @@ function item(overrides: Partial<PermissionTrimmingItem>): PermissionTrimmingIte
   return {
     kind: 'tool',
     key: '11/51/create_issue',
-    project_id: 2,
-    application_id: 7,
+    project_id: '00000002-0000-4000-8001-000000000000',
+    application_id: '00000007-0000-4000-8001-000000000000',
     application_name: 'Audit Agent',
-    version_id: 11,
+    version_id: '00000011-0000-4000-8001-000000000000',
     version_name: 'base',
-    toolkit_id: 51,
+    toolkit_id: '00000051-0000-4000-8001-000000000000',
     toolkit_name: 'Jira',
     tool: 'create_issue',
     scopes: [],
@@ -57,7 +57,7 @@ beforeEach(() => {
     items: [
       item({
         key: '11/53/fresh',
-        toolkit_id: 53,
+        toolkit_id: '00000053-0000-4000-8001-000000000000',
         toolkit_name: 'Confluence',
         tool: 'fresh',
         candidate: false,
@@ -75,7 +75,7 @@ beforeEach(() => {
       }),
       item({
         key: '11/52/only',
-        toolkit_id: 52,
+        toolkit_id: '00000052-0000-4000-8001-000000000000',
         toolkit_name: 'Slack',
         tool: 'only',
         removable: false,
@@ -113,9 +113,9 @@ afterEach(() => {
 
 describe('GovernanceTrimmingTab', () => {
   it('reads the agent report and offers Remove only for removable candidates', async () => {
-    renderWithProviders(<GovernanceTrimmingTab projectId="2" applicationId={7} />);
+    renderWithProviders(<GovernanceTrimmingTab projectId={'00000002-0000-4000-8001-000000000000'} applicationId={'00000007-0000-4000-8001-000000000000'} />);
     await screen.findByTestId('permission-trimming-table');
-    expect(reads[0]?.get('application_id')).toBe('7');
+    expect(reads[0]?.get('application_id')).toBe('00000007-0000-4000-8001-000000000000');
     expect(screen.getByTestId('permission-trimming-remove-tool-11/51/create_issue')).toBeInTheDocument();
     expect(screen.queryByTestId('permission-trimming-remove-tool-11/51/search')).not.toBeInTheDocument();
     expect(screen.getByTestId('permission-trimming-row-tool-11/51/search')).toHaveTextContent('4 uses');
@@ -129,9 +129,9 @@ describe('GovernanceTrimmingTab', () => {
 
   it('removes one item with its key and re-reads the report', async () => {
     const user = userEvent.setup();
-    renderWithProviders(<GovernanceTrimmingTab projectId="2" applicationId={7} />);
+    renderWithProviders(<GovernanceTrimmingTab projectId={'00000002-0000-4000-8001-000000000000'} applicationId={'00000007-0000-4000-8001-000000000000'} />);
     await user.click(await screen.findByTestId('permission-trimming-remove-tool-11/51/create_issue'));
-    await waitFor(() => expect(removals).toEqual([{ application_id: 7, kind: 'tool', key: '11/51/create_issue' }]));
+    await waitFor(() => expect(removals).toEqual([{ application_id: '00000007-0000-4000-8001-000000000000', kind: 'tool', key: '11/51/create_issue' }]));
     await waitFor(() =>
       expect(screen.queryByTestId('permission-trimming-row-tool-11/51/create_issue')).not.toBeInTheDocument(),
     );
@@ -141,7 +141,7 @@ describe('GovernanceTrimmingTab', () => {
   it('shows the server refusal of a removal', async () => {
     removeStatus = 409;
     const user = userEvent.setup();
-    renderWithProviders(<GovernanceTrimmingTab projectId="2" applicationId={7} />);
+    renderWithProviders(<GovernanceTrimmingTab projectId={'00000002-0000-4000-8001-000000000000'} applicationId={'00000007-0000-4000-8001-000000000000'} />);
     await user.click(await screen.findByTestId('permission-trimming-remove-tool-11/51/create_issue'));
     expect(await screen.findByText(/the version is published/)).toBeInTheDocument();
   });

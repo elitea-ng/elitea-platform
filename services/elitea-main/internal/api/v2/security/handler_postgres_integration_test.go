@@ -11,11 +11,9 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
-	"os"
 	"slices"
 	"strconv"
 	"testing"
@@ -26,56 +24,15 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/security"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/dbtest"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal"
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal/signaltest"
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/testpg"
 )
 
 func newLedgerPool(t *testing.T) *pgxpool.Pool {
 	t.Helper()
-	const environment = "ELITEA_TEST_DATABASE_URL"
-	databaseURL := testpg.DSN(os.Getenv(environment))
-	if databaseURL == "" {
-		t.Skipf("set %s to run the PostgreSQL service-integration test", environment)
-	}
-	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
-	defer cancel()
-	adminConfig, err := pgxpool.ParseConfig(databaseURL)
-	if err != nil {
-		t.Fatalf("parse %s: %v", environment, err)
-	}
-	adminConfig.MaxConns = 2
-	adminPool, err := pgxpool.NewWithConfig(ctx, adminConfig)
-	if err != nil {
-		t.Fatalf("open PostgreSQL admin pool: %v", err)
-	}
-	databaseName := fmt.Sprintf("elitea_signal_read_it_%d_%d", os.Getpid(), time.Now().UnixNano())
-	quoted := pgx.Identifier{databaseName}.Sanitize()
-	if _, err := adminPool.Exec(ctx, "CREATE DATABASE "+quoted); err != nil {
-		adminPool.Close()
-		t.Fatalf("create isolated integration database: %v", err)
-	}
-	testConfig := adminConfig.Copy()
-	testConfig.ConnConfig.Database = databaseName
-	testConfig.MaxConns = 4
-	pool, err := pgxpool.NewWithConfig(ctx, testConfig)
-	if err != nil {
-		_, _ = adminPool.Exec(context.Background(), "DROP DATABASE "+quoted+" WITH (FORCE)")
-		adminPool.Close()
-		t.Fatalf("open isolated integration database: %v", err)
-	}
-	t.Cleanup(func() {
-		pool.Close()
-		dropCtx, dropCancel := context.WithTimeout(context.Background(), 120*time.Second)
-		defer dropCancel()
-		if _, err := adminPool.Exec(dropCtx, "DROP DATABASE "+quoted+" WITH (FORCE)"); err != nil {
-			t.Errorf("drop isolated integration database: %v", err)
-		}
-		adminPool.Close()
-	})
-	signaltest.ApplyLedger(t, pool)
-	return pool
+	return dbtest.New(t).Pool
 }
 
 var base = time.Date(2026, 12, 1, 12, 0, 0, 0, time.UTC)
@@ -113,7 +70,7 @@ func appendSignals(t *testing.T, pool *pgxpool.Pool, seeds []seed) []string {
 			}
 			ids[i] = uuid.NewString()
 			if _, err := appender.Append(ctx, tx, securitysignal.Entry{
-				EventID: ids[i], Time: base.Add(s.at), ProjectID: objectids.ProjectIDFromInt64(s.project), Actor: actor,
+				EventID: ids[i], Time: base.Add(s.at), ProjectID: objectids.ProjectIDFromTestNumber(uint64(s.project)), Actor: actor,
 				Signal: securitysignal.Signal{
 					Type: s.typ, TaxonomyVersion: securitysignal.TaxonomyVersion, Category: category,
 					Severity: s.severity, Confidence: s.confidence, Detector: detector, Origin: securitysignal.OriginServer,
@@ -202,16 +159,29 @@ func TestReadAPIScopesFiltersAndPagesAgainstTheLedger(t *testing.T) {
 	if got := idsOf(list(t, r, "/admin/security_signals", nil)); !slices.Equal(got, pick(ids, 0, 1, 2, 3, 4, 5, 6)) {
 		t.Fatalf("central list = %v", got)
 	}
-	if got := idsOf(list(t, r, "/elitea_core/security_signals/prompt_lib/7", nil)); !slices.Equal(got, pick(ids, 0, 1, 2)) {
+	if got := idsOf(list(t, r, "/elitea_core/security_signals/prompt_lib/00000000-0000-0000-0000-000000000007", nil)); !slices.Equal(got, pick(ids, 0, 1, 2)) {
 		t.Fatalf("project 7 list = %v", got)
 	}
-	if got := idsOf(list(t, r, "/admin/security_signals", url.Values{"project_id": {"0"}})); !slices.Equal(got, pick(ids, 5, 6)) {
+	if got := idsOf(list(t, r, "/admin/security_signals", url.Values{"project_id": {objectids.ProjectID{}.String()}})); !slices.Equal(got, pick(ids, 5, 6)) {
 		t.Fatalf("central list of the platform partition = %v", got)
+	}
+	// include_platform: alone it is the platform only; with a project it is the project and the platform.
+	if got := idsOf(list(t, r, "/admin/security_signals", url.Values{"include_platform": {"true"}})); !slices.Equal(got, pick(ids, 5, 6)) {
+		t.Fatalf("central list with include_platform alone = %v, want the platform only", got)
+	}
+	if got := idsOf(list(t, r, "/admin/security_signals", url.Values{"project_id": {"00000000-0000-0000-0000-000000000007"}, "include_platform": {"true"}})); !slices.Equal(got, pick(ids, 0, 1, 2, 5, 6)) {
+		t.Fatalf("central list of project 7 with include_platform = %v", got)
+	}
+	if got := idsOf(list(t, r, "/admin/security_signals", url.Values{"project_id": {"00000000-0000-0000-0000-000000000007"}, "include_platform": {"false"}})); !slices.Equal(got, pick(ids, 0, 1, 2)) {
+		t.Fatalf("central list of project 7 with include_platform=false = %v", got)
+	}
+	if got := idsOf(list(t, r, "/admin/security_signals", url.Values{"project_id": {"7"}, "include_platform": {"true"}})); !slices.Equal(got, pick(ids, 5, 6)) {
+		t.Fatalf("a project id that is no GUID with include_platform = %v, want the platform only", got)
 	}
 	for _, foreign := range []string{ids[3], ids[5]} {
 		rec := httptest.NewRecorder()
 		r.ServeHTTP(rec, httptest.NewRequestWithContext(context.Background(), http.MethodGet,
-			"/elitea_core/security_signals/prompt_lib/7/"+foreign, nil))
+			"/elitea_core/security_signals/prompt_lib/00000000-0000-0000-0000-000000000007/"+foreign, nil))
 		if rec.Code != http.StatusNotFound {
 			t.Fatalf("project 7 detail of a foreign signal = %d, want 404", rec.Code)
 		}
@@ -243,7 +213,7 @@ func TestReadAPIScopesFiltersAndPagesAgainstTheLedger(t *testing.T) {
 			t.Errorf("%s: %v, want %v", tc.name, got, tc.want)
 		}
 	}
-	if got := idsOf(list(t, r, "/elitea_core/security_signals/prompt_lib/8", url.Values{"severity": {"critical"}})); !slices.Equal(got, pick(ids, 3)) {
+	if got := idsOf(list(t, r, "/elitea_core/security_signals/prompt_lib/00000000-0000-0000-0000-000000000008", url.Values{"severity": {"critical"}})); !slices.Equal(got, pick(ids, 3)) {
 		t.Errorf("project 8, critical: %v", got)
 	}
 
@@ -273,7 +243,7 @@ func TestDetailReturnsTheStoredSurrogateAndRole(t *testing.T) {
 	ids := appendSignals(t, pool, []seed{{7, "access.authz_denied", "medium", "", time.Minute, true}})
 	rec := httptest.NewRecorder()
 	readRouter(pool).ServeHTTP(rec, httptest.NewRequestWithContext(context.Background(), http.MethodGet,
-		"/elitea_core/security_signals/prompt_lib/7/"+ids[0], nil))
+		"/elitea_core/security_signals/prompt_lib/00000000-0000-0000-0000-000000000007/"+ids[0], nil))
 	if rec.Code != http.StatusOK {
 		t.Fatalf("detail = %d: %s", rec.Code, rec.Body.String())
 	}

@@ -11,7 +11,9 @@ import (
 
 // Tombstone is one removal in a `changes_since` delta (ADR-0025 WP6).
 type Tombstone struct {
-	ID        int64   `json:"id"`
+	// ID is the GUID of a conversation, or the number of a message group or
+	// a notification.
+	ID        any     `json:"id"`
 	UUID      *string `json:"uuid"`
 	Reason    string  `json:"reason"`
 	DeletedAt string  `json:"deleted_at"`

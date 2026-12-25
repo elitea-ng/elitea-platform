@@ -17,6 +17,7 @@ import { agentExecutorOf, projectInstructionsOf, ranInFullAuto, ranOutsideSandbo
 import { TEAM_COPY } from '@/features/localWork/teamCopy';
 import { __resetSessionForTests, setCredential, setSession } from '@/state/session';
 import { FAKE_ORIGIN, fakeServer, type FakeServer } from '@/test/fakeServer';
+import { gid } from '@/test/ids';
 
 jest.mock('react-native-safe-area-context', () => require('react-native-safe-area-context/jest/mock').default);
 jest.mock('expo-secure-store', () => require('@/test/fakeSecureStore').fakeSecureStoreModule());
@@ -24,10 +25,10 @@ jest.mock('@/theme/brandStore', () => ({ useBrandTheme: () => null }));
 jest.mock('@/theme/brandFonts', () => ({ useBrandFontFamily: () => undefined }));
 
 // ADR-0061 Parity (#3069): a Local work thread's team, viewed read-only on mobile.
-const P = 7;
+const P = gid(7);
 const me = { id: 1, entity_name: 'user', entity_meta: { id: 5 }, entity_settings: {}, meta: {} };
-const mira = { id: 77, entity_name: 'application', entity_meta: { id: 50, name: 'Mira' }, entity_settings: { version_id: 9 }, meta: {} };
-const doctor = { id: 88, entity_name: 'application', entity_meta: { id: 60, name: 'CI Doctor' }, entity_settings: { version_id: 10, executor: 'cloud' }, meta: {} };
+const mira = { id: 77, entity_name: 'application', entity_meta: { id: 50, name: 'Mira' }, entity_settings: { version_id: gid(9) }, meta: {} };
+const doctor = { id: 88, entity_name: 'application', entity_meta: { id: 60, name: 'CI Doctor' }, entity_settings: { version_id: gid(10), executor: 'cloud' }, meta: {} };
 const LEAD_META = { floor: { policy: 'lead', lead_participant_id: 88 } };
 
 let queries: QueryClient;
@@ -55,7 +56,7 @@ describe('the thread info sheet of a Local work thread', () => {
           visible
           onClose={() => {}}
           projectId={P}
-          conversationId="3"
+          conversationId={gid(3)}
           participants={[me, mira, doctor] as never[]}
           selfUserId={5}
           offline={false}

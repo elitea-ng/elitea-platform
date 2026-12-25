@@ -48,7 +48,7 @@ func idleAfter(row Handoff, after IdleCursor) bool {
 		return row.StateChangedAt.After(after.StateChangedAt)
 	}
 	if row.ProjectID != after.ProjectID {
-		return row.ProjectID > after.ProjectID
+		return row.ProjectID.Compare(after.ProjectID) > 0
 	}
 	return row.ConversationUUID > after.ConversationUUID
 }
@@ -73,7 +73,7 @@ func (r *idleRepo) IdleErase(_ context.Context, transition TimedTransition) (Han
 type retentionPolicy map[int64]time.Duration
 
 func (p retentionPolicy) Effective(_ context.Context, projectID objectids.ProjectID) (Policy, error) {
-	return Policy{IdleRetention: p[projectID.Int64()]}, nil
+	return Policy{IdleRetention: p[testNumber(projectID)]}, nil
 }
 
 type noEraser struct{}
@@ -102,15 +102,15 @@ func TestSweepIdleReachesEveryRowAndWarnsOnce(t *testing.T) {
 	// than everything else, not due, not yet in the warning window.
 	for i := 0; i < 1050; i++ {
 		repo.rows = append(repo.rows, Handoff{
-			ProjectID: 1, ConversationUUID: fmt.Sprintf("00000000-0000-4000-8000-%012d", i),
+			ProjectID: objectids.ProjectIDFromTestNumber(1), ConversationUUID: fmt.Sprintf("00000000-0000-4000-8000-%012d", i),
 			State: workspacestore.StateCloudIdle, Epoch: 2, StateChangedAt: now.Add(-25 * day),
 		})
 	}
 	// Project 1, idle 28 days: inside the 3-day window.
-	warn := Handoff{ProjectID: 1, ConversationUUID: "00000000-0000-4000-8000-100000000001",
+	warn := Handoff{ProjectID: objectids.ProjectIDFromTestNumber(1), ConversationUUID: "00000000-0000-4000-8000-100000000001",
 		State: workspacestore.StateCloudIdle, Epoch: 2, StateChangedAt: now.Add(-28 * day)}
 	// Project 2 (3-day retention), idle 5 days: due, and the newest row.
-	due := Handoff{ProjectID: 2, ConversationUUID: "00000000-0000-4000-8000-200000000002",
+	due := Handoff{ProjectID: objectids.ProjectIDFromTestNumber(2), ConversationUUID: "00000000-0000-4000-8000-200000000002",
 		State: workspacestore.StateCloudIdle, Epoch: 3, StateChangedAt: now.Add(-5 * day)}
 	repo.rows = append(repo.rows, warn, due)
 	sort.Slice(repo.rows, func(i, j int) bool {
@@ -171,8 +171,8 @@ func TestIdleRetentionZeroIsTheMinimum(t *testing.T) {
 
 	now := time.Date(2026, 10, 15, 12, 0, 0, 0, time.UTC)
 	repo := &idleRepo{warned: map[string]time.Time{}, erased: map[string]bool{}, rows: []Handoff{
-		{ProjectID: 1, ConversationUUID: "00000000-0000-4000-8000-000000000001", State: "CLOUD_IDLE", Epoch: 2, StateChangedAt: now.Add(-25 * time.Hour)},
-		{ProjectID: 1, ConversationUUID: "00000000-0000-4000-8000-000000000002", State: "CLOUD_IDLE", Epoch: 2, StateChangedAt: now.Add(-2 * time.Hour)},
+		{ProjectID: objectids.ProjectIDFromTestNumber(1), ConversationUUID: "00000000-0000-4000-8000-000000000001", State: "CLOUD_IDLE", Epoch: 2, StateChangedAt: now.Add(-25 * time.Hour)},
+		{ProjectID: objectids.ProjectIDFromTestNumber(1), ConversationUUID: "00000000-0000-4000-8000-000000000002", State: "CLOUD_IDLE", Epoch: 2, StateChangedAt: now.Add(-2 * time.Hour)},
 	}}
 	service, err := NewService(repo, retentionPolicy{1: 0}, noEraser{}, noCanceller{}, noAudit{},
 		slog.New(slog.NewTextHandler(io.Discard, nil)))

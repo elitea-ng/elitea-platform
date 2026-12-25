@@ -15,6 +15,7 @@ use adk_rust::tool::BasicToolset;
 use adk_rust::{Tool, ToolContext, Toolset};
 use async_trait::async_trait;
 use bytes::Bytes;
+use elitea_object_ids::{ApplicationId, ApplicationVersionId};
 use http::Response;
 use http_body_util::Full;
 use tonic::body::Body;
@@ -31,9 +32,9 @@ use super::{
 use crate::protocol::node_event::encode_current_node_event_json;
 use crate::toolkits::{McpConnector, McpMaterializationError, RemoteMcpConfig};
 
-const CODER: &str = "elitea_agent_31_v_41";
-const REVIEWER: &str = "elitea_agent_32_v_42";
-const DOCS_WRITER: &str = "elitea_agent_33_v_43";
+const CODER: &str = "elitea_agent_b8da75fd4ad41254fab02070";
+const REVIEWER: &str = "elitea_agent_2fff8df93d84de7cd81251b2";
+const DOCS_WRITER: &str = "elitea_agent_9ab319ba14f3ad33742e9bd7";
 
 /// Answers runtime-context reads by route, any number of times: the token and
 /// the three nested agents' versions.
@@ -47,7 +48,7 @@ impl ContextRoutes for FactoryRoutes {
         if call.route == "elitea-client-token" {
             return Ok(ContextAnswer::from(&serde_json::json!({
                 "schema_version": "elitea.runtime.elitea-client-token.v1",
-                "project_id": 17,
+                "project_id": "00000000-0000-0000-0000-000000000017",
                 "token": TOKEN,
             })));
         }
@@ -58,16 +59,24 @@ impl ContextRoutes for FactoryRoutes {
     }
 }
 
+fn version_route(application_number: u128, version_number: u128) -> String {
+    format!(
+        "applications/{}/versions/{}",
+        ApplicationId::from_test_number(application_number),
+        ApplicationVersionId::from_test_number(version_number)
+    )
+}
+
 fn version_reply(
-    application_id: u64,
-    version_id: u64,
+    application_number: u128,
+    version_number: u128,
     details: serde_json::Value,
 ) -> serde_json::Value {
     let mut reply = serde_json::json!({
         "schema_version": "elitea.runtime.application-version.v1",
-        "project_id": 17,
-        "application_id": application_id,
-        "version_id": version_id,
+        "project_id": "00000000-0000-0000-0000-000000000017",
+        "application_id": ApplicationId::from_test_number(application_number),
+        "version_id": ApplicationVersionId::from_test_number(version_number),
     });
     reply["version_details"] = details;
     reply
@@ -82,7 +91,7 @@ fn member(instructions: &str, model: &str, internal_tools: &[&str]) -> serde_jso
 fn factory_runtime_context() -> RuntimeContextClient {
     let versions = BTreeMap::from([
         (
-            "applications/31/versions/41".to_owned(),
+            version_route(31, 41),
             version_reply(
                 31,
                 41,
@@ -90,7 +99,7 @@ fn factory_runtime_context() -> RuntimeContextClient {
             ),
         ),
         (
-            "applications/32/versions/42".to_owned(),
+            version_route(32, 42),
             version_reply(
                 32,
                 42,
@@ -98,7 +107,7 @@ fn factory_runtime_context() -> RuntimeContextClient {
             ),
         ),
         (
-            "applications/33/versions/43".to_owned(),
+            version_route(33, 43),
             version_reply(33, 43, {
                 // The Docs Writer delegates once more, to a Style Checker.
                 let mut docs = member("Write the docs.", "docs-model", &["planner"]);
@@ -108,7 +117,7 @@ fn factory_runtime_context() -> RuntimeContextClient {
             }),
         ),
         (
-            "applications/34/versions/44".to_owned(),
+            version_route(34, 44),
             version_reply(
                 34,
                 44,
@@ -132,7 +141,7 @@ fn factory_runtime_context() -> RuntimeContextClient {
 
 fn github_toolkit() -> serde_json::Value {
     serde_json::json!({
-        "id": 92,
+        "id": "00000000-0000-0000-0000-000000000092",
         "type": "mcp",
         "toolkit_name": "github",
         "settings": {
@@ -816,7 +825,7 @@ async fn an_approved_write_held_by_a_nested_question_is_not_asked_again() {
 /// the generic "Configuration type is not supported."
 #[tokio::test(flavor = "current_thread")]
 async fn a_delegation_past_the_depth_names_the_agent_and_the_tool() {
-    const STYLE_CHECKER: &str = "elitea_agent_34_v_44";
+    const STYLE_CHECKER: &str = "elitea_agent_10222bf6911ca1199b27cf35";
     let harness = Harness::new(vec![
         model_response_for(
             "fixture-model",

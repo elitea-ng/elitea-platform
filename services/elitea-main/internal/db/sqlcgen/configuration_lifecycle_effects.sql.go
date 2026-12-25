@@ -7,19 +7,22 @@ package sqlcgen
 
 import (
 	"context"
+
+	objectids "github.com/elitea-ng/elitea-platform/libs/go/objectids"
+	"github.com/jackc/pgx/v5/pgtype"
 )
 
 const compareAndSwapCurrentConfigurationRenameToolkit = `-- name: CompareAndSwapCurrentConfigurationRenameToolkit :execrows
 UPDATE elitea_tools
 SET settings = $1::jsonb
-WHERE id = $2::integer
+WHERE id = $2
   AND md5(settings::text) = $3::text
 `
 
 type CompareAndSwapCurrentConfigurationRenameToolkitParams struct {
-	Settings        []byte `db:"settings" json:"settings"`
-	ToolkitID       int32  `db:"toolkit_id" json:"toolkit_id"`
-	ExpectedVersion string `db:"expected_version" json:"expected_version"`
+	Settings        []byte              `db:"settings" json:"settings"`
+	ToolkitID       objectids.ToolkitID `db:"toolkit_id" json:"toolkit_id"`
+	ExpectedVersion string              `db:"expected_version" json:"expected_version"`
 }
 
 func (q *Queries) CompareAndSwapCurrentConfigurationRenameToolkit(ctx context.Context, arg CompareAndSwapCurrentConfigurationRenameToolkitParams) (int64, error) {
@@ -37,7 +40,7 @@ WITH candidate AS MATERIALIZED (
            octet_length(settings::text)::bigint AS settings_bytes,
            settings
     FROM elitea_tools
-    WHERE id = $2::integer
+    WHERE id = $2
     LIMIT 1
 )
 SELECT id,
@@ -52,15 +55,15 @@ FROM candidate
 `
 
 type GetCurrentConfigurationRenameToolkitParams struct {
-	MaxSettingsBytes int64 `db:"max_settings_bytes" json:"max_settings_bytes"`
-	ToolkitID        int32 `db:"toolkit_id" json:"toolkit_id"`
+	MaxSettingsBytes int64               `db:"max_settings_bytes" json:"max_settings_bytes"`
+	ToolkitID        objectids.ToolkitID `db:"toolkit_id" json:"toolkit_id"`
 }
 
 type GetCurrentConfigurationRenameToolkitRow struct {
-	ID              int32  `db:"id" json:"id"`
-	SettingsVersion string `db:"settings_version" json:"settings_version"`
-	Settings        []byte `db:"settings" json:"settings"`
-	SettingsBytes   int64  `db:"settings_bytes" json:"settings_bytes"`
+	ID              pgtype.UUID `db:"id" json:"id"`
+	SettingsVersion string      `db:"settings_version" json:"settings_version"`
+	Settings        []byte      `db:"settings" json:"settings"`
+	SettingsBytes   int64       `db:"settings_bytes" json:"settings_bytes"`
 }
 
 func (q *Queries) GetCurrentConfigurationRenameToolkit(ctx context.Context, arg GetCurrentConfigurationRenameToolkitParams) (GetCurrentConfigurationRenameToolkitRow, error) {
@@ -84,15 +87,15 @@ ORDER BY id
 LIMIT $1::integer
 `
 
-func (q *Queries) ListActiveCurrentProjectIDs(ctx context.Context, limitRows int32) ([]int32, error) {
+func (q *Queries) ListActiveCurrentProjectIDs(ctx context.Context, limitRows int32) ([]objectids.ProjectID, error) {
 	rows, err := q.db.Query(ctx, listActiveCurrentProjectIDs, limitRows)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	items := []int32{}
+	items := []objectids.ProjectID{}
 	for rows.Next() {
-		var id int32
+		var id objectids.ProjectID
 		if err := rows.Scan(&id); err != nil {
 			return nil, err
 		}
@@ -142,11 +145,11 @@ type ListCurrentConfigurationRenameToolkitsParams struct {
 }
 
 type ListCurrentConfigurationRenameToolkitsRow struct {
-	ID              int32  `db:"id" json:"id"`
-	SettingsVersion string `db:"settings_version" json:"settings_version"`
-	Settings        []byte `db:"settings" json:"settings"`
-	SettingsBytes   int64  `db:"settings_bytes" json:"settings_bytes"`
-	TotalBytes      int64  `db:"total_bytes" json:"total_bytes"`
+	ID              objectids.ToolkitID `db:"id" json:"id"`
+	SettingsVersion string              `db:"settings_version" json:"settings_version"`
+	Settings        []byte              `db:"settings" json:"settings"`
+	SettingsBytes   int64               `db:"settings_bytes" json:"settings_bytes"`
+	TotalBytes      int64               `db:"total_bytes" json:"total_bytes"`
 }
 
 func (q *Queries) ListCurrentConfigurationRenameToolkits(ctx context.Context, arg ListCurrentConfigurationRenameToolkitsParams) ([]ListCurrentConfigurationRenameToolkitsRow, error) {
@@ -192,7 +195,7 @@ WITH matched AS MATERIALIZED (
     SET llm_settings = (
         version.llm_settings::jsonb || jsonb_build_object(
             'model_name', $4::text,
-            'model_project_id', $5::integer
+            'model_project_id', $5::uuid
         )
     )::json
     FROM within_limit
@@ -204,11 +207,11 @@ SELECT (SELECT count(*) FROM matched)::bigint AS matched_count,
 `
 
 type ReplaceCurrentDeletedLLMApplicationReferencesParams struct {
-	DeletedModelName      string `db:"deleted_model_name" json:"deleted_model_name"`
-	ScanLimit             int32  `db:"scan_limit" json:"scan_limit"`
-	MaxRows               int32  `db:"max_rows" json:"max_rows"`
-	DefaultModelName      string `db:"default_model_name" json:"default_model_name"`
-	DefaultModelProjectID int32  `db:"default_model_project_id" json:"default_model_project_id"`
+	DeletedModelName      string      `db:"deleted_model_name" json:"deleted_model_name"`
+	ScanLimit             int32       `db:"scan_limit" json:"scan_limit"`
+	MaxRows               int32       `db:"max_rows" json:"max_rows"`
+	DefaultModelName      string      `db:"default_model_name" json:"default_model_name"`
+	DefaultModelProjectID pgtype.UUID `db:"default_model_project_id" json:"default_model_project_id"`
 }
 
 type ReplaceCurrentDeletedLLMApplicationReferencesRow struct {
@@ -233,16 +236,16 @@ const setCurrentConfigurationLifecycleStatus = `-- name: SetCurrentConfiguration
 
 UPDATE configuration
 SET status_ok = $1::boolean
-WHERE project_id = $2::integer
+WHERE project_id = $2
   AND id = $3::integer
   AND uuid = $4::text::uuid
 `
 
 type SetCurrentConfigurationLifecycleStatusParams struct {
-	StatusOk          bool   `db:"status_ok" json:"status_ok"`
-	ProjectID         int32  `db:"project_id" json:"project_id"`
-	ConfigurationID   int32  `db:"configuration_id" json:"configuration_id"`
-	ConfigurationUuid string `db:"configuration_uuid" json:"configuration_uuid"`
+	StatusOk          bool                `db:"status_ok" json:"status_ok"`
+	ProjectID         objectids.ProjectID `db:"project_id" json:"project_id"`
+	ConfigurationID   int32               `db:"configuration_id" json:"configuration_id"`
+	ConfigurationUuid string              `db:"configuration_uuid" json:"configuration_uuid"`
 }
 
 // Configuration lifecycle internal effects. Unqualified tenant tables are

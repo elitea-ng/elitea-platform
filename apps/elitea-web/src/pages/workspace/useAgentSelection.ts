@@ -37,7 +37,7 @@ import { useAgentTeamList, useTeamAbilities } from '@/features/agent-teams';
 
 import { defaultLocalAgent, localAgentName } from './useLocalCodingAgent';
 import { teamChoice, type TeamChoice, type WorkTeam } from './workTeams';
-import { wireId, type ProjectId, type VersionId, parseObjectId, sameId, type TeamId } from '@elitea/client-core/ids';
+import { parseObjectId, type ProjectId, sameId, type TeamId, type VersionId } from '@elitea/client-core/ids';
 
 interface LastUsed {
   projectId: ProjectId;
@@ -74,7 +74,7 @@ function writeLastUsed(workspaceId: string, value: LastUsed): void {
 
 /** The slice of a listed conversation the picker shows. */
 interface ConversationChoice {
-  readonly id: string | number;
+  readonly id: string;
   readonly name: string;
 }
 
@@ -178,7 +178,7 @@ function teamCompanions(team: WorkTeam): ThreadCompanion[] {
 
 /** `team` led by its member `next` (#3081): the former lead joins the others, first. */
 function swapLead(team: WorkTeam, next: ThreadCompanion): WorkTeam {
-  const member = team.others.find((m) => String(m.applicationId) === next.agentId) ?? { applicationId: wireId(next.agentId), versionId: next.versionId, name: next.name };
+  const member = team.others.find((m) => String(m.applicationId) === next.agentId) ?? { applicationId: next.agentId, versionId: next.versionId, name: next.name };
   return { ...team, primary: member, others: [team.primary, ...team.others.filter((m) => m !== member)] };
 }
 
@@ -190,9 +190,9 @@ function wantedVersion(wanted: { agentId: string; versionId: string } | null, ag
 
 /** The first version of an agent, read when the person adds it to a thread. */
 async function firstVersion(projectId: string, agentId: string): Promise<VersionChoice | undefined> {
-  const detail = unwrapBody(await getApplication(projectId, wireId(agentId))) as ApplicationDetail | undefined;
+  const detail = unwrapBody(await getApplication(projectId, agentId)) as ApplicationDetail | undefined;
   const version = detail?.versions[0];
-  return version === undefined ? undefined : { id: wireId(version.id), name: version.name, agentType: version.agent_type };
+  return version === undefined ? undefined : { id: version.id, name: version.name, agentType: version.agent_type };
 }
 
 /** The pick runs only in the cloud: a pipeline (listed as one, or its version is one). */
@@ -204,7 +204,7 @@ export function isCloudOnlyPick(selection: AgentSelection): boolean {
 
 const EMPTY_IDS: ReadonlySet<string> = new Set();
 
-const NO_PICK: SelectionSeed = { projectId: -1, agentId: '', versionId: '', companions: NO_COMPANIONS };
+const NO_PICK: SelectionSeed = { projectId: '', agentId: '', versionId: '', companions: NO_COMPANIONS };
 
 /** What the session starts with: the seed, when it is of this project; else nothing picked. */
 function initialPick(seed: SelectionSeed | undefined, projectId: ProjectId | null): { pick: SelectionSeed; seeded: boolean } {
@@ -243,7 +243,7 @@ export function useAgentSelection(workspaceId: string, projectId: ProjectId | nu
     return { agents: [...classic, ...extra], pipelineIds: extra.length === 0 ? EMPTY_IDS : new Set(extra.map((p) => p.id)) };
   }, [classic, pipelines]);
 
-  const detailQuery = useGetApplication(project, wireId(agentId), { query: { enabled: enabled && agentId !== '' } });
+  const detailQuery = useGetApplication(project, agentId, { query: { enabled: enabled && agentId !== '' } });
   const versions = useMemo<VersionChoice[]>(() => {
     const detail = unwrapBody(detailQuery.data) as ApplicationDetail | undefined;
     return (detail?.versions ?? []).flatMap((v) => {

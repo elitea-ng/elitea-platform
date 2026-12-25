@@ -33,7 +33,7 @@ import type {
   ListAgentProposalsParams,
   MarkAgentProposalCreated200,
 } from '@/shared/api/generated/model';
-import { wireId, type AgentId, type ProjectId, parseObjectId } from '@elitea/client-core/ids';
+import { type AgentId, parseObjectId, type ProjectId } from '@elitea/client-core/ids';
 
 function bodyOf<T>(envelope: unknown): T {
   return (envelope as { readonly data: T }).data;
@@ -67,13 +67,13 @@ export async function markProposalCreated(
   memorySeeds: readonly number[],
 ): Promise<MarkAgentProposalCreated200> {
   return bodyOf<MarkAgentProposalCreated200>(
-    await markAgentProposalCreated(projectId, proposalId, { application_id: wireId(applicationId), memory_seeds: [...memorySeeds] }),
+    await markAgentProposalCreated(projectId, proposalId, { application_id: applicationId, memory_seeds: [...memorySeeds] }),
   );
 }
 
 /* manifest: agentMemory.list */
 export async function fetchCopyableMemory(projectId: string, applicationId: AgentId): Promise<AgentMemoryList> {
-  return bodyOf<AgentMemoryList>(await listAgentMemory(projectId, wireId(applicationId), { status: 'active', limit: 200 }));
+  return bodyOf<AgentMemoryList>(await listAgentMemory(projectId, applicationId, { status: 'active', limit: 200 }));
 }
 
 /**
@@ -84,7 +84,7 @@ export async function fetchCopyableMemory(projectId: string, applicationId: Agen
 /* manifest: applications.exportApplication, applications.forkAgent */
 export async function forkAgentInto(sourceProjectId: string, applicationId: AgentId, targetProjectId: string): Promise<AgentId | undefined> {
   const document = bodyOf<{ readonly applications?: readonly unknown[]; readonly skills?: readonly unknown[] }>(
-    await exportApplication(sourceProjectId, wireId(applicationId), { fork: true }),
+    await exportApplication(sourceProjectId, applicationId, { fork: true }),
   );
   const request = {
     applications: document.applications ?? [],
@@ -103,9 +103,9 @@ export async function copyMemoryInto(
   entryIds: readonly number[],
 ): Promise<number> {
   return bodyOf<{ readonly copied: number }>(
-    await copyAgentMemory(targetProjectId, wireId(targetApplicationId), {
-      source_project_id: wireId(sourceProjectId),
-      source_application_id: wireId(sourceApplicationId),
+    await copyAgentMemory(targetProjectId, targetApplicationId, {
+      source_project_id: sourceProjectId,
+      source_application_id: sourceApplicationId,
       entry_ids: [...entryIds],
     }),
   ).copied;

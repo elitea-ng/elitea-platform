@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { until } from "./support/pi.ts";
 import { registerTools } from "../src/tools.ts";
+import { PROJECT, OTHER_PROJECT, THIRD_PROJECT, PROJECT_LIST } from "./support/ids.ts";
 
 function makePi() {
   const servers: Array<{ name: string; config: Record<string, unknown> }> = [];
@@ -60,12 +61,12 @@ test("session_start registers the project-scoped elitea MCP server", async () =>
   globalThis.fetch = async (url: unknown) => {
     const u = String(url);
     if (u.endsWith("/social/author")) {
-      return new Response(JSON.stringify({ id: "42", personal_project_id: "7" }), { status: 200 });
+      return new Response(JSON.stringify({ id: "42", personal_project_id: PROJECT }), { status: 200 });
     }
-    if (u.endsWith("/projects/project/default/1")) {
+    if (u.endsWith(PROJECT_LIST)) {
       return new Response(JSON.stringify([
-        { id: 1, name: "Home", suspended: false },
-        { id: 7, name: "Personal", suspended: false },
+        { id: OTHER_PROJECT, name: "Home", suspended: false },
+        { id: PROJECT, name: "Personal", suspended: false },
       ]), { status: 200 });
     }
     throw new Error(`unexpected url: ${u}`);
@@ -78,7 +79,7 @@ test("session_start registers the project-scoped elitea MCP server", async () =>
     await until(() => servers.length > 0);
     assert.equal(servers.length, 1);
     assert.equal(servers[0].name, "elitea");
-    assert.equal(servers[0].config.url, "https://elitea.example.com/app/7/mcp");
+    assert.equal(servers[0].config.url, `https://elitea.example.com/app/${PROJECT}/mcp`);
     assert.deepEqual(servers[0].config.auth, { provider: "elitea" });
   } finally {
     globalThis.fetch = original;
@@ -132,12 +133,12 @@ test("the switch command re-registers the MCP server with the new project URL", 
   globalThis.fetch = async (url: unknown) => {
     const u = String(url);
     if (u.endsWith("/social/author")) {
-      return new Response(JSON.stringify({ id: "42", personal_project_id: "7" }), { status: 200 });
+      return new Response(JSON.stringify({ id: "42", personal_project_id: PROJECT }), { status: 200 });
     }
-    if (u.endsWith("/projects/project/default/1")) {
+    if (u.endsWith(PROJECT_LIST)) {
       return new Response(JSON.stringify([
-        { id: 7, name: "Personal", suspended: false },
-        { id: 9, name: "Work", suspended: false },
+        { id: PROJECT, name: "Personal", suspended: false },
+        { id: THIRD_PROJECT, name: "Work", suspended: false },
       ]), { status: 200 });
     }
     throw new Error(`unexpected url: ${u}`);
@@ -147,19 +148,19 @@ test("the switch command re-registers the MCP server with the new project URL", 
     const { registerTools } = await import("../src/tools.ts");
     registerTools(pi, () => dir);
     const { commands: commandList } = { commands };
-    // session start: personal project (#7)
+    // session start: personal project
     for (const e of events.filter((ev) => ev.event === "session_start")) {
       await e.handler({}, ctx);
     }
     await until(() => servers.length > 0);
-    assert.equal(servers[0]?.config.url, "https://elitea.example.com/app/7/mcp");
-    // switch to project 9
+    assert.equal(servers[0]?.config.url, `https://elitea.example.com/app/${PROJECT}/mcp`);
+    // switch to the second project
     const cmd = commandList.find((c) => c.name === "elitea-project");
     assert.ok(cmd, "elitea-project command registered");
-    await cmd.handler("switch 9", ctx);
+    await cmd.handler(`switch ${THIRD_PROJECT}`, ctx);
     await until(() => servers.length > 1);
     const urls = servers.map((s) => s.config.url);
-    assert.ok(urls.includes("https://elitea.example.com/app/9/mcp"), `expected a re-registration with project #9, got ${urls}`);
+    assert.ok(urls.includes(`https://elitea.example.com/app/${THIRD_PROJECT}/mcp`), `expected a re-registration with project ${THIRD_PROJECT}, got ${urls}`);
   } finally {
     globalThis.fetch = original;
     await rm(dir, { recursive: true, force: true });

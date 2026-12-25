@@ -19,6 +19,7 @@ import (
 	"fmt"
 	"log/slog"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/pipelinelimits"
 )
 
@@ -26,7 +27,7 @@ import (
 // find in a pipeline version, as at most one entry (the first they meet), or
 // none. An agent, a missing version and a failed read answer none: absence of
 // a verdict is not a failure.
-func (h *Handler) versionDefinitionErrors(ctx context.Context, schema, versionID string) []map[string]any {
+func (h *Handler) versionDefinitionErrors(ctx context.Context, schema string, versionID objectids.ApplicationVersionID) []map[string]any {
 	none := []map[string]any{}
 	if h.pool == nil {
 		return none

@@ -201,7 +201,7 @@ export function useAdminLlmProviders(): UseQueryResult<LlmProviderList, Error> {
       return {
         items: body?.items ?? [],
         total: body?.total ?? 0,
-        public_project_id: body?.public_project_id ?? 0,
+        public_project_id: body?.public_project_id ?? '',
         provider_types: body?.provider_types ?? [],
       };
     },

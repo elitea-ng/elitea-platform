@@ -29,7 +29,7 @@ func TestPostgresLocalTurnRefusedWhileTheCloudOwnsTheThread(t *testing.T) {
 		t.Fatal(err)
 	}
 	start := localturn.StartRequest{
-		ProjectID: 1, ActorUserID: owner, TokenID: "77", NativeClientID: "ai.elitea.desktop",
+		ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: owner, TokenID: "77", NativeClientID: "ai.elitea.desktop",
 		ConversationUUID: fixture.thread.ConversationUUID,
 		QuestionID:       "7f1c2d3e-4a5b-4c6d-8e7f-901234567890", UserInput: "Fix it",
 	}
@@ -51,7 +51,7 @@ func TestPostgresLocalTurnRefusedWhileTheCloudOwnsTheThread(t *testing.T) {
 			t.Fatalf("start in %s = %v, want ErrThreadExecutorIsCloud", state, err)
 		}
 		if _, err := service.Commit(ctx, localturn.CommitRequest{
-			ProjectID: 1, ActorUserID: owner, ExecutionID: started.ExecutionID,
+			ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: owner, ExecutionID: started.ExecutionID,
 			Credential:  localturn.Credential{TokenID: "77", NativeClientID: "ai.elitea.desktop"},
 			UserMessage: "Fix it", AssistantMessage: "done",
 		}); !errors.Is(err, localturn.ErrThreadExecutorIsCloud) {
@@ -60,7 +60,7 @@ func TestPostgresLocalTurnRefusedWhileTheCloudOwnsTheThread(t *testing.T) {
 	}
 	seedHandoffRow(t, pool, fixture.thread, owner, workspacestore.StateLocal, 4, false, "")
 	if _, err := service.Commit(ctx, localturn.CommitRequest{
-		ProjectID: 1, ActorUserID: owner, ExecutionID: started.ExecutionID,
+		ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: owner, ExecutionID: started.ExecutionID,
 		Credential:  localturn.Credential{TokenID: "77", NativeClientID: "ai.elitea.desktop"},
 		UserMessage: "Fix it", AssistantMessage: "done",
 	}); err != nil {
@@ -80,14 +80,14 @@ func TestPostgresLocalWorkFenceAndRegenerationCheckSQL(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
-	if _, err := tx.Exec(ctx, `SET LOCAL search_path TO p_1, public`); err != nil {
+	if _, err := tx.Exec(ctx, `SET LOCAL search_path TO p_00000000000000000000000000000001, public`); err != nil {
 		t.Fatal(err)
 	}
 	executor := pgxExecutor{queryer: tx}
-	fence := func(thread workspacestore.Thread, project int64) (bool, string) {
+	fence := func(thread workspacestore.Thread, project objectids.ProjectID) (bool, string) {
 		t.Helper()
 		id, _ := currentPGUUID(thread.ConversationUUID)
-		localWork, state, err := executor.LocalWorkThreadFence(ctx, objectids.ProjectIDFromInt64(project), id)
+		localWork, state, err := executor.LocalWorkThreadFence(ctx, project, id)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -102,17 +102,17 @@ func TestPostgresLocalWorkFenceAndRegenerationCheckSQL(t *testing.T) {
 		if _, err := tx.Exec(ctx, `
 INSERT INTO elitea_runtime.workspace_handoffs (project_id, conversation_uuid, handoff_id, state, epoch, owner_user_id,
     running_execution_id, reclaim_pending)
-VALUES (1, $1::uuid, gen_random_uuid(), $2, 2, $3, $4, $5)
+VALUES ('00000000-0000-0000-0000-000000000001', $1::uuid, gen_random_uuid(), $2, 2, $3, $4, $5)
 ON CONFLICT (project_id, conversation_uuid) DO UPDATE
 SET state = EXCLUDED.state, running_execution_id = EXCLUDED.running_execution_id, reclaim_pending = EXCLUDED.reclaim_pending`,
 			local.thread.ConversationUUID, string(state), owner, runningValue, pending); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if localWork, state := fence(web.thread, 1); localWork || state != "" {
+	if localWork, state := fence(web.thread, objectids.ProjectIDFromTestNumber(1)); localWork || state != "" {
 		t.Fatalf("a web conversation = %t/%q", localWork, state)
 	}
-	if localWork, state := fence(local.thread, 1); !localWork || state != "" {
+	if localWork, state := fence(local.thread, objectids.ProjectIDFromTestNumber(1)); !localWork || state != "" {
 		t.Fatalf("a Local work thread with no handoff = %t/%q, want shut", localWork, state)
 	}
 	for _, tc := range []struct {
@@ -129,13 +129,13 @@ SET state = EXCLUDED.state, running_execution_id = EXCLUDED.running_execution_id
 		{workspacestore.StateLocal, "", false, ""},
 	} {
 		setRow(tc.state, tc.running, tc.pending)
-		if localWork, state := fence(local.thread, 1); !localWork || state != tc.want {
+		if localWork, state := fence(local.thread, objectids.ProjectIDFromTestNumber(1)); !localWork || state != tc.want {
 			t.Fatalf("%s (pending %t): fence state = %q, want %q", tc.state, tc.pending, state, tc.want)
 		}
 	}
 	// Another project's row with the same conversation id opens nothing.
 	setRow(workspacestore.StateCloudIdle, "", false)
-	if _, state := fence(local.thread, 2); state != "" {
+	if _, state := fence(local.thread, objectids.ProjectIDFromTestNumber(2)); state != "" {
 		t.Fatalf("the fence read a handoff row of another project")
 	}
 
@@ -189,14 +189,14 @@ func TestPostgresCloudTurnAfterHandoffRecallsTheLastDesktopTurnsMemory(t *testin
 	// next-turn reservation, which the recall boundary decides.
 	long := strings.Repeat("restaurant dinner booking preference detail ", 7)
 	for i := 0; i < 8; i++ {
-		created, err := memoriesRepo.Create(ctx, "1", strconv.FormatInt(owner, 10), memories.MemoryEntry{
+		created, err := memoriesRepo.Create(ctx, projectOneText, strconv.FormatInt(owner, 10), memories.MemoryEntry{
 			Content: strconv.Itoa(i) + " " + long, Enabled: true,
 		})
 		if err != nil {
 			t.Fatal(err)
 		}
 		if _, err := pool.Exec(ctx, `
-UPDATE p_1.personal_memory_entries SET created_at = now() - make_interval(mins => $2) WHERE id = $1::bigint`,
+UPDATE p_00000000000000000000000000000001.personal_memory_entries SET created_at = now() - make_interval(mins => $2) WHERE id = $1::bigint`,
 			created.ID, 120-i); err != nil {
 			t.Fatal(err)
 		}
@@ -208,20 +208,20 @@ UPDATE p_1.personal_memory_entries SET created_at = now() - make_interval(mins =
 	}
 	const input = "Book a restaurant for dinner, same preference as before."
 	turn, err := service.Start(ctx, localturn.StartRequest{
-		ProjectID: 1, ActorUserID: owner, TokenID: "79", ConversationUUID: fixture.thread.ConversationUUID,
+		ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: owner, TokenID: "79", ConversationUUID: fixture.thread.ConversationUUID,
 		QuestionID: "41111111-2222-4333-8444-555555555555", UserInput: input,
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	fresh, err := memoriesRepo.Create(ctx, "1", strconv.FormatInt(owner, 10), memories.MemoryEntry{
+	fresh, err := memoriesRepo.Create(ctx, projectOneText, strconv.FormatInt(owner, 10), memories.MemoryEntry{
 		Content: "Prefers dark mode in every editor.", Enabled: true,
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
 	if _, err := service.Commit(ctx, localturn.CommitRequest{
-		ProjectID: 1, ActorUserID: owner, Credential: localturn.Credential{TokenID: "79"}, ExecutionID: turn.ExecutionID,
+		ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: owner, Credential: localturn.Credential{TokenID: "79"}, ExecutionID: turn.ExecutionID,
 		UserMessage: input, AssistantMessage: "Booked.",
 	}); err != nil {
 		t.Fatal(err)
@@ -239,7 +239,7 @@ UPDATE p_1.personal_memory_entries SET created_at = now() - make_interval(mins =
 	if err := tx.Commit(ctx); err != nil {
 		t.Fatal(err)
 	}
-	recall, err := memoriesRepo.ResolveCurrentMemoryRecall(ctx, 1, owner, input)
+	recall, err := memoriesRepo.ResolveCurrentMemoryRecall(ctx, objectids.ProjectIDFromTestNumber(1), owner, input)
 	if err != nil {
 		t.Fatal(err)
 	}

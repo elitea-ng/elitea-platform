@@ -155,7 +155,7 @@ func decode(t *testing.T, recorder *httptest.ResponseRecorder) map[string]any {
 	return body
 }
 
-const handoffURL = "/api/v2/elitea_core/workspace_handoff/prompt_lib/1/" + conversation
+const handoffURL = "/api/v2/elitea_core/workspace_handoff/prompt_lib/00000000-0000-0000-0000-000000000001/" + conversation
 
 func TestBeginNeedsTheNativeTokenAndAnswersTheContractShape(t *testing.T) {
 	handoff := &fakeHandoff{}
@@ -195,7 +195,7 @@ func TestPublishConflictCarriesTheCurrentRefsInDetails(t *testing.T) {
 	}}}
 	h := &handler{handoff: &fakeHandoff{}, store: store, conversations: fakeConversations{}}
 	response := serve(t, h.publish, nativeUser(), []string{SendPermission}, http.MethodPost, PublishPath,
-		"/api/v2/elitea_core/workspace_store_publish/prompt_lib/1/"+conversation,
+		"/api/v2/elitea_core/workspace_store_publish/prompt_lib/00000000-0000-0000-0000-000000000001/"+conversation,
 		`{"epoch":1,"kind":"COMPACT","segment_sha256":"`+strings.Repeat("a", 64)+`","bytes":3,"prerequisites":[],
 		  "refs":[{"name":"refs/elitea/base","old":null,"new":"`+sha1Value+`"}],"object_format":"sha1"}`)
 	answer := decode(t, response)
@@ -343,7 +343,7 @@ func TestReclaimDuringATurnAnswers202(t *testing.T) {
 		State: workspacestore.StateCloudRunning, Epoch: 2, ReclaimPending: true, RunningExecutionID: "exec-1",
 	}}, store: &fakeStore{}, conversations: fakeConversations{}}
 	response := serve(t, h.reclaim, nativeUser(), []string{SendPermission}, http.MethodPost, ReclaimPath,
-		"/api/v2/elitea_core/workspace_handoff_reclaim/prompt_lib/1/"+conversation, `{"epoch":2,"device_id":"d1"}`)
+		"/api/v2/elitea_core/workspace_handoff_reclaim/prompt_lib/00000000-0000-0000-0000-000000000001/"+conversation, `{"epoch":2,"device_id":"d1"}`)
 	answer := decode(t, response)
 	if response.Code != http.StatusAccepted || answer["reclaim_pending"] != true || answer["waiting_for_execution_id"] != "exec-1" {
 		t.Fatalf("reclaim = %d %v", response.Code, answer)
@@ -355,20 +355,20 @@ func TestRestTakeBackFieldsReachTheServiceAndTheState(t *testing.T) {
 	handoff := &fakeHandoff{handoff: handoffapp.Handoff{State: workspacestore.StateReclaiming, Epoch: 5, RestPending: true}}
 	h := &handler{handoff: handoff, store: &fakeStore{}, conversations: fakeConversations{}}
 	response := serve(t, h.reclaim, nativeUser(), []string{SendPermission}, http.MethodPost, ReclaimPath,
-		"/api/v2/elitea_core/workspace_handoff_reclaim/prompt_lib/1/"+conversation, `{"epoch":4,"rest":true}`)
+		"/api/v2/elitea_core/workspace_handoff_reclaim/prompt_lib/00000000-0000-0000-0000-000000000001/"+conversation, `{"epoch":4,"rest":true}`)
 	if answer := decode(t, response); response.Code != http.StatusOK || !handoff.reclaimed.Rest ||
 		answer["state"] != "RECLAIMING" || answer["epoch"] != float64(5) {
 		t.Fatalf("rest take back = %d %v (rest %t)", response.Code, answer, handoff.reclaimed.Rest)
 	}
 
 	response = serve(t, h.release, nativeUser(), []string{SendPermission}, http.MethodPost, ReleasePath,
-		"/api/v2/elitea_core/workspace_handoff_release/prompt_lib/1/"+conversation,
+		"/api/v2/elitea_core/workspace_handoff_release/prompt_lib/00000000-0000-0000-0000-000000000001/"+conversation,
 		`{"epoch":3,"outcome":"applied","turns_not_taken":2}`)
 	if response.Code != http.StatusOK || handoff.released.TurnsNotTaken == nil || *handoff.released.TurnsNotTaken != 2 {
 		t.Fatalf("release = %d %s, turns_not_taken %v", response.Code, response.Body, handoff.released.TurnsNotTaken)
 	}
 	response = serve(t, h.release, nativeUser(), []string{SendPermission}, http.MethodPost, ReleasePath,
-		"/api/v2/elitea_core/workspace_handoff_release/prompt_lib/1/"+conversation, `{"epoch":3,"outcome":"applied"}`)
+		"/api/v2/elitea_core/workspace_handoff_release/prompt_lib/00000000-0000-0000-0000-000000000001/"+conversation, `{"epoch":3,"outcome":"applied"}`)
 	if response.Code != http.StatusOK || handoff.released.TurnsNotTaken != nil {
 		t.Fatalf("a release without turns_not_taken = %d, turns_not_taken %v", response.Code, handoff.released.TurnsNotTaken)
 	}
@@ -389,7 +389,7 @@ func TestUploadGrantShape(t *testing.T) {
 		ExpiresAt: time.Unix(0, 0),
 	}}, conversations: fakeConversations{}}
 	response := serve(t, h.upload, nativeUser(), []string{SendPermission}, http.MethodPost, UploadPath,
-		"/api/v2/elitea_core/workspace_store_upload/prompt_lib/1/"+conversation, `{"epoch":1,"sha256":"`+strings.Repeat("a", 64)+`","bytes":3}`)
+		"/api/v2/elitea_core/workspace_store_upload/prompt_lib/00000000-0000-0000-0000-000000000001/"+conversation, `{"epoch":1,"sha256":"`+strings.Repeat("a", 64)+`","bytes":3}`)
 	answer := decode(t, response)
 	put, _ := answer["put"].(map[string]any)
 	if response.Code != http.StatusOK || answer["exists"] != false || put["url"] != "https://store.test/put" || answer["multipart"] != nil {
@@ -400,7 +400,7 @@ func TestUploadGrantShape(t *testing.T) {
 func TestFetchRefusesANegativeSinceSeq(t *testing.T) {
 	h := &handler{handoff: &fakeHandoff{}, store: &fakeStore{}, conversations: fakeConversations{}}
 	response := serve(t, h.fetch, nativeUser(), []string{SendPermission}, http.MethodGet, FetchPath,
-		"/api/v2/elitea_core/workspace_store_fetch/prompt_lib/1/"+conversation+"?since_seq=-1", "")
+		"/api/v2/elitea_core/workspace_store_fetch/prompt_lib/00000000-0000-0000-0000-000000000001/"+conversation+"?since_seq=-1", "")
 	if response.Code != http.StatusBadRequest {
 		t.Fatalf("fetch = %d", response.Code)
 	}
@@ -460,7 +460,7 @@ func TestPolicyAnswersTheEffectivePolicy(t *testing.T) {
 		Limits: workspacestore.Limits{MaxSegmentBytes: 10, MaxProjectWorkspaceBytes: 5000},
 	}}, store: &fakeStore{}, conversations: fakeConversations{}}
 	response := serve(t, h.policy, &auth.User{ID: "7", UserID: "7", AuthType: "session"}, []string{SendPermission},
-		http.MethodGet, PolicyPath, "/api/v2/elitea_core/workspace_handoff_policy/prompt_lib/1", "")
+		http.MethodGet, PolicyPath, "/api/v2/elitea_core/workspace_handoff_policy/prompt_lib/00000000-0000-0000-0000-000000000001", "")
 	answer := decode(t, response)
 	limits, _ := answer["limits"].(map[string]any)
 	envLimits, _ := answer["env_limits"].(map[string]any)
@@ -477,7 +477,7 @@ func TestPolicyAnswersTheEffectivePolicy(t *testing.T) {
 	}
 	unset := &handler{handoff: &fakeHandoff{}, store: &fakeStore{}, conversations: fakeConversations{}}
 	response = serve(t, unset.policy, nativeUser(), []string{SendPermission}, http.MethodGet, PolicyPath,
-		"/api/v2/elitea_core/workspace_handoff_policy/prompt_lib/1", "")
+		"/api/v2/elitea_core/workspace_handoff_policy/prompt_lib/00000000-0000-0000-0000-000000000001", "")
 	if answer := decode(t, response); answer["env_allow"] != nil || answer["enabled"] != false ||
 		len(answer["exclusions_platform"].([]any)) != 0 || len(answer["exclusions_project"].([]any)) != 0 {
 		t.Fatalf("an empty policy = %v", answer)
@@ -499,7 +499,7 @@ func TestDisabledNamesItsReason(t *testing.T) {
 		h := &handler{handoff: &fakeHandoff{policy: handoffapp.Policy{DisabledReason: reason}},
 			store: &fakeStore{}, conversations: fakeConversations{}}
 		response := serve(t, h.policy, nativeUser(), []string{SendPermission}, http.MethodGet, PolicyPath,
-			"/api/v2/elitea_core/workspace_handoff_policy/prompt_lib/1", "")
+			"/api/v2/elitea_core/workspace_handoff_policy/prompt_lib/00000000-0000-0000-0000-000000000001", "")
 		if got := decode(t, response); got["enabled"] != false || got["disabled_reason"] != reason {
 			t.Fatalf("policy %s = %v", reason, got)
 		}
@@ -511,12 +511,12 @@ func TestDisabledNamesItsReason(t *testing.T) {
 	}
 	h := &handler{handoff: &fakeHandoff{policy: handoffapp.Policy{Enabled: true}}, store: &fakeStore{}, conversations: fakeConversations{}}
 	response := serve(t, h.policy, nativeUser(), []string{SendPermission}, http.MethodGet, PolicyPath,
-		"/api/v2/elitea_core/workspace_handoff_policy/prompt_lib/1", "")
+		"/api/v2/elitea_core/workspace_handoff_policy/prompt_lib/00000000-0000-0000-0000-000000000001", "")
 	if got := decode(t, response); got["enabled"] != true || got["disabled_reason"] != nil {
 		t.Fatalf("enabled policy = %v", got)
 	}
 	if _, present := decode(t, serve(t, h.policy, nativeUser(), []string{SendPermission}, http.MethodGet, PolicyPath,
-		"/api/v2/elitea_core/workspace_handoff_policy/prompt_lib/1", ""))["disabled_reason"]; !present {
+		"/api/v2/elitea_core/workspace_handoff_policy/prompt_lib/00000000-0000-0000-0000-000000000001", ""))["disabled_reason"]; !present {
 		t.Fatal("disabled_reason is always present (null while enabled)")
 	}
 }

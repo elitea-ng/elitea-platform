@@ -23,7 +23,7 @@ func TestCurrentConfigurationsRepositoryFindsExactEmbeddingModelWithoutExpansion
 	saved := []byte(`{"name":"text-embedding-3-small","ai_credentials":{"elitea_title":"credential-current","private":true}}`)
 	queries := &currentConfigurationQueriesStub{embeddingRows: []sqlcgen.FindCurrentEmbeddingConfigurationsRow{{
 		ConfigurationUuid: "00000000-0000-0000-0000-000000000101",
-		ProjectID:         7,
+		ProjectID:         objectids.ProjectIDFromTestNumber(7),
 		Type:              "embedding_model",
 		Section:           "embedding",
 		Data:              saved,
@@ -33,7 +33,7 @@ func TestCurrentConfigurationsRepositoryFindsExactEmbeddingModelWithoutExpansion
 
 	configuration, found, err := repository.FindCurrentEmbeddingConfiguration(
 		context.Background(),
-		7,
+		objectids.ProjectIDFromTestNumber(7),
 		"text-embedding-3-small",
 		false,
 	)
@@ -41,17 +41,17 @@ func TestCurrentConfigurationsRepositoryFindsExactEmbeddingModelWithoutExpansion
 		t.Fatalf("configuration=%#v found=%t err=%v", configuration, found, err)
 	}
 	if configuration.UUID != "00000000-0000-0000-0000-000000000101" ||
-		configuration.ProjectID != 7 ||
+		configuration.ProjectID != objectids.ProjectIDFromTestNumber(7) ||
 		!reflect.DeepEqual([]byte(configuration.Data), saved) {
 		t.Fatalf("configuration=%#v", configuration)
 	}
 	if queries.embeddingParams != (sqlcgen.FindCurrentEmbeddingConfigurationsParams{
-		ProjectID: 7,
+		ProjectID: objectids.ProjectIDFromTestNumber(7),
 		ModelName: "text-embedding-3-small",
 	}) {
 		t.Fatalf("params=%#v", queries.embeddingParams)
 	}
-	if !reflect.DeepEqual(store.projectIDs, []int64{7}) {
+	if !reflect.DeepEqual(store.projectIDs, testProjectIDs(7)) {
 		t.Fatalf("project transaction routing=%v", store.projectIDs)
 	}
 
@@ -64,7 +64,7 @@ func TestCurrentConfigurationsRepositoryFindsExactEmbeddingModelWithoutExpansion
 func TestCurrentConfigurationsRepositoryRejectsAmbiguousOrOutOfScopeEmbeddingModels(t *testing.T) {
 	valid := sqlcgen.FindCurrentEmbeddingConfigurationsRow{
 		ConfigurationUuid: "00000000-0000-0000-0000-000000000101",
-		ProjectID:         1,
+		ProjectID:         objectids.ProjectIDFromTestNumber(1),
 		Type:              "embedding_model",
 		Section:           "embedding",
 		Data:              []byte(`{"name":"embedding","ai_credentials":{"elitea_title":"credential","private":false}}`),
@@ -74,7 +74,7 @@ func TestCurrentConfigurationsRepositoryRejectsAmbiguousOrOutOfScopeEmbeddingMod
 		queries := &currentConfigurationQueriesStub{embeddingRows: []sqlcgen.FindCurrentEmbeddingConfigurationsRow{valid, valid}}
 		repository := newCurrentConfigurationsRepositoryForTest(t, &currentConfigurationProjectStore{}, queries)
 		if _, _, err := repository.FindCurrentEmbeddingConfiguration(
-			context.Background(), 1, "embedding", true,
+			context.Background(), objectids.ProjectIDFromTestNumber(1), "embedding", true,
 		); !errors.Is(err, indexingapp.ErrCurrentEmbeddingBindingAmbiguous) {
 			t.Fatalf("error=%v", err)
 		}
@@ -85,7 +85,7 @@ func TestCurrentConfigurationsRepositoryRejectsAmbiguousOrOutOfScopeEmbeddingMod
 		queries := &currentConfigurationQueriesStub{embeddingRows: []sqlcgen.FindCurrentEmbeddingConfigurationsRow{notShared}}
 		repository := newCurrentConfigurationsRepositoryForTest(t, &currentConfigurationProjectStore{}, queries)
 		if _, _, err := repository.FindCurrentEmbeddingConfiguration(
-			context.Background(), 1, "embedding", true,
+			context.Background(), objectids.ProjectIDFromTestNumber(1), "embedding", true,
 		); err == nil || !strings.Contains(err.Error(), "authorized scope") {
 			t.Fatalf("error=%v", err)
 		}
@@ -109,7 +109,7 @@ func TestCurrentConfigurationsRepositoryRoutesCurrentAndSharedLists(t *testing.T
 	repository := newCurrentConfigurationsRepositoryForTest(t, store, queries)
 
 	currentFilter := configurationapp.CurrentConfigurationListFilter{
-		IDs: []int32{11, 12}, ProjectID: 7, Types: []string{"github"}, Sections: []string{"credentials"},
+		IDs: []int32{11, 12}, ProjectID: objectids.ProjectIDFromTestNumber(7), Types: []string{"github"}, Sections: []string{"credentials"},
 		Offset: 3, Limit: 25, LabelQuery: "team", SortBy: "elitea_title", SortOrder: "asc",
 	}
 	total, err := repository.Count(context.Background(), currentFilter)
@@ -117,7 +117,7 @@ func TestCurrentConfigurationsRepositoryRoutesCurrentAndSharedLists(t *testing.T
 		t.Fatalf("current count=%d err=%v", total, err)
 	}
 	items, err := repository.List(context.Background(), currentFilter)
-	if err != nil || len(items) != 1 || items[0].ProjectID != 7 || !items[0].IsPinned {
+	if err != nil || len(items) != 1 || items[0].ProjectID != objectids.ProjectIDFromTestNumber(7) || !items[0].IsPinned {
 		t.Fatalf("current items=%#v err=%v", items, err)
 	}
 	if queries.countCurrentParams.LabelQuery != "team" || queries.listCurrentParams.OffsetRows != 3 || queries.listCurrentParams.LimitRows != 25 {
@@ -128,14 +128,14 @@ func TestCurrentConfigurationsRepositoryRoutesCurrentAndSharedLists(t *testing.T
 	}
 
 	sharedFilter := currentFilter
-	sharedFilter.ProjectID = 1
+	sharedFilter.ProjectID = objectids.ProjectIDFromTestNumber(1)
 	sharedFilter.SharedOnly = true
 	total, err = repository.Count(context.Background(), sharedFilter)
 	if err != nil || total != 1 {
 		t.Fatalf("shared count=%d err=%v", total, err)
 	}
 	items, err = repository.List(context.Background(), sharedFilter)
-	if err != nil || len(items) != 1 || items[0].ProjectID != 1 || !items[0].Shared {
+	if err != nil || len(items) != 1 || items[0].ProjectID != objectids.ProjectIDFromTestNumber(1) || !items[0].Shared {
 		t.Fatalf("shared items=%#v err=%v", items, err)
 	}
 	if queries.listCurrentCalls != 1 || queries.listSharedCalls != 1 {
@@ -150,7 +150,7 @@ func TestCurrentConfigurationsRepositoryRoutesCurrentAndSharedLists(t *testing.T
 			t.Fatalf("IDs not forwarded: %v", ids)
 		}
 	}
-	if !reflect.DeepEqual(store.projectIDs, []int64{7, 7, 1, 1}) {
+	if !reflect.DeepEqual(store.projectIDs, testProjectIDs(7, 7, 1, 1)) {
 		t.Fatalf("project transaction routing=%v", store.projectIDs)
 	}
 	for _, options := range store.options {
@@ -166,7 +166,7 @@ func TestCurrentConfigurationsRepositoryListsBoundedTypesInAuthorizedTenant(t *t
 	repository := newCurrentConfigurationsRepositoryForTest(t, store, queries)
 
 	rows, err := repository.ListDistinctTypes(context.Background(), configurationapp.CurrentConfigurationTypesFilter{
-		ProjectID: 7,
+		ProjectID: objectids.ProjectIDFromTestNumber(7),
 		Section:   "credentials",
 		MaxRows:   configurationapp.MaxCurrentConfigurationTypes + 1,
 	})
@@ -177,14 +177,14 @@ func TestCurrentConfigurationsRepositoryListsBoundedTypesInAuthorizedTenant(t *t
 		t.Fatalf("types=%v", rows)
 	}
 	wantParams := sqlcgen.ListCurrentConfigurationTypesParams{
-		ProjectID: 7,
+		ProjectID: objectids.ProjectIDFromTestNumber(7),
 		Section:   "credentials",
 		LimitRows: configurationapp.MaxCurrentConfigurationTypes + 1,
 	}
 	if queries.typesCalls != 1 || !reflect.DeepEqual(queries.typesParams, wantParams) {
 		t.Fatalf("query calls=%d params=%#v", queries.typesCalls, queries.typesParams)
 	}
-	if !reflect.DeepEqual(store.projectIDs, []int64{7}) || len(store.options) != 1 ||
+	if !reflect.DeepEqual(store.projectIDs, testProjectIDs(7)) || len(store.options) != 1 ||
 		store.options[0].IsoLevel != pgx.ReadCommitted || store.options[0].AccessMode != pgx.ReadOnly {
 		t.Fatalf("project transaction ids=%v options=%#v", store.projectIDs, store.options)
 	}
@@ -198,11 +198,11 @@ func TestCurrentConfigurationsRepositoryRejectsInvalidTypesFilterBeforeTenantRou
 	cancel()
 
 	tests := []configurationapp.CurrentConfigurationTypesFilter{
-		{ProjectID: 7, MaxRows: 1},
-		{ProjectID: 0, MaxRows: 1},
-		{ProjectID: 7, MaxRows: 0},
-		{ProjectID: 7, Section: strings.Repeat("x", configurationapp.MaxCurrentConfigurationTypeLength+1), MaxRows: 1},
-		{ProjectID: 7, MaxRows: configurationapp.MaxCurrentConfigurationTypes + 2},
+		{ProjectID: objectids.ProjectIDFromTestNumber(7), MaxRows: 1},
+		{ProjectID: objectids.ProjectID{}, MaxRows: 1},
+		{ProjectID: objectids.ProjectIDFromTestNumber(7), MaxRows: 0},
+		{ProjectID: objectids.ProjectIDFromTestNumber(7), Section: strings.Repeat("x", configurationapp.MaxCurrentConfigurationTypeLength+1), MaxRows: 1},
+		{ProjectID: objectids.ProjectIDFromTestNumber(7), MaxRows: configurationapp.MaxCurrentConfigurationTypes + 2},
 	}
 	for index, filter := range tests {
 		ctx := context.Background()
@@ -214,7 +214,7 @@ func TestCurrentConfigurationsRepositoryRejectsInvalidTypesFilterBeforeTenantRou
 		}
 	}
 	if _, err := repository.ListDistinctTypes(canceled, configurationapp.CurrentConfigurationTypesFilter{
-		ProjectID: 7,
+		ProjectID: objectids.ProjectIDFromTestNumber(7),
 		MaxRows:   1,
 	}); !errors.Is(err, context.Canceled) {
 		t.Fatalf("canceled error=%v", err)
@@ -228,7 +228,7 @@ func TestCurrentConfigurationsRepositoryFailsClosedOnTypesQueryErrorsAndBounds(t
 	queryFailure := errors.New("database failure")
 	queries := &currentConfigurationQueriesStub{typesErr: queryFailure}
 	repository := newCurrentConfigurationsRepositoryForTest(t, &currentConfigurationProjectStore{}, queries)
-	filter := configurationapp.CurrentConfigurationTypesFilter{ProjectID: 7, MaxRows: 1}
+	filter := configurationapp.CurrentConfigurationTypesFilter{ProjectID: objectids.ProjectIDFromTestNumber(7), MaxRows: 1}
 	if _, err := repository.ListDistinctTypes(context.Background(), filter); !errors.Is(err, queryFailure) {
 		t.Fatalf("query error identity lost: %v", err)
 	}
@@ -246,11 +246,11 @@ func TestCurrentConfigurationsRepositoryMapsAllCurrentColumnsAndCopiesJSON(t *te
 	queries := &currentConfigurationQueriesStub{getRow: row}
 	repository := newCurrentConfigurationsRepositoryForTest(t, &currentConfigurationProjectStore{}, queries)
 
-	configuration, err := repository.Get(context.Background(), 7, 11)
+	configuration, err := repository.Get(context.Background(), objectids.ProjectIDFromTestNumber(7), 11)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if configuration.ID != row.ID || configuration.UUID != row.ConfigurationUuid || configuration.ProjectID != objectids.ProjectIDFromInt64(int64(row.ProjectID)) ||
+	if configuration.ID != row.ID || configuration.UUID != row.ConfigurationUuid || configuration.ProjectID != row.ProjectID ||
 		configuration.Label == nil || *configuration.Label != *row.Label || configuration.EliteaTitle != row.EliteaTitle ||
 		configuration.Type != row.Type || configuration.Section != row.Section || configuration.Shared != row.Shared ||
 		configuration.StatusOK != row.StatusOk || configuration.StatusLogs == nil || *configuration.StatusLogs != *row.StatusLogs ||
@@ -290,14 +290,14 @@ func TestCurrentConfigurationsRepositoryWritesExactMutableColumns(t *testing.T) 
 	logs := "ok"
 	authorID := int32(42)
 	created, err := repository.Create(context.Background(), configurationapp.CurrentConfigurationCreate{
-		UUID: "00000000-0000-0000-0000-000000000021", ProjectID: 7, Label: &label,
+		UUID: "00000000-0000-0000-0000-000000000021", ProjectID: objectids.ProjectIDFromTestNumber(7), Label: &label,
 		EliteaTitle: "github-team", Type: "github", Section: "credentials", Data: data, Meta: meta,
 		Shared: true, StatusOK: true, StatusLogs: &logs, Source: "user", AuthorID: &authorID,
 	})
 	if err != nil || created.ID != 21 {
 		t.Fatalf("created=%#v err=%v", created, err)
 	}
-	if queries.insertParams.ProjectID != 7 || queries.insertParams.ConfigurationType != "github" || queries.insertParams.Section != "credentials" || !queries.insertParams.Shared || !queries.insertParams.StatusOk {
+	if queries.insertParams.ProjectID != objectids.ProjectIDFromTestNumber(7) || queries.insertParams.ConfigurationType != "github" || queries.insertParams.Section != "credentials" || !queries.insertParams.Shared || !queries.insertParams.StatusOk {
 		t.Fatalf("insert params=%#v", queries.insertParams)
 	}
 	data["token"] = "changed"
@@ -307,23 +307,23 @@ func TestCurrentConfigurationsRepositoryWritesExactMutableColumns(t *testing.T) 
 	}
 
 	replaced, err := repository.Replace(context.Background(), configurationapp.CurrentConfigurationReplace{
-		ProjectID: 7, ConfigurationID: 21, Label: &label, EliteaTitle: "github-team-2",
+		ProjectID: objectids.ProjectIDFromTestNumber(7), ConfigurationID: 21, Label: &label, EliteaTitle: "github-team-2",
 		Data: map[string]any{"token": "replacement"}, Meta: map[string]any{"owner": "new-team"},
 		Shared: false, StatusOK: false, StatusLogs: &logs,
 	})
 	if err != nil || replaced.ID != 21 {
 		t.Fatalf("replaced=%#v err=%v", replaced, err)
 	}
-	if queries.replaceParams.ProjectID != 7 || queries.replaceParams.ConfigurationID != 21 || queries.replaceParams.EliteaTitle != "github-team-2" {
+	if queries.replaceParams.ProjectID != objectids.ProjectIDFromTestNumber(7) || queries.replaceParams.ConfigurationID != 21 || queries.replaceParams.EliteaTitle != "github-team-2" {
 		t.Fatalf("replace params=%#v", queries.replaceParams)
 	}
-	if err := repository.Delete(context.Background(), 7, 21); err != nil {
+	if err := repository.Delete(context.Background(), objectids.ProjectIDFromTestNumber(7), 21); err != nil {
 		t.Fatal(err)
 	}
-	if queries.deleteParams.ProjectID != 7 || queries.deleteParams.ConfigurationID != 21 {
+	if queries.deleteParams.ProjectID != objectids.ProjectIDFromTestNumber(7) || queries.deleteParams.ConfigurationID != 21 {
 		t.Fatalf("delete params=%#v", queries.deleteParams)
 	}
-	if !reflect.DeepEqual(store.projectIDs, []int64{7, 7, 7}) {
+	if !reflect.DeepEqual(store.projectIDs, testProjectIDs(7, 7, 7)) {
 		t.Fatalf("write project routing=%v", store.projectIDs)
 	}
 	for _, options := range store.options {
@@ -339,15 +339,15 @@ func TestCurrentConfigurationsRepositoryMapsMissingRowsAndBounds(t *testing.T) {
 		run  func(*CurrentConfigurationsRepository) error
 	}{
 		{name: "get", run: func(repository *CurrentConfigurationsRepository) error {
-			_, err := repository.Get(context.Background(), 7, 99)
+			_, err := repository.Get(context.Background(), objectids.ProjectIDFromTestNumber(7), 99)
 			return err
 		}},
 		{name: "replace", run: func(repository *CurrentConfigurationsRepository) error {
-			_, err := repository.Replace(context.Background(), configurationapp.CurrentConfigurationReplace{ProjectID: 7, ConfigurationID: 99, Data: map[string]any{}, Meta: map[string]any{}})
+			_, err := repository.Replace(context.Background(), configurationapp.CurrentConfigurationReplace{ProjectID: objectids.ProjectIDFromTestNumber(7), ConfigurationID: 99, Data: map[string]any{}, Meta: map[string]any{}})
 			return err
 		}},
 		{name: "delete", run: func(repository *CurrentConfigurationsRepository) error {
-			return repository.Delete(context.Background(), 7, 99)
+			return repository.Delete(context.Background(), objectids.ProjectIDFromTestNumber(7), 99)
 		}},
 	}
 	for _, test := range tests {
@@ -363,23 +363,23 @@ func TestCurrentConfigurationsRepositoryMapsMissingRowsAndBounds(t *testing.T) {
 	conflict := &pgconn.PgError{Code: "23505", ConstraintName: "must-not-leak"}
 	queries := &currentConfigurationQueriesStub{insertErr: conflict, replaceErr: conflict}
 	repository := newCurrentConfigurationsRepositoryForTest(t, &currentConfigurationProjectStore{}, queries)
-	_, err := repository.Create(context.Background(), configurationapp.CurrentConfigurationCreate{ProjectID: 7, Data: map[string]any{}, Meta: map[string]any{}})
+	_, err := repository.Create(context.Background(), configurationapp.CurrentConfigurationCreate{ProjectID: objectids.ProjectIDFromTestNumber(7), Data: map[string]any{}, Meta: map[string]any{}})
 	if !errors.Is(err, configurationapp.ErrCurrentConfigurationConflict) || err.Error() != configurationapp.ErrCurrentConfigurationConflict.Error() {
 		t.Fatalf("create conflict error=%v", err)
 	}
-	_, err = repository.Replace(context.Background(), configurationapp.CurrentConfigurationReplace{ProjectID: 7, ConfigurationID: 99, Data: map[string]any{}, Meta: map[string]any{}})
+	_, err = repository.Replace(context.Background(), configurationapp.CurrentConfigurationReplace{ProjectID: objectids.ProjectIDFromTestNumber(7), ConfigurationID: 99, Data: map[string]any{}, Meta: map[string]any{}})
 	if !errors.Is(err, configurationapp.ErrCurrentConfigurationConflict) || err.Error() != configurationapp.ErrCurrentConfigurationConflict.Error() {
 		t.Fatalf("replace conflict error=%v", err)
 	}
 
 	repository = newCurrentConfigurationsRepositoryForTest(t, &currentConfigurationProjectStore{}, &currentConfigurationQueriesStub{})
 	_, err = repository.List(context.Background(), configurationapp.CurrentConfigurationListFilter{
-		ProjectID: 7, Offset: int(int64(math.MaxInt32) + 1), Limit: 1,
+		ProjectID: objectids.ProjectIDFromTestNumber(7), Offset: int(int64(math.MaxInt32) + 1), Limit: 1,
 	})
 	if !errors.Is(err, configurationapp.ErrInvalidCurrentConfigurationRequest) {
 		t.Fatalf("offset error=%v", err)
 	}
-	_, err = repository.List(context.Background(), configurationapp.CurrentConfigurationListFilter{ProjectID: 7, Limit: 0})
+	_, err = repository.List(context.Background(), configurationapp.CurrentConfigurationListFilter{ProjectID: objectids.ProjectIDFromTestNumber(7), Limit: 0})
 	if !errors.Is(err, configurationapp.ErrInvalidCurrentConfigurationRequest) {
 		t.Fatalf("limit error=%v", err)
 	}
@@ -404,7 +404,7 @@ func currentConfigurationRow(projectID, configurationID int32) sqlcgen.GetCurren
 	updatedAt := createdAt.Add(time.Minute)
 	return sqlcgen.GetCurrentConfigurationRow{
 		ID: configurationID, ConfigurationUuid: "00000000-0000-0000-0000-000000000011",
-		ProjectID: projectID, Label: &label, EliteaTitle: "github-team", Type: "github", Section: "credentials",
+		ProjectID: objectids.ProjectIDFromTestNumber(uint64(projectID)), Label: &label, EliteaTitle: "github-team", Type: "github", Section: "credentials",
 		Data: []byte(`{"nested":{"value":"unchanged"}}`), Meta: []byte(`{"owner":"team"}`), Shared: true,
 		StatusOk: true, StatusLogs: &statusLogs, Source: "user", AuthorID: &authorID,
 		CreatedAt: pgtype.Timestamp{Time: createdAt, Valid: true}, UpdatedAt: pgtype.Timestamp{Time: updatedAt, Valid: true},
@@ -412,12 +412,12 @@ func currentConfigurationRow(projectID, configurationID int32) sqlcgen.GetCurren
 }
 
 type currentConfigurationProjectStore struct {
-	projectIDs []int64
+	projectIDs []objectids.ProjectID
 	options    []pgx.TxOptions
 }
 
 func (s *currentConfigurationProjectStore) WithinProjectTx(ctx context.Context, projectID objectids.ProjectID, options pgx.TxOptions, fn func(sqlExecutor) error) error {
-	s.projectIDs = append(s.projectIDs, projectID.Int64())
+	s.projectIDs = append(s.projectIDs, projectID)
 	s.options = append(s.options, options)
 	return fn(nil)
 }
@@ -575,7 +575,7 @@ func TestCurrentConfigurationsRepositorySendsTheViewerToBothProjectPageQueries(t
 			queries := &currentConfigurationQueriesStub{currentCount: 1}
 			repository := newCurrentConfigurationsRepositoryForTest(t, &currentConfigurationProjectStore{}, queries)
 			filter := configurationapp.CurrentConfigurationListFilter{
-				ProjectID: 7, Limit: 25, ViewerID: test.viewerID,
+				ProjectID: objectids.ProjectIDFromTestNumber(7), Limit: 25, ViewerID: test.viewerID,
 			}
 			if _, err := repository.Count(context.Background(), filter); err != nil {
 				t.Fatal(err)

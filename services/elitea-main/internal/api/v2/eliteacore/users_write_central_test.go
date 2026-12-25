@@ -96,7 +96,7 @@ func centralRouter(pool *pgxpool.Pool, id int, central []string) (chi.Router, fu
 	return auditedRouter(handler, auth.User{ID: fmt.Sprint(id), UserID: fmt.Sprint(id)})
 }
 
-var centralMembersPath = fmt.Sprintf("/admin/users/administration/%d", usersWriteProjectID)
+var centralMembersPath = fmt.Sprintf("/admin/users/administration/%s", usersWriteProjectID)
 
 // A holder of the project administrator set adds another person to a project
 // it is not a member of, and the audit record says it was a central override.
@@ -170,7 +170,7 @@ func TestASuperAdminAddsItselfAndAnyoneElseIsToldTheWaysIn(t *testing.T) {
 		Error           string   `json:"error"`
 		WaysIn          []string `json:"ways_in"`
 		OperatorCommand string   `json:"operator_command"`
-		ProjectID       int      `json:"project_id"`
+		ProjectID       string   `json:"project_id"`
 	}
 	if err := json.Unmarshal(refused.Body.Bytes(), &body); err != nil {
 		t.Fatalf("decode %q: %v", refused.Body.String(), err)
@@ -181,8 +181,8 @@ func TestASuperAdminAddsItselfAndAnyoneElseIsToldTheWaysIn(t *testing.T) {
 	if !slices.Equal(body.WaysIn, []string{adminaccess.WayInProjectMember, adminaccess.WayInOperatorCommand}) {
 		t.Fatalf("ways_in = %v, want the project member and the operator command", body.WaysIn)
 	}
-	if body.OperatorCommand != "elitea-main admin-role" || body.ProjectID != usersWriteProjectID {
-		t.Fatalf("operator_command = %q, project_id = %d", body.OperatorCommand, body.ProjectID)
+	if body.OperatorCommand != "elitea-main admin-role" || body.ProjectID != usersWriteProjectID.String() {
+		t.Fatalf("operator_command = %q, project_id = %s", body.OperatorCommand, body.ProjectID)
 	}
 	if roles := projectRolesOf(t, pool, id); len(roles) != 0 {
 		t.Fatalf("the refused caller holds %v", roles)

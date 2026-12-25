@@ -37,7 +37,7 @@ function renderNotice(props: Partial<Parameters<typeof ConnectorNotApprovedNotic
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
     <QueryClientProvider client={client}>
-      <ConnectorNotApprovedNotice projectId="7" target={{ targetKind: 'toolkit_type', target: 'jira' }} {...props} />
+      <ConnectorNotApprovedNotice projectId={'00000007-0000-4000-8001-000000000000'} target={{ targetKind: 'toolkit_type', target: 'jira' }} {...props} />
     </QueryClientProvider>,
   );
 }

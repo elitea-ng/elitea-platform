@@ -88,12 +88,12 @@ export interface AdminScimGroupBinding {
   readonly external_id?: string;
   /**
    * `administration`: the binding gives a central administration role and
-   * names no project (`project_id` is 0). Absent from a server before #2550,
+   * names no project (`project_id` is `null`). Absent from a server before #2550,
    * which means `project`. Every save names the mode: the server refuses a
    * change of an administration binding that does not.
    */
   readonly mode?: "project" | "administration";
-  readonly project_id: ProjectId;
+  readonly project_id: ProjectId | null;
   readonly project_name?: string;
   readonly role_name: string;
   readonly members: readonly AdminScimGroupMember[];
@@ -109,8 +109,8 @@ export interface AdminScimGroupBindingDraft {
   readonly id?: string;
   readonly displayName: string;
   readonly mode: AdminScimGroupBindingMode;
-  /** The project of a project binding; 0 for an administration binding. */
-  readonly projectId: ProjectId;
+  /** The project of a project binding; `null` for an administration binding. */
+  readonly projectId: ProjectId | null;
   readonly roleName: string;
 }
 
@@ -273,7 +273,7 @@ export function useSaveAdminScimGroupBinding(): UseMutationResult<
       const body = {
         display_name: draft.displayName,
         mode: draft.mode,
-        ...(draft.mode === "project" ? { project_id: draft.projectId } : {}),
+        ...(draft.mode === "project" ? { project_id: draft.projectId ?? undefined } : {}),
         role_name: draft.roleName,
         ...reasonFields(
           draft.id === undefined

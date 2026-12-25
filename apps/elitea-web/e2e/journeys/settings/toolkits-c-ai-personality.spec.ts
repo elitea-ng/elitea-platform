@@ -37,7 +37,7 @@
  *    "field":"default_summarization.summary_model_project_id"}
  *
  * Fixed at the wire boundary, not the form's own type: `deserializeMemoryBlocks`
- * now calls a new `projectIdField` helper that sends `Number(model_project_id)`
+ * now calls a new `projectIdField` helper that sends `model_project_id`
  * when it parses to an integer and OMITS the key otherwise (the server keeps
  * the stored value for an absent key, per its own doc comment) — `model_
  * project_id` itself stays the string id everywhere else in Formik state and

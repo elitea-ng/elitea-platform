@@ -14,27 +14,34 @@ import (
 	"encoding/json"
 	"errors"
 
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/deepwiki"
 	configurationapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/configurations"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/repos"
 )
 
+// askedToolkit is one (project, toolkit) read.
+type askedToolkit struct {
+	project objectids.ProjectID
+	toolkit objectids.ToolkitID
+}
+
 // fakeToolkits is the application-toolkit reader.
 type fakeToolkits struct {
-	rows map[int32]repos.CurrentToolkit
+	rows map[objectids.ToolkitID]repos.CurrentToolkit
 	// asked records every (project, toolkit) read, so a test can prove the
 	// row was read from the CALLER's project and not from anywhere else.
-	asked [][2]int32
+	asked []askedToolkit
 }
 
 func (f *fakeToolkits) Get(_ context.Context, projectID objectids.ProjectID, toolkitID objectids.ToolkitID) (repos.CurrentToolkit, error) {
-	f.asked = append(f.asked, [2]int32{int32(projectID.Int64()), int32(toolkitID.Int64())})
-	row, ok := f.rows[int32(toolkitID.Int64())]
+	f.asked = append(f.asked, askedToolkit{projectID, toolkitID})
+	row, ok := f.rows[toolkitID]
 	if !ok {
 		return repos.CurrentToolkit{}, repos.ErrCurrentToolkitNotFound
 	}
@@ -42,7 +49,7 @@ func (f *fakeToolkits) Get(_ context.Context, projectID objectids.ProjectID, too
 }
 
 // wikisToolkit is a stored Wikis toolkit row naming code toolkit 42.
-func wikisToolkit(id int32, toolkitType string, settings map[string]any) repos.CurrentToolkit {
+func wikisToolkit(id objectids.ToolkitID, toolkitType string, settings map[string]any) repos.CurrentToolkit {
 	return repos.CurrentToolkit{ID: id, Type: toolkitType, Settings: settings}
 }
 
@@ -112,7 +119,7 @@ func TestEachToolkitGetsItsOwnRewrite(t *testing.T) {
 		}
 		// Compared by BEHAVIOUR, not by function pointer: an empty body
 		// tells the three apart, because only the bucket rewrite accepts one.
-		_, _, err := chosen(context.Background(), body(t, map[string]any{}, nil), 7, 3)
+		_, _, err := chosen(context.Background(), body(t, map[string]any{}, nil), objectids.ProjectIDFromTestNumber(7), 3)
 		refused := err != nil
 		if tc.same && !refused {
 			t.Errorf("%s got a rewrite that does not require code_toolkit", tc.toolkit)
@@ -131,7 +138,7 @@ func TestAWikiQueryInvokeNeedsNoToolkitReference(t *testing.T) {
 	minter := &recordingMinter{}
 	rewriter := queryRewriter(t, &fakeToolkits{}, minter)
 	rewritten, grant, err := rewriter.For("wiki_query", "list_wikis")(
-		context.Background(), body(t, map[string]any{"llm_model": "gpt-4o"}, map[string]any{}), 7, 3)
+		context.Background(), body(t, map[string]any{"llm_model": "gpt-4o"}, map[string]any{}), objectids.ProjectIDFromTestNumber(7), 3)
 	if err != nil {
 		t.Fatalf("a wiki_query invoke was refused: %v", err)
 	}
@@ -162,7 +169,7 @@ func TestAClientsOwnLLMSettingsNeverSurvivesAWikiQueryInvoke(t *testing.T) {
 		body(t,
 			map[string]any{"llm_settings": map[string]any{"api_key": "attacker", "api_base": "http://evil"}},
 			map[string]any{"llm_settings": map[string]any{"api_key": "attacker-tool"}, "wiki_id": "x"}),
-		7, 3)
+		objectids.ProjectIDFromTestNumber(7), 3)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -183,13 +190,13 @@ func TestAClientsOwnLLMSettingsNeverSurvivesAWikiQueryInvoke(t *testing.T) {
 // ---------------------------------------------------------------------------
 
 func TestAWikisQueryReferenceExpandsTheReferencedToolkitsOwnCodeToolkit(t *testing.T) {
-	toolkits := &fakeToolkits{rows: map[int32]repos.CurrentToolkit{
-		9001: wikisToolkit(9001, "wikis_Wikis", map[string]any{
+	toolkits := &fakeToolkits{rows: map[objectids.ToolkitID]repos.CurrentToolkit{
+		objectids.ToolkitIDFromTestNumber(9001): wikisToolkit(objectids.ToolkitIDFromTestNumber(9001), "wikis_Wikis", map[string]any{
 			"code_toolkit": json.Number("42"), "repository": "octocat/hello", "active_branch": "trunk"}),
 	}}
 	rewriter := queryRewriter(t, toolkits, &recordingMinter{})
 	rewritten, _, err := rewriter.For("wikis_query", "ask")(context.Background(),
-		body(t, map[string]any{"wikis_toolkit": 9001}, map[string]any{"question": "?"}), 7, 3)
+		body(t, map[string]any{"wikis_toolkit": objectids.ToolkitIDFromTestNumber(9001)}, map[string]any{"question": "?"}), objectids.ProjectIDFromTestNumber(7), 3)
 	if err != nil {
 		t.Fatalf("a wikis_query invoke was refused: %v", err)
 	}
@@ -213,7 +220,7 @@ func TestAWikisQueryReferenceExpandsTheReferencedToolkitsOwnCodeToolkit(t *testi
 		t.Errorf("the referenced toolkit's own repository did not travel: %v", code)
 	}
 	// Read from the CALLER's project, and only the referenced toolkit.
-	if len(toolkits.asked) != 1 || toolkits.asked[0] != [2]int32{7, 9001} {
+	if len(toolkits.asked) != 1 || toolkits.asked[0] != (askedToolkit{objectids.ProjectIDFromTestNumber(7), objectids.ToolkitIDFromTestNumber(9001)}) {
 		t.Errorf("read %v", toolkits.asked)
 	}
 }
@@ -221,15 +228,15 @@ func TestAWikisQueryReferenceExpandsTheReferencedToolkitsOwnCodeToolkit(t *testi
 // TestTheCodeToolkitComesFromTheRowNotTheBody is the property that stops a
 // query toolkit being a way to expand ANY configuration in the project.
 func TestTheCodeToolkitComesFromTheRowNotTheBody(t *testing.T) {
-	toolkits := &fakeToolkits{rows: map[int32]repos.CurrentToolkit{
-		9001: wikisToolkit(9001, "wikis_Wikis", map[string]any{"code_toolkit": json.Number("42")}),
+	toolkits := &fakeToolkits{rows: map[objectids.ToolkitID]repos.CurrentToolkit{
+		objectids.ToolkitIDFromTestNumber(9001): wikisToolkit(objectids.ToolkitIDFromTestNumber(9001), "wikis_Wikis", map[string]any{"code_toolkit": json.Number("42")}),
 	}}
 	rewriter := queryRewriter(t, toolkits, &recordingMinter{})
 	// The body names a DIFFERENT code toolkit, and a repository of its own.
 	rewritten, _, err := rewriter.For("wikis_query", "ask")(context.Background(),
 		body(t, map[string]any{
-			"wikis_toolkit": 9001, "code_toolkit": 99, "repository": "attacker/repo",
-		}, nil), 7, 3)
+			"wikis_toolkit": objectids.ToolkitIDFromTestNumber(9001), "code_toolkit": 99, "repository": "attacker/repo",
+		}, nil), objectids.ProjectIDFromTestNumber(7), 3)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -247,13 +254,13 @@ func TestTheCodeToolkitComesFromTheRowNotTheBody(t *testing.T) {
 }
 
 func TestTheLegacyToolkitSpellingIsAcceptedAndThenRemoved(t *testing.T) {
-	toolkits := &fakeToolkits{rows: map[int32]repos.CurrentToolkit{
-		9001: wikisToolkit(9001, "deepwiki_Deepwiki", map[string]any{
+	toolkits := &fakeToolkits{rows: map[objectids.ToolkitID]repos.CurrentToolkit{
+		objectids.ToolkitIDFromTestNumber(9001): wikisToolkit(objectids.ToolkitIDFromTestNumber(9001), "deepwiki_Deepwiki", map[string]any{
 			"toolkit_configuration_code_toolkit": json.Number("42")}),
 	}}
 	rewriter := queryRewriter(t, toolkits, &recordingMinter{})
 	rewritten, _, err := rewriter.For("deepwiki_query", "ask")(context.Background(),
-		body(t, map[string]any{"deepwiki_toolkit": 9001}, nil), 7, 3)
+		body(t, map[string]any{"deepwiki_toolkit": objectids.ToolkitIDFromTestNumber(9001)}, nil), objectids.ProjectIDFromTestNumber(7), 3)
 	if err != nil {
 		t.Fatalf("the pre-rename spelling was refused: %v", err)
 	}
@@ -269,11 +276,11 @@ func TestTheLegacyToolkitSpellingIsAcceptedAndThenRemoved(t *testing.T) {
 }
 
 func TestAWikisQueryReferenceIsRefusedForEveryReasonACallerCanFix(t *testing.T) {
-	toolkits := &fakeToolkits{rows: map[int32]repos.CurrentToolkit{
-		9001: wikisToolkit(9001, "wikis_Wikis", map[string]any{"code_toolkit": json.Number("42")}),
-		9002: wikisToolkit(9002, "github", map[string]any{"code_toolkit": json.Number("42")}),
-		9003: wikisToolkit(9003, "wikis_Wikis", map[string]any{}),
-		9004: wikisToolkit(9004, "wikis_Wikis", map[string]any{"code_toolkit": json.Number("77")}),
+	toolkits := &fakeToolkits{rows: map[objectids.ToolkitID]repos.CurrentToolkit{
+		objectids.ToolkitIDFromTestNumber(9001): wikisToolkit(objectids.ToolkitIDFromTestNumber(9001), "wikis_Wikis", map[string]any{"code_toolkit": json.Number("42")}),
+		objectids.ToolkitIDFromTestNumber(9002): wikisToolkit(objectids.ToolkitIDFromTestNumber(9002), "github", map[string]any{"code_toolkit": json.Number("42")}),
+		objectids.ToolkitIDFromTestNumber(9003): wikisToolkit(objectids.ToolkitIDFromTestNumber(9003), "wikis_Wikis", map[string]any{}),
+		objectids.ToolkitIDFromTestNumber(9004): wikisToolkit(objectids.ToolkitIDFromTestNumber(9004), "wikis_Wikis", map[string]any{"code_toolkit": json.Number("77")}),
 	}}
 	minter := &recordingMinter{}
 	rewriter := queryRewriter(t, toolkits, minter)
@@ -286,12 +293,12 @@ func TestAWikisQueryReferenceIsRefusedForEveryReasonACallerCanFix(t *testing.T) 
 		{"an expanded object a client pushed", map[string]any{
 			"wikis_toolkit": map[string]any{"code_toolkit": map[string]any{"github_configuration": map[string]any{"access_token": "theirs"}}},
 		}, deepwiki.ErrInvokeRejected},
-		{"a toolkit the project does not have", map[string]any{"wikis_toolkit": 4242}, deepwiki.ErrWikisToolkitNotResolvable},
-		{"a toolkit that is not a Wikis toolkit", map[string]any{"wikis_toolkit": 9002}, deepwiki.ErrWikisToolkitNotResolvable},
-		{"a Wikis toolkit naming no code toolkit", map[string]any{"wikis_toolkit": 9003}, deepwiki.ErrWikisToolkitNotResolvable},
-		{"a code toolkit that is not a repository configuration", map[string]any{"wikis_toolkit": 9004}, deepwiki.ErrToolkitNotResolvable},
+		{"a toolkit the project does not have", map[string]any{"wikis_toolkit": objectids.ToolkitIDFromTestNumber(4242)}, deepwiki.ErrWikisToolkitNotResolvable},
+		{"a toolkit that is not a Wikis toolkit", map[string]any{"wikis_toolkit": objectids.ToolkitIDFromTestNumber(9002)}, deepwiki.ErrWikisToolkitNotResolvable},
+		{"a Wikis toolkit naming no code toolkit", map[string]any{"wikis_toolkit": objectids.ToolkitIDFromTestNumber(9003)}, deepwiki.ErrWikisToolkitNotResolvable},
+		{"a code toolkit that is not a repository configuration", map[string]any{"wikis_toolkit": objectids.ToolkitIDFromTestNumber(9004)}, deepwiki.ErrToolkitNotResolvable},
 	} {
-		_, _, err := rewriter.For("wikis_query", "ask")(context.Background(), body(t, tc.parameters, nil), 7, 3)
+		_, _, err := rewriter.For("wikis_query", "ask")(context.Background(), body(t, tc.parameters, nil), objectids.ProjectIDFromTestNumber(7), 3)
 		if !errors.Is(err, tc.is) {
 			t.Errorf("%s: got %v, want %v", tc.name, err, tc.is)
 		}
@@ -308,12 +315,12 @@ func TestADeploymentThatCannotReadToolkitsSaysSoRatherThanFailingToBoot(t *testi
 	rewriter := queryRewriter(t, nil, &recordingMinter{})
 	// Wikis and wiki_query still work.
 	if _, _, err := rewriter.For("wiki_query", "list_wikis")(
-		context.Background(), body(t, map[string]any{}, nil), 7, 3); err != nil {
+		context.Background(), body(t, map[string]any{}, nil), objectids.ProjectIDFromTestNumber(7), 3); err != nil {
 		t.Fatalf("wiki_query was refused without a toolkit reader: %v", err)
 	}
 	// wikis_query is refused, as unavailable rather than as the caller's fault.
 	_, _, err := rewriter.For("wikis_query", "ask")(
-		context.Background(), body(t, map[string]any{"wikis_toolkit": 9001}, nil), 7, 3)
+		context.Background(), body(t, map[string]any{"wikis_toolkit": objectids.ToolkitIDFromTestNumber(9001)}, nil), objectids.ProjectIDFromTestNumber(7), 3)
 	// Unavailable, not the caller's fault: invokeError maps that to 503,
 	// which is what tells an operator to look at their own composition
 	// rather than telling the user their request was wrong.
@@ -327,18 +334,18 @@ func TestADeploymentThatCannotReadToolkitsSaysSoRatherThanFailingToBoot(t *testi
 // through the SAME resolver, so the allowlist still runs before any decrypt.
 func TestARefusedHostIsNeverDecryptedThroughAQueryToolkit(t *testing.T) {
 	resolver, unsecreter := testResolver(t, map[int32]configurationapp.CurrentConfiguration{
-		42: githubToolkit(42, 7, "https://ghe.attacker.example"),
+		42: githubToolkit(42, objectids.ProjectIDFromTestNumber(7), "https://ghe.attacker.example"),
 	}, "github.com,api.github.com")
 	built, err := deepwiki.NewInvokeRewriter(resolver, &fakeToolkits{
-		rows: map[int32]repos.CurrentToolkit{
-			9001: wikisToolkit(9001, "wikis_Wikis", map[string]any{"code_toolkit": json.Number("42")}),
+		rows: map[objectids.ToolkitID]repos.CurrentToolkit{
+			objectids.ToolkitIDFromTestNumber(9001): wikisToolkit(objectids.ToolkitIDFromTestNumber(9001), "wikis_Wikis", map[string]any{"code_toolkit": json.Number("42")}),
 		},
 	}, &recordingMinter{}, time.Hour)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if _, _, err := built.For("wikis_query", "ask")(
-		context.Background(), body(t, map[string]any{"wikis_toolkit": 9001}, nil), 7, 3,
+		context.Background(), body(t, map[string]any{"wikis_toolkit": objectids.ToolkitIDFromTestNumber(9001)}, nil), objectids.ProjectIDFromTestNumber(7), 3,
 	); !errors.Is(err, deepwiki.ErrEgressRefused) {
 		t.Fatalf("a host off the allowlist was accepted: %v", err)
 	}

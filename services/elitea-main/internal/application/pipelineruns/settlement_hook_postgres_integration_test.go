@@ -29,7 +29,6 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/testpg"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -38,6 +37,9 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/testpg"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -50,11 +52,9 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/events"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/dbtest"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/repos"
-	platformmigrations "github.com/elitea-ng/elitea-platform/services/elitea-main/migrations"
 )
 
 const pipelineRunsDatabaseURLEnv = "ELITEA_TEST_DATABASE_URL"
-const pipelineRunsBootstrapSchema = "../../infra/db/migrations/001_initial.sql"
 
 var pipelineRunsTemplate string
 
@@ -64,12 +64,6 @@ func TestMain(m *testing.M) {
 		os.Exit(m.Run())
 	}
 
-	bootstrap, err := os.ReadFile(pipelineRunsBootstrapSchema)
-	if err != nil {
-		fmt.Fprintf(os.Stderr, "read bootstrap schema: %v\n", err)
-		os.Exit(1)
-	}
-
 	ctx, cancel := dbtest.BuildContext(context.Background())
 	adminPool, err := pgxpool.New(ctx, databaseURL)
 	if err != nil {
@@ -77,10 +71,7 @@ func TestMain(m *testing.M) {
 		cancel()
 		os.Exit(1)
 	}
-	templateName, err := dbtest.EnsureTemplate(ctx, adminPool, dbtest.Spec{
-		Files: platformmigrations.Files,
-		Seed:  string(bootstrap),
-	})
+	templateName, err := dbtest.EnsureTemplate(ctx, adminPool, dbtest.ConvertedSpec())
 	adminPool.Close()
 	cancel()
 	if err != nil {
@@ -204,7 +195,7 @@ func TestPipelineRunSucceededReachesAWebhookReceiverSignedAndLogged(t *testing.T
 	pipelineRunsRepo := repos.NewPipelineRunsRepo(pool)
 	hook := pipelineruns.NewSettlementHook(pipelineRunsRepo, domainEvents)
 
-	const projectID = "9201"
+	const projectID = "00000000-0000-0000-0000-000000009201"
 	registered, err := webhooksRepo.Create(ctx, projectID, webhook.Webhook{
 		URL:    server.URL,
 		Events: []string{"pipeline.run.succeeded"},
@@ -219,8 +210,8 @@ func TestPipelineRunSucceededReachesAWebhookReceiverSignedAndLogged(t *testing.T
 	if err := pipelineRunsRepo.RecordRunStart(ctx, pipelineruns.Run{
 		ExecutionID:      executionID,
 		ProjectID:        projectID,
-		ApplicationID:    42,
-		VersionID:        3,
+		ApplicationID:    objectids.ApplicationIDFromTestNumber(42),
+		VersionID:        objectids.ApplicationVersionIDFromTestNumber(3),
 		ConversationUUID: "conv-pipeline-succeeded",
 		Origin:           "Webhook",
 	}); err != nil {
@@ -286,8 +277,8 @@ func TestPipelineRunFailedCarriesTheErrorSummaryToTheReceiver(t *testing.T) {
 	pipelineRunsRepo := repos.NewPipelineRunsRepo(pool)
 	hook := pipelineruns.NewSettlementHook(pipelineRunsRepo, domainEvents)
 
-	// A numeric id: the project vault is keyed by one.
-	const projectID = "9202"
+	// A project GUID: the project vault is keyed by one.
+	const projectID = "00000000-0000-0000-0000-000000009202"
 	registered, err := webhooksRepo.Create(ctx, projectID, webhook.Webhook{
 		URL:    server.URL,
 		Events: []string{"pipeline.run.failed"},
@@ -300,7 +291,7 @@ func TestPipelineRunFailedCarriesTheErrorSummaryToTheReceiver(t *testing.T) {
 
 	const executionID = "exec-pipeline-failed"
 	if err := pipelineRunsRepo.RecordRunStart(ctx, pipelineruns.Run{
-		ExecutionID: executionID, ProjectID: projectID, ApplicationID: 1, VersionID: 1, ConversationUUID: "conv-pipeline-failed", Origin: "Schedule",
+		ExecutionID: executionID, ProjectID: projectID, ApplicationID: objectids.ApplicationIDFromTestNumber(1), VersionID: objectids.ApplicationVersionIDFromTestNumber(1), ConversationUUID: "conv-pipeline-failed", Origin: "Schedule",
 	}); err != nil {
 		t.Fatalf("RecordRunStart: %v", err)
 	}
@@ -361,7 +352,7 @@ func TestPipelineRunOutcomeIsNotEmittedTwiceForAReplayedSettlement(t *testing.T)
 	pipelineRunsRepo := repos.NewPipelineRunsRepo(pool)
 	hook := pipelineruns.NewSettlementHook(pipelineRunsRepo, domainEvents)
 
-	const projectID = "9203"
+	const projectID = "00000000-0000-0000-0000-000000009203"
 	registered, err := webhooksRepo.Create(ctx, projectID, webhook.Webhook{
 		URL: server.URL, Events: []string{"pipeline.run.succeeded"}, Secret: "pipeline-replay-secret", Active: true,
 	})
@@ -370,7 +361,7 @@ func TestPipelineRunOutcomeIsNotEmittedTwiceForAReplayedSettlement(t *testing.T)
 	}
 	const executionID = "exec-pipeline-replay"
 	if err := pipelineRunsRepo.RecordRunStart(ctx, pipelineruns.Run{
-		ExecutionID: executionID, ProjectID: projectID, ApplicationID: 1, VersionID: 1, ConversationUUID: "conv-replay", Origin: "Webhook",
+		ExecutionID: executionID, ProjectID: projectID, ApplicationID: objectids.ApplicationIDFromTestNumber(1), VersionID: objectids.ApplicationVersionIDFromTestNumber(1), ConversationUUID: "conv-replay", Origin: "Webhook",
 	}); err != nil {
 		t.Fatalf("RecordRunStart: %v", err)
 	}

@@ -5,10 +5,11 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
-	domain "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/noderecovery"
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/storage"
 	"strings"
 	"testing"
+
+	domain "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/noderecovery"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/storage"
 )
 
 func TestNodeRecoveryResultReadUsesExactAuthorizedOwnerProof(t *testing.T) {

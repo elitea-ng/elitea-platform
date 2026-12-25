@@ -9,8 +9,8 @@ import { renderHookWithProviders } from '../__tests__/testUtils';
 import { usePipelineTriggers } from './usePipelineTriggers';
 
 const BASE = '/api/v2';
-const PROJECT_ID = '1';
-const VERSION_ID = 7;
+const PROJECT_ID = '00000001-0000-4000-8001-000000000000';
+const VERSION_ID = '00000007-0000-4000-8001-000000000000';
 const SCHEDULE_URL = `${BASE}/pipeline_schedules/prompt_lib/${PROJECT_ID}/${VERSION_ID}`;
 const TRIGGER_URL = `${BASE}/pipeline_triggers/prompt_lib/${PROJECT_ID}/${VERSION_ID}`;
 
@@ -26,7 +26,7 @@ describe('usePipelineTriggers', () => {
   it('reads both facilities independently', async () => {
     server.use(
       http.get(SCHEDULE_URL, () => HttpResponse.json({ configured: true, active: true, cron: '0 9 * * 1' })),
-      http.get(TRIGGER_URL, () => HttpResponse.json({ configured: true, token_id: 'tok', url: '/api/v2/pipeline_trigger/1/tok' })),
+      http.get(TRIGGER_URL, () => HttpResponse.json({ configured: true, token_id: 'tok', url: '/api/v2/pipeline_trigger/00000001-0000-4000-8001-000000000000/tok' })),
     );
 
     const { result } = renderHookWithProviders(() => usePipelineTriggers(PROJECT_ID, VERSION_ID));

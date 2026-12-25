@@ -10,22 +10,22 @@ function version(overrides: Record<string, unknown> = {}): ApplicationVersionDet
     id: '7',
     name: 'base',
     instructions: 'Be helpful.',
-    llm_settings: { model_name: 'qwen3.5', model_project_id: 17, max_tokens: -1, temperature: 0.6 },
+    llm_settings: { model_name: 'qwen3.5', model_project_id: '00000017-0000-4000-8001-000000000000', max_tokens: -1, temperature: 0.6 },
     meta: { step_limit: 25, internal_tools: [] },
     ...overrides,
   } as unknown as ApplicationVersionDetail;
 }
 
-const PICKED = { model_name: 'gpt-4o', model_project_id: 3, max_tokens: 4096, temperature: 0.2 };
+const PICKED = { model_name: 'gpt-4o', model_project_id: '00000003-0000-4000-8001-000000000000', max_tokens: 4096, temperature: 0.2 };
 
 describe('useEditApplicationVersionFields — llmSettings', () => {
   it('seeds from the version, coercing a stringified model_project_id', () => {
     const { result } = renderHook(() =>
-      useEditApplicationVersionFields(version({ llm_settings: { model_name: 'qwen3.5', model_project_id: '17' } })),
+      useEditApplicationVersionFields(version({ llm_settings: { model_name: 'qwen3.5', model_project_id: '00000017-0000-4000-8001-000000000000' } })),
     );
     expect(result.current.fields.llmSettings).toEqual({
       model_name: 'qwen3.5',
-      model_project_id: 17,
+      model_project_id: '00000017-0000-4000-8001-000000000000',
       max_tokens: -1,
     });
     expect(result.current.isDirty).toBe(false);
@@ -91,7 +91,7 @@ describe('useEditApplicationVersionFields — llmSettings', () => {
     act(() => {
       result.current.applyFieldChange('version_details.llm_settings', {
         model_name: 'qwen3.5',
-        model_project_id: 17,
+        model_project_id: '00000017-0000-4000-8001-000000000000',
         max_tokens: -1,
         temperature: 0.6,
       });
@@ -113,7 +113,7 @@ describe('useEditApplicationVersionFields — llmSettings', () => {
     expect(owned).toBe(true);
     expect(result.current.fields.llmSettings).toEqual({
       model_name: 'qwen3.5',
-      model_project_id: 17,
+      model_project_id: '00000017-0000-4000-8001-000000000000',
       max_tokens: 8192,
       temperature: 0.6,
     });
@@ -127,7 +127,7 @@ describe('useEditApplicationVersionFields — llmSettings', () => {
   it('a fanned-out temperature write replaces a stored reasoning_effort, and the reverse', () => {
     const { result } = renderHook(() =>
       useEditApplicationVersionFields(
-        version({ llm_settings: { model_name: 'qwen3.5', model_project_id: 17, reasoning_effort: 'high' } }),
+        version({ llm_settings: { model_name: 'qwen3.5', model_project_id: '00000017-0000-4000-8001-000000000000', reasoning_effort: 'high' } }),
       ),
     );
 
@@ -191,12 +191,12 @@ describe('useEditApplicationVersionFields — llmSettings', () => {
       result.current.applyFieldChange('version_details.llm_settings', PICKED);
     });
     rerender({
-      active: version({ id: '8', llm_settings: { model_name: 'claude', model_project_id: 5 } }),
+      active: version({ id: '8', llm_settings: { model_name: 'claude', model_project_id: '00000005-0000-4000-8001-000000000000' } }),
     });
 
     expect(result.current.fields.llmSettings).toEqual({
       model_name: 'claude',
-      model_project_id: 5,
+      model_project_id: '00000005-0000-4000-8001-000000000000',
       max_tokens: -1,
     });
     expect(result.current.isDirty).toBe(false);

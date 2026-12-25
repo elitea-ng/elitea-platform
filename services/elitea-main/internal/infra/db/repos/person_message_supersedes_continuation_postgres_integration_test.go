@@ -2,6 +2,7 @@ package repos
 
 import (
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"strings"
 	"testing"
 
@@ -25,7 +26,7 @@ func (f *turnFixture) asLink(index int) (root string) {
 	}
 	f.exec(`INSERT INTO elitea_runtime.run_chains (root_execution_id, project_id, owner_user_id, conversation_uuid, origin,
   grant_id, grant_json, max_continuations, deadline, last_execution_id)
-VALUES ($1, 1, 7, $2::uuid, 'cloud', gen_random_uuid(), '{}'::jsonb, 5, now() + interval '1 hour', $3)`,
+VALUES ($1, '00000000-0000-0000-0000-000000000001', 7, $2::uuid, 'cloud', gen_random_uuid(), '{}'::jsonb, 5, now() + interval '1 hour', $3)`,
 		root, f.conversation, f.execution)
 	f.exec(`INSERT INTO elitea_runtime.run_chain_links (execution_id, root_execution_id, continuation_index, kind)
 VALUES ($1, $1, 0, 'root')`, root)
@@ -40,10 +41,10 @@ VALUES ($1, $2, $3, 'step_limit')`, f.execution, root, index)
 func (f *turnFixture) writes(text string) {
 	f.t.Helper()
 	var item int64
-	f.scan(&item, `INSERT INTO p_1.chat_message_items (uuid, item_type, order_index, meta, message_group_id, created_at)
+	f.scan(&item, `INSERT INTO p_00000000000000000000000000000001.chat_message_items (uuid, item_type, order_index, meta, message_group_id, created_at)
 SELECT gen_random_uuid(), 'text_message', 0, '{}'::jsonb, id, now() AT TIME ZONE 'UTC'
-FROM p_1.chat_message_group WHERE uuid = $1::uuid RETURNING id`, f.response)
-	f.exec(`INSERT INTO p_1.chat_messages_text (id, content) VALUES ($1, $2)`, item, text)
+FROM p_00000000000000000000000000000001.chat_message_group WHERE uuid = $1::uuid RETURNING id`, f.response)
+	f.exec(`INSERT INTO p_00000000000000000000000000000001.chat_messages_text (id, content) VALUES ($1, $2)`, item, text)
 }
 
 func (f *turnFixture) desiredState() (state string) {
@@ -75,9 +76,9 @@ func TestAPersonsMessageStopsAnAutomaticContinuation(t *testing.T) {
 			if state := f.desiredState(); state != "CANCELLED" {
 				t.Fatalf("the continuation's run = %s", state)
 			}
-			assertPostgresCount(t, t.Context(), f.pool, 1, `SELECT count(*) FROM p_1.chat_message_group
+			assertPostgresCount(t, t.Context(), f.pool, 1, `SELECT count(*) FROM p_00000000000000000000000000000001.chat_message_group
 WHERE uuid = $1::uuid AND NOT is_streaming AND (meta ->> 'is_error')::boolean = FALSE`, f.response)
-			assertPostgresCount(t, t.Context(), f.pool, 1, `SELECT count(*) FROM p_1.chat_messages_text WHERE content = 'Some of the work'`)
+			assertPostgresCount(t, t.Context(), f.pool, 1, `SELECT count(*) FROM p_00000000000000000000000000000001.chat_messages_text WHERE content = 'Some of the work'`)
 			if end := f.chainEnd(root); end == nil || *end != "cancelled" {
 				t.Fatalf("chain end = %v", end)
 			}
@@ -98,8 +99,8 @@ func TestAnEmptyContinuationThatAMessageStopsLeavesNoBlankTurn(t *testing.T) {
 	if _, err := f.askAgent(ids); err != nil {
 		t.Fatal(err)
 	}
-	assertPostgresCount(t, t.Context(), f.pool, 0, `SELECT count(*) FROM p_1.chat_message_group WHERE uuid = $1::uuid`, f.response)
-	assertPostgresCount(t, t.Context(), f.pool, 0, `SELECT count(*) FROM p_1.chat_message_group WHERE uuid = $1::uuid`, f.question)
+	assertPostgresCount(t, t.Context(), f.pool, 0, `SELECT count(*) FROM p_00000000000000000000000000000001.chat_message_group WHERE uuid = $1::uuid`, f.response)
+	assertPostgresCount(t, t.Context(), f.pool, 0, `SELECT count(*) FROM p_00000000000000000000000000000001.chat_message_group WHERE uuid = $1::uuid`, f.question)
 	f.turnsInOrder(ids)
 }
 
@@ -120,7 +121,7 @@ func TestAPersonsMessageDoesNotStopAnAnswerThePersonAskedFor(t *testing.T) {
 			if state := f.desiredState(); state != "RUNNING" {
 				t.Fatalf("the run = %s", state)
 			}
-			assertPostgresCount(t, t.Context(), f.pool, 1, `SELECT count(*) FROM p_1.chat_message_group WHERE uuid = $1::uuid AND is_streaming`, f.response)
+			assertPostgresCount(t, t.Context(), f.pool, 1, `SELECT count(*) FROM p_00000000000000000000000000000001.chat_message_group WHERE uuid = $1::uuid AND is_streaming`, f.response)
 			if index >= 0 {
 				if end := f.chainEnd(root); end != nil {
 					t.Fatalf("chain end = %v", *end)
@@ -138,8 +139,8 @@ func TestOnlyAPersonsMessageStopsAContinuation(t *testing.T) {
 	ids := f.newTurnIDs()
 	_, err := f.submit(agentexecutionapp.SubmitRequest{IdempotencyKey: ids.question, TriggerOrigin: "schedule",
 		CurrentTurn: &agentexecutionapp.CurrentApplicationTurn{
-			ProjectID: 1, ActorUserID: interruptAsker, ConversationUUID: f.conversation,
-			TargetParticipantID: f.application, ApplicationID: 1, ApplicationVersionID: 41,
+			ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: interruptAsker, ConversationUUID: f.conversation,
+			TargetParticipantID: f.application, ApplicationID: objectids.ApplicationIDFromTestNumber(1), ApplicationVersionID: objectids.ApplicationVersionIDFromTestNumber(41),
 			QuestionID: ids.question, QuestionItemID: ids.item, ResponseMessageID: ids.response,
 			QuestionMeta: []byte(`{}`), UserInput: "Run",
 		}}, ids.response, ids.question, true)
@@ -158,7 +159,7 @@ func TestAPersonsMessageEndsAChainThatWaitsForItsNextLink(t *testing.T) {
 	f := newTurnFixture(t)
 	root := f.asLink(0)
 	f.answeredLater()
-	f.exec(`UPDATE p_1.chat_message_group SET is_streaming = FALSE WHERE uuid = $1::uuid`, f.response)
+	f.exec(`UPDATE p_00000000000000000000000000000001.chat_message_group SET is_streaming = FALSE WHERE uuid = $1::uuid`, f.response)
 	closeOpen(t, f.interruptHarness, f.response, domain.StateCancelled, domain.Closer{ActorUserID: interruptOwner})
 	ids := f.newTurnIDs()
 	if _, err := f.askAgent(ids); err != nil {
@@ -177,7 +178,7 @@ func TestARefusalOtherThanTheStreamingAnswerStopsNothing(t *testing.T) {
 	f.asLink(1)
 	repository := &CurrentAgentStartRepository{projects: f.repo.projects}
 	stopped := false
-	err := repository.resolveAfterCurrentResponseSettles(t.Context(), 1, mustCurrentPGUUID(t, f.conversation),
+	err := repository.resolveAfterCurrentResponseSettles(t.Context(), objectids.ProjectIDFromTestNumber(1), mustConversationID(t, f.conversation),
 		func() error {
 			return agentexecutionapp.UnsupportedStartRefused(agentexecutionapp.RefusalConversationMissing)
 		},
@@ -195,7 +196,7 @@ func TestARefusalOtherThanTheStreamingAnswerStopsNothing(t *testing.T) {
 func TestAPersonsMessageClosesAPausedContinuationAndItsChain(t *testing.T) {
 	f := newTurnFixture(t)
 	root := f.asLink(1)
-	f.exec(`UPDATE p_1.chat_message_group SET is_streaming = FALSE WHERE uuid = $1::uuid`, f.response)
+	f.exec(`UPDATE p_00000000000000000000000000000001.chat_message_group SET is_streaming = FALSE WHERE uuid = $1::uuid`, f.response)
 	ids := f.newTurnIDs()
 	if _, err := f.askAgent(ids); err != nil {
 		t.Fatal(err)
@@ -215,18 +216,18 @@ func TestTheResolveOfAPersonsMessageStopsAContinuationInsteadOfWaiting(t *testin
 	f.asLink(1)
 	repository := &CurrentAgentStartRepository{projects: f.repo.projects}
 	attempts := 0
-	err := repository.resolveAfterCurrentResponseSettles(t.Context(), 1, mustCurrentPGUUID(t, f.conversation),
+	err := repository.resolveAfterCurrentResponseSettles(t.Context(), objectids.ProjectIDFromTestNumber(1), mustConversationID(t, f.conversation),
 		func() error {
 			attempts++
 			var streaming int
-			f.scan(&streaming, `SELECT count(*) FROM p_1.chat_message_group WHERE conversation_id = $1 AND is_streaming`, f.conversationID)
+			f.scan(&streaming, `SELECT count(*) FROM p_00000000000000000000000000000001.chat_message_group WHERE conversation_id = $1 AND is_streaming`, f.conversationID)
 			if streaming > 0 {
 				return agentexecutionapp.UnsupportedStartRefused(agentexecutionapp.RefusalAnswerInProgress)
 			}
 			return nil
 		},
 		func() (bool, error) {
-			return repository.stopAutomaticContinuation(t.Context(), 1, f.conversation, interruptAsker)
+			return repository.stopAutomaticContinuation(t.Context(), objectids.ProjectIDFromTestNumber(1), f.conversation, interruptAsker)
 		})
 	if err != nil || attempts != 2 {
 		t.Fatalf("resolve = %v after %d attempts", err, attempts)
@@ -249,7 +250,7 @@ func TestAMessageAndTheEndOfTheContinuationOverlap(t *testing.T) {
 			f.writes("Done")
 			ids := f.newTurnIDs()
 			project, settlement := frame.prepare(f.terminalHarness, f.key)
-			f.overlap("p_1.chat_message_group", project, func() error { _, err := f.askAgent(ids); return err })
+			f.overlap("p_00000000000000000000000000000001.chat_message_group", project, func() error { _, err := f.askAgent(ids); return err })
 			f.inbox(1)
 			f.settle(settlement, frame.settlement)
 			f.turnsInOrder(ids)
@@ -287,7 +288,7 @@ func TestTwoMessagesAtOnceStopAContinuationOnce(t *testing.T) {
 	f.asLink(1)
 	f.writes("Some of the work")
 	first, second := f.newTurnIDs(), f.newTurnIDs()
-	firstErr, secondErr := f.overlapResults("p_1.chat_conversations",
+	firstErr, secondErr := f.overlapResults("p_00000000000000000000000000000001.chat_conversations",
 		func() error { _, err := f.askAgent(first); return err },
 		func() error { _, err := f.askModel(second); return err })
 	if firstErr != nil || !errors.Is(secondErr, agentexecutionapp.ErrUnsupportedCurrentAgentStart) {
@@ -309,7 +310,7 @@ func TestTheCostOfAStoppedContinuationIsKept(t *testing.T) {
 	f.writes("Some of the work")
 	f.exec(`INSERT INTO gateway.llm_request_logs
     (occurred_at, project_id, user_id, route, method, status, duration_ms, provider, model, execution_id, operation, cost_usd)
-VALUES (now(), 1, $2, '/tools', 'POST', 200, 10, 'firecrawl', 'scrape', $1, 'tool', 0.5)`, f.execution, interruptAsker)
+VALUES (now(), '00000000-0000-0000-0000-000000000001', $2, '/tools', 'POST', 200, 10, 'firecrawl', 'scrape', $1, 'tool', 0.5)`, f.execution, interruptAsker)
 	if _, err := f.askAgent(f.newTurnIDs()); err != nil {
 		t.Fatal(err)
 	}

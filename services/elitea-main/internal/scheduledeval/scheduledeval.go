@@ -66,7 +66,7 @@ const (
 
 // Version is the default version of an agent as a run would measure it.
 type Version struct {
-	ID           int64
+	ID           objectids.ApplicationVersionID
 	Instructions string
 	ModelName    string
 }
@@ -100,7 +100,7 @@ type Run struct {
 }
 
 func (m *Mark) matches(version Version) bool {
-	return m != nil && m.VersionID == objectids.ApplicationVersionIDFromInt64(version.ID) && m.Digest == version.Digest()
+	return m != nil && m.VersionID == version.ID && m.Digest == version.Digest()
 }
 
 // Agent names an agent of a project.
@@ -228,7 +228,7 @@ func (s *Scheduler) Pass(ctx context.Context) (Result, error) {
 	}
 	versions := s.defaultVersions(ctx, candidates)
 	full := false
-	fullProjects := map[int64]bool{}
+	fullProjects := map[objectids.ProjectID]bool{}
 	for _, candidate := range candidates {
 		if ctx.Err() != nil {
 			return result, ctx.Err()
@@ -242,7 +242,7 @@ func (s *Scheduler) Pass(ctx context.Context) (Result, error) {
 			s.observe(ctx, candidate, nil, now, now)
 			continue
 		}
-		seen, seenSince := &Mark{VersionID: objectids.ApplicationVersionIDFromInt64(version.ID), Digest: version.Digest()}, now
+		seen, seenSince := &Mark{VersionID: version.ID, Digest: version.Digest()}, now
 		if candidate.Seen.matches(version) {
 			seenSince = candidate.SeenSince
 		}
@@ -256,7 +256,7 @@ func (s *Scheduler) Pass(ctx context.Context) (Result, error) {
 			continue
 		}
 		editing := reason != faults.EvaluationScheduleStale && now.Sub(seenSince) < QuietPeriod
-		if editing || full || fullProjects[candidate.TenantProjectID.Int64()] {
+		if editing || full || fullProjects[candidate.TenantProjectID] {
 			result.Waiting++
 			continue
 		}
@@ -267,7 +267,7 @@ func (s *Scheduler) Pass(ctx context.Context) (Result, error) {
 			full = true
 			result.Waiting++
 		case errors.Is(err, ErrProjectFull):
-			fullProjects[candidate.TenantProjectID.Int64()] = true
+			fullProjects[candidate.TenantProjectID] = true
 			result.Waiting++
 		case err != nil:
 			s.logger.Error("scheduled evaluation: could not attempt an agent",
@@ -455,7 +455,7 @@ var runSpace = uuid.MustParse("0b6b9c0e-6f0b-4d53-9b6e-3f8a5b4c4162")
 // attempt, so a process that finds an open attempt finds its runs too, and the
 // unique uuid column refuses a second copy of a run.
 func runUUID(agent Agent, attempt int64, n int) string {
-	return uuid.NewSHA1(runSpace, fmt.Appendf(nil, "%d:%d:%d:%d",
+	return uuid.NewSHA1(runSpace, fmt.Appendf(nil, "%s:%s:%d:%d",
 		agent.TenantProjectID, agent.ApplicationID, attempt, n)).String()
 }
 
@@ -491,7 +491,7 @@ func (s *Scheduler) recordRun(ctx context.Context, agent Agent, attempt int64, r
 // release gate use, so the budget check and the run bounds are the same. The
 // definition is frozen: an edit after this moment changes nothing in the run.
 func (s *Scheduler) startRun(ctx context.Context, agent Agent, actorID int64, version Version, suite releasegate.SuiteConfig, runUUID string) (int64, error) {
-	project := strconv.FormatInt(agent.TenantProjectID.Int64(), 10)
+	project := agent.TenantProjectID.String()
 	exhausted, err := s.budget.ProjectBudgetExhausted(ctx, project)
 	if err != nil {
 		return 0, fmt.Errorf("read the project's budget: %w", err)
@@ -501,8 +501,8 @@ func (s *Scheduler) startRun(ctx context.Context, agent Agent, actorID int64, ve
 	}
 	application, versionID, actor := agent.ApplicationID, version.ID, int(actorID)
 	input := evaluation.RunStartInput{
-		DatasetID: strconv.FormatInt(suite.DatasetID, 10), ApplicationID: new(objectids.ApplicationIDFromInt64(int64(application))),
-		ApplicationVersionID: new(objectids.ApplicationVersionIDFromInt64(int64(versionID))), DimensionIDs: suite.DimensionIDs(),
+		DatasetID: strconv.FormatInt(suite.DatasetID, 10), ApplicationID: new(application),
+		ApplicationVersionID: new(versionID), DimensionIDs: suite.DimensionIDs(),
 		TriggerType: evaluation.RunTriggerOfflineBatch, UUID: runUUID,
 	}
 	input.Normalize()

@@ -31,7 +31,7 @@ use tonic::{Code, Request};
 
 const GOLDEN: &str = include_str!("testdata/metrics-families.txt");
 const TOKEN: &str = "token-metrics";
-const PROJECT: i64 = 303;
+const PROJECT: u128 = 303;
 const NAMESPACE: &str = "7d3f8c1e-6c1a-4d8e-9b1a-2f6d1c3e4a5f";
 
 struct OneToken;
@@ -40,7 +40,7 @@ struct OneToken;
 impl Introspector for OneToken {
     async fn introspect(&self, token: &str) -> Result<Option<TokenGrant>, IntrospectError> {
         Ok((token == TOKEN).then(|| TokenGrant {
-            project_id: ProjectId::from_i64(PROJECT),
+            project_id: ProjectId::from_test_number(PROJECT),
             principal: format!("user:{PROJECT}"),
             kind: pb::TokenKind::WorkerClaim,
             expires_at_unix: unix_now() + 3600,
@@ -146,7 +146,7 @@ async fn scrape(address: SocketAddr) -> String {
 fn count(token: Option<&str>) -> Request<pb::CountRequest> {
     let mut request = Request::new(pb::CountRequest {
         scope: Some(pb::Scope {
-            project_id: PROJECT,
+            project_id: ProjectId::from_test_number(PROJECT).to_string(),
             source: pb::Source::ToolkitIndex.into(),
             namespace_ids: vec![NAMESPACE.to_owned()],
             ..pb::Scope::default()

@@ -59,7 +59,7 @@ describe("receipt-bound trace races", () => {
     });
     server.use(
       http.get(
-        "/api/v2/elitea_core/message_traces/prompt_lib/1/42",
+        "/api/v2/elitea_core/message_traces/prompt_lib/00000001-0000-4000-8001-000000000000/00000042-0000-4000-8001-000000000000",
         ({ request }) => {
           const current =
             new URL(request.url).searchParams.get("execution_generation") ===
@@ -75,7 +75,7 @@ describe("receipt-bound trace races", () => {
           });
         },
       ),
-      http.get("/api/v2/elitea_core/message_trace/prompt_lib/1/1", async () => {
+      http.get("/api/v2/elitea_core/message_trace/prompt_lib/00000001-0000-4000-8001-000000000000/1", async () => {
         originalRequested = true;
         await pending;
         originalReturned = true;
@@ -84,7 +84,7 @@ describe("receipt-bound trace races", () => {
           text: "late original detail",
         });
       }),
-      http.get("/api/v2/elitea_core/message_trace/prompt_lib/1/2", () =>
+      http.get("/api/v2/elitea_core/message_trace/prompt_lib/00000001-0000-4000-8001-000000000000/2", () =>
         HttpResponse.json({
           ...step(2, "replacement-tool"),
           text: "replacement detail",
@@ -97,8 +97,8 @@ describe("receipt-bound trace races", () => {
     const renderRun = (identity: EditorTestRun) => (
       <QueryClientProvider client={client}>
         <RunHistoryTrace
-          projectId="1"
-          conversationId="42"
+          projectId={'00000001-0000-4000-8001-000000000000'}
+          conversationId={'00000042-0000-4000-8001-000000000000'}
           editorTestRun={identity}
         />
       </QueryClientProvider>
@@ -122,10 +122,10 @@ describe("receipt-bound trace races", () => {
     const user = userEvent.setup();
     configureGeneratedClient({ baseUrl: "/api/v2" });
     server.use(
-      http.get("/api/v2/elitea_core/message_traces/prompt_lib/1/42", () =>
+      http.get("/api/v2/elitea_core/message_traces/prompt_lib/00000001-0000-4000-8001-000000000000/00000042-0000-4000-8001-000000000000", () =>
         HttpResponse.json({ total: 1, rows: [step(1, "original-tool")] }),
       ),
-      http.get("/api/v2/elitea_core/message_trace/prompt_lib/1/1", () =>
+      http.get("/api/v2/elitea_core/message_trace/prompt_lib/00000001-0000-4000-8001-000000000000/1", () =>
         HttpResponse.json({
           ...step(1, "original-tool"),
           message_group_id: 101,
@@ -139,8 +139,8 @@ describe("receipt-bound trace races", () => {
     renderWithTheme(
       <QueryClientProvider client={client}>
         <RunHistoryTrace
-          projectId="1"
-          conversationId="42"
+          projectId={'00000001-0000-4000-8001-000000000000'}
+          conversationId={'00000042-0000-4000-8001-000000000000'}
           editorTestRun={run()}
         />
       </QueryClientProvider>,

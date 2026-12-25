@@ -6,9 +6,9 @@ import (
 	"encoding/json"
 	"errors"
 
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"testing"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	runtimev1 "github.com/elitea-ng/elitea-platform/libs/proto/gen/go/elitea/runtime/v1"
 
 	configurationapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/configurations"
@@ -33,7 +33,7 @@ type fakeGovernedBindings struct {
 
 func (f *fakeGovernedBindings) UsableBindingForVersion(_ context.Context, tenant objectids.ProjectID, version objectids.ApplicationVersionID) (string, [32]byte, bool, error) {
 	f.calls++
-	if tenant != 7 || version != 4 {
+	if tenant != objectids.ProjectIDFromTestNumber(7) || version != objectids.ApplicationVersionIDFromTestNumber(4) {
 		return "", [32]byte{}, false, errors.New("unexpected binding lookup")
 	}
 	return f.id, f.digest, f.id != "", nil
@@ -55,7 +55,7 @@ type fakeGovernedDefinitions struct {
 
 func (f *fakeGovernedDefinitions) DefinitionDigest(_ context.Context, tenant objectids.ProjectID, application objectids.ApplicationID, version objectids.ApplicationVersionID) ([32]byte, bool, error) {
 	f.calls++
-	if tenant != 7 || application != 3 || version != 4 {
+	if tenant != objectids.ProjectIDFromTestNumber(7) || application != objectids.ApplicationIDFromTestNumber(3) || version != objectids.ApplicationVersionIDFromTestNumber(4) {
 		return [32]byte{}, false, errors.New("unexpected definition lookup")
 	}
 	if f.err != nil {
@@ -65,20 +65,20 @@ func (f *fakeGovernedDefinitions) DefinitionDigest(_ context.Context, tenant obj
 }
 
 func (f *fakeGovernedDefinitions) RecordDefinitionMismatch(_ context.Context, tenant objectids.ProjectID, binding string, application objectids.ApplicationID, version objectids.ApplicationVersionID) error {
-	if tenant != 7 || application != 3 || version != 4 {
+	if tenant != objectids.ProjectIDFromTestNumber(7) || application != objectids.ApplicationIDFromTestNumber(3) || version != objectids.ApplicationVersionIDFromTestNumber(4) {
 		return errors.New("unexpected mismatch record")
 	}
 	f.mismatches = append(f.mismatches, binding)
 	return nil
 }
 
-type fakeGovernedToolkits map[int64]map[string]any
+type fakeGovernedToolkits map[objectids.ToolkitID]map[string]any
 
 func (f fakeGovernedToolkits) StoredToolkit(_ context.Context, project objectids.ProjectID, id objectids.ToolkitID) (string, map[string]any, bool, error) {
-	if project != 7 {
+	if project != objectids.ProjectIDFromTestNumber(7) {
 		return "", nil, false, errors.New("unexpected project")
 	}
-	settings, ok := f[id.Int64()]
+	settings, ok := f[id]
 	return "jira", settings, ok, nil
 }
 
@@ -86,12 +86,12 @@ func (f fakeGovernedToolkits) StoredToolkit(_ context.Context, project objectids
 // digest of its stored settings; bound lists the bound toolkits.
 type fakeGovernedResolver struct {
 	toolkits fakeGovernedToolkits
-	bound    map[int64]bool
+	bound    map[objectids.ToolkitID]bool
 	governed []bool
 	revoked  bool
 }
 
-func (f *fakeGovernedResolver) digest(id int64) [32]byte {
+func (f *fakeGovernedResolver) digest(id objectids.ToolkitID) [32]byte {
 	digest, _ := credentialgrant.ToolkitDigest("jira", f.toolkits[id])
 	return digest
 }
@@ -103,9 +103,9 @@ func (f *fakeGovernedResolver) Resolve(ctx context.Context, _ objectids.ProjectI
 		return configurationapp.GovernedResolution{}, configurationapp.ErrPrivateCredentialNotGoverned
 	case ref.CredentialReferenceID == "":
 		return configurationapp.GovernedResolution{}, configurationapp.ErrGovernedReferenceRequired
-	case !f.bound[toolkit.Int64()]:
+	case !f.bound[toolkit]:
 		return configurationapp.GovernedResolution{}, configurationapp.ErrGovernedToolkitNotBound
-	case digest != f.digest(toolkit.Int64()):
+	case digest != f.digest(toolkit):
 		return configurationapp.GovernedResolution{}, configurationapp.ErrGovernedToolkitDigestMismatch
 	case binding != frozenBinding || f.revoked:
 		return configurationapp.GovernedResolution{}, configurationapp.ErrGovernedGrantMissing
@@ -115,10 +115,10 @@ func (f *fakeGovernedResolver) Resolve(ctx context.Context, _ objectids.ProjectI
 }
 
 func (f *fakeGovernedResolver) BindToolkit(_ context.Context, _ objectids.ProjectID, _ string, toolkit objectids.ToolkitID, digest [32]byte) (bool, error) {
-	if !f.bound[toolkit.Int64()] {
+	if !f.bound[toolkit] {
 		return false, nil
 	}
-	if digest != f.digest(toolkit.Int64()) {
+	if digest != f.digest(toolkit) {
 		return false, configurationapp.ErrGovernedToolkitDigestMismatch
 	}
 	return true, nil
@@ -134,25 +134,25 @@ type fakeAdmissionReplays struct {
 
 func (f *fakeAdmissionReplays) AgentAdmissionReplay(_ context.Context, scope, key string) (executionapp.AdmissionOutcome, runtimedomain.Digest, bool, error) {
 	f.calls++
-	if scope != "tenant/7/19" || key != "message-1" {
+	if scope != "tenant/"+objectids.ProjectIDFromTestNumber(7).String()+"/19" || key != "message-1" {
 		return executionapp.AdmissionOutcome{}, runtimedomain.Digest{}, false, errors.New("unexpected replay lookup")
 	}
 	return f.outcome, f.digest, f.found, nil
 }
 
-func governedWorld(t *testing.T, stored fakeGovernedToolkits, bound ...int64) (*GovernedCredentials, *fakeGovernedResolver, *fakeGovernedBindings) {
+func governedWorld(t *testing.T, stored fakeGovernedToolkits, bound ...objectids.ToolkitID) (*GovernedCredentials, *fakeGovernedResolver, *fakeGovernedBindings) {
 	credentials, resolver, bindings, _, _ := governedWorldWithDefinitions(t, stored, bound...)
 	return credentials, resolver, bindings
 }
 
-func governedWorldWithReplays(t *testing.T, stored fakeGovernedToolkits, bound ...int64) (*GovernedCredentials, *fakeGovernedResolver, *fakeGovernedBindings, *fakeAdmissionReplays) {
+func governedWorldWithReplays(t *testing.T, stored fakeGovernedToolkits, bound ...objectids.ToolkitID) (*GovernedCredentials, *fakeGovernedResolver, *fakeGovernedBindings, *fakeAdmissionReplays) {
 	credentials, resolver, bindings, replays, _ := governedWorldWithDefinitions(t, stored, bound...)
 	return credentials, resolver, bindings, replays
 }
 
-func governedWorldWithDefinitions(t *testing.T, stored fakeGovernedToolkits, bound ...int64) (*GovernedCredentials, *fakeGovernedResolver, *fakeGovernedBindings, *fakeAdmissionReplays, *fakeGovernedDefinitions) {
+func governedWorldWithDefinitions(t *testing.T, stored fakeGovernedToolkits, bound ...objectids.ToolkitID) (*GovernedCredentials, *fakeGovernedResolver, *fakeGovernedBindings, *fakeAdmissionReplays, *fakeGovernedDefinitions) {
 	t.Helper()
-	resolver := &fakeGovernedResolver{toolkits: stored, bound: map[int64]bool{}}
+	resolver := &fakeGovernedResolver{toolkits: stored, bound: map[objectids.ToolkitID]bool{}}
 	for _, id := range bound {
 		resolver.bound[id] = true
 	}
@@ -170,14 +170,14 @@ func jiraRef(fields map[string]any) map[string]any {
 	return map[string]any{"jira_configuration": fields}
 }
 
-func governedSubmit(t *testing.T, toolkitIDs ...int64) SubmitRequest {
+func governedSubmit(t *testing.T, toolkitIDs ...objectids.ToolkitID) SubmitRequest {
 	t.Helper()
-	tools := []any{map[string]any{"type": "memory", "id": 99, "settings": map[string]any{}}}
+	tools := []any{map[string]any{"type": "memory", "id": objectids.ToolkitIDFromTestNumber(99).String(), "settings": map[string]any{}}}
 	for _, id := range toolkitIDs {
-		tools = append(tools, map[string]any{"type": "jira", "id": id, "name": "jira",
+		tools = append(tools, map[string]any{"type": "jira", "id": id.String(), "name": "jira",
 			"settings": map[string]any{"jira_configuration": map[string]any{"base_url": "https://jira.example.test"}}})
 	}
-	application, err := json.Marshal(map[string]any{"id": 3, "version_details": map[string]any{"id": 4, "tools": tools}})
+	application, err := json.Marshal(map[string]any{"id": objectids.ApplicationIDFromTestNumber(3).String(), "version_details": map[string]any{"id": objectids.ApplicationVersionIDFromTestNumber(4).String(), "tools": tools}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -190,7 +190,7 @@ func governedSubmit(t *testing.T, toolkitIDs ...int64) SubmitRequest {
 	input.Application = application
 	input.ExecutionGeneration = proto.String(question)
 	return SubmitRequest{
-		Identity:        executionapp.AdmissionIdentity{TenantID: "tenant", ResourceProjectID: "7", ProjectionProjectID: "7", ActorID: "19"},
+		Identity:        executionapp.AdmissionIdentity{TenantID: "tenant", ResourceProjectID: objectids.ProjectIDFromTestNumber(7).String(), ProjectionProjectID: objectids.ProjectIDFromTestNumber(7).String(), ActorID: "19"},
 		IdempotencyKey:  "message-1",
 		CapabilityID:    executiondomain.AgentApplicationCapability,
 		ClientStreamID:  conversation,
@@ -198,28 +198,28 @@ func governedSubmit(t *testing.T, toolkitIDs ...int64) SubmitRequest {
 		SIOEvent:        "chat_predict",
 		Input:           input,
 		CurrentTurn: &CurrentApplicationTurn{
-			ProjectID: 7, ActorUserID: 19, ConversationUUID: conversation, TargetParticipantID: 21,
-			ApplicationID: 3, ApplicationVersionID: 4, QuestionID: question,
+			ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: 19, ConversationUUID: conversation, TargetParticipantID: 21,
+			ApplicationID: objectids.ApplicationIDFromTestNumber(3), ApplicationVersionID: objectids.ApplicationVersionIDFromTestNumber(4), QuestionID: question,
 			QuestionItemID: "3d3f33b7-e629-4db7-b4ee-c2914067897a", ResponseMessageID: response,
 			QuestionMeta: []byte(`{}`), UserInput: "hello",
 		},
 	}
 }
 
-func frozenToolSettings(t *testing.T, input *runtimev1.AgentExecutionInputV1) map[int64]map[string]any {
+func frozenToolSettings(t *testing.T, input *runtimev1.AgentExecutionInputV1) map[objectids.ToolkitID]map[string]any {
 	t.Helper()
 	var application struct {
 		VersionDetails struct {
 			Tools []struct {
-				ID       int64          `json:"id"`
-				Settings map[string]any `json:"settings"`
+				ID       objectids.ToolkitID `json:"id"`
+				Settings map[string]any      `json:"settings"`
 			} `json:"tools"`
 		} `json:"version_details"`
 	}
 	if err := json.Unmarshal(input.GetApplication(), &application); err != nil {
 		t.Fatal(err)
 	}
-	out := map[int64]map[string]any{}
+	out := map[objectids.ToolkitID]map[string]any{}
 	for _, tool := range application.VersionDetails.Tools {
 		out[tool.ID] = tool.Settings
 	}
@@ -233,13 +233,13 @@ func frozenToolSettings(t *testing.T, input *runtimev1.AgentExecutionInputV1) ma
 // reference is frozen at its digest alone; an unbound one is not frozen.
 func TestGovernedFreezeWritesTheExactReferences(t *testing.T) {
 	stored := fakeGovernedToolkits{
-		31: jiraRef(map[string]any{"elitea_title": "jira-prod", "private": false, "credential_reference_id": frozenReference}),
-		21: jiraRef(map[string]any{"elitea_title": "jira-dev", "private": false, "credential_reference_id": frozenReference}),
-		41: {"base_url": "https://sharepoint.example.test"},
-		51: {"limit": 1.0},
+		toolkitNo(31): jiraRef(map[string]any{"elitea_title": "jira-prod", "private": false, "credential_reference_id": frozenReference}),
+		toolkitNo(21): jiraRef(map[string]any{"elitea_title": "jira-dev", "private": false, "credential_reference_id": frozenReference}),
+		toolkitNo(41): {"base_url": "https://sharepoint.example.test"},
+		toolkitNo(51): {"limit": 1.0},
 	}
-	credentials, resolver, _ := governedWorld(t, stored, 21, 31, 41)
-	request := governedSubmit(t, 31, 21, 41, 51)
+	credentials, resolver, _ := governedWorld(t, stored, toolkitNo(21), toolkitNo(31), toolkitNo(41))
+	request := governedSubmit(t, toolkitNo(31), toolkitNo(21), toolkitNo(41), toolkitNo(51))
 	original := append([]byte(nil), request.Input.GetApplication()...)
 
 	input, freeze, err := credentials.Freeze(context.Background(), request)
@@ -250,25 +250,25 @@ func TestGovernedFreezeWritesTheExactReferences(t *testing.T) {
 		t.Fatal("the caller's input was modified")
 	}
 	settings := frozenToolSettings(t, input)
-	for _, id := range []int64{21, 31} {
+	for _, id := range []objectids.ToolkitID{toolkitNo(21), toolkitNo(31)} {
 		if settings[id]["credential_reference_id"] != frozenReference ||
 			settings[id]["jira_configuration"].(map[string]any)["base_url"] != "https://jira.example.test" {
-			t.Fatalf("toolkit %d settings %v", id, settings[id])
+			t.Fatalf("toolkit %s settings %v", id, settings[id])
 		}
 	}
-	for _, id := range []int64{41, 51, 99} {
+	for _, id := range []objectids.ToolkitID{toolkitNo(41), toolkitNo(51), toolkitNo(99)} {
 		if _, ok := settings[id]["credential_reference_id"]; ok {
-			t.Fatalf("toolkit %d got a reference: %v", id, settings[id])
+			t.Fatalf("toolkit %s got a reference: %v", id, settings[id])
 		}
 	}
-	if freeze == nil || freeze.AgentBindingID != frozenBinding || freeze.ApplicationID != 3 || freeze.ApplicationVersionID != 4 ||
+	if freeze == nil || freeze.AgentBindingID != frozenBinding || freeze.ApplicationID != objectids.ApplicationIDFromTestNumber(3) || freeze.ApplicationVersionID != objectids.ApplicationVersionIDFromTestNumber(4) ||
 		!freeze.DefinitionChecked || freeze.DefinitionDigest != frozenDefinitionDigest {
 		t.Fatalf("freeze %+v", freeze)
 	}
 	want := []GovernedCredentialReference{
-		{ToolkitID: 21, CredentialReferenceID: frozenReference, TargetBindingID: frozenTarget, Generation: 2, ToolkitDigest: resolver.digest(21)},
-		{ToolkitID: 31, CredentialReferenceID: frozenReference, TargetBindingID: frozenTarget, Generation: 2, ToolkitDigest: resolver.digest(31)},
-		{ToolkitID: 41, ToolkitDigest: resolver.digest(41)},
+		{ToolkitID: objectids.ToolkitIDFromTestNumber(21), CredentialReferenceID: frozenReference, TargetBindingID: frozenTarget, Generation: 2, ToolkitDigest: resolver.digest(toolkitNo(21))},
+		{ToolkitID: objectids.ToolkitIDFromTestNumber(31), CredentialReferenceID: frozenReference, TargetBindingID: frozenTarget, Generation: 2, ToolkitDigest: resolver.digest(toolkitNo(31))},
+		{ToolkitID: objectids.ToolkitIDFromTestNumber(41), ToolkitDigest: resolver.digest(toolkitNo(41))},
 	}
 	if len(freeze.References) != len(want) {
 		t.Fatalf("references %+v", freeze.References)
@@ -303,16 +303,16 @@ func TestGovernedFreezeRefusesWithTypedErrors(t *testing.T) {
 			configurationapp.ErrGovernedToolkitNotBound, "toolkit_not_bound"},
 	} {
 		t.Run(name, func(t *testing.T) {
-			bound := []int64{}
+			bound := []objectids.ToolkitID{}
 			if c.bound {
-				bound = append(bound, 21)
+				bound = append(bound, toolkitNo(21))
 			}
-			credentials, _, _ := governedWorld(t, fakeGovernedToolkits{21: jiraRef(c.ref)}, bound...)
+			credentials, _, _ := governedWorld(t, fakeGovernedToolkits{toolkitNo(21): jiraRef(c.ref)}, bound...)
 			store := successfulRecordingStore()
 			service := testAdmissionService(t, store).WithGovernedCredentials(credentials)
-			_, err := service.Submit(context.Background(), governedSubmit(t, 21))
+			_, err := service.Submit(context.Background(), governedSubmit(t, toolkitNo(21)))
 			var refused *GovernedCredentialAdmissionError
-			if !errors.Is(err, c.want) || !errors.As(err, &refused) || refused.Code != c.code || refused.ToolkitID != 21 {
+			if !errors.Is(err, c.want) || !errors.As(err, &refused) || refused.Code != c.code || refused.ToolkitID != objectids.ToolkitIDFromTestNumber(21) {
 				t.Fatalf("err = %v", err)
 			}
 			if store.admission.Record.Job.ID != "" {
@@ -327,11 +327,11 @@ func TestGovernedFreezeRefusesWithTypedErrors(t *testing.T) {
 // request digest is the client's request, not the frozen input: a governed
 // admission digests exactly as an ungoverned one of the same request.
 func TestGovernedRetryReplaysTheCommittedAdmission(t *testing.T) {
-	stored := fakeGovernedToolkits{21: jiraRef(map[string]any{"elitea_title": "jira-prod", "private": false, "credential_reference_id": frozenReference})}
-	credentials, resolver, _, replays := governedWorldWithReplays(t, stored, 21)
+	stored := fakeGovernedToolkits{toolkitNo(21): jiraRef(map[string]any{"elitea_title": "jira-prod", "private": false, "credential_reference_id": frozenReference})}
+	credentials, resolver, _, replays := governedWorldWithReplays(t, stored, toolkitNo(21))
 	store := successfulRecordingStore()
 	service := testAdmissionService(t, store).WithGovernedCredentials(credentials)
-	first, err := service.Submit(context.Background(), governedSubmit(t, 21))
+	first, err := service.Submit(context.Background(), governedSubmit(t, toolkitNo(21)))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -340,7 +340,7 @@ func TestGovernedRetryReplaysTheCommittedAdmission(t *testing.T) {
 	}
 	committed := store.admission.Record.RequestDigest
 	plain := successfulRecordingStore()
-	if _, err := testAdmissionService(t, plain).Submit(context.Background(), governedSubmit(t, 21)); err != nil {
+	if _, err := testAdmissionService(t, plain).Submit(context.Background(), governedSubmit(t, toolkitNo(21))); err != nil {
 		t.Fatal(err)
 	}
 	if plain.admission.Record.RequestDigest != committed {
@@ -355,7 +355,7 @@ func TestGovernedRetryReplaysTheCommittedAdmission(t *testing.T) {
 	retryStore := successfulRecordingStore()
 	retry := testAdmissionService(t, retryStore).WithGovernedCredentials(credentials)
 	calls := len(resolver.governed)
-	outcome, err := retry.Submit(context.Background(), governedSubmit(t, 21))
+	outcome, err := retry.Submit(context.Background(), governedSubmit(t, toolkitNo(21)))
 	if err != nil {
 		t.Fatalf("replay after revocation: %v", err)
 	}
@@ -367,7 +367,7 @@ func TestGovernedRetryReplaysTheCommittedAdmission(t *testing.T) {
 	}
 
 	// A different request under the same key is a conflict, not a freeze.
-	changed := governedSubmit(t, 21)
+	changed := governedSubmit(t, toolkitNo(21))
 	changed.Input.UserInput = []byte(`"other"`)
 	if _, err := retry.Submit(context.Background(), changed); !errors.Is(err, executionapp.ErrIdempotencyConflict) {
 		t.Fatalf("conflict: %v", err)
@@ -379,9 +379,9 @@ func TestGovernedRetryReplaysTheCommittedAdmission(t *testing.T) {
 
 // A malformed request is refused before any governed read.
 func TestGovernedAdmissionValidatesBeforeReading(t *testing.T) {
-	credentials, resolver, bindings, replays := governedWorldWithReplays(t, fakeGovernedToolkits{}, 21)
+	credentials, resolver, bindings, replays := governedWorldWithReplays(t, fakeGovernedToolkits{}, toolkitNo(21))
 	service := testAdmissionService(t, successfulRecordingStore()).WithGovernedCredentials(credentials)
-	request := governedSubmit(t, 21)
+	request := governedSubmit(t, toolkitNo(21))
 	request.CurrentTurn.QuestionID = "3d3f33b7-e629-4db7-b4ee-c2914067897b"
 	if _, err := service.Submit(context.Background(), request); !errors.Is(err, ErrInvalidAgentAdmission) {
 		t.Fatalf("err = %v", err)
@@ -394,9 +394,9 @@ func TestGovernedAdmissionValidatesBeforeReading(t *testing.T) {
 // A toolkit frozen at its digest alone leaves the input untouched: the same
 // message and the same bytes.
 func TestGovernedFreezeOfDigestOnlyToolkitsKeepsTheInputBytes(t *testing.T) {
-	stored := fakeGovernedToolkits{41: {"base_url": "https://sharepoint.example.test"}}
-	credentials, _, _ := governedWorld(t, stored, 41)
-	request := governedSubmit(t, 41)
+	stored := fakeGovernedToolkits{toolkitNo(41): {"base_url": "https://sharepoint.example.test"}}
+	credentials, _, _ := governedWorld(t, stored, toolkitNo(41))
+	request := governedSubmit(t, toolkitNo(41))
 	original := append([]byte(nil), request.Input.GetApplication()...)
 	input, freeze, err := credentials.Freeze(context.Background(), request)
 	if err != nil || freeze == nil || len(freeze.References) != 1 || freeze.References[0].CredentialReferenceID != "" {
@@ -408,12 +408,12 @@ func TestGovernedFreezeOfDigestOnlyToolkitsKeepsTheInputBytes(t *testing.T) {
 }
 
 func TestGovernedFreezeRefusesTwoReferencesInOneToolkit(t *testing.T) {
-	stored := fakeGovernedToolkits{21: {
+	stored := fakeGovernedToolkits{toolkitNo(21): {
 		"jira_configuration":  map[string]any{"elitea_title": "a", "private": false, "credential_reference_id": frozenReference},
 		"other_configuration": map[string]any{"elitea_title": "b", "private": false, "credential_reference_id": frozenReference},
 	}}
-	credentials, _, _ := governedWorld(t, stored, 21)
-	if _, _, err := credentials.Freeze(context.Background(), governedSubmit(t, 21)); !errors.Is(err, configurationapp.ErrGovernedReferenceAmbiguous) {
+	credentials, _, _ := governedWorld(t, stored, toolkitNo(21))
+	if _, _, err := credentials.Freeze(context.Background(), governedSubmit(t, toolkitNo(21))); !errors.Is(err, configurationapp.ErrGovernedReferenceAmbiguous) {
 		t.Fatalf("err = %v", err)
 	}
 }
@@ -422,17 +422,17 @@ func TestGovernedFreezeRefusesTwoReferencesInOneToolkit(t *testing.T) {
 // unchanged, and the freeze names no binding so the admission transaction
 // refuses one that appeared in between. An ad-hoc run reads nothing.
 func TestGovernedFreezeOfAnUnboundOrAdhocRun(t *testing.T) {
-	stored := fakeGovernedToolkits{21: jiraRef(map[string]any{"elitea_title": "jira-prod", "private": false})}
-	credentials, _, bindings := governedWorld(t, stored, 21)
+	stored := fakeGovernedToolkits{toolkitNo(21): jiraRef(map[string]any{"elitea_title": "jira-prod", "private": false})}
+	credentials, _, bindings := governedWorld(t, stored, toolkitNo(21))
 	bindings.id = ""
-	request := governedSubmit(t, 21)
+	request := governedSubmit(t, toolkitNo(21))
 	input, freeze, err := credentials.Freeze(context.Background(), request)
 	if err != nil || input != request.Input || freeze == nil || freeze.AgentBindingID != "" || len(freeze.References) != 0 ||
-		freeze.ApplicationVersionID != 4 {
+		freeze.ApplicationVersionID != objectids.ApplicationVersionIDFromTestNumber(4) {
 		t.Fatalf("unbound: freeze %+v err=%v", freeze, err)
 	}
 
-	adhoc := governedSubmit(t, 21)
+	adhoc := governedSubmit(t, toolkitNo(21))
 	adhoc.CapabilityID, adhoc.CurrentTurn = executiondomain.AgentAdhocCapability, nil
 	calls := bindings.calls
 	input, freeze, err = credentials.Freeze(context.Background(), adhoc)
@@ -446,10 +446,10 @@ func TestGovernedFreezeOfAnUnboundOrAdhocRun(t *testing.T) {
 // identity (so the decision denies every governed credential use), nothing
 // is resolved, the input is unchanged, and the mismatch is audited.
 func TestGovernedFreezeOfAMismatchingBindingBindsNothing(t *testing.T) {
-	stored := fakeGovernedToolkits{21: jiraRef(map[string]any{"elitea_title": "jira-prod", "private": false, "credential_reference_id": frozenReference})}
-	credentials, resolver, bindings, _, definitions := governedWorldWithDefinitions(t, stored, 21)
+	stored := fakeGovernedToolkits{toolkitNo(21): jiraRef(map[string]any{"elitea_title": "jira-prod", "private": false, "credential_reference_id": frozenReference})}
+	credentials, resolver, bindings, _, definitions := governedWorldWithDefinitions(t, stored, toolkitNo(21))
 	bindings.digest = [32]byte{0x99}
-	request := governedSubmit(t, 21)
+	request := governedSubmit(t, toolkitNo(21))
 	input, freeze, err := credentials.Freeze(context.Background(), request)
 	if err != nil {
 		t.Fatal(err)
@@ -468,7 +468,7 @@ func TestGovernedFreezeOfAMismatchingBindingBindsNothing(t *testing.T) {
 	// Submit admits the run: denied at use, not refused at admission.
 	store := successfulRecordingStore()
 	service := testAdmissionService(t, store).WithGovernedCredentials(credentials)
-	if _, err := service.Submit(context.Background(), governedSubmit(t, 21)); err != nil {
+	if _, err := service.Submit(context.Background(), governedSubmit(t, toolkitNo(21))); err != nil {
 		t.Fatalf("submit: %v", err)
 	}
 	if got := store.admission.GovernedCredentials; got == nil || got.AgentBindingID != "" || !got.DefinitionChecked {
@@ -479,15 +479,15 @@ func TestGovernedFreezeOfAMismatchingBindingBindsNothing(t *testing.T) {
 // A version the tenant project does not hold digests to zero, which no
 // binding pins; a read error refuses the admission.
 func TestGovernedFreezeOfAnUnreadableVersion(t *testing.T) {
-	stored := fakeGovernedToolkits{21: jiraRef(map[string]any{"elitea_title": "jira-prod", "private": false, "credential_reference_id": frozenReference})}
-	credentials, _, _, _, definitions := governedWorldWithDefinitions(t, stored, 21)
+	stored := fakeGovernedToolkits{toolkitNo(21): jiraRef(map[string]any{"elitea_title": "jira-prod", "private": false, "credential_reference_id": frozenReference})}
+	credentials, _, _, _, definitions := governedWorldWithDefinitions(t, stored, toolkitNo(21))
 	definitions.missing = true
-	_, freeze, err := credentials.Freeze(context.Background(), governedSubmit(t, 21))
+	_, freeze, err := credentials.Freeze(context.Background(), governedSubmit(t, toolkitNo(21)))
 	if err != nil || freeze.AgentBindingID != "" || freeze.DefinitionDigest != ([32]byte{}) || len(definitions.mismatches) != 1 {
 		t.Fatalf("missing version: freeze %+v err=%v", freeze, err)
 	}
 	definitions.missing, definitions.err = false, errors.New("database down")
-	if _, _, err := credentials.Freeze(context.Background(), governedSubmit(t, 21)); err == nil {
+	if _, _, err := credentials.Freeze(context.Background(), governedSubmit(t, toolkitNo(21))); err == nil {
 		t.Fatal("a definition read error admitted the run")
 	}
 }
@@ -496,9 +496,9 @@ func TestGovernedFreezeOfAnUnreadableVersion(t *testing.T) {
 // the same bytes: a source of another digest (the version was edited since)
 // binds nothing; the matching one binds as before.
 func TestGovernedFreezeComparesTheCapturedSource(t *testing.T) {
-	stored := fakeGovernedToolkits{21: jiraRef(map[string]any{"elitea_title": "jira-prod", "private": false, "credential_reference_id": frozenReference})}
+	stored := fakeGovernedToolkits{toolkitNo(21): jiraRef(map[string]any{"elitea_title": "jira-prod", "private": false, "credential_reference_id": frozenReference})}
 	withSource := func(digest [32]byte) SubmitRequest {
-		request := governedSubmit(t, 21)
+		request := governedSubmit(t, toolkitNo(21))
 		var application map[string]any
 		if err := json.Unmarshal(request.Input.GetApplication(), &application); err != nil {
 			t.Fatal(err)
@@ -511,7 +511,7 @@ func TestGovernedFreezeComparesTheCapturedSource(t *testing.T) {
 		request.Input.Application = raw
 		return request
 	}
-	credentials, _, _, _, definitions := governedWorldWithDefinitions(t, stored, 21)
+	credentials, _, _, _, definitions := governedWorldWithDefinitions(t, stored, toolkitNo(21))
 	_, freeze, err := credentials.Freeze(context.Background(), withSource([32]byte{0x01}))
 	if err != nil || freeze.AgentBindingID != "" || len(definitions.mismatches) != 1 {
 		t.Fatalf("edited source: freeze %+v err=%v", freeze, err)
@@ -525,10 +525,13 @@ func TestGovernedFreezeComparesTheCapturedSource(t *testing.T) {
 // An unbound run reads no definition (the admission cost is unchanged), and
 // the freeze does not compare digests in the transaction.
 func TestGovernedFreezeOfAnUnboundRunReadsNoDefinition(t *testing.T) {
-	credentials, _, bindings, _, definitions := governedWorldWithDefinitions(t, fakeGovernedToolkits{}, 21)
+	credentials, _, bindings, _, definitions := governedWorldWithDefinitions(t, fakeGovernedToolkits{}, toolkitNo(21))
 	bindings.id = ""
-	_, freeze, err := credentials.Freeze(context.Background(), governedSubmit(t, 21))
+	_, freeze, err := credentials.Freeze(context.Background(), governedSubmit(t, toolkitNo(21)))
 	if err != nil || freeze.DefinitionChecked || definitions.calls != 0 {
 		t.Fatalf("freeze %+v calls %d err=%v", freeze, definitions.calls, err)
 	}
 }
+
+// toolkitNo is the typed id of the toolkit a test names by number.
+func toolkitNo(n uint64) objectids.ToolkitID { return objectids.ToolkitIDFromTestNumber(n) }

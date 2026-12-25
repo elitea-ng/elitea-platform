@@ -58,7 +58,7 @@ func callbackModel(t *testing.T, rewritten []byte) string {
 func TestTheWikiChatAnswersWithTheModelChosenForTheQuestion(t *testing.T) {
 	minter := &catalogueMinter{has: "claude-sonnet"}
 	rewritten, _, err := rewriter(t, minter).Rewrite(
-		context.Background(), strings.NewReader(askBody("claude-sonnet")), 7, 11)
+		context.Background(), strings.NewReader(askBody("claude-sonnet")), objectids.ProjectIDFromTestNumber(7), 11)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -70,7 +70,7 @@ func TestTheWikiChatAnswersWithTheModelChosenForTheQuestion(t *testing.T) {
 func TestTheWikiChatKeepsTheToolkitModelWithNoChoice(t *testing.T) {
 	minter := &catalogueMinter{has: "claude-sonnet"}
 	rewritten, _, err := rewriter(t, minter).Rewrite(
-		context.Background(), strings.NewReader(askBody("")), 7, 11)
+		context.Background(), strings.NewReader(askBody("")), objectids.ProjectIDFromTestNumber(7), 11)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -82,7 +82,7 @@ func TestTheWikiChatKeepsTheToolkitModelWithNoChoice(t *testing.T) {
 func TestTheWikiChatRefusesAModelOutsideTheCatalogueBeforeMinting(t *testing.T) {
 	minter := &catalogueMinter{has: "claude-sonnet"}
 	_, _, err := rewriter(t, minter).Rewrite(
-		context.Background(), strings.NewReader(askBody("not-shared")), 7, 11)
+		context.Background(), strings.NewReader(askBody("not-shared")), objectids.ProjectIDFromTestNumber(7), 11)
 	if !errors.Is(err, material.ErrModelNotAvailable) {
 		t.Fatalf("want ErrModelNotAvailable, got %v", err)
 	}

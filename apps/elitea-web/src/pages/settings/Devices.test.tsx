@@ -113,7 +113,7 @@ describe('Settings › Devices', () => {
       id: '0b6c0d7e-0000-4000-8000-0000000000bb',
       device_name: 'Agent on macOS',
       resource: 'https://elitea.example.test/llm',
-      default_project_id: 7,
+      default_project_id: '00000007-0000-4000-8001-000000000000',
       default_project_name: 'Team Alpha',
     };
     const hidden = {
@@ -126,7 +126,7 @@ describe('Settings › Devices', () => {
       ...PHONE,
       id: '0b6c0d7e-0000-4000-8000-0000000000dd',
       device_name: 'Agent on Windows',
-      resource: 'https://elitea.example.test/app/7/mcp',
+      resource: 'https://elitea.example.test/app/00000007-0000-4000-8001-000000000000/mcp',
     };
     server.use(http.get(LIST_PATH, () => HttpResponse.json({ devices: [PHONE, model, hidden, project] })));
     mount();
@@ -134,9 +134,9 @@ describe('Settings › Devices', () => {
     const modelRow = await screen.findByTestId(`native-device-row-${model.id}`);
     expect(within(modelRow).getByText('Model endpoint')).toBeVisible();
     expect(within(modelRow).getByText('Bills Team Alpha')).toBeVisible();
-    // The name is the server's to give: without it only the number is shown.
+    // The name is the server's to give: without it only the id is shown.
     const hiddenRow = screen.getByTestId(`native-device-row-${hidden.id}`);
-    expect(within(hiddenRow).getByText('Bills project 7')).toBeVisible();
+    expect(within(hiddenRow).getByText('Bills project 00000007-0000-4000-8001-000000000000')).toBeVisible();
     expect(within(hiddenRow).queryByText(/Team Alpha/)).not.toBeInTheDocument();
     const projectRow = screen.getByTestId(`native-device-row-${project.id}`);
     expect(within(projectRow).getByText('Project MCP server')).toBeVisible();

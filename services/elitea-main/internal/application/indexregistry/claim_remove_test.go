@@ -37,7 +37,7 @@ func (s *removeStore) FindByName(_ context.Context, projectID objectids.ProjectI
 	if s.findErr != nil {
 		return Row{}, false, s.findErr
 	}
-	if s.row == nil || s.row.ProjectID != objectids.ProjectIDFromInt64(int64(projectID)) || s.row.ToolkitID != objectids.ToolkitIDFromInt64(int64(toolkitID)) || s.row.Name != name {
+	if s.row == nil || s.row.ProjectID != projectID || s.row.ToolkitID != toolkitID || s.row.Name != name {
 		return Row{}, false, nil
 	}
 	return *s.row, true, nil
@@ -49,7 +49,7 @@ func (s *removeStore) SaveConfiguration(context.Context, objectids.ProjectID, ob
 
 func (s *removeStore) MarkDeleted(_ context.Context, projectID objectids.ProjectID, toolkitID objectids.ToolkitID, indexID string) (Row, error) {
 	s.markCalls++
-	if s.row == nil || s.row.ProjectID != objectids.ProjectIDFromInt64(int64(projectID)) || s.row.ToolkitID != objectids.ToolkitIDFromInt64(int64(toolkitID)) || s.row.IndexID != indexID {
+	if s.row == nil || s.row.ProjectID != projectID || s.row.ToolkitID != toolkitID || s.row.IndexID != indexID {
 		return Row{}, ErrNotFound
 	}
 	if s.active {
@@ -76,7 +76,7 @@ func (t *removeToolkits) GetCurrentToolkit(_ context.Context, _ objectids.Projec
 	if !t.found {
 		return indexingapp.CurrentToolkitSnapshot{}, false, nil
 	}
-	return indexingapp.CurrentToolkitSnapshot{ID: objectids.ToolkitIDFromInt64(int64(toolkitID)), Type: "github", Name: "repo"}, true, nil
+	return indexingapp.CurrentToolkitSnapshot{ID: toolkitID, Type: "github", Name: "repo"}, true, nil
 }
 
 type removeSchedules struct {
@@ -122,7 +122,7 @@ type removePermissions struct {
 
 func (p *removePermissions) HasProjectPermission(_ context.Context, userID int64, projectID objectids.ProjectID, permission string) (bool, error) {
 	p.asked = append(p.asked, permission)
-	if userID != 11 || projectID != 7 {
+	if userID != 11 || projectID != objectids.ProjectIDFromTestNumber(7) {
 		return false, nil
 	}
 	return p.allowed, p.err
@@ -143,13 +143,13 @@ func newRemoveFixture(t *testing.T) *removeFixture {
 	t.Helper()
 	f := &removeFixture{
 		store: &removeStore{row: &Row{
-			IndexID: removeTestIndexID, ProjectID: 7, ToolkitID: 19, Name: "docs", State: StateCompleted,
+			IndexID: removeTestIndexID, ProjectID: objectids.ProjectIDFromTestNumber(7), ToolkitID: objectids.ToolkitIDFromTestNumber(19), Name: "docs", State: StateCompleted,
 		}},
 		toolkits:  &removeToolkits{found: true},
 		schedules: &removeSchedules{},
 		vectors:   &removeVectors{},
 		claims: &removeClaims{principal: ClaimPrincipal{
-			ProjectID: 7, ActorID: "11", Initiator: "user",
+			ProjectID: objectids.ProjectIDFromTestNumber(7), ActorID: "11", Initiator: "user",
 		}},
 		permissions: &removePermissions{allowed: true},
 	}
@@ -172,7 +172,7 @@ func validClaim() ClaimRef {
 }
 
 func validRemoval() ClaimRemovalRequest {
-	return ClaimRemovalRequest{ToolkitID: 19, IndexName: "docs", IndexID: removeTestIndexID}
+	return ClaimRemovalRequest{ToolkitID: objectids.ToolkitIDFromTestNumber(19), IndexName: "docs", IndexID: removeTestIndexID}
 }
 
 // The happy path: the claim resolves to the run's user, that user holds the
@@ -203,7 +203,7 @@ func TestClaimRemoverRunsTheDeleteFlowAsTheRunsPrincipal(t *testing.T) {
 	if len(f.store.deleted) != 1 || f.store.deleted[0] != removeTestIndexID {
 		t.Fatalf("tombstoned = %v", f.store.deleted)
 	}
-	if len(f.vectors.deleted) != 1 || f.vectors.deleted[0] != (indexingapp.IndexVectorNamespace{ProjectID: 7, IndexID: removeTestIndexID}) {
+	if len(f.vectors.deleted) != 1 || f.vectors.deleted[0] != (indexingapp.IndexVectorNamespace{ProjectID: objectids.ProjectIDFromTestNumber(7), IndexID: removeTestIndexID}) {
 		t.Fatalf("vectors deleted = %+v", f.vectors.deleted)
 	}
 	if len(f.store.purged) != 1 || len(f.schedules.calls) != 1 || f.schedules.calls[0] != "docs" {
@@ -231,13 +231,13 @@ func TestClaimRemoverRefusesWithoutAnAuthorizedUserPrincipalHoldingThePermission
 		},
 		"schedule-initiated run has no user": {
 			arrange: func(f *removeFixture) {
-				f.claims.principal = ClaimPrincipal{ProjectID: 7, ActorID: "11", Initiator: "schedule"}
+				f.claims.principal = ClaimPrincipal{ProjectID: objectids.ProjectIDFromTestNumber(7), ActorID: "11", Initiator: "schedule"}
 			},
 			disposition: RemovalForbidden,
 		},
 		"system actor is not a user": {
 			arrange: func(f *removeFixture) {
-				f.claims.principal = ClaimPrincipal{ProjectID: 7, ActorID: "system:index", Initiator: "user"}
+				f.claims.principal = ClaimPrincipal{ProjectID: objectids.ProjectIDFromTestNumber(7), ActorID: "system:index", Initiator: "user"}
 			},
 			disposition: RemovalForbidden,
 		},
@@ -354,9 +354,9 @@ func TestClaimRemoverRefusesMalformedRequestsAndIncompleteClaims(t *testing.T) {
 	f := newRemoveFixture(t)
 	for name, request := range map[string]ClaimRemovalRequest{
 		"no toolkit":   {IndexName: "docs"},
-		"no name":      {ToolkitID: 19},
-		"no id":        {ToolkitID: 19, IndexName: "docs"},
-		"bad id shape": {ToolkitID: 19, IndexName: "docs", IndexID: "not-a-uuid"},
+		"no name":      {ToolkitID: objectids.ToolkitIDFromTestNumber(19)},
+		"no id":        {ToolkitID: objectids.ToolkitIDFromTestNumber(19), IndexName: "docs"},
+		"bad id shape": {ToolkitID: objectids.ToolkitIDFromTestNumber(19), IndexName: "docs", IndexID: "not-a-uuid"},
 	} {
 		if _, err := f.remover.RemoveIndex(context.Background(), validClaim(), request); !errors.Is(err, ErrInvalidClaimRemovalRequest) {
 			t.Fatalf("%s: err = %v", name, err)

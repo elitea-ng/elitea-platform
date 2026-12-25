@@ -48,7 +48,7 @@ func mountWebhookRoutes(router *chi.Mux, handler *pipelinetriggers.Handler) {
 }
 
 func versionHooksPath(versionID objectids.ApplicationVersionID) string {
-	return fmt.Sprintf("/api/v2/projects/%s/application_versions/%d/inbound_webhooks", homeProject, versionID.Int64())
+	return fmt.Sprintf("/api/v2/projects/%s/application_versions/%s/inbound_webhooks", homeProject, versionID)
 }
 
 func hookPath(id string) string {
@@ -104,12 +104,13 @@ func (h *harness) seedTool(t *testing.T, versionID objectids.ApplicationVersionI
 	t.Helper()
 	var tool objectids.ToolkitID
 	if err := h.pool.QueryRow(context.Background(), fmt.Sprintf(
-		`INSERT INTO %s.elitea_tools (name, type, owner_id, author_id, created_at) VALUES ('files', 'artifact', 1, 1, now() AT TIME ZONE 'UTC') RETURNING id`, homeSchema),
+		`INSERT INTO %s.elitea_tools (name, type, owner_id, author_id, created_at) VALUES ('files', 'artifact', $1, 1, now() AT TIME ZONE 'UTC') RETURNING id`, homeSchema), homeProjectID,
 	).Scan(&tool); err != nil {
 		t.Fatalf("seed a tool: %v", err)
 	}
 	if _, err := h.pool.Exec(context.Background(), fmt.Sprintf(
-		`INSERT INTO %s.entity_tool_mapping (entity_version_id, entity_type, tool_id, selected_tools, created_at) VALUES ($1, 'agents', $2, $3::jsonb, now() AT TIME ZONE 'UTC')`,
+		`INSERT INTO %[1]s.entity_tool_mapping (entity_id, entity_version_id, entity_type, tool_id, selected_tools, created_at)
+		 SELECT application_id, id, 'agents', $2, $3::jsonb, now() AT TIME ZONE 'UTC' FROM %[1]s.application_versions WHERE id = $1`,
 		homeSchema), versionID, tool, selected); err != nil {
 		t.Fatalf("map a tool: %v", err)
 	}
@@ -117,7 +118,7 @@ func (h *harness) seedTool(t *testing.T, versionID objectids.ApplicationVersionI
 
 func TestAVersionHoldsTwoWebhooksAndTheSecretIsShownOnce(t *testing.T) {
 	h := newWebhookHarness(t)
-	version := seedPipelineVersion(t, h.pool, homeSchema, "Reports", ownerUserID)
+	version := seedPipeline(t, h.pool, homeSchema, "Reports", ownerUserID)
 
 	first := h.createHook(t, version, `{"name":"Alerts","description":"from the monitor"}`)
 	second := h.createHook(t, version, `{"name":"Deploys"}`)
@@ -166,7 +167,7 @@ func TestAVersionHoldsTwoWebhooksAndTheSecretIsShownOnce(t *testing.T) {
 
 func TestACreateWithNoNameOrAnUnknownVersionIsRefused(t *testing.T) {
 	h := newWebhookHarness(t)
-	version := seedPipelineVersion(t, h.pool, homeSchema, "Reports", ownerUserID)
+	version := seedPipeline(t, h.pool, homeSchema, "Reports", ownerUserID)
 	for name, body := range map[string]string{
 		"no name":          `{}`,
 		"blank name":       `{"name":"   "}`,
@@ -179,7 +180,7 @@ func TestACreateWithNoNameOrAnUnknownVersionIsRefused(t *testing.T) {
 			t.Errorf("%s: status = %d, want 400", name, code)
 		}
 	}
-	if code := h.do(t, http.MethodPost, versionHooksPath(version+999), `{"name":"x"}`, nil).Code; code != http.StatusNotFound {
+	if code := h.do(t, http.MethodPost, versionHooksPath(objectids.ApplicationVersionIDFromTestNumber(999)), `{"name":"x"}`, nil).Code; code != http.StatusNotFound {
 		t.Errorf("unknown version: status = %d, want 404", code)
 	}
 }
@@ -191,8 +192,8 @@ func TestTheOldCreateRouteAnswersATypedConflictAndStillRotatesALiveTrigger(t *te
 	pipelinetriggers.SetLegacyCreateForTest(t, false)
 
 	// A version with no old trigger: a new old-style trigger is refused.
-	fresh := seedPipelineVersion(t, h.pool, homeSchema, "Fresh", ownerUserID)
-	target := fmt.Sprintf("/api/v2/pipeline_triggers/prompt_lib/%s/%d", homeProject, fresh)
+	fresh := seedPipeline(t, h.pool, homeSchema, "Fresh", ownerUserID)
+	target := fmt.Sprintf("/api/v2/pipeline_triggers/prompt_lib/%s/%s", homeProject, fresh)
 	response := h.do(t, http.MethodPost, target, "", nil)
 	body := decode(t, response)
 	if response.Code != http.StatusConflict || body["code"] != "webhook_legacy_create_refused" ||
@@ -204,7 +205,7 @@ func TestTheOldCreateRouteAnswersATypedConflictAndStillRotatesALiveTrigger(t *te
 	}
 
 	// A live old trigger is rotated: the old address stays, the secret changes.
-	rotated := h.do(t, http.MethodPost, fmt.Sprintf("/api/v2/pipeline_triggers/prompt_lib/%s/%d", homeProject, version), "", nil)
+	rotated := h.do(t, http.MethodPost, fmt.Sprintf("/api/v2/pipeline_triggers/prompt_lib/%s/%s", homeProject, version), "", nil)
 	if rotated.Code != http.StatusOK {
 		t.Fatalf("rotation of a live old trigger = %d, body = %s", rotated.Code, rotated.Body.String())
 	}
@@ -221,8 +222,8 @@ func TestTheOldCreateRouteAnswersATypedConflictAndStillRotatesALiveTrigger(t *te
 	}
 
 	// Once it is revoked, a create is a NEW trigger again and is refused.
-	h.do(t, http.MethodDelete, fmt.Sprintf("/api/v2/pipeline_triggers/prompt_lib/%s/%d", homeProject, version), "", nil)
-	again := h.do(t, http.MethodPost, fmt.Sprintf("/api/v2/pipeline_triggers/prompt_lib/%s/%d", homeProject, version), "", nil)
+	h.do(t, http.MethodDelete, fmt.Sprintf("/api/v2/pipeline_triggers/prompt_lib/%s/%s", homeProject, version), "", nil)
+	again := h.do(t, http.MethodPost, fmt.Sprintf("/api/v2/pipeline_triggers/prompt_lib/%s/%s", homeProject, version), "", nil)
 	if again.Code != http.StatusConflict {
 		t.Fatalf("create over a revoked old trigger = %d, want 409", again.Code)
 	}
@@ -231,12 +232,12 @@ func TestTheOldCreateRouteAnswersATypedConflictAndStillRotatesALiveTrigger(t *te
 func TestARevokeThroughTheOldRouteStopsTheOldAddressAndLeavesWebhooksAlone(t *testing.T) {
 	h := newWebhookHarness(t)
 	oldVersion, tokenID, oldSecret := h.mintTrigger(t, homeProject, homeSchema, "Both", ownerUserID)
-	version := objectids.ApplicationVersionIDFromInt64(oldVersion)
+	version := oldVersion
 	created := h.createHook(t, version, `{"name":"New"}`)
 	id, secret := created["id"].(string), created["secret"].(string)
 
 	if code := h.do(t, http.MethodDelete,
-		fmt.Sprintf("/api/v2/pipeline_triggers/prompt_lib/%s/%d", homeProject, version), "", nil).Code; code != http.StatusOK {
+		fmt.Sprintf("/api/v2/pipeline_triggers/prompt_lib/%s/%s", homeProject, version), "", nil).Code; code != http.StatusOK {
 		t.Fatalf("old revoke = %d", code)
 	}
 	if code := h.do(t, http.MethodPost, inboundTarget(homeProject, tokenID), `{"input":"x"}`,
@@ -253,7 +254,7 @@ func TestARevokeThroughTheOldRouteStopsTheOldAddressAndLeavesWebhooksAlone(t *te
 
 func TestDeleteIsARevokeTheRowStaysAndTheAddressAnswersLikeAnUnknownOne(t *testing.T) {
 	h := newWebhookHarness(t)
-	version := seedPipelineVersion(t, h.pool, homeSchema, "Reports", ownerUserID)
+	version := seedPipeline(t, h.pool, homeSchema, "Reports", ownerUserID)
 	created := h.createHook(t, version, `{"name":"Alerts"}`)
 	id, secret := created["id"].(string), created["secret"].(string)
 
@@ -288,7 +289,7 @@ func TestDeleteIsARevokeTheRowStaysAndTheAddressAnswersLikeAnUnknownOne(t *testi
 
 func TestPauseStopsTheAddressAndResumeStartsIt(t *testing.T) {
 	h := newWebhookHarness(t)
-	version := seedPipelineVersion(t, h.pool, homeSchema, "Reports", ownerUserID)
+	version := seedPipeline(t, h.pool, homeSchema, "Reports", ownerUserID)
 	created := h.createHook(t, version, `{"name":"Alerts"}`)
 	id, secret := created["id"].(string), created["secret"].(string)
 
@@ -322,7 +323,7 @@ func TestOnlyTheOwnerChangesAWebhookAndAnotherProjectSeesNothing(t *testing.T) {
 		}
 	}
 	for _, action := range []string{":pause", ":resume", ":rotate", ":regenerate", ":move_to_version"} {
-		if code := h.do(t, http.MethodPost, hookPath(theirs.id)+action, `{"version_id":1}`, nil).Code; code != http.StatusForbidden {
+		if code := h.do(t, http.MethodPost, hookPath(theirs.id)+action, `{"version_id":"00000000-0000-4000-8000-000000000001"}`, nil).Code; code != http.StatusForbidden {
 			t.Errorf("%s by a member who is not the owner = %d, want 403", action, code)
 		}
 	}
@@ -340,7 +341,7 @@ func TestOnlyTheOwnerChangesAWebhookAndAnotherProjectSeesNothing(t *testing.T) {
 		t.Fatalf("the version list shows %d webhooks of other owners", len(versionItems))
 	}
 	// A version that is not in this project is not found, not an empty list.
-	if code := h.do(t, http.MethodGet, versionHooksPath(987654), "", nil).Code; code != http.StatusNotFound {
+	if code := h.do(t, http.MethodGet, versionHooksPath(objectids.ApplicationVersionIDFromTestNumber(987654)), "", nil).Code; code != http.StatusNotFound {
 		t.Errorf("the list of an unknown version = %d, want 404", code)
 	}
 	// The same id named under another project, and a malformed id: not found.
@@ -358,7 +359,7 @@ func TestOnlyTheOwnerChangesAWebhookAndAnotherProjectSeesNothing(t *testing.T) {
 
 func TestAChangeKeepsTheAddressAndRefusesWhatCannotChange(t *testing.T) {
 	h := newWebhookHarness(t)
-	version := seedPipelineVersion(t, h.pool, homeSchema, "Reports", ownerUserID)
+	version := seedPipeline(t, h.pool, homeSchema, "Reports", ownerUserID)
 	first := h.createHook(t, version, `{"name":"Alerts"}`)
 	h.createHook(t, version, `{"name":"Deploys"}`)
 	id := first["id"].(string)
@@ -387,8 +388,8 @@ func TestAChangeKeepsTheAddressAndRefusesWhatCannotChange(t *testing.T) {
 	}
 	// The version cannot change through a change.
 	other := h.seedSecondVersion(t, version)
-	h.do(t, http.MethodPatch, hookPath(id), fmt.Sprintf(`{"version_id":%d}`, other), nil)
-	if got := decode(t, h.do(t, http.MethodGet, hookPath(id), "", nil))["version_id"]; got != float64(version) {
+	h.do(t, http.MethodPatch, hookPath(id), fmt.Sprintf(`{"version_id":"%s"}`, other), nil)
+	if got := decode(t, h.do(t, http.MethodGet, hookPath(id), "", nil))["version_id"]; got != version.String() {
 		t.Fatalf("a change moved the version to %v", got)
 	}
 }
@@ -397,7 +398,7 @@ func TestMoveToVersionKeepsAddressAndSecretAndAsksAgainWhenTheToolsDiffer(t *tes
 	h := newWebhookHarness(t)
 	connections := &fakeConnections{}
 	h.handler.UseConnectionChecker(connections)
-	version := seedPipelineVersion(t, h.pool, homeSchema, "Reports", ownerUserID)
+	version := seedPipeline(t, h.pool, homeSchema, "Reports", ownerUserID)
 	same := h.seedSecondVersion(t, version)
 	different := h.seedSecondVersion(t, version)
 	h.seedTool(t, different, `["read"]`)
@@ -405,16 +406,16 @@ func TestMoveToVersionKeepsAddressAndSecretAndAsksAgainWhenTheToolsDiffer(t *tes
 	id, secret := created["id"].(string), created["secret"].(string)
 
 	// Same tool set (none and none): the setting stays.
-	moved := decode(t, h.do(t, http.MethodPost, hookPath(id)+":move_to_version", fmt.Sprintf(`{"version_id":%d}`, same), nil))
-	if moved["version_id"] != float64(same) || moved["address"] != created["address"] || moved["on_approval_required"] != "fail" {
+	moved := decode(t, h.do(t, http.MethodPost, hookPath(id)+":move_to_version", fmt.Sprintf(`{"version_id":"%s"}`, same), nil))
+	if moved["version_id"] != same.String() || moved["address"] != created["address"] || moved["on_approval_required"] != "fail" {
 		t.Fatalf("move to a version with the same tools: %v", moved)
 	}
 	if code := h.callHook(t, id, secret); code != http.StatusAccepted {
 		t.Fatalf("the shown secret after a move = %d, want 202", code)
 	}
 	// A different tool set: the setting goes back to pause-and-ask.
-	moved = decode(t, h.do(t, http.MethodPost, hookPath(id)+":move_to_version", fmt.Sprintf(`{"version_id":%d}`, different), nil))
-	if moved["version_id"] != float64(different) || moved["on_approval_required"] != "notify_and_wait" {
+	moved = decode(t, h.do(t, http.MethodPost, hookPath(id)+":move_to_version", fmt.Sprintf(`{"version_id":"%s"}`, different), nil))
+	if moved["version_id"] != different.String() || moved["on_approval_required"] != "notify_and_wait" {
 		t.Fatalf("move to a version with other tools: %v", moved)
 	}
 	if len(connections.calls) != 3 || connections.calls[1] != same || connections.calls[2] != different {
@@ -424,15 +425,15 @@ func TestMoveToVersionKeepsAddressAndSecretAndAsksAgainWhenTheToolsDiffer(t *tes
 
 func TestMoveToVersionRefusesAnotherAgentAnotherKindAndBadConnections(t *testing.T) {
 	h := newWebhookHarness(t)
-	version := seedPipelineVersion(t, h.pool, homeSchema, "Reports", ownerUserID)
+	version := seedPipeline(t, h.pool, homeSchema, "Reports", ownerUserID)
 	created := h.createHook(t, version, `{"name":"Alerts"}`)
 	id := created["id"].(string)
-	foreign := seedPipelineVersion(t, h.pool, homeSchema, "Other", ownerUserID)
-	if response := h.do(t, http.MethodPost, hookPath(id)+":move_to_version", fmt.Sprintf(`{"version_id":%d}`, foreign), nil); response.Code != http.StatusUnprocessableEntity ||
+	foreign := seedPipeline(t, h.pool, homeSchema, "Other", ownerUserID)
+	if response := h.do(t, http.MethodPost, hookPath(id)+":move_to_version", fmt.Sprintf(`{"version_id":"%s"}`, foreign), nil); response.Code != http.StatusUnprocessableEntity ||
 		decode(t, response)["code"] != "webhook_version_other_application" {
 		t.Fatalf("move to another agent: %d %s", response.Code, response.Body.String())
 	}
-	if code := h.do(t, http.MethodPost, hookPath(id)+":move_to_version", `{"version_id":999999}`, nil).Code; code != http.StatusNotFound {
+	if code := h.do(t, http.MethodPost, hookPath(id)+":move_to_version", `{"version_id":"00000000-0000-4000-8000-000000999999"}`, nil).Code; code != http.StatusNotFound {
 		t.Fatalf("move to an unknown version = %d, want 404", code)
 	}
 	if code := h.do(t, http.MethodPost, hookPath(id)+":move_to_version", `{}`, nil).Code; code != http.StatusBadRequest {
@@ -442,22 +443,22 @@ func TestMoveToVersionRefusesAnotherAgentAnotherKindAndBadConnections(t *testing
 	// A version the connections refuse is not moved to.
 	target := h.seedSecondVersion(t, version)
 	h.handler.UseConnectionChecker(&fakeConnections{problems: []pipelinetriggers.ConnectionProblem{
-		{ToolID: 7, ToolkitType: "github", Reason: pipelinetriggers.ConnectionNotResolved, Message: "This credential could not be resolved."},
+		{ToolID: objectids.ToolkitIDFromTestNumber(7), ToolkitType: "github", Reason: pipelinetriggers.ConnectionNotResolved, Message: "This credential could not be resolved."},
 	}})
-	response := h.do(t, http.MethodPost, hookPath(id)+":move_to_version", fmt.Sprintf(`{"version_id":%d}`, target), nil)
+	response := h.do(t, http.MethodPost, hookPath(id)+":move_to_version", fmt.Sprintf(`{"version_id":"%s"}`, target), nil)
 	if response.Code != http.StatusUnprocessableEntity || decode(t, response)["code"] != "webhook_connections_refused" {
 		t.Fatalf("move with bad connections: %d %s", response.Code, response.Body.String())
 	}
-	if got := decode(t, h.do(t, http.MethodGet, hookPath(id), "", nil))["version_id"]; got != float64(version) {
+	if got := decode(t, h.do(t, http.MethodGet, hookPath(id), "", nil))["version_id"]; got != version.String() {
 		t.Fatalf("a refused move bound the webhook to version %v", got)
 	}
 }
 
 func TestTheConnectionsAreCheckedAtCreateAndARefusalWritesNothing(t *testing.T) {
 	h := newWebhookHarness(t)
-	version := seedPipelineVersion(t, h.pool, homeSchema, "Reports", ownerUserID)
+	version := seedPipeline(t, h.pool, homeSchema, "Reports", ownerUserID)
 	h.handler.UseConnectionChecker(&fakeConnections{problems: []pipelinetriggers.ConnectionProblem{
-		{ToolID: 3, ToolkitType: "mcp", Reason: pipelinetriggers.ConnectionSignInNeeded, Message: "This toolkit needs a person to sign in."},
+		{ToolID: objectids.ToolkitIDFromTestNumber(3), ToolkitType: "mcp", Reason: pipelinetriggers.ConnectionSignInNeeded, Message: "This toolkit needs a person to sign in."},
 	}})
 	response := h.do(t, http.MethodPost, versionHooksPath(version), `{"name":"Alerts"}`, nil)
 	body := decode(t, response)

@@ -22,7 +22,7 @@ afterEach(() => resetGeneratedClient());
 
 function run(mode: 'predict_blocking' | 'runtime_plane'): EvalRun {
   return {
-    id: '2', dataset_id: '5', application_id: 42, status: 'finished', execution_mode: mode,
+    id: '2', dataset_id: '5', application_id: '00000042-0000-4000-8001-000000000000', status: 'finished', execution_mode: mode,
     progress: { done: 3, total: 3 }, headline_score: 70, created_at: '2026-11-02T00:00:00Z',
   };
 }
@@ -54,7 +54,7 @@ describe('the Trajectory card (issue 2011, step B)', () => {
       row('b', { trajectory: trajectory(6, 4, 1, 1) }),
       row('c', { trajectory: trajectory(10, 7, 2, 1), agent_step_limit: true }),
     ];
-    renderWithEvaluationProviders(<RunInsights projectId="1" dimensionNames={names} scorecard={scorecard('runtime_plane', results)} />);
+    renderWithEvaluationProviders(<RunInsights projectId={'00000001-0000-4000-8001-000000000000'} dimensionNames={names} scorecard={scorecard('runtime_plane', results)} />);
 
     expect(await screen.findByTestId('run-trajectory')).toBeInTheDocument();
     // Nearest rank over [2, 6, 10].
@@ -78,7 +78,7 @@ describe('the Trajectory card (issue 2011, step B)', () => {
       row('a', { trajectory: trajectory(3, 2, 1, 0) }),
       row('b', { trajectory: trajectory(5, 3, 0, 0) }),
     ];
-    renderWithEvaluationProviders(<RunInsights projectId="1" dimensionNames={names} scorecard={scorecard('runtime_plane', results)} />);
+    renderWithEvaluationProviders(<RunInsights projectId={'00000001-0000-4000-8001-000000000000'} dimensionNames={names} scorecard={scorecard('runtime_plane', results)} />);
 
     expect(await screen.findByTestId('run-efficiency-tool-calls')).toHaveTextContent('2.5');
     expect(screen.getByTestId('run-efficiency-tool-errors')).toHaveTextContent('1');
@@ -88,14 +88,14 @@ describe('the Trajectory card (issue 2011, step B)', () => {
   // A case that never started its agent run has no steps: it is not "0 steps".
   it('counts only the cases that recorded steps and says how many it measured', async () => {
     const results = [row('a', { trajectory: trajectory(4, 2, 0, 0) }), row('b', { agent_timed_out: true })];
-    renderWithEvaluationProviders(<RunInsights projectId="1" dimensionNames={names} scorecard={scorecard('runtime_plane', results)} />);
+    renderWithEvaluationProviders(<RunInsights projectId={'00000001-0000-4000-8001-000000000000'} dimensionNames={names} scorecard={scorecard('runtime_plane', results)} />);
 
     expect(await screen.findByTestId('run-trajectory-partial')).toHaveTextContent('1 of 2');
     expect(screen.getByTestId('run-trajectory-p50')).toHaveTextContent('4');
   });
 
   it('is absent for a run of one model call per case', async () => {
-    renderWithEvaluationProviders(<RunInsights projectId="1" dimensionNames={names} scorecard={scorecard('predict_blocking', [row('a', {})])} />);
+    renderWithEvaluationProviders(<RunInsights projectId={'00000001-0000-4000-8001-000000000000'} dimensionNames={names} scorecard={scorecard('predict_blocking', [row('a', {})])} />);
 
     expect(await screen.findByTestId('run-efficiency')).toBeInTheDocument();
     expect(screen.queryByTestId('run-trajectory')).not.toBeInTheDocument();
@@ -103,7 +103,7 @@ describe('the Trajectory card (issue 2011, step B)', () => {
   });
 
   it('says so when an agent-run run recorded no steps at all', async () => {
-    renderWithEvaluationProviders(<RunInsights projectId="1" dimensionNames={names} scorecard={scorecard('runtime_plane', [row('a', {})])} />);
+    renderWithEvaluationProviders(<RunInsights projectId={'00000001-0000-4000-8001-000000000000'} dimensionNames={names} scorecard={scorecard('runtime_plane', [row('a', {})])} />);
 
     expect(await screen.findByTestId('run-trajectory-none')).toBeInTheDocument();
     expect(screen.queryByTestId('run-efficiency-tool-calls')).not.toBeInTheDocument();
@@ -112,7 +112,7 @@ describe('the Trajectory card (issue 2011, step B)', () => {
   it('shows the note of a run that did not get the mode its limits asked for', async () => {
     const card = scorecard('predict_blocking', [row('a', {})]);
     card.run = { ...card.run, snapshot: { execution_note: 'a release gate run ran as one model call' } };
-    renderWithEvaluationProviders(<RunInsights projectId="1" dimensionNames={names} scorecard={card} />);
+    renderWithEvaluationProviders(<RunInsights projectId={'00000001-0000-4000-8001-000000000000'} dimensionNames={names} scorecard={card} />);
 
     expect(await screen.findByTestId('run-execution-note')).toHaveTextContent('release gate');
   });
@@ -128,7 +128,7 @@ describe('the Trajectory card (issue 2011, step B)', () => {
       { seq: 6, kind: 'model_call', name: '', agent_depth: 0 },
     ];
     const results = [row('a', { trajectory: trajectory(6, 2, 0, 0, items), final_answer_ms: 1500 }), row('b', { trajectory: trajectory(1, 0, 0, 0) })];
-    renderWithEvaluationProviders(<RunInsights projectId="1" dimensionNames={names} scorecard={scorecard('runtime_plane', results)} />);
+    renderWithEvaluationProviders(<RunInsights projectId={'00000001-0000-4000-8001-000000000000'} dimensionNames={names} scorecard={scorecard('runtime_plane', results)} />);
 
     const nested = await screen.findByTestId('trajectory-children-2');
     expect(nested).toHaveTextContent('Sub-agent researcher');
@@ -150,7 +150,7 @@ describe('the Trajectory card (issue 2011, step B)', () => {
       { seq: 3, kind: 'model_call', name: '' },
     ];
     renderWithEvaluationProviders(
-      <RunInsights projectId="1" dimensionNames={names} scorecard={scorecard('runtime_plane', [row('a', { trajectory: trajectory(3, 1, 0, 0, items) })])} />,
+      <RunInsights projectId={'00000001-0000-4000-8001-000000000000'} dimensionNames={names} scorecard={scorecard('runtime_plane', [row('a', { trajectory: trajectory(3, 1, 0, 0, items) })])} />,
     );
     const steps = await screen.findByTestId('trajectory-steps-a');
     expect(within(steps).getAllByRole('list', { hidden: true })).toHaveLength(1);

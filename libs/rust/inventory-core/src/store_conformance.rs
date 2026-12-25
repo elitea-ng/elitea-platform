@@ -20,6 +20,7 @@ use elitea_object_ids::{ProjectId, ToolkitId};
 use serde_json::{Map, json};
 use std::collections::BTreeMap;
 use std::fmt::Debug;
+use uuid::Uuid;
 
 /// Run every check against `store`.
 pub async fn run<S: GraphStore>(store: &S) {
@@ -35,10 +36,21 @@ pub async fn run<S: GraphStore>(store: &S) {
     a_delete_waits_for_no_one(store, key(11)).await;
 }
 
-fn key(application_id: i64) -> GraphKey {
+/// The graph `(1, n)`: both ids are the GUID whose last digits are the
+/// number (`00000000-0000-0000-0000-000000000005` for `5`, written in hex).
+fn key(n: u128) -> GraphKey {
     GraphKey {
-        project_id: ProjectId::from_i64(1),
-        application_id: ToolkitId::from_i64(application_id),
+        project_id: ProjectId::from_uuid(Uuid::from_u128(1)),
+        application_id: ToolkitId::from_uuid(Uuid::from_u128(n)),
+    }
+}
+
+/// The graph of the same project whose toolkit is 100 above `key`'s.
+fn neighbour_of(key: GraphKey) -> GraphKey {
+    let number = key.application_id.as_uuid().as_u128();
+    GraphKey {
+        application_id: ToolkitId::from_uuid(Uuid::from_u128(number + 100)),
+        ..key
     }
 }
 
@@ -339,15 +351,7 @@ async fn one_lease_holder_at_a_time<S: GraphStore>(store: &S, key: GraphKey) {
         ok("lease", store.lease(key).await).is_none(),
         "a held lease is not granted twice"
     );
-    let other = ok(
-        "lease",
-        store
-            .lease(GraphKey {
-                application_id: ToolkitId::from_i64(key.application_id.as_i64() + 100),
-                ..key
-            })
-            .await,
-    );
+    let other = ok("lease", store.lease(neighbour_of(key)).await);
     assert!(other.is_some(), "another graph's lease is independent");
     drop(first);
     // The graph must come free promptly, not necessarily on the next call.
@@ -645,10 +649,7 @@ async fn delete_once_free<S: GraphStore>(store: &S, key: GraphKey) -> Option<boo
 /// neighbour's are not, and it is REFUSED while a writer holds the lease,
 /// leaving the graph as it was.
 async fn a_delete_waits_for_no_one<S: GraphStore>(store: &S, key: GraphKey) {
-    let neighbour = GraphKey {
-        application_id: ToolkitId::from_i64(key.application_id.as_i64() + 100),
-        ..key
-    };
+    let neighbour = neighbour_of(key);
     let graph = sample();
     let documents = BTreeMap::from([
         ("src/a.py".to_owned(), document("v1")),

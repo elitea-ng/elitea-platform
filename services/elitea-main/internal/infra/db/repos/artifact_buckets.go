@@ -39,7 +39,7 @@ type BucketRow struct {
 func bucketRowFromModel(row sqlcgen.EliteaStorageBucket) BucketRow {
 	return BucketRow{
 		ID:            row.ID,
-		ProjectID:     objectids.ProjectIDFromInt64(row.ProjectID),
+		ProjectID:     row.ProjectID,
 		Name:          row.Name,
 		DisplayName:   row.DisplayName,
 		BucketType:    row.BucketType,
@@ -79,8 +79,8 @@ type NewBucketInput struct {
 }
 
 type artifactBucketQueries interface {
-	ListArtifactBuckets(context.Context, int64) ([]sqlcgen.EliteaStorageBucket, error)
-	ListProjectBucketsForTeardown(context.Context, int64) ([]sqlcgen.EliteaStorageBucket, error)
+	ListArtifactBuckets(context.Context, objectids.ProjectID) ([]sqlcgen.EliteaStorageBucket, error)
+	ListProjectBucketsForTeardown(context.Context, objectids.ProjectID) ([]sqlcgen.EliteaStorageBucket, error)
 	GetArtifactBucket(context.Context, sqlcgen.GetArtifactBucketParams) (sqlcgen.EliteaStorageBucket, error)
 	GetArtifactBucketByID(context.Context, int64) (sqlcgen.EliteaStorageBucket, error)
 	CreateArtifactBucket(context.Context, sqlcgen.CreateArtifactBucketParams) (sqlcgen.EliteaStorageBucket, error)
@@ -90,7 +90,7 @@ type artifactBucketQueries interface {
 	SoftDeleteArtifactBucket(context.Context, int64) (int64, error)
 	ListArtifactBucketsNeedingExpiryNotice(context.Context, sqlcgen.ListArtifactBucketsNeedingExpiryNoticeParams) ([]sqlcgen.EliteaStorageBucket, error)
 	MarkArtifactBucketNotified(context.Context, int64) (int64, error)
-	ListArtifactProjectIDsWithBuckets(context.Context) ([]int64, error)
+	ListArtifactProjectIDsWithBuckets(context.Context) ([]objectids.ProjectID, error)
 }
 
 // ArtifactBucketsRepository is the metadata store for elitea_storage.buckets
@@ -124,7 +124,7 @@ func newArtifactBucketsRepository(queries artifactBucketQueries) (*ArtifactBucke
 }
 
 func (r *ArtifactBucketsRepository) ListBuckets(ctx context.Context, projectID objectids.ProjectID) ([]BucketRow, error) {
-	rows, err := r.queries.ListArtifactBuckets(ctx, projectID.Int64())
+	rows, err := r.queries.ListArtifactBuckets(ctx, projectID)
 	if err != nil {
 		return nil, fmt.Errorf("list artifact buckets: %w", err)
 	}
@@ -140,7 +140,7 @@ func (r *ArtifactBucketsRepository) ListBuckets(ctx context.Context, projectID o
 // objects in it are purged with the rest and the step that counts what is left
 // (CountProjectBucketsForTeardown) agrees with what was purged.
 func (r *ArtifactBucketsRepository) ListBucketsForTeardown(ctx context.Context, projectID objectids.ProjectID) ([]BucketRow, error) {
-	rows, err := r.queries.ListProjectBucketsForTeardown(ctx, projectID.Int64())
+	rows, err := r.queries.ListProjectBucketsForTeardown(ctx, projectID)
 	if err != nil {
 		return nil, fmt.Errorf("list project buckets for teardown: %w", err)
 	}
@@ -153,7 +153,7 @@ func (r *ArtifactBucketsRepository) ListBucketsForTeardown(ctx context.Context, 
 
 func (r *ArtifactBucketsRepository) GetBucket(ctx context.Context, projectID objectids.ProjectID, name string) (BucketRow, error) {
 	row, err := r.queries.GetArtifactBucket(ctx, sqlcgen.GetArtifactBucketParams{
-		ProjectID: projectID.Int64(),
+		ProjectID: projectID,
 		Name:      name,
 	})
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -192,7 +192,7 @@ func (r *ArtifactBucketsRepository) CreateBucket(ctx context.Context, input NewB
 		return BucketRow{}, fmt.Errorf("%w: reserved bucket name", storage.ErrInvalidKey)
 	}
 	row, err := r.queries.CreateArtifactBucket(ctx, sqlcgen.CreateArtifactBucketParams{
-		ProjectID:     input.ProjectID.Int64(),
+		ProjectID:     input.ProjectID,
 		Name:          input.Name,
 		DisplayName:   input.DisplayName,
 		BucketType:    input.BucketType,
@@ -308,7 +308,7 @@ func (r *ArtifactBucketsRepository) CountBucketsWithRetention(ctx context.Contex
 // tick. This service has no "projects" table of its own to enumerate
 // instead; "has a bucket" is the operational definition of a known project
 // here.
-func (r *ArtifactBucketsRepository) ListProjectIDsWithBuckets(ctx context.Context) ([]int64, error) {
+func (r *ArtifactBucketsRepository) ListProjectIDsWithBuckets(ctx context.Context) ([]objectids.ProjectID, error) {
 	ids, err := r.queries.ListArtifactProjectIDsWithBuckets(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("list artifact project ids with buckets: %w", err)

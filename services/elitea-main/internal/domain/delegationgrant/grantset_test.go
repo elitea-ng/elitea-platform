@@ -7,6 +7,8 @@ import (
 	"path/filepath"
 	"runtime"
 	"testing"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 // The vectors are shared with the worker (libs/rust/agent-runtime
@@ -81,8 +83,12 @@ func TestFromToolsMatchesTheWorkerVectors(t *testing.T) {
 			var tools []Tool
 			for _, raw := range c.Tools {
 				tool := Tool{Type: raw["type"].(string)}
-				if id, ok := raw["id"].(float64); ok {
-					tool.ID = int64(id)
+				if text, ok := raw["id"].(string); ok {
+					id, err := objectids.ParseToolkitID(text)
+					if err != nil {
+						t.Fatalf("the vector id %q: %v", text, err)
+					}
+					tool.ID = id
 				}
 				tool.Settings, _ = raw["settings"].(map[string]any)
 				tools = append(tools, tool)
@@ -272,5 +278,21 @@ func TestStateMachine(t *testing.T) {
 	}
 	if !StateStale.Consumable() || StatePending.Consumable() || StateRevoked.Active() {
 		t.Fatal("consumable and active")
+	}
+}
+
+// A toolkit row is keyed by its GUID text; a built-in toolkit, which has no
+// row and so the zero id, by its type. The worker writes the same keys.
+func TestToolKeyIsTheGUIDTextOrTheBuiltinType(t *testing.T) {
+	set := FromTools([]Tool{
+		{ID: objectids.ToolkitIDFromTestNumber(7), Type: "jira"},
+		{Type: "python"},
+	}, nil)
+	keys := []string{}
+	for _, toolkit := range set.Toolkits {
+		keys = append(keys, toolkit.Key)
+	}
+	if len(keys) != 2 || keys[0] != "builtin:python" || keys[1] != "toolkit:00000000-0000-0000-0000-000000000007" {
+		t.Fatalf("keys = %v", keys)
 	}
 }

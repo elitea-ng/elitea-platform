@@ -18,7 +18,6 @@ import (
 	"context"
 	"errors"
 	"net/http"
-	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -51,7 +50,7 @@ func countPinStamps(t *testing.T, pool *pgxpool.Pool) func() int {
 		   END IF;
 		   RETURN NEW;
 		 END $$`,
-		`CREATE TRIGGER test_count_pin_stamp AFTER UPDATE ON p_1.chat_conversations
+		`CREATE TRIGGER test_count_pin_stamp AFTER UPDATE ON p_00000000000000000000000000000001.chat_conversations
 		 FOR EACH ROW EXECUTE FUNCTION public.test_count_pin_stamp()`,
 	} {
 		if _, err := pool.Exec(ctx, statement); err != nil {
@@ -68,11 +67,11 @@ func countPinStamps(t *testing.T, pool *pgxpool.Pool) func() int {
 	}
 }
 
-func conversationPinRows(t *testing.T, pool *pgxpool.Pool, id int64) int {
+func conversationPinRows(t *testing.T, pool *pgxpool.Pool, id objectids.ConversationID) int {
 	t.Helper()
 	var n int
 	if err := pool.QueryRow(context.Background(), `SELECT count(*) FROM centry.social_pins
-		WHERE entity = 'conversation' AND project_id = 1 AND entity_id = $1`, id).Scan(&n); err != nil {
+		WHERE entity = 'conversation' AND project_id = '00000000-0000-0000-0000-000000000001' AND entity_id = $1`, id).Scan(&n); err != nil {
 		t.Fatal(err)
 	}
 	return n
@@ -87,9 +86,9 @@ func raceConversationPins(pins *CurrentSocialPinsRepository, numericID string, u
 		wg.Go(func() {
 			<-start
 			if unpin(worker) {
-				errs[worker] = pins.Unpin(asUser("7"), "1", "conversation", numericID)
+				errs[worker] = pins.Unpin(asUser("7"), "00000000-0000-0000-0000-000000000001", "conversation", numericID)
 			} else {
-				errs[worker] = pins.Pin(asUser("7"), "1", "conversation", numericID)
+				errs[worker] = pins.Pin(asUser("7"), "00000000-0000-0000-0000-000000000001", "conversation", numericID)
 			}
 		})
 	}
@@ -104,7 +103,10 @@ func TestConcurrentConversationPinsAndUnpinsNeverDeadlock(t *testing.T) {
 	repo := NewConversationsRepo(pool)
 	pins := NewCurrentSocialPinsRepository(pool)
 	numericID, _, _ := seedConversationWithParticipant(t, repo, "contended")
-	id, _ := strconv.ParseInt(numericID, 10, 64)
+	id, err := objectids.ParseConversationID(numericID)
+	if err != nil {
+		t.Fatal(err)
+	}
 	stamps := countPinStamps(t, pool)
 
 	for round := range pinRaceRounds {
@@ -148,7 +150,7 @@ func TestConcurrentConversationPinsAndUnpinsNeverDeadlock(t *testing.T) {
 		if rows := conversationPinRows(t, pool, id); rows > 1 {
 			t.Fatalf("round %d: %d shared pin rows after interleaved calls", round, rows)
 		}
-		if err := pins.Unpin(asUser("7"), "1", "conversation", numericID); err != nil {
+		if err := pins.Unpin(asUser("7"), "00000000-0000-0000-0000-000000000001", "conversation", numericID); err != nil {
 			t.Fatalf("round %d: reset Unpin: %v", round, err)
 		}
 	}
@@ -166,9 +168,12 @@ func TestAnUnpinRacingTheConversationDeleteIsNotADeadlock(t *testing.T) {
 	repo := NewConversationsRepo(pool)
 	pins := NewCurrentSocialPinsRepository(pool)
 	numericID, _, _ := seedConversationWithParticipant(t, repo, "unpin racing delete")
-	id, _ := strconv.ParseInt(numericID, 10, 64)
+	id, err := objectids.ParseConversationID(numericID)
+	if err != nil {
+		t.Fatal(err)
+	}
 	ctx := context.Background()
-	if err := pins.Pin(asUser("7"), "1", "conversation", numericID); err != nil {
+	if err := pins.Pin(asUser("7"), "00000000-0000-0000-0000-000000000001", "conversation", numericID); err != nil {
 		t.Fatal(err)
 	}
 
@@ -183,11 +188,11 @@ func TestAnUnpinRacingTheConversationDeleteIsNotADeadlock(t *testing.T) {
 	}
 	for _, statement := range []string{
 		`SELECT set_config('elitea.sync_cascade', 'conversation', true)`,
-		`DELETE FROM p_1.chat_participant_mapping WHERE conversation_id = $1`,
-		`DELETE FROM p_1.chat_message_items WHERE message_group_id IN (SELECT id FROM p_1.chat_message_group WHERE conversation_id = $1)`,
-		`DELETE FROM p_1.chat_message_group WHERE conversation_id = $1`,
-		`DELETE FROM p_1.chat_selected_conversations WHERE conversation_id = $1`,
-		`DELETE FROM p_1.chat_conversations WHERE id = $1`,
+		`DELETE FROM p_00000000000000000000000000000001.chat_participant_mapping WHERE conversation_id = $1`,
+		`DELETE FROM p_00000000000000000000000000000001.chat_message_items WHERE message_group_id IN (SELECT id FROM p_00000000000000000000000000000001.chat_message_group WHERE conversation_id = $1)`,
+		`DELETE FROM p_00000000000000000000000000000001.chat_message_group WHERE conversation_id = $1`,
+		`DELETE FROM p_00000000000000000000000000000001.chat_selected_conversations WHERE conversation_id = $1`,
+		`DELETE FROM p_00000000000000000000000000000001.chat_conversations WHERE id = $1`,
 	} {
 		args := []any{id}
 		if !strings.Contains(statement, "$1") {
@@ -199,7 +204,9 @@ func TestAnUnpinRacingTheConversationDeleteIsNotADeadlock(t *testing.T) {
 	}
 
 	unpinned := make(chan error, 1)
-	go func() { unpinned <- pins.Unpin(asUser("7"), "1", "conversation", numericID) }()
+	go func() {
+		unpinned <- pins.Unpin(asUser("7"), "00000000-0000-0000-0000-000000000001", "conversation", numericID)
+	}()
 
 	deadline := time.Now().Add(4 * time.Second)
 	for {
@@ -222,7 +229,7 @@ func TestAnUnpinRacingTheConversationDeleteIsNotADeadlock(t *testing.T) {
 		time.Sleep(20 * time.Millisecond)
 	}
 
-	if err := deleteConversationPin(ctx, deleting, "1", objectids.ConversationID(id)); err != nil {
+	if err := deleteConversationPin(ctx, deleting, "00000000-0000-0000-0000-000000000001", id); err != nil {
 		t.Fatalf("Delete's pin removal behind a waiting Unpin: %v", err)
 	}
 	if err := deleting.Commit(ctx); err != nil {

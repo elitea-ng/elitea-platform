@@ -117,10 +117,10 @@ func newPlatformRig(t *testing.T, clients []string) *platformRig {
 	t.Helper()
 	engine := &engineLog{answer: func(tool string, arguments map[string]any) (map[string]any, error) {
 		if tool == "delete_graph" {
-			return engineDocument(map[string]any{"deleted": true, "project_id": 7, "application_id": 70,
+			return engineDocument(map[string]any{"deleted": true, "project_id": "00000000-0000-0000-0000-000000000007", "application_id": "00000000-0000-0000-0000-000000000070",
 				"entities": 5, "relations": 4, "sources": 2, "documents": 3}), nil
 		}
-		return engineDocument(map[string]any{"project_id": 7, "toolkits": []int{70, 71},
+		return engineDocument(map[string]any{"project_id": "00000000-0000-0000-0000-000000000007", "toolkits": []string{"00000000-0000-0000-0000-000000000070", "00000000-0000-0000-0000-000000000071"},
 			"entities": 9, "relations": 8, "sources": 4, "documents": 6}), nil
 	}}
 	p := newPKI(t)
@@ -172,13 +172,13 @@ func callCtx() (context.Context, context.CancelFunc) {
 	return context.WithTimeout(context.Background(), 15*time.Second)
 }
 
-func (r *platformRig) deleteToolkit(c subappv1.PlatformOperationsClient, project, toolkit int32) (*subappv1.DeleteToolkitResponse, error) {
+func (r *platformRig) deleteToolkit(c subappv1.PlatformOperationsClient, project, toolkit string) (*subappv1.DeleteToolkitResponse, error) {
 	ctx, cancel := callCtx()
 	defer cancel()
 	return c.DeleteToolkit(ctx, &subappv1.DeleteToolkitRequest{ProjectId: project, ToolkitId: toolkit})
 }
 
-func (r *platformRig) deleteProject(c subappv1.PlatformOperationsClient, project int32) (*subappv1.DeleteProjectResponse, error) {
+func (r *platformRig) deleteProject(c subappv1.PlatformOperationsClient, project string) (*subappv1.DeleteProjectResponse, error) {
 	ctx, cancel := callCtx()
 	defer cancel()
 	return c.DeleteProject(ctx, &subappv1.DeleteProjectRequest{ProjectId: project})
@@ -236,12 +236,12 @@ func (r *platformRig) startIngest(t *testing.T, project string, toolkit any, obe
 func TestAnIngestRegisteredMidDeleteIsStopped(t *testing.T) {
 	rig := newPlatformRig(t, []string{"elitea-main"})
 	family, _ := inventory.Toolkits.Resolve("inventory")
-	request := map[string]any{"configuration": map[string]any{"application_id": 70},
+	request := map[string]any{"configuration": map[string]any{"application_id": "00000000-0000-0000-0000-000000000070"},
 		"parameters": map[string]any{"source": map[string]any{"toolkit": "git"}}}
 	call := spi.Invoke{Family: family, Toolkit: "inventory", Tool: "run_ingestion",
-		Request: request, Identity: spi.Identity{ProjectID: "7"}}
+		Request: request, Identity: spi.Identity{ProjectID: "00000000-0000-0000-0000-000000000007"}}
 	labels := rig.runner.Labels(call)
-	if labels["project"] != "7" || labels["toolkit"] != "70" {
+	if labels["project"] != "00000000-0000-0000-0000-000000000007" || labels["toolkit"] != "00000000-0000-0000-0000-000000000070" {
 		t.Fatalf("labels from the call: %v", labels)
 	}
 	if rig.runner.Labels(spi.Invoke{Family: family, Tool: "search_graph", Request: request}) != nil {
@@ -274,7 +274,7 @@ func TestAnIngestRegisteredMidDeleteIsStopped(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := rig.deleteToolkit(rig.client(t, "elitea-main"), 7, 70); err != nil {
+	if _, err := rig.deleteToolkit(rig.client(t, "elitea-main"), "00000000-0000-0000-0000-000000000007", "00000000-0000-0000-0000-000000000070"); err != nil {
 		t.Fatalf("the deletion did not go through: %v", err)
 	}
 	select {
@@ -299,40 +299,40 @@ func TestGraphDeletionIsGRPCAuthorisedByTheMainCertificate(t *testing.T) {
 	rig := newPlatformRig(t, []string{"elitea-main"})
 	main := rig.client(t, "elitea-main")
 
-	toolkit, err := rig.deleteToolkit(main, 7, 70)
+	toolkit, err := rig.deleteToolkit(main, "00000000-0000-0000-0000-000000000007", "00000000-0000-0000-0000-000000000070")
 	if err != nil {
 		t.Fatal(err)
 	}
 	if !toolkit.GetDeleted() || toolkit.GetRemoved().GetEntities() != 5 || toolkit.GetRemoved().GetDocuments() != 3 ||
-		toolkit.GetProjectId() != 7 || toolkit.GetToolkitId() != 70 {
+		toolkit.GetProjectId() != "00000000-0000-0000-0000-000000000007" || toolkit.GetToolkitId() != "00000000-0000-0000-0000-000000000070" {
 		t.Fatalf("%v", toolkit)
 	}
 	call := rig.engine.calls[0]
-	if call["project_id"] != int32(7) || call["application_id"] != int32(70) || call["family"] != "platform" || call["tool"] != "delete_graph" {
+	if call["project_id"] != "00000000-0000-0000-0000-000000000007" || call["application_id"] != "00000000-0000-0000-0000-000000000070" || call["family"] != "platform" || call["tool"] != "delete_graph" {
 		t.Fatalf("the engine was asked %v", call)
 	}
 	if params, _ := call["params"].(map[string]any); params["output_format"] != "json" {
 		t.Fatalf("params = %v", call["params"])
 	}
 
-	project, err := rig.deleteProject(main, 7)
+	project, err := rig.deleteProject(main, "00000000-0000-0000-0000-000000000007")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(project.GetGraphToolkitIds()) != 2 || project.GetGraphToolkitIds()[1] != 71 ||
+	if len(project.GetGraphToolkitIds()) != 2 || project.GetGraphToolkitIds()[1] != "00000000-0000-0000-0000-000000000071" ||
 		project.GetGraphs().GetEntities() != 9 || project.GetGraphs().GetRelations() != 8 {
 		t.Fatalf("%v", project)
 	}
-	if last := rig.engine.calls[1]; last["tool"] != "delete_project_graphs" || last["project_id"] != int32(7) || last["application_id"] != nil {
+	if last := rig.engine.calls[1]; last["tool"] != "delete_project_graphs" || last["project_id"] != "00000000-0000-0000-0000-000000000007" || last["application_id"] != nil {
 		t.Fatalf("the engine was asked %v", last)
 	}
 
 	// A toolkit with no graph is an empty success.
 	rig.engine.answer = func(string, map[string]any) (map[string]any, error) {
-		return engineDocument(map[string]any{"deleted": false, "project_id": 7, "application_id": 99,
+		return engineDocument(map[string]any{"deleted": false, "project_id": "00000000-0000-0000-0000-000000000007", "application_id": "00000000-0000-0000-0000-000000000099",
 			"entities": 0, "relations": 0, "sources": 0, "documents": 0}), nil
 	}
-	none, err := rig.deleteToolkit(main, 7, 99)
+	none, err := rig.deleteToolkit(main, "00000000-0000-0000-0000-000000000007", "00000000-0000-0000-0000-000000000099")
 	if err != nil || none.GetDeleted() {
 		t.Fatalf("%v %v", none, err)
 	}
@@ -342,13 +342,13 @@ func TestOnlyTheAllowedCertificateMayDeleteGraphs(t *testing.T) {
 	rig := newPlatformRig(t, []string{"elitea-main"})
 
 	other := rig.client(t, "somebody-else")
-	if _, err := rig.deleteToolkit(other, 7, 70); status.Code(err) != codes.PermissionDenied {
+	if _, err := rig.deleteToolkit(other, "00000000-0000-0000-0000-000000000007", "00000000-0000-0000-0000-000000000070"); status.Code(err) != codes.PermissionDenied {
 		t.Fatalf("a verified certificate off the allowlist: %v", err)
 	}
-	if _, err := rig.deleteProject(other, 7); status.Code(err) != codes.PermissionDenied {
+	if _, err := rig.deleteProject(other, "00000000-0000-0000-0000-000000000007"); status.Code(err) != codes.PermissionDenied {
 		t.Fatalf("a verified certificate off the allowlist: %v", err)
 	}
-	if _, err := rig.deleteToolkit(rig.client(t, ""), 7, 70); err == nil {
+	if _, err := rig.deleteToolkit(rig.client(t, ""), "00000000-0000-0000-0000-000000000007", "00000000-0000-0000-0000-000000000070"); err == nil {
 		t.Fatal("a client with no certificate was served")
 	}
 	if n := rig.engine.count(); n != 0 {
@@ -378,14 +378,14 @@ func TestThePlatformServiceBuildsOnlyWithClientsAndMutualTLS(t *testing.T) {
 func TestIdsInTheRequestAreValidated(t *testing.T) {
 	rig := newPlatformRig(t, []string{"elitea-main"})
 	main := rig.client(t, "elitea-main")
-	for _, ids := range [][2]int32{{0, 70}, {-1, 70}, {7, 0}, {7, -3}} {
+	for _, ids := range [][2]string{{"", "00000000-0000-0000-0000-000000000070"}, {"0", "00000000-0000-0000-0000-000000000070"}, {"00000000-0000-0000-0000-000000000007", ""}, {"00000000-0000-0000-0000-000000000007", "-3"}, {"00000000-0000-0000-0000-000000000000", "00000000-0000-0000-0000-000000000070"}, {"00000000-0000-0000-0000-000000000007", "00000000-0000-0000-0000-000000000000"}} {
 		if _, err := rig.deleteToolkit(main, ids[0], ids[1]); status.Code(err) != codes.InvalidArgument {
 			t.Errorf("toolkit %v: %v", ids, err)
 		}
 	}
-	for _, project := range []int32{0, -5} {
+	for _, project := range []string{"", "0", "-4", "not a guid", "00000000-0000-0000-0000-000000000000", "0193A1B2-C3D4-7E5F-8A9B-0C1D2E3F4A5B"} {
 		if _, err := rig.deleteProject(main, project); status.Code(err) != codes.InvalidArgument {
-			t.Errorf("project %d: %v", project, err)
+			t.Errorf("project %q: %v", project, err)
 		}
 	}
 	if n := rig.engine.count(); n != 0 {
@@ -395,12 +395,12 @@ func TestIdsInTheRequestAreValidated(t *testing.T) {
 
 func TestDeletingAToolkitStopsItsRunningIngestsFirst(t *testing.T) {
 	rig := newPlatformRig(t, []string{"elitea-main"})
-	mine := rig.startIngest(t, "7", float64(70), true)
+	mine := rig.startIngest(t, "00000000-0000-0000-0000-000000000007", "00000000-0000-0000-0000-000000000070", true)
 	// The same project's other toolkit, and another project's same toolkit id.
-	sibling := rig.startIngest(t, "7", float64(71), true)
-	foreign := rig.startIngest(t, "8", float64(70), true)
+	sibling := rig.startIngest(t, "00000000-0000-0000-0000-000000000007", "00000000-0000-0000-0000-000000000071", true)
+	foreign := rig.startIngest(t, "00000000-0000-0000-0000-000000000008", "00000000-0000-0000-0000-000000000070", true)
 
-	if _, err := rig.deleteToolkit(rig.client(t, "elitea-main"), 7, 70); err != nil {
+	if _, err := rig.deleteToolkit(rig.client(t, "elitea-main"), "00000000-0000-0000-0000-000000000007", "00000000-0000-0000-0000-000000000070"); err != nil {
 		t.Fatal(err)
 	}
 	body, _ := rig.manager.Poll(t.Context(), "inventory", "run_ingestion", mine.ID)
@@ -419,11 +419,11 @@ func TestDeletingAToolkitStopsItsRunningIngestsFirst(t *testing.T) {
 
 func TestDeletingAProjectStopsEveryIngestOfThatProject(t *testing.T) {
 	rig := newPlatformRig(t, []string{"elitea-main"})
-	a := rig.startIngest(t, "7", float64(70), true)
-	b := rig.startIngest(t, "7", float64(71), true)
-	foreign := rig.startIngest(t, "8", float64(70), true)
+	a := rig.startIngest(t, "00000000-0000-0000-0000-000000000007", "00000000-0000-0000-0000-000000000070", true)
+	b := rig.startIngest(t, "00000000-0000-0000-0000-000000000007", "00000000-0000-0000-0000-000000000071", true)
+	foreign := rig.startIngest(t, "00000000-0000-0000-0000-000000000008", "00000000-0000-0000-0000-000000000070", true)
 
-	if _, err := rig.deleteProject(rig.client(t, "elitea-main"), 7); err != nil {
+	if _, err := rig.deleteProject(rig.client(t, "elitea-main"), "00000000-0000-0000-0000-000000000007"); err != nil {
 		t.Fatal(err)
 	}
 	for _, mine := range []*spi.Invocation{a, b} {
@@ -439,14 +439,14 @@ func TestDeletingAProjectStopsEveryIngestOfThatProject(t *testing.T) {
 func TestADeletionIsRefusedWhileAnIngestWillNotStop(t *testing.T) {
 	rig := newPlatformRig(t, []string{"elitea-main"})
 	rig.runner.StopWait = 150 * time.Millisecond
-	rig.startIngest(t, "7", float64(70), false)
+	rig.startIngest(t, "00000000-0000-0000-0000-000000000007", "00000000-0000-0000-0000-000000000070", false)
 	main := rig.client(t, "elitea-main")
 
-	_, err := rig.deleteToolkit(main, 7, 70)
+	_, err := rig.deleteToolkit(main, "00000000-0000-0000-0000-000000000007", "00000000-0000-0000-0000-000000000070")
 	if status.Code(err) != codes.FailedPrecondition || !strings.Contains(err.Error(), "an ingest is still running; retry") {
 		t.Fatalf("toolkit: %v", err)
 	}
-	_, err = rig.deleteProject(main, 7)
+	_, err = rig.deleteProject(main, "00000000-0000-0000-0000-000000000007")
 	if status.Code(err) != codes.FailedPrecondition || !strings.Contains(err.Error(), "an ingest is still running; retry") {
 		t.Fatalf("project: %v", err)
 	}
@@ -467,7 +467,7 @@ func TestTheEnginesLeaseRefusalIsRetryable(t *testing.T) {
 	expect := func(name string, want codes.Code, answer func() (map[string]any, error)) {
 		t.Helper()
 		rig.engine.answer = func(string, map[string]any) (map[string]any, error) { return answer() }
-		if _, err := rig.deleteToolkit(main, 7, 70); status.Code(err) != want {
+		if _, err := rig.deleteToolkit(main, "00000000-0000-0000-0000-000000000007", "00000000-0000-0000-0000-000000000070"); status.Code(err) != want {
 			t.Errorf("%s: want %v, got %v", name, want, err)
 		}
 	}
@@ -565,26 +565,26 @@ func TestAPartialProjectDeletionIsOKAndNotComplete(t *testing.T) {
 			t.Errorf("%s asked for %q, not json", tool, format)
 		}
 		return engineDocument(map[string]any{
-			"project_id": 7, "complete": false,
-			"toolkits": []int{70}, "busy_toolkits": []int{71, 72},
-			"by_toolkit": []map[string]any{{"toolkit_id": 70, "entities": 5, "relations": 4, "sources": 2, "documents": 3}},
+			"project_id": "00000000-0000-0000-0000-000000000007", "complete": false,
+			"toolkits": []string{"00000000-0000-0000-0000-000000000070"}, "busy_toolkits": []string{"00000000-0000-0000-0000-000000000071", "00000000-0000-0000-0000-000000000072"},
+			"by_toolkit": []map[string]any{{"toolkit_id": "00000000-0000-0000-0000-000000000070", "entities": 5, "relations": 4, "sources": 2, "documents": 3}},
 			"entities":   5, "relations": 4, "sources": 2, "documents": 3,
 		}), nil
 	}
-	got, err := rig.deleteProject(main, 7)
+	got, err := rig.deleteProject(main, "00000000-0000-0000-0000-000000000007")
 	if err != nil {
 		t.Fatalf("a partial deletion is OK: %v", err)
 	}
 	if !got.GetIncomplete() {
 		t.Error("not marked incomplete, although two toolkits were held")
 	}
-	if fmt.Sprint(got.GetBusyToolkitIds()) != "[71 72]" || fmt.Sprint(got.GetGraphToolkitIds()) != "[70]" {
+	if fmt.Sprint(got.GetBusyToolkitIds()) != "[00000000-0000-0000-0000-000000000071 00000000-0000-0000-0000-000000000072]" || fmt.Sprint(got.GetGraphToolkitIds()) != "[00000000-0000-0000-0000-000000000070]" {
 		t.Errorf("busy %v deleted %v", got.GetBusyToolkitIds(), got.GetGraphToolkitIds())
 	}
 	if got.GetGraphs().GetEntities() != 5 || got.GetGraphs().GetDocuments() != 3 {
 		t.Errorf("totals %v", got.GetGraphs())
 	}
-	if len(got.GetToolkitGraphs()) != 1 || got.GetToolkitGraphs()[0].GetToolkitId() != 70 ||
+	if len(got.GetToolkitGraphs()) != 1 || got.GetToolkitGraphs()[0].GetToolkitId() != "00000000-0000-0000-0000-000000000070" ||
 		got.GetToolkitGraphs()[0].GetRemoved().GetRelations() != 4 {
 		t.Errorf("per toolkit %v", got.GetToolkitGraphs())
 	}
@@ -592,15 +592,15 @@ func TestAPartialProjectDeletionIsOKAndNotComplete(t *testing.T) {
 	// Complete, with two toolkits' counts.
 	rig.engine.answer = func(string, map[string]any) (map[string]any, error) {
 		return engineDocument(map[string]any{
-			"project_id": 7, "complete": true, "toolkits": []int{70, 71}, "busy_toolkits": []int{},
+			"project_id": "00000000-0000-0000-0000-000000000007", "complete": true, "toolkits": []string{"00000000-0000-0000-0000-000000000070", "00000000-0000-0000-0000-000000000071"}, "busy_toolkits": []string{},
 			"by_toolkit": []map[string]any{
-				{"toolkit_id": 70, "entities": 5, "relations": 4, "sources": 2, "documents": 3},
-				{"toolkit_id": 71, "entities": 4, "relations": 4, "sources": 2, "documents": 3},
+				{"toolkit_id": "00000000-0000-0000-0000-000000000070", "entities": 5, "relations": 4, "sources": 2, "documents": 3},
+				{"toolkit_id": "00000000-0000-0000-0000-000000000071", "entities": 4, "relations": 4, "sources": 2, "documents": 3},
 			},
 			"entities": 9, "relations": 8, "sources": 4, "documents": 6,
 		}), nil
 	}
-	got, err = rig.deleteProject(main, 7)
+	got, err = rig.deleteProject(main, "00000000-0000-0000-0000-000000000007")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -612,9 +612,9 @@ func TestAPartialProjectDeletionIsOKAndNotComplete(t *testing.T) {
 	// An engine that says nothing about completeness (no busy list either)
 	// is complete; a project with nothing left is complete too.
 	rig.engine.answer = func(string, map[string]any) (map[string]any, error) {
-		return engineDocument(map[string]any{"project_id": 7, "toolkits": []int{}, "entities": 0}), nil
+		return engineDocument(map[string]any{"project_id": "00000000-0000-0000-0000-000000000007", "toolkits": []string{}, "entities": 0}), nil
 	}
-	got, err = rig.deleteProject(main, 7)
+	got, err = rig.deleteProject(main, "00000000-0000-0000-0000-000000000007")
 	if err != nil || got.GetIncomplete() || len(got.GetGraphToolkitIds()) != 0 {
 		t.Errorf("%v %v", got, err)
 	}
@@ -625,7 +625,7 @@ func TestAPartialProjectDeletionIsOKAndNotComplete(t *testing.T) {
 	rig.engine.mu.Lock()
 	before := len(rig.engine.calls)
 	rig.engine.mu.Unlock()
-	_, err = rig.deleteProject(main, 7)
+	_, err = rig.deleteProject(main, "00000000-0000-0000-0000-000000000007")
 	if status.Code(err) != codes.FailedPrecondition || !strings.Contains(err.Error(), "an ingest is still running; retry") {
 		t.Fatalf("%v", err)
 	}

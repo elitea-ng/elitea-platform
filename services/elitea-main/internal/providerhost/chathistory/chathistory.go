@@ -159,8 +159,8 @@ func (h *History) WrapInvoke(next http.HandlerFunc) http.HandlerFunc {
 	}
 	return func(w http.ResponseWriter, r *http.Request) {
 		chat := chatContext{key: strings.TrimSpace(r.Header.Get(h.spec.ChatHeader))}
-		if id, err := strconv.ParseInt(strings.TrimSpace(r.Header.Get(h.spec.ToolkitHeader)), 10, 64); err == nil {
-			chat.toolkitID = objectids.ToolkitIDFromInt64(id)
+		if id, ok := objectids.Param[objectids.ToolkitID](strings.TrimSpace(r.Header.Get(h.spec.ToolkitHeader))); ok {
+			chat.toolkitID = id
 		}
 		// Deleted whether or not they were readable: a header this platform
 		// gives a meaning to must not also reach the provider, where it means
@@ -174,7 +174,7 @@ func (h *History) WrapInvoke(next http.HandlerFunc) http.HandlerFunc {
 			next(w, r)
 			return
 		}
-		if len(chat.key) > maxChatKeyLength || chat.toolkitID <= 0 {
+		if len(chat.key) > maxChatKeyLength || !chat.toolkitID.Valid() {
 			// A key with no usable toolkit IS worth a line: the client meant
 			// to record this turn and something about the request stopped it.
 			// The question is still asked and still answered — it is simply
@@ -213,7 +213,7 @@ func (h *History) observe(ctx context.Context, served material.Served) {
 	invocationID := run.InvocationIDOf(served.Response)
 	if invocationID == "" {
 		h.logger.Warn(h.spec.Source+": accepted invoke carried no invocation id; the question is not recorded",
-			"project", served.ProjectID.Int64())
+			"project", served.ProjectID.String())
 		return
 	}
 	body := readBody(served.Request)
@@ -224,7 +224,7 @@ func (h *History) observe(ctx context.Context, served material.Served) {
 	if h.spec.ToolkitInBody && body.ToolkitID != chat.toolkitID {
 		h.logger.Warn(h.spec.Source+": chat turn is not recorded",
 			"reason", "the conversation's toolkit is not the toolkit the request invoked",
-			"project", served.ProjectID.Int64())
+			"project", served.ProjectID.String())
 		return
 	}
 
@@ -275,14 +275,14 @@ func (h *History) Poll(inner run.Forwarder) run.Forwarder {
 
 // record writes the answer one terminal poll carried.
 func (h *History) record(ctx context.Context, observed run.Observed) {
-	project, projectErr := strconv.ParseInt(observed.ProjectID, 10, 64)
+	project, projectOK := objectids.Param[objectids.ProjectID](observed.ProjectID)
 	user, userErr := strconv.ParseInt(observed.UserID, 10, 64)
-	if projectErr != nil || userErr != nil || project <= 0 || user <= 0 {
+	if !projectOK || userErr != nil || user <= 0 {
 		return
 	}
 	answer := providerchat.Answer{
 		Source:       h.spec.Source,
-		ProjectID:    objectids.ProjectIDFromInt64(project),
+		ProjectID:    project,
 		UserID:       user,
 		InvocationID: observed.InvocationID,
 		Content:      observed.Content,
@@ -294,12 +294,12 @@ func (h *History) record(ctx context.Context, observed run.Observed) {
 	written, err := h.store.RecordAnswer(ctx, answer)
 	if err != nil {
 		h.logger.Error(h.spec.Source+": record chat answer",
-			"project", project, "invocation", answer.InvocationID, "err", err)
+			"project", project.String(), "invocation", answer.InvocationID, "err", err)
 		return
 	}
 	if written {
 		h.logger.Info(h.spec.Source+": chat answer recorded",
-			"project", project, "invocation", answer.InvocationID, "is_error", answer.IsError)
+			"project", project.String(), "invocation", answer.InvocationID, "is_error", answer.IsError)
 	}
 }
 

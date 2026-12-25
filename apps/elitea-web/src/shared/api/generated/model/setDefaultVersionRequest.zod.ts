@@ -45,7 +45,7 @@ import * as zod from "zod";
 export const SetDefaultVersionRequest = zod
   .object({
     version_id: zod
-      .string()
+      .uuid()
       .optional()
       .describe(
         "When present and non-empty, this OVERRIDES the path segment; the path {version_id} is only the fallback (internal/api/v2/applications/handler.go:963-970). A numeric value fails the string decode and silently falls back to the path.\n",

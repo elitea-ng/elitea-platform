@@ -60,6 +60,7 @@ use std::fmt;
 use std::sync::Arc;
 
 use adk_core::{AdkError, ErrorCategory, ErrorComponent, RetryHint};
+use elitea_object_ids::{ApplicationId, ToolkitId};
 use ring::digest;
 use serde_json::{Map, Value, json};
 
@@ -187,8 +188,8 @@ pub struct DelegationPolicy {
     /// Whether Main's grant switch is on (`WorkerDelegationPolicyV1.grants_enforced`).
     /// True even when every grant is still pending (0 approved grants).
     grants_enforced: bool,
-    /// The saved agent or pipeline the run starts with; 0 for none.
-    root_application_id: u64,
+    /// The saved agent or pipeline the run starts with; `None` for none.
+    root_application_id: Option<ApplicationId>,
 }
 
 impl Default for DelegationPolicy {
@@ -200,7 +201,7 @@ impl Default for DelegationPolicy {
             principal: None,
             grants: Grants::new(),
             grants_enforced: false,
-            root_application_id: 0,
+            root_application_id: None,
         }
     }
 }
@@ -227,13 +228,14 @@ impl DelegationPolicy {
             principal: None,
             grants: Grants::new(),
             grants_enforced: false,
-            root_application_id: 0,
+            root_application_id: None,
         })
     }
 
     /// This policy with the run's approved delegation grants, which also turns
     /// grant enforcement on: an edge that has one is bounded by `E(Y) ∪ G`, and
-    /// `root_application_id` names the root even when no grant is approved yet
+    /// `root_application_id` (`None` for an ad hoc root) names the root even
+    /// when no grant is approved yet
     /// (FU-359).
     ///
     /// # Errors
@@ -242,7 +244,7 @@ impl DelegationPolicy {
     /// [`MAX_GRANT_EDGES`].
     pub fn with_grants(
         mut self,
-        root_application_id: u64,
+        root_application_id: Option<ApplicationId>,
         grants: impl IntoIterator<Item = (EdgeKey, DelegationGrant)>,
     ) -> Result<Self, DelegationPolicyError> {
         self.grants_enforced = true;
@@ -269,7 +271,11 @@ impl DelegationPolicy {
     /// read first. A `sub_agent` or `pipeline_node` grant proposed through the
     /// API for the same pair is read only when neither exists.
     #[must_use]
-    pub fn grant_between(&self, from_agent: u64, to_agent: u64) -> Option<&DelegationGrant> {
+    pub fn grant_between(
+        &self,
+        from_agent: ApplicationId,
+        to_agent: ApplicationId,
+    ) -> Option<&DelegationGrant> {
         [
             EdgeKind::AgentTool,
             EdgeKind::PipelineChild,
@@ -293,9 +299,9 @@ impl DelegationPolicy {
         self.grants_enforced
     }
 
-    /// The saved agent or pipeline the run starts with, 0 for none.
+    /// The saved agent or pipeline the run starts with, `None` for none.
     #[must_use]
-    pub const fn root_application_id(&self) -> u64 {
+    pub const fn root_application_id(&self) -> Option<ApplicationId> {
         self.root_application_id
     }
 
@@ -630,7 +636,7 @@ impl GrantSet {
             if tool_type.is_empty() || tool_type == "application" {
                 continue;
             }
-            let tool_id = object.get("id").and_then(Value::as_u64);
+            let tool_id = object.get("id").and_then(toolkit_id_of);
             let label = object
                 .get("toolkit_name")
                 .and_then(Value::as_str)
@@ -828,16 +834,29 @@ impl GrantSet {
     }
 }
 
-/// The id of a keyed toolkit (`toolkit:<id>`); a built-in (`builtin:<type>`)
-/// has none.
-fn toolkit_id(key: &str) -> Option<u64> {
-    key.strip_prefix("toolkit:")?.parse().ok()
+/// The id of a keyed toolkit (`toolkit:<guid>`); a built-in (`builtin:<type>`)
+/// has none. The GUID is in the canonical form, as Main writes it.
+fn toolkit_id(key: &str) -> Option<ToolkitId> {
+    key.strip_prefix("toolkit:")?
+        .parse::<ToolkitId>()
+        .ok()
+        .filter(|id| id.is_valid())
+}
+
+/// The toolkit id of a frozen tool entry's `id`: a JSON string holding a
+/// canonical GUID. A number, or any other text, is no toolkit row.
+pub(crate) fn toolkit_id_of(value: &Value) -> Option<ToolkitId> {
+    value
+        .as_str()?
+        .parse::<ToolkitId>()
+        .ok()
+        .filter(|id| id.is_valid())
 }
 
 /// One toolkit the run principal may use.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct PrincipalToolkit {
-    pub id: u64,
+    pub id: ToolkitId,
     /// `None`: every tool. `Some`: only these.
     pub tools: Option<BTreeSet<String>>,
 }
@@ -849,7 +868,7 @@ pub struct PrincipalToolkit {
 /// whole value (see [`DelegationPolicy::principal`]).
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct PrincipalBound {
-    toolkits: BTreeMap<u64, ToolSelection>,
+    toolkits: BTreeMap<ToolkitId, ToolSelection>,
     /// `None`: no credential bound (an ungoverned run).
     credentials: Option<BTreeSet<String>>,
     /// Empty: the project declares no data class bound.
@@ -921,7 +940,7 @@ impl PrincipalBound {
     /// Whether the principal may use the toolkit. A toolkit with no row (a
     /// built-in named by its type) is not bounded here.
     #[must_use]
-    pub fn admits_toolkit(&self, id: Option<u64>) -> bool {
+    pub fn admits_toolkit(&self, id: Option<ToolkitId>) -> bool {
         id.is_none_or(|id| self.toolkits.contains_key(&id))
     }
 
@@ -937,7 +956,7 @@ impl PrincipalBound {
     /// itself and the credential reference its settings name.
     pub(crate) fn admits_reference(
         &self,
-        tool_id: Option<u64>,
+        tool_id: Option<ToolkitId>,
         settings: Option<&Map<String, Value>>,
     ) -> bool {
         if !self.admits_toolkit(tool_id) {
@@ -1026,7 +1045,10 @@ fn canonical_toolkit(entry: &Value) -> Result<(String, ToolkitGrant), GrantSetEr
     let key = object
         .get("key")
         .and_then(Value::as_str)
-        .filter(|key| key.starts_with("toolkit:") || key.starts_with("builtin:"))
+        .filter(|key| {
+            key.starts_with("builtin:")
+                || (key.starts_with("toolkit:") && toolkit_id(key).is_some())
+        })
         .ok_or(GrantSetError)?;
     let tools = object
         .get("tools")
@@ -1076,7 +1098,7 @@ fn canonical_toolkit(entry: &Value) -> Result<(String, ToolkitGrant), GrantSetEr
 }
 
 fn toolkit_grant(
-    tool_id: Option<u64>,
+    tool_id: Option<ToolkitId>,
     tool_type: &str,
     label: &str,
     settings: Option<&Map<String, Value>>,
@@ -1158,12 +1180,12 @@ pub struct DelegationEvidence {
     pub edge: Option<DelegationEdge>,
 }
 
-/// The saved agents or pipelines an edge joins. `caller` is 0 when the
+/// The saved agents or pipelines an edge joins. `caller` is `None` when the
 /// caller has no saved identity (an ad hoc root).
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct DelegationEdge {
-    pub caller: u64,
-    pub callee: u64,
+    pub caller: Option<ApplicationId>,
+    pub callee: ApplicationId,
 }
 
 impl DelegationEvidence {
@@ -1215,9 +1237,9 @@ pub struct DelegationScope {
     grants: Arc<GrantSet>,
     depth: u32,
     /// The saved agent or pipeline this scope belongs to: the caller of its
-    /// delegations, the `Y` of an edge. 0 when it has none (an ad hoc root, or
-    /// a callee reached without an edge).
-    application_id: u64,
+    /// delegations, the `Y` of an edge. `None` when it has none (an ad hoc
+    /// root, or a callee reached without an edge).
+    application_id: Option<ApplicationId>,
 }
 
 impl Default for DelegationScope {
@@ -1269,13 +1291,15 @@ impl DelegationScope {
         format!(
             "{}:{}:{}",
             self.depth,
-            self.application_id,
+            self.application_id
+                .map(|id| id.to_string())
+                .unwrap_or_default(),
             self.grants.digest()
         )
     }
 
     /// The edge from this scope's saved agent to `callee`, when it is known.
-    fn edge_to(&self, callee: Option<u64>) -> Option<DelegationEdge> {
+    fn edge_to(&self, callee: Option<ApplicationId>) -> Option<DelegationEdge> {
         callee.map(|callee| DelegationEdge {
             caller: self.application_id,
             callee,
@@ -1331,7 +1355,7 @@ impl DelegationScope {
     /// run enforces, for a missing grant.
     pub fn delegate_edge(
         &self,
-        callee: Option<u64>,
+        callee: Option<ApplicationId>,
         callee_tools: &mut Vec<Value>,
         callee_data_classes: &BTreeSet<String>,
         egress: &PublicPolicy,
@@ -1374,8 +1398,8 @@ impl DelegationScope {
         }
         let hosts = declared_hosts(callee_tools);
         if let Some(callee_id) = callee
-            && self.application_id != 0
-            && let Some(grant) = self.policy.grant_between(self.application_id, callee_id)
+            && let Some(caller_id) = self.application_id
+            && let Some(grant) = self.policy.grant_between(caller_id, callee_id)
         {
             return self.delegate_with_grant(
                 (callee_id, grant),
@@ -1405,7 +1429,7 @@ impl DelegationScope {
                 policy: Arc::clone(&self.policy),
                 grants: Arc::new(effective),
                 depth,
-                application_id: callee.unwrap_or(0),
+                application_id: callee,
             },
             evidence,
         })
@@ -1418,7 +1442,7 @@ impl DelegationScope {
     /// callee, so its own edges need grants of their own.
     fn delegate_with_grant(
         &self,
-        (callee_id, grant): (u64, &DelegationGrant),
+        (callee_id, grant): (ApplicationId, &DelegationGrant),
         callee_tools: &mut Vec<Value>,
         (requested, callee_data_classes): (&GrantSet, &BTreeSet<String>),
         (hosts, egress): (&[(String, u16)], &PublicPolicy),
@@ -1467,7 +1491,7 @@ impl DelegationScope {
                 policy: Arc::clone(&self.policy),
                 grants: Arc::new(effective),
                 depth,
-                application_id: callee_id,
+                application_id: Some(callee_id),
             },
             evidence,
         })
@@ -1720,7 +1744,7 @@ fn apply_selection(tools: &mut Vec<Value>, effective: &GrantSet) {
         if tool_type.is_empty() || tool_type == "application" {
             return true;
         }
-        let key = object.get("id").and_then(Value::as_u64).map_or_else(
+        let key = object.get("id").and_then(toolkit_id_of).map_or_else(
             || format!("builtin:{tool_type}"),
             |id| format!("toolkit:{id}"),
         );

@@ -8,8 +8,11 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/agentmedia"
 )
+
+func projectText(n uint64) string { return objectids.ProjectIDFromTestNumber(n).String() }
 
 func packURL(project, ext string) string {
 	return agentmedia.URLPrefix + project + "/" + strings.Repeat("cd", 32) + "." + ext
@@ -18,7 +21,7 @@ func packURL(project, ext string) string {
 func putVersion(t *testing.T, repo *recordingRepo, body map[string]any) *httptest.ResponseRecorder {
 	t.Helper()
 	raw, _ := json.Marshal(body)
-	req := httptest.NewRequest("PUT", "/version/prompt_lib/1/2/3", bytes.NewReader(raw))
+	req := httptest.NewRequest("PUT", "/version/prompt_lib/00000000-0000-0000-0000-000000000001/00000000-0000-0000-0000-000000000002/00000000-0000-0000-0000-000000000003", bytes.NewReader(raw))
 	req.Header.Set("Content-Type", "application/json")
 	rec := httptest.NewRecorder()
 	setupVersionRouter(repo).ServeHTTP(rec, req)
@@ -34,8 +37,8 @@ func TestUpdateVersion_AvatarPackStoredAndStillMirroredToIconMeta(t *testing.T) 
 		"avatar_pack": map[string]any{
 			"schema": agentmedia.PackSchema,
 			"slots": map[string]any{
-				"still":    map[string]any{"url": packURL("1", "png")},
-				"thinking": map[string]any{"url": packURL("1", "webm"), "poster_url": packURL("1", "png")},
+				"still":    map[string]any{"url": packURL(projectText(1), "png")},
+				"thinking": map[string]any{"url": packURL(projectText(1), "webm"), "poster_url": packURL(projectText(1), "png")},
 			},
 		},
 	})
@@ -46,7 +49,7 @@ func TestUpdateVersion_AvatarPackStoredAndStillMirroredToIconMeta(t *testing.T) 
 		t.Fatalf("pack not forwarded: %+v", repo.lastUpdate)
 	}
 	icon, _ := repo.lastUpdate.Meta["icon_meta"].(map[string]any)
-	if icon["url"] != packURL("1", "png") {
+	if icon["url"] != packURL(projectText(1), "png") {
 		t.Fatalf("icon_meta = %v", repo.lastUpdate.Meta["icon_meta"])
 	}
 	if repo.lastUpdate.Meta["step_limit"] != float64(25) {
@@ -56,9 +59,9 @@ func TestUpdateVersion_AvatarPackStoredAndStillMirroredToIconMeta(t *testing.T) 
 
 func TestUpdateVersion_AvatarPackRefusals(t *testing.T) {
 	cases := map[string]any{
-		"another project's media": map[string]any{"schema": agentmedia.PackSchema, "slots": map[string]any{"still": map[string]any{"url": packURL("9", "png")}}},
-		"no still":                map[string]any{"schema": agentmedia.PackSchema, "slots": map[string]any{"idle": map[string]any{"url": packURL("1", "webp")}}},
-		"video without poster":    map[string]any{"schema": agentmedia.PackSchema, "slots": map[string]any{"still": map[string]any{"url": packURL("1", "png")}, "idle": map[string]any{"url": packURL("1", "mp4")}}},
+		"another project's media": map[string]any{"schema": agentmedia.PackSchema, "slots": map[string]any{"still": map[string]any{"url": packURL(projectText(9), "png")}}},
+		"no still":                map[string]any{"schema": agentmedia.PackSchema, "slots": map[string]any{"idle": map[string]any{"url": packURL(projectText(1), "webp")}}},
+		"video without poster":    map[string]any{"schema": agentmedia.PackSchema, "slots": map[string]any{"still": map[string]any{"url": packURL(projectText(1), "png")}, "idle": map[string]any{"url": packURL(projectText(1), "mp4")}}},
 		"icon path":               map[string]any{"schema": agentmedia.PackSchema, "slots": map[string]any{"still": map[string]any{"url": "/icons/1/a.png"}}},
 	}
 	for name, pack := range cases {

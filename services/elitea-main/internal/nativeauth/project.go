@@ -9,7 +9,6 @@ import (
 	"context"
 	"fmt"
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
-	"strconv"
 
 	"github.com/jackc/pgx/v5"
 
@@ -52,7 +51,7 @@ func projectRoles(ctx context.Context, q Querier, projectID objectids.ProjectID,
 // resource. The answer is ErrInvalidTarget, the same as for a project that
 // does not exist, so that consent never says whether a project exists.
 func admitProjectMember(ctx context.Context, q Querier, resource Resource, person ResourcePerson) error {
-	if resource.ProjectID <= 0 {
+	if !resource.ProjectID.Valid() {
 		return ErrInvalidTarget
 	}
 	roles, err := projectRoles(ctx, q, resource.ProjectID, person.UserID)
@@ -75,7 +74,7 @@ func projectCall(ctx context.Context, q Querier, resource Resource, userID int64
 	if len(roles) == 0 {
 		return "", nil, ErrProjectAccessLost
 	}
-	return strconv.FormatInt(resource.ProjectID.Int64(), 10), roles, nil
+	return resource.ProjectID.String(), roles, nil
 }
 
 // admitDefaultProject holds a session's default project to the audience it is
@@ -85,18 +84,18 @@ func projectCall(ctx context.Context, q Querier, resource Resource, userID int64
 // reads as it reads an audience it does not serve, so it names no project.
 func (s *Store) admitDefaultProject(ctx context.Context, q Querier, audience *Resource, userID int64, projectID objectids.ProjectID) error {
 	if audience == nil {
-		if projectID != 0 {
+		if projectID.Valid() {
 			return ErrInvalidTarget
 		}
 		return nil
 	}
 	if audience.Kind != ResourceModel {
-		if projectID != 0 {
+		if projectID.Valid() {
 			return ErrInvalidTarget
 		}
 		return nil
 	}
-	if projectID <= 0 {
+	if !projectID.Valid() {
 		return ErrInvalidTarget
 	}
 	roles, err := projectRoles(ctx, q, projectID, userID)

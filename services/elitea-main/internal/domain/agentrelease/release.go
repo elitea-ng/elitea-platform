@@ -119,8 +119,8 @@ type DriftError struct {
 }
 
 func (e *DriftError) Error() string {
-	if e.ToolkitID > 0 {
-		return fmt.Sprintf("%s: toolkit %d: %s", DriftCode, e.ToolkitID, e.Reason)
+	if e.ToolkitID.Valid() {
+		return fmt.Sprintf("%s: toolkit %s: %s", DriftCode, e.ToolkitID, e.Reason)
 	}
 	return DriftCode + ": " + e.Reason
 }
@@ -137,7 +137,7 @@ type ConfigurationPin struct {
 	Private               bool                `json:"private"`
 	CredentialReferenceID string              `json:"credential_reference_id,omitempty"`
 	ConfigurationUUID     string              `json:"configuration_uuid,omitempty"`
-	ProjectID             objectids.ProjectID `json:"project_id,omitempty"`
+	ProjectID             objectids.ProjectID `json:"project_id,omitzero"`
 	DataSHA256            string              `json:"data_sha256,omitempty"`
 }
 
@@ -369,14 +369,17 @@ func SplitDefinition(definition []byte) (map[string]any, []map[string]any, error
 	return object, settings, nil
 }
 
-// ToolkitID reads tools[index].id of a stripped definition.
-func ToolkitID(definition map[string]any, index int) (int64, bool) {
+// ToolkitID reads tools[index].id of a stripped definition: a GUID string.
+// A number, other text, the nil GUID and a missing id give false.
+func ToolkitID(definition map[string]any, index int) (objectids.ToolkitID, bool) {
 	tools, _ := definition["tools"].([]any)
 	if index < 0 || index >= len(tools) {
-		return 0, false
+		return objectids.ToolkitID{}, false
 	}
 	tool, _ := tools[index].(map[string]any)
-	return positiveInteger(tool["id"])
+	text, _ := tool["id"].(string)
+	id, err := objectids.ParseToolkitID(text)
+	return id, err == nil && id.Valid()
 }
 
 // ToolCount is len(definition.tools).
@@ -402,22 +405,6 @@ func WithToolSettings(definition map[string]any, index int, settings any) bool {
 // Encode is the canonical encoding of a definition.
 func Encode(definition map[string]any) ([]byte, error) {
 	return encodeCanonical(definition)
-}
-
-func positiveInteger(value any) (int64, bool) {
-	switch number := value.(type) {
-	case json.Number:
-		parsed, err := number.Int64()
-		return parsed, err == nil && parsed > 0
-	case float64:
-		parsed := int64(number)
-		return parsed, float64(parsed) == number && parsed > 0
-	case int64:
-		return number, number > 0
-	case int:
-		return int64(number), number > 0
-	}
-	return 0, false
 }
 
 func escapePointer(key string) string {

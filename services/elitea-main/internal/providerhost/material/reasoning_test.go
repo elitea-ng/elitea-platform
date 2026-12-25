@@ -29,7 +29,7 @@ func TestSettleReasoningCarriesTheCatalogueControl(t *testing.T) {
 	yes := true
 	block := map[string]any{"model_name": "qwen3", "reasoning_effort": "auto"}
 	stub := &reasoningStub{control: "toggle", toolSteps: &yes}
-	if err := SettleReasoning(context.Background(), stub, block, 7); err != nil {
+	if err := SettleReasoning(context.Background(), stub, block, objectids.ProjectIDFromTestNumber(7)); err != nil {
 		t.Fatal(err)
 	}
 	if stub.model != "qwen3" || block["reasoning_control"] != "toggle" || block["reasoning_tool_steps"] != true {
@@ -41,7 +41,7 @@ func TestSettleReasoningCarriesTheCatalogueControl(t *testing.T) {
 
 	// The GPT-5.6 family: the engine's client turns auto off beside tools.
 	block = map[string]any{"model_name": "gpt-5.6", "reasoning_effort": "auto"}
-	if err := SettleReasoning(context.Background(), &reasoningStub{control: "effort", offWithTools: &yes}, block, 7); err != nil {
+	if err := SettleReasoning(context.Background(), &reasoningStub{control: "effort", offWithTools: &yes}, block, objectids.ProjectIDFromTestNumber(7)); err != nil {
 		t.Fatal(err)
 	}
 	if block["reasoning_off_with_tools"] != true || block["reasoning_control"] != "effort" {
@@ -58,7 +58,7 @@ func TestSettleReasoningRunsWhatTheModelCannotHonourAsAuto(t *testing.T) {
 		"toggle":    "extreme",
 	} {
 		block := map[string]any{"model_name": "m", "reasoning_effort": effort}
-		if err := SettleReasoning(context.Background(), &reasoningStub{control: control}, block, 7); err != nil {
+		if err := SettleReasoning(context.Background(), &reasoningStub{control: control}, block, objectids.ProjectIDFromTestNumber(7)); err != nil {
 			t.Fatalf("%s/%s: err = %v, want no refusal", control, effort, err)
 		}
 		if block["reasoning_effort"] != "auto" || block["reasoning_control"] != control {
@@ -66,7 +66,7 @@ func TestSettleReasoningRunsWhatTheModelCannotHonourAsAuto(t *testing.T) {
 		}
 	}
 	block := map[string]any{"model_name": "m", "reasoning_effort": "none"}
-	_ = SettleReasoning(context.Background(), &reasoningStub{control: "effort"}, block, 7)
+	_ = SettleReasoning(context.Background(), &reasoningStub{control: "effort"}, block, objectids.ProjectIDFromTestNumber(7))
 	if block["reasoning_effort"] != "off" {
 		t.Errorf("none is canonical off: %v", block)
 	}
@@ -82,7 +82,7 @@ func TestSettleReasoningKeepsTheBlockWithoutAControl(t *testing.T) {
 		"undeclared":       {&reasoningStub{}, map[string]any{"model_name": "m", "reasoning_effort": "auto"}},
 		"catalogue outage": {&reasoningStub{control: "toggle", err: errors.New("down")}, map[string]any{"model_name": "m"}},
 	} {
-		if err := SettleReasoning(context.Background(), tc.reasoning, tc.block, 7); err != nil {
+		if err := SettleReasoning(context.Background(), tc.reasoning, tc.block, objectids.ProjectIDFromTestNumber(7)); err != nil {
 			t.Errorf("%s: %v", name, err)
 		}
 		if _, present := tc.block["reasoning_control"]; present {
@@ -101,22 +101,22 @@ func (c catalogueStub) Get(context.Context, configurationapp.CurrentModelCatalog
 
 func TestCatalogueReasoningPrefersTheProjectsOwnRow(t *testing.T) {
 	toggle, fixed, no := "toggle", "fixed_on", false
-	reader := CatalogueReasoning{PublicProjectID: 1, Models: catalogueStub{items: []configurationapp.CurrentModelCatalogItem{
-		{Name: "qwen3", ProjectID: 1, ReasoningControl: &toggle},
-		{Name: "qwen3", ProjectID: 7, ReasoningControl: &fixed, ReasoningToolSteps: &no},
-		{Name: "gpt-4o", ProjectID: 7, SupportsReasoning: &no},
+	reader := CatalogueReasoning{PublicProjectID: objectids.ProjectIDFromTestNumber(1), Models: catalogueStub{items: []configurationapp.CurrentModelCatalogItem{
+		{Name: "qwen3", ProjectID: objectids.ProjectIDFromTestNumber(1), ReasoningControl: &toggle},
+		{Name: "qwen3", ProjectID: objectids.ProjectIDFromTestNumber(7), ReasoningControl: &fixed, ReasoningToolSteps: &no},
+		{Name: "gpt-4o", ProjectID: objectids.ProjectIDFromTestNumber(7), SupportsReasoning: &no},
 	}}}
-	own, err := reader.ModelReasoning(context.Background(), 7, "qwen3")
+	own, err := reader.ModelReasoning(context.Background(), objectids.ProjectIDFromTestNumber(7), "qwen3")
 	if err != nil || own.Control != "fixed_on" || own.ToolSteps == nil || *own.ToolSteps {
 		t.Fatalf("own row: (%+v, %v)", own, err)
 	}
-	if got, _ := reader.ModelReasoning(context.Background(), 9, "qwen3"); got.Control != "toggle" {
+	if got, _ := reader.ModelReasoning(context.Background(), objectids.ProjectIDFromTestNumber(9), "qwen3"); got.Control != "toggle" {
 		t.Errorf("shared row: %q", got.Control)
 	}
-	if got, _ := reader.ModelReasoning(context.Background(), 7, "gpt-4o"); got.Control != "fixed_off" {
+	if got, _ := reader.ModelReasoning(context.Background(), objectids.ProjectIDFromTestNumber(7), "gpt-4o"); got.Control != "fixed_off" {
 		t.Errorf("supports_reasoning false: %q, want fixed_off", got.Control)
 	}
-	if got, _ := reader.ModelReasoning(context.Background(), 7, "unknown"); got.Control != "" {
+	if got, _ := reader.ModelReasoning(context.Background(), objectids.ProjectIDFromTestNumber(7), "unknown"); got.Control != "" {
 		t.Errorf("unknown model: %q", got.Control)
 	}
 }
@@ -132,7 +132,7 @@ func (oneMinter) Revoke(context.Context, int64, string) error { return nil }
 func TestCallbackOnlyRewriteCarriesTheReasoningControl(t *testing.T) {
 	rewrite := CallbackOnly("inventory", oneMinter{}, &reasoningStub{control: "budget"}, PlatformRouteBase, time.Minute)
 	body := `{"configuration":{"parameters":{"llm_model":"claude-sonnet"}},"parameters":{"llm_settings":{"reasoning_effort":"auto"}}}`
-	rewritten, _, err := rewrite(context.Background(), strings.NewReader(body), 7, 3)
+	rewritten, _, err := rewrite(context.Background(), strings.NewReader(body), objectids.ProjectIDFromTestNumber(7), 3)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -164,7 +164,7 @@ func TestAMinterCarriesTheReasoningReader(t *testing.T) {
 	minter := WithModelReasoning(oneMinter{}, &reasoningStub{control: "budget"})
 	rewrite := CallbackOnly("deepwiki", minter, nil, PlatformRouteBase, time.Minute)
 	body := `{"configuration":{"parameters":{"llm_model":"claude-sonnet"}},"parameters":{}}`
-	rewritten, _, err := rewrite(context.Background(), strings.NewReader(body), 7, 3)
+	rewritten, _, err := rewrite(context.Background(), strings.NewReader(body), objectids.ProjectIDFromTestNumber(7), 3)
 	if err != nil {
 		t.Fatal(err)
 	}

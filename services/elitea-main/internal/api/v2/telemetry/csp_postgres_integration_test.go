@@ -28,7 +28,6 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal/cspreport"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal/signaltest"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/testpg"
-	platformmigrations "github.com/elitea-ng/elitea-platform/services/elitea-main/migrations"
 )
 
 const (
@@ -57,14 +56,9 @@ func cspPool(t *testing.T) *pgxpool.Pool {
 	}
 	defer adminPool.Close()
 	cspTemplateOnce.Do(func() {
-		bootstrap, err := os.ReadFile(cspBootstrapSchema)
-		if err != nil {
-			cspTemplateErr = err
-			return
-		}
 		buildCtx, buildCancel := dbtest.BuildContext(context.Background())
 		defer buildCancel()
-		cspTemplate, cspTemplateErr = dbtest.EnsureTemplate(buildCtx, adminPool, dbtest.Spec{Files: platformmigrations.Files, Seed: string(bootstrap)})
+		cspTemplate, cspTemplateErr = dbtest.EnsureTemplate(buildCtx, adminPool, dbtest.ConvertedSpec())
 	})
 	if cspTemplateErr != nil {
 		t.Fatalf("build the template: %v", cspTemplateErr)

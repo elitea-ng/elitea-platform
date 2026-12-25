@@ -25,12 +25,12 @@ The settings blocks on this page are tested: CI loads each one as a sink entry a
 
 ### 1. The custom table
 
-Create a custom table (the DCR-based kind) named `EliteaAudit_CL` in the Log Analytics workspace of Sentinel, with these columns. Each one is a field of the `elitea.audit.v1` envelope (see [The envelope](/reference/audit-event-schema#the-envelope)); the objects are `dynamic`, so a field added to an object later arrives without a table change.
+Create a custom table (the DCR-based kind) named `EliteaAudit_CL` in the Log Analytics workspace of Sentinel, with these columns. Each one is a field of the `elitea.audit.v2` envelope (see [The envelope](/reference/audit-event-schema#the-envelope)); the objects are `dynamic`, so a field added to an object later arrives without a table change.
 
 | Column | Type | Envelope field |
 |---|---|---|
 | `TimeGenerated` | datetime | `time`, by the transform of the rule |
-| `schema` | string | `schema`, `elitea.audit.v1` |
+| `schema` | string | `schema`, `elitea.audit.v2` |
 | `event_id` | string | `event_id`, the key to deduplicate on |
 | `source` | string | `source` |
 | `event_type` | string | `event_type` |
@@ -361,7 +361,7 @@ The Azure Monitor Agent parses the CEF line into `CommonSecurityLog`. The [CEF m
 |---|---|---|
 | Device Vendor | `DeviceVendor` | `Elitea` |
 | Device Product | `DeviceProduct` | `Elitea AI` |
-| Device Version | `DeviceVersion` | `elitea.audit.v1` |
+| Device Version | `DeviceVersion` | `elitea.audit.v2` |
 | Signature ID | `DeviceEventClassID` | `event_type` |
 | Name | `Activity` | the signal type of a signal, the `action` otherwise |
 | Severity | `LogSeverity` | 10 `critical`, 8 `high`, 5 `medium`, 3 `low`, 1 `info` |
@@ -372,7 +372,7 @@ The Azure Monitor Agent parses the CEF line into `CommonSecurityLog`. The [CEF m
 | `suid` | `SourceUserID` | `actor.id` |
 | `reason` | `Reason` | `signal.disposition` |
 | `request` | `RequestURL` | `signal.api` |
-| `cn1` | `DeviceCustomNumber1` | `tenant.project_id` (label `projectId`) |
+| `eliteaProjectId` | `AdditionalExtensions` | `tenant.project_id`, the project GUID |
 | `cn2` | `DeviceCustomNumber2` | `delivery_seq` (label `deliverySeq`) |
 | `cs3` | `DeviceCustomString3` | `chain.partition` (label `chainPartition`) |
 

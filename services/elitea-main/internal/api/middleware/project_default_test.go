@@ -3,30 +3,30 @@ package middleware
 import (
 	"encoding/json"
 	"errors"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"net/http/httptest"
 	"testing"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 )
 
 // The default project of a model endpoint session (ADR-0064 A2.8). Three
-// numbers differ on purpose: the personal project the resolver would answer
+// GUIDs differ on purpose: the personal project the resolver would answer
 // (personalProject), the default the person chose (sessionDefault) and the
 // project a header names (teamProject).
-const sessionDefault = 8800
+var sessionDefault = pid(8800)
 
 // sessionRequest is an /llm request made with the session of an `mcp` sign-in
 // for the model endpoint.
-func modelSessionRequest(defaultProject int64, header, value string) *http.Request {
+func modelSessionRequest(defaultProject objectids.ProjectID, header, value string) *http.Request {
 	req := httptest.NewRequest(http.MethodPost, "/llm/v1/chat/completions", nil)
 	if header != "" {
 		req.Header.Set(header, value)
 	}
 	return withTokenProvenance(req, auth.User{
 		ID: "42", UserID: "42", TokenID: "900", AuthType: "token",
-		CredentialKind: auth.CredentialKindMCP, CredentialScopes: []string{"llm.invoke"}, DefaultProjectID: objectids.ProjectIDFromInt64(defaultProject),
+		CredentialKind: auth.CredentialKindMCP, CredentialScopes: []string{"llm.invoke"}, DefaultProjectID: defaultProject,
 	})
 }
 
@@ -35,7 +35,7 @@ func runModelSession(
 ) (*httptest.ResponseRecorder, ProjectContext, bool) {
 	var seen ProjectContext
 	var invoked bool
-	mw := Project(ProjectConfig{Resolver: resolver, PublicProjectID: 1, Membership: NewProjectMembershipWith(queries)})
+	mw := Project(ProjectConfig{Resolver: resolver, PublicProjectID: pid(1), Membership: NewProjectMembershipWith(queries)})
 	rec := httptest.NewRecorder()
 	mw(captureHandler(&seen, &invoked)).ServeHTTP(rec, req)
 	return rec, seen, invoked
@@ -58,15 +58,15 @@ func refusalCode(t *testing.T, rec *httptest.ResponseRecorder) string {
 // one, and the person's membership is read on this very call.
 func TestSessionProject_NoHeaderBillsTheDefaultProject(t *testing.T) {
 	resolver := &fakeResolver{id: personalProject}
-	queries := &fakeMemberQuerier{allow: map[int32]bool{sessionDefault: true}}
+	queries := &fakeMemberQuerier{allow: map[objectids.ProjectID]bool{sessionDefault: true}}
 	rec, seen, invoked := runModelSession(modelSessionRequest(sessionDefault, "", ""), resolver, queries)
 	if rec.Code != http.StatusOK || !invoked || seen.ProjectID != sessionDefault {
-		t.Fatalf("status %d, billed %d, invoked %v; want %d", rec.Code, seen.ProjectID, invoked, sessionDefault)
+		t.Fatalf("status %d, billed %s, invoked %v; want %s", rec.Code, seen.ProjectID, invoked, sessionDefault)
 	}
 	if resolver.called {
 		t.Error("the personal-project lookup ran for a session that has a default project")
 	}
-	if len(queries.calls) != 1 || int(queries.calls[0].ProjectID) != sessionDefault {
+	if len(queries.calls) != 1 || queries.calls[0].ProjectID != sessionDefault {
 		t.Errorf("membership read %v; want one read of the default project on this call", queries.calls)
 	}
 }
@@ -75,10 +75,10 @@ func TestSessionProject_NoHeaderBillsTheDefaultProject(t *testing.T) {
 func TestSessionProject_AHeaderStillWinsForAMember(t *testing.T) {
 	for _, header := range []string{HeaderProjectSelector, HeaderProjectSelectorOpenAIOrg} {
 		resolver := &fakeResolver{id: personalProject}
-		queries := &fakeMemberQuerier{allow: map[int32]bool{sessionDefault: true, teamProject: true}}
-		rec, seen, _ := runModelSession(modelSessionRequest(sessionDefault, header, "4321"), resolver, queries)
+		queries := &fakeMemberQuerier{allow: map[objectids.ProjectID]bool{sessionDefault: true, teamProject: true}}
+		rec, seen, _ := runModelSession(modelSessionRequest(sessionDefault, header, teamProject.String()), resolver, queries)
 		if rec.Code != http.StatusOK || seen.ProjectID != teamProject {
-			t.Errorf("%s: status %d billed %d; want the header's project %d", header, rec.Code, seen.ProjectID, teamProject)
+			t.Errorf("%s: status %d billed %s; want the header's project %s", header, rec.Code, seen.ProjectID, teamProject)
 		}
 	}
 }
@@ -87,10 +87,10 @@ func TestSessionProject_AHeaderStillWinsForAMember(t *testing.T) {
 // call is billed to the DEFAULT project, never the personal one.
 func TestSessionProject_AForeignHeaderFallsBackToTheDefaultNotThePersonalProject(t *testing.T) {
 	resolver := &fakeResolver{id: personalProject}
-	queries := &fakeMemberQuerier{allow: map[int32]bool{sessionDefault: true}}
-	rec, seen, _ := runModelSession(modelSessionRequest(sessionDefault, HeaderProjectSelector, "4321"), resolver, queries)
+	queries := &fakeMemberQuerier{allow: map[objectids.ProjectID]bool{sessionDefault: true}}
+	rec, seen, _ := runModelSession(modelSessionRequest(sessionDefault, HeaderProjectSelector, teamProject.String()), resolver, queries)
 	if rec.Code != http.StatusOK || seen.ProjectID != sessionDefault {
-		t.Fatalf("status %d billed %d; want the default project %d", rec.Code, seen.ProjectID, sessionDefault)
+		t.Fatalf("status %d billed %s; want the default project %s", rec.Code, seen.ProjectID, sessionDefault)
 	}
 }
 
@@ -103,23 +103,23 @@ func TestSessionProject_AnUnavailableDefaultProjectRefusesAndNeverFallsBack(t *t
 		queries *fakeMemberQuerier
 		header  string
 	}{
-		"the person left the project": {&fakeMemberQuerier{allow: map[int32]bool{personalProject: true}}, ""},
-		"the project is suspended":    {&fakeMemberQuerier{allow: map[int32]bool{teamProject: true}}, ""},
-		"the read fails":              {&fakeMemberQuerier{err: errors.New("down"), allow: map[int32]bool{sessionDefault: true}}, ""},
+		"the person left the project": {&fakeMemberQuerier{allow: map[objectids.ProjectID]bool{personalProject: true}}, ""},
+		"the project is suspended":    {&fakeMemberQuerier{allow: map[objectids.ProjectID]bool{teamProject: true}}, ""},
+		"the read fails":              {&fakeMemberQuerier{err: errors.New("down"), allow: map[objectids.ProjectID]bool{sessionDefault: true}}, ""},
 		"a header names a member project": {
-			&fakeMemberQuerier{allow: map[int32]bool{teamProject: true}}, HeaderProjectSelector},
+			&fakeMemberQuerier{allow: map[objectids.ProjectID]bool{teamProject: true}}, HeaderProjectSelector},
 	} {
 		resolver := &fakeResolver{id: personalProject}
 		value := ""
 		if c.header != "" {
-			value = "4321"
+			value = teamProject.String()
 		}
 		rec, seen, invoked := runModelSession(modelSessionRequest(sessionDefault, c.header, value), resolver, c.queries)
 		if rec.Code != http.StatusForbidden || refusalCode(t, rec) != "native_auth.default_project_unavailable" {
 			t.Errorf("%s: status %d code %q", name, rec.Code, refusalCode(t, rec))
 		}
-		if invoked || seen.ProjectID != 0 || resolver.called {
-			t.Errorf("%s: the call went on (invoked %v, billed %d, personal lookup %v)", name, invoked, seen.ProjectID, resolver.called)
+		if invoked || seen.ProjectID.Valid() || resolver.called {
+			t.Errorf("%s: the call went on (invoked %v, billed %s, personal lookup %v)", name, invoked, seen.ProjectID, resolver.called)
 		}
 	}
 }
@@ -128,7 +128,7 @@ func TestSessionProject_AnUnavailableDefaultProjectRefusesAndNeverFallsBack(t *t
 // for this endpoint is never made without one.
 func TestSessionProject_ASessionWithoutADefaultIsRefused(t *testing.T) {
 	resolver := &fakeResolver{id: personalProject}
-	rec, _, invoked := runModelSession(modelSessionRequest(0, "", ""), resolver, &fakeMemberQuerier{allow: map[int32]bool{personalProject: true}})
+	rec, _, invoked := runModelSession(modelSessionRequest(objectids.ProjectID{}, "", ""), resolver, &fakeMemberQuerier{allow: map[objectids.ProjectID]bool{personalProject: true}})
 	if rec.Code != http.StatusForbidden || invoked || resolver.called {
 		t.Fatalf("status %d invoked %v personal lookup %v", rec.Code, invoked, resolver.called)
 	}
@@ -143,9 +143,9 @@ func TestSessionProject_OtherCredentialsResolveAsBefore(t *testing.T) {
 		req = withTokenProvenance(req, auth.User{ID: "42", UserID: "42", TokenID: "900", AuthType: "token",
 			CredentialKind: kind, DefaultProjectID: sessionDefault})
 		resolver := &fakeResolver{id: personalProject}
-		rec, seen, _ := runModelSession(req, resolver, &fakeMemberQuerier{allow: map[int32]bool{sessionDefault: true}})
+		rec, seen, _ := runModelSession(req, resolver, &fakeMemberQuerier{allow: map[objectids.ProjectID]bool{sessionDefault: true}})
 		if rec.Code != http.StatusOK || seen.ProjectID != personalProject || !resolver.called {
-			t.Errorf("kind %q: status %d billed %d (personal lookup %v)", kind, rec.Code, seen.ProjectID, resolver.called)
+			t.Errorf("kind %q: status %d billed %s (personal lookup %v)", kind, rec.Code, seen.ProjectID, resolver.called)
 		}
 	}
 }

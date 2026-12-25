@@ -53,12 +53,12 @@ func (s *suite) chatEnrichment(t *testing.T) {
 		}
 	}
 	if me["personal_project_id"] != s.projectID.String() {
-		t.Errorf("current user personal_project_id = %v, want %d", me["personal_project_id"], s.projectID)
+		t.Errorf("current user personal_project_id = %v, want %s", me["personal_project_id"], s.projectID)
 	}
 
 	// Participants: add (single object), retry answers the same row, read
 	// back on the conversation, remove.
-	participants := fmt.Sprintf("/api/v2/elitea_core/participants/prompt_lib/%d/%s", s.projectID, s.conversationUUID)
+	participants := fmt.Sprintf("/api/v2/elitea_core/participants/prompt_lib/%s/%s", s.projectID, s.conversationUUID)
 	add := map[string]any{"entity_name": "llm", "entity_meta": map[string]any{"model_name": s.cfg.Model}}
 	first := participantRows(t, need(t)(api.Do(ctx, http.MethodPost, participants, add, nil)))
 	retry := participantRows(t, need(t)(api.Do(ctx, http.MethodPost, participants, add, nil)))
@@ -73,7 +73,7 @@ func (s *suite) chatEnrichment(t *testing.T) {
 
 	// Candidates: the caller is a member and already a participant.
 	candidates := mustJSON(t, need(t)(api.Get(ctx, fmt.Sprintf(
-		"/api/v2/elitea_core/participant_candidates/prompt_lib/%d/%s?limit=100", s.projectID, s.conversationUUID))), http.StatusOK)
+		"/api/v2/elitea_core/participant_candidates/prompt_lib/%s/%s?limit=100", s.projectID, s.conversationUUID))), http.StatusOK)
 	rows, _ := candidates["rows"].([]any)
 	if _, ok := candidates["has_more"].(bool); !ok || len(rows) == 0 {
 		t.Fatalf("participant candidates = %v", candidates)
@@ -90,9 +90,9 @@ func (s *suite) chatEnrichment(t *testing.T) {
 
 	// Agents, toolkits and tool history: a native token reads them.
 	for _, path := range []string{
-		fmt.Sprintf("/api/v2/elitea_core/applications/prompt_lib/%d", s.projectID),
-		fmt.Sprintf("/api/v2/elitea_core/tools/prompt_lib/%d", s.projectID),
-		fmt.Sprintf("/api/v2/elitea_core/message_traces/prompt_lib/%d/%s", s.projectID, s.conversationID),
+		fmt.Sprintf("/api/v2/elitea_core/applications/prompt_lib/%s", s.projectID),
+		fmt.Sprintf("/api/v2/elitea_core/tools/prompt_lib/%s", s.projectID),
+		fmt.Sprintf("/api/v2/elitea_core/message_traces/prompt_lib/%s/%s", s.projectID, s.conversationID),
 	} {
 		if response := need(t)(api.Get(ctx, path)); response.Status != http.StatusOK {
 			t.Errorf("GET %s with a native token: %s", path, response)
@@ -125,14 +125,14 @@ func (s *suite) chatEnrichment(t *testing.T) {
 	}
 	// A traversal name never reaches a file: 400 from elitea-main, or a
 	// refusal from the edge in front of it — never the bytes.
-	traversal := need(t)(api.Get(ctx, fmt.Sprintf("/api/v2/elitea_core/attachments/prompt_lib/%d/%s/..%%2F%s",
+	traversal := need(t)(api.Get(ctx, fmt.Sprintf("/api/v2/elitea_core/attachments/prompt_lib/%s/%s/..%%2F%s",
 		s.projectID, s.conversationUUID, name)))
 	if traversal.Status == http.StatusOK || bytes.Equal(traversal.Body, text) {
 		t.Errorf("a traversal name was served: %s", traversal)
 	}
 
 	// Remove the participant added above.
-	remove := fmt.Sprintf("/api/v2/elitea_core/participant/prompt_lib/%d/%s/%d", s.projectID, s.conversationUUID, participantID)
+	remove := fmt.Sprintf("/api/v2/elitea_core/participant/prompt_lib/%s/%s/%d", s.projectID, s.conversationUUID, participantID)
 	if response := need(t)(api.Do(ctx, http.MethodDelete, remove, nil, nil)); response.Status != http.StatusNoContent {
 		t.Fatalf("remove participant: %s", response)
 	}
@@ -163,7 +163,7 @@ func hasParticipant(conversation map[string]any, id int64) bool {
 }
 
 func attachmentPath(projectID objectids.ProjectID, conversationUUID, name string) string {
-	return fmt.Sprintf("/api/v2/elitea_core/attachments/prompt_lib/%d/%s/%s", projectID, conversationUUID, url.PathEscape(name))
+	return fmt.Sprintf("/api/v2/elitea_core/attachments/prompt_lib/%s/%s/%s", projectID, conversationUUID, url.PathEscape(name))
 }
 
 // uploadAttachment sends one single-shot multipart upload and answers the
@@ -186,7 +186,7 @@ func uploadAttachment(ctx context.Context, t *testing.T, api *client.Client, pro
 		t.Fatal(err)
 	}
 	request, err := api.NewRequest(ctx, http.MethodPost,
-		fmt.Sprintf("/api/v2/elitea_core/attachments/prompt_lib/%d/%s", projectID, conversationUUID), body.Bytes())
+		fmt.Sprintf("/api/v2/elitea_core/attachments/prompt_lib/%s/%s", projectID, conversationUUID), body.Bytes())
 	if err != nil {
 		t.Fatal(err)
 	}

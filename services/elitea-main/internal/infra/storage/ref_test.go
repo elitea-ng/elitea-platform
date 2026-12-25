@@ -43,6 +43,11 @@ func TestNewObjectRefRejectsInvalidProjectIDs(t *testing.T) {
 		"negative":     "-1",
 		"decimal":      "1.2",
 		"empty":        "",
+		"nil GUID":     "00000000-0000-0000-0000-000000000000",
+		"upper case":   "0B9F6F0E-6A55-4D0E-9D53-3C1A6F0F4B11",
+		"no dashes":    "0b9f6f0e6a554d0e9d533c1a6f0f4b11",
+		"braced":       "{0b9f6f0e-6a55-4d0e-9d53-3c1a6f0f4b11}",
+		"trailing":     "0b9f6f0e-6a55-4d0e-9d53-3c1a6f0f4b11/",
 	}
 	for name, projectID := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -186,5 +191,27 @@ func TestTheNameWithAGUIDDiffersOnlyInTheProject(t *testing.T) {
 	}
 	if _, err := NewProjectRef(PlatformScopeID); !errors.Is(err, ErrInvalidKey) {
 		t.Errorf("NewProjectRef(platform) = %v", err)
+	}
+}
+
+func TestRefsAcceptAProjectGUID(t *testing.T) {
+	const guid = "0b9f6f0e-6a55-4d0e-9d53-3c1a6f0f4b11"
+	obj, err := NewObjectRef(guid, validBucket, validKey)
+	if err != nil {
+		t.Fatalf("NewObjectRef(GUID): %v", err)
+	}
+	if got, want := obj.StorageKey("env"), "env/p/"+guid+"/b/my-bucket/o/a/b/c.txt"; got != want {
+		t.Fatalf("StorageKey = %q, want %q", got, want)
+	}
+	if _, err := NewBucketRef(guid, validBucket); err != nil {
+		t.Fatalf("NewBucketRef(GUID): %v", err)
+	}
+	project, err := NewProjectRef(guid)
+	if err != nil {
+		t.Fatalf("NewProjectRef(GUID): %v", err)
+	}
+	name, ok := strings.CutPrefix(obj.StorageKey(""), project.BucketPrefix(""))
+	if !ok || project.Named(name) != obj.InProject() {
+		t.Fatalf("a listing of the project does not lead back to the object: %q", name)
 	}
 }

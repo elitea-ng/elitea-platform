@@ -24,6 +24,8 @@ import (
 	"slices"
 	"strconv"
 	"testing"
+
+	"github.com/google/uuid"
 	"time"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auditexport/exporttest"
@@ -71,7 +73,7 @@ func randomProjectFilter(r *rand.Rand, other int64) (*StoredFilter, string) {
 	if r.IntN(2) == 0 {
 		// The relay ignores a project sink's projects list; the service
 		// never stores one, so this one is written by SQL.
-		f.Projects = []int64{other, 0}
+		f.Projects = []objectids.ProjectID{testProject(other), {}}
 		tag = append(tag, 'p')
 	}
 	if len(tag) == 0 {
@@ -128,7 +130,7 @@ func projectSinkScopingProperty(t *testing.T, seed uint64) {
 				rcv := exporttest.NewWebhookReceiver(t, registryKey)
 				in := projectWebhook(name, rcv.URL())
 				in.Framing, in.Filter = framing, f
-				if _, err := h.projects.Create(ctx, objectids.ProjectIDFromInt64(p), in, h.actor()); err != nil {
+				if _, err := h.projects.Create(ctx, testProject(p), in, h.actor()); err != nil {
 					t.Fatalf("create %s in %d: %v", name, p, err)
 				}
 				cases = append(cases, sinkCase{name: name, project: p, rcv: rcv})
@@ -149,19 +151,23 @@ func projectSinkScopingProperty(t *testing.T, seed uint64) {
 		rcv := exporttest.NewWebhookReceiver(t, registryKey)
 		in := projectWebhook(name, rcv.URL())
 		in.Framing = framing
-		var projects []int64
+		var projects []objectids.ProjectID
 		if f != nil {
 			projects = f.Projects
 			g := *f
 			g.Projects = nil
 			in.Filter = &g
 		}
-		created, err := h.projects.Create(ctx, objectids.ProjectIDFromInt64(p), in, h.actor())
+		created, err := h.projects.Create(ctx, testProject(p), in, h.actor())
 		if err != nil {
 			t.Fatalf("seed %d: create %s in %d: %v", seed, name, p, err)
 		}
 		if len(projects) > 0 {
-			if _, err := h.pool.Exec(ctx, `UPDATE elitea_runtime.audit_export_sinks SET filter_projects = $2 WHERE id = $1::uuid`, created.ID, projects); err != nil {
+			guids := make([]uuid.UUID, len(projects))
+			for i, p := range projects {
+				guids[i] = uuid.UUID(p)
+			}
+			if _, err := h.pool.Exec(ctx, `UPDATE elitea_runtime.audit_export_sinks SET filter_projects = $2::uuid[] WHERE id = $1::uuid`, created.ID, guids); err != nil {
 				t.Fatal(err)
 			}
 		}
@@ -172,15 +178,15 @@ func projectSinkScopingProperty(t *testing.T, seed uint64) {
 	// other project and the platform, the signal switch on.
 	raw := exporttest.NewWebhookReceiver(t, registryKey)
 	rawIn := projectWebhook("by_sql", raw.URL())
-	created, err := h.projects.Create(ctx, objectids.ProjectIDFromInt64(projectA), rawIn, h.actor())
+	created, err := h.projects.Create(ctx, testProject(projectA), rawIn, h.actor())
 	if err != nil {
 		t.Fatal(err)
 	}
 	if _, err := h.pool.Exec(ctx, `
 UPDATE elitea_runtime.audit_export_sinks
    SET filter_sources = '{}', filter_categories = '{}', filter_types = '{}', min_severity = 'info',
-       filter_projects = ARRAY[$2::bigint, 0], signals_enabled = true
- WHERE id = $1::uuid`, created.ID, projectB); err != nil {
+       filter_projects = ARRAY[$2::uuid, '00000000-0000-0000-0000-000000000000'::uuid], signals_enabled = true
+ WHERE id = $1::uuid`, created.ID, testProject(projectB)); err != nil {
 		t.Fatal(err)
 	}
 	cases = append(cases, sinkCase{name: "by_sql", project: projectA, rcv: raw})

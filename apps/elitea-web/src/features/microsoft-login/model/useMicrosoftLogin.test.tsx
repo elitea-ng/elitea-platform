@@ -60,7 +60,7 @@ function setup(overrides: Partial<UseMicrosoftLoginParams> = {}) {
   const ensureSaved = vi.fn<UseMicrosoftLoginParams['ensureSaved']>().mockResolvedValue(UUID);
   const view = renderHook(() =>
     useMicrosoftLogin({
-      projectId: 7,
+      projectId: '00000007-0000-4000-8001-000000000000',
       credentialUuid: undefined,
       ensureSaved,
       credentialData: { oauth_discovery_endpoint: 'https://login.microsoftonline.com/tenant-1' },
@@ -121,8 +121,8 @@ describe('useMicrosoftLogin', () => {
 
     await waitFor(() => expect(result.current.phase).toBe('signedIn'));
     expect(order).toEqual(['save', 'start', 'redeem']);
-    expect(startBody).toEqual({ project_id: 7, credential_id: UUID, client_kind: 'web' });
-    expect(redeemBody).toEqual({ project_id: 7, handoff: 'handoff-1', state: 'state-1' });
+    expect(startBody).toEqual({ project_id: '00000007-0000-4000-8001-000000000000', credential_id: UUID, client_kind: 'web' });
+    expect(redeemBody).toEqual({ project_id: '00000007-0000-4000-8001-000000000000', handoff: 'handoff-1', state: 'state-1' });
     const signedIn = onSignedIn.mock.calls[0]?.[0];
     expect(signedIn?.credentialUuid).toBe(UUID);
     expect(signedIn?.redeemed.access_token).toBe('access-token-1');

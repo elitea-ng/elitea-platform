@@ -114,14 +114,14 @@ type Tool struct {
 // runnableAgent reports whether this descriptor names an agent this service can
 // execute. Toolkit descriptors have their own exact-target predicate below.
 func (t Tool) runnableAgent() bool {
-	return t.applicationID > 0 && t.applicationVersionID > 0
+	return t.applicationID.Valid() && t.applicationVersionID.Valid()
 }
 
 // runnableToolkitTool reports whether this descriptor names a toolkit tool this
 // service can run. The two predicates are mutually exclusive by construction:
 // each listing query populates one pair of fields and never the other.
 func (t Tool) runnableToolkitTool() bool {
-	return t.toolkitID > 0 && t.toolkitToolName != ""
+	return t.toolkitID.Valid() && t.toolkitToolName != ""
 }
 
 // toolSource is the seam the HTTP layer depends on, so the protocol handling in
@@ -202,10 +202,10 @@ func (p postgresToolSource) tools(ctx context.Context, schema string, s scope) (
 	switch s.kind {
 	case scopeResource:
 		if s.resourceType == "toolkit" {
-			toolkitID := objectids.ToolkitIDFromInt64(s.resourceID)
+			toolkitID := objectids.ToolkitID(s.resourceID)
 			return p.toolkitTools(ctx, schema, access, &toolkitID)
 		}
-		return p.agentToolForVersion(ctx, schema, access, objectids.ApplicationVersionIDFromInt64(s.resourceID))
+		return p.agentToolForVersion(ctx, schema, access, objectids.ApplicationVersionID(s.resourceID))
 	case scopeCategory:
 		if s.category == "applications" {
 			return p.agentTools(ctx, schema, access, nil)
@@ -271,12 +271,18 @@ func (p postgresToolSource) agentTools(
 		return nil, errNoPool
 	}
 	// DISTINCT ON (application, version) only guards against a version that
-	// carries the tag twice; the ORDER BY puts the newest version of each
-	// application first, which is the one that keeps the bare name.
+	// carries the tag twice. The outer ORDER BY lists the applications in the
+	// order they were made (the time of their first version, then the id) and
+	// puts the newest version of each application first, which is the one that
+	// keeps the bare name. An id is a GUID and carries no order of creation, so
+	// the time comes first.
 	query := fmt.Sprintf(`
 		SELECT DISTINCT ON (application.id, version.id)
-		       application.id, version.id, application.name, COALESCE(application.description, ''),
-		       COALESCE(version.name, '')
+		       application.id AS application_id, version.id AS version_id, application.name AS name,
+		       COALESCE(application.description, '') AS description, COALESCE(version.name, '') AS version_name,
+		       version.created_at AS version_created_at,
+		       (SELECT min(first.created_at) FROM %[1]s.application_versions AS first
+		        WHERE first.application_id = application.id) AS application_created_at
 		FROM %[1]s.applications AS application
 		JOIN %[1]s.application_versions AS version ON version.application_id = application.id
 		JOIN %[1]s.application_version_tag_association AS association ON association.version_id = version.id
@@ -298,7 +304,10 @@ func (p postgresToolSource) agentTools(
 		        AND access.access_level = 'no_access'
 		  )`, schema)
 	}
-	query += " ORDER BY application.id, version.id DESC"
+	query = `
+		SELECT application_id, version_id, name, description, version_name FROM (` + query + `
+		ORDER BY application.id, version.id) AS tagged
+		ORDER BY application_created_at, application_id, version_created_at DESC, version_id DESC`
 	rows, err := p.handler.pool.Query(ctx, query, args...)
 	if err != nil {
 		return nil, err
@@ -441,7 +450,7 @@ func (p postgresToolSource) toolkitTools(
 		        AND access.access_level = 'no_access'
 		  )`, schema, len(args))
 	}
-	query += " ORDER BY id LIMIT 513"
+	query += " ORDER BY created_at, id LIMIT 513"
 	rows, err := p.handler.pool.Query(ctx, query, args...)
 	if err != nil {
 		return nil, err
@@ -474,7 +483,7 @@ const (
 )
 
 type toolkitCatalogRow struct {
-	id                             int64
+	id                             objectids.ToolkitID
 	name, toolkitType, description string
 	selected                       []byte
 }
@@ -512,7 +521,7 @@ func assembleToolkitTools(
 			continue
 		}
 		group.Go(func() error {
-			argumentSchemas, available, live, err := resolve(groupCtx, schema, actorID, objectids.ToolkitIDFromInt64(row.id), row.toolkitType)
+			argumentSchemas, available, live, err := resolve(groupCtx, schema, actorID, row.id, row.toolkitType)
 			if err != nil {
 				return err
 			}
@@ -537,7 +546,7 @@ func assembleToolkitTools(
 				instanceTools = append(instanceTools, Tool{
 					Name:        toolIdentifier(row.name + "_" + tool),
 					Description: fmt.Sprintf("Tool '%s' from toolkit type '%s'. Toolkit description: %s", tool, row.toolkitType, row.description),
-					InputSchema: inputSchema, toolkitID: objectids.ToolkitIDFromInt64(row.id), toolkitToolName: tool,
+					InputSchema: inputSchema, toolkitID: row.id, toolkitToolName: tool,
 					toolkitType: guardrails.CanonicalKey(row.toolkitType),
 				})
 			}

@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/externalwait"
 )
 
@@ -97,8 +98,8 @@ func newActionHarness(t *testing.T) *actionHarness {
 		suspend: &suspendAll{}, poller: &pollerState{running: true}}
 	spec := externalwait.Spec{Repository: "owner/name", PRNumber: 5}
 	actions := &actionStore{memoryStore: base.store, now: func() time.Time { return base.now }, claimable: true,
-		detail: WaitDetail{WaitID: "w1", ProjectID: 3, ApplicationID: 4, ActorUserID: 9, State: string(externalwait.StateWaiting),
-			Armed: true, ToolkitID: 7, Spec: spec, CreatedAt: base.now, WaitUntil: base.now.Add(3 * time.Hour),
+		detail: WaitDetail{WaitID: "w1", ProjectID: objectids.ProjectIDFromTestNumber(3), ApplicationID: objectids.ApplicationIDFromTestNumber(4), ActorUserID: 9, State: string(externalwait.StateWaiting),
+			Armed: true, ToolkitID: objectids.ToolkitIDFromTestNumber(7), Spec: spec, CreatedAt: base.now, WaitUntil: base.now.Add(3 * time.Hour),
 			Host: "api.github.com", SHA: shaA}}
 	actions.target = armedTarget(targetWait("w1", spec, base.now))
 	service, err := NewService(Config{Store: base.store, Actions: actions, Poller: base.poller,
@@ -112,7 +113,7 @@ func newActionHarness(t *testing.T) *actionHarness {
 	return &actionHarness{harness: base, actions: actions}
 }
 
-var asker = Selector{ProjectID: 3, ActorUserID: 9, ResponseMessageID: "22222222-2222-4222-8222-222222222222"}
+var asker = Selector{ProjectID: objectids.ProjectIDFromTestNumber(3), ActorUserID: 9, ResponseMessageID: "22222222-2222-4222-8222-222222222222"}
 
 func TestCheckNowOnAFinishedCIResumesOnce(t *testing.T) {
 	h := newActionHarness(t)

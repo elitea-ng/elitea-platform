@@ -4,6 +4,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 // The merge sums the replicas' LATEST snapshots, per host and per refusal
@@ -11,16 +13,16 @@ import (
 func TestMergeSumsReplicasPerHostAndReason(t *testing.T) {
 	first := time.Unix(1_800_000_000, 0)
 	rows := []Row{
-		{Report: Report{ReplicaID: "a", ExecutionID: "exec-1", ProjectID: 7, Final: true, Connections: 2, BytesUp: 5, BytesDown: 9,
+		{Report: Report{ReplicaID: "a", ExecutionID: "exec-1", ProjectID: objectids.ProjectIDFromTestNumber(7), Final: true, Connections: 2, BytesUp: 5, BytesDown: 9,
 			HostsReached: []HostReached{{Host: "pypi.org", Port: 443, Connections: 2, BytesUp: 5, BytesDown: 9}}},
 			FirstReport: first.Add(time.Second), UpdatedAt: first.Add(time.Minute)},
-		{Report: Report{ReplicaID: "b", ExecutionID: "exec-1", ProjectID: 7, ReplicaShutdown: true, Connections: 4, BytesUp: 4, BytesDown: 4, OtherHosts: 1,
+		{Report: Report{ReplicaID: "b", ExecutionID: "exec-1", ProjectID: objectids.ProjectIDFromTestNumber(7), ReplicaShutdown: true, Connections: 4, BytesUp: 4, BytesDown: 4, OtherHosts: 1,
 			HostsReached: []HostReached{{Host: "pypi.org", Port: 443, Connections: 1, BytesUp: 1, BytesDown: 1}, {Host: "github.com", Port: 443, Connections: 3, BytesUp: 3, BytesDown: 3}},
 			HostsRefused: []HostRefused{{Host: "evil.example", Port: 443, Reason: "host-not-allowed", Count: 2}}},
 			FirstReport: first, UpdatedAt: first.Add(2 * time.Minute)},
 	}
 	turn := merge("exec-1", rows)
-	if turn.Replicas != 2 || !turn.Complete || turn.ProjectID != 7 || turn.Connections != 6 || turn.OtherHosts != 1 {
+	if turn.Replicas != 2 || !turn.Complete || turn.ProjectID != objectids.ProjectIDFromTestNumber(7) || turn.Connections != 6 || turn.OtherHosts != 1 {
 		t.Fatalf("merged %+v", turn)
 	}
 	if !turn.FirstReport.Equal(first) || !turn.LastReport.Equal(first.Add(2*time.Minute)) {

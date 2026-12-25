@@ -61,7 +61,7 @@ import { checkA11y } from '../../fixtures/axe';
 import { addNodeThroughMenu, awaitPipelineEditorAfterCreate, foldEditorPanes, parseStoredGraph, readStoredPipelineVersion, storedNodeIds } from '../../fixtures/pipelines';
 
 /** The create POST carries the project id; nothing here assumes project 1 (the chat persona owns its own — #290). */
-const APPLICATIONS_RE = /\/elitea_core\/applications\/prompt_lib\/(\d+)/;
+const APPLICATIONS_RE = /\/elitea_core\/applications\/prompt_lib\/([0-9a-f-]{36})/;
 
 /** One pipeline created through the real form, addressed by everything the stored-document reads need. */
 interface CreatedPipeline {
@@ -113,7 +113,7 @@ async function createPipeline(page: Page, name: string): Promise<CreatedPipeline
     versionId: String(body.version_details?.id ?? ''),
   };
   expect(pipeline.projectId, 'the pipeline must belong to a project').not.toBe('');
-  expect(pipeline.pipelineId, 'the created pipeline must carry an id').toMatch(/^\d+$/);
+  expect(pipeline.pipelineId, 'the created pipeline must carry an id').toMatch(/^[0-9a-f-]{36}$/);
   expect(pipeline.versionId, 'the created pipeline must carry a version, or the stored read joins nothing').not.toBe('');
   expect(body.version_details?.agent_type, 'the create page must store a PIPELINE row').toBe('pipeline');
   created.push(pipeline);

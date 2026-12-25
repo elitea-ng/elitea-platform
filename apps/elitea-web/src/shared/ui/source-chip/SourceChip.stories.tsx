@@ -10,7 +10,7 @@ const wikiPage: SourceChipModel = {
   id: 'wiki',
   kind: 'wiki',
   label: 'Release process',
-  href: '/deepwiki/1?page=release',
+  href: '/deepwiki/00000001-0000-4000-8001-000000000000?page=release',
   internal: true,
 };
 const codeFile: SourceChipModel = {
@@ -47,7 +47,7 @@ export const Default: Story = {
     const canvas = within(canvasElement);
     await expect(canvas.getByText('Sources')).toBeVisible();
     const inApp = canvas.getByRole('link', { name: 'Release process' });
-    await expect(inApp).toHaveAttribute('href', '/deepwiki/1?page=release');
+    await expect(inApp).toHaveAttribute('href', '/deepwiki/00000001-0000-4000-8001-000000000000?page=release');
     await expect(inApp).not.toHaveAttribute('target');
     const external = canvas.getByRole('link', { name: /release\.go$/ });
     await expect(external).toHaveAttribute('target', '_blank');

@@ -521,7 +521,7 @@ async function settledNodeCount(page: Page): Promise<number> {
  * (`shared/lib/pipelineStarterTemplate.ts`), so "a node besides END is drawn" is the settled state.
  */
 export async function awaitPipelineEditorAfterCreate(page: Page): Promise<void> {
-  await page.waitForURL(/\/app\/pipelines\/latest\/\d+/, { timeout: 20_000 });
+  await page.waitForURL(/\/app\/pipelines\/latest\/[^/]+/, { timeout: 20_000 });
   await expect(page.getByTestId('create-pipeline-workspace'), 'the create page must give way to the editor').toHaveCount(0, {
     timeout: 30_000,
   });

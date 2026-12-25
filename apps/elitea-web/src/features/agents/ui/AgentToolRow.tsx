@@ -88,7 +88,7 @@ interface AgentToolRowEntity {
   readonly versionId: VersionId | undefined;
   readonly projectId: string | undefined;
   /** `version_details.meta.attachment_toolkit_id` — drives the attachment-toolkit paperclip and remove-dialog copy. */
-  readonly attachmentToolkitId?: ToolkitId | string | undefined;
+  readonly attachmentToolkitId?: ToolkitId | undefined;
 }
 
 /** Structural only, see `AgentToolRowEntity` above. */

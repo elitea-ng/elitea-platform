@@ -7,6 +7,7 @@ import { catalogueRow, registerThinkingNotice, toPiModel, type CatalogueItem } f
 import { PROJECT, TOKEN, startElitea } from "./support/elitea.ts";
 import { makePi, withAgentDir } from "./support/pi.ts";
 import { json } from "./support/stub.ts";
+import { OTHER_PROJECT } from "./support/ids.ts";
 
 const BASE = "https://elitea.example.com/llm/v1";
 /** A `reviewed` row of ConfigurationModelItem (services/elitea-main/internal/application/configurations/models.go). */
@@ -39,7 +40,7 @@ test("models: no row, no numbers or hidden prices keep Pi's defaults", () => {
 test("models: the join uses gateway_model_id, then one equal name, and never guesses", () => {
   const byId = row({ name: "other", gateway_model_id: "large" });
   assert.equal(catalogueRow([byId, row()], "large"), byId);
-  assert.equal(catalogueRow([row(), row({ project_id: 1 })], "large"), null, "two rows with the name");
+  assert.equal(catalogueRow([row(), row({ project_id: OTHER_PROJECT })], "large"), null, "two rows with the name");
   assert.equal(catalogueRow([row({ gateway_model_id: "vendor/large" })], "large"), null, "the row belongs to another gateway id");
   assert.equal(catalogueRow([row({ name: "vendor/large" })], "large"), null, "a similar name is not the same model");
   assert.equal(catalogueRow([row({ name: "x", gateway_model_id: "X" }), row()], "large"), null, "the gateway does not serve the row without an id");

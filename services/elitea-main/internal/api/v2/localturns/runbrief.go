@@ -70,7 +70,7 @@ func (h *handler) ownedChain(
 			"The run brief is not available on this deployment.")
 		return runbrief.ChainBrief{}, false
 	}
-	projectID, ok := desktopwire.PositiveID(chi.URLParam(request, "projectID"))
+	projectID, ok := objectids.Param[objectids.ProjectID](chi.URLParam(request, "projectID"))
 	if !ok || !unattended.ValidExecutionID(root) {
 		desktopwire.WriteError(writer, http.StatusBadRequest, "invalid_run_brief", "Invalid run brief request")
 		return runbrief.ChainBrief{}, false
@@ -84,7 +84,7 @@ func (h *handler) ownedChain(
 		writeRunBriefError(request.Context(), writer, err)
 		return runbrief.ChainBrief{}, false
 	}
-	if !found || chain.OwnerUserID != actor || chain.ProjectID != objectids.ProjectIDFromInt64(projectID) ||
+	if !found || chain.OwnerUserID != actor || chain.ProjectID != projectID ||
 		chain.Origin != unattended.OriginDesktop {
 		desktopwire.WriteError(writer, http.StatusNotFound, "chain_not_found",
 			"The unattended chain was not found for this caller.")

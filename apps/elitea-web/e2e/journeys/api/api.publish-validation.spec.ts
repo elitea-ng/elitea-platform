@@ -211,8 +211,8 @@ async function attachSubAgent(
       `/${child.id}/${child.versionId}`,
     {
       data: {
-        application_id: Number(parent.id),
-        version_id: Number(parent.versionId),
+        application_id: parent.id,
+        version_id: parent.versionId,
         has_relation: true,
       },
     },

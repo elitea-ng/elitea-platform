@@ -36,7 +36,7 @@ import { t } from '@/shared/i18n';
 
 import { createGenerationStorage, createPageRegenerationStorage } from '../lib/generationStorage';
 import { generationDefaults, generationParameters, runPages } from '../lib/generationParameters';
-import { wireId } from '@elitea/client-core/ids';
+
 
 const WIKI_TOOLKIT_NAME = 'wikis';
 const TOOL = 'generate_wiki';
@@ -110,7 +110,7 @@ function useRunControls(input: GenerationRunInput, invocation: ReturnType<typeof
       return;
     }
     try {
-      const response = await invokeDeepWikiTool(wireId(projectId), WIKI_TOOLKIT_NAME, TOOL, {
+      const response = await invokeDeepWikiTool(projectId, WIKI_TOOLKIT_NAME, TOOL, {
         configuration: { parameters },
         parameters: { query: 'GO', planner_type: planner, exclude_tests: planner === 'cluster' ? excludeTests : null },
       });
@@ -133,7 +133,7 @@ function useRunControls(input: GenerationRunInput, invocation: ReturnType<typeof
       const parameters = settings === undefined ? null : generationParameters(settings);
       if (parameters === null) return;
       try {
-        const response = await invokeDeepWikiTool(wireId(projectId), WIKI_TOOLKIT_NAME, PAGE_TOOL, {
+        const response = await invokeDeepWikiTool(projectId, WIKI_TOOLKIT_NAME, PAGE_TOOL, {
           configuration: { parameters },
           parameters: { page_key: pageKey, wiki_version_id: wikiVersionId },
         });
@@ -157,7 +157,7 @@ function useRunControls(input: GenerationRunInput, invocation: ReturnType<typeof
     if (run === null) return;
     setStopping(true);
     try {
-      await cancelDeepWikiInvocation(wireId(projectId), WIKI_TOOLKIT_NAME, run.tool, run.id);
+      await cancelDeepWikiInvocation(projectId, WIKI_TOOLKIT_NAME, run.tool, run.id);
       setStoppedId(run.id);
     } catch (cause) {
       setStartError(messageOf(cause));
@@ -206,7 +206,7 @@ export function useGenerationRun(input: GenerationRunInput) {
   const [confirmOpen, setConfirmOpen] = useState(false);
   const available = toolkitId !== undefined && settings !== undefined;
 
-  const slotsQuery = useGetDeepWikiSlots(wireId(projectId), {
+  const slotsQuery = useGetDeepWikiSlots(projectId, {
     query: { refetchInterval: SLOTS_REFETCH_MS, retry: false, enabled: available },
   });
   const slots = slotsOf(slotsQuery.data);
@@ -222,7 +222,7 @@ export function useGenerationRun(input: GenerationRunInput) {
   );
   const generation = useWikiGeneration(run?.id ?? null, {
     poll: async (id) =>
-      unwrapBody(await getDeepWikiInvocation(wireId(projectId), WIKI_TOOLKIT_NAME, run?.tool ?? TOOL, id)) as never,
+      unwrapBody(await getDeepWikiInvocation(projectId, WIKI_TOOLKIT_NAME, run?.tool ?? TOOL, id)) as never,
     onSettled,
   });
   const status = generation.status.status;

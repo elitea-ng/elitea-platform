@@ -61,8 +61,8 @@ func TestTenSignalsOfOneRunAreOneMemberAndTheRuleFiresOnceListingTheRuns(t *test
 	if sig.Actor.Type != "user" || sig.Actor.ID != surrogateOf(t, pool, 11) || sig.Actor.Role != "subject" {
 		t.Fatalf("derived actor %+v, want the subject's surrogate", sig.Actor)
 	}
-	if got[0].ProjectID != 7 || sig.Signal.Severity != securitysignal.SeverityHigh {
-		t.Fatalf("derived signal in project %d at %s, want project 7 high", got[0].ProjectID, sig.Signal.Severity)
+	if got[0].ProjectID != objectids.ProjectIDFromTestNumber(7) || sig.Signal.Severity != securitysignal.SeverityHigh {
+		t.Fatalf("derived signal in project %s at %s, want project 7 high", got[0].ProjectID, sig.Signal.Severity)
 	}
 	// More runs in the same window: one fire per group per window.
 	for _, run := range []string{"run-d", "run-e", "run-f", "run-g"} {
@@ -364,11 +364,11 @@ func TestMembersAcrossProjectsPutTheDerivedSignalInThePlatformPartition(t *testi
 	c := newClock(nine)
 	r := newReplica(t, setOf(t, runBurstRule(2)), c, nil)
 	a, b := attack("a", detectorMedium), attack("b", detectorMedium)
-	b.ProjectID = 8
+	b.ProjectID = objectids.ProjectIDFromTestNumber(8)
 	ingest(t, pool, r, a)
 	ingest(t, pool, r, b)
 	got := derivedSignals(t, pool, fixtureRunBurst)
-	if len(got) != 1 || got[0].ProjectID != 0 {
+	if len(got) != 1 || !got[0].ProjectID.IsZero() {
 		t.Fatalf("derived %+v: want one in the platform partition", got)
 	}
 }
@@ -404,7 +404,7 @@ func spreadRule() rules.Rule {
 // account by its surrogate (#2578).
 func grant(actor int64, project int64, account int64) securitysignal.Input {
 	return securitysignal.Input{
-		EventID: uuid.NewString(), Time: nine, ProjectID: objectids.ProjectIDFromInt64(project),
+		EventID: uuid.NewString(), Time: nine, ProjectID: objectids.ProjectIDFromTestNumber(uint64(project)),
 		Actor:        securitysignal.InputActor{Type: "user", UserID: actor, Role: "subject"},
 		TargetUserID: account,
 		Type:         securitysignal.TypeAdminMembershipGranted, Disposition: securitysignal.DispositionObserved,
@@ -436,7 +436,7 @@ func TestARuleFromAnotherPackageCountsOnTheSameCountersAndFiresOncePerActor(t *t
 		t.Fatalf("%d derived signals, want one per actor and window", len(got))
 	}
 	sig := got[0]
-	if sig.ProjectID != 0 || sig.Canonical.Actor.ID != surrogateOf(t, pool, 21) || sig.Canonical.Signal.Count < 6 {
+	if !sig.ProjectID.IsZero() || sig.Canonical.Actor.ID != surrogateOf(t, pool, 21) || sig.Canonical.Signal.Count < 6 {
 		t.Fatalf("derived %+v: want the platform partition, actor 21, at least six projects", sig)
 	}
 }
@@ -533,7 +533,7 @@ func TestADerivedSignalThatCannotBeWrittenReleasesItsFireAndKeepsTheRawSignal(t 
 		Keys: signaltest.Keys(), Registry: ingRegistry, Now: c.Now, Counters: ev,
 	}), ev: ev}
 	a, b := attack("a", detectorMedium), attack("b", detectorMedium)
-	b.ProjectID = 9 // its own partition: stored as a first row
+	b.ProjectID = objectids.ProjectIDFromTestNumber(9) // its own partition: stored as a first row
 	ingest(t, pool, r, a)
 	ingest(t, pool, r, b)
 	var fires, raw int

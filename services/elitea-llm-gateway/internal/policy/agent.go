@@ -196,7 +196,7 @@ func NewPostgresAgentLookup(pool *pgxpool.Pool) AgentLookup {
 }
 
 const agentLookupSQL = `
-SELECT j.resource_project_id, a.application_id
+SELECT j.resource_project_id::text, a.application_id::text
 FROM elitea_runtime.agent_execution_jobs AS a
 JOIN elitea_runtime.execution_jobs AS j
   ON j.execution_id = a.execution_id AND j.generation = a.generation
@@ -206,10 +206,7 @@ LIMIT 1`
 
 // LookupAgent implements AgentLookup.
 func (p *PostgresAgentLookup) LookupAgent(ctx context.Context, executionID string) (AgentRef, bool, error) {
-	var (
-		project     int64
-		application int64
-	)
+	var project, application string
 	err := p.pool.QueryRow(ctx, agentLookupSQL, executionID).Scan(&project, &application)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return AgentRef{}, false, nil
@@ -217,5 +214,11 @@ func (p *PostgresAgentLookup) LookupAgent(ctx context.Context, executionID strin
 	if err != nil {
 		return AgentRef{}, false, err
 	}
-	return AgentRef{ProjectID: objectids.ProjectIDFromInt64(project), ApplicationID: objectids.ApplicationIDFromInt64(application)}, true, nil
+	// A row whose ids are not canonical GUIDs names no agent.
+	projectID, perr := objectids.ParseProjectID(project)
+	applicationID, aerr := objectids.ParseApplicationID(application)
+	if perr != nil || aerr != nil {
+		return AgentRef{}, false, nil
+	}
+	return AgentRef{ProjectID: projectID, ApplicationID: applicationID}, true, nil
 }

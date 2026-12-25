@@ -1,3 +1,4 @@
+import { sampleId } from '@/features/designGallery/sampleIds';
 /**
  * Sample data for the design gallery's tab preview (development builds only). Never sent
  * anywhere. Only the fields the real screens show: the previews render the same components as
@@ -30,8 +31,8 @@ export const SAMPLE_CHATS: readonly SampleChat[] = [
 ];
 
 /** A sample chat as a server row (`updated_at`, `is_pinned`), relative to `now`. */
-export function sampleChatRow(chat: SampleChat, now: number): { id: number; name: string; updated_at: string; is_pinned: boolean } {
-  return { id: chat.id, name: chat.name, updated_at: new Date(now - chat.minutesAgo * 60_000).toISOString(), is_pinned: chat.pinned === true };
+export function sampleChatRow(chat: SampleChat, now: number): { id: string; name: string; updated_at: string; is_pinned: boolean } {
+  return { id: sampleId(chat.id), name: chat.name, updated_at: new Date(now - chat.minutesAgo * 60_000).toISOString(), is_pinned: chat.pinned === true };
 }
 
 /** The signed-in user of the previews. */
@@ -39,5 +40,5 @@ export const SAMPLE_USER_NAME = 'Alex Morgan';
 
 export const SAMPLE_HOST = 'acme.example.com';
 export const SAMPLE_ORIGIN = `https://${SAMPLE_HOST}`;
-export const SAMPLE_PROJECT_ID = 42;
+export const SAMPLE_PROJECT_ID = sampleId(42);
 export const SAMPLE_PROJECT_NAME = 'Northwind Team';

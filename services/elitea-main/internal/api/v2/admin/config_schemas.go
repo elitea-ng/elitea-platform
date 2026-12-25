@@ -621,7 +621,7 @@ func agentPublishingSection() map[string]any {
 			{
 				"key":         "publish_whitelist_project_ids",
 				"type":        "array",
-				"items":       map[string]any{"type": "integer"},
+				"items":       map[string]any{"type": "string", "format": "guid"},
 				"title":       "Publishing Allowed Projects",
 				"description": "Projects where publishing remains allowed while it is blocked globally. If empty, publishing is blocked everywhere.",
 				"path":        "publishing_guardrail.whitelist_project_ids",
@@ -698,7 +698,7 @@ func skillPublishingSection() map[string]any {
 			{
 				"key":         "skill_publish_whitelist_project_ids",
 				"type":        "array",
-				"items":       map[string]any{"type": "integer"},
+				"items":       map[string]any{"type": "string", "format": "guid"},
 				"title":       "Skill Publishing Allowed Projects",
 				"description": "Projects where skill publishing remains allowed while it is blocked globally. If empty, skill publishing is blocked everywhere.",
 				"path":        "skill_publishing_guardrail.whitelist_project_ids",
@@ -711,7 +711,7 @@ func skillPublishingSection() map[string]any {
 			{
 				"key":         "trusted_skill_publisher_project_ids",
 				"type":        "array",
-				"items":       map[string]any{"type": "integer"},
+				"items":       map[string]any{"type": "string", "format": "guid"},
 				"title":       "Trusted Skill Publishers",
 				"description": "Projects whose skills every project trusts. A skill added from one of these projects is applied as an instruction, with no per-project review. Any other skill from another project stays quoted data until the project trusts that exact version. Use it for your organization's own skill library only: a later edit by a trusted publisher takes effect without a reading.",
 				"path":        "skill_publishing_guardrail.trusted_publisher_project_ids",
@@ -1092,7 +1092,7 @@ func governanceSection() map[string]any {
 			{
 				"key":         "scope_project_ids",
 				"type":        "array",
-				"items":       map[string]any{"type": "integer"},
+				"items":       map[string]any{"type": "string", "format": "guid"},
 				"title":       "Scoped Projects",
 				"description": "Projects this governance entry applies to. Empty means all projects.",
 				"path":        "scope.project_ids",
@@ -1109,7 +1109,7 @@ func governanceSection() map[string]any {
 			{
 				"key":         "scope_agent_ids",
 				"type":        "array",
-				"items":       map[string]any{"type": "integer"},
+				"items":       map[string]any{"type": "string", "format": "guid"},
 				"title":       "Throttled Agents",
 				"description": "Rate limits only. Agent (application) ids of the ONE project in Scoped Projects. Each agent gets its own per-minute counter, in addition to the project rate limit. Maximum 100.",
 				"path":        "scope.agent_ids",
@@ -1638,10 +1638,11 @@ func supportAssistantSection() map[string]any {
 				// the id afterwards does not withdraw the memberships already
 				// written. An operator cannot weigh that from "auto-created if
 				// left empty", which is all this field used to say.
-				"key":   "support_project_id",
-				"type":  "integer",
-				"title": "Support Project ID",
-				"description": "Project ID used by the support assistant for conversations. Leave empty to have a " +
+				"key":    "support_project_id",
+				"type":   "string",
+				"format": "guid",
+				"title":  "Support Project ID",
+				"description": "Project GUID used by the support assistant for conversations. Leave empty to have a " +
 					"dedicated hidden project created automatically — that is the recommended setting. WARNING: " +
 					"naming an existing project here enrols EVERY user on the platform into it as a viewer, " +
 					"giving them read access to that project's conversations and agents. Memberships already " +
@@ -1652,7 +1653,8 @@ func supportAssistantSection() map[string]any {
 			},
 			{
 				"key":         "support_agent_project_id",
-				"type":        "integer",
+				"type":        "string",
+				"format":      "guid",
 				"title":       "Agent Project ID",
 				"description": "Project ID where the support agent is located. Leave empty to use the support project itself.",
 				"path":        "support_agent_project_id",
@@ -1661,7 +1663,8 @@ func supportAssistantSection() map[string]any {
 			},
 			{
 				"key":         "support_agent_id",
-				"type":        "integer",
+				"type":        "string",
+				"format":      "guid",
 				"title":       "Agent ID",
 				"description": "Application ID of the support agent. Until this is set the assistant stays hidden, because it has nothing to answer with.",
 				"path":        "support_agent_id",

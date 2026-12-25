@@ -23,6 +23,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auditexport"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal/ocsf"
@@ -67,7 +68,7 @@ type addressedSignal struct {
 func appendAddressed(t *testing.T, pool *pgxpool.Pool, s addressedSignal) string {
 	t.Helper()
 	e := securitysignal.Entry{
-		EventID: uuid.NewString(), Time: time.Now().UTC(), ProjectID: 7, Actor: s.actor, ClientKey: s.clientKey,
+		EventID: uuid.NewString(), Time: time.Now().UTC(), ProjectID: objectids.V4FromTestNumber[objectids.ProjectID](7), Actor: s.actor, ClientKey: s.clientKey,
 		Signal: securitysignal.Signal{
 			Type: s.signalType, TaxonomyVersion: securitysignal.TaxonomyVersion, Category: s.category,
 			Severity: securitysignal.SeverityLow, Disposition: securitysignal.Disposition(s.disposition),

@@ -45,7 +45,7 @@ import * as zod from "zod";
 export const SkillNameMatch = zod.object({
   name: zod.string().describe("The checked name, as sent."),
   existing_name: zod.string().describe("The name the skill stores."),
-  id: zod.string(),
+  id: zod.uuid(),
   created_at: zod.iso.datetime({ offset: true }),
   exact: zod
     .boolean()
@@ -57,7 +57,7 @@ export const SkillNameMatch = zod.object({
     .describe(
       "The files of the skill's `base` version (references, scripts, assets).",
     ),
-  base_version_id: zod.string(),
+  base_version_id: zod.uuid(),
   base_state: zod
     .string()
     .describe(

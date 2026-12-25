@@ -128,7 +128,7 @@ describe('ApplicationInformation', () => {
         http.get(SCHEDULE, () => HttpResponse.json({ configured: false, active: false })),
         http.get(TRIGGER, () => HttpResponse.json({ configured: false })),
       );
-      renderInfo({ isPipeline: true, versionId: '1' });
+      renderInfo({ isPipeline: true, versionId: '00000001-0000-4000-8001-000000000000' });
       await screen.findByText('Version ID:');
       expect(screen.queryByText('Trigger:')).not.toBeInTheDocument();
     });
@@ -138,7 +138,7 @@ describe('ApplicationInformation', () => {
         http.get(SCHEDULE, () => HttpResponse.json({ configured: true, active: true, cron: '0 9 * * *', last_run: '2026-07-20T09:00:00Z' })),
         http.get(TRIGGER, () => HttpResponse.json({ configured: false })),
       );
-      renderInfo({ isPipeline: true, versionId: '1' });
+      renderInfo({ isPipeline: true, versionId: '00000001-0000-4000-8001-000000000000' });
       expect(await screen.findByText('Trigger:')).toBeInTheDocument();
       expect(screen.getByText('Schedule')).toBeInTheDocument();
       expect(screen.getByText('Schedule:')).toBeInTheDocument();
@@ -151,7 +151,7 @@ describe('ApplicationInformation', () => {
         http.get(SCHEDULE, () => HttpResponse.json({ configured: true, active: true })),
         http.get(TRIGGER, () => HttpResponse.json({ configured: false })),
       );
-      renderInfo({ isPipeline: true, versionId: '1' });
+      renderInfo({ isPipeline: true, versionId: '00000001-0000-4000-8001-000000000000' });
       expect(await screen.findByText('Trigger:')).toBeInTheDocument();
       expect(screen.queryByText('Schedule:')).not.toBeInTheDocument();
       expect(screen.queryByText('Last run:')).not.toBeInTheDocument();
@@ -160,9 +160,9 @@ describe('ApplicationInformation', () => {
     it('names the webhook when only an inbound trigger is configured', async () => {
       server.use(
         http.get(SCHEDULE, () => HttpResponse.json({ configured: false, active: false })),
-        http.get(TRIGGER, () => HttpResponse.json({ configured: true, token_id: 'tok', url: '/api/v2/pipeline_trigger/1/tok' })),
+        http.get(TRIGGER, () => HttpResponse.json({ configured: true, token_id: 'tok', url: '/api/v2/pipeline_trigger/00000001-0000-4000-8001-000000000000/tok' })),
       );
-      renderInfo({ isPipeline: true, versionId: '1' });
+      renderInfo({ isPipeline: true, versionId: '00000001-0000-4000-8001-000000000000' });
       expect(await screen.findByText('Trigger:')).toBeInTheDocument();
       expect(screen.getByText('Webhook')).toBeInTheDocument();
     });
@@ -173,13 +173,13 @@ describe('ApplicationInformation', () => {
         http.get(SCHEDULE, () => HttpResponse.json({ configured: false, active: false })),
         http.get(TRIGGER, () => HttpResponse.json({ configured: true, token_id: 'tok', revoked_at: '2026-07-20T09:00:00Z' })),
       );
-      renderInfo({ isPipeline: true, versionId: '1' });
+      renderInfo({ isPipeline: true, versionId: '00000001-0000-4000-8001-000000000000' });
       await screen.findByText('Version ID:');
       expect(screen.queryByText('Trigger:')).not.toBeInTheDocument();
     });
 
     it('renders no trigger row at all when isPipeline is false, even with a versionId', async () => {
-      renderInfo({ isPipeline: false, versionId: '1' });
+      renderInfo({ isPipeline: false, versionId: '00000001-0000-4000-8001-000000000000' });
       await screen.findByText('Version ID:');
       expect(screen.queryByText('Trigger:')).not.toBeInTheDocument();
     });

@@ -10,27 +10,27 @@ function item(label: string, data: Readonly<Record<string, unknown>>, isPublic =
 
 describe('filterEntityItems', () => {
   it('excludes an application already present as a participant', () => {
-    const entityItems = [item('Agent A', { id: 'a1', project_id: '7' }), item('Agent B', { id: 'a2', project_id: '7' })];
+    const entityItems = [item('Agent A', { id: 'a1', project_id: '00000007-0000-4000-8001-000000000000' }), item('Agent B', { id: 'a2', project_id: '00000007-0000-4000-8001-000000000000' })];
     const participants: Participant[] = [
-      { id: '1', entityName: 'application', entityMeta: { id: 'a1', projectId: '7' } },
+      { id: '1', entityName: 'application', entityMeta: { id: 'a1', projectId: '00000007-0000-4000-8001-000000000000' } },
     ];
     const result = filterEntityItems(entityItems, participants, 'application', '');
     expect(result.map((r) => r.label)).toEqual(['Agent B']);
   });
 
   it('does not exclude a pipeline-flagged participant when filtering the application bucket', () => {
-    const entityItems = [item('Agent A', { id: 'a1', project_id: '7' })];
+    const entityItems = [item('Agent A', { id: 'a1', project_id: '00000007-0000-4000-8001-000000000000' })];
     const participants: Participant[] = [
-      { id: '1', entityName: 'application', entityMeta: { id: 'a1', projectId: '7' }, entitySettings: { agentType: 'pipeline' } },
+      { id: '1', entityName: 'application', entityMeta: { id: 'a1', projectId: '00000007-0000-4000-8001-000000000000' }, entitySettings: { agentType: 'pipeline' } },
     ];
     const result = filterEntityItems(entityItems, participants, 'application', '');
     expect(result.map((r) => r.label)).toEqual(['Agent A']);
   });
 
   it('excludes a matching pipeline when filtering the pipeline bucket', () => {
-    const entityItems = [item('Pipeline A', { id: 'p1', project_id: '7' })];
+    const entityItems = [item('Pipeline A', { id: 'p1', project_id: '00000007-0000-4000-8001-000000000000' })];
     const participants: Participant[] = [
-      { id: '1', entityName: 'application', entityMeta: { id: 'p1', projectId: '7' }, entitySettings: { agentType: 'pipeline' } },
+      { id: '1', entityName: 'application', entityMeta: { id: 'p1', projectId: '00000007-0000-4000-8001-000000000000' }, entitySettings: { agentType: 'pipeline' } },
     ];
     const result = filterEntityItems(entityItems, participants, 'pipeline', '');
     expect(result).toEqual([]);

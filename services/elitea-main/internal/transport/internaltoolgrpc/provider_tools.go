@@ -29,7 +29,6 @@ import (
 	"net/http"
 	"net/url"
 	"slices"
-	"strconv"
 	"strings"
 	"time"
 
@@ -226,24 +225,18 @@ func (t providerToolkit) selected(tool string) bool {
 	return false
 }
 
-// validToolkitID is a positive decimal id in canonical form.
-func validToolkitID(toolkit string) bool {
-	id, err := strconv.ParseInt(toolkit, 10, 64)
-	return err == nil && id > 0 && strconv.FormatInt(id, 10) == toolkit
-}
-
 // readProviderToolkit reads the toolkit as the caller and finds its facade.
 func (s *Server) readProviderToolkit(ctx context.Context, projectID objectids.ProjectID, toolkitID string) (providerToolkit, *ProviderFacade, error) {
 	if len(s.providers) == 0 {
 		return providerToolkit{}, nil, status.Error(codes.FailedPrecondition, "no provider facade is served in this deployment")
 	}
-	if projectID <= 0 {
-		return providerToolkit{}, nil, status.Error(codes.InvalidArgument, "project_id must be positive")
+	if !projectID.Valid() {
+		return providerToolkit{}, nil, status.Error(codes.InvalidArgument, "project_id must be the GUID of a project")
 	}
-	if !validToolkitID(toolkitID) {
+	if _, ok := objectids.Param[objectids.ToolkitID](toolkitID); !ok {
 		return providerToolkit{}, nil, status.Error(codes.InvalidArgument, "toolkit_id is not a toolkit id")
 	}
-	path := "/api/v2/elitea_core/tool/prompt_lib/" + strconv.FormatInt(projectID.Int64(), 10) + "/" + toolkitID
+	path := "/api/v2/elitea_core/tool/prompt_lib/" + projectID.String() + "/" + toolkitID
 	body, err := s.get(ctx, path, "toolkit read")
 	if err != nil {
 		return providerToolkit{}, nil, err
@@ -291,7 +284,7 @@ func (s *Server) get(ctx context.Context, path, what string) ([]byte, error) {
 
 // ListProviderTools answers the toolkit's tools from the caller's catalogue.
 func (s *Server) ListProviderTools(ctx context.Context, request *runtimev1.ProviderToolListRequestV1) (*runtimev1.ProviderToolListResponseV1, error) {
-	if _, err := s.authorizeOBOMetadata(ctx, objectids.ProjectIDFromInt64(request.GetProjectId()), "read"); err != nil {
+	if _, err := s.authorizeOBOMetadata(ctx, requestProject(request.GetProjectId()), "read"); err != nil {
 		return nil, err
 	}
 	ctx, err := s.withProviderHandler(ctx)
@@ -299,11 +292,11 @@ func (s *Server) ListProviderTools(ctx context.Context, request *runtimev1.Provi
 		return nil, err
 	}
 	governed := governedCall(ctx)
-	toolkit, facade, err := s.readProviderToolkit(ctx, objectids.ProjectIDFromInt64(request.GetProjectId()), request.GetToolkitId())
+	toolkit, facade, err := s.readProviderToolkit(ctx, requestProject(request.GetProjectId()), request.GetToolkitId())
 	if err != nil {
 		return nil, err
 	}
-	selection, err := s.catalogueTools(ctx, objectids.ProjectIDFromInt64(request.GetProjectId()), toolkit.Type)
+	selection, err := s.catalogueTools(ctx, requestProject(request.GetProjectId()), toolkit.Type)
 	if err != nil {
 		return nil, err
 	}
@@ -344,7 +337,7 @@ func (c catalogueSelection) offers(tool string) bool {
 // after the deployment's type policy and guardrails. A type the catalogue
 // does not list is hidden from the caller: PermissionDenied.
 func (s *Server) catalogueTools(ctx context.Context, projectID objectids.ProjectID, toolkitType string) (catalogueSelection, error) {
-	body, err := s.get(ctx, "/api/v2/elitea_core/toolkits/prompt_lib/"+strconv.FormatInt(projectID.Int64(), 10), "type catalogue")
+	body, err := s.get(ctx, "/api/v2/elitea_core/toolkits/prompt_lib/"+projectID.String(), "type catalogue")
 	if err != nil {
 		return catalogueSelection{}, err
 	}
@@ -366,7 +359,7 @@ func (s *Server) catalogueTools(ctx context.Context, projectID objectids.Project
 // InvokeProviderTool starts the invocation through the facade, then polls it.
 func (s *Server) InvokeProviderTool(request *runtimev1.ProviderToolInvokeRequestV1, stream grpc.ServerStreamingServer[runtimev1.ProviderToolInvokeFrameV1]) error {
 	ctx := stream.Context()
-	if _, err := s.authorizeOBOMetadata(ctx, objectids.ProjectIDFromInt64(request.GetProjectId()), "run"); err != nil {
+	if _, err := s.authorizeOBOMetadata(ctx, requestProject(request.GetProjectId()), "run"); err != nil {
 		return err
 	}
 	sender := newSender(func(stage string) error {
@@ -425,7 +418,7 @@ func (s *Server) CallProviderTool(ctx context.Context, bearer string, call Provi
 	}
 	ctx = metadata.NewIncomingContext(ctx, metadata.Pairs("authorization", "Bearer "+bearer))
 	request := &runtimev1.ProviderToolInvokeRequestV1{
-		ProjectId: call.ProjectID.Int64(), ToolkitId: strconv.FormatInt(call.ToolkitID.Int64(), 10),
+		ProjectId: call.ProjectID.String(), ToolkitId: call.ToolkitID.String(),
 		ToolName: call.Tool, ToolParamsJson: call.Arguments, RequestId: call.RequestID,
 	}
 	return s.runProviderTool(ctx, newSender(func(string) error { return nil }), request, true)
@@ -450,7 +443,7 @@ func (s *Server) runProviderTool(ctx context.Context, sender *sender, request *r
 	if err := json.Unmarshal(params, &object); err != nil || object == nil {
 		return nil, status.Error(codes.InvalidArgument, "tool_params_json is not a JSON object")
 	}
-	toolkit, facade, err := s.readProviderToolkit(ctx, objectids.ProjectIDFromInt64(request.GetProjectId()), request.GetToolkitId())
+	toolkit, facade, err := s.readProviderToolkit(ctx, requestProject(request.GetProjectId()), request.GetToolkitId())
 	if err != nil {
 		return nil, err
 	}
@@ -470,26 +463,25 @@ func (s *Server) runProviderTool(ctx context.Context, sender *sender, request *r
 	// The same catalogue the listing read: a tool the type policy or a
 	// guardrail withholds from the caller is refused here too, whatever the
 	// worker asks for.
-	offered, err := s.catalogueTools(ctx, objectids.ProjectIDFromInt64(request.GetProjectId()), toolkit.Type)
+	offered, err := s.catalogueTools(ctx, requestProject(request.GetProjectId()), toolkit.Type)
 	if err != nil {
 		return nil, err
 	}
 	if !offered.offers(tool) {
 		return nil, status.Error(codes.PermissionDenied, "the tool is not offered to the caller")
 	}
-	if err := s.checkReference(ctx, objectids.ProjectIDFromInt64(request.GetProjectId()), request.GetToolkitId(), toolkit); err != nil {
+	if err := s.checkReference(ctx, requestProject(request.GetProjectId()), request.GetToolkitId(), toolkit); err != nil {
 		return nil, err
 	}
-	toolkitID, _ := strconv.ParseInt(request.GetToolkitId(), 10, 64)
 	body, err := json.Marshal(map[string]any{
-		"configuration": map[string]any{"application_id": toolkitID, "parameters": toolkit.settings()},
+		"configuration": map[string]any{"application_id": request.GetToolkitId(), "parameters": toolkit.settings()},
 		"parameters":    params,
 	})
 	if err != nil || len(body) > maxRequestBytes {
 		return nil, status.Error(codes.InvalidArgument, "the provider call is too large")
 	}
 	route := providerRoute{
-		facade: facade, project: strconv.FormatInt(request.GetProjectId(), 10),
+		facade: facade, project: requestProject(request.GetProjectId()).String(),
 		family: toolkit.Type, tool: tool, requestID: request.GetRequestId(),
 	}
 	invocation, err := s.startProviderInvocation(ctx, route, body)
@@ -610,4 +602,12 @@ func (s *Server) cancelProviderInvocation(ctx context.Context, route providerRou
 			"status", writer.Status(), "family", route.family, "tool", route.tool,
 			"request_id", route.requestID, "invocation_id", invocation)
 	}
+}
+
+// requestProject reads the project id of a request. Text that is not the
+// canonical GUID of a project gives the zero id, which no check admits: the
+// credential check refuses it and readProviderToolkit answers InvalidArgument.
+func requestProject(text string) objectids.ProjectID {
+	id, _ := objectids.Param[objectids.ProjectID](text)
+	return id
 }

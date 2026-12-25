@@ -6,8 +6,7 @@
 -- Keep this projection aligned with the deployed PostgreSQL shape.
 
 CREATE TABLE chat_conversations (
-    id serial PRIMARY KEY,
-    uuid uuid NOT NULL UNIQUE,
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
     name varchar NOT NULL,
     is_private boolean NOT NULL DEFAULT TRUE,
     author_id integer NOT NULL,
@@ -30,7 +29,7 @@ CREATE TABLE chat_participants (
 
 CREATE TABLE chat_participant_mapping (
     id serial PRIMARY KEY,
-    conversation_id integer NOT NULL REFERENCES chat_conversations(id),
+    conversation_id uuid NOT NULL REFERENCES chat_conversations(id),
     participant_id integer NOT NULL REFERENCES chat_participants(id),
     entity_settings jsonb NOT NULL DEFAULT '{}'::jsonb,
     created_at timestamp NOT NULL DEFAULT now(),
@@ -44,7 +43,7 @@ CREATE TABLE chat_message_group (
     id serial PRIMARY KEY,
     uuid uuid NOT NULL UNIQUE,
     author_participant_id integer NOT NULL REFERENCES chat_participants(id),
-    conversation_id integer NOT NULL REFERENCES chat_conversations(id),
+    conversation_id uuid NOT NULL REFERENCES chat_conversations(id),
     sent_to_id integer REFERENCES chat_participants(id),
     reply_to_id integer REFERENCES chat_message_group(id),
     meta jsonb NOT NULL DEFAULT '{}'::jsonb,
@@ -161,9 +160,9 @@ CREATE TABLE chat_canvas_versions (
 -- already-existing table; this compiler input is not a migration.
 CREATE TABLE entity_tool_mapping (
     id serial PRIMARY KEY,
-    tool_id integer NOT NULL,
-    entity_id integer NOT NULL,
-    entity_version_id integer NOT NULL,
+    tool_id uuid NOT NULL,
+    entity_id uuid NOT NULL,
+    entity_version_id uuid NOT NULL,
     entity_type varchar NOT NULL,
     created_at timestamp NOT NULL DEFAULT now(),
     updated_at timestamp,
@@ -176,34 +175,32 @@ CREATE TABLE entity_tool_mapping (
 -- application admission type-checked. These declarations are SQLC compiler
 -- inputs, not migrations; the tenant schema lifecycle remains their owner.
 CREATE TABLE skills (
-    id serial PRIMARY KEY,
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
     name varchar(128) NOT NULL,
     description varchar(2304) NOT NULL,
-    owner_id integer NOT NULL,
+    owner_id uuid NOT NULL,
     author_id integer NOT NULL,
     created_at timestamp NOT NULL DEFAULT now(),
-    uuid uuid UNIQUE DEFAULT gen_random_uuid(),
     meta jsonb DEFAULT '{}'::jsonb
 );
 
 CREATE TABLE skill_versions (
-    id serial PRIMARY KEY,
-    skill_id integer NOT NULL REFERENCES skills(id) ON DELETE CASCADE,
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    skill_id uuid NOT NULL REFERENCES skills(id) ON DELETE CASCADE,
     name varchar(128) NOT NULL DEFAULT 'base',
     instructions text NOT NULL,
     author_id integer NOT NULL,
     created_at timestamp NOT NULL DEFAULT now(),
-    uuid uuid UNIQUE DEFAULT gen_random_uuid(),
     meta jsonb DEFAULT '{}'::jsonb,
     CONSTRAINT skill_version_name_unique UNIQUE (skill_id, name)
 );
 
 CREATE TABLE entity_skill_mapping (
     id serial PRIMARY KEY,
-    entity_version_id integer NOT NULL,
+    entity_version_id uuid NOT NULL,
     entity_type varchar(50) NOT NULL,
-    skill_id integer NOT NULL REFERENCES skills(id) ON DELETE CASCADE,
-    skill_version_id integer REFERENCES skill_versions(id),
+    skill_id uuid NOT NULL REFERENCES skills(id) ON DELETE CASCADE,
+    skill_version_id uuid REFERENCES skill_versions(id),
     created_at timestamp NOT NULL DEFAULT now(),
     updated_at timestamp,
     CONSTRAINT entity_skill_mapping_unique

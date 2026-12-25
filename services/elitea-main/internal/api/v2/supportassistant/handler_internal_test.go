@@ -3,6 +3,7 @@ package supportassistant
 import (
 	"context"
 	"encoding/json"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
@@ -68,7 +69,7 @@ func TestDisabledConfigCarriesNothingButTheSwitch(t *testing.T) {
 	if err := json.Unmarshal(encoded, &body); err != nil {
 		t.Fatalf("unmarshal: %v", err)
 	}
-	if body.Enabled || body.SupportProjectID != 0 || body.Title != "" ||
+	if body.Enabled || !body.SupportProjectID.IsZero() || body.Title != "" ||
 		body.WelcomeMessage != "" || body.Placeholder != "" ||
 		body.User.ID != 0 || body.User.Name != "" || body.User.Avatar != "" {
 		t.Fatalf("disabled config carries data: %+v", body)
@@ -142,15 +143,15 @@ func TestProjectExtractorRefusesWithoutResolvedSettings(t *testing.T) {
 		t.Fatal("extractor accepted a request with no resolved settings")
 	}
 	resolved := request.WithContext(withSettings(request.Context(),
-		platformconfig.SupportAssistant{ProjectID: 0}))
+		platformconfig.SupportAssistant{ProjectID: objectids.ProjectIDFromTestNumber(0)}))
 	if _, ok := projectIDFromContext(resolved); ok {
 		t.Fatal("extractor accepted a resolved project id of 0")
 	}
 	resolved = request.WithContext(withSettings(request.Context(),
-		platformconfig.SupportAssistant{ProjectID: 42}))
+		platformconfig.SupportAssistant{ProjectID: objectids.ProjectIDFromTestNumber(42)}))
 	got, ok := projectIDFromContext(resolved)
-	if !ok || got != "42" {
-		t.Fatalf("extractor = (%q, %v), want (\"42\", true)", got, ok)
+	if want := objectids.ProjectIDFromTestNumber(42).String(); !ok || got != want {
+		t.Fatalf("extractor = (%q, %v), want (%q, true)", got, ok, want)
 	}
 }
 

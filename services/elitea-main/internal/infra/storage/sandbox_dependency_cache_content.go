@@ -157,7 +157,7 @@ func (s *ContentServer) LookupSandboxDependencyCache(ctx context.Context, reques
 		s.logger.ErrorContext(ctx, "sandbox dependency cache entry invalid")
 		return nil, contentStatus(codes.Internal)
 	}
-	scope, err := NewSandboxBundleScope(entry.TenantID, int32(entry.ProjectID.Int64()))
+	scope, err := NewSandboxBundleScope(entry.TenantID, entry.ProjectID)
 	if err != nil {
 		s.logger.ErrorContext(ctx, "sandbox dependency cache scope invalid")
 		return nil, contentStatus(codes.Internal)
@@ -295,7 +295,7 @@ func (store *SandboxBundleStore) SweepSandboxDependencyCache(ctx context.Context
 			failures = errors.Join(failures, ErrContentRejected)
 			continue
 		}
-		scope, err := NewSandboxBundleScope(claim.TenantID, int32(claim.ProjectID.Int64()))
+		scope, err := NewSandboxBundleScope(claim.TenantID, claim.ProjectID)
 		if err != nil {
 			failures = errors.Join(failures, err)
 			continue

@@ -793,7 +793,7 @@ mod tests {
         let script_sha = sha256_hex(script);
         let input_sha = sha256_hex(input_bytes);
         let spec_val = serde_json::json!({
-            "skill_version_id": 7,
+            "skill_version_id": "00000000-0000-0000-0000-000000000007",
             "manifest_sha256": "a".repeat(64),
             "script_path": "scripts/upper.py",
             "args": ["arg1"],
@@ -895,7 +895,7 @@ mod tests {
         let script_sha = sha256_hex(script);
 
         let spec_val = serde_json::json!({
-            "skill_version_id": 8,
+            "skill_version_id": "00000000-0000-0000-0000-000000000008",
             "manifest_sha256": "b".repeat(64),
             "script_path": "scripts/use_wheel.py",
             "args": [],

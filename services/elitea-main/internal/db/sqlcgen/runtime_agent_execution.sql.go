@@ -8,6 +8,7 @@ package sqlcgen
 import (
 	"context"
 
+	objectids "github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
@@ -91,14 +92,14 @@ SELECT last_node_cursor,
 FROM elitea_runtime.execution_replay_state
 WHERE execution_id = $1::text
   AND generation = $2::bigint
-  AND projection_project_id = $3::integer
+  AND projection_project_id = $3
 FOR UPDATE
 `
 
 type GetAgentExecutionTerminalNodeEventParams struct {
-	ExecutionID         string `db:"execution_id" json:"execution_id"`
-	Generation          int64  `db:"generation" json:"generation"`
-	ProjectionProjectID int32  `db:"projection_project_id" json:"projection_project_id"`
+	ExecutionID         string              `db:"execution_id" json:"execution_id"`
+	Generation          int64               `db:"generation" json:"generation"`
+	ProjectionProjectID objectids.ProjectID `db:"projection_project_id" json:"projection_project_id"`
 }
 
 type GetAgentExecutionTerminalNodeEventRow struct {
@@ -132,8 +133,8 @@ JOIN elitea_runtime.agent_execution_jobs AS a
  AND a.capability_id = j.capability_id
 WHERE j.execution_id = $1::text
   AND j.generation = $2::bigint
-  AND j.resource_project_id = $3::integer
-  AND j.projection_project_id = $3::integer
+  AND j.resource_project_id = $3
+  AND j.projection_project_id = $3
   AND j.capability_id IN (
       'agent.execute.application.v1',
       'agent.execute.adhoc.v1'
@@ -141,9 +142,9 @@ WHERE j.execution_id = $1::text
 `
 
 type GetCurrentAgentTraceBindingParams struct {
-	ExecutionID string `db:"execution_id" json:"execution_id"`
-	Generation  int64  `db:"generation" json:"generation"`
-	ProjectID   int32  `db:"project_id" json:"project_id"`
+	ExecutionID string              `db:"execution_id" json:"execution_id"`
+	Generation  int64               `db:"generation" json:"generation"`
+	ProjectID   objectids.ProjectID `db:"project_id" json:"project_id"`
 }
 
 type GetCurrentAgentTraceBindingRow struct {
@@ -209,23 +210,23 @@ type GetExpectedAgentExecutionHeaderParams struct {
 }
 
 type GetExpectedAgentExecutionHeaderRow struct {
-	TenantID                  string `db:"tenant_id" json:"tenant_id"`
-	ResourceProjectID         int32  `db:"resource_project_id" json:"resource_project_id"`
-	ProjectionProjectID       int32  `db:"projection_project_id" json:"projection_project_id"`
-	CapabilityID              string `db:"capability_id" json:"capability_id"`
-	CommandID                 string `db:"command_id" json:"command_id"`
-	ExecutionID               string `db:"execution_id" json:"execution_id"`
-	Generation                int64  `db:"generation" json:"generation"`
-	InputBundleID             string `db:"input_bundle_id" json:"input_bundle_id"`
-	InputBundleDigest         []byte `db:"input_bundle_digest" json:"input_bundle_digest"`
-	RequestEntryID            string `db:"request_entry_id" json:"request_entry_id"`
-	RequestImmutableVersion   string `db:"request_immutable_version" json:"request_immutable_version"`
-	RequestContentDigest      []byte `db:"request_content_digest" json:"request_content_digest"`
-	ClientStreamID            string `db:"client_stream_id" json:"client_stream_id"`
-	ClientMessageID           string `db:"client_message_id" json:"client_message_id"`
-	ClientExecutionGeneration string `db:"client_execution_generation" json:"client_execution_generation"`
-	SioEvent                  string `db:"sio_event" json:"sio_event"`
-	LimitsRevision            string `db:"limits_revision" json:"limits_revision"`
+	TenantID                  string              `db:"tenant_id" json:"tenant_id"`
+	ResourceProjectID         objectids.ProjectID `db:"resource_project_id" json:"resource_project_id"`
+	ProjectionProjectID       objectids.ProjectID `db:"projection_project_id" json:"projection_project_id"`
+	CapabilityID              string              `db:"capability_id" json:"capability_id"`
+	CommandID                 string              `db:"command_id" json:"command_id"`
+	ExecutionID               string              `db:"execution_id" json:"execution_id"`
+	Generation                int64               `db:"generation" json:"generation"`
+	InputBundleID             string              `db:"input_bundle_id" json:"input_bundle_id"`
+	InputBundleDigest         []byte              `db:"input_bundle_digest" json:"input_bundle_digest"`
+	RequestEntryID            string              `db:"request_entry_id" json:"request_entry_id"`
+	RequestImmutableVersion   string              `db:"request_immutable_version" json:"request_immutable_version"`
+	RequestContentDigest      []byte              `db:"request_content_digest" json:"request_content_digest"`
+	ClientStreamID            string              `db:"client_stream_id" json:"client_stream_id"`
+	ClientMessageID           string              `db:"client_message_id" json:"client_message_id"`
+	ClientExecutionGeneration string              `db:"client_execution_generation" json:"client_execution_generation"`
+	SioEvent                  string              `db:"sio_event" json:"sio_event"`
+	LimitsRevision            string              `db:"limits_revision" json:"limits_revision"`
 }
 
 func (q *Queries) GetExpectedAgentExecutionHeader(ctx context.Context, arg GetExpectedAgentExecutionHeaderParams) (GetExpectedAgentExecutionHeaderRow, error) {
@@ -312,33 +313,33 @@ type GetPendingAgentExecutionDispatchParams struct {
 }
 
 type GetPendingAgentExecutionDispatchRow struct {
-	OutboxID            string             `db:"outbox_id" json:"outbox_id"`
-	CommandID           string             `db:"command_id" json:"command_id"`
-	ExecutionID         string             `db:"execution_id" json:"execution_id"`
-	Generation          int64              `db:"generation" json:"generation"`
-	DispatchOrdinal     int64              `db:"dispatch_ordinal" json:"dispatch_ordinal"`
-	TenantID            string             `db:"tenant_id" json:"tenant_id"`
-	ResourceProjectID   int32              `db:"resource_project_id" json:"resource_project_id"`
-	ProjectionProjectID int32              `db:"projection_project_id" json:"projection_project_id"`
-	PrincipalRef        string             `db:"principal_ref" json:"principal_ref"`
-	InputBundleID       string             `db:"input_bundle_id" json:"input_bundle_id"`
-	ImmutableVersion    string             `db:"immutable_version" json:"immutable_version"`
-	MediaType           string             `db:"media_type" json:"media_type"`
-	ManifestSize        int64              `db:"manifest_size" json:"manifest_size"`
-	ManifestDigest      []byte             `db:"manifest_digest" json:"manifest_digest"`
-	CapabilityID        string             `db:"capability_id" json:"capability_id"`
-	CapabilityVersion   string             `db:"capability_version" json:"capability_version"`
-	ResourceClass       string             `db:"resource_class" json:"resource_class"`
-	IsolationClass      string             `db:"isolation_class" json:"isolation_class"`
-	Priority            int32              `db:"priority" json:"priority"`
-	Deadline            pgtype.Timestamptz `db:"deadline" json:"deadline"`
-	LimitsRevision      string             `db:"limits_revision" json:"limits_revision"`
-	Traceparent         string             `db:"traceparent" json:"traceparent"`
-	Tracestate          string             `db:"tracestate" json:"tracestate"`
-	RequestEntryID      string             `db:"request_entry_id" json:"request_entry_id"`
-	ClientStreamID      string             `db:"client_stream_id" json:"client_stream_id"`
-	ClientMessageID     string             `db:"client_message_id" json:"client_message_id"`
-	SioEvent            string             `db:"sio_event" json:"sio_event"`
+	OutboxID            string              `db:"outbox_id" json:"outbox_id"`
+	CommandID           string              `db:"command_id" json:"command_id"`
+	ExecutionID         string              `db:"execution_id" json:"execution_id"`
+	Generation          int64               `db:"generation" json:"generation"`
+	DispatchOrdinal     int64               `db:"dispatch_ordinal" json:"dispatch_ordinal"`
+	TenantID            string              `db:"tenant_id" json:"tenant_id"`
+	ResourceProjectID   objectids.ProjectID `db:"resource_project_id" json:"resource_project_id"`
+	ProjectionProjectID objectids.ProjectID `db:"projection_project_id" json:"projection_project_id"`
+	PrincipalRef        string              `db:"principal_ref" json:"principal_ref"`
+	InputBundleID       string              `db:"input_bundle_id" json:"input_bundle_id"`
+	ImmutableVersion    string              `db:"immutable_version" json:"immutable_version"`
+	MediaType           string              `db:"media_type" json:"media_type"`
+	ManifestSize        int64               `db:"manifest_size" json:"manifest_size"`
+	ManifestDigest      []byte              `db:"manifest_digest" json:"manifest_digest"`
+	CapabilityID        string              `db:"capability_id" json:"capability_id"`
+	CapabilityVersion   string              `db:"capability_version" json:"capability_version"`
+	ResourceClass       string              `db:"resource_class" json:"resource_class"`
+	IsolationClass      string              `db:"isolation_class" json:"isolation_class"`
+	Priority            int32               `db:"priority" json:"priority"`
+	Deadline            pgtype.Timestamptz  `db:"deadline" json:"deadline"`
+	LimitsRevision      string              `db:"limits_revision" json:"limits_revision"`
+	Traceparent         string              `db:"traceparent" json:"traceparent"`
+	Tracestate          string              `db:"tracestate" json:"tracestate"`
+	RequestEntryID      string              `db:"request_entry_id" json:"request_entry_id"`
+	ClientStreamID      string              `db:"client_stream_id" json:"client_stream_id"`
+	ClientMessageID     string              `db:"client_message_id" json:"client_message_id"`
+	SioEvent            string              `db:"sio_event" json:"sio_event"`
 }
 
 func (q *Queries) GetPendingAgentExecutionDispatch(ctx context.Context, arg GetPendingAgentExecutionDispatchParams) (GetPendingAgentExecutionDispatchRow, error) {
@@ -492,8 +493,8 @@ INSERT INTO elitea_runtime.execution_jobs (
     $2::bigint,
     $3::text,
     $4::text,
-    $5::integer,
-    $6::integer,
+    $5,
+    $6,
     $7::text,
     $8::text,
     $9::text,
@@ -510,31 +511,31 @@ INSERT INTO elitea_runtime.execution_jobs (
     COALESCE(NULLIF($17::text, ''), 'manual'),
     -- shared/0166: the memory toolkits of the server-frozen toolkit set,
     -- computed at admission. Never NULL.
-    COALESCE($18::bigint[], '{}')
+    COALESCE($18::uuid[], '{}')
 )
 ON CONFLICT (idempotency_scope, idempotency_key) DO NOTHING
 RETURNING execution_id
 `
 
 type InsertAgentExecutionJobParams struct {
-	ExecutionID         string             `db:"execution_id" json:"execution_id"`
-	Generation          int64              `db:"generation" json:"generation"`
-	CommandID           string             `db:"command_id" json:"command_id"`
-	TenantID            string             `db:"tenant_id" json:"tenant_id"`
-	ResourceProjectID   int32              `db:"resource_project_id" json:"resource_project_id"`
-	ProjectionProjectID int32              `db:"projection_project_id" json:"projection_project_id"`
-	ActorID             string             `db:"actor_id" json:"actor_id"`
-	PrincipalRef        string             `db:"principal_ref" json:"principal_ref"`
-	CapabilityID        string             `db:"capability_id" json:"capability_id"`
-	CapabilityVersion   string             `db:"capability_version" json:"capability_version"`
-	InputBundleID       string             `db:"input_bundle_id" json:"input_bundle_id"`
-	RequestDigest       []byte             `db:"request_digest" json:"request_digest"`
-	IdempotencyScope    string             `db:"idempotency_scope" json:"idempotency_scope"`
-	IdempotencyKey      string             `db:"idempotency_key" json:"idempotency_key"`
-	State               string             `db:"state" json:"state"`
-	AdmittedAt          pgtype.Timestamptz `db:"admitted_at" json:"admitted_at"`
-	TriggerOrigin       string             `db:"trigger_origin" json:"trigger_origin"`
-	MemoryToolkitIds    []int64            `db:"memory_toolkit_ids" json:"memory_toolkit_ids"`
+	ExecutionID         string              `db:"execution_id" json:"execution_id"`
+	Generation          int64               `db:"generation" json:"generation"`
+	CommandID           string              `db:"command_id" json:"command_id"`
+	TenantID            string              `db:"tenant_id" json:"tenant_id"`
+	ResourceProjectID   objectids.ProjectID `db:"resource_project_id" json:"resource_project_id"`
+	ProjectionProjectID objectids.ProjectID `db:"projection_project_id" json:"projection_project_id"`
+	ActorID             string              `db:"actor_id" json:"actor_id"`
+	PrincipalRef        string              `db:"principal_ref" json:"principal_ref"`
+	CapabilityID        string              `db:"capability_id" json:"capability_id"`
+	CapabilityVersion   string              `db:"capability_version" json:"capability_version"`
+	InputBundleID       string              `db:"input_bundle_id" json:"input_bundle_id"`
+	RequestDigest       []byte              `db:"request_digest" json:"request_digest"`
+	IdempotencyScope    string              `db:"idempotency_scope" json:"idempotency_scope"`
+	IdempotencyKey      string              `db:"idempotency_key" json:"idempotency_key"`
+	State               string              `db:"state" json:"state"`
+	AdmittedAt          pgtype.Timestamptz  `db:"admitted_at" json:"admitted_at"`
+	TriggerOrigin       string              `db:"trigger_origin" json:"trigger_origin"`
+	MemoryToolkitIds    []pgtype.UUID       `db:"memory_toolkit_ids" json:"memory_toolkit_ids"`
 }
 
 func (q *Queries) InsertAgentExecutionJob(ctx context.Context, arg InsertAgentExecutionJobParams) (string, error) {
@@ -803,11 +804,11 @@ type LockCancelledNoAuthorityAgentExecutionsParams struct {
 }
 
 type LockCancelledNoAuthorityAgentExecutionsRow struct {
-	OutboxID            string `db:"outbox_id" json:"outbox_id"`
-	ExecutionID         string `db:"execution_id" json:"execution_id"`
-	Generation          int64  `db:"generation" json:"generation"`
-	ProjectionProjectID int32  `db:"projection_project_id" json:"projection_project_id"`
-	DesiredState        string `db:"desired_state" json:"desired_state"`
+	OutboxID            string              `db:"outbox_id" json:"outbox_id"`
+	ExecutionID         string              `db:"execution_id" json:"execution_id"`
+	Generation          int64               `db:"generation" json:"generation"`
+	ProjectionProjectID objectids.ProjectID `db:"projection_project_id" json:"projection_project_id"`
+	DesiredState        string              `db:"desired_state" json:"desired_state"`
 }
 
 func (q *Queries) LockCancelledNoAuthorityAgentExecutions(ctx context.Context, arg LockCancelledNoAuthorityAgentExecutionsParams) ([]LockCancelledNoAuthorityAgentExecutionsRow, error) {
@@ -874,11 +875,11 @@ type LockExpiredNoAuthorityAgentExecutionsParams struct {
 }
 
 type LockExpiredNoAuthorityAgentExecutionsRow struct {
-	OutboxID            string `db:"outbox_id" json:"outbox_id"`
-	ExecutionID         string `db:"execution_id" json:"execution_id"`
-	Generation          int64  `db:"generation" json:"generation"`
-	ProjectionProjectID int32  `db:"projection_project_id" json:"projection_project_id"`
-	DesiredState        string `db:"desired_state" json:"desired_state"`
+	OutboxID            string              `db:"outbox_id" json:"outbox_id"`
+	ExecutionID         string              `db:"execution_id" json:"execution_id"`
+	Generation          int64               `db:"generation" json:"generation"`
+	ProjectionProjectID objectids.ProjectID `db:"projection_project_id" json:"projection_project_id"`
+	DesiredState        string              `db:"desired_state" json:"desired_state"`
 }
 
 func (q *Queries) LockExpiredNoAuthorityAgentExecutions(ctx context.Context, arg LockExpiredNoAuthorityAgentExecutionsParams) ([]LockExpiredNoAuthorityAgentExecutionsRow, error) {

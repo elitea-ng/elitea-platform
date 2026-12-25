@@ -3,7 +3,7 @@
  * different from a search box.
  *
  * The entity-id rule is the part worth pinning: this app's entity routes
- * interpose a TAB (`/agents/configuration/42`), so "the segment after the kind"
+ * interpose a TAB (`/agents/configuration/00000042-0000-4000-8001-000000000000`), so "the segment after the kind"
  * is the tab name on every one of them, and a derivation that took it would
  * report `current_entity_id` for a string like `configuration` or nothing at
  * all.
@@ -31,25 +31,25 @@ describe('deriveAssistantPageContext', () => {
   it('reads a GUID segment as the entity id, as it reads a number', () => {
     const guid = '3f2c9e0a-1b2c-4d3e-8f4a-5b6c7d8e9f01';
     expect(deriveAssistantPageContext(`/agents/configuration/${guid}`).current_entity_id).toBe(guid);
-    expect(deriveAssistantPageContext('/agents/configuration/42').current_entity_id).toBe(42);
+    expect(deriveAssistantPageContext('/agents/configuration/00000042-0000-4000-8001-000000000000').current_entity_id).toBe('00000042-0000-4000-8001-000000000000');
   });
 
-  it('reports the entity from the LAST numeric segment, not the one after the kind', () => {
-    expect(deriveAssistantPageContext('/agents/configuration/42')).toEqual({
-      current_page: '/agents/configuration/42',
+  it('reports the entity from the LAST id segment, not the one after the kind', () => {
+    expect(deriveAssistantPageContext('/agents/configuration/00000042-0000-4000-8001-000000000000')).toEqual({
+      current_page: '/agents/configuration/00000042-0000-4000-8001-000000000000',
       current_entity_type: 'agent',
-      current_entity_id: 42,
+      current_entity_id: '00000042-0000-4000-8001-000000000000',
     });
   });
 
   it('handles a versioned entity route', () => {
-    const context = deriveAssistantPageContext('/agents/configuration/42/7');
+    const context = deriveAssistantPageContext('/agents/configuration/00000042-0000-4000-8001-000000000000/00000007-0000-4000-8001-000000000000');
     expect(context.current_entity_type).toBe('agent');
     // The version is the last numeric segment on this route. It is reported as
     // the entity id, which is WRONG-ish and deliberate: the alternative is a
     // per-route table this widget would have to keep in step with the router.
     // The agent is still named by `current_page`, which carries the whole path.
-    expect(context.current_entity_id).toBe(7);
+    expect(context.current_entity_id).toBe('00000007-0000-4000-8001-000000000000');
   });
 
   it('reports NO entity on a listing', () => {
@@ -83,7 +83,7 @@ describe('deriveAssistantPageContext', () => {
       ['/mcps/1', 'mcp'],
       ['/artifacts/1', 'artifact'],
       ['/credentials/1', 'credential'],
-      ['/chat/1', 'conversation'],
+      ['/chat/00000001-0000-4000-8001-000000000000', 'conversation'],
     ] as const) {
       expect(deriveAssistantPageContext(path).current_entity_type).toBe(expected);
     }
@@ -96,13 +96,13 @@ describe('deriveAssistantPageContext', () => {
 
 describe('useAssistantContext', () => {
   it('adds the project id and name when the shell passed a project', async () => {
-    const { result } = renderHook(() => useAssistantContext({ id: 7, name: 'Acme' }), {
+    const { result } = renderHook(() => useAssistantContext({ id: '00000007-0000-4000-8001-000000000000', name: 'Acme' }), {
       wrapper: wrapperAt('/agents'),
     });
 
     await waitFor(() => {
       expect(result.current).toEqual(
-        expect.objectContaining({ current_page: '/agents', project_id: 7, project_name: 'Acme' }),
+        expect.objectContaining({ current_page: '/agents', project_id: '00000007-0000-4000-8001-000000000000', project_name: 'Acme' }),
       );
     });
   });
@@ -110,12 +110,12 @@ describe('useAssistantContext', () => {
   it('sends a GUID project id as it is, and digit text as a number', async () => {
     const guid = '3f2c9e0a-1b2c-4d3e-8f4a-5b6c7d8e9f01';
     const withGuid = renderHook(() => useAssistantContext({ id: guid }), { wrapper: wrapperAt('/agents') });
-    const withText = renderHook(() => useAssistantContext({ id: '7' }), { wrapper: wrapperAt('/agents') });
+    const withText = renderHook(() => useAssistantContext({ id: '00000007-0000-4000-8001-000000000000' }), { wrapper: wrapperAt('/agents') });
 
     await waitFor(() => {
       expect(withGuid.result.current.project_id).toBe(guid);
     });
-    expect(withText.result.current.project_id).toBe(7);
+    expect(withText.result.current.project_id).toBe('00000007-0000-4000-8001-000000000000');
   });
 
   it('omits the project id when it is not set', async () => {
@@ -130,7 +130,7 @@ describe('useAssistantContext', () => {
   });
 
   it('omits the project name when it is an empty string', async () => {
-    const { result } = renderHook(() => useAssistantContext({ id: 1, name: '' }), {
+    const { result } = renderHook(() => useAssistantContext({ id: '00000001-0000-4000-8001-000000000000', name: '' }), {
       wrapper: wrapperAt('/agents'),
     });
 

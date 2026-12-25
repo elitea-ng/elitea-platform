@@ -8,6 +8,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal"
 	report "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/transport/runtimegrpc/securitysignal"
 )
@@ -41,10 +42,10 @@ func TestInput(t *testing.T) {
 	at := time.Date(2026, 12, 4, 12, 0, 0, 0, time.UTC)
 	in := Input(report.Signal{
 		EventID: "e", Type: "access.authn_failed", Disposition: "rejected", OccurredAt: at,
-		ProjectID: 3, ActorUserID: 9, Labels: []string{"a"}, ClientKey: "203.0.113.9", Count: 1,
+		ProjectID: objectids.ProjectIDFromTestNumber(3), ActorUserID: 9, Labels: []string{"a"}, ClientKey: "203.0.113.9", Count: 1,
 	})
 	if in.Actor.Type != "user" || in.Actor.UserID != 9 || in.Actor.Role != "subject" || in.ClientKey != "203.0.113.9" ||
-		in.Origin != securitysignal.OriginServer || in.Summary != nil || in.ProjectID != 3 || !in.Time.Equal(at) {
+		in.Origin != securitysignal.OriginServer || in.Summary != nil || in.ProjectID != objectids.ProjectIDFromTestNumber(3) || !in.Time.Equal(at) {
 		t.Fatalf("access signal: %+v", in)
 	}
 	in = Input(report.Signal{

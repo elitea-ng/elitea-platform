@@ -20,8 +20,8 @@ func TestAuthorizeChildAgentAcceptsOnlyTheTurnsOwnNestedAgents(t *testing.T) {
 	service := clientRemoteToolService(t, guardrails.Policy{})
 	request := func(mutate func(*ChildAgentAuthorization)) ChildAgentAuthorization {
 		value := ChildAgentAuthorization{
-			ProjectID: 90106, ActorID: 11, TurnApplicationID: 1, TurnVersionID: 2,
-			ApplicationID: 3, VersionID: 4,
+			ProjectID: objectids.ProjectIDFromTestNumber(90106), ActorID: 11, TurnApplicationID: objectids.ApplicationIDFromTestNumber(1), TurnVersionID: objectids.ApplicationVersionIDFromTestNumber(2),
+			ApplicationID: objectids.ApplicationIDFromTestNumber(3), VersionID: objectids.ApplicationVersionIDFromTestNumber(4),
 		}
 		if mutate != nil {
 			mutate(&value)
@@ -35,14 +35,20 @@ func TestAuthorizeChildAgentAcceptsOnlyTheTurnsOwnNestedAgents(t *testing.T) {
 	require.Equal(t, "agent", grant.AgentType)
 
 	for name, mutate := range map[string]func(*ChildAgentAuthorization){
-		"the turn's own agent":         func(r *ChildAgentAuthorization) { r.ApplicationID, r.VersionID = 1, 2 },
-		"another version of the child": func(r *ChildAgentAuthorization) { r.VersionID = 5 },
-		"an agent the turn does not run": func(r *ChildAgentAuthorization) {
-			r.TurnApplicationID, r.TurnVersionID = 3, 4
+		"the turn's own agent": func(r *ChildAgentAuthorization) {
+			r.ApplicationID, r.VersionID = objectids.ApplicationIDFromTestNumber(1), objectids.ApplicationVersionIDFromTestNumber(2)
 		},
-		"a model turn":  func(r *ChildAgentAuthorization) { r.TurnApplicationID, r.TurnVersionID = 0, 0 },
-		"no actor":      func(r *ChildAgentAuthorization) { r.ActorID = 0 },
-		"no such agent": func(r *ChildAgentAuthorization) { r.TurnApplicationID, r.TurnVersionID = 50, 60 },
+		"another version of the child": func(r *ChildAgentAuthorization) { r.VersionID = objectids.ApplicationVersionIDFromTestNumber(5) },
+		"an agent the turn does not run": func(r *ChildAgentAuthorization) {
+			r.TurnApplicationID, r.TurnVersionID = objectids.ApplicationIDFromTestNumber(3), objectids.ApplicationVersionIDFromTestNumber(4)
+		},
+		"a model turn": func(r *ChildAgentAuthorization) {
+			r.TurnApplicationID, r.TurnVersionID = objectids.ApplicationIDFromTestNumber(0), objectids.ApplicationVersionIDFromTestNumber(0)
+		},
+		"no actor": func(r *ChildAgentAuthorization) { r.ActorID = 0 },
+		"no such agent": func(r *ChildAgentAuthorization) {
+			r.TurnApplicationID, r.TurnVersionID = objectids.ApplicationIDFromTestNumber(50), objectids.ApplicationVersionIDFromTestNumber(60)
+		},
 	} {
 		_, err := service.AuthorizeChildAgent(t.Context(), request(mutate))
 		require.ErrorIs(t, err, ErrChildAgentNotInAgent, name)
@@ -55,14 +61,14 @@ func TestAuthorizeChildAgentRelaysOnlyACloudAgentsOwnVersion(t *testing.T) {
 	t.Parallel()
 	service := clientRemoteToolService(t, guardrails.Policy{})
 	own := ChildAgentAuthorization{
-		ProjectID: 90106, ActorID: 11, TurnApplicationID: 1, TurnVersionID: 2,
-		ApplicationID: 1, VersionID: 2, TurnIsCloudAgent: true,
+		ProjectID: objectids.ProjectIDFromTestNumber(90106), ActorID: 11, TurnApplicationID: objectids.ApplicationIDFromTestNumber(1), TurnVersionID: objectids.ApplicationVersionIDFromTestNumber(2),
+		ApplicationID: objectids.ApplicationIDFromTestNumber(1), VersionID: objectids.ApplicationVersionIDFromTestNumber(2), TurnIsCloudAgent: true,
 	}
 	_, err := service.AuthorizeChildAgent(t.Context(), own)
 	require.NoError(t, err)
 
 	nested := own
-	nested.ApplicationID, nested.VersionID = 3, 4
+	nested.ApplicationID, nested.VersionID = objectids.ApplicationIDFromTestNumber(3), objectids.ApplicationVersionIDFromTestNumber(4)
 	_, err = service.AuthorizeChildAgent(t.Context(), nested)
 	require.ErrorIs(t, err, ErrChildAgentNotInAgent, "a cloud agent's turn relays no nested agent")
 
@@ -81,17 +87,17 @@ func TestAuthorizeChildAgentRefusesANestedPipeline(t *testing.T) {
 		nestedVersionToolkitNameStub{result: "gh"},
 		&nestedVersionModelCatalogStub{},
 		clientPolicyStub{}, nestedVersionProjectContextStub{},
-		1,
+		objectids.ProjectIDFromTestNumber(1),
 	)
 	require.NoError(t, err)
 	pipeline := strings.Replace(clientChildVersionDetails, `"agent_type": "agent"`, `"agent_type": "pipeline"`, 1)
 	require.NotEqual(t, clientChildVersionDetails, pipeline)
 	source := currentApplicationVersionSourceFunc(func(_ context.Context, _ objectids.ProjectID, applicationID objectids.ApplicationID, versionID objectids.ApplicationVersionID) (CurrentApplicationVersionRecord, error) {
 		switch {
-		case applicationID == 1 && versionID == 2:
-			return CurrentApplicationVersionRecord{ApplicationID: 1, VersionID: 2, VersionDetails: json.RawMessage(clientVersionStoredDetails)}, nil
-		case applicationID == 3 && versionID == 4:
-			return CurrentApplicationVersionRecord{ApplicationID: 3, VersionID: 4, VersionDetails: json.RawMessage(pipeline)}, nil
+		case applicationID == objectids.ApplicationIDFromTestNumber(1) && versionID == objectids.ApplicationVersionIDFromTestNumber(2):
+			return CurrentApplicationVersionRecord{ApplicationID: objectids.ApplicationIDFromTestNumber(1), VersionID: objectids.ApplicationVersionIDFromTestNumber(2), VersionDetails: json.RawMessage(clientVersionStoredDetails)}, nil
+		case applicationID == objectids.ApplicationIDFromTestNumber(3) && versionID == objectids.ApplicationVersionIDFromTestNumber(4):
+			return CurrentApplicationVersionRecord{ApplicationID: objectids.ApplicationIDFromTestNumber(3), VersionID: objectids.ApplicationVersionIDFromTestNumber(4), VersionDetails: json.RawMessage(pipeline)}, nil
 		}
 		return CurrentApplicationVersionRecord{}, ErrContentNotFound
 	})
@@ -99,7 +105,7 @@ func TestAuthorizeChildAgentRefusesANestedPipeline(t *testing.T) {
 	require.NoError(t, err)
 
 	_, err = service.WithGuardrails(clientPolicyStub{policy: guardrails.Policy{}}).AuthorizeChildAgent(t.Context(), ChildAgentAuthorization{
-		ProjectID: 90106, ActorID: 11, TurnApplicationID: 1, TurnVersionID: 2, ApplicationID: 3, VersionID: 4,
+		ProjectID: objectids.ProjectIDFromTestNumber(90106), ActorID: 11, TurnApplicationID: objectids.ApplicationIDFromTestNumber(1), TurnVersionID: objectids.ApplicationVersionIDFromTestNumber(2), ApplicationID: objectids.ApplicationIDFromTestNumber(3), VersionID: objectids.ApplicationVersionIDFromTestNumber(4),
 	})
 	require.ErrorIs(t, err, ErrChildAgentPipeline)
 }

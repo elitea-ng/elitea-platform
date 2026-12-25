@@ -29,15 +29,15 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/testpg"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
-	"os"
-	"path/filepath"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/testpg"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5"
@@ -52,18 +52,18 @@ import (
 /* ── harness ───────────────────────────────────────────────────────────── */
 
 type requestRow struct {
-	ID               int64     `json:"id"`
-	UserID           int64     `json:"user_id"`
-	UserEmail        string    `json:"user_email"`
-	ProjectID        int64     `json:"project_id"`
-	IssueType        string    `json:"issue_type"`
-	EntityID         string    `json:"entity_id"`
-	Description      string    `json:"description"`
-	Status           string    `json:"status"`
-	RejectionComment *string   `json:"rejection_comment"`
-	CreatedAt        time.Time `json:"created_at"`
-	UpdatedAt        time.Time `json:"updated_at"`
-	CreatedProjectID *int64    `json:"created_project_id,omitempty"`
+	ID               int64                `json:"id"`
+	UserID           int64                `json:"user_id"`
+	UserEmail        string               `json:"user_email"`
+	ProjectID        objectids.ProjectID  `json:"project_id"`
+	IssueType        string               `json:"issue_type"`
+	EntityID         string               `json:"entity_id"`
+	Description      string               `json:"description"`
+	Status           string               `json:"status"`
+	RejectionComment *string              `json:"rejection_comment"`
+	CreatedAt        time.Time            `json:"created_at"`
+	UpdatedAt        time.Time            `json:"updated_at"`
+	CreatedProjectID *objectids.ProjectID `json:"created_project_id,omitempty"`
 }
 
 type requestListing struct {
@@ -144,7 +144,7 @@ func readQueue(t *testing.T, router chi.Router, query string) requestListing {
 }
 
 func entityURL(projectID int, entityID string) string {
-	return fmt.Sprintf("/admin/moderation_status/default/%d/%s", projectID, entityID)
+	return fmt.Sprintf("/admin/moderation_status/default/%s/%s", objectids.ProjectIDFromTestNumber(uint64(projectID)), entityID)
 }
 
 // requestSQL bypasses the read handlers entirely. A re-read through GET proves
@@ -193,9 +193,9 @@ var (
 const requestsFixture = `
 INSERT INTO centry.moderation_state
     (user_id, project_id, issue_type, entity_id, description, status, rejection_comment, created_at, updated_at) VALUES
-    (4001, 1, 'Wikis',     'wikis_Wikis', 'We need the wiki toolkit for onboarding docs.', 'pending',  NULL, '2026-08-01 09:00:00', now() AT TIME ZONE 'UTC'),
-    (4001, 1, 'Inventory', 'inventory',   'Asset tracking for the hardware lab.',          'approved', NULL, '2026-08-02 09:00:00', now() AT TIME ZONE 'UTC'),
-    (4002, 2, 'Wikis',     'wikis_Wikis', 'Second team wants the same toolkit.',           'rejected', 'Not licensed for this tenant.', '2026-08-03 09:00:00', now() AT TIME ZONE 'UTC');
+    (4001, '00000000-0000-0000-0000-000000000001', 'Wikis',     'wikis_Wikis', 'We need the wiki toolkit for onboarding docs.', 'pending',  NULL, '2026-08-01 09:00:00', now() AT TIME ZONE 'UTC'),
+    (4001, '00000000-0000-0000-0000-000000000001', 'Inventory', 'inventory',   'Asset tracking for the hardware lab.',          'approved', NULL, '2026-08-02 09:00:00', now() AT TIME ZONE 'UTC'),
+    (4002, '00000000-0000-0000-0000-000000000002', 'Wikis',     'wikis_Wikis', 'Second team wants the same toolkit.',           'rejected', 'Not licensed for this tenant.', '2026-08-03 09:00:00', now() AT TIME ZONE 'UTC');
 `
 
 func prepareFixture(t *testing.T, pool *pgxpool.Pool) {
@@ -262,8 +262,8 @@ func TestARequestFiledByTheProductAppearsInTheAdminQueue(t *testing.T) {
 	if row.IssueType != "Wikis" {
 		t.Errorf("issue_type = %q, want Wikis", row.IssueType)
 	}
-	if row.ProjectID != 1 {
-		t.Errorf("project_id = %d, want 1", row.ProjectID)
+	if row.ProjectID != objectids.ProjectIDFromTestNumber(1) {
+		t.Errorf("project_id = %s, want 1", row.ProjectID)
 	}
 	// Authorship comes from the principal, never from the body.
 	if row.UserID != 4001 {
@@ -340,9 +340,10 @@ func TestQueueReadsEveryProjectsRequests(t *testing.T) {
 	}
 
 	for query, want := range map[string]int{
-		"status=pending":          1,
-		"status=approved":         1,
-		"project_id=2":            1,
+		"status=pending":  1,
+		"status=approved": 1,
+		"project_id=00000000-0000-0000-0000-000000000002": 1,
+		"project_id=2":            0,
 		"entity_id=wikis_Wikis":   2,
 		"issue_type=Inventory":    1,
 		"search=grace":            1,
@@ -369,7 +370,7 @@ func TestQueuePagesWithoutRepeatingOrDroppingRows(t *testing.T) {
 	prepareUsers(t, pool)
 	if _, err := pool.Exec(context.Background(), `
 INSERT INTO centry.moderation_state (user_id, project_id, issue_type, entity_id, description, status, created_at, updated_at)
-SELECT 4001, 1, 'Wikis', 'wikis_Wikis', 'burst ' || n, 'pending', '2026-08-04 12:00:00', now() AT TIME ZONE 'UTC'
+SELECT 4001, '00000000-0000-0000-0000-000000000001'::uuid, 'Wikis', 'wikis_Wikis', 'burst ' || n, 'pending', '2026-08-04 12:00:00', now() AT TIME ZONE 'UTC'
 FROM generate_series(1, 10) AS n;`); err != nil {
 		t.Fatalf("seed burst: %v", err)
 	}
@@ -681,7 +682,7 @@ func TestDecisionRefusesToRewriteWhatWasRequested(t *testing.T) {
 		{"id": pending.ID, "status": "approved", "issue_type": "Something Else"},
 		{"id": pending.ID, "status": "approved", "description": "rewritten after the fact"},
 		{"id": pending.ID, "status": "approved", "user_id": 4002},
-		{"id": pending.ID, "status": "approved", "project_id": 99},
+		{"id": pending.ID, "status": "approved", "project_id": "00000000-0000-0000-0000-000000000099"},
 		{"id": pending.ID, "status": "approved", "meta": map[string]any{"granted": true}},
 	}
 	for _, body := range forgeries {
@@ -900,9 +901,9 @@ const (
 // reads, and it is the one a provisioning side effect would most plausibly
 // touch without adding a row.
 const configurationsFixture = `
-INSERT INTO p_1.configuration (project_id, elitea_title, label, type, section, data, status_ok, created_at) VALUES
-    (1, 'OpenAI GPT-4o',     'openai', 'openai', 'llm',       '{"name":"gpt-4o"}',           true, now() AT TIME ZONE 'UTC'),
-    (1, 'OpenAI Embeddings', 'openai', 'openai', 'embedding', '{"name":"text-embedding-3"}', false, now() AT TIME ZONE 'UTC');
+INSERT INTO p_00000000000000000000000000000001.configuration (project_id, elitea_title, label, type, section, data, status_ok, created_at) VALUES
+    ('00000000-0000-0000-0000-000000000001', 'OpenAI GPT-4o',     'openai', 'openai', 'llm',       '{"name":"gpt-4o"}',           true, now() AT TIME ZONE 'UTC'),
+    ('00000000-0000-0000-0000-000000000001', 'OpenAI Embeddings', 'openai', 'openai', 'embedding', '{"name":"text-embedding-3"}', false, now() AT TIME ZONE 'UTC');
 `
 
 func prepareConfigurations(t *testing.T, pool *pgxpool.Pool) {
@@ -921,7 +922,7 @@ func configurationSnapshot(t *testing.T, pool *pgxpool.Pool) []string {
 	t.Helper()
 	rows, err := pool.Query(context.Background(), `
 SELECT elitea_title || '/' || type || '/' || section || '/status_ok=' || status_ok
-FROM p_1.configuration ORDER BY id`)
+FROM p_00000000000000000000000000000001.configuration ORDER BY id`)
 	if err != nil {
 		t.Fatalf("read configurations: %v", err)
 	}
@@ -1077,7 +1078,8 @@ func TestApprovingAModelConnectionRequestNotifiesTheRequester(t *testing.T) {
 	}
 
 	var eventType, meta string
-	var notifiedUser, notifiedProject int64
+	var notifiedUser int64
+	var notifiedProject objectids.ProjectID
 	var isSeen bool
 	if err := pool.QueryRow(context.Background(), `
 SELECT event_type, user_id, project_id, is_seen, meta::text
@@ -1093,8 +1095,8 @@ FROM centry.notifications ORDER BY id DESC LIMIT 1`).
 	if notifiedUser != 4001 {
 		t.Errorf("notification went to user %d, want the requester 4001", notifiedUser)
 	}
-	if notifiedProject != 1 {
-		t.Errorf("notification project_id = %d, want 1", notifiedProject)
+	if notifiedProject != objectids.ProjectIDFromTestNumber(1) {
+		t.Errorf("notification project_id = %s, want 1", notifiedProject)
 	}
 	if isSeen {
 		t.Error("the notification was written already seen")
@@ -1197,7 +1199,7 @@ func TestApprovingAModelConnectionProvisionsNothing(t *testing.T) {
 
 	var provisioned int
 	if err := pool.QueryRow(context.Background(), `
-SELECT COUNT(*) FROM p_1.configuration
+SELECT COUNT(*) FROM p_00000000000000000000000000000001.configuration
 WHERE type ILIKE '%anthropic%' OR label ILIKE '%anthropic%'
    OR elitea_title ILIKE '%anthropic%' OR data::text ILIKE '%claude%'`).Scan(&provisioned); err != nil {
 		t.Fatalf("look for a provisioned configuration: %v", err)
@@ -1223,7 +1225,7 @@ WHERE type ILIKE '%anthropic%' OR label ILIKE '%anthropic%'
 	// so this IS "anywhere" on this database.
 	var verified int
 	if err := pool.QueryRow(context.Background(),
-		`SELECT COUNT(*) FROM p_1.configuration WHERE status_ok`).Scan(&verified); err != nil {
+		`SELECT COUNT(*) FROM p_00000000000000000000000000000001.configuration WHERE status_ok`).Scan(&verified); err != nil {
 		t.Fatalf("count verified configurations: %v", err)
 	}
 	if verified != 1 {
@@ -1340,72 +1342,7 @@ func TestQueueIsRefusedWithoutTheViewPermission(t *testing.T) {
 // own copy would pass whether or not deployments get one.
 func newModerationPool(t *testing.T) *pgxpool.Pool {
 	t.Helper()
-	const environment = "ELITEA_TEST_DATABASE_URL"
-	databaseURL := testpg.DSN(os.Getenv(environment))
-	if databaseURL == "" {
-		t.Skipf("set %s to run the PostgreSQL service-integration test", environment)
-	}
-
-	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
-	defer cancel()
-	adminConfig, err := pgxpool.ParseConfig(databaseURL)
-	if err != nil {
-		t.Fatalf("parse %s: %v", environment, err)
-	}
-	adminConfig.MaxConns = 2
-	adminPool, err := pgxpool.NewWithConfig(ctx, adminConfig)
-	if err != nil {
-		t.Fatalf("open PostgreSQL admin pool: %v", err)
-	}
-	if err := adminPool.Ping(ctx); err != nil {
-		adminPool.Close()
-		t.Fatalf("ping PostgreSQL: %v", err)
-	}
-
-	databaseName := fmt.Sprintf("elitea_moderation_it_%d_%d", os.Getpid(), time.Now().UnixNano())
-	quotedDatabase := pgx.Identifier{databaseName}.Sanitize()
-	if _, err := adminPool.Exec(ctx, "CREATE DATABASE "+quotedDatabase); err != nil {
-		adminPool.Close()
-		t.Fatalf("create isolated PostgreSQL integration database: %v", err)
-	}
-
-	testConfig := adminConfig.Copy()
-	testConfig.ConnConfig.Database = databaseName
-	testConfig.MaxConns = 4
-	pool, err := pgxpool.NewWithConfig(ctx, testConfig)
-	if err != nil {
-		if _, dropErr := adminPool.Exec(context.Background(), "DROP DATABASE "+quotedDatabase+" WITH (FORCE)"); dropErr != nil {
-			t.Errorf("drop database after pool open failure: %v", dropErr)
-		}
-		adminPool.Close()
-		t.Fatalf("open isolated PostgreSQL integration database: %v", err)
-	}
-	t.Cleanup(func() {
-		pool.Close()
-		// 120 s, not the old 20 s to 30 s. This DROP queues behind the
-		// CREATE DATABASE calls of every package that `go test ./...` runs at
-		// the same time, so the wait is server load and not a hang. Two full
-		// runs failed here with "drop isolated ... database: timeout" (#409).
-		dropCtx, dropCancel := context.WithTimeout(context.Background(), 120*time.Second)
-		defer dropCancel()
-		if _, err := adminPool.Exec(dropCtx, "DROP DATABASE "+quotedDatabase+" WITH (FORCE)"); err != nil {
-			t.Errorf("drop isolated PostgreSQL integration database: %v", err)
-		}
-		adminPool.Close()
-	})
-
-	initial, err := os.ReadFile(filepath.Join("..", "..", "..", "infra", "db", "migrations", "001_initial.sql"))
-	if err != nil {
-		t.Fatalf("read 001_initial.sql: %v", err)
-	}
-	if _, err := pool.Exec(ctx, string(initial)); err != nil {
-		t.Fatalf("apply 001_initial.sql: %v", err)
-	}
-	// The naive-clock probe the dbtest template installs. Without it a writer
-	// that stores the session-local clock in a `timestamp` WITHOUT time zone
-	// column passes every test here that does not read the column back.
-	if err := dbtest.InstallNaiveClockProbe(ctx, pool); err != nil {
-		t.Fatal(err)
-	}
-	return pool
+	// The converted (GUID) catalog, cloned from the shared template. It already
+	// holds the naive-clock probe.
+	return dbtest.New(t).Pool
 }

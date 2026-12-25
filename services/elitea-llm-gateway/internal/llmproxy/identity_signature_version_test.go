@@ -34,10 +34,10 @@ import (
 const (
 	frozenSecret = "shared-identity-secret"
 
-	// sha256_hmac("v1\n42\n7\ntenant-a") under frozenSecret.
-	frozenV1Digest = "sha256=6cca2fb17dc0846a9b1054cc48671c39ac26c82974e4519477b05f05addfb81c"
-	// sha256_hmac("v2\n42\n7\ntenant-a\nexec-9") under frozenSecret.
-	frozenV2Digest = "sha256=ef572fc69c2bd8190b14b04dcfb1b78cf40bdf01f7d044703cba3d7bd5fd7dd9"
+	// sha256_hmac("v1\n00000000-0000-0000-0000-000000000042\n7\ntenant-a") under frozenSecret.
+	frozenV1Digest = "sha256=05b9deb2266e6cd3c14894d0518c0b2f208fcc0789ed4da7d5fe3df79fc2967a"
+	// sha256_hmac("v2\n00000000-0000-0000-0000-000000000042\n7\ntenant-a\nexec-9") under frozenSecret.
+	frozenV2Digest = "sha256=b562a4f18f7f6f34809923cb9d3cf80fe553f5417bc57b9cf1abd3f1b342b32a"
 )
 
 func hmacHex(t *testing.T, secret, message string) string {
@@ -51,15 +51,15 @@ func hmacHex(t *testing.T, secret, message string) string {
 // this fails, every request from an edge that has not been redeployed is about
 // to be rejected.
 func TestCanonicalV1IsFrozen(t *testing.T) {
-	id := identity{projectID: "42", userID: "7", tenantID: "tenant-a"}
-	if got, want := id.canonical(signatureVersionV1), "v1\n42\n7\ntenant-a"; got != want {
+	id := identity{projectID: "00000000-0000-0000-0000-000000000042", userID: "7", tenantID: "tenant-a"}
+	if got, want := id.canonical(signatureVersionV1), "v1\n00000000-0000-0000-0000-000000000042\n7\ntenant-a"; got != want {
 		t.Fatalf("v1 canonical = %q, want %q", got, want)
 	}
 	// The execution id must not leak into the v1 string even when one is set:
 	// an edge that has an execution id signs v2, and a v1 string that changed
 	// shape would break every peer still on v1.
-	withExec := identity{projectID: "42", userID: "7", tenantID: "tenant-a", executionID: "exec-9"}
-	if got, want := withExec.canonical(signatureVersionV1), "v1\n42\n7\ntenant-a"; got != want {
+	withExec := identity{projectID: "00000000-0000-0000-0000-000000000042", userID: "7", tenantID: "tenant-a", executionID: "exec-9"}
+	if got, want := withExec.canonical(signatureVersionV1), "v1\n00000000-0000-0000-0000-000000000042\n7\ntenant-a"; got != want {
 		t.Fatalf("v1 canonical with an execution id = %q, want %q", got, want)
 	}
 }
@@ -67,8 +67,8 @@ func TestCanonicalV1IsFrozen(t *testing.T) {
 // TestCanonicalV2AppendsExecutionID pins the v2 shape: v1's fields, in the same
 // order, plus one newline-separated field.
 func TestCanonicalV2AppendsExecutionID(t *testing.T) {
-	id := identity{projectID: "42", userID: "7", tenantID: "tenant-a", executionID: "exec-9"}
-	if got, want := id.canonical(signatureVersionV2), "v2\n42\n7\ntenant-a\nexec-9"; got != want {
+	id := identity{projectID: "00000000-0000-0000-0000-000000000042", userID: "7", tenantID: "tenant-a", executionID: "exec-9"}
+	if got, want := id.canonical(signatureVersionV2), "v2\n00000000-0000-0000-0000-000000000042\n7\ntenant-a\nexec-9"; got != want {
 		t.Fatalf("v2 canonical = %q, want %q", got, want)
 	}
 }
@@ -78,10 +78,10 @@ func TestCanonicalV2AppendsExecutionID(t *testing.T) {
 // the canonical strings (rather than from sign()) keeps the check independent
 // of the signing helper.
 func TestFrozenDigestsMatchTheCanonicalStrings(t *testing.T) {
-	if got := hmacHex(t, frozenSecret, "v1\n42\n7\ntenant-a"); got != frozenV1Digest {
+	if got := hmacHex(t, frozenSecret, "v1\n00000000-0000-0000-0000-000000000042\n7\ntenant-a"); got != frozenV1Digest {
 		t.Fatalf("frozen v1 digest is stale: computed %s, literal %s", got, frozenV1Digest)
 	}
-	if got := hmacHex(t, frozenSecret, "v2\n42\n7\ntenant-a\nexec-9"); got != frozenV2Digest {
+	if got := hmacHex(t, frozenSecret, "v2\n00000000-0000-0000-0000-000000000042\n7\ntenant-a\nexec-9"); got != frozenV2Digest {
 		t.Fatalf("frozen v2 digest is stale: computed %s, literal %s", got, frozenV2Digest)
 	}
 }
@@ -91,7 +91,7 @@ func TestFrozenDigestsMatchTheCanonicalStrings(t *testing.T) {
 // sends no execution-id header, and this gateway must still serve it.
 func TestVerifySignature_AcceptsV1FromAnUnupgradedEdge(t *testing.T) {
 	h := http.Header{}
-	h.Set(headerProjectID, "42")
+	h.Set(headerProjectID, "00000000-0000-0000-0000-000000000042")
 	h.Set(headerUserID, "7")
 	h.Set(headerTenantID, "tenant-a")
 	h.Set(headerSignature, frozenV1Digest)
@@ -105,7 +105,7 @@ func TestVerifySignature_AcceptsV1FromAnUnupgradedEdge(t *testing.T) {
 // scheme verifies, execution id included.
 func TestVerifySignature_AcceptsV2WithAnExecutionID(t *testing.T) {
 	h := http.Header{}
-	h.Set(headerProjectID, "42")
+	h.Set(headerProjectID, "00000000-0000-0000-0000-000000000042")
 	h.Set(headerUserID, "7")
 	h.Set(headerTenantID, "tenant-a")
 	h.Set(headerExecutionID, "exec-9")
@@ -125,7 +125,7 @@ func TestVerifySignature_AcceptsV2WithAnExecutionID(t *testing.T) {
 // the signed tuple is that a caller cannot.
 func TestVerifySignature_RefusesAV1SignatureBesideAnExecutionID(t *testing.T) {
 	h := http.Header{}
-	h.Set(headerProjectID, "42")
+	h.Set(headerProjectID, "00000000-0000-0000-0000-000000000042")
 	h.Set(headerUserID, "7")
 	h.Set(headerTenantID, "tenant-a")
 	h.Set(headerSignature, frozenV1Digest)  // valid v1 signature …
@@ -141,7 +141,7 @@ func TestVerifySignature_RefusesAV1SignatureBesideAnExecutionID(t *testing.T) {
 // re-attributing it to another agent.
 func TestVerifySignature_RefusesATamperedExecutionID(t *testing.T) {
 	h := http.Header{}
-	SignIdentityHeaders(h, []byte(frozenSecret), "42", "7", "tenant-a", "exec-9")
+	SignIdentityHeaders(h, []byte(frozenSecret), "00000000-0000-0000-0000-000000000042", "7", "tenant-a", "exec-9")
 	if !verifySignature(h, []byte(frozenSecret)) {
 		t.Fatal("the signer and the verifier disagree")
 	}
@@ -157,7 +157,7 @@ func TestVerifySignature_RefusesATamperedExecutionID(t *testing.T) {
 // gateway that has not been upgraded.
 func TestSignIdentityHeaders_ChoosesTheVersionByPresence(t *testing.T) {
 	withoutExec := http.Header{}
-	SignIdentityHeaders(withoutExec, []byte(frozenSecret), "42", "7", "tenant-a", "")
+	SignIdentityHeaders(withoutExec, []byte(frozenSecret), "00000000-0000-0000-0000-000000000042", "7", "tenant-a", "")
 	if got := withoutExec.Get(headerSignature); got != frozenV1Digest {
 		t.Fatalf("a request with no execution id must sign v1: got %s, want %s", got, frozenV1Digest)
 	}
@@ -166,7 +166,7 @@ func TestSignIdentityHeaders_ChoosesTheVersionByPresence(t *testing.T) {
 	}
 
 	withExec := http.Header{}
-	SignIdentityHeaders(withExec, []byte(frozenSecret), "42", "7", "tenant-a", "exec-9")
+	SignIdentityHeaders(withExec, []byte(frozenSecret), "00000000-0000-0000-0000-000000000042", "7", "tenant-a", "exec-9")
 	if got := withExec.Get(headerSignature); got != frozenV2Digest {
 		t.Fatalf("a request carrying an execution id must sign v2: got %s, want %s", got, frozenV2Digest)
 	}
@@ -177,13 +177,13 @@ func TestSignIdentityHeaders_ChoosesTheVersionByPresence(t *testing.T) {
 
 // ---- scheme v3: the assembler (ADR-0058 E1.19, #2567) ----
 
-// sha256_hmac("v3\n42\n7\ntenant-a\nexec-9\nworker") under frozenSecret.
+// sha256_hmac("v3\n00000000-0000-0000-0000-000000000042\n7\ntenant-a\nexec-9\nworker") under frozenSecret.
 // Byte for byte the literal in elitea-main's identity_signature_version_test.go.
-const frozenV3Digest = "sha256=50eec4465d1ce494938d7b1038191d717b4ce4a37adf88b3449c1480312bd253"
+const frozenV3Digest = "sha256=150c596c0e1fab49441b79797f61eccbedead5c30e8ad2e4f3bb0a22c24471ce"
 
 func v3Headers(assembler, signature string) http.Header {
 	h := http.Header{}
-	h.Set(headerProjectID, "42")
+	h.Set(headerProjectID, "00000000-0000-0000-0000-000000000042")
 	h.Set(headerUserID, "7")
 	h.Set(headerTenantID, "tenant-a")
 	h.Set(headerExecutionID, "exec-9")
@@ -195,10 +195,10 @@ func v3Headers(assembler, signature string) http.Header {
 }
 
 func TestCanonicalV3IsFrozen(t *testing.T) {
-	if got := hmacHex(t, frozenSecret, "v3\n42\n7\ntenant-a\nexec-9\nworker"); got != frozenV3Digest {
+	if got := hmacHex(t, frozenSecret, "v3\n00000000-0000-0000-0000-000000000042\n7\ntenant-a\nexec-9\nworker"); got != frozenV3Digest {
 		t.Fatalf("frozen v3 digest is stale: computed %s, literal %s", got, frozenV3Digest)
 	}
-	id := identity{projectID: "42", userID: "7", tenantID: "tenant-a", executionID: "exec-9", assembler: "worker"}
+	id := identity{projectID: "00000000-0000-0000-0000-000000000042", userID: "7", tenantID: "tenant-a", executionID: "exec-9", assembler: "worker"}
 	if got := id.sign([]byte(frozenSecret)); got != frozenV3Digest {
 		t.Fatalf("v3 signature = %s", got)
 	}
@@ -226,7 +226,7 @@ func TestV2AndV1GiveAnEmptyAssembler(t *testing.T) {
 			t.Fatalf("v2 with %q = %q, %v", rider, assembler, ok)
 		}
 		v1 := http.Header{}
-		v1.Set(headerProjectID, "42")
+		v1.Set(headerProjectID, "00000000-0000-0000-0000-000000000042")
 		v1.Set(headerUserID, "7")
 		v1.Set(headerTenantID, "tenant-a")
 		v1.Set(headerSignature, frozenV1Digest)
@@ -242,7 +242,7 @@ func TestV2AndV1GiveAnEmptyAssembler(t *testing.T) {
 // A v3 signature with an empty assembler is refused: the header absent, or
 // present and empty.
 func TestV3WithAnEmptyAssemblerIsRefused(t *testing.T) {
-	empty := hmacHex(t, frozenSecret, "v3\n42\n7\ntenant-a\nexec-9\n")
+	empty := hmacHex(t, frozenSecret, "v3\n00000000-0000-0000-0000-000000000042\n7\ntenant-a\nexec-9\n")
 	if _, ok := verifyIdentity(v3Headers("", empty), []byte(frozenSecret)); ok {
 		t.Fatal("a v3 signature without an assembler verified")
 	}

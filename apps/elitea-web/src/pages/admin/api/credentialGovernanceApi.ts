@@ -33,7 +33,7 @@ import type {
 import { unwrapBody } from '@/shared/api/unwrap';
 
 import { reasonHeaders, type AdminReason } from '../adminDangerousAction';
-import { wireId, type AgentId, type ProjectId, type VersionId } from '@elitea/client-core/ids';
+import { type AgentId, type ProjectId, type VersionId } from '@elitea/client-core/ids';
 
 export type {
   CredentialGovernanceChange,
@@ -193,7 +193,7 @@ export async function fetchDefinitionDigest(
   versionId: VersionId,
 ): Promise<string> {
   const answer = body<{ digest?: unknown }>(
-    await getAgentDefinitionDigest({ project_id: wireId(projectId), application_id: wireId(applicationId), version_id: wireId(versionId) }),
+    await getAgentDefinitionDigest({ project_id: projectId, application_id: applicationId, version_id: versionId }),
     'getAgentDefinitionDigest',
   );
   if (typeof answer.digest !== 'string' || answer.digest === '') {

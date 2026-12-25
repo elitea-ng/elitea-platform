@@ -49,22 +49,22 @@ func (s *Store) ServiceWithModes(modes runmandate.Modes) *runmandate.Service {
 }
 
 // PutBinding stores an active binding of versionID in tenant.
-func (s *Store) PutBinding(id string, tenant int64, versionID objectids.ApplicationVersionID) {
+func (s *Store) PutBinding(id string, tenant objectids.ProjectID, versionID objectids.ApplicationVersionID) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.Bindings[id] = agentidentity.AgentIdentityBinding{
-		ID: id, TenantProjectID: objectids.ProjectIDFromInt64(tenant), ApplicationVersionID: versionID,
+		ID: id, TenantProjectID: tenant, ApplicationVersionID: versionID,
 		State: agentidentity.BindingActive, RevocationEpoch: 1,
 	}
 }
 
 // PutMandate stores an active mandate of kind on binding, valid for an hour.
 // subject is 0 for none.
-func (s *Store) PutMandate(id string, tenant int64, kind mandate.Kind, binding string, subject int64, scopes ...string) {
+func (s *Store) PutMandate(id string, tenant objectids.ProjectID, kind mandate.Kind, binding string, subject int64, scopes ...string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	m := mandate.Mandate{
-		ID: id, TenantProjectID: objectids.ProjectIDFromInt64(tenant), Kind: kind, AgentBindingID: binding,
+		ID: id, TenantProjectID: tenant, Kind: kind, AgentBindingID: binding,
 		OperationScopes: []string{"jira.issue.read"}, ResourceScopes: append([]string{}, scopes...),
 		NotBefore: time.Now().Add(-time.Hour), ExpiresAt: time.Now().Add(time.Hour),
 		State: mandate.StateActive, RevocationEpoch: 2,

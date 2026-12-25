@@ -31,7 +31,7 @@ interface PipelineEditingNavBlocker {
 
 export interface EditPipelineParticipant {
   readonly id?: string | number;
-  readonly entity_meta?: { readonly id?: string | number };
+  readonly entity_meta?: { readonly id?: string };
   readonly participantType?: string;
 }
 

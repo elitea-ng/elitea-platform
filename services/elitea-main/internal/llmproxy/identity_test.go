@@ -12,7 +12,7 @@ import (
 
 func fullCtx() context.Context {
 	ctx := context.Background()
-	ctx = middleware.ContextWithProject(ctx, middleware.ProjectContext{ProjectID: 42, PublicProjectID: 1})
+	ctx = middleware.ContextWithProject(ctx, middleware.ProjectContext{ProjectID: pid(42), PublicProjectID: pid(1)})
 	ctx = auth.ContextWithUser(ctx, auth.User{ID: "user-7"})
 	ctx = tenant.WithTenant(ctx, "acme")
 	return ctx
@@ -20,7 +20,7 @@ func fullCtx() context.Context {
 
 func TestIdentityFromContext(t *testing.T) {
 	id := identityFromContext(fullCtx())
-	if id.projectID != "42" {
+	if id.projectID != pid(42).String() {
 		t.Errorf("projectID = %q, want 42", id.projectID)
 	}
 	if id.userID != "user-7" {
@@ -39,7 +39,7 @@ func TestIdentityFromContext_Empty(t *testing.T) {
 }
 
 func TestIdentityFromContext_ZeroProjectIgnored(t *testing.T) {
-	ctx := middleware.ContextWithProject(context.Background(), middleware.ProjectContext{ProjectID: 0})
+	ctx := middleware.ContextWithProject(context.Background(), middleware.ProjectContext{})
 	id := identityFromContext(ctx)
 	if id.projectID != "" {
 		t.Errorf("projectID = %q, want empty for zero project", id.projectID)
@@ -51,7 +51,7 @@ func TestInjectIdentity_SetsAndSigns(t *testing.T) {
 	h := http.Header{}
 	injectIdentity(fullCtx(), h, secret, nil)
 
-	if got := h.Get(HeaderProjectID); got != "42" {
+	if got := h.Get(HeaderProjectID); got != pid(42).String() {
 		t.Errorf("%s = %q, want 42", HeaderProjectID, got)
 	}
 	if got := h.Get(HeaderUserID); got != "user-7" {
@@ -76,7 +76,7 @@ func TestInjectIdentity_StripsSpoofedHeaders(t *testing.T) {
 
 	injectIdentity(fullCtx(), h, secret, nil)
 
-	if got := h.Get(HeaderProjectID); got != "42" {
+	if got := h.Get(HeaderProjectID); got != pid(42).String() {
 		t.Errorf("spoofed project not overwritten: %s = %q", HeaderProjectID, got)
 	}
 	if got := h.Get(HeaderUserID); got != "user-7" {
@@ -102,7 +102,7 @@ func TestInjectIdentity_NoSecretNoSignature(t *testing.T) {
 		t.Errorf("expected no signature without a secret, got %q", got)
 	}
 	// Identity headers are still set.
-	if h.Get(HeaderProjectID) != "42" {
+	if h.Get(HeaderProjectID) != pid(42).String() {
 		t.Errorf("project header not set without secret")
 	}
 }

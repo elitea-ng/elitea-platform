@@ -9,6 +9,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/libs/go/vaultkey"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/runtimecomposition"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/transport/runtimegrpc"
@@ -45,18 +46,18 @@ func TestProviderCredentialServiceRegistration(t *testing.T) {
 	ring := providerCredentialTestRing(t)
 	pool := neverDialledPool(t)
 
-	services, release, err := withProviderCredentials(base, " , ", pool, ring, 1, nil)
+	services, release, err := withProviderCredentials(base, " , ", pool, ring, objectids.ProjectIDFromTestNumber(1), nil)
 	release()
 	if err != nil || len(services) != 1 {
 		t.Fatalf("an empty list: %v %v", services, err)
 	}
 	for name, call := range map[string]func() error{
 		"no database": func() error {
-			_, _, err := withProviderCredentials(base, "dns:elitea-llm-gateway", nil, ring, 1, nil)
+			_, _, err := withProviderCredentials(base, "dns:elitea-llm-gateway", nil, ring, objectids.ProjectIDFromTestNumber(1), nil)
 			return err
 		},
 		"not an identity": func() error {
-			_, _, err := withProviderCredentials(base, "elitea-llm-gateway", pool, ring, 1, nil)
+			_, _, err := withProviderCredentials(base, "elitea-llm-gateway", pool, ring, objectids.ProjectIDFromTestNumber(1), nil)
 			return err
 		},
 	} {
@@ -66,14 +67,14 @@ func TestProviderCredentialServiceRegistration(t *testing.T) {
 	}
 	// The development opt-out has no key ring: no grant key, so nothing is
 	// served, and the boot goes on.
-	if services, _, err := withProviderCredentials(base, "dns:elitea-llm-gateway", pool, nil, 1, nil); err != nil || len(services) != 1 {
+	if services, _, err := withProviderCredentials(base, "dns:elitea-llm-gateway", pool, nil, objectids.ProjectIDFromTestNumber(1), nil); err != nil || len(services) != 1 {
 		t.Errorf("no vault key ring: %v %v", services, err)
 	}
-	if _, _, err := withProviderCredentials(base, "dns:elitea-llm-gateway", pool, ring, 0, nil); err == nil {
+	if _, _, err := withProviderCredentials(base, "dns:elitea-llm-gateway", pool, ring, objectids.ProjectID{}, nil); err == nil {
 		t.Error("no public project: accepted")
 	}
 
-	services, release, err = withProviderCredentials(base, "dns:elitea-llm-gateway", pool, ring, 1, nil)
+	services, release, err = withProviderCredentials(base, "dns:elitea-llm-gateway", pool, ring, objectids.ProjectIDFromTestNumber(1), nil)
 	if err != nil || len(services) != 2 {
 		t.Fatalf("a named gateway: %v %v", services, err)
 	}

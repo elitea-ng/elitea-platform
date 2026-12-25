@@ -44,16 +44,16 @@ import * as zod from "zod";
 import { PublicSkillVersion } from "./publicSkillVersion.zod";
 
 export const PublicSkillDetail = zod.object({
-  id: zod.int().optional(),
+  id: zod.uuid().optional(),
   name: zod.string().optional(),
   description: zod.string().optional(),
-  owner_id: zod.int().optional(),
+  owner_id: zod.uuid().optional(),
   created_at: zod.iso.datetime({ offset: true }).optional(),
   meta: zod.record(zod.string(), zod.unknown()).nullish(),
   versions: zod.array(PublicSkillVersion).optional(),
   version_details: zod
     .object({
-      id: zod.int().optional(),
+      id: zod.uuid().optional(),
       name: zod.string().optional(),
       instructions: zod.string().optional(),
       status: zod.string().optional(),

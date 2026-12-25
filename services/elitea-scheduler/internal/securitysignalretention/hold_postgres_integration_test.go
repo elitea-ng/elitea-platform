@@ -51,6 +51,19 @@ VALUES ($1, $2, $3, $4, 'matter 17', 1) RETURNING id`, scope, null(projectID), n
 	return id
 }
 
+// placeProjectHold writes an active project hold of a project after the switch:
+// the project is named by its GUID (shared 0432).
+func placeProjectHold(t *testing.T, pool *pgxpool.Pool, project string) int64 {
+	t.Helper()
+	var id int64
+	if err := pool.QueryRow(context.Background(), `
+INSERT INTO elitea_runtime.legal_holds (scope, project_guid, reason, created_by)
+VALUES ('project', $1, 'matter 17', 1) RETURNING id`, project).Scan(&id); err != nil {
+		t.Fatalf("place project hold: %v", err)
+	}
+	return id
+}
+
 func releaseHold(t *testing.T, pool *pgxpool.Pool, id int64) {
 	t.Helper()
 	if _, err := pool.Exec(context.Background(), `

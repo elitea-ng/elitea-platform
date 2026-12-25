@@ -88,7 +88,7 @@ func steeringAuthorCheck(permissions auth.PermissionResolver) agentexecutionapp.
 	return func(ctx context.Context, projectID objectids.ProjectID, userID int64) (bool, error) {
 		id := strconv.FormatInt(userID, 10)
 		resolution, err := permissions.ResolvePermissions(ctx, auth.User{ID: id, UserID: id},
-			auth.PermissionModeDefault, strconv.FormatInt(projectID.Int64(), 10))
+			auth.PermissionModeDefault, projectID.String())
 		if err != nil {
 			return false, err
 		}

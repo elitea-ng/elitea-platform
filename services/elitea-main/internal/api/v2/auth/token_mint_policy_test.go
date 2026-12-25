@@ -49,7 +49,7 @@ type mintCaller struct {
 	bearer string                        // the Authorization bearer, when the case needs one
 }
 
-func boundProject[T ~int64](id T) *T { return &id }
+func boundProject[T ~int64 | ~[16]byte](id T) *T { return &id }
 
 var (
 	browserCaller = mintCaller{
@@ -77,7 +77,7 @@ var (
 	runTokenCaller = mintCaller{
 		// runtoken.Validator's principal: the actor and the actor's token row.
 		name:   "run token",
-		user:   identity.User{ID: "7", UserID: "7", TokenID: "43", AuthType: "token", TokenProjectID: boundProject(objectids.ProjectIDFromInt64(5))},
+		user:   identity.User{ID: "7", UserID: "7", TokenID: "43", AuthType: "token", TokenProjectID: boundProject(objectids.ProjectIDFromTestNumber(5))},
 		source: identity.AuthenticationSourceToken,
 		bearer: "elrun_abc",
 	}
@@ -198,7 +198,7 @@ func TestTokenMintAllowsBrowserSessions(t *testing.T) {
 func TestTokenMintRefusesTokensAndRunTokens(t *testing.T) {
 	for _, caller := range []mintCaller{patCaller, apiKeyCaller, runTokenCaller} {
 		t.Run(caller.name, func(t *testing.T) {
-			got := mint(t, caller, &mintResolverStub{}, `{"name":"ci","project_id":5}`)
+			got := mint(t, caller, &mintResolverStub{}, `{"name":"ci","project_id":"00000000-0000-0000-0000-000000000005"}`)
 			assertRefusedAndAudited(t, got, CodeBrowserSessionRequired)
 		})
 	}
@@ -270,7 +270,7 @@ func TestTokenMintNativeSession(t *testing.T) {
 
 func TestTokenMintFromABoundCredentialStaysInItsProject(t *testing.T) {
 	bound := nativeCaller
-	bound.user.TokenProjectID = boundProject(objectids.ProjectIDFromInt64(5))
+	bound.user.TokenProjectID = boundProject(objectids.ProjectIDFromTestNumber(5))
 	cases := []struct {
 		name   string
 		body   string
@@ -278,12 +278,12 @@ func TestTokenMintFromABoundCredentialStaysInItsProject(t *testing.T) {
 	}{
 		{"unbound request", `{"name":"x"}`, http.StatusForbidden},
 		{"explicit null", `{"name":"x","project_id":null}`, http.StatusForbidden},
-		{"another project", `{"name":"x","project_id":6}`, http.StatusForbidden},
+		{"another project", `{"name":"x","project_id":"00000000-0000-0000-0000-000000000006"}`, http.StatusForbidden},
 		{"a malformed project", `{"name":"x","project_id":"5"}`, http.StatusForbidden},
 		// The scope check runs before the other fields are validated.
-		{"another project and no name", `{"project_id":6}`, http.StatusForbidden},
-		{"another project and a bad expiry", `{"name":"x","project_id":6,"expires":{"measure":"years","value":1}}`, http.StatusForbidden},
-		{"the same project", `{"name":"x","project_id":5}`, http.StatusOK},
+		{"another project and no name", `{"project_id":"00000000-0000-0000-0000-000000000006"}`, http.StatusForbidden},
+		{"another project and a bad expiry", `{"name":"x","project_id":"00000000-0000-0000-0000-000000000006","expires":{"measure":"years","value":1}}`, http.StatusForbidden},
+		{"the same project", `{"name":"x","project_id":"00000000-0000-0000-0000-000000000005"}`, http.StatusOK},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -292,13 +292,13 @@ func TestTokenMintFromABoundCredentialStaysInItsProject(t *testing.T) {
 				t.Fatalf("status = %d code = %q, want %d", got.status, got.code, tc.status)
 			}
 			if tc.status != http.StatusForbidden {
-				if got.created == nil || got.created.ProjectID == nil || *got.created.ProjectID != 5 {
+				if got.created == nil || got.created.ProjectID == nil || *got.created.ProjectID != objectids.ProjectIDFromTestNumber(5) {
 					t.Fatalf("created = %+v, want a token bound to project 5", got.created)
 				}
 				return
 			}
 			assertRefusedAndAudited(t, got, CodeWiderThanCaller)
-			if got.projectID == nil || *got.projectID != 5 {
+			if got.projectID == nil || *got.projectID != objectids.ProjectIDFromTestNumber(5) {
 				t.Fatalf("refusal project_id = %v, want the caller's own binding 5", got.projectID)
 			}
 		})
@@ -339,14 +339,14 @@ func TestTokenMintIsNeverWiderThanTheCaller(t *testing.T) {
 	}, unresolvedCallers...)
 	boundNative := nativeCaller
 	boundNative.name = "bound native device session"
-	boundNative.user.TokenProjectID = boundProject(objectids.ProjectIDFromInt64(5))
+	boundNative.user.TokenProjectID = boundProject(objectids.ProjectIDFromTestNumber(5))
 	callers = append(callers, boundNative)
 
 	owners := map[string][]string{
 		"member":        nil,
 		"administrator": {"admin.auth.users.list", "admin.auth.users.super_admin"},
 	}
-	bodies := []string{`{"name":"x"}`, `{"name":"x","project_id":5}`, `{"name":"x","project_id":6}`}
+	bodies := []string{`{"name":"x"}`, `{"name":"x","project_id":"00000000-0000-0000-0000-000000000005"}`, `{"name":"x","project_id":"00000000-0000-0000-0000-000000000006"}`}
 
 	minted := 0
 	for _, caller := range callers {

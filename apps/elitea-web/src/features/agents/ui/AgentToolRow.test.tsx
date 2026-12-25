@@ -29,7 +29,7 @@ import { AgentToolRow } from './AgentToolRow';
  */
 const TOOL_WITH_VARIABLES: AgentToolAssociation = {
   id: 'tool-1',
-  tool_id: 77,
+  tool_id: '00000077-0000-4000-8001-000000000000',
   type: 'custom',
   name: 'Github',
   settings: {},
@@ -44,7 +44,7 @@ function renderRow() {
       isDuplicate={false}
       disabled={false}
       viewMode="owner"
-      entity={{ applicationId: 42, versionId: 100, projectId: 'proj-1' }}
+      entity={{ applicationId: '00000042-0000-4000-8001-000000000000', versionId: '00000100-0000-4000-8001-000000000000', projectId: 'proj-1' }}
       toolsState={{ tools: [TOOL_WITH_VARIABLES], initialTools: [TOOL_WITH_VARIABLES], dirty: false, onToolsChange: vi.fn(), onToolRemoved: vi.fn() }}
     />,
     'proj-1',
@@ -97,7 +97,7 @@ const PLATFORM_SETTINGS = {
 
 const GITHUB_TOOL: AgentToolAssociation = {
   id: 'tool-2',
-  tool_id: 78,
+  tool_id: '00000078-0000-4000-8001-000000000000',
   type: 'github',
   name: 'Team repo',
   settings: {},
@@ -111,7 +111,7 @@ function renderToolOfType(tool: AgentToolAssociation) {
       isDuplicate={false}
       disabled={false}
       viewMode="owner"
-      entity={{ applicationId: 42, versionId: 100, projectId: 'proj-1' }}
+      entity={{ applicationId: '00000042-0000-4000-8001-000000000000', versionId: '00000100-0000-4000-8001-000000000000', projectId: 'proj-1' }}
       toolsState={{ tools: [tool], initialTools: [tool], dirty: false, onToolsChange: vi.fn(), onToolRemoved: vi.fn() }}
     />,
     'proj-1',
@@ -161,7 +161,7 @@ const TYPES_URL = '/api/v2/elitea_core/toolkits/prompt_lib/:projectId';
 
 const GITLAB_TOOL: AgentToolAssociation = {
   id: 'tool-3',
-  tool_id: 79,
+  tool_id: '00000079-0000-4000-8001-000000000000',
   type: 'gitlab',
   name: 'QA5 gitlab',
   settings: {
@@ -278,7 +278,7 @@ describe('issue 3721: a toolkit whose credential fails', () => {
   });
 
   it('shows the attention icon and the server message on the card', async () => {
-    serveValidator(() => [{ loc: ['tools', 78, '__root__'], msg: AUTH_FAILED }]);
+    serveValidator(() => [{ loc: ['tools', '00000078-0000-4000-8001-000000000000', '__root__'], msg: AUTH_FAILED }]);
 
     renderToolOfType(GITHUB_TOOL);
 
@@ -287,7 +287,7 @@ describe('issue 3721: a toolkit whose credential fails', () => {
   });
 
   it("leaves the card alone when the entry names another toolkit", async () => {
-    const state = serveValidator(() => [{ loc: ['tools', 999, '__root__'], msg: AUTH_FAILED }]);
+    const state = serveValidator(() => [{ loc: ['tools', '00000999-0000-4000-8001-000000000000', '__root__'], msg: AUTH_FAILED }]);
 
     renderToolOfType(GITHUB_TOOL);
     await waitFor(() => expect(state.calls).toBeGreaterThan(0));
@@ -298,7 +298,7 @@ describe('issue 3721: a toolkit whose credential fails', () => {
 
   it('clears the warning on refresh once the credential is fixed', async () => {
     let fixed = false;
-    const state = serveValidator(() => (fixed ? [] : [{ loc: ['tools', 78, '__root__'], msg: AUTH_FAILED }]));
+    const state = serveValidator(() => (fixed ? [] : [{ loc: ['tools', '00000078-0000-4000-8001-000000000000', '__root__'], msg: AUTH_FAILED }]));
     const user = userEvent.setup();
 
     renderToolOfType(GITHUB_TOOL);
@@ -320,7 +320,7 @@ describe('issue 3721: a toolkit whose credential fails', () => {
  */
 const MCP_TOOL: AgentToolAssociation = {
   id: 'tool-4',
-  tool_id: 80,
+  tool_id: '00000080-0000-4000-8001-000000000000',
   type: 'mcp',
   name: 'Context7',
   settings: { url: 'https://mcp.example.com/mcp' },
@@ -347,7 +347,7 @@ function renderMcpRow(gate: ComponentType<McpConnectionProps> | null, tool: Agen
         isDuplicate={false}
         disabled={false}
         viewMode="owner"
-        entity={{ applicationId: 42, versionId: 100, projectId: 'proj-1' }}
+        entity={{ applicationId: '00000042-0000-4000-8001-000000000000', versionId: '00000100-0000-4000-8001-000000000000', projectId: 'proj-1' }}
         toolsState={{ tools: [tool], initialTools: [tool], dirty: false, onToolsChange: vi.fn(), onToolRemoved: vi.fn() }}
       />
     </McpConnectionContext.Provider>,
@@ -364,7 +364,7 @@ describe('issue 3959: the MCP status and Log in on the agent Tools card', () => 
     expect(screen.queryByRole('button', { name: 'Fake log out' })).not.toBeInTheDocument();
     expect(seen.mcp?.settings?.url).toBe('https://mcp.example.com/mcp');
     // The toolkit's id (`tool_id`), which the OAuth exchange names, not the attachment row's id.
-    expect(seen.mcp?.id).toBe(80);
+    expect(seen.mcp?.id).toBe('00000080-0000-4000-8001-000000000000');
     expect(seen.projectId).toBe('proj-1');
   });
 

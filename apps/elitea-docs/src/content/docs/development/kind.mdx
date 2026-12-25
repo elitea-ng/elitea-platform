@@ -59,7 +59,7 @@ Creates it before elitea-main starts; omitting it causes the Deployment to crash
 Runs `helm upgrade --install` with `values-kind.yaml`. The chart's own pre-install hooks run the migrations: elitea-main's `-all-tenants` migration and each provider's own storage migration.
 </Step>
 <Step title="Seed">
-Applies `seed.sql`: project 1, toolkits, credentials, artifacts bucket, and a PAT for API authentication.
+Applies `seed.sql`: the default project (read by name), toolkits, credentials, artifacts bucket, and a PAT for API authentication.
 </Step>
 </Steps>
 

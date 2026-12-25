@@ -4,11 +4,12 @@ import type { AgentTeam, AgentTeamMember } from '@/shared/api/generated/model';
 
 import { MAX_TEAM_MEMBERS, defaultVersionOf, draftOf, draftProblem, withMember, withMemberMoved, withoutMember, writeOf, type TeamDraft } from './teamDraft';
 
-const member = (id: number, project = 1): AgentTeamMember => ({ application_id: id, project_id: project, version_id: id * 10, name: `Agent ${id}` });
+const gid = (n: number, kind: number): string => `${String(n).padStart(8, '0')}-0000-4000-8${String(kind).padStart(3, '0')}-000000000000`;
+const member = (id: number, project = 1): AgentTeamMember => ({ application_id: gid(id, 2), project_id: gid(project, 1), version_id: gid(id * 10, 3), name: `Agent ${id}` });
 
 const team: AgentTeam = {
-  id: 3,
-  project_id: 1,
+  id: '00000003-0000-4000-8001-000000000000',
+  project_id: '00000001-0000-4000-8001-000000000000',
   name: 'Release crew',
   description: '',
   floor_policy: 'lead',
@@ -49,12 +50,12 @@ describe('teamDraft', () => {
   it('reorders a member and keeps the lead on its agent (issue 3142)', () => {
     const draft = { name: 'x', description: '', members: [member(1), member(2), member(3)], lead: 1 };
     const down = withMemberMoved(draft, 0, 1);
-    expect(down.members.map((entry) => entry.application_id)).toEqual([2, 1, 3]);
+    expect(down.members.map((entry) => entry.application_id)).toEqual([gid(2, 2), gid(1, 2), gid(3, 2)]);
     expect(down.lead).toBe(2);
     const otherDown = withMemberMoved({ ...draft, lead: 2 }, 0, 1);
     expect(otherDown.lead).toBe(1);
     const up = withMemberMoved({ ...draft, lead: 2 }, 2, -1);
-    expect(up.members.map((entry) => entry.application_id)).toEqual([1, 3, 2]);
+    expect(up.members.map((entry) => entry.application_id)).toEqual([gid(1, 2), gid(3, 2), gid(2, 2)]);
     expect(up.lead).toBe(3);
     expect(withMemberMoved(draft, 0, -1)).toBe(draft);
     expect(withMemberMoved(draft, 2, 1)).toBe(draft);
@@ -77,9 +78,9 @@ describe('teamDraft', () => {
 
   it('picks the default version, else base, else the first', () => {
     const version = (id: string, name: string, isDefault = false) => ({ id, name, status: 'draft', agent_type: 'classic', created_at: '', is_default: isDefault });
-    expect(defaultVersionOf([version('1', 'base'), version('2', 'v2', true)])).toBe(2);
-    expect(defaultVersionOf([version('5', 'v5'), version('1', 'base')])).toBe(1);
-    expect(defaultVersionOf([version('5', 'v5')])).toBe(5);
+    expect(defaultVersionOf([version(gid(1, 3), 'base'), version(gid(2, 3), 'v2', true)])).toBe(gid(2, 3));
+    expect(defaultVersionOf([version(gid(5, 3), 'v5'), version(gid(1, 3), 'base')])).toBe(gid(1, 3));
+    expect(defaultVersionOf([version(gid(5, 3), 'v5')])).toBe(gid(5, 3));
     expect(defaultVersionOf([])).toBeUndefined();
   });
 });

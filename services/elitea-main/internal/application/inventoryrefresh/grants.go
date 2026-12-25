@@ -114,7 +114,7 @@ func ScopeHash(settings map[string]any, sourceID objectids.ToolkitID) string {
 		}
 		entry[key] = value
 	}
-	return digest(map[string]any{"source": sourceID.Int64(), "entry": entry})
+	return digest(map[string]any{"source": sourceID.String(), "entry": entry})
 }
 
 // fingerprintKeys are the keys of a source toolkit's settings that decide

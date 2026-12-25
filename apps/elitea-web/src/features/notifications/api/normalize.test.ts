@@ -12,9 +12,9 @@ const baseWire: NotificationWire = {
 
 describe('normalizeNotification', () => {
   it('coerces numeric id/project_id to string', () => {
-    const result = normalizeNotification({ ...baseWire, project_id: 7 });
+    const result = normalizeNotification({ ...baseWire, project_id: '00000007-0000-4000-8001-000000000000' });
     expect(result.id).toBe('42');
-    expect(result.projectId).toBe('7');
+    expect(result.projectId).toBe('00000007-0000-4000-8001-000000000000');
   });
 
   it('omits projectId entirely when absent (exactOptionalPropertyTypes-safe)', () => {

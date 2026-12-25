@@ -68,7 +68,7 @@ type HTTPActionCredentials struct {
 }
 
 type httpTokenKey struct {
-	project  int64
+	project  objectids.ProjectID
 	config   int32
 	revision string
 }
@@ -102,10 +102,10 @@ type httpConfiguration struct {
 // Begin orders it against concurrent changes.
 func httpConfigurationAccess(ctx context.Context, tx sqlExecutor, projectID objectids.ProjectID, actorID, ruleUpdatedBy int64, configurationID int32, lock bool) (httpConfiguration, error) {
 	executor, ok := tx.(pgxExecutor)
-	if !ok || projectID <= 0 || projectID > 2147483647 || actorID <= 0 || configurationID <= 0 {
+	if !ok || !projectID.Valid() || actorID <= 0 || configurationID <= 0 {
 		return httpConfiguration{}, httpPolicyDenied(nil)
 	}
-	result, err := legacyrbac.NewTransactionResolver(executor.queryer).ResolvePermissions(ctx, auth.User{UserID: strconv.FormatInt(actorID, 10)}, auth.PermissionModeDefault, strconv.FormatInt(projectID.Int64(), 10))
+	result, err := legacyrbac.NewTransactionResolver(executor.queryer).ResolvePermissions(ctx, auth.User{UserID: strconv.FormatInt(actorID, 10)}, auth.PermissionModeDefault, projectID.String())
 	if errors.Is(err, auth.ErrPermissionDenied) {
 		return httpConfiguration{}, httpPolicyDenied(nil)
 	}
@@ -124,7 +124,7 @@ func httpConfigurationAccess(ctx context.Context, tx sqlExecutor, projectID obje
 	}
 	// The schema name is built from Main's own integer project id, never from
 	// request input; identifiers cannot be parameters.
-	table := tenantschema.QuoteIntOrInvalid(projectID.Int64()) + ".configuration"
+	table := tenantschema.QuoteOrInvalid(projectID.String()) + ".configuration"
 	statement := `SELECT id,uuid::text,type,data::text,shared,author_id,COALESCE(updated_at,created_at)::text FROM ` + table + ` WHERE id=$1 AND project_id=$2`
 	if lock {
 		statement += " FOR SHARE"
@@ -138,7 +138,7 @@ func httpConfigurationAccess(ctx context.Context, tx sqlExecutor, projectID obje
 		author    *int64
 		writtenAt string
 	)
-	err = tx.QueryRow(ctx, statement, configurationID, int32(projectID)).Scan(&id, &uuid, &kind, &data, &shared, &author, &writtenAt)
+	err = tx.QueryRow(ctx, statement, configurationID, projectID).Scan(&id, &uuid, &kind, &data, &shared, &author, &writtenAt)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return httpConfiguration{}, httpPolicyDenied(nil)
 	}
@@ -175,7 +175,7 @@ func (c *HTTPActionCredentials) Resolve(ctx context.Context, admitted app.Admiss
 	if json.Unmarshal(configuration.data, &data) != nil || data == nil {
 		return app.Credential{}, httpPolicyDenied(nil)
 	}
-	resolved, err := c.unsecreter.Unsecret(ctx, objectids.ProjectIDFromInt64(int64(admitted.ProjectID)), data)
+	resolved, err := c.unsecreter.Unsecret(ctx, admitted.ProjectID, data)
 	if err != nil {
 		return app.Credential{}, app.ErrUnavailable
 	}
@@ -209,7 +209,7 @@ func (c *HTTPActionCredentials) headers(ctx context.Context, admitted app.Admiss
 		if fields["client_id"] == "" || fields["client_secret"] == "" || fields["token_url"] == "" {
 			return nil, httpPolicyDenied(nil)
 		}
-		token, err := c.clientCredentialsToken(ctx, httpTokenKey{admitted.ProjectID.Int64(), configurationID, revision}, fields)
+		token, err := c.clientCredentialsToken(ctx, httpTokenKey{admitted.ProjectID, configurationID, revision}, fields)
 		if err != nil {
 			return nil, err
 		}
@@ -260,7 +260,7 @@ func (c *HTTPActionCredentials) clientCredentialsToken(ctx context.Context, key 
 	if cached, ok := c.cachedToken(key); ok {
 		return cached, nil
 	}
-	flightKey := fmt.Sprintf("%d:%d:%s", key.project, key.config, key.revision)
+	flightKey := fmt.Sprintf("%s:%d:%s", key.project, key.config, key.revision)
 	ch := c.flight.DoChan(flightKey, func() (any, error) {
 		if cached, ok := c.cachedToken(key); ok {
 			return cached, nil

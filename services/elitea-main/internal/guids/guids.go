@@ -22,7 +22,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"log/slog"
 	"slices"
 	"strings"
@@ -32,7 +31,7 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/tenantschema"
+	"github.com/elitea-ng/elitea-platform/libs/go/tenantschema"
 )
 
 // Object kinds, as a Report names them.
@@ -53,9 +52,9 @@ var tenantTables = map[string]string{
 
 // Object is one object that shares its GUID with another.
 type Object struct {
-	Kind      string              `json:"kind"`
-	ProjectID objectids.ProjectID `json:"project_id"`
-	ID        int64               `json:"id"`
+	Kind      string `json:"kind"`
+	ProjectID int64  `json:"project_id"`
+	ID        int64  `json:"id"`
 	// Stored reports that something in the database holds the GUID for this
 	// object, so it cannot be replaced.
 	Stored bool `json:"stored"`
@@ -93,8 +92,12 @@ func (r Report) Complete() bool {
 //
 // Every project must have the current history. The search for shared GUIDs reads
 // every object once, so it runs until it has found nothing left to settle, and
-// is then not repeated on later upgrades.
+// is then not repeated on later upgrades. After the switch to GUIDs there is
+// nothing to complete: the id of every object is its GUID.
 func Finish(ctx context.Context, pool *pgxpool.Pool, logger *slog.Logger) error {
+	if done, err := converted(ctx, pool); err != nil || done {
+		return err
+	}
 	tables, err := objectTables(ctx, pool)
 	if err != nil {
 		return err
@@ -162,6 +165,9 @@ ON CONFLICT (only_row) DO UPDATE SET checked_at = EXCLUDED.checked_at, missing =
 
 // Check reads the GUIDs of every object. It changes nothing.
 func Check(ctx context.Context, pool *pgxpool.Pool) (Report, error) {
+	if done, err := converted(ctx, pool); err != nil || done {
+		return Report{Objects: map[string]int64{}, Duplicates: []Duplicate{}, Unenforced: []string{}}, err
+	}
 	tables, err := objectTables(ctx, pool)
 	if err != nil {
 		return Report{}, err
@@ -181,11 +187,23 @@ func Check(ctx context.Context, pool *pgxpool.Pool) (Report, error) {
 	return report, nil
 }
 
+// converted reports that the switch to GUIDs ran: the project id is a GUID, and
+// the primary keys keep every id present and unique.
+func converted(ctx context.Context, pool *pgxpool.Pool) (bool, error) {
+	var kind string
+	if err := pool.QueryRow(ctx, `
+SELECT format_type(atttypid, atttypmod) FROM pg_attribute
+ WHERE attrelid = 'centry.project'::regclass AND attname = 'id' AND NOT attisdropped`).Scan(&kind); err != nil {
+		return false, fmt.Errorf("guids: read the type of the project id: %w", err)
+	}
+	return kind == "uuid", nil
+}
+
 /* ── tables ────────────────────────────────────────────────────────────── */
 
 type objectTable struct {
 	schema, table, kind string
-	projectID           objectids.ProjectID
+	projectID           int64
 	present             bool // the uuid column exists
 	notNull, unique     bool
 	created             bool // the table has created_at
@@ -205,7 +223,7 @@ func objectTables(ctx context.Context, pool *pgxpool.Pool) ([]objectTable, error
 WITH wanted AS (
     SELECT 'centry' AS schema_name, 'project' AS table_name, 0::bigint AS project_id
     UNION ALL SELECT 'elitea_chat', 'agent_teams', 0
-    UNION ALL SELECT `+tenantschema.SQLName("project.id")+`, t.name, project.id
+    UNION ALL SELECT `+tenantschema.SQLLegacyName("project.id")+`, t.name, project.id
       FROM centry.project AS project CROSS JOIN unnest($1::text[]) AS t(name)
      WHERE project.create_success
 )
@@ -433,7 +451,7 @@ func settle(ctx context.Context, pool *pgxpool.Pool, duplicate Duplicate, logger
 }
 
 func renew(ctx context.Context, pool *pgxpool.Pool, object Object, guid string) (string, error) {
-	schema, err := tenantschema.QuoteInt(object.ProjectID.Int64())
+	schema, err := tenantschema.LegacyQuoteInt(object.ProjectID)
 	if err != nil {
 		return "", err
 	}
@@ -468,7 +486,7 @@ var projectColumns = []string{"project_id", "resource_project_id", "projection_p
 // shared table that names no project counts for every project. It answers true
 // when a search does not finish in time: a GUID that may be stored is kept.
 func stored(ctx context.Context, pool *pgxpool.Pool, object Object, guid string) (bool, error) {
-	schema, err := tenantschema.Name(fmt.Sprint(object.ProjectID))
+	schema, err := tenantschema.LegacyNameInt(object.ProjectID)
 	if err != nil {
 		return false, err
 	}
@@ -480,7 +498,7 @@ SELECT n.nspname, c.relname, a.attname, a.atttypid = 'uuid'::regtype,
   JOIN pg_namespace AS n ON n.oid = c.relnamespace
   JOIN pg_attribute AS a ON a.attrelid = c.oid AND a.attnum > 0 AND NOT a.attisdropped
  WHERE c.relkind IN ('r', 'p') AND NOT c.relispartition
-   AND (n.nspname = $1 OR (NOT (`+tenantschema.SQLIsSchema("n.nspname")+`) AND n.nspname !~ '^pg_' AND n.nspname <> 'information_schema'))
+   AND (n.nspname = $1 OR (NOT (`+tenantschema.SQLIsAnySchema("n.nspname")+`) AND n.nspname !~ '^pg_' AND n.nspname <> 'information_schema'))
    AND a.atttypid = ANY(ARRAY['uuid', 'uuid[]', 'text', 'text[]', 'varchar', 'varchar[]', 'json', 'jsonb']::regtype[])
    AND NOT (a.attname = 'uuid' AND (c.relname = ANY($3::text[]) OR (n.nspname, c.relname) IN (('centry', 'project'), ('elitea_chat', 'agent_teams'))))
    AND (n.nspname, c.relname) NOT IN (('elitea_runtime', 'guid_check'), ('elitea_storage', 'guid_projects'), ('elitea_storage', 'guid_copies'))

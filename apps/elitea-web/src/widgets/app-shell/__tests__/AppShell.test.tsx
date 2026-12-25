@@ -23,7 +23,7 @@ import { renderWithNavigation } from './testHarness';
 import { testTimeout } from '@/test/timeouts';
 
 /** Default author fixture: a real `personal_project_id` distinct from every entry `getListProjectsMockHandler` returns below, so R1 tests can tell "personal project" apart from "first project in the list". */
-function authorHandler(personalProjectId = '99') {
+function authorHandler(personalProjectId = '00000099-0000-4000-8001-000000000000') {
   return getGetCurrentAuthorMockHandler({
     id: 'user-1',
     name: 'Test User',
@@ -37,7 +37,7 @@ function authorHandler(personalProjectId = '99') {
 /** One `ProjectWithGroups` row: the eight keys `internal/api/v2/projects/handler.go` marshals. */
 function projectRow(id: number, name: string) {
   return {
-    id,
+    id: `${String(id).padStart(8, '0')}-0000-4000-8001-000000000000`,
     name,
     owner_id: 1,
     plugins: [],
@@ -81,12 +81,12 @@ function warmQueryClient(): QueryClient {
       email: 'test@example.com',
       avatar: '',
       description: '',
-      personal_project_id: '99',
+      personal_project_id: '00000099-0000-4000-8001-000000000000',
     },
     status: 200,
     headers: new Headers(),
   });
-  client.setQueryData(getListProjectsQueryKey(11), {
+  client.setQueryData(getListProjectsQueryKey('00000011-0000-4000-8001-000000000000'), {
     data: [projectRow(11, 'Public'), projectRow(2, 'Acme'), projectRow(99, 'project_user_3')],
     status: 200,
     headers: new Headers(),
@@ -98,7 +98,7 @@ beforeEach(() => {
   resetConfigForTests();
   vi.stubEnv('VITE_SERVER_URL', 'https://elitea.example');
   vi.stubEnv('VITE_BASE_URI', '/app/');
-  vi.stubEnv('VITE_PUBLIC_PROJECT_ID', '11');
+  vi.stubEnv('VITE_PUBLIC_PROJECT_ID', '00000011-0000-4000-8001-000000000000');
   configureGeneratedClient({ baseUrl: 'https://elitea.example' });
   window.localStorage.clear();
   window.sessionStorage.clear();
@@ -109,7 +109,7 @@ beforeEach(() => {
     // marshals these eight keys and no `status` field.
     getListProjectsMockHandler([
       {
-        id: 11,
+        id: '00000011-0000-4000-8001-000000000000',
         name: 'Public',
         owner_id: 1,
         plugins: [],
@@ -119,7 +119,7 @@ beforeEach(() => {
         groups: [],
       },
       {
-        id: 2,
+        id: '00000002-0000-4000-8001-000000000000',
         name: 'Acme',
         owner_id: 1,
         plugins: [],
@@ -226,7 +226,7 @@ describe('AppShell', () => {
   // personal/private project, never to the first entry of the public/shared
   // project list — even when that first entry (`id: 11`, 'Public') would
   // sort ahead of the personal one in `useProjectOptions`' ordering.
-  // The default fixture's `personal_project_id` ('99') is deliberately absent
+  // The default fixture's `personal_project_id` ('00000099-0000-4000-8001-000000000000') is deliberately absent
   // from the project list, so this exercises the FALLBACK name specifically.
   it("auto-selects the caller's own personal project, not the first public-pinned project in the list", async () => {
     await renderWithNavigation(
@@ -235,29 +235,29 @@ describe('AppShell', () => {
       </AppShell>,
     );
     await waitFor(() => {
-      expect(useSelectedProjectStore.getState().project).toEqual({ id: '99', name: 'Private' });
+      expect(useSelectedProjectStore.getState().project).toEqual({ id: '00000099-0000-4000-8001-000000000000', name: 'Private' });
     });
-    expect(window.localStorage.getItem('el.project.id')).toBe('99');
+    expect(window.localStorage.getItem('el.project.id')).toBe('00000099-0000-4000-8001-000000000000');
     expect(window.localStorage.getItem('el.project.name')).toBe('Private');
   });
 
   it("renders the caller's personal project under the user-facing Private name", async () => {
-    server.use(reservedNamePersonalProjectHandler(), authorHandler('2'));
+    server.use(reservedNamePersonalProjectHandler(), authorHandler('00000002-0000-4000-8001-000000000000'));
     await renderWithNavigation(
       <AppShell>
         <div>page content</div>
       </AppShell>,
     );
     await waitFor(() => {
-      expect(useSelectedProjectStore.getState().project).toEqual({ id: '2', name: 'Private' });
+      expect(useSelectedProjectStore.getState().project).toEqual({ id: '00000002-0000-4000-8001-000000000000', name: 'Private' });
     });
     expect(window.localStorage.getItem('el.project.name')).toBe('Private');
     expect(await screen.findByRole('button', { name: /Project:\s*Private/ })).toBeInTheDocument();
   });
 
   it('replaces a persisted internal project name with the user-facing name', async () => {
-    server.use(reservedNamePersonalProjectHandler(), authorHandler('2'));
-    window.localStorage.setItem('el.project.id', '2');
+    server.use(reservedNamePersonalProjectHandler(), authorHandler('00000002-0000-4000-8001-000000000000'));
+    window.localStorage.setItem('el.project.id', '00000002-0000-4000-8001-000000000000');
     window.localStorage.setItem('el.project.name', 'project_user_3');
     await renderWithNavigation(
       <AppShell>
@@ -265,7 +265,7 @@ describe('AppShell', () => {
       </AppShell>,
     );
     await waitFor(() => {
-      expect(useSelectedProjectStore.getState().project).toEqual({ id: '2', name: 'Private' });
+      expect(useSelectedProjectStore.getState().project).toEqual({ id: '00000002-0000-4000-8001-000000000000', name: 'Private' });
     });
     expect(window.localStorage.getItem('el.project.name')).toBe('Private');
   });
@@ -279,14 +279,14 @@ describe('AppShell', () => {
    * share-link reload all report the wrong project (journeys 2, 6, 7, 24).
    */
   it("keeps an ordinary project's own name when personal_project_id addresses it", async () => {
-    server.use(authorHandler('2'));
+    server.use(authorHandler('00000002-0000-4000-8001-000000000000'));
     await renderWithNavigation(
       <AppShell>
         <div>page content</div>
       </AppShell>,
     );
     await waitFor(() => {
-      expect(useSelectedProjectStore.getState().project).toEqual({ id: '2', name: 'Acme' });
+      expect(useSelectedProjectStore.getState().project).toEqual({ id: '00000002-0000-4000-8001-000000000000', name: 'Acme' });
     });
     expect(window.localStorage.getItem('el.project.name')).toBe('Acme');
     expect(await screen.findByRole('button', { name: /Project:\s*Acme/ })).toBeInTheDocument();
@@ -351,7 +351,7 @@ describe('AppShell', () => {
   });
 
   it('prefers a previously-persisted project selection over the auto-picked default', async () => {
-    window.localStorage.setItem('el.project.id', '2');
+    window.localStorage.setItem('el.project.id', '00000002-0000-4000-8001-000000000000');
     window.localStorage.setItem('el.project.name', 'Acme');
     await renderWithNavigation(
       <AppShell>
@@ -359,7 +359,7 @@ describe('AppShell', () => {
       </AppShell>,
     );
     await waitFor(() => {
-      expect(useSelectedProjectStore.getState().project).toEqual({ id: '2', name: 'Acme' });
+      expect(useSelectedProjectStore.getState().project).toEqual({ id: '00000002-0000-4000-8001-000000000000', name: 'Acme' });
     });
   });
 
@@ -385,7 +385,7 @@ describe('AppShell', () => {
    * project-1 screen failed on the project they were photographed in.
    */
   it('keeps a stored, still-valid selection when both lists are already answered at mount', async () => {
-    window.localStorage.setItem('el.project.id', '2');
+    window.localStorage.setItem('el.project.id', '00000002-0000-4000-8001-000000000000');
     window.localStorage.setItem('el.project.name', 'Acme');
 
     await renderWithNavigation(
@@ -401,12 +401,12 @@ describe('AppShell', () => {
     // Not a one-shot read: the clobber this covers happens in the flush AFTER
     // the hydration effect, so a value asserted too early passes either way.
     await waitFor(() => {
-      expect(useSelectedProjectStore.getState().project).toEqual({ id: '2', name: 'Acme' });
+      expect(useSelectedProjectStore.getState().project).toEqual({ id: '00000002-0000-4000-8001-000000000000', name: 'Acme' });
     });
-    expect(useSelectedProjectStore.getState().project).toEqual({ id: '2', name: 'Acme' });
+    expect(useSelectedProjectStore.getState().project).toEqual({ id: '00000002-0000-4000-8001-000000000000', name: 'Acme' });
     // The storage keys are the half that survives a reload, so they are
     // asserted separately from the store.
-    expect(window.localStorage.getItem('el.project.id')).toBe('2');
+    expect(window.localStorage.getItem('el.project.id')).toBe('00000002-0000-4000-8001-000000000000');
   });
 
   it('falls back to the personal project when nothing is stored and both lists are already answered', async () => {
@@ -418,7 +418,7 @@ describe('AppShell', () => {
     );
 
     await waitFor(() => {
-      expect(useSelectedProjectStore.getState().project).toEqual({ id: '99', name: 'Private' });
+      expect(useSelectedProjectStore.getState().project).toEqual({ id: '00000099-0000-4000-8001-000000000000', name: 'Private' });
     });
   });
 
@@ -436,7 +436,7 @@ describe('AppShell', () => {
     );
 
     await waitFor(() => {
-      expect(useSelectedProjectStore.getState().project).toEqual({ id: '99', name: 'Private' });
+      expect(useSelectedProjectStore.getState().project).toEqual({ id: '00000099-0000-4000-8001-000000000000', name: 'Private' });
     });
   });
 
@@ -512,7 +512,7 @@ describe('AppShell', () => {
               ],
         );
       }),
-      authorHandler('2'),
+      authorHandler('00000002-0000-4000-8001-000000000000'),
     );
 
     await renderWithNavigation(
@@ -542,7 +542,7 @@ describe('AppShell', () => {
    * boot, and only the one that starts provisioning waits for it. Measured
    * verbatim on the standalone stack, both inside the same second:
    *
-   *   GET /api/v2/social/author/  ->  "personal_project_id":"5"
+   *   GET /api/v2/social/author/  ->  "personal_project_id":"00000005-0000-4000-8001-000000000000"
    *   GET /api/v2/social/author   ->  "personal_project_id":""
    *
    * The shell reads the second. `""` is not an error, so nothing retried, and
@@ -571,7 +571,7 @@ describe('AppShell', () => {
             description: '',
             // Provisioning is still running on the first read, exactly as the
             // server answers it.
-            personal_project_id: authorCalls === 1 ? '' : '2',
+            personal_project_id: authorCalls === 1 ? '' : '00000002-0000-4000-8001-000000000000',
           });
         }),
         http.get('*/projects/project/default/:publicProjectId', () => {
@@ -628,7 +628,7 @@ describe('AppShell', () => {
         return HttpResponse.json([projectRow(11, 'Public'), projectRow(2, 'Acme')]);
       }),
       getPermissionListMockHandler([{ name: 'models.chat.folders.get', enabled: true }]),
-      authorHandler('2'),
+      authorHandler('00000002-0000-4000-8001-000000000000'),
     );
 
     await renderWithNavigation(
@@ -668,7 +668,7 @@ describe('AppShell', () => {
           resets_at: '2026-09-01T00:00:00Z',
         });
       }),
-      authorHandler('2'),
+      authorHandler('00000002-0000-4000-8001-000000000000'),
     );
 
     await renderWithNavigation(
@@ -681,8 +681,8 @@ describe('AppShell', () => {
       'Budget warning: Acme has reached 91% of its monthly budget.',
     );
     // The id it read is the selected project's, not the public one.
-    expect(asked).toContain('2');
-    expect(asked).not.toContain('11');
+    expect(asked).toContain('00000002-0000-4000-8001-000000000000');
+    expect(asked).not.toContain('00000011-0000-4000-8001-000000000000');
   });
 
   // The shell must not carry a banner for a project that is not over its
@@ -703,7 +703,7 @@ describe('AppShell', () => {
           resets_at: '2026-09-01T00:00:00Z',
         }),
       ),
-      authorHandler('2'),
+      authorHandler('00000002-0000-4000-8001-000000000000'),
     );
 
     await renderWithNavigation(

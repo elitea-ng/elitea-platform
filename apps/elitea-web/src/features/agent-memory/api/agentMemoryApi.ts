@@ -20,7 +20,7 @@ import {
   updateAgentMemoryEntry,
 } from '@/shared/api/generated/applications/applications';
 import type { AgentMemoryEntry, AgentMemoryList, AgentMemoryUpdate, ListAgentMemoryParams } from '@/shared/api/generated/model';
-import { wireId, type AgentId } from '@elitea/client-core/ids';
+import { type AgentId } from '@elitea/client-core/ids';
 
 function bodyOf<T>(envelope: unknown): T {
   return (envelope as { readonly data: T }).data;
@@ -28,12 +28,12 @@ function bodyOf<T>(envelope: unknown): T {
 
 /* manifest: agentMemory.list */
 export async function fetchAgentMemory(projectId: string, applicationId: AgentId, params: ListAgentMemoryParams): Promise<AgentMemoryList> {
-  return bodyOf<AgentMemoryList>(await listAgentMemory(projectId, wireId(applicationId), params));
+  return bodyOf<AgentMemoryList>(await listAgentMemory(projectId, applicationId, params));
 }
 
 /* manifest: agentMemory.get */
 export async function fetchAgentMemoryEntry(projectId: string, applicationId: AgentId, entryId: number): Promise<AgentMemoryEntry> {
-  return bodyOf<AgentMemoryEntry>(await getAgentMemoryEntry(projectId, wireId(applicationId), entryId));
+  return bodyOf<AgentMemoryEntry>(await getAgentMemoryEntry(projectId, applicationId, entryId));
 }
 
 /* manifest: agentMemory.update */
@@ -43,20 +43,20 @@ export async function changeAgentMemoryEntry(
   entryId: number,
   change: AgentMemoryUpdate,
 ): Promise<AgentMemoryEntry> {
-  return bodyOf<AgentMemoryEntry>(await updateAgentMemoryEntry(projectId, wireId(applicationId), entryId, change));
+  return bodyOf<AgentMemoryEntry>(await updateAgentMemoryEntry(projectId, applicationId, entryId, change));
 }
 
 /* manifest: agentMemory.delete */
 export async function forgetAgentMemoryEntry(projectId: string, applicationId: AgentId, entryId: number): Promise<void> {
-  await deleteAgentMemoryEntry(projectId, wireId(applicationId), entryId);
+  await deleteAgentMemoryEntry(projectId, applicationId, entryId);
 }
 
 /* manifest: agentMemory.clear */
 export async function clearAllAgentMemory(projectId: string, applicationId: AgentId): Promise<number> {
-  return bodyOf<{ readonly cleared: number }>(await clearAgentMemory(projectId, wireId(applicationId))).cleared;
+  return bodyOf<{ readonly cleared: number }>(await clearAgentMemory(projectId, applicationId)).cleared;
 }
 
 /* manifest: agentMemory.optOut */
 export async function setAgentMemoryOptedOut(projectId: string, applicationId: AgentId, optedOut: boolean): Promise<void> {
-  await setAgentMemoryOptOut(projectId, wireId(applicationId), { opted_out: optedOut });
+  await setAgentMemoryOptOut(projectId, applicationId, { opted_out: optedOut });
 }

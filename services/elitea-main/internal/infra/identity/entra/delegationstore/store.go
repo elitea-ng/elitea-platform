@@ -182,7 +182,7 @@ type Delegation struct {
 
 // Delegate creates a delegation from the session's sign-in assertion.
 func (s *Store) Delegate(ctx context.Context, r DelegateRequest) (Delegation, error) {
-	if r.SessionID == "" || r.UserID <= 0 || r.TenantProjectID <= 0 || !isUUID(r.AgentBindingID) ||
+	if r.SessionID == "" || r.UserID <= 0 || !r.TenantProjectID.Valid() || !isUUID(r.AgentBindingID) ||
 		!validText(r.Audience) || !validScopes(r.Scopes) {
 		return Delegation{}, ErrInvalid
 	}
@@ -278,7 +278,7 @@ type LoadRequest struct {
 
 // Load opens the assertion of an active delegation.
 func (s *Store) Load(ctx context.Context, r LoadRequest) (obo.Assertion, Delegation, error) {
-	if !isUUID(r.DelegationID) || r.TenantProjectID <= 0 || !isUUID(r.AgentBindingID) {
+	if !isUUID(r.DelegationID) || !r.TenantProjectID.Valid() || !isUUID(r.AgentBindingID) {
 		return obo.Assertion{}, Delegation{}, ErrInvalid
 	}
 	var (
@@ -450,11 +450,11 @@ func (d Delegation) aad() DelegationAAD {
 
 func (d Delegation) event(now time.Time, action, state, principal string, extra ...string) securityaudit.SecurityEvent {
 	return securityaudit.SecurityEvent{
-		Type: securityaudit.TypeDelegationChanged, Time: now, TenantProjectID: d.TenantProjectID,
+		Type: securityaudit.TypeDelegationChanged, Time: now,
 		Action: action, Reasons: append([]string{state}, extra...), PrincipalRef: principal,
 		AgentBindingID: d.AgentBindingID, DelegationRef: d.ID, ResourceType: "delegation", ResourceID: d.ID,
 		RevocationEpoch: d.RevocationEpoch,
-	}
+	}.InProject(uuid.UUID(d.TenantProjectID))
 }
 
 func userRef(userID int64) string { return "user:" + strconv.FormatInt(userID, 10) }

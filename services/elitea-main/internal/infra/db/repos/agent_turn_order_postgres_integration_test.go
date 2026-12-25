@@ -2,6 +2,7 @@ package repos
 
 import (
 	"encoding/json"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"testing"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/conversations"
@@ -41,18 +42,18 @@ func TestPostgresCurrentFastFollowUpTurnKeepsQuestionAnswerOrder(t *testing.T) {
 	)
 	if _, err := pool.Exec(t.Context(), `
 WITH response_group AS (
-    UPDATE p_1.chat_message_group
+    UPDATE p_00000000000000000000000000000001.chat_message_group
     SET is_streaming = FALSE,
         meta = meta || jsonb_build_object('is_error', FALSE, 'error', '')
     WHERE uuid = $1
     RETURNING id
 ), response_item AS (
-    INSERT INTO p_1.chat_message_items (uuid, item_type, order_index, meta, message_group_id, created_at)
+    INSERT INTO p_00000000000000000000000000000001.chat_message_items (uuid, item_type, order_index, meta, message_group_id, created_at)
     SELECT gen_random_uuid(), 'text_message', 0, '{}'::jsonb, response_group.id, now() AT TIME ZONE 'UTC'
     FROM response_group
     RETURNING id
 )
-INSERT INTO p_1.chat_messages_text (id, content)
+INSERT INTO p_00000000000000000000000000000001.chat_messages_text (id, content)
 SELECT response_item.id, 'first answer'
 FROM response_item`, first); err != nil {
 		t.Fatal(err)
@@ -63,8 +64,8 @@ FROM response_item`, first); err != nil {
 	if err := withPostgresCurrentProjectTx(t, pool, func(tx pgx.Tx) error {
 		resolved, err := sqlcgen.New(tx).ResolveCurrentAdhocTurn(t.Context(), sqlcgen.ResolveCurrentAdhocTurnParams{
 			ActorUserID: 11, TargetParticipantID: 23,
-			QuestionID:       mustCurrentPGUUID(t, "51000000-0000-4000-8000-000000000033"),
-			ConversationUuid: conversation, ProjectID: 1,
+			QuestionID:     mustCurrentPGUUID(t, "51000000-0000-4000-8000-000000000033"),
+			ConversationID: objectids.ConversationID(conversation.Bytes), ProjectID: objectids.PG(objectids.ProjectIDFromTestNumber(1)),
 		})
 		if err != nil {
 			return err
@@ -86,7 +87,7 @@ FROM response_item`, first); err != nil {
 		"second question", "execution-fast-turn-2",
 	)
 
-	listed, err := NewConversationsRepo(pool).ListMessages(t.Context(), "1", conversationRaw,
+	listed, err := NewConversationsRepo(pool).ListMessages(t.Context(), "00000000-0000-0000-0000-000000000001", conversationRaw,
 		conversations.MessagesQuery{Limit: 50, SortBy: "created_at", SortOrder: "asc"})
 	if err != nil {
 		t.Fatal(err)

@@ -55,7 +55,12 @@ export const SocialAuthorProfile = zod
     email: zod.string(),
     avatar: zod.string(),
     description: zod.string(),
-    personal_project_id: zod.string(),
+    personal_project_id: zod
+      .uuid()
+      .nullable()
+      .describe(
+        "The caller's personal project; null until it is provisioned (the web app then goes to onboarding).",
+      ),
     personalization: zod
       .unknown()
       .nullish()

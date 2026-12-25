@@ -59,6 +59,7 @@ import (
 	"slices"
 	"strconv"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5"
 
@@ -607,7 +608,7 @@ func (r *postgresTokenRepository) SetAdminAccess(ctx context.Context, update tok
 	if err != nil {
 		return tokenRecord{}, err
 	}
-	record, err := patRecord(row.ID, row.Uuid, row.Expires, row.UserID, row.Name, patProject(row.ProjectID))
+	record, err := patRecord(row.ID, row.Uuid, row.Expires, row.UserID, row.Name, objectids.FromPGOpt[objectids.ProjectID](row.ProjectID))
 	if err != nil {
 		return tokenRecord{}, err
 	}

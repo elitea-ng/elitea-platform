@@ -5,6 +5,7 @@
  * them.
  */
 import { isAuditViaFilter, type AuditViaFilter } from './auditVia';
+import { parseObjectId } from '@elitea/client-core/ids';
 
 /**
  * The filters a link may carry (`?trace_id=&project_id=&date_from=&date_to=&via=`;
@@ -37,7 +38,7 @@ export function auditLinkFilters(search: string): AuditLinkFilters {
   const window = dateFrom !== null && dateTo !== null && dateTo > dateFrom;
   return {
     traceId: /^[0-9a-f]{1,64}$/i.test(trace) ? trace : null,
-    projectId: /^\d{1,18}$/.test(project) ? project : '',
+    projectId: parseObjectId(project) ?? '',
     dateFrom: window ? dateFrom : null,
     dateTo: window ? dateTo : null,
     via: isAuditViaFilter(via) ? via : '',

@@ -160,7 +160,7 @@ type contextViewQuerier interface {
 
 // readContextViewFrame decodes the entry list of frame frameID by walking its
 // chain to the keyframe. schema qualifies the table ("" for the writer, whose
-// search_path is the tenant schema; "p_1." for the reader). A damaged chain
+// search_path is the tenant schema; "p_<hex>." for the reader). A damaged chain
 // is an error.
 func readContextViewFrame(ctx context.Context, q contextViewQuerier, schema string, frameID int64) ([]agentexecutionapp.ContextViewEntry, error) {
 	rows, err := q.Query(ctx, fmt.Sprintf(`

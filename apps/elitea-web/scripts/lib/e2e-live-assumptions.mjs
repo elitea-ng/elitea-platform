@@ -8,8 +8,18 @@
  * none of the variables below behaves exactly as the suites always did.
  */
 
+import { testGuid } from './test-guids.mjs';
+
 /** The `E2E_PUBLISH_AUTHOR_PROJECT_ID` value that says "this deployment has none". */
 export const NO_PROJECT = 'none';
+
+/**
+ * The project of a run that no seed prepared (`playwright test --list`, a type check).
+ * It is a GUID of the right shape and names nothing: a request for it is a 404.
+ */
+export const UNSEEDED_PROJECT_ID = testGuid(1);
+
+const GUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
 
 /** A variable's trimmed value, or undefined when it is unset or blank. */
 export function envValue(env, name) {
@@ -20,9 +30,10 @@ export function envValue(env, name) {
 }
 
 /**
- * The tenancy a run targets.
+ * The tenancy a run targets. Ids are GUIDs (ADR-0068).
  *
- *   E2E_PROJECT_ID                 the project the personas work in (rig: 1)
+ *   E2E_PROJECT_ID                 the project the personas work in (rig: the one the
+ *                                  seed found and wrote to `rig.json`, see `rig`)
  *   E2E_DEFAULT_PROJECT_NAME       its name in the switcher (rig: Default Project)
  *   E2E_PUBLIC_PROJECT_ID          the FRONTEND-public project (VITE_PUBLIC_PROJECT_ID);
  *                                  rig: resolved by the seeded name `e2e-public`
@@ -31,9 +42,9 @@ export function envValue(env, name) {
  *   E2E_PUBLISH_AUTHOR_PROJECT_ID  the publish journeys' author project, or `none`;
  *                                  rig: resolved by the seeded name `e2e-publish-author`
  */
-export function e2eTenancy(env) {
+export function e2eTenancy(env, rig = undefined) {
   return {
-    projectId: envValue(env, 'E2E_PROJECT_ID') ?? '1',
+    projectId: envValue(env, 'E2E_PROJECT_ID') ?? rig?.defaultProjectId ?? UNSEEDED_PROJECT_ID,
     projectName: envValue(env, 'E2E_DEFAULT_PROJECT_NAME') ?? 'Default Project',
     publicProjectId: envValue(env, 'E2E_PUBLIC_PROJECT_ID'),
     catalogueProjectId: envValue(env, 'E2E_CATALOGUE_PROJECT_ID'),
@@ -90,8 +101,8 @@ export async function rethrowSkipAfterCleanup(skipped, cleanup) {
 /**
  * Why a live run must not start, or undefined when it may.
  *
- * Project 1 holds real data on a deployed instance, so the live config refuses
- * to default to it or to the rig's project name; it also needs the https
+ * The first project of a deployed instance holds real data, so the live config
+ * refuses to default to a project or to the rig's project name; it also needs the https
  * origin (the session cookie is `Secure`) and the persona storage states it
  * cannot mint itself.
  */
@@ -101,8 +112,8 @@ export function liveRunRefusal(env) {
   if (!baseUrl.startsWith('https://')) missing.push('PLAYWRIGHT_BASE_URL (https)');
   if (envValue(env, 'E2E_STATE_DIR') === undefined) missing.push('E2E_STATE_DIR');
   const projectId = envValue(env, 'E2E_PROJECT_ID');
-  if (projectId === undefined || projectId === '1') {
-    missing.push('E2E_PROJECT_ID (the regression project, never 1: project 1 holds real data)');
+  if (projectId === undefined || !GUID.test(projectId)) {
+    missing.push('E2E_PROJECT_ID (the GUID of the regression project, never the default project: it holds real data)');
   }
   // The rig's name would select a project of that name on the deployment, if
   // it has one — the wrong project, chosen silently.

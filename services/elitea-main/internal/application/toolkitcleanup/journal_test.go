@@ -20,15 +20,18 @@ import (
 )
 
 type fakeRemover struct {
-	calls   [][2]int64
+	calls   [][2]string
 	deleted bool
 	err     error
 }
 
 func (f *fakeRemover) DeleteToolkitData(_ context.Context, projectID objectids.ProjectID, toolkitID objectids.ToolkitID) (platformops.ToolkitDeletion, error) {
-	f.calls = append(f.calls, [2]int64{projectID.Int64(), toolkitID.Int64()})
+	f.calls = append(f.calls, [2]string{projectID.String(), toolkitID.String()})
 	return platformops.ToolkitDeletion{Deleted: f.deleted}, f.err
 }
+
+func pid(n uint64) objectids.ProjectID { return objectids.ProjectIDFromTestNumber(n) }
+func tid(n uint64) objectids.ToolkitID { return objectids.ToolkitIDFromTestNumber(n) }
 
 func quiet() *slog.Logger { return slog.New(slog.NewTextHandler(io.Discard, nil)) }
 
@@ -67,10 +70,10 @@ func TestOnlyInventoryTypesOweARow(t *testing.T) {
 func TestAnUnwiredReplicaEnqueuesTheObligationAllTheSame(t *testing.T) {
 	t.Parallel()
 	unwired := New(nil, quiet())
-	if _, err := unwired.Enqueue(context.Background(), nil, 7, 70, "inventory"); err == nil {
+	if _, err := unwired.Enqueue(context.Background(), nil, pid(7), tid(70), "inventory"); err == nil {
 		t.Fatal("Enqueue on an unwired replica skipped the row (no transaction was needed)")
 	}
-	if app, err := unwired.Enqueue(context.Background(), nil, 7, 70, "github"); app != "" || err != nil {
+	if app, err := unwired.Enqueue(context.Background(), nil, pid(7), tid(70), "github"); app != "" || err != nil {
 		t.Fatalf("Enqueue of a type with no engine = %q, %v", app, err)
 	}
 }
@@ -87,13 +90,13 @@ func TestANilOrTypedNilRemoverIsIgnored(t *testing.T) {
 func TestEnqueueOnAWiredReplicaNeedsTheTransaction(t *testing.T) {
 	t.Parallel()
 	j := New(nil, quiet(), WithRemover(platformops.AppInventory, &fakeRemover{}))
-	if _, err := j.Enqueue(context.Background(), nil, 7, 70, "inventory"); err == nil {
+	if _, err := j.Enqueue(context.Background(), nil, pid(7), tid(70), "inventory"); err == nil {
 		t.Fatal("Enqueue without a transaction succeeded")
 	}
 }
 
 func inventoryRow() row {
-	return row{id: 1, generation: 1, projectID: 7, toolkitID: 70, app: platformops.AppInventory, toolkitType: "inventory"}
+	return row{id: 1, generation: 1, projectID: pid(7), toolkitID: tid(70), app: platformops.AppInventory, toolkitType: "inventory"}
 }
 
 func TestTheEngineAnswersAreClassified(t *testing.T) {
@@ -138,7 +141,7 @@ func TestTheEngineAnswersAreClassified(t *testing.T) {
 			if got.kind == outcomeRetry && got.cause == nil {
 				t.Error("a retry carries no cause")
 			}
-			if len(testCase.remover.calls) != 1 || testCase.remover.calls[0] != [2]int64{7, 70} {
+			if len(testCase.remover.calls) != 1 || testCase.remover.calls[0] != [2]string{pid(7).String(), tid(70).String()} {
 				t.Errorf("remover called with %v", testCase.remover.calls)
 			}
 		})
@@ -163,7 +166,7 @@ func TestAPermanentFailureNotesTheClassNotTheReason(t *testing.T) {
 			t.Fatalf("note %q carries the engine's message (%q)", got.note, leak)
 		}
 	}
-	if !strings.Contains(log.String(), "10.0.7.3:9443") || !strings.Contains(log.String(), "toolkit_id=70") {
+	if !strings.Contains(log.String(), "10.0.7.3:9443") || !strings.Contains(log.String(), "toolkit_id="+tid(70).String()) {
 		t.Fatalf("the raw error and the row's ids are not in the log: %s", log.String())
 	}
 }

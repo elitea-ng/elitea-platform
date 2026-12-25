@@ -9,7 +9,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"strconv"
 	"strings"
 	"sync"
@@ -21,6 +20,9 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
 	"go.opentelemetry.io/otel/sdk/metric/metricdata"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/dbtest"
 )
 
 func ingestOne(t *testing.T, pool *pgxpool.Pool, ing *Ingester, in Input) (Row, Outcome) {
@@ -65,16 +67,17 @@ func seedRun(t *testing.T, pool *pgxpool.Pool, executionID string, projectID, ap
 	t.Helper()
 	ctx := context.Background()
 	bundle := "bundle-" + executionID
+	project, application := testProjectOf(projectID), objectids.ApplicationIDFromTestNumber(uint64(applicationID))
+	dbtest.On(pool).CreateProject(t, project, "signals-"+strconv.FormatInt(projectID, 10))
 	for _, stmt := range []struct {
 		sql  string
 		args []any
 	}{
-		{`INSERT INTO centry.project (id, name, owner_id) VALUES ($1::int, 'signals-'||$1::text, 1) ON CONFLICT DO NOTHING`, []any{projectID}},
 		{`INSERT INTO elitea_runtime.input_bundles
     (input_bundle_id, immutable_version, resource_project_id, media_type,
      manifest_digest, manifest_size, manifest_bytes, created_by)
 VALUES ($1, 'admission:'||$1, $2, 'application/x-protobuf',
-        decode(repeat('61', 32), 'hex'), 1, decode('00', 'hex'), 'actor-1')`, []any{bundle, projectID}},
+        decode(repeat('61', 32), 'hex'), 1, decode('00', 'hex'), 'actor-1')`, []any{bundle, project}},
 		{`INSERT INTO elitea_runtime.execution_jobs (
     execution_id, generation, command_id, tenant_id, resource_project_id,
     projection_project_id, actor_id, principal_ref, capability_id,
@@ -84,7 +87,7 @@ VALUES ($1, 'admission:'||$1, $2, 'application/x-protobuf',
     $1, 1, 'cmd-'||$1, '1', $2, $2, 'actor-1', 'actor-1',
     'agent.execute.application.v1', 'v1', $3,
     decode(repeat('61', 32), 'hex'), 'scope-'||$1, 'key-'||$1, 'RUNNING', 'RUNNING'
-)`, []any{executionID, projectID, bundle}},
+)`, []any{executionID, project, bundle}},
 		{`INSERT INTO elitea_runtime.input_bundle_entries (
     input_bundle_id, entry_id, entry_version, semantic_role, media_type,
     content_digest, content_size, content_reference, classification,
@@ -95,9 +98,9 @@ VALUES ($1, 'admission:'||$1, $2, 'application/x-protobuf',
     execution_id, generation, capability_id, input_bundle_id, request_entry_id,
     client_stream_id, client_message_id, client_execution_generation, sio_event, application_id, release_id
 ) VALUES ($1, 1, 'agent.execute.application.v1', $2, 'request', 'stream-'||$1, 'message-'||$1, '1', 'chat_predict', $3, $4)`,
-			[]any{executionID, bundle, applicationID, releaseID}},
+			[]any{executionID, bundle, application, releaseID}},
 		{`INSERT INTO elitea_runtime.run_step_heads (run_id, project_id, application_id, conversation_uuid)
-VALUES ($1, $2, $3, $4::uuid)`, []any{executionID, projectID, applicationID, conversation}},
+VALUES ($1, $2, $3, $4::uuid)`, []any{executionID, project, application, conversation}},
 	} {
 		if _, err := pool.Exec(ctx, stmt.sql, stmt.args...); err != nil {
 			t.Fatalf("seed run: %v", err)
@@ -191,7 +194,7 @@ func TestIngestAttribution(t *testing.T) {
 		if c.Signal.Attribution != AttributionResolved {
 			t.Fatalf("attribution %q", c.Signal.Attribution)
 		}
-		if c.Target == nil || c.Target.ID != "42" || c.Target.ReleaseID != "8" {
+		if c.Target == nil || c.Target.ID != objectids.ApplicationIDFromTestNumber(42).String() || c.Target.ReleaseID != "8" {
 			t.Fatalf("target %+v, want application 42 release 8", c.Target)
 		}
 		if c.Correlation == nil || c.Correlation.ConversationID != conversation {
@@ -204,7 +207,7 @@ func TestIngestAttribution(t *testing.T) {
 	})
 	t.Run("a run of another project is not attached", func(t *testing.T) {
 		in := validInput()
-		in.ProjectID, in.ExecutionID = 9, "exec-known"
+		in.ProjectID, in.ExecutionID = objectids.ProjectIDFromTestNumber(uint64(9)), "exec-known"
 		row, _ := ingestOne(t, pool, ing, in)
 		c := canonicalOf(t, row)
 		if c.Signal.Attribution != AttributionUnresolved || c.Target != nil || c.Correlation.ConversationID != "" {
@@ -235,7 +238,7 @@ func TestIngestOwnership(t *testing.T) {
 		spans     bool
 		partition string
 	}{
-		{"a control in project B for an actor of project A", "access.authz_denied", DispositionRejected, 31, false, "31"},
+		{"a control in project B for an actor of project A", "access.authz_denied", DispositionRejected, 31, false, "00000000-0000-0000-0000-000000000031"},
 		{"no project (a failed sign-in)", "access.authn_failed", DispositionRejected, 0, false, PlatformPartition},
 		{"a platform signal", "platform.signal_dropped", DispositionObserved, 31, false, PlatformPartition},
 		{"a derived signal across projects", "access.authz_denied", DispositionRejected, 31, true, PlatformPartition},
@@ -244,12 +247,12 @@ func TestIngestOwnership(t *testing.T) {
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			in := validInput()
-			in.Type, in.Disposition, in.ProjectID, in.SpansProjects = c.typ, c.d, objectids.ProjectIDFromInt64(c.project), c.spans
+			in.Type, in.Disposition, in.ProjectID, in.SpansProjects = c.typ, c.d, objectids.ProjectIDFromTestNumber(uint64(c.project)), c.spans
 			in.Actor = InputActor{Type: "user", UserID: actorOfProjectA, Role: "subject"}
 			row, _ := ingestOne(t, pool, ing, in)
 			cf := canonicalOf(t, row)
-			if row.Partition != c.partition || strconv.FormatInt(cf.ProjectID.Int64(), 10) != c.partition {
-				t.Fatalf("partition %s project %d, want %s", row.Partition, cf.ProjectID, c.partition)
+			if row.Partition != c.partition || cf.ProjectGUID != c.partition {
+				t.Fatalf("partition %s project %s, want %s", row.Partition, cf.ProjectGUID, c.partition)
 			}
 			if !surrogateForm(cf.Actor.ID) || cf.Actor.Type != "user" {
 				t.Fatalf("actor %+v is not a pseudonym", cf.Actor)
@@ -282,7 +285,7 @@ func TestIngestErasurePendingWithholdsThePerson(t *testing.T) {
 		t.Fatal(err)
 	}
 	in := validInput()
-	in.ProjectID, in.ClientKey = 12, "203.0.113.9"
+	in.ProjectID, in.ClientKey = objectids.ProjectIDFromTestNumber(uint64(12)), "203.0.113.9"
 	in.Actor = InputActor{Type: "user", UserID: pendingUser, Role: "affected"}
 	in.Provenance = &InputProvenance{Kind: "attachment", AuthorUserID: pendingUser, Content: []byte("untrusted part")}
 	row, out := ingestOne(t, pool, ing, in)
@@ -297,7 +300,7 @@ func TestIngestErasurePendingWithholdsThePerson(t *testing.T) {
 		t.Fatalf("provenance %+v", c.Signal.Provenance)
 	}
 	want, err := DedupKey(testKeys(), DedupFields{
-		Type: in.Type, ProjectID: 12, Disposition: in.Disposition, ClientKey: in.ClientKey,
+		Type: in.Type, ProjectID: objectids.ProjectIDFromTestNumber(uint64(12)), Disposition: in.Disposition, ClientKey: in.ClientKey,
 	})
 	if err != nil || c.Signal.DedupKey != want {
 		t.Fatalf("dedup key %q, want the key with no subject %q (%v)", c.Signal.DedupKey, want, err)
@@ -330,7 +333,7 @@ func TestIngestInARolledBackTransactionLeavesNothing(t *testing.T) {
 			seq  int64
 			hash []byte
 		)
-		if err := pool.QueryRow(ctx, `SELECT last_seq, last_hash FROM elitea_runtime.security_signal_heads WHERE partition = '7'`).Scan(&seq, &hash); err != nil {
+		if err := pool.QueryRow(ctx, `SELECT last_seq, last_hash FROM elitea_runtime.security_signal_heads WHERE partition = '00000000-0000-0000-0000-000000000007'`).Scan(&seq, &hash); err != nil {
 			t.Fatal(err)
 		}
 		return seq, hash
@@ -398,7 +401,7 @@ func TestIngestChainVerifiesAfterMixedIngests(t *testing.T) {
 	projects := []int64{0, 51, 52}
 	inputFor := func(n int) Input {
 		in := validInput()
-		in.ProjectID = objectids.ProjectIDFromInt64(projects[n%3])
+		in.ProjectID = objectids.ProjectIDFromTestNumber(uint64(projects[n%3]))
 		switch n % 5 {
 		case 0:
 			in.Type, in.Disposition = "access.authz_denied", DispositionRejected
@@ -458,7 +461,7 @@ func TestIngestChainVerifiesAfterMixedIngests(t *testing.T) {
 		t.Fatalf("%d rows, want %d", n, stored)
 	}
 	for _, p := range projects {
-		partition := PartitionFor(objectids.ProjectIDFromInt64(p))
+		partition := PartitionFor(objectids.ProjectIDFromTestNumber(uint64(p)))
 		report := verifyEpoch(t, pool, partition, 1)
 		if report.Break != nil || report.Checked == 0 {
 			t.Fatalf("partition %s: %+v", partition, report)
@@ -581,7 +584,8 @@ func TestIngestBatchOfRedeliveriesOnly(t *testing.T) {
 // authorRecords are the tenant rows of one project that the author tests
 // name: attachments of two users, a skill version, a message of an agent.
 type authorRecords struct {
-	otherAttachment, ownAttachment, skillVersion, agentMessage int64
+	otherAttachment, ownAttachment, agentMessage int64
+	skillVersion                                 string
 }
 
 const (
@@ -594,10 +598,8 @@ const (
 func seedAuthorRecords(t *testing.T, pool *pgxpool.Pool, projectID int64) authorRecords {
 	t.Helper()
 	ctx := context.Background()
-	schema := pgx.Identifier{"p_" + strconv.FormatInt(projectID, 10)}.Sanitize()
-	if _, err := pool.Exec(ctx, `SELECT create_tenant_schema($1)`, "p_"+strconv.FormatInt(projectID, 10)); err != nil {
-		t.Fatalf("create tenant schema: %v", err)
-	}
+	dbtest.On(pool).CreateProject(t, testProjectOf(projectID), "authors-"+strconv.FormatInt(projectID, 10))
+	schema := dbtest.On(pool).Schema(testProjectOf(projectID))
 	participant := func(entity string, meta string) int64 {
 		var id int64
 		if err := pool.QueryRow(ctx, fmt.Sprintf(`INSERT INTO %s.chat_participants (entity_name, entity_meta) VALUES ($1, $2::jsonb) RETURNING id`, schema),
@@ -632,12 +634,12 @@ func seedAuthorRecords(t *testing.T, pool *pgxpool.Pool, projectID int64) author
 	r.otherAttachment = attachment(group(uploader))
 	r.ownAttachment = attachment(group(actor))
 	r.agentMessage = group(agent)
-	var skillID int64
-	if err := pool.QueryRow(ctx, fmt.Sprintf(`INSERT INTO %s.skills (name, description, owner_id, author_id, created_at) VALUES ('s', 'd', $1, $2, (now() AT TIME ZONE 'UTC')) RETURNING id`, schema),
-		projectID, authorUploaderUserID).Scan(&skillID); err != nil {
+	var skillID string
+	if err := pool.QueryRow(ctx, fmt.Sprintf(`INSERT INTO %s.skills (name, description, owner_id, author_id, created_at) VALUES ('s', 'd', $1, $2, (now() AT TIME ZONE 'UTC')) RETURNING id::text`, schema),
+		testProjectOf(projectID), authorUploaderUserID).Scan(&skillID); err != nil {
 		t.Fatalf("seed skill: %v", err)
 	}
-	if err := pool.QueryRow(ctx, fmt.Sprintf(`INSERT INTO %s.skill_versions (skill_id, instructions, author_id, created_at) VALUES ($1, 'x', $2, (now() AT TIME ZONE 'UTC')) RETURNING id`, schema),
+	if err := pool.QueryRow(ctx, fmt.Sprintf(`INSERT INTO %s.skill_versions (skill_id, instructions, author_id, created_at) VALUES ($1::uuid, 'x', $2, (now() AT TIME ZONE 'UTC')) RETURNING id::text`, schema),
 		skillID, authorUploaderUserID).Scan(&r.skillVersion); err != nil {
 		t.Fatalf("seed skill version: %v", err)
 	}
@@ -654,9 +656,14 @@ func surrogateOf(t *testing.T, pool *pgxpool.Pool, userID int64) string {
 }
 
 func authorInput(kind string, recordID int64) Input {
+	return authorInputOf(kind, strconv.FormatInt(recordID, 10))
+}
+
+// authorInputOf names the source record by its text: a number or a GUID.
+func authorInputOf(kind, record string) Input {
 	in := validInput()
 	in.Actor = InputActor{Type: "user", UserID: authorActorUserID, Role: "affected"}
-	in.Provenance = &InputProvenance{Kind: kind, SourceRecordID: strconv.FormatInt(recordID, 10)}
+	in.Provenance = &InputProvenance{Kind: kind, SourceRecordID: record}
 	return in
 }
 
@@ -684,7 +691,7 @@ func TestIngestResolvesTheAuthorFromMainsRecords(t *testing.T) {
 	}
 
 	// A skill version: its author.
-	row, _ = ingestOne(t, pool, ing, authorInput("skill", records.skillVersion))
+	row, _ = ingestOne(t, pool, ing, authorInputOf("skill", records.skillVersion))
 	if pv := canonicalOf(t, row).Signal.Provenance; pv.Author != surrogateOf(t, pool, authorUploaderUserID) || pv.SelfSupplied == nil || *pv.SelfSupplied {
 		t.Fatalf("skill: %+v", pv)
 	}
@@ -704,10 +711,14 @@ func TestIngestResolvesTheAuthorFromMainsRecords(t *testing.T) {
 	// author and self_supplied do not survive a named record.
 	self := true
 	for name, in := range map[string]Input{
-		"unknown attachment":       authorInput("attachment", 999999),
-		"agent message":            authorInput("participant_message", records.agentMessage),
-		"sub-agent brief":          authorInput("subagent_brief", records.otherAttachment),
-		"project without a schema": func() Input { in := authorInput("attachment", records.otherAttachment); in.ProjectID = 8; return in }(),
+		"unknown attachment": authorInput("attachment", 999999),
+		"agent message":      authorInput("participant_message", records.agentMessage),
+		"sub-agent brief":    authorInput("subagent_brief", records.otherAttachment),
+		"project without a schema": func() Input {
+			in := authorInput("attachment", records.otherAttachment)
+			in.ProjectID = objectids.ProjectIDFromTestNumber(uint64(8))
+			return in
+		}(),
 		"producer's author overruled": func() Input {
 			in := authorInput("attachment", 999998)
 			in.Provenance.AuthorUserID, in.Provenance.SelfSupplied = authorUploaderUserID, &self
@@ -804,7 +815,7 @@ func TestIngestKeepsOnlyAnAccountThatMatched(t *testing.T) {
 	ing := newTestIngester()
 	signIn := func(identifier string) Input {
 		in := validInput()
-		in.Type, in.Disposition, in.ProjectID = "access.authn_failed", DispositionRejected, 0
+		in.Type, in.Disposition, in.ProjectID = "access.authn_failed", DispositionRejected, objectids.ProjectIDFromTestNumber(uint64(0))
 		in.Actor = InputActor{Type: "unknown", Role: "subject"}
 		in.AccountIdentifier = identifier
 		return in
@@ -841,7 +852,7 @@ func TestAFailedSignInNamesAKnownAccountAsItsTarget(t *testing.T) {
 	ing := newTestIngester()
 	signIn := func(identifier string) Input {
 		in := validInput()
-		in.Type, in.Disposition, in.ProjectID = "access.authn_failed", DispositionRejected, 0
+		in.Type, in.Disposition, in.ProjectID = "access.authn_failed", DispositionRejected, objectids.ProjectIDFromTestNumber(uint64(0))
 		in.Actor = InputActor{Type: "unknown", Role: "subject"}
 		in.AccountIdentifier, in.AccountIsTarget = identifier, true
 		in.ClientKey = "203.0.113.7"
@@ -872,7 +883,7 @@ func TestTwoPeopleWhoAddEachOtherNeverDeadlock(t *testing.T) {
 	ctx := context.Background()
 	membership := func(actor, recipient int64) Input {
 		return Input{
-			EventID: uuid.NewString(), Time: time.Date(2026, 12, 3, 9, 0, 0, 0, time.UTC), ProjectID: 4,
+			EventID: uuid.NewString(), Time: time.Date(2026, 12, 3, 9, 0, 0, 0, time.UTC), ProjectID: objectids.ProjectIDFromTestNumber(uint64(4)),
 			Actor:        InputActor{Type: "user", UserID: actor, Role: "subject"},
 			TargetUserID: recipient,
 			Type:         TypeAdminMembershipGranted, Disposition: DispositionObserved, AttributeValue: RatingDefault,

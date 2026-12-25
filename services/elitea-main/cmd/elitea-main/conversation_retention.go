@@ -3,7 +3,6 @@ package main
 import (
 	"context"
 	"log/slog"
-	"strconv"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -41,7 +40,7 @@ func startConversationRetention(
 			converted = append(converted, v2convs.AttachmentRef{Bucket: ref.Bucket, Name: ref.Name})
 		}
 		return v2convs.DeleteStoredAttachments(ctx, objectStore, attachmentStore,
-			strconv.FormatInt(projectID.Int64(), 10), converted)
+			projectID.String(), converted)
 	}
 	// Fail closed: an unreadable maintenance switch stops the pass.
 	gate := func(ctx context.Context) (bool, error) {

@@ -69,7 +69,7 @@ func EgressRefusalInput(r egress.Refusal, userID int64, at time.Time) (Input, bo
 	in := Input{
 		EventID:       uuid.NewString(),
 		Time:          at.UTC(),
-		ProjectID:     max(r.ProjectID, 0),
+		ProjectID:     r.ProjectID,
 		Type:          TypeEgressHostRefused,
 		Disposition:   DispositionBlocked,
 		Labels:        []string{LabelReason + reason, LabelSurface + string(r.Surface)},

@@ -25,6 +25,7 @@ elitea-repo-ingest = { path = "../../libs/rust/repo-ingest" }
 elitea-platform-rpc = { path = "../../libs/rust/platform-rpc" }
 elitea-engine-sidecar = { path = "../../libs/rust/engine-sidecar" }
 elitea-graph-algos = { path = "../../libs/rust/graph-algos" }
+elitea-object-ids = { path = "../../libs/rust/object-ids" }
 elitea-pg-migrate = { path = "../../libs/rust/pg-migrate" }
 # The untrusted-content envelope writer (ADR-0058 E1.7b #2648): repository
 # and wiki text in the prompts is wrapped as the worker wraps it, without
@@ -72,7 +73,7 @@ serde_json = { version = "=1.0.157", features = ["preserve_order", "float_roundt
 # compile-time database), no migrate feature (the ledger is `migrate.py`'s,
 # ported in `storage::migrate`). TLS through rustls with aws-lc-rs, the
 # provider the tree already carries for gix/reqwest.
-sqlx = { version = "=0.9.1", default-features = false, features = ["json", "postgres", "runtime-tokio", "tls-rustls-aws-lc-rs"] }
+sqlx = { version = "=0.9.1", default-features = false, features = ["json", "postgres", "runtime-tokio", "tls-rustls-aws-lc-rs", "uuid"] }
 thiserror = "=2.0.21"
 tokio = { version = "=1.55.0", features = ["fs", "io-std", "io-util", "macros", "net", "process", "rt", "rt-multi-thread", "signal", "sync", "time"] }
 tokio-stream = { version = "=0.1.19", features = ["sync"] }
@@ -91,8 +92,9 @@ tokio = { version = "=1.55.0", features = ["test-util"] }
 elitea-model-rpc = { path = "../../libs/rust/model-rpc", features = ["testing"] }
 # The artifact store served beside it (tests/native_generate.rs).
 elitea-platform-rpc = { path = "../../libs/rust/platform-rpc", features = ["testing"] }
-# The project id the fake store is keyed by (ADR-0068).
-elitea-object-ids = { path = "../../libs/rust/object-ids" }
+# The project id the fake store is keyed by (ADR-0068), and test ids such as
+# `ProjectId::from_test_number(7)`.
+elitea-object-ids = { path = "../../libs/rust/object-ids", features = ["fixtures"] }
 # elitea-vector's in-process fake (`testing::FakeVector`): the remote dense
 # backend is exercised over real gRPC without Qdrant.
 elitea-vector-index = { path = "../../libs/rust/vector-index", default-features = false, features = ["tls-aws-lc", "test-server"] }

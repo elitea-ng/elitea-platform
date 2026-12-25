@@ -43,7 +43,7 @@
 import * as zod from "zod";
 
 export const UnpinAgentToolkitParams = zod.object({
-  project_id: zod.int().min(1).optional(),
+  project_id: zod.uuid().optional(),
 });
 
 export type UnpinAgentToolkitParams = zod.input<typeof UnpinAgentToolkitParams>;

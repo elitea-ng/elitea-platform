@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"strconv"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/db/sqlcgen"
@@ -215,7 +214,7 @@ func (e pgxExecutor) ResolveCurrentApplicationVersionDetails(
 
 func (e pgxExecutor) ResolveCurrentApplicationNestingNode(
 	ctx context.Context,
-	versionKey int32,
+	versionKey objectids.ApplicationVersionID,
 ) (sqlcgen.ResolveCurrentApplicationNestingNodeRow, error) {
 	return sqlcgen.New(e.queryer).ResolveCurrentApplicationNestingNode(ctx, versionKey)
 }
@@ -231,14 +230,14 @@ func (e pgxExecutor) CountConversationAgentParticipants(
 	ctx context.Context,
 	conversationUUID pgtype.UUID,
 ) (int32, error) {
-	return sqlcgen.New(e.queryer).CountConversationAgentParticipants(ctx, conversationUUID)
+	return sqlcgen.New(e.queryer).CountConversationAgentParticipants(ctx, pgID[objectids.ConversationID](conversationUUID))
 }
 
 func (e pgxExecutor) CurrentConversationResponseSettling(
 	ctx context.Context,
 	conversationUUID pgtype.UUID,
 ) (bool, error) {
-	return sqlcgen.New(e.queryer).CurrentConversationResponseSettling(ctx, conversationUUID)
+	return sqlcgen.New(e.queryer).CurrentConversationResponseSettling(ctx, pgID[objectids.ConversationID](conversationUUID))
 }
 
 // LocalWorkThreadFence answers whether the conversation (in the project
@@ -255,9 +254,9 @@ func (e pgxExecutor) LocalWorkThreadFence(ctx context.Context, projectID objecti
 	err := e.queryer.QueryRow(ctx, `
 SELECT c.source = 'local_work',
        COALESCE((SELECT h.state FROM elitea_runtime.workspace_handoffs AS h
-                 WHERE h.project_id = $2 AND h.conversation_uuid = c.uuid
+                 WHERE h.project_id = $2 AND h.conversation_uuid = c.id
                    AND h.state IN ('CLOUD_IDLE', 'CLOUD_RUNNING') AND NOT h.reclaim_pending), '')
-FROM chat_conversations AS c WHERE c.uuid = $1`,
+FROM chat_conversations AS c WHERE c.id = $1`,
 		conversationUUID, projectID,
 	).Scan(&localWork, &state)
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -272,7 +271,7 @@ FROM chat_conversations AS c WHERE c.uuid = $1`,
 func (e pgxExecutor) LocalChildConversation(ctx context.Context, conversationUUID pgtype.UUID) (bool, error) {
 	var child bool
 	err := e.queryer.QueryRow(ctx,
-		`SELECT c.source = `+childSourceLiteral+` FROM chat_conversations AS c WHERE c.uuid = $1`,
+		`SELECT c.source = `+childSourceLiteral+` FROM chat_conversations AS c WHERE c.id = $1`,
 		conversationUUID,
 	).Scan(&child)
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -286,16 +285,16 @@ func (e pgxExecutor) LocalChildConversation(ctx context.Context, conversationUUI
 // handoffID is HANDING_OFF at epoch and not expired: the turn that send
 // continues with may be resolved (ADR-0045 decision 8).
 func (e pgxExecutor) HandingOffFence(
-	ctx context.Context, projectID objectids.ProjectID, conversationUUID pgtype.UUID, handoffID string, epoch int64,
+	ctx context.Context, projectID objectids.ProjectID, conversationUUID objectids.ConversationID, handoffID string, epoch int64,
 ) (bool, error) {
 	var handingOff bool
 	err := e.queryer.QueryRow(ctx, `
 SELECT c.source = 'local_work' AND EXISTS (
     SELECT 1 FROM elitea_runtime.workspace_handoffs AS h
-    WHERE h.project_id = $2 AND h.conversation_uuid = c.uuid AND h.handoff_id::text = $3
+    WHERE h.project_id = $2 AND h.conversation_uuid = c.id AND h.handoff_id::text = $3
       AND h.state = 'HANDING_OFF' AND h.epoch = $4
       AND (h.expires_at IS NULL OR h.expires_at > clock_timestamp()))
-FROM chat_conversations AS c WHERE c.uuid = $1`,
+FROM chat_conversations AS c WHERE c.id = $1`,
 		conversationUUID, projectID, handoffID, epoch,
 	).Scan(&handingOff)
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -458,15 +457,17 @@ func (s *postgresProjectStore) WithinProjectTx(ctx context.Context, projectID ob
 	if fn == nil {
 		return errors.New("project transaction callback is required")
 	}
-	return s.executor.WithinTx(ctx, tenant.Project{ID: projectID.Int64()}, opts, func(ctx context.Context, tx pgx.Tx) error {
+	return s.executor.WithinTx(ctx, tenant.Project{ID: projectID}, opts, func(ctx context.Context, tx pgx.Tx) error {
 		return fn(pgxExecutor{queryer: tx})
 	})
 }
 
-func parseProjectID(value string) (int64, error) {
-	projectID, err := strconv.ParseInt(value, 10, 64)
-	if err != nil || projectID <= 0 || strconv.FormatInt(projectID, 10) != value {
-		return 0, errors.New("project ID must be a canonical positive integer")
+// parseProjectID reads the canonical GUID text of a project. Anything else (a
+// number, upper case, the nil GUID) names no project.
+func parseProjectID(value string) (objectids.ProjectID, error) {
+	projectID, err := objectids.ParseProjectID(value)
+	if err != nil || !projectID.Valid() {
+		return objectids.ProjectID{}, errors.New("project ID must be a canonical GUID")
 	}
 	return projectID, nil
 }
@@ -474,7 +475,7 @@ func parseProjectID(value string) (int64, error) {
 // parseProjectIdentity is parseProjectID for a caller that holds the typed id.
 func parseProjectIdentity(value string) (objectids.ProjectID, error) {
 	projectID, err := parseProjectID(value)
-	return objectids.ProjectIDFromInt64(projectID), err
+	return projectID, err
 }
 
 func (e pgxExecutor) FinalizeCurrentAgentMixedPause(ctx context.Context, arg sqlcgen.FinalizeCurrentAgentMixedPauseParams) (int64, error) {

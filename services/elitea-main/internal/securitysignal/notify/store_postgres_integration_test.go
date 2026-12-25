@@ -13,80 +13,30 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"io/fs"
-	"os"
 	"slices"
 	"testing"
-	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db"
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/migrate"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/dbtest"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/legacyrbac"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal/notify"
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/testpg"
 	migrations "github.com/elitea-ng/elitea-platform/services/elitea-main/migrations"
 )
 
 const routesMigration = "shared/0338_security_signal_notification_routes.sql"
 
-// newCorpusPool is an isolated database with the bootstrap schema and every
-// shared migration applied.
+// newCorpusPool is an isolated database in the shape the converted catalog has
+// (the shared migrations, then the switch to GUIDs as a fresh install does it).
 func newCorpusPool(t *testing.T) *pgxpool.Pool {
 	t.Helper()
-	const environment = "ELITEA_TEST_DATABASE_URL"
-	databaseURL := testpg.DSN(os.Getenv(environment))
-	if databaseURL == "" {
-		t.Skipf("set %s to run the PostgreSQL service-integration test", environment)
-	}
-	ctx, cancel := context.WithTimeout(context.Background(), 120*time.Second)
-	defer cancel()
-	adminConfig, err := pgxpool.ParseConfig(databaseURL)
-	if err != nil {
-		t.Fatalf("parse %s: %v", environment, err)
-	}
-	adminConfig.MaxConns = 2
-	adminPool, err := pgxpool.NewWithConfig(ctx, adminConfig)
-	if err != nil {
-		t.Fatalf("open PostgreSQL admin pool: %v", err)
-	}
-	databaseName := fmt.Sprintf("elitea_notify_routes_it_%d_%d", os.Getpid(), time.Now().UnixNano())
-	quoted := pgx.Identifier{databaseName}.Sanitize()
-	if _, err := adminPool.Exec(ctx, "CREATE DATABASE "+quoted); err != nil {
-		adminPool.Close()
-		t.Fatalf("create isolated integration database: %v", err)
-	}
-	testConfig := adminConfig.Copy()
-	testConfig.ConnConfig.Database = databaseName
-	testConfig.MaxConns = 4
-	pool, err := pgxpool.NewWithConfig(ctx, testConfig)
-	if err != nil {
-		_, _ = adminPool.Exec(context.Background(), "DROP DATABASE "+quoted+" WITH (FORCE)")
-		adminPool.Close()
-		t.Fatalf("open isolated integration database: %v", err)
-	}
-	t.Cleanup(func() {
-		pool.Close()
-		dropCtx, dropCancel := context.WithTimeout(context.Background(), 120*time.Second)
-		defer dropCancel()
-		if _, err := adminPool.Exec(dropCtx, "DROP DATABASE "+quoted+" WITH (FORCE)"); err != nil {
-			t.Errorf("drop isolated integration database: %v", err)
-		}
-		adminPool.Close()
-	})
-	if err := db.RunMigrations(ctx, pool); err != nil {
-		t.Fatalf("apply the bootstrap schema: %v", err)
-	}
-	if err := migrate.New(pool, migrations.Files).ApplyShared(ctx); err != nil {
-		t.Fatalf("apply shared migrations: %v", err)
-	}
-	return pool
+	return dbtest.New(t).Pool
 }
 
 func count(t *testing.T, pool *pgxpool.Pool, query string, args ...any) int {
@@ -271,19 +221,20 @@ ON CONFLICT (user_id, role_id) DO NOTHING`, user, role, mode)
 // grantProjectView gives user a project role holding
 // security.signals.project.view in project (created when missing), the
 // grant the recipient scope (scope.go) asks the resolver about.
-func grantProjectView(t *testing.T, pool *pgxpool.Pool, user, project int64) {
+func grantProjectView(t *testing.T, pool *pgxpool.Pool, user, number int64) {
 	t.Helper()
 	ctx := context.Background()
+	project := objectids.ProjectIDFromTestNumber(uint64(number))
 	if _, err := pool.Exec(ctx, `
-INSERT INTO centry.project (id, name, owner_id) VALUES ($1::bigint, 'signal-scope-' || $1::bigint::text, $2::bigint)
-ON CONFLICT (id) DO NOTHING`, project, user); err != nil {
-		t.Fatalf("create project %d: %v", project, err)
+INSERT INTO centry.project (id, name, owner_id) VALUES ($1, 'signal-scope-' || $3::bigint::text, $2::bigint)
+ON CONFLICT (id) DO NOTHING`, project, user, number); err != nil {
+		t.Fatalf("create project %d: %v", number, err)
 	}
 	var role int64
 	if err := pool.QueryRow(ctx, `
-INSERT INTO public.auth_core__project_role (project_id, name) VALUES ($1::bigint, 'signal_viewer_' || $2::bigint::text) RETURNING id`,
+INSERT INTO public.auth_core__project_role (project_id, name) VALUES ($1, 'signal_viewer_' || $2::bigint::text) RETURNING id`,
 		project, user).Scan(&role); err != nil {
-		t.Fatalf("create the viewer role of %d in %d: %v", user, project, err)
+		t.Fatalf("create the viewer role of %d in %d: %v", user, number, err)
 	}
 	if _, err := pool.Exec(ctx, `
 INSERT INTO public.auth_core__project_role_permission (project_id, role_id, permission) VALUES ($1, $2, $3)`,
@@ -382,7 +333,7 @@ WHERE r.mode = 'administration' AND r.name = 'security_auditor'`) != 0 {
 	// Resolve: a high signal of medium confidence reaches them through the
 	// default route; one of low confidence matches no route.
 	resolved, err := store.Resolve(ctx, notify.SignalView{
-		Type: "prompt.injection", Category: "prompt", Severity: "high", Confidence: "medium", ProjectID: 3,
+		Type: "prompt.injection", Category: "prompt", Severity: "high", Confidence: "medium", ProjectID: objectids.ProjectIDFromTestNumber(3),
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -391,7 +342,7 @@ WHERE r.mode = 'administration' AND r.name = 'security_auditor'`) != 0 {
 		t.Fatalf("Resolve = %+v", resolved)
 	}
 	resolved, err = store.Resolve(ctx, notify.SignalView{
-		Type: "prompt.injection", Category: "prompt", Severity: "high", Confidence: "low", ProjectID: 3,
+		Type: "prompt.injection", Category: "prompt", Severity: "high", Confidence: "low", ProjectID: objectids.ProjectIDFromTestNumber(3),
 	})
 	if err != nil || len(resolved) != 0 {
 		t.Fatalf("a high signal of low confidence resolved %+v (err %v)", resolved, err)
@@ -438,7 +389,7 @@ func TestRouteCRUDRoundTrips(t *testing.T) {
 	created, err := store.CreateRoute(ctx, notify.Route{
 		Name: "Prompt attacks, project 7", Enabled: true,
 		MinSeverity: securitysignal.SeverityMedium, MinConfidence: securitysignal.ConfidenceHigh,
-		Categories: []string{"prompt"}, ProjectIDs: []objectids.ProjectID{7},
+		Categories: []string{"prompt"}, ProjectIDs: []objectids.ProjectID{objectids.ProjectIDFromTestNumber(7)},
 		Recipients:     notify.Recipients{Kind: notify.RecipientRoles, Roles: []string{"security_auditor"}},
 		Channels:       []notify.Channel{notify.ChannelWebPush},
 		RateCapPerHour: 5,
@@ -447,7 +398,7 @@ func TestRouteCRUDRoundTrips(t *testing.T) {
 		t.Fatal(err)
 	}
 	got, err := store.GetRoute(ctx, created.ID)
-	if err != nil || got.Name != created.Name || !slices.Equal(got.ProjectIDs, []objectids.ProjectID{7}) || got.IsDefault {
+	if err != nil || got.Name != created.Name || !slices.Equal(got.ProjectIDs, []objectids.ProjectID{objectids.ProjectIDFromTestNumber(7)}) || got.IsDefault {
 		t.Fatalf("GetRoute = %+v (err %v)", got, err)
 	}
 	got.RateCapPerHour, got.Enabled = 9, false

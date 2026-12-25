@@ -44,7 +44,7 @@ export interface ToolkitConversation {
 }
 
 interface ConversationRow {
-  readonly id?: string | number;
+  readonly id?: string;
   readonly name?: unknown;
   readonly updated_at?: unknown;
   readonly meta?: Readonly<Record<string, unknown>> | undefined;
@@ -52,8 +52,8 @@ interface ConversationRow {
 
 /** Which toolkit's conversations, and where its rows keep their chat key. */
 export interface ToolkitConversationScope {
-  readonly projectId: ProjectId | string;
-  readonly toolkitId: ToolkitId | string;
+  readonly projectId: ProjectId;
+  readonly toolkitId: ToolkitId;
   /** The conversation `source` the facade files them under. */
   readonly source: 'deepwiki' | 'inventory';
   /** The `meta` field holding the chat key (`wiki_chat_key`, `chat_key`). */
@@ -163,7 +163,7 @@ function textOf(group: MessageGroupWire): string {
 
 /** One conversation's newest groups, oldest first. */
 export async function loadStoredGroups(
-  projectId: ProjectId | string,
+  projectId: ProjectId,
   conversationId: string,
 ): Promise<readonly StoredGroup[]> {
   const query = new URLSearchParams({ messages_limit: String(TRANSCRIPT_LIMIT), sort_order: 'desc' });
@@ -182,7 +182,7 @@ export async function loadStoredGroups(
  * Delete one stored conversation, through the ordinary conversation delete.
  * The route answers 204 with no body, so there is nothing to unwrap.
  */
-export async function deleteToolkitConversation(projectId: ProjectId | string, conversationId: string): Promise<void> {
+export async function deleteToolkitConversation(projectId: ProjectId, conversationId: string): Promise<void> {
   await eliteaFetch(`/elitea_core/conversation/prompt_lib/${String(projectId)}/${conversationId}`, {
     method: 'DELETE',
   });

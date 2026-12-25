@@ -73,7 +73,7 @@ function useCatalogue(items: readonly Record<string, unknown>[] = []): void {
       HttpResponse.json({
         items,
         total: items.length,
-        public_project_id: 1,
+        public_project_id: '00000001-0000-4000-8001-000000000000',
         model_types: MODEL_TYPES,
         credential_names: ['platform-openai'],
       }),

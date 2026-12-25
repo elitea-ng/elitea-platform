@@ -346,7 +346,7 @@ func reconcileProjectEnrollment(
 	userID int32,
 	decision identity.ProjectEnrollmentDecision,
 ) error {
-	if !decision.Eligible || decision.ProjectID == 0 {
+	if !decision.Eligible || decision.ProjectID.IsZero() {
 		return nil
 	}
 
@@ -361,7 +361,7 @@ func reconcileProjectEnrollment(
 		}
 	}
 	if _, err := queries.AssignExistingProjectRoles(ctx, sqlcgen.AssignExistingProjectRolesParams{
-		ProjectID: int32(decision.ProjectID.Int64()),
+		ProjectID: decision.ProjectID,
 		UserID:    userID,
 		RoleNames: roles,
 	}); err != nil {

@@ -8,21 +8,22 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
-	code "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/codesandbox"
-	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgconn"
 	"io"
 	"os"
 	"strings"
 	"testing"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
+	code "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/codesandbox"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 
 	configurationapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/configurations"
 	toolkitexecution "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/toolkitexecution"
 )
 
 func workspaceSelectionFixture() CodeWorkspaceSelection {
-	return CodeWorkspaceSelection{12, strings.Repeat("1", 64), "123", strings.Repeat("2", 40), CodeWorkspaceRead, []string{"src"}}
+	return CodeWorkspaceSelection{objectids.ToolkitIDFromTestNumber(12), strings.Repeat("1", 64), "123", strings.Repeat("2", 40), CodeWorkspaceRead, []string{"src"}}
 }
 func workspaceFilesFixture() []CodeWorkspaceFile {
 	digest := sha256.Sum256([]byte("hello"))
@@ -158,7 +159,7 @@ type workspaceTestToolkit struct {
 
 func (r *workspaceTestToolkit) GetCurrentMCPToolkit(_ context.Context, p objectids.ProjectID, a int32, id objectids.ToolkitID) (toolkitexecution.CurrentMCPToolkitSnapshot, bool, error) {
 	r.calls++
-	if p != 7 || a != 9 || id != 12 {
+	if p != objectids.ProjectIDFromTestNumber(7) || a != 9 || id != objectids.ToolkitIDFromTestNumber(12) {
 		return toolkitexecution.CurrentMCPToolkitSnapshot{}, false, nil
 	}
 	return r.row, true, nil
@@ -170,7 +171,7 @@ type workspaceTestSettings struct {
 }
 
 func (s *workspaceTestSettings) Resolve(_ context.Context, r configurationapp.CurrentToolkitSettingsRequest) (map[string]any, error) {
-	if r.ProjectID != 7 || r.UserID != 9 {
+	if r.ProjectID != objectids.ProjectIDFromTestNumber(7) || r.UserID != 9 {
 		return nil, ErrContentUnauthorized
 	}
 	if r.Mode == configurationapp.CurrentToolkitSettingsClaimMode {
@@ -243,7 +244,7 @@ type workspaceTestHarness struct {
 func newWorkspaceTestHarness(t *testing.T) workspaceTestHarness {
 	t.Helper()
 	authorizer := &workspaceTestAuthorizer{}
-	toolkit := &workspaceTestToolkit{row: toolkitexecution.CurrentMCPToolkitSnapshot{ID: 12, Type: "github", Name: "saved repository", Settings: map[string]any{}, Meta: map[string]any{}}}
+	toolkit := &workspaceTestToolkit{row: toolkitexecution.CurrentMCPToolkitSnapshot{ID: objectids.ToolkitIDFromTestNumber(12), Type: "github", Name: "saved repository", Settings: map[string]any{}, Meta: map[string]any{}}}
 	settings := &workspaceTestSettings{references: map[string]any{"selected_tools": []any{"read_file"}}}
 	capability := &workspaceTestCapability{files: []CodeRepositoryFile{{workspaceFilesFixture()[0], []byte("hello")}}}
 	objects := &workspaceTestObjects{files: map[string][]byte{}}
@@ -282,7 +283,7 @@ func newWorkspaceTestHarness(t *testing.T) workspaceTestHarness {
 		t.Fatal(err)
 	}
 	reference := code.OriginalVisitRef{VisitID: strings.Repeat("c", 64), Revision: 1, DigestSHA256: strings.Repeat("d", 64)}
-	authorizer.visit = OriginalCodeVisit{TenantID: "fixture-tenant", ResourceProjectID: 7, ProjectionProjectID: 7, ActorID: 9, Reference: reference, ExecutionID: "original-execution", OriginalGeneration: 3, ActivationID: strings.Repeat("a", 64), NodeID: "code", GraphThread: "original-thread", Step: 2, Attempt: 1,
+	authorizer.visit = OriginalCodeVisit{TenantID: "fixture-tenant", ResourceProjectID: objectids.ProjectIDFromTestNumber(7), ProjectionProjectID: objectids.ProjectIDFromTestNumber(7), ActorID: 9, Reference: reference, ExecutionID: "original-execution", OriginalGeneration: 3, ActivationID: strings.Repeat("a", 64), NodeID: "code", GraphThread: "original-thread", Step: 2, Attempt: 1,
 		SourceSHA256: workspaceContentSHA256([]byte(prepared.Source)), InputSHA256: workspaceContentSHA256(prepared.Input), Language: prepared.Language, ImageDigest: prepared.ImageDigest, PolicyRevision: prepared.PolicyRevision, TimeoutSeconds: prepared.TimeoutSeconds,
 		Declaration: SavedCodeDeclaration{Workspace: originalWorkspace}}
 	return workspaceTestHarness{service, CodeWorkspaceResolveRequest{reference, base64.RawURLEncoding.EncodeToString(raw)}, ContentClaim{ExecutionID: "original-execution", Generation: 3}, authorizer, toolkit, settings, capability, objects, receipts}
@@ -437,14 +438,12 @@ func TestCodeWorkspaceFinalIntentRequiresCompletedExactSnapshot(t *testing.T) {
 	}
 }
 
-func TestCodeWorkspaceSelectionRefusesAToolkitIDAboveTheDatabaseRange(t *testing.T) {
+func TestCodeWorkspaceSelectionRefusesTheNilToolkitID(t *testing.T) {
 	policy := DefaultCodeWorkspacePolicy()
-	for _, id := range []int64{0, -1, 1 << 31, 1<<32 + 1} {
-		selection := workspaceSelectionFixture()
-		selection.ToolkitID = objectids.ToolkitIDFromInt64(id)
-		if err := selection.Validate(policy); err == nil {
-			t.Fatalf("accepted toolkit id %d", id)
-		}
+	selection := workspaceSelectionFixture()
+	selection.ToolkitID = objectids.ToolkitID{}
+	if err := selection.Validate(policy); err == nil {
+		t.Fatal("accepted the nil toolkit id")
 	}
 	if err := workspaceSelectionFixture().Validate(policy); err != nil {
 		t.Fatal(err)

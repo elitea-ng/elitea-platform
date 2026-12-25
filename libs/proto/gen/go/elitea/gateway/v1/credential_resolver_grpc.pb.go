@@ -58,6 +58,7 @@ const _ = grpc.SupportPackageIsVersion9
 const (
 	ProviderCredentialService_ResolveProviderCredentials_FullMethodName = "/elitea.gateway.v1.ProviderCredentialService/ResolveProviderCredentials"
 	ProviderCredentialService_ResolveGuardrailSecret_FullMethodName     = "/elitea.gateway.v1.ProviderCredentialService/ResolveGuardrailSecret"
+	ProviderCredentialService_GetPublicProject_FullMethodName           = "/elitea.gateway.v1.ProviderCredentialService/GetPublicProject"
 )
 
 // ProviderCredentialServiceClient is the client API for ProviderCredentialService service.
@@ -70,6 +71,13 @@ type ProviderCredentialServiceClient interface {
 	// ResolveGuardrailSecret resolves one secret field of one detector of a
 	// guardrail row, from the public project's vault.
 	ResolveGuardrailSecret(ctx context.Context, in *ResolveGuardrailSecretRequest, opts ...grpc.CallOption) (*ResolveGuardrailSecretResponse, error)
+	// GetPublicProject answers which project is the platform's public project,
+	// for the value that the gateway holds in ELITEA_AI_PROJECT_ID (empty when
+	// unset). elitea-main settles it the way it settles its own: an empty value is
+	// the public project of elitea-main, an old number is translated with what
+	// the upgrade to GUIDs stored, and a GUID is returned as it is. The gateway
+	// role has no right on the tables that hold this, so it asks.
+	GetPublicProject(ctx context.Context, in *GetPublicProjectRequest, opts ...grpc.CallOption) (*GetPublicProjectResponse, error)
 }
 
 type providerCredentialServiceClient struct {
@@ -100,6 +108,16 @@ func (c *providerCredentialServiceClient) ResolveGuardrailSecret(ctx context.Con
 	return out, nil
 }
 
+func (c *providerCredentialServiceClient) GetPublicProject(ctx context.Context, in *GetPublicProjectRequest, opts ...grpc.CallOption) (*GetPublicProjectResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(GetPublicProjectResponse)
+	err := c.cc.Invoke(ctx, ProviderCredentialService_GetPublicProject_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // ProviderCredentialServiceServer is the server API for ProviderCredentialService service.
 // All implementations must embed UnimplementedProviderCredentialServiceServer
 // for forward compatibility.
@@ -110,6 +128,13 @@ type ProviderCredentialServiceServer interface {
 	// ResolveGuardrailSecret resolves one secret field of one detector of a
 	// guardrail row, from the public project's vault.
 	ResolveGuardrailSecret(context.Context, *ResolveGuardrailSecretRequest) (*ResolveGuardrailSecretResponse, error)
+	// GetPublicProject answers which project is the platform's public project,
+	// for the value that the gateway holds in ELITEA_AI_PROJECT_ID (empty when
+	// unset). elitea-main settles it the way it settles its own: an empty value is
+	// the public project of elitea-main, an old number is translated with what
+	// the upgrade to GUIDs stored, and a GUID is returned as it is. The gateway
+	// role has no right on the tables that hold this, so it asks.
+	GetPublicProject(context.Context, *GetPublicProjectRequest) (*GetPublicProjectResponse, error)
 	mustEmbedUnimplementedProviderCredentialServiceServer()
 }
 
@@ -125,6 +150,9 @@ func (UnimplementedProviderCredentialServiceServer) ResolveProviderCredentials(c
 }
 func (UnimplementedProviderCredentialServiceServer) ResolveGuardrailSecret(context.Context, *ResolveGuardrailSecretRequest) (*ResolveGuardrailSecretResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method ResolveGuardrailSecret not implemented")
+}
+func (UnimplementedProviderCredentialServiceServer) GetPublicProject(context.Context, *GetPublicProjectRequest) (*GetPublicProjectResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method GetPublicProject not implemented")
 }
 func (UnimplementedProviderCredentialServiceServer) mustEmbedUnimplementedProviderCredentialServiceServer() {
 }
@@ -184,6 +212,24 @@ func _ProviderCredentialService_ResolveGuardrailSecret_Handler(srv interface{}, 
 	return interceptor(ctx, in, info, handler)
 }
 
+func _ProviderCredentialService_GetPublicProject_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(GetPublicProjectRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(ProviderCredentialServiceServer).GetPublicProject(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: ProviderCredentialService_GetPublicProject_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(ProviderCredentialServiceServer).GetPublicProject(ctx, req.(*GetPublicProjectRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // ProviderCredentialService_ServiceDesc is the grpc.ServiceDesc for ProviderCredentialService service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -198,6 +244,10 @@ var ProviderCredentialService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "ResolveGuardrailSecret",
 			Handler:    _ProviderCredentialService_ResolveGuardrailSecret_Handler,
+		},
+		{
+			MethodName: "GetPublicProject",
+			Handler:    _ProviderCredentialService_GetPublicProject_Handler,
 		},
 	},
 	Streams:  []grpc.StreamDesc{},

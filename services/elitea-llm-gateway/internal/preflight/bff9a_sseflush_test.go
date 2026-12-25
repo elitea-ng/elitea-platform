@@ -36,6 +36,8 @@ import (
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-llm-gateway/internal/failmode"
 	"github.com/elitea-ng/elitea-platform/services/elitea-llm-gateway/internal/preflight"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 // wellFormedAnthropicRouter embeds a MockRouter but overrides
@@ -196,13 +198,13 @@ func assertIncrementalArrival(t *testing.T, frames []sseFrame) {
 //     event: message_stop for Anthropic).
 func TestBFF9A_SSEIncrementalFlush(t *testing.T) {
 	const (
-		projectID     = 777
 		hardLimitNano = int64(500) * failmode.NanoUSD // 500 USD hard cap
 		spentNano     = int64(5) * failmode.NanoUSD   // 5 USD spent — well under
-		projectIDStr  = "777"
+		projectIDStr  = "00000000-0000-0000-0000-000000000777"
 		userIDStr     = "user-bff9a"
 		tenantIDStr   = "tenant-bff9a"
 	)
+	projectID := objectids.ProjectIDFromTestNumber(777)
 
 	secret := []byte("bff9a-test-secret")
 
@@ -299,9 +301,9 @@ func TestBFF9A_SSEIncrementalFlush(t *testing.T) {
 		// subtests (even though each gets its own GovernanceStore instance,
 		// distinct IDs make budget-subject keys non-overlapping).
 		const (
-			anthropicProjectID    = 778
-			anthropicProjectIDStr = "778"
+			anthropicProjectIDStr = "00000000-0000-0000-0000-000000000778"
 		)
+		anthropicProjectID := objectids.ProjectIDFromTestNumber(778)
 		gov, _, _ := preflight.NewSeededGovernance(t, anthropicProjectID, hardLimitNano, spentNano)
 		handler := preflight.MountedHandler(t, router, gov, secret)
 

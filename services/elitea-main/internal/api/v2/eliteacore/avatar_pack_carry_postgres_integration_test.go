@@ -15,7 +15,6 @@ import (
 	"image/png"
 	"io"
 	"net/http"
-	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -124,7 +123,7 @@ func storedPackAndIcon(t *testing.T, pool *pgxpool.Pool, where string) (agentmed
 	var icon string
 	if err := pool.QueryRow(ctx, `
 SELECT avatar_pack::text, COALESCE(meta->'icon_meta'->>'url', '')
-FROM p_1.application_versions `+where).Scan(&packText, &icon); err != nil {
+FROM p_00000000000000000000000000000001.application_versions `+where).Scan(&packText, &icon); err != nil {
 		t.Fatalf("read the copied version: %v", err)
 	}
 	if packText == nil {
@@ -145,8 +144,8 @@ func fileOf(url string) string {
 func TestForkCarriesTheAvatarPackIntoTheTargetBucket(t *testing.T) {
 	pool := newImportLinkPool(t)
 	store := newMediaStore()
-	still := putMedia(t, store, "9", color.White)
-	thinking := putMedia(t, store, "9", color.Black)
+	still := putMedia(t, store, projectOf(9).String(), color.White)
+	thinking := putMedia(t, store, projectOf(9).String(), color.Black)
 
 	body := forkBody("api_token")
 	version := body["applications"].([]any)[0].(map[string]any)["versions"].([]any)[0].(map[string]any)
@@ -158,26 +157,26 @@ func TestForkCarriesTheAvatarPackIntoTheTargetBucket(t *testing.T) {
 		t.Fatalf("fork status = %d, body = %s", recorder.Code, recorder.Body.String())
 	}
 	pack, icon := storedPackAndIcon(t, pool, "")
-	if pack.Slots["still"].URL != agentmedia.URLOf("1", fileOf(still)) || pack.Slots["thinking"].URL != agentmedia.URLOf("1", fileOf(thinking)) {
+	if pack.Slots["still"].URL != agentmedia.URLOf(projectOf(1).String(), fileOf(still)) || pack.Slots["thinking"].URL != agentmedia.URLOf(projectOf(1).String(), fileOf(thinking)) {
 		t.Fatalf("the fork's pack still names the source project: %+v", pack.Slots)
 	}
-	if icon != agentmedia.URLOf("1", fileOf(still)) {
+	if icon != agentmedia.URLOf(projectOf(1).String(), fileOf(still)) {
 		t.Fatalf("meta.icon_meta.url = %q, want the target's copy", icon)
 	}
-	if !store.has("1", fileOf(still)) || !store.has("1", fileOf(thinking)) {
+	if !store.has(projectOf(1).String(), fileOf(still)) || !store.has(projectOf(1).String(), fileOf(thinking)) {
 		t.Fatal("the target bucket has no copy of the media")
 	}
 }
 
-func readProject9(_ context.Context, owner string) bool { return owner == "9" }
+func readProject9(_ context.Context, owner string) bool { return owner == projectOf(9).String() }
 
 // A pack may name any project's file; the caller reads only the projects it
 // has access to, so a stranger's bucket is not copied from.
 func TestForkDoesNotCopyFromAProjectTheCallerCannotRead(t *testing.T) {
 	pool := newImportLinkPool(t)
 	store := newMediaStore()
-	still := putMedia(t, store, "9", color.White)
-	thinking := putMedia(t, store, "9", color.Black)
+	still := putMedia(t, store, projectOf(9).String(), color.White)
+	thinking := putMedia(t, store, projectOf(9).String(), color.Black)
 
 	body := forkBody("api_token")
 	version := body["applications"].([]any)[0].(map[string]any)["versions"].([]any)[0].(map[string]any)
@@ -187,7 +186,7 @@ func TestForkDoesNotCopyFromAProjectTheCallerCannotRead(t *testing.T) {
 	if recorder.Code != http.StatusCreated {
 		t.Fatalf("fork status = %d, body = %s", recorder.Code, recorder.Body.String())
 	}
-	if store.has("1", fileOf(still)) || store.has("1", fileOf(thinking)) {
+	if store.has(projectOf(1).String(), fileOf(still)) || store.has(projectOf(1).String(), fileOf(thinking)) {
 		t.Fatal("the fork copied media out of a project the caller cannot read")
 	}
 }
@@ -208,16 +207,16 @@ func TestExportEmbedsTheMediaAndImportRestoresThem(t *testing.T) {
 	pool := newImportLinkPool(t)
 	source := newMediaStore()
 	seeded := seedRoundTripAgent(t, pool)
-	still := putMedia(t, source, "1", color.White)
+	still := putMedia(t, source, projectOf(1).String(), color.White)
 	// A file of another project is not the exporter's to embed; the import
 	// copies it when that project is on the same installation.
-	foreign := putMedia(t, source, "9", color.Black)
+	foreign := putMedia(t, source, projectOf(9).String(), color.Black)
 	packJSON, err := json.Marshal(avatarPack(still, foreign))
 	if err != nil {
 		t.Fatal(err)
 	}
 	roundTripExec(t, pool, `
-UPDATE p_1.application_versions
+UPDATE p_00000000000000000000000000000001.application_versions
    SET avatar_pack = $2::jsonb,
        meta = jsonb_build_object('icon_meta', jsonb_build_object('url', $3::text))
  WHERE id = $1`, seeded.versionID, string(packJSON), still)
@@ -234,7 +233,7 @@ UPDATE p_1.application_versions
 
 	// Another installation: an empty bucket, the source project 9 present.
 	target := newMediaStore()
-	putMedia(t, target, "9", color.Black)
+	putMedia(t, target, projectOf(9).String(), color.Black)
 	recorder := importLinkDo(t, importLinkRouter(eliteacore.NewHandler(pool, eliteacore.WithObjectStore(target), eliteacore.WithMediaSourceReadable(readProject9))), roundTripImportBody(t, document))
 	if recorder.Code != http.StatusCreated {
 		t.Fatalf("import status = %d, body = %s", recorder.Code, recorder.Body.String())
@@ -242,14 +241,14 @@ UPDATE p_1.application_versions
 	if answer := decodeImportLink(t, recorder); len(answer.Errors.Agents) != 0 {
 		t.Fatalf("the import reported errors: %s", recorder.Body.String())
 	}
-	pack, icon := storedPackAndIcon(t, pool, "WHERE id <> "+strconv.Itoa(seeded.versionID))
+	pack, icon := storedPackAndIcon(t, pool, "WHERE id <> '"+seeded.versionID.String()+"'")
 	if pack.Slots["still"].URL != still || icon != still {
 		t.Fatalf("still = %q, icon = %q, want %q", pack.Slots["still"].URL, icon, still)
 	}
-	if pack.Slots["thinking"].URL != agentmedia.URLOf("1", fileOf(foreign)) {
+	if pack.Slots["thinking"].URL != agentmedia.URLOf(projectOf(1).String(), fileOf(foreign)) {
 		t.Fatalf("thinking = %q, want the copy in project 1", pack.Slots["thinking"].URL)
 	}
-	if !target.has("1", fileOf(still)) || !target.has("1", fileOf(foreign)) {
+	if !target.has(projectOf(1).String(), fileOf(still)) || !target.has(projectOf(1).String(), fileOf(foreign)) {
 		t.Fatal("the importing installation's bucket has no copy of the media")
 	}
 }
@@ -257,7 +256,7 @@ UPDATE p_1.application_versions
 func TestImportRefusesEmbeddedMediaThatIsNotItsName(t *testing.T) {
 	pool := newImportLinkPool(t)
 	store := newMediaStore()
-	still := putMedia(t, store, "1", color.White)
+	still := putMedia(t, store, projectOf(1).String(), color.White)
 
 	// "hello" under the still's name: not its digest, not an image.
 	body := []any{map[string]any{

@@ -66,19 +66,19 @@ func entitlementFixture() *fakeEntitlements {
 				{UserID: 101, ScopeType: "platform", ScopeID: "administration", ScopeName: "Platform (administration)",
 					ScopeActive: true, Role: "admin", RoleID: 5, Capability: "suspend",
 					Permissions: []string{"safety.suspend"}, GrantedVia: "role"},
-				{UserID: 101, ScopeType: "project", ScopeID: "7", ScopeName: "Alpha", ProjectID: 7, ScopeActive: true,
+				{UserID: 101, ScopeType: "project", ScopeID: testProject.String(), ScopeName: "Alpha", ProjectID: testProject, ScopeActive: true,
 					Role: "admin", RoleID: 15, Capability: "publish_agents",
 					Permissions: []string{"models.applications.publish.post"}, GrantedVia: "role"},
-				{UserID: 101, ScopeType: "project", ScopeID: "7", ScopeName: "Alpha", ProjectID: 7, ScopeActive: true,
+				{UserID: 101, ScopeType: "project", ScopeID: testProject.String(), ScopeName: "Alpha", ProjectID: testProject, ScopeActive: true,
 					Role: "admin", RoleID: 15, Capability: "approve_change_requests",
 					Permissions: []string{"models.applications.governance"}, GrantedVia: "role"},
-				{UserID: 101, ScopeType: "agent", ScopeID: "12", ScopeName: "Support Bot", ProjectID: 7, ScopeActive: true,
+				{UserID: 101, ScopeType: "agent", ScopeID: testAgent.String(), ScopeName: "Support Bot", ProjectID: testProject, ScopeActive: true,
 					Role: "technical_owner", Capability: "edit_agent_registry", Permissions: []string{}, GrantedVia: "owner"},
 			},
 		}},
 		groups: []entitlements.Group{{
-			ID: "project-role-15", DisplayName: "Alpha / admin", ScopeType: "project", ScopeID: "7", ScopeName: "Alpha",
-			ProjectID: 7, ScopeActive: true, Role: "admin", RoleID: 15,
+			ID: "project-role-15", DisplayName: "Alpha / admin", ScopeType: "project", ScopeID: testProject.String(), ScopeName: "Alpha",
+			ProjectID: testProject, ScopeActive: true, Role: "admin", RoleID: 15,
 			Permissions:  []string{"models.applications.publish.post"},
 			Capabilities: []string{"publish_agents"},
 			Members:      []entitlements.Member{{UserID: 101, UserName: "alice@example.com"}},
@@ -182,15 +182,15 @@ func TestEntitlementUsersCarryGroupsRolesAndEntitlements(t *testing.T) {
 	}, user["groups"])
 	require.Equal(t, []any{
 		map[string]any{"value": "platform:administration:admin", "display": "admin on Platform (administration)", "type": "platform"},
-		map[string]any{"value": "project:7:admin", "display": "admin on project Alpha", "type": "project"},
-		map[string]any{"value": "agent:7/12:technical_owner", "display": "technical_owner on agent Support Bot (project 7)", "type": "agent"},
+		map[string]any{"value": "project:" + testProject.String() + ":admin", "display": "admin on project Alpha", "type": "project"},
+		map[string]any{"value": "agent:" + testProject.String() + "/" + testAgent.String() + ":technical_owner", "display": "technical_owner on agent Support Bot (project " + testProject.String() + ")", "type": "agent"},
 	}, user["roles"])
 	values := []string{}
 	for _, entitlement := range user["entitlements"].([]any) {
 		values = append(values, entitlement.(map[string]any)["value"].(string))
 	}
-	require.Equal(t, []string{"platform:administration:suspend", "project:7:publish_agents",
-		"project:7:approve_change_requests", "agent:7/12:edit_agent_registry"}, values)
+	require.Equal(t, []string{"platform:administration:suspend", "project:" + testProject.String() + ":publish_agents",
+		"project:" + testProject.String() + ":approve_change_requests", "agent:" + testProject.String() + "/" + testAgent.String() + ":edit_agent_registry"}, values)
 	grants := user[schemaEntitlementUser].(map[string]any)["grants"].([]any)
 	require.Len(t, grants, 4)
 	require.Equal(t, "owner", grants[3].(map[string]any)["grantedVia"])
@@ -211,7 +211,7 @@ func TestEntitlementGroupAndLookups(t *testing.T) {
 		"$ref": "/api/v2/scim/v2/entitlements/Users/101"}}, group["members"])
 	extension := group[schemaEntitlementGroup].(map[string]any)
 	require.Equal(t, []any{"publish_agents"}, extension["capabilities"])
-	require.EqualValues(t, 7, extension["projectId"])
+	require.Equal(t, testProject.String(), extension["projectId"])
 
 	// excludedAttributes=members drops the member list (Entra sends it).
 	recorder = serveEntitlements(source, http.MethodGet, "/entitlements/Groups?excludedAttributes=members")

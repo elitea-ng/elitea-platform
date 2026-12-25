@@ -28,6 +28,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/eliteacore"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 )
@@ -35,12 +36,12 @@ import (
 // exportWithQuery performs the export the way the browser does, with an
 // arbitrary query string, and hands back the whole recorder so a case can
 // assert on headers as well as on the body.
-func exportWithQuery(t *testing.T, handler *eliteacore.Handler, applicationID int, query string) *httptest.ResponseRecorder {
+func exportWithQuery(t *testing.T, handler *eliteacore.Handler, applicationID objectids.ApplicationID, query string) *httptest.ResponseRecorder {
 	t.Helper()
 	router := chi.NewRouter()
 	router.Get("/elitea_core/export_import/prompt_lib/{projectID}/{entityID}", handler.ExportImportGet)
 
-	target := fmt.Sprintf("/elitea_core/export_import/prompt_lib/1/%d%s", applicationID, query)
+	target := fmt.Sprintf("/elitea_core/export_import/prompt_lib/00000000-0000-0000-0000-000000000001/%s%s", applicationID, query)
 	request := httptest.NewRequest(http.MethodGet, target, nil)
 	request = request.WithContext(auth.ContextWithUser(request.Context(),
 		auth.User{ID: strconv.Itoa(importLinkPrincipal)}))

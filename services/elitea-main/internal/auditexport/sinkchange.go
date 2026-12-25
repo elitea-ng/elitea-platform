@@ -30,6 +30,7 @@ import (
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securityaudit"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal"
+	"github.com/google/uuid"
 )
 
 // SinkState is what a change to a sink is classified on: whether it exists
@@ -295,13 +296,12 @@ func sinkChangeEvent(action string, state SinkState, actor SinkActor, reasons []
 		}
 	}
 	return securityaudit.SecurityEvent{
-		Type:            securityaudit.TypeConfigChanged,
-		Action:          action,
-		Effect:          securityaudit.EffectAllow,
-		Reasons:         kept,
-		PrincipalRef:    actor.principal(),
-		ResourceType:    sinkResourceType,
-		ResourceID:      state.ID,
-		TenantProjectID: state.Project,
-	}
+		Type:         securityaudit.TypeConfigChanged,
+		Action:       action,
+		Effect:       securityaudit.EffectAllow,
+		Reasons:      kept,
+		PrincipalRef: actor.principal(),
+		ResourceType: sinkResourceType,
+		ResourceID:   state.ID,
+	}.InProject(uuid.UUID(state.Project))
 }

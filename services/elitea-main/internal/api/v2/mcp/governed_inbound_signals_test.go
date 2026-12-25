@@ -72,7 +72,7 @@ func TestEveryGovernedMCPRefusalGivesOneSignal(t *testing.T) {
 		t.Run(test.name, func(t *testing.T) {
 			h := newInboundHarness(t, test.oauthOnly)
 			sink := &accesssignaltest.Recorder{}
-			recorder := callWithSink(h.router(true), sink, "/app/7/mcp", test.authorization(h))
+			recorder := callWithSink(h.router(true), sink, "/app/00000000-0000-0000-0000-000000000007/mcp", test.authorization(h))
 			if recorder.Code != test.status {
 				t.Fatalf("status %d, want %d", recorder.Code, test.status)
 			}
@@ -88,7 +88,7 @@ func TestEveryGovernedMCPRefusalGivesOneSignal(t *testing.T) {
 			}
 			r := got[0]
 			if r.Kind != accesssignal.KindAuthnFailed || r.Reason != test.reason || r.Plane != SignalPlane ||
-				r.ProjectID != 0 || r.UserID != 0 || r.ClientKey != mcpClientKey || !slices.Contains(SignalReasons, r.Reason) {
+				!r.ProjectID.IsZero() || r.UserID != 0 || r.ClientKey != mcpClientKey || !slices.Contains(SignalReasons, r.Reason) {
 				t.Fatalf("signal = %+v, want %s in the platform partition", r, test.reason)
 			}
 		})
@@ -101,9 +101,9 @@ func TestNoGovernedMCPSignalHoldsTheTokenOrItsClaims(t *testing.T) {
 	router := h.router(true)
 	expired := h.token(t, map[string]any{"aud": "https://hostile.example.com/mcp", "client_id": "hostile-client"})
 	inactive := h.token(t, map[string]any{"email": "hostile@example.com", "client_id": "hostile-client"})
-	callWithSink(router, sink, "/app/7/mcp", "Bearer "+expired)
-	callWithSink(router, sink, "/app/7/mcp", "Bearer "+inactive)
-	callWithSink(router, sink, "/app/7/mcp", "Bearer hostile-pat-<script>")
+	callWithSink(router, sink, "/app/00000000-0000-0000-0000-000000000007/mcp", "Bearer "+expired)
+	callWithSink(router, sink, "/app/00000000-0000-0000-0000-000000000007/mcp", "Bearer "+inactive)
+	callWithSink(router, sink, "/app/00000000-0000-0000-0000-000000000007/mcp", "Bearer hostile-pat-<script>")
 	got := sink.Refusals()
 	if len(got) != 3 {
 		t.Fatalf("got %d signals, want 3", len(got))
@@ -125,7 +125,7 @@ func TestAGovernedMCPDependencyFaultGivesNoSignal(t *testing.T) {
 	h := newInboundHarness(t, false)
 	h.guard.users = unavailableUsers{}
 	sink := &accesssignaltest.Recorder{}
-	recorder := callWithSink(h.router(true), sink, "/app/7/mcp", "Bearer "+h.token(t, nil))
+	recorder := callWithSink(h.router(true), sink, "/app/00000000-0000-0000-0000-000000000007/mcp", "Bearer "+h.token(t, nil))
 	if recorder.Code != http.StatusServiceUnavailable {
 		t.Fatalf("status %d, want 503", recorder.Code)
 	}
@@ -152,7 +152,7 @@ func TestAnUnreachableKeySetGivesNoSignal(t *testing.T) {
 	}
 	h.guard.verifier = verifier
 	sink := &accesssignaltest.Recorder{}
-	recorder := callWithSink(h.router(true), sink, "/app/7/mcp", "Bearer "+h.token(t, nil))
+	recorder := callWithSink(h.router(true), sink, "/app/00000000-0000-0000-0000-000000000007/mcp", "Bearer "+h.token(t, nil))
 	if recorder.Code != http.StatusUnauthorized {
 		t.Fatalf("status %d, want the same 401", recorder.Code)
 	}

@@ -193,7 +193,7 @@ describe('useChat — sending the first message', () => {
 
   it('sends the page context alongside the question', async () => {
     const api = fakeApi();
-    const context: TSupportAssistantContext = { current_page: '/agents', project_id: 7 };
+    const context: TSupportAssistantContext = { current_page: '/agents', project_id: '00000007-0000-4000-8001-000000000000' };
     const { result } = renderHook(() => useChat(BASE_PROPS), { wrapper: wrapperWith(api, context) });
 
     await act(async () => {

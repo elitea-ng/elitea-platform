@@ -155,7 +155,7 @@ func (h *Handler) startEntra(w http.ResponseWriter, r *http.Request, body startB
 	expires := e.now().Add(entraConsentTTL)
 	http.SetCookie(w, &http.Cookie{
 		Name:  entraConsentCookie,
-		Value: state + "|" + strconv.FormatInt(body.ProjectID.Int64(), 10) + "|" + requirement.Reference,
+		Value: state + "|" + body.ProjectID.String() + "|" + requirement.Reference,
 		Path:  entraConsentPath, HttpOnly: true, Secure: e.secureCookies, SameSite: http.SameSiteLaxMode,
 		MaxAge: int(entraConsentTTL / time.Second),
 	})
@@ -186,11 +186,11 @@ func readEntraCookie(r *http.Request) (entraCookie, bool) {
 	if len(parts) != 3 || parts[0] == "" || parts[2] == "" {
 		return entraCookie{}, false
 	}
-	project, err := strconv.ParseInt(parts[1], 10, 64)
-	if err != nil || project <= 0 {
+	project, ok := objectids.Param[objectids.ProjectID](parts[1])
+	if !ok {
 		return entraCookie{}, false
 	}
-	return entraCookie{state: parts[0], projectID: objectids.ProjectIDFromInt64(project), reference: parts[2]}, true
+	return entraCookie{state: parts[0], projectID: project, reference: parts[2]}, true
 }
 
 func (e *entraConsent) clearCookie(w http.ResponseWriter) {
@@ -316,7 +316,7 @@ func permitted(ctx context.Context, resolver auth.PermissionResolver, user auth.
 	if resolver == nil {
 		return false
 	}
-	resolution, err := resolver.ResolvePermissions(ctx, user, mode, strconv.FormatInt(projectID.Int64(), 10))
+	resolution, err := resolver.ResolvePermissions(ctx, user, mode, projectID.String())
 	if err != nil {
 		return false
 	}

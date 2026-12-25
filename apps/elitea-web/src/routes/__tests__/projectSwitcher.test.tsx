@@ -58,7 +58,7 @@ function setValidConfig(): void {
   globals['elitea_ui_config'] = {
     vite_server_url: 'https://elitea.example',
     vite_base_uri: '/app/',
-    vite_public_project_id: '1',
+    vite_public_project_id: '00000001-0000-4000-8001-000000000000',
   };
 }
 
@@ -139,12 +139,12 @@ afterEach(() => {
 
 describe('findProjectById — ProjectSwitcher.jsx:29-31 parity', () => {
   const list: readonly ProjectListItem[] = [
-    { id: 29, name: 'Demo' },
-    { id: 7, name: 'Other' },
+    { id: '00000029-0000-4000-8001-000000000000', name: 'Demo' },
+    { id: '00000007-0000-4000-8001-000000000000', name: 'Other' },
   ];
 
   it('finds a project whose id matches the parsed projectId', () => {
-    expect(findProjectById(list, '29')).toEqual({ id: 29, name: 'Demo' });
+    expect(findProjectById(list, '00000029-0000-4000-8001-000000000000')).toEqual({ id: '00000029-0000-4000-8001-000000000000', name: 'Demo' });
   });
 
   it('returns undefined for an id not in the list', () => {
@@ -152,7 +152,7 @@ describe('findProjectById — ProjectSwitcher.jsx:29-31 parity', () => {
   });
 
   it('never reads the start of a segment as a project number (issue 4458)', () => {
-    const three: readonly ProjectListItem[] = [{ id: 3, name: 'Three' }];
+    const three: readonly ProjectListItem[] = [{ id: '00000003-0000-4000-8001-000000000000', name: 'Three' }];
     expect(findProjectById(three, '3f2a6c1e-0d4b-4e55-9a77-1b2c3d4e5f60')).toBeUndefined();
     expect(findProjectById(three, '3x')).toBeUndefined();
   });
@@ -163,10 +163,16 @@ describe('findProjectById — ProjectSwitcher.jsx:29-31 parity', () => {
   });
 });
 
+const G29 = '00000029-0000-4000-8001-000000000000';
+const G1 = '00000001-0000-4000-8001-000000000000';
+
 describe('isProjectId — ProjectSwitcher.jsx:17-19 skip-condition', () => {
   it.each([
-    ['29', true],
-    ['1', true],
+    [G29, true],
+    [G1, true],
+    // An old number is not an id.
+    ['29', false],
+    ['1', false],
     ['artifacts', false],
     ['user-public', false],
     ['', false],
@@ -186,12 +192,12 @@ describe('isProjectId — ProjectSwitcher.jsx:17-19 skip-condition', () => {
 
 describe('isArtifactsPath — ProjectSwitcher.jsx:36-37 parity', () => {
   it.each([
-    ['/29/artifacts', true],
-    ['/29/artifacts/bucket-1', true],
-    ['/29/create-bucket', true],
+    ['/00000029-0000-4000-8001-000000000000/artifacts', true],
+    ['/00000029-0000-4000-8001-000000000000/artifacts/bucket-1', true],
+    ['/00000029-0000-4000-8001-000000000000/create-bucket', true],
     ['/artifacts/edit-bucket', true],
-    ['/29/chat', false],
-    ['/29', false],
+    ['/00000029-0000-4000-8001-000000000000/chat', false],
+    ['/00000029-0000-4000-8001-000000000000', false],
   ])('isArtifactsPath(%s) === %s', (pathname, expected) => {
     expect(isArtifactsPath(pathname)).toBe(expected);
   });
@@ -218,32 +224,32 @@ describe('getBasename — routes.js:129-131 parity', () => {
 
 describe('stripProjectSegment — ProjectSwitcher.jsx:52-67 parity', () => {
   it('strips the project segment and reattaches search + hash', () => {
-    expect(stripProjectSegment('/29/artifacts', '29', '?a=1', '#h', '')).toBe('/artifacts?a=1#h');
+    expect(stripProjectSegment('/00000029-0000-4000-8001-000000000000/artifacts', '00000029-0000-4000-8001-000000000000', '?a=1', '#h', '')).toBe('/artifacts?a=1#h');
   });
 
   it("does not double-prefix the basename when the path already carries it", () => {
     // "/elitea_ui/29/artifacts" -> remove "/29" -> "/elitea_ui/artifacts",
     // which already starts with the basename — comment example from
     // ProjectSwitcher.jsx:56-57, reproduced verbatim.
-    expect(stripProjectSegment('/elitea_ui/29/artifacts', '29', '', '', '/elitea_ui')).toBe('/elitea_ui/artifacts');
+    expect(stripProjectSegment('/elitea_ui/00000029-0000-4000-8001-000000000000/artifacts', '00000029-0000-4000-8001-000000000000', '', '', '/elitea_ui')).toBe('/elitea_ui/artifacts');
   });
 
   it('prefixes the basename when the stripped path does not already carry it', () => {
-    expect(stripProjectSegment('/29/artifacts', '29', '', '', '/elitea_ui')).toBe('/elitea_ui/artifacts');
+    expect(stripProjectSegment('/00000029-0000-4000-8001-000000000000/artifacts', '00000029-0000-4000-8001-000000000000', '', '', '/elitea_ui')).toBe('/elitea_ui/artifacts');
   });
 
   it('reduces a single-segment path to the empty string (root)', () => {
-    expect(stripProjectSegment('/29', '29', '', '', '')).toBe('');
+    expect(stripProjectSegment('/00000029-0000-4000-8001-000000000000', '00000029-0000-4000-8001-000000000000', '', '', '')).toBe('');
   });
 });
 
 describe('performProjectSwitch — RED/GREEN proofs (a), (b), (d)', () => {
-  const baseParams = { projectId: '29', pathname: '/29/artifacts', search: '', hash: '' };
+  const baseParams = { projectId: '00000029-0000-4000-8001-000000000000', pathname: '/00000029-0000-4000-8001-000000000000/artifacts', search: '', hash: '' };
 
   it('[RED/GREEN a] the URL passed to replace has the project segment stripped', () => {
     const replace = vi.fn();
     performProjectSwitch(
-      { projectId: '29', pathname: '/29/chat', search: '?x=1', hash: '#y' },
+      { projectId: '00000029-0000-4000-8001-000000000000', pathname: '/00000029-0000-4000-8001-000000000000/chat', search: '?x=1', hash: '#y' },
       { replace },
     );
     // jsdom's default location is http://localhost:3000 — protocol/host come
@@ -252,8 +258,8 @@ describe('performProjectSwitch — RED/GREEN proofs (a), (b), (d)', () => {
   });
 
   it('[RED/GREEN b] the DEFAULT deps call window.location.replace, never .assign', () => {
-    const { replaceCalls, assignCalls } = overrideLocation('/29/chat', '', '');
-    performProjectSwitch({ projectId: '29', pathname: '/29/chat', search: '', hash: '' });
+    const { replaceCalls, assignCalls } = overrideLocation('/00000029-0000-4000-8001-000000000000/chat', '', '');
+    performProjectSwitch({ projectId: '00000029-0000-4000-8001-000000000000', pathname: '/00000029-0000-4000-8001-000000000000/chat', search: '', hash: '' });
     expect(replaceCalls).toEqual(['https://app.example/chat']);
     expect(assignCalls).toEqual([]);
   });
@@ -266,7 +272,7 @@ describe('performProjectSwitch — RED/GREEN proofs (a), (b), (d)', () => {
 
   it('[RED/GREEN d] resetCache does NOT fire for a non-artifacts pathname', () => {
     const resetCache = vi.fn();
-    performProjectSwitch({ ...baseParams, pathname: '/29/chat' }, { replace: vi.fn(), resetCache });
+    performProjectSwitch({ ...baseParams, pathname: '/00000029-0000-4000-8001-000000000000/chat' }, { replace: vi.fn(), resetCache });
     expect(resetCache).not.toHaveBeenCalled();
   });
 
@@ -325,8 +331,8 @@ describe('$projectId/$ route priority — RED/GREEN proofs (c), (e)', () => {
   });
 
   it('a numeric single-segment path (a real project id shape) is also swallowed', () => {
-    const router = buildRouter('/29');
-    expect(leafRouteId(router, '/29')).toBe('/$projectId/$');
+    const router = buildRouter('/00000029-0000-4000-8001-000000000000');
+    expect(leafRouteId(router, '/00000029-0000-4000-8001-000000000000')).toBe('/$projectId/$');
   });
 
   it('/artifacts itself resolves to the real route, not the splat', () => {
@@ -376,30 +382,30 @@ describe('ProjectSwitcherView — component-level integration', () => {
   it('renders NotFoundPage when the runtime config is missing (fetchProjectList short-circuits to [])', async () => {
     delete globals['elitea_ui_config'];
     resetConfigForTests();
-    renderView('29');
+    renderView('00000029-0000-4000-8001-000000000000');
     await waitFor(() => expect(screen.getByRole('main')).toHaveTextContent('Page not found'));
   });
 
   it('renders NotFoundPage when the project-list request itself fails (result.ok === false)', async () => {
     server.use(http.get(PROJECT_LIST_URL, () => HttpResponse.json({ error: 'boom' }, { status: 500 })));
-    renderView('29');
+    renderView('00000029-0000-4000-8001-000000000000');
     await waitFor(() => expect(screen.getByRole('main')).toHaveTextContent('Page not found'));
   });
 
   it('renders NotFoundPage when the project id does not resolve (numeric, not in list)', async () => {
-    mockProjectList([{ id: 7, name: 'Other' }]);
-    renderView('29');
+    mockProjectList([{ id: '00000007-0000-4000-8001-000000000000', name: 'Other' }]);
+    renderView('00000029-0000-4000-8001-000000000000');
     await waitFor(() => expect(screen.getByRole('main')).toHaveTextContent('Page not found'));
   });
 
   it('renders NotFoundPage for the D4 anomaly shape (non-numeric projectId)', async () => {
-    mockProjectList([{ id: 7, name: 'Other' }]);
+    mockProjectList([{ id: '00000007-0000-4000-8001-000000000000', name: 'Other' }]);
     renderView('artifacts');
     await waitFor(() => expect(screen.getByRole('main')).toHaveTextContent('Page not found'));
   });
 
   it('MEDIUM fix: fires ZERO project-list requests for a non-numeric projectId (ProjectSwitcher.jsx:17-19 skip parity)', async () => {
-    const list = mockProjectListWithCounter([{ id: 7, name: 'Other' }]);
+    const list = mockProjectListWithCounter([{ id: '00000007-0000-4000-8001-000000000000', name: 'Other' }]);
     renderView('artifacts');
     // The 404 must still render — and render it via the disabled-query path
     // (isLoading false immediately, no fetch), not via a fetch-then-fail.
@@ -408,43 +414,43 @@ describe('ProjectSwitcherView — component-level integration', () => {
   });
 
   it('still fires the project-list request for a numeric projectId', async () => {
-    const list = mockProjectListWithCounter([{ id: 29, name: 'Demo' }]);
-    overrideLocation('/29/chat', '', '');
+    const list = mockProjectListWithCounter([{ id: '00000029-0000-4000-8001-000000000000', name: 'Demo' }]);
+    overrideLocation('/00000029-0000-4000-8001-000000000000/chat', '', '');
     vi.stubEnv('DEV', true);
-    renderView('29');
+    renderView('00000029-0000-4000-8001-000000000000');
     await waitFor(() => expect(list.count()).toBe(1));
   });
 
   it('sets the project in the store and hard-replaces when the project resolves', async () => {
-    mockProjectList([{ id: 29, name: 'Demo' }]);
-    const { replaceCalls } = overrideLocation('/29/chat', '?x=1', '');
+    mockProjectList([{ id: '00000029-0000-4000-8001-000000000000', name: 'Demo' }]);
+    const { replaceCalls } = overrideLocation('/00000029-0000-4000-8001-000000000000/chat', '?x=1', '');
     vi.stubEnv('DEV', true); // basename empty, keeps the expected URL simple
 
-    renderView('29');
+    renderView('00000029-0000-4000-8001-000000000000');
 
     await waitFor(() => expect(replaceCalls).toEqual(['https://app.example/chat?x=1']));
-    expect(getProjectStore().getState().selectedProject).toEqual({ id: 29, name: 'Demo' });
+    expect(getProjectStore().getState().selectedProject).toEqual({ id: G29, name: 'Demo' });
   });
 
   // #2148: the reloaded app boots its selected project from storage, so a link
   // naming a project must write it there or the reload lands in the old one.
   it('persists the resolved project as the selection the reloaded app boots from', async () => {
-    mockProjectList([{ id: 29, name: 'Demo' }]);
-    const { replaceCalls } = overrideLocation('/29/toolkits/all/12', '', '');
+    mockProjectList([{ id: '00000029-0000-4000-8001-000000000000', name: 'Demo' }]);
+    const { replaceCalls } = overrideLocation('/00000029-0000-4000-8001-000000000000/toolkits/all/12', '', '');
     vi.stubEnv('DEV', true);
 
-    renderView('29');
+    renderView('00000029-0000-4000-8001-000000000000');
 
     await waitFor(() => expect(replaceCalls).toEqual(['https://app.example/toolkits/all/12']));
-    expect(readPersistedProject()).toEqual({ id: '29', name: 'Demo' });
+    expect(readPersistedProject()).toEqual({ id: '00000029-0000-4000-8001-000000000000', name: 'Demo' });
   });
 
   it('clears the query cache only when switching FROM an artifacts-shaped path', async () => {
-    mockProjectList([{ id: 29, name: 'Demo' }]);
-    const { replaceCalls } = overrideLocation('/29/artifacts/bucket-1', '', '');
+    mockProjectList([{ id: '00000029-0000-4000-8001-000000000000', name: 'Demo' }]);
+    const { replaceCalls } = overrideLocation('/00000029-0000-4000-8001-000000000000/artifacts/bucket-1', '', '');
     vi.stubEnv('DEV', true);
 
-    const queryClient = renderView('29');
+    const queryClient = renderView('00000029-0000-4000-8001-000000000000');
     const clearSpy = vi.spyOn(queryClient, 'clear');
 
     await waitFor(() => expect(replaceCalls.length).toBe(1));
@@ -455,11 +461,11 @@ describe('ProjectSwitcherView — component-level integration', () => {
   });
 
   it('does NOT clear the query cache when switching from a non-artifacts path', async () => {
-    mockProjectList([{ id: 29, name: 'Demo' }]);
-    const { replaceCalls } = overrideLocation('/29/chat', '', '');
+    mockProjectList([{ id: '00000029-0000-4000-8001-000000000000', name: 'Demo' }]);
+    const { replaceCalls } = overrideLocation('/00000029-0000-4000-8001-000000000000/chat', '', '');
     vi.stubEnv('DEV', true);
 
-    const queryClient = renderView('29');
+    const queryClient = renderView('00000029-0000-4000-8001-000000000000');
     const clearSpy = vi.spyOn(queryClient, 'clear');
 
     await waitFor(() => expect(replaceCalls.length).toBe(1));
@@ -467,9 +473,9 @@ describe('ProjectSwitcherView — component-level integration', () => {
   });
 
   it('shows a switching indicator while the project list is loading', () => {
-    mockProjectList([{ id: 29, name: 'Demo' }]);
-    overrideLocation('/29/chat', '', '');
-    renderView('29');
+    mockProjectList([{ id: '00000029-0000-4000-8001-000000000000', name: 'Demo' }]);
+    overrideLocation('/00000029-0000-4000-8001-000000000000/chat', '', '');
+    renderView('00000029-0000-4000-8001-000000000000');
     expect(screen.getByRole('status')).toHaveTextContent('Switching project');
   });
 });
@@ -487,15 +493,15 @@ describe('ProjectSwitcherRoute — end-to-end through R1s REAL generated router'
   // construction exactly (`createRootRouteWithContext<RouterContext>()`
   // requires it).
   it('forwards the URL param through to ProjectSwitcherView and hard-replaces', async () => {
-    mockProjectList([{ id: 29, name: 'Demo' }]);
-    const { replaceCalls } = overrideLocation('/29/chat', '', '');
+    mockProjectList([{ id: '00000029-0000-4000-8001-000000000000', name: 'Demo' }]);
+    const { replaceCalls } = overrideLocation('/00000029-0000-4000-8001-000000000000/chat', '', '');
     vi.stubEnv('DEV', true);
 
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     const router = createRouter({
       routeTree,
       context: { auth: stubAuthContext } satisfies RouterContext,
-      history: createMemoryHistory({ initialEntries: ['/29/chat'] }),
+      history: createMemoryHistory({ initialEntries: ['/00000029-0000-4000-8001-000000000000/chat'] }),
     });
 
     render(
@@ -526,19 +532,19 @@ describe('getProjectStore — R-S2 factory shape', () => {
 
 describe('PROJECT_LIST_QUERY_KEY — the cache-reset special case actually holds real data', () => {
   it('is populated in the query cache once the view has fetched the project list', async () => {
-    mockProjectList([{ id: 29, name: 'Demo' }]);
-    overrideLocation('/29/chat', '', '');
+    mockProjectList([{ id: '00000029-0000-4000-8001-000000000000', name: 'Demo' }]);
+    overrideLocation('/00000029-0000-4000-8001-000000000000/chat', '', '');
     vi.stubEnv('DEV', true);
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     render(
       <QueryClientProvider client={queryClient}>
-        <ProjectSwitcherView projectId="29" />
+        <ProjectSwitcherView projectId={'00000029-0000-4000-8001-000000000000'} />
       </QueryClientProvider>,
     );
 
-    // The list is read under the public project's id, so the key carries it (here the build-time copy, '1').
-    const key = [...PROJECT_LIST_QUERY_KEY, '1'];
+    // The list is read under the public project's id, so the key carries it (here the build-time copy, the GUID).
+    const key = [...PROJECT_LIST_QUERY_KEY, '00000001-0000-4000-8001-000000000000'];
     await waitFor(() => expect(queryClient.getQueryData(key)).toBeDefined());
-    expect(queryClient.getQueryData(key)).toEqual([{ id: 29, name: 'Demo' }]);
+    expect(queryClient.getQueryData(key)).toEqual([{ id: G29, name: 'Demo' }]);
   });
 });

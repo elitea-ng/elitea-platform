@@ -8,7 +8,6 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
-	"math"
 	"strconv"
 	"strings"
 	"time"
@@ -89,8 +88,7 @@ func (r RunRequest) Validate() error {
 	if len(r.RequestID) > 128 || !utf8.ValidString(r.RequestID) || strings.ContainsAny(r.RequestID, "\x00\r\n") || r.RequestID != strings.TrimSpace(r.RequestID) {
 		return ErrInvalidToolRun
 	}
-	if r.ProjectID <= 0 || r.ActorUserID <= 0 || r.ToolkitID <= 0 ||
-		r.ProjectID.Int64() > math.MaxInt32 || r.ToolkitID.Int64() > math.MaxInt32 {
+	if !r.ProjectID.Valid() || r.ActorUserID <= 0 || !r.ToolkitID.Valid() {
 		return ErrInvalidToolRun
 	}
 	if r.ToolName == "" || len(r.ToolName) > executiondomain.MaxSafeCommandStringBytes ||
@@ -441,7 +439,7 @@ func (s *RunService) runTool(ctx context.Context, request RunRequest, exactRevis
 	if err != nil {
 		return RunOutcome{}, err
 	}
-	projectID := strconv.FormatInt(request.ProjectID.Int64(), 10)
+	projectID := request.ProjectID.String()
 	admitted, err := s.admissions.Submit(ctx, SubmitRequest{
 		Identity: executionapp.AdmissionIdentity{
 			// The current platform has project-local schemas but no independent
@@ -487,7 +485,7 @@ func (s *RunService) runTool(ctx context.Context, request RunRequest, exactRevis
 			LimitsRevision:         s.policy.LimitsRevision,
 			ToolkitType:            admitted.Binding.ToolkitType,
 			ToolName:               admitted.Binding.ToolName,
-			ToolkitID:              strconv.FormatInt(admitted.Binding.ToolkitID.Int64(), 10),
+			ToolkitID:              admitted.Binding.ToolkitID.String(),
 			ToolkitVersion:         admitted.Binding.ToolkitVersion,
 			SettingsEntryID:        admitted.Binding.SettingsEntryID,
 			ArgumentsEntryID:       admitted.Binding.ArgumentsEntryID,
@@ -553,7 +551,7 @@ func (s *RunService) record(
 		StartedAt:   admitted.Outcome.AdmittedAt,
 		IsError:     outcome.Status != RunStatusOK,
 	}
-	if record.ToolkitID <= 0 {
+	if !record.ToolkitID.Valid() {
 		record.ToolkitID = request.ToolkitID
 	}
 	if record.StartedAt.IsZero() {
@@ -578,7 +576,7 @@ func (s *RunService) record(
 	defer cancel()
 	if err := s.recorder.RecordToolRun(writeCtx, record); err != nil {
 		slog.ErrorContext(writeCtx, "tool run was not recorded for analytics",
-			"execution_id", record.ExecutionID, "project_id", record.ProjectID.Int64(),
+			"execution_id", record.ExecutionID, "project_id", record.ProjectID.String(),
 			"tool_name", record.ToolName, "err", err)
 	}
 }
@@ -673,7 +671,7 @@ func decodeSettlement(admitted AdmittedRun, settlement Settlement) (RunOutcome, 
 				return RunOutcome{}, errors.New("tool authorization challenge is absent")
 			}
 			value := &executiondomain.ToolkitAuthorizationRequired{ToolkitName: challenge.GetToolkitName(), ToolkitType: challenge.GetToolkitType(), ToolkitID: challenge.GetToolkitId(), ServerURL: challenge.GetServerUrl(), ResourceMetadataURL: challenge.GetResourceMetadataUrl(), ResourceMetadata: append([]byte(nil), challenge.GetResourceMetadataJson()...)}
-			if value.Validate() != nil || value.ToolkitID != strconv.FormatInt(admitted.Binding.ToolkitID.Int64(), 10) || value.ToolkitType != admitted.Binding.ToolkitType || summary.GetResultJson() != "" || summary.GetTruncated() || summary.GetErrorMessage() != executiondomain.ToolkitAuthorizationMessage {
+			if value.Validate() != nil || value.ToolkitID != admitted.Binding.ToolkitID.String() || value.ToolkitType != admitted.Binding.ToolkitType || summary.GetResultJson() != "" || summary.GetTruncated() || summary.GetErrorMessage() != executiondomain.ToolkitAuthorizationMessage {
 				return RunOutcome{}, errors.New("tool authorization challenge does not match admitted toolkit")
 			}
 			outcome.Status = RunStatusAuthorizationRequired
@@ -753,9 +751,9 @@ func (s *RunService) idempotencyKey(request RunRequest, inputs AuthoritativeInpu
 	hash := sha256.New()
 	for _, value := range []string{
 		requestID,
-		strconv.FormatInt(request.ProjectID.Int64(), 10),
+		request.ProjectID.String(),
 		strconv.FormatInt(request.ActorUserID, 10),
-		strconv.FormatInt(request.ToolkitID.Int64(), 10),
+		request.ToolkitID.String(),
 		inputs.ToolkitType,
 		inputs.ToolkitVersion,
 		request.ToolName,

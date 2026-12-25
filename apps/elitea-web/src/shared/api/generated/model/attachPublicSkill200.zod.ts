@@ -46,7 +46,7 @@ export const AttachPublicSkill200 = zod.object({
   results: zod
     .array(
       zod.object({
-        agent_version_id: zod.int().optional(),
+        agent_version_id: zod.uuid().optional(),
         ok: zod.boolean().optional(),
         http_status: zod.int().optional(),
         error: zod.string().optional(),
@@ -54,11 +54,11 @@ export const AttachPublicSkill200 = zod.object({
     )
     .optional(),
   skill_id: zod
-    .int()
+    .uuid()
     .optional()
     .describe("The project's own copy of the skill (forked now, or earlier)."),
   skill_version_id: zod
-    .int()
+    .uuid()
     .optional()
     .describe("The copy's version that holds the published text."),
 });

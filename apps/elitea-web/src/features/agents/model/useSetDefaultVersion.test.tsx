@@ -23,7 +23,7 @@ afterEach(() => {
 });
 
 function baseInput() {
-  return { projectId: 'p1', applicationId: 3 };
+  return { projectId: 'p1', applicationId: '00000003-0000-4000-8001-000000000000' };
 }
 
 describe('useSetDefaultVersion', () => {
@@ -39,14 +39,14 @@ describe('useSetDefaultVersion', () => {
 
     let ok;
     await act(async () => {
-      ok = await result.current.doSetDefaultVersion(7);
+      ok = await result.current.doSetDefaultVersion('00000007-0000-4000-8001-000000000000');
     });
 
     expect(ok).toBe(true);
     // The baseline PATCHes the 3-SEGMENT form with the id in the body, which
     // the Go router answers with a 405 (router.go:1778 registers only this
     // shape). Asserting the whole path is what tells the two apart.
-    expect(requests).toEqual(['/api/v2/elitea_core/default_version/prompt_lib/p1/3/7']);
+    expect(requests).toEqual(['/api/v2/elitea_core/default_version/prompt_lib/p1/00000003-0000-4000-8001-000000000000/00000007-0000-4000-8001-000000000000']);
     await waitFor(() => expect(result.current.isSettingDefaultVersion).toBe(false));
   });
 
@@ -71,10 +71,10 @@ describe('useSetDefaultVersion', () => {
     const { result } = renderHookWithProviders(() => useSetDefaultVersion(baseInput()), appLikeClient);
 
     await act(async () => {
-      await result.current.doSetDefaultVersion(7);
+      await result.current.doSetDefaultVersion('00000007-0000-4000-8001-000000000000');
     });
     await act(async () => {
-      await result.current.doSetDefaultVersion(7);
+      await result.current.doSetDefaultVersion('00000007-0000-4000-8001-000000000000');
     });
 
     expect(calls).toBe(2);
@@ -85,12 +85,12 @@ describe('useSetDefaultVersion', () => {
   it('invalidates the cached application detail after a successful pin, and not after a refusal', async () => {
     server.use(http.patch(SET_DEFAULT_ROUTE, () => HttpResponse.json({ ok: true }, { status: 200 })));
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: 30_000 } } });
-    const key = getGetApplicationQueryKey('p1', 3);
+    const key = getGetApplicationQueryKey('p1', '00000003-0000-4000-8001-000000000000');
     queryClient.setQueryData(key, { data: {} });
     const { result } = renderHookWithProviders(() => useSetDefaultVersion(baseInput()), queryClient);
 
     await act(async () => {
-      await result.current.doSetDefaultVersion(7);
+      await result.current.doSetDefaultVersion('00000007-0000-4000-8001-000000000000');
     });
 
     expect(queryClient.getQueryState(key)?.isInvalidated).toBe(true);
@@ -106,7 +106,7 @@ describe('useSetDefaultVersion', () => {
 
     let ok;
     await act(async () => {
-      ok = await result.current.doSetDefaultVersion(7);
+      ok = await result.current.doSetDefaultVersion('00000007-0000-4000-8001-000000000000');
     });
 
     expect(ok).toBe(true);
@@ -119,7 +119,7 @@ describe('useSetDefaultVersion', () => {
 
     let ok;
     await act(async () => {
-      ok = await result.current.doSetDefaultVersion(99);
+      ok = await result.current.doSetDefaultVersion('00000099-0000-4000-8001-000000000000');
     });
 
     expect(ok).toBe(false);
@@ -132,7 +132,7 @@ describe('useSetDefaultVersion', () => {
     const { result } = renderHookWithProviders(() => useSetDefaultVersion(baseInput()));
 
     await act(async () => {
-      await result.current.doSetDefaultVersion(99);
+      await result.current.doSetDefaultVersion('00000099-0000-4000-8001-000000000000');
     });
     await waitFor(() => expect(result.current.errorMessage).toBeDefined());
 

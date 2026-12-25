@@ -81,7 +81,7 @@ describe('SkillImportButton', () => {
   it('rejects oversized files pre-flight and surfaces errors when onImport rejects', async () => {
     const user = userEvent.setup();
     const onImport = vi.fn().mockRejectedValue(
-      new EliteaApiError({ kind: 'http', status: 400, url: 'https://x.test/api/v2/elitea_core/skill_import/prompt_lib/1', body: { error: 'Field "disable-model-invocation" must be true or false' } }),
+      new EliteaApiError({ kind: 'http', status: 400, url: 'https://x.test/api/v2/elitea_core/skill_import/prompt_lib/00000001-0000-4000-8001-000000000000', body: { error: 'Field "disable-model-invocation" must be true or false' } }),
     );
     renderWithProviders(<SkillImportButton projectId="p1" isImporting={false} onImport={onImport} />);
 

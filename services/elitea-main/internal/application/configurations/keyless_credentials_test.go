@@ -3,6 +3,7 @@ package configurations
 import (
 	"context"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"testing"
 )
 
@@ -51,7 +52,7 @@ func TestMutationServiceRefusesTheKeylessMode(t *testing.T) {
 		}
 	}
 	service := &CurrentConfigurationMutationService{}
-	if _, err := service.normalizeData(context.Background(), CurrentConfigurationNormalizationUpdate, 1, 1, "ai_dial", nil,
+	if _, err := service.normalizeData(context.Background(), CurrentConfigurationNormalizationUpdate, objectids.ProjectIDFromTestNumber(1), 1, "ai_dial", nil,
 		map[string]any{"auth_mode": "workload_identity"}); !errors.As(err, &mutationError) {
 		t.Fatalf("normalizeData did not refuse the keyless mode: %v", err)
 	}

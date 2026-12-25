@@ -45,12 +45,10 @@ import { ApplicationVersionDetail } from "./applicationVersionDetail.zod";
 
 export const ForkAgentResult = zod
   .object({
-    id: zod.string(),
+    id: zod.uuid(),
     name: zod.string(),
     description: zod.string(),
-    owner_id: zod
-      .string()
-      .describe("Target project id (quirk — not a user id)."),
+    owner_id: zod.uuid().describe("Target project id (quirk — not a user id)."),
     webhook_secret: zod
       .unknown()
       .nullable()
@@ -59,8 +57,8 @@ export const ForkAgentResult = zod
       ),
     versions: zod.array(
       zod.object({
-        id: zod.string(),
-        application_id: zod.string(),
+        id: zod.uuid(),
+        application_id: zod.uuid(),
         name: zod.string(),
         status: zod.string(),
       }),
@@ -70,7 +68,7 @@ export const ForkAgentResult = zod
       .describe(
         "Key ALWAYS present (null when no versions were created) — unconditionally set in the agentResult map (handler.go:3375-3383).\n",
       ),
-    version_id: zod.string().optional(),
+    version_id: zod.uuid().optional(),
   })
   .describe(
     "NOTE(W2): internal/api/v2/eliteacore/handler.go:3375-3387 — version_details is required+nullable (always marshaled); only version_id is genuinely conditional (:3384-3386).\n",

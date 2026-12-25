@@ -24,6 +24,7 @@ import {
 } from '@/api/queries/discover';
 import { __resetSessionForTests, setCredential, setSession } from '@/state/session';
 import { FAKE_ORIGIN, fakeServer } from '@/test/fakeServer';
+import { AGENT, OTHER_AGENT, OTHER_PROJECT, OTHER_VERSION, VERSION } from '@/test/ids';
 
 jest.mock('expo-secure-store', () => require('@/test/fakeSecureStore').fakeSecureStoreModule());
 
@@ -37,11 +38,11 @@ beforeEach(() => {
 });
 
 const travel: PublicAgent = {
-  id: 2,
-  publicProjectId: 1,
+  id: AGENT,
+  publicProjectId: OTHER_PROJECT,
   name: 'Elitea Travel Planner',
   description: 'Elitea Travel Planner: a public agent anyone can find in Discover.',
-  versionId: 2,
+  versionId: VERSION,
   versionName: 'v1',
   agentType: 'openai',
   category: 'Project Management',
@@ -54,17 +55,17 @@ const travel: PublicAgent = {
 };
 
 describe('Discover catalogue (client contract 1.3, captured shapes)', () => {
-  it('reads the rows: string ids as numbers, the public project, the published version, tags and icon', () => {
+  it('reads the rows: GUID ids, the public project, the published version, tags and icon', () => {
     const page = publicAgentPageOf(publicList, 0);
     expect(page.total).toBe(2);
     expect(page.agents).toEqual([
       travel,
       {
-        id: 1,
-        publicProjectId: 1,
+        id: OTHER_AGENT,
+        publicProjectId: OTHER_PROJECT,
         name: 'Elitea Concierge',
         description: 'Elitea Concierge: a public agent anyone can find in Discover.',
-        versionId: 1,
+        versionId: OTHER_VERSION,
         versionName: 'v1',
         agentType: 'openai',
         category: 'Other',
@@ -109,9 +110,9 @@ describe('Discover catalogue (client contract 1.3, captured shapes)', () => {
   it('an invalid row is skipped but still counts toward paging; a repeated agent shows once', () => {
     const broken = { rows: [{ ...publicList.rows[0], version_id: 'x' }, publicList.rows[1]], total: 3 };
     const page = publicAgentPageOf(broken, 0);
-    expect(page.agents.map((a) => a.id)).toEqual([1]);
+    expect(page.agents.map((a) => a.id)).toEqual([OTHER_AGENT]);
     expect(nextPublicAgentOffset(page)).toBe(2);
-    expect(flattenPublicAgentPages([publicAgentPageOf(publicList, 0), publicAgentPageOf(publicPage2, 1)]).map((a) => a.id)).toEqual([2, 1]);
+    expect(flattenPublicAgentPages([publicAgentPageOf(publicList, 0), publicAgentPageOf(publicPage2, 1)]).map((a) => a.id)).toEqual([AGENT, OTHER_AGENT]);
   });
 
   it('a row without a name or a public project cannot be chatted with', () => {
@@ -147,7 +148,7 @@ describe('icon URL', () => {
 describe('agent details', () => {
   it('reads the welcome message and the conversation starters of the published version', async () => {
     const server = fakeServer();
-    server.on('GET', '/elitea_core/public_application/prompt_lib/2/v1', { status: 200, body: publicDetail });
+    server.on('GET', `/elitea_core/public_application/prompt_lib/${AGENT}/v1`, { status: 200, body: publicDetail });
     await expect(fetchPublicAgentDetail(travel, server.client)).resolves.toEqual({
       welcomeMessage: 'Welcome to Elitea Travel Planner!',
       starters: ['What can you do?', 'Give me three ideas'],
@@ -156,7 +157,7 @@ describe('agent details', () => {
 
   it('a 404 (no longer published) is "no details", not an error', async () => {
     const server = fakeServer();
-    server.on('GET', '/elitea_core/public_application/prompt_lib/2/v1', { status: 404, body: publicDetailMissing });
+    server.on('GET', `/elitea_core/public_application/prompt_lib/${AGENT}/v1`, { status: 404, body: publicDetailMissing });
     await expect(fetchPublicAgentDetail(travel, server.client)).resolves.toBeNull();
   });
 });
@@ -170,7 +171,7 @@ describe('starting a chat (createConversation, then addConversationParticipants)
     server.on('POST', CREATE, { status: 201, body: createdConversation });
     server.on('POST', ADD, { status: 200, body: addedPublicAgent });
     await expect(startConversationWithPublicAgent(P, travel, server.client)).resolves.toEqual({
-      id: 9,
+      id: createdConversation.id,
       uuid: createdConversation.uuid,
     });
     expect(server.requests.map((r) => `${r.method} ${r.url.pathname}`)).toEqual([`POST /api/v2${CREATE}`, `POST /api/v2${ADD}`]);
@@ -178,8 +179,8 @@ describe('starting a chat (createConversation, then addConversationParticipants)
     expect(JSON.parse(server.requests[1].body!)).toEqual([
       {
         entity_name: 'application',
-        entity_meta: { id: 2, project_id: 1, name: 'Elitea Travel Planner' },
-        entity_settings: { version_id: 2 },
+        entity_meta: { id: AGENT, project_id: OTHER_PROJECT, name: 'Elitea Travel Planner' },
+        entity_settings: { version_id: VERSION },
       },
     ]);
   });

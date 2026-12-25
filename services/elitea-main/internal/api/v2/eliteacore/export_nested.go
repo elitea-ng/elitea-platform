@@ -38,7 +38,6 @@ import (
 	"fmt"
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"log/slog"
-	"strconv"
 
 	"github.com/jackc/pgx/v5"
 )
@@ -64,12 +63,12 @@ type exportClosure struct {
 	projectID string
 	schema    string
 	pinned    bool
-	rootID    int
+	rootID    objectids.ApplicationID
 
 	apps     []map[string]any
-	byID     map[int]map[string]any
-	included map[int]map[string]bool // application id -> version ids in the document
-	reads    map[int]childRead
+	byID     map[objectids.ApplicationID]map[string]any
+	included map[objectids.ApplicationID]map[string]bool // application id -> version ids in the document
+	reads    map[objectids.ApplicationID]childRead
 	toolkits []map[string]any
 	seenTool map[string]bool
 }
@@ -78,13 +77,13 @@ type exportClosure struct {
 // root first) and every toolkit their exported versions use. root is the
 // entry the handler built; rootToolkits are its toolkits.
 func (h *Handler) exportedApplicationClosure(
-	ctx context.Context, projectID, schema string, rootID int,
+	ctx context.Context, projectID, schema string, rootID objectids.ApplicationID,
 	root map[string]any, rootToolkits []map[string]any, pinned bool,
 ) ([]map[string]any, []map[string]any, error) {
 	c := &exportClosure{
 		h: h, projectID: projectID, schema: schema, pinned: pinned, rootID: rootID,
-		byID: map[int]map[string]any{}, included: map[int]map[string]bool{},
-		reads: map[int]childRead{}, seenTool: map[string]bool{},
+		byID: map[objectids.ApplicationID]map[string]any{}, included: map[objectids.ApplicationID]map[string]bool{},
+		reads: map[objectids.ApplicationID]childRead{}, seenTool: map[string]bool{},
 	}
 	c.apps = append(c.apps, root)
 	c.byID[rootID] = root
@@ -143,40 +142,29 @@ func (c *exportClosure) usedByAnExportedVersion(uuid string) bool {
 }
 
 // applicationToolTarget reads the child id pair out of an application
-// toolkit's settings. The version is 0 when the settings name none.
-func applicationToolTarget(toolkit map[string]any) (int, int, bool) {
+// toolkit's settings. The version is the zero id when the settings name none.
+func applicationToolTarget(toolkit map[string]any) (objectids.ApplicationID, objectids.ApplicationVersionID, bool) {
 	settings, _ := toolkit["settings"].(map[string]any)
-	appID, ok := positiveSettingsInt(settings["application_id"])
+	appID, ok := settingsGUID[objectids.ApplicationID](settings["application_id"])
 	if !ok {
-		return 0, 0, false
+		return objectids.ApplicationID{}, objectids.ApplicationVersionID{}, false
 	}
-	versionID, _ := positiveSettingsInt(settings["application_version_id"])
-	if versionID == 0 {
-		versionID, _ = positiveSettingsInt(settings["version_id"])
+	versionID, found := settingsGUID[objectids.ApplicationVersionID](settings["application_version_id"])
+	if !found {
+		versionID, _ = settingsGUID[objectids.ApplicationVersionID](settings["version_id"])
 	}
 	return appID, versionID, true
 }
 
-// positiveSettingsInt reads an id that JSON decoding left as a float64, or
-// that an older writer stored as a string.
-func positiveSettingsInt(value any) (int, bool) {
-	var parsed int
-	switch typed := value.(type) {
-	case float64:
-		parsed = int(typed)
-		if float64(parsed) != typed {
-			return 0, false
-		}
-	case string:
-		number, err := strconv.Atoi(typed)
-		if err != nil {
-			return 0, false
-		}
-		parsed = number
-	default:
-		return 0, false
+// settingsGUID reads an id a settings object holds as canonical GUID text. A
+// number, other text and the nil GUID name nothing.
+func settingsGUID[T ~[16]byte](value any) (T, bool) {
+	text, isText := value.(string)
+	if !isText {
+		var zero T
+		return zero, false
 	}
-	return parsed, parsed > 0
+	return objectids.Param[T](text)
 }
 
 // follow adds the application an application toolkit names, or the version
@@ -212,7 +200,7 @@ func (c *exportClosure) follow(ctx context.Context, toolkit map[string]any) erro
 		c.addToolkits(read.toolkits)
 	}
 	added := toAnyMaps(entry["versions"])
-	for _, version := range pinnedVersions(read.versions, objectids.ApplicationVersionIDFromInt64(int64(versionID)), c.pinned) {
+	for _, version := range pinnedVersions(read.versions, versionID, c.pinned) {
 		id, _ := version["id"].(string)
 		if c.included[appID][id] {
 			continue
@@ -226,17 +214,17 @@ func (c *exportClosure) follow(ctx context.Context, toolkit map[string]any) erro
 
 // read reads (once) every version and toolkit of an application. No versions
 // means the schema holds no such application.
-func (c *exportClosure) read(ctx context.Context, appID int) (childRead, error) {
+func (c *exportClosure) read(ctx context.Context, appID objectids.ApplicationID) (childRead, error) {
 	if cached, done := c.reads[appID]; done {
 		return cached, nil
 	}
 	// exportedToolkits names a toolkit `tool-<id>` and ids are unique in the
 	// schema, so the references of every application agree.
-	toolkits, toolkitMap, err := c.h.exportedToolkits(ctx, c.schema, strconv.Itoa(appID))
+	toolkits, toolkitMap, err := c.h.exportedToolkits(ctx, c.schema, appID)
 	if err != nil {
 		return childRead{}, err
 	}
-	versions, err := c.h.exportedVersions(ctx, c.projectID, c.schema, strconv.Itoa(appID), toolkitMap)
+	versions, err := c.h.exportedVersions(ctx, c.projectID, c.schema, appID, toolkitMap)
 	if err != nil {
 		return childRead{}, err
 	}
@@ -253,7 +241,7 @@ func pinnedVersions(versions []map[string]any, versionID objectids.ApplicationVe
 		return versions
 	}
 	for _, version := range versions {
-		if version["id"] == strconv.Itoa(int(versionID.Int64())) {
+		if version["id"] == versionID.String() {
 			return []map[string]any{version}
 		}
 	}
@@ -262,16 +250,16 @@ func pinnedVersions(versions []map[string]any, versionID objectids.ApplicationVe
 
 // childEntry reads the application row of a child. nil for a row the schema
 // does not hold (a reference left behind by a delete).
-func (c *exportClosure) childEntry(ctx context.Context, appID int, versions []map[string]any) (map[string]any, error) {
-	var name, description, uuid string
+func (c *exportClosure) childEntry(ctx context.Context, appID objectids.ApplicationID, versions []map[string]any) (map[string]any, error) {
+	var name, description string
 	err := c.h.pool.QueryRow(ctx, fmt.Sprintf(`
-		SELECT name, COALESCE(description, ''), uuid::text
-		FROM %s.applications WHERE id = $1`, c.schema), appID).Scan(&name, &description, &uuid)
+		SELECT name, COALESCE(description, '')
+		FROM %s.applications WHERE id = $1`, c.schema), appID).Scan(&name, &description)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, nil
 	}
 	if err != nil {
-		return nil, fmt.Errorf("read nested application %d in %q: %w", appID, c.schema, err)
+		return nil, fmt.Errorf("read nested application %s in %q: %w", appID, c.schema, err)
 	}
 	kind := "agent"
 	for _, version := range versions {
@@ -280,8 +268,8 @@ func (c *exportClosure) childEntry(ctx context.Context, appID int, versions []ma
 		}
 	}
 	return map[string]any{
-		"id": strconv.Itoa(appID), "name": name, "description": description,
-		"type": kind, "import_uuid": uuid, "versions": []map[string]any{},
+		"id": appID.String(), "name": name, "description": description,
+		"type": kind, "import_uuid": appID.String(), "versions": []map[string]any{},
 	}, nil
 }
 
@@ -346,7 +334,7 @@ func (c *exportClosure) importKeysOf(toolkit map[string]any) (string, string, bo
 	if appUUID == "" || len(versions) == 0 {
 		return "", "", false
 	}
-	chosen := pinnedVersions(versions, objectids.ApplicationVersionIDFromInt64(int64(versionID)), true)[0]
+	chosen := pinnedVersions(versions, versionID, true)[0]
 	return appUUID, versionImportKey(chosen), true
 }
 

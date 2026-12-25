@@ -23,8 +23,7 @@ function serveThreads(total: number): { offsets: number[] } {
       const rows = Array.from({ length: count }, (_, i) => {
         const n = offset + i;
         return {
-          id: n,
-          uuid: `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`,
+          id: `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`,
           name: `Thread ${n}`,
           source: 'local_work',
           workspace_executor: n % 3 === 0 ? 'cloud' : 'local',
@@ -52,7 +51,7 @@ describe('useHandedOffThreads', () => {
 
   it('reads every page until the list ends', async () => {
     const { offsets } = serveThreads(250);
-    const { result } = renderHook(() => useHandedOffThreads('1'), { wrapper });
+    const { result } = renderHook(() => useHandedOffThreads('00000001-0000-4000-8001-000000000000'), { wrapper });
     await waitFor(() => expect(result.current.names.size).toBe(250));
     expect(offsets).toEqual([0, 100, 200]);
     expect(result.current.threads).toHaveLength(84);
@@ -61,7 +60,7 @@ describe('useHandedOffThreads', () => {
 
   it('stops at 1000 rows and says so', async () => {
     const { offsets } = serveThreads(5000);
-    const { result } = renderHook(() => useHandedOffThreads('1'), { wrapper });
+    const { result } = renderHook(() => useHandedOffThreads('00000001-0000-4000-8001-000000000000'), { wrapper });
     await waitFor(() => expect(result.current.capped).toBe(true));
     expect(offsets).toHaveLength(10);
     expect(result.current.names.size).toBe(1000);

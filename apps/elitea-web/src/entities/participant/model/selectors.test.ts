@@ -168,8 +168,8 @@ describe('isParticipantStillActive — raw wire rows', () => {
     const live = {
       id: 41,
       entity_name: 'application',
-      entity_meta: { id: '9', project_id: '1', name: 'autotest_m2ag' },
-      entity_settings: { version_id: 12 },
+      entity_meta: { id: '9', project_id: '00000001-0000-4000-8001-000000000000', name: 'autotest_m2ag' },
+      entity_settings: { version_id: '00000012-0000-4000-8001-000000000000' },
       meta: { name: 'autotest_m2ag' },
     };
     expect(isParticipantStillActive(live)).toBe(true);
@@ -183,7 +183,7 @@ describe('isParticipantStillActive — raw wire rows', () => {
       isParticipantStillActive({
         id: 42,
         entity_name: 'llm',
-        entity_meta: { model_name: 'gpt-4o', integration_uid: 'int-1', project_id: '1' },
+        entity_meta: { model_name: 'gpt-4o', integration_uid: 'int-1', project_id: '00000001-0000-4000-8001-000000000000' },
       }),
     ).toBe(true);
   });
@@ -209,7 +209,7 @@ describe('isParticipantStillActive — raw wire rows', () => {
       isParticipantStillActive({
         id: 45,
         entity_name: 'toolkit',
-        entity_meta: { id: '7', project_id: '1', name: 'Jira' },
+        entity_meta: { id: '7', project_id: '00000001-0000-4000-8001-000000000000', name: 'Jira' },
         entity_settings: { toolkit_type: 'jira' },
         meta: { name: 'Jira' },
       }),

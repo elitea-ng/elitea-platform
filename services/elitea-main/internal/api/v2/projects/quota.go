@@ -53,7 +53,6 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5"
 )
 
@@ -156,7 +155,7 @@ func (h *Handler) GetQuota(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx := r.Context()
 
-	exists, err := h.projectExists(ctx, objectids.ProjectIDFromInt64(int64(projectID)))
+	exists, err := h.projectExists(ctx, projectID)
 	if err != nil {
 		writeJSON(w, http.StatusInternalServerError, map[string]any{"error": "internal server error"})
 		return
@@ -168,7 +167,7 @@ func (h *Handler) GetQuota(w http.ResponseWriter, r *http.Request) {
 
 	metric := r.URL.Query().Get("quota")
 	if metric == "" {
-		row, err := h.readQuota(ctx, objectids.ProjectIDFromInt64(int64(projectID)))
+		row, err := h.readQuota(ctx, projectID)
 		if errors.Is(err, errNoQuotaRow) {
 			writeJSON(w, http.StatusNotFound, map[string]any{"error": "Project quota was not found"})
 			return
@@ -188,7 +187,7 @@ func (h *Handler) GetQuota(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	within, err := h.checkQuota(ctx, objectids.ProjectIDFromInt64(int64(projectID)), metric)
+	within, err := h.checkQuota(ctx, projectID, metric)
 	if errors.Is(err, errNoQuotaRow) {
 		writeJSON(w, http.StatusNotFound, map[string]any{"error": "Project quota was not found"})
 		return
@@ -378,7 +377,7 @@ UPDATE centry.project_quota SET %s = $2, %s = $3, %s = $4 WHERE project_id = $1`
 		return
 	}
 
-	row, err := h.readQuota(ctx, objectids.ProjectIDFromInt64(int64(projectID)))
+	row, err := h.readQuota(ctx, projectID)
 	if err != nil {
 		writeJSON(w, http.StatusInternalServerError, map[string]any{"error": "internal server error"})
 		return
@@ -404,7 +403,7 @@ func (h *Handler) GetStatistics(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx := r.Context()
 
-	exists, err := h.projectExists(ctx, objectids.ProjectIDFromInt64(int64(projectID)))
+	exists, err := h.projectExists(ctx, projectID)
 	if err != nil {
 		writeJSON(w, http.StatusInternalServerError, map[string]any{"error": "internal server error"})
 		return
@@ -439,7 +438,7 @@ FROM centry.project_quota WHERE project_id = $1`, projectID).Scan(
 		return
 	}
 
-	storageBytes, err := h.projectStorageBytes(ctx, objectids.ProjectIDFromInt64(int64(projectID)))
+	storageBytes, err := h.projectStorageBytes(ctx, projectID)
 	if err != nil {
 		writeJSON(w, http.StatusInternalServerError, map[string]any{"error": "internal server error"})
 		return
@@ -509,13 +508,9 @@ func gigabytesToBytes(gigabytes *int64) *int64 {
 	return &bytes
 }
 
-func quotaPathProject(w http.ResponseWriter, r *http.Request) (int, bool) {
-	value, err := parseInt32(chi.URLParam(r, "projectID"))
-	if err != nil || value <= 0 {
-		writeJSON(w, http.StatusBadRequest, map[string]any{
-			"error": "project id must be a positive integer",
-		})
-		return 0, false
-	}
-	return int(value), true
+// quotaPathProject reads {projectID} of the address. A segment that is not a
+// GUID is the zero id: the lookup then finds no project, as for a GUID nobody
+// has.
+func quotaPathProject(_ http.ResponseWriter, r *http.Request) (objectids.ProjectID, bool) {
+	return pathProject(r), true
 }

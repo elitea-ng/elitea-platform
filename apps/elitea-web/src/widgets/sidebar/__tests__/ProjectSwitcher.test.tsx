@@ -15,8 +15,8 @@ import { server } from '@/test/setup';
 import { ProjectSwitcher } from '../ui/ProjectSwitcher';
 
 const projects: readonly Project[] = [
-  { id: 11, name: 'Public', suspended: false },
-  { id: 2, name: 'Acme', suspended: false },
+  { id: '00000011-0000-4000-8001-000000000000', name: 'Public', suspended: false },
+  { id: '00000002-0000-4000-8001-000000000000', name: 'Acme', suspended: false },
 ];
 
 /**
@@ -56,7 +56,7 @@ describe('ProjectSwitcher', () => {
     renderWithTheme(
       <ProjectSwitcher
         projects={projects}
-        selectedProjectId="2"
+        selectedProjectId={'00000002-0000-4000-8001-000000000000'}
         onSelect={vi.fn()}
       />,
     );
@@ -67,7 +67,7 @@ describe('ProjectSwitcher', () => {
     renderWithTheme(
       <ProjectSwitcher
         projects={projects}
-        selectedProjectId="2"
+        selectedProjectId={'00000002-0000-4000-8001-000000000000'}
         onSelect={vi.fn()}
         collapsed
       />,
@@ -81,7 +81,7 @@ describe('ProjectSwitcher', () => {
     renderWithTheme(
       <ProjectSwitcher
         projects={projects}
-        selectedProjectId="2"
+        selectedProjectId={'00000002-0000-4000-8001-000000000000'}
         onSelect={vi.fn()}
         collapsed
       />,
@@ -110,7 +110,7 @@ describe('ProjectSwitcher', () => {
     renderWithTheme(
       <ProjectSwitcher
         projects={projects}
-        selectedProjectId="2"
+        selectedProjectId={'00000002-0000-4000-8001-000000000000'}
         onSelect={vi.fn()}
       />,
     );
@@ -126,7 +126,7 @@ describe('ProjectSwitcher', () => {
     renderWithTheme(
       <ProjectSwitcher
         projects={projects}
-        selectedProjectId="2"
+        selectedProjectId={'00000002-0000-4000-8001-000000000000'}
         onSelect={vi.fn()}
       />,
     );
@@ -141,7 +141,7 @@ describe('ProjectSwitcher', () => {
     renderWithTheme(
       <ProjectSwitcher
         projects={projects}
-        selectedProjectId="2"
+        selectedProjectId={'00000002-0000-4000-8001-000000000000'}
         onSelect={vi.fn()}
       />,
     );
@@ -158,7 +158,7 @@ describe('ProjectSwitcher', () => {
     renderWithTheme(
       <ProjectSwitcher
         projects={projects}
-        selectedProjectId="2"
+        selectedProjectId={'00000002-0000-4000-8001-000000000000'}
         onSelect={vi.fn()}
       />,
     );
@@ -174,7 +174,7 @@ describe('ProjectSwitcher', () => {
     renderWithTheme(
       <ProjectSwitcher
         projects={projects}
-        selectedProjectId="2"
+        selectedProjectId={'00000002-0000-4000-8001-000000000000'}
         onSelect={vi.fn()}
       />,
     );
@@ -186,7 +186,7 @@ describe('ProjectSwitcher', () => {
     renderWithTheme(
       <ProjectSwitcher
         projects={projects}
-        selectedProjectId="2"
+        selectedProjectId={'00000002-0000-4000-8001-000000000000'}
         onSelect={vi.fn()}
       />,
     );
@@ -199,7 +199,7 @@ describe('ProjectSwitcher', () => {
     renderWithTheme(
       <ProjectSwitcher
         projects={projects}
-        selectedProjectId="2"
+        selectedProjectId={'00000002-0000-4000-8001-000000000000'}
         onSelect={vi.fn()}
         collapsed
       />,
@@ -212,7 +212,7 @@ describe('ProjectSwitcher', () => {
     renderWithTheme(
       <ProjectSwitcher
         projects={projects}
-        selectedProjectId="2"
+        selectedProjectId={'00000002-0000-4000-8001-000000000000'}
         onSelect={vi.fn()}
       />,
     );
@@ -271,14 +271,14 @@ describe('ProjectSwitcher', () => {
     renderWithTheme(
       <ProjectSwitcher
         projects={projects}
-        selectedProjectId="2"
+        selectedProjectId={'00000002-0000-4000-8001-000000000000'}
         onSelect={onSelect}
       />,
     );
     const trigger = screen.getByRole('button');
     await user.click(trigger);
     await user.click(screen.getByRole('option', { name: /Public/ }));
-    expect(onSelect).toHaveBeenCalledWith('11', 'Public');
+    expect(onSelect).toHaveBeenCalledWith('00000011-0000-4000-8001-000000000000', 'Public');
     expect(screen.queryByRole('listbox')).not.toBeInTheDocument();
     expect(trigger).toHaveAttribute('aria-expanded', 'false');
   });
@@ -289,14 +289,14 @@ describe('ProjectSwitcher', () => {
     renderWithTheme(
       <ProjectSwitcher
         projects={projects}
-        selectedProjectId="2"
+        selectedProjectId={'00000002-0000-4000-8001-000000000000'}
         onSelect={onSelect}
       />,
     );
     await user.click(screen.getByRole('button'));
     screen.getByRole('option', { name: /Public/ }).focus();
     await user.keyboard('{Enter}');
-    expect(onSelect).toHaveBeenCalledWith('11', 'Public');
+    expect(onSelect).toHaveBeenCalledWith('00000011-0000-4000-8001-000000000000', 'Public');
   });
 
   /**
@@ -310,7 +310,7 @@ describe('ProjectSwitcher', () => {
       'light',
       <ProjectSwitcher
         projects={projects}
-        selectedProjectId="2"
+        selectedProjectId={'00000002-0000-4000-8001-000000000000'}
         onSelect={vi.fn()}
       />,
     );
@@ -324,7 +324,7 @@ describe('ProjectSwitcher', () => {
       'light',
       <ProjectSwitcher
         projects={projects}
-        selectedProjectId="2"
+        selectedProjectId={'00000002-0000-4000-8001-000000000000'}
         onSelect={vi.fn()}
       />,
     );
@@ -348,7 +348,7 @@ describe('ProjectSwitcher', () => {
       'dark',
       <ProjectSwitcher
         projects={projects}
-        selectedProjectId="2"
+        selectedProjectId={'00000002-0000-4000-8001-000000000000'}
         onSelect={vi.fn()}
       />,
     );
@@ -417,7 +417,7 @@ describe('ProjectSwitcher', () => {
       <div>
         <ProjectSwitcher
           projects={projects}
-          selectedProjectId="2"
+          selectedProjectId={'00000002-0000-4000-8001-000000000000'}
           onSelect={onSelect}
         />
         <button type="button">outside</button>
@@ -440,7 +440,7 @@ describe('ProjectSwitcher', () => {
     renderWithTheme(
       <ProjectSwitcher
         projects={projects}
-        selectedProjectId="2"
+        selectedProjectId={'00000002-0000-4000-8001-000000000000'}
         onSelect={vi.fn()}
       />,
     );
@@ -464,7 +464,7 @@ describe('ProjectSwitcher', () => {
     renderWithTheme(
       <ProjectSwitcher
         projects={projects}
-        selectedProjectId="2"
+        selectedProjectId={'00000002-0000-4000-8001-000000000000'}
         onSelect={vi.fn()}
       />,
     );
@@ -490,14 +490,14 @@ describe('ProjectSwitcher', () => {
     const user = userEvent.setup();
     const onSelect = vi.fn();
     const withSuspended: readonly Project[] = [
-      { id: 11, name: 'Public', suspended: false },
-      { id: 2, name: 'Acme', suspended: false },
-      { id: 90002, name: 'e2e-team-suspended', suspended: true },
+      { id: '00000011-0000-4000-8001-000000000000', name: 'Public', suspended: false },
+      { id: '00000002-0000-4000-8001-000000000000', name: 'Acme', suspended: false },
+      { id: '00090002-0000-4000-8001-000000000000', name: 'e2e-team-suspended', suspended: true },
     ];
     renderWithTheme(
       <ProjectSwitcher
         projects={withSuspended}
-        selectedProjectId="2"
+        selectedProjectId={'00000002-0000-4000-8001-000000000000'}
         onSelect={onSelect}
       />,
     );
@@ -538,7 +538,7 @@ describe('ProjectSwitcher — request a project', () => {
       <AppProviders>
         <ProjectSwitcher
           projects={projects}
-          selectedProjectId="2"
+          selectedProjectId={'00000002-0000-4000-8001-000000000000'}
           onSelect={vi.fn()}
         />
       </AppProviders>,
@@ -560,7 +560,7 @@ describe('ProjectSwitcher — request a project', () => {
     renderWithTheme(
       <ProjectSwitcher
         projects={projects}
-        selectedProjectId="2"
+        selectedProjectId={'00000002-0000-4000-8001-000000000000'}
         onSelect={vi.fn()}
       />,
     );
@@ -569,11 +569,11 @@ describe('ProjectSwitcher — request a project', () => {
 
   it('issue 6712: fades the list edges only where projects are hidden, and updates on scroll', async () => {
     const user = userEvent.setup();
-    const many: Project[] = Array.from({ length: 30 }, (_, index) => ({ id: index + 1, name: `Project ${String(index + 1)}`, suspended: false }));
+    const many: Project[] = Array.from({ length: 30 }, (_, index) => ({ id: `${String(index + 1).padStart(8, '0')}-0000-4000-8001-000000000000`, name: `Project ${String(index + 1)}`, suspended: false }));
     renderWithTheme(
       <ProjectSwitcher
         projects={many}
-        selectedProjectId="1"
+        selectedProjectId={'00000001-0000-4000-8001-000000000000'}
         onSelect={vi.fn()}
       />,
     );
@@ -604,7 +604,7 @@ describe('ProjectSwitcher — request a project', () => {
     renderWithTheme(
       <ProjectSwitcher
         projects={projects}
-        selectedProjectId="2"
+        selectedProjectId={'00000002-0000-4000-8001-000000000000'}
         onSelect={vi.fn()}
       />,
     );

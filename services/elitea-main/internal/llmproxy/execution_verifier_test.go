@@ -48,7 +48,7 @@ func TestInjectIdentity_VerifierDecidesTheExecutionID(t *testing.T) {
 			if got := out.Get(HeaderExecutionID); got != tc.want {
 				t.Fatalf("execution id header = %q, want %q", got, tc.want)
 			}
-			if len(tc.verifier.calls) != 1 || tc.verifier.calls[0] != "42|user-7|exec-9" {
+			if len(tc.verifier.calls) != 1 || tc.verifier.calls[0] != pid(42).String()+"|user-7|exec-9" {
 				t.Fatalf("verifier calls = %v, want one call with the resolved identity", tc.verifier.calls)
 			}
 			// v2 only when the id survived, v1 otherwise: either way the
@@ -152,9 +152,9 @@ func TestInjectIdentity_ACallbackIDIsCheckedAgainstTheAuthenticatingToken(t *tes
 		asked    string
 	}{
 		"the caller's own token is kept": {callbackCtx("31"), &stubCallbackVerifier{callbackOK: true}, id,
-			"42|user-7|31|11111111-1111-4111-8111-111111111111"},
+			pid(42).String() + "|user-7|31|11111111-1111-4111-8111-111111111111"},
 		"a token the rule refuses is dropped": {callbackCtx("31"), &stubCallbackVerifier{}, "",
-			"42|user-7|31|11111111-1111-4111-8111-111111111111"},
+			pid(42).String() + "|user-7|31|11111111-1111-4111-8111-111111111111"},
 		"a session principal (no token) is dropped":     {callbackCtx(""), &stubCallbackVerifier{callbackOK: true}, "", ""},
 		"a verifier without the callback rule drops it": {callbackCtx("31"), &stubExecutionVerifier{ok: true}, "", ""},
 	}

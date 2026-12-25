@@ -78,7 +78,7 @@ func (r *CodeDebugArtifactsRepository) StageCodeDebug(ctx context.Context, c sto
 		if _, err := r.artifacts.authorizeBucket(ctx, auth.ProjectID, auth.ActorID, "code-debug", BucketAccessWrite); err != nil {
 			return err
 		}
-		if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended($1,701))`, auth.TenantID+"/"+strconv.FormatInt(auth.ProjectID.Int64(), 10)+"/"+c.ExecutionID+"/"+strconv.FormatUint(c.Generation, 10)); err != nil {
+		if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended($1,701))`, auth.TenantID+"/"+auth.ProjectID.String()+"/"+c.ExecutionID+"/"+strconv.FormatUint(c.Generation, 10)); err != nil {
 			return err
 		}
 		var stored []byte
@@ -167,7 +167,7 @@ func (r *CodeDebugArtifactsRepository) CommitCodeDebugUpload(ctx context.Context
 	if err != nil {
 		return empty, err
 	}
-	ref, err := storage.NewObjectRef(strconv.FormatInt(auth.ProjectID.Int64(), 10), "code-debug", upload.ObjectKey)
+	ref, err := storage.NewObjectRef(auth.ProjectID.String(), "code-debug", upload.ObjectKey)
 	if err != nil {
 		return empty, err
 	}

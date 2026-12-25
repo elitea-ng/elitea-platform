@@ -36,6 +36,64 @@
         }
       }
     },
+    "upgrade": {
+      "description": "The upgrade to GUIDs (ADR-0068, Amendment 2; templates/upgrade). The numbers are checked here because a value out of range would reach the Job as an environment variable and be refused only when the Job runs. No value turns a check off.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "database": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "adminExistingSecret": {"type": "string"},
+            "adminKey": {"type": "string"}
+          }
+        },
+        "kubernetesApi": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "egress": {"type": "array", "items": {"type": "string"}},
+            "ports": {"type": "array", "items": {"type": "integer", "minimum": 1, "maximum": 65535}},
+            "cilium": {"type": "boolean"}
+          }
+        },
+        "networkPolicy": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "enabled": {"type": "boolean"},
+            "extraEgress": {"type": "array", "items": {"type": "object"}}
+          }
+        },
+        "resources": {"type": "object"},
+        "keepDays": {"type": "integer", "minimum": 1, "maximum": 3650},
+        "window": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "maxSeconds": {"type": "integer", "minimum": 600, "maximum": 604800}
+          }
+        },
+        "drain": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "runsSeconds": {"type": "integer", "minimum": 0, "maximum": 86400}
+          }
+        },
+        "watchdog": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {"schedule": {"type": "string", "minLength": 9}}
+        },
+        "cleanup": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {"schedule": {"type": "string", "minLength": 9}}
+        }
+      }
+    },
     "monitoring": {
       "description": "The monitoring switch (ADR-0058 E8.14, templates/_monitoring.tpl). enabled turns every PodMonitor of the chart on or off where monitoring.coreos.com/v1 is served; a component's metrics.podMonitor.enabled, when true or false, wins over it. scraper is a list of NetworkPolicyPeer entries (the Prometheus pods) added to every metrics-port rule.",
       "type": "object",

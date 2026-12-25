@@ -23,13 +23,14 @@ package artifacts_test
 import (
 	"context"
 	"fmt"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/testpg"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"testing"
 	"time"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/testpg"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5"
@@ -38,7 +39,6 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/artifacts"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/dbtest"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/repos"
-	platformmigrations "github.com/elitea-ng/elitea-platform/services/elitea-main/migrations"
 )
 
 const (
@@ -54,11 +54,6 @@ func TestMain(m *testing.M) {
 		os.Exit(m.Run())
 	}
 
-	bootstrap, err := os.ReadFile(sdkArtifactBootstrap)
-	if err != nil {
-		fmt.Fprintf(os.Stderr, "read bootstrap schema: %v\n", err)
-		os.Exit(1)
-	}
 	ctx, cancel := dbtest.BuildContext(context.Background())
 	adminPool, err := pgxpool.New(ctx, databaseURL)
 	if err != nil {
@@ -66,10 +61,7 @@ func TestMain(m *testing.M) {
 		cancel()
 		os.Exit(1)
 	}
-	templateName, err := dbtest.EnsureTemplate(ctx, adminPool, dbtest.Spec{
-		Files: platformmigrations.Files,
-		Seed:  string(bootstrap),
-	})
+	templateName, err := dbtest.EnsureTemplate(ctx, adminPool, dbtest.ConvertedSpec())
 	adminPool.Close()
 	cancel()
 	if err != nil {
@@ -172,7 +164,7 @@ func seedPostgresBucket(t *testing.T, pool *pgxpool.Pool, projectID int64, name 
 		t.Fatalf("buckets repository: %v", err)
 	}
 	if _, err := buckets.CreateBucket(t.Context(), repos.NewBucketInput{
-		ProjectID: objectids.ProjectIDFromInt64(projectID), Name: name, DisplayName: name, BucketType: "local",
+		ProjectID: objectids.ProjectIDFromTestNumber(uint64(projectID)), Name: name, DisplayName: name, BucketType: "local",
 	}); err != nil {
 		t.Fatalf("create bucket: %v", err)
 	}
@@ -190,11 +182,11 @@ func TestSDKArtifactPathReadsAPostgresBackedBucket(t *testing.T) {
 	pool := newSDKArtifactPool(t)
 	seedPostgresBucket(t, pool, 1, "reports")
 	handler, store := newPostgresArtifactHandler(t, pool)
-	store.seedContent("1", "reports", "run-12/summary.txt", []byte("attach me"), "")
+	store.seedContent("00000000-0000-0000-0000-000000000001", "reports", "run-12/summary.txt", []byte("attach me"), "")
 
 	rr := httptest.NewRecorder()
 	sdkArtifactRouter(handler).ServeHTTP(rr,
-		httptest.NewRequest(http.MethodGet, "/artifact/default/1/reports/run-12/summary.txt", nil))
+		httptest.NewRequest(http.MethodGet, "/artifact/default/00000000-0000-0000-0000-000000000001/reports/run-12/summary.txt", nil))
 	if rr.Code != http.StatusOK {
 		t.Fatalf("status = %d, want 200; body=%s", rr.Code, rr.Body.String())
 	}
@@ -204,7 +196,7 @@ func TestSDKArtifactPathReadsAPostgresBackedBucket(t *testing.T) {
 
 	absent := httptest.NewRecorder()
 	sdkArtifactRouter(handler).ServeHTTP(absent,
-		httptest.NewRequest(http.MethodGet, "/artifact/default/1/no-such-bucket/summary.txt", nil))
+		httptest.NewRequest(http.MethodGet, "/artifact/default/00000000-0000-0000-0000-000000000001/no-such-bucket/summary.txt", nil))
 	if absent.Code != http.StatusNotFound {
 		t.Fatalf("absent bucket status = %d, want 404; body=%s", absent.Code, absent.Body.String())
 	}
@@ -216,7 +208,7 @@ func TestSDKArtifactPathHonoursTheStoredBucketAccessList(t *testing.T) {
 	pool := newSDKArtifactPool(t)
 	seedPostgresBucket(t, pool, 1, "reports")
 	handler, store := newPostgresArtifactHandler(t, pool)
-	store.seedContent("1", "reports", "a.txt", []byte("secret"), "")
+	store.seedContent("00000000-0000-0000-0000-000000000001", "reports", "a.txt", []byte("secret"), "")
 
 	permissions, err := repos.NewArtifactBucketPermissionsRepository(pool)
 	if err != nil {
@@ -224,21 +216,21 @@ func TestSDKArtifactPathHonoursTheStoredBucketAccessList(t *testing.T) {
 	}
 	// An EMPTY list is "no access" — the row exists and grants nothing, which
 	// is a different decision from having no row at all.
-	if err := permissions.ReplaceUserBucketPermissions(t.Context(), 1, 7,
+	if err := permissions.ReplaceUserBucketPermissions(t.Context(), objectids.ProjectIDFromTestNumber(1), 7,
 		map[string][]string{"reports": {}}); err != nil {
 		t.Fatalf("store the exception: %v", err)
 	}
 
 	blocked := httptest.NewRecorder()
 	sdkArtifactRouter(handler).ServeHTTP(blocked,
-		withMember(httptest.NewRequest(http.MethodGet, "/artifact/default/1/reports/a.txt", nil), 7))
+		withMember(httptest.NewRequest(http.MethodGet, "/artifact/default/00000000-0000-0000-0000-000000000001/reports/a.txt", nil), 7))
 	if blocked.Code != http.StatusForbidden {
 		t.Fatalf("blocked member status = %d, want 403; body=%s", blocked.Code, blocked.Body.String())
 	}
 
 	allowed := httptest.NewRecorder()
 	sdkArtifactRouter(handler).ServeHTTP(allowed,
-		withMember(httptest.NewRequest(http.MethodGet, "/artifact/default/1/reports/a.txt", nil), 8))
+		withMember(httptest.NewRequest(http.MethodGet, "/artifact/default/00000000-0000-0000-0000-000000000001/reports/a.txt", nil), 8))
 	if allowed.Code != http.StatusOK {
 		t.Fatalf("unlisted member status = %d, want 200; body=%s", allowed.Code, allowed.Body.String())
 	}

@@ -22,10 +22,10 @@ afterEach(() => {
 function baseInput(overrides: Partial<ApplicationChatSwitchVersionInput> = {}): ApplicationChatSwitchVersionInput {
   return {
     projectId: 'p1',
-    conversationId: 5,
+    conversationId: '00000005-0000-4000-8001-000000000000',
     participantId: 9,
     activeEntitySettings: { foo: 'bar' },
-    versionId: 42,
+    versionId: '00000042-0000-4000-8001-000000000000',
     variables: [{ name: 'x', value: '1' }],
     llmSettings: { model_name: 'gpt' },
     iconMeta: { url: 'icon.png' },
@@ -45,7 +45,7 @@ describe('useApplicationChatSwitchVersion', () => {
 
     expect(returned).toEqual({
       foo: 'bar',
-      version_id: 42,
+      version_id: '00000042-0000-4000-8001-000000000000',
       variables: [{ name: 'x', value: '1' }],
       llm_settings: { model_name: 'gpt' },
       icon_meta: { url: 'icon.png' },
@@ -64,7 +64,7 @@ describe('useApplicationChatSwitchVersion', () => {
       );
     });
 
-    expect(returned).toEqual({ version_id: 42, variables: [], llm_settings: {}, icon_meta: {} });
+    expect(returned).toEqual({ version_id: '00000042-0000-4000-8001-000000000000', variables: [], llm_settings: {}, icon_meta: {} });
   });
 
   it('sets error/errorMessage and returns undefined on failure', async () => {
@@ -96,10 +96,10 @@ describe('useAutoSwitchApplicationChatVersion', () => {
       }),
     );
     const onSwitched = () => {};
-    renderHookWithProviders((props: { versionId: number }) =>
+    renderHookWithProviders((props: { versionId: string }) =>
       useAutoSwitchApplicationChatVersion(baseInput({ versionId: props.versionId }), onSwitched),
       undefined,
-      { initialProps: { versionId: 42 } },
+      { initialProps: { versionId: '00000042-0000-4000-8001-000000000000' } },
     );
     await waitFor(() => expect(calls).toBe(0));
   });
@@ -114,13 +114,13 @@ describe('useAutoSwitchApplicationChatVersion', () => {
     );
     let switchedWith: unknown;
     const { rerender } = renderHookWithProviders(
-      (props: { versionId: number }) =>
+      (props: { versionId: string }) =>
         useAutoSwitchApplicationChatVersion(baseInput({ versionId: props.versionId }), (settings) => (switchedWith = settings)),
       undefined,
-      { initialProps: { versionId: 42 } },
+      { initialProps: { versionId: '00000042-0000-4000-8001-000000000000' } },
     );
 
-    rerender({ versionId: 43 });
+    rerender({ versionId: '00000043-0000-4000-8001-000000000000' });
 
     await waitFor(() => expect(calls).toBe(1));
     await waitFor(() => expect(switchedWith).toBeDefined());
@@ -134,18 +134,18 @@ describe('useAutoSwitchApplicationChatVersion', () => {
     );
     let switchedWith: unknown;
     const { rerender } = renderHookWithProviders(
-      (props: { versionId: number }) =>
+      (props: { versionId: string }) =>
         useAutoSwitchApplicationChatVersion(baseInput({ versionId: props.versionId }), (settings) => (switchedWith = settings)),
       undefined,
-      { initialProps: { versionId: 42 } },
+      { initialProps: { versionId: '00000042-0000-4000-8001-000000000000' } },
     );
 
-    rerender({ versionId: 43 });
+    rerender({ versionId: '00000043-0000-4000-8001-000000000000' });
 
     await waitFor(() => expect(switchedWith).toBeDefined());
     expect(switchedWith).toEqual({
       foo: 'bar',
-      version_id: 43,
+      version_id: '00000043-0000-4000-8001-000000000000',
       variables: [{ name: 'x', value: '1' }],
       llm_settings: { model_name: 'gpt' },
       icon_meta: { url: 'icon.png' },

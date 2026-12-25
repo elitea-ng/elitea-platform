@@ -26,8 +26,8 @@ import {
 } from '../fixtures/api';
 import { expectChatAddress } from '../fixtures/chatAddress';
 
-const APPLICATIONS_RE = /\/elitea_core\/applications\/prompt_lib\/(\d+)/;
-const START_RE = /\/elitea_core\/messages\/prompt_lib\/(\d+)\/[0-9a-f-]+/;
+const APPLICATIONS_RE = /\/elitea_core\/applications\/prompt_lib\/([0-9a-f-]{36})/;
+const START_RE = /\/elitea_core\/messages\/prompt_lib\/([0-9a-f-]{36})\/[0-9a-f-]+/;
 
 const PIPELINE_YAML = `state:
   answer: str
@@ -101,7 +101,7 @@ async function runPipelineTurn(
   const pipelineId = body.id ?? '';
   const versionId = String(body.version_details?.id ?? '');
   expect(projectId).not.toBe('');
-  expect(pipelineId).toMatch(/^\d+$/);
+  expect(pipelineId).toMatch(/^[0-9a-f-]{36}$/);
   // Deleted after the journey whether it passed or not (the agents of the
   // `run_code` journeys are cleaned the same way).
   createdPipelines.push({ projectId, pipelineId });
@@ -126,7 +126,7 @@ async function runPipelineTurn(
 
   const conversationCreated = page.waitForResponse(
     (r) =>
-      /\/elitea_core\/conversations\/prompt_lib\/\d+$/.test(new URL(r.url()).pathname) &&
+      /\/elitea_core\/conversations\/prompt_lib\/[0-9a-f-]{36}$/.test(new URL(r.url()).pathname) &&
       r.request().method() === 'POST',
     { timeout: 30_000 },
   );

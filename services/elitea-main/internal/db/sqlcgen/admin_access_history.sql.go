@@ -200,7 +200,7 @@ SELECT event.id,
        event.http_method,
        event.http_route,
        event.status_code,
-       event.project_id,
+       event.project_guid,
        event.elevation_id,
        event.reason_code
 FROM centry.audit_events AS event
@@ -236,7 +236,7 @@ type ListAccessHistoryCentralOverridesRow struct {
 	HttpMethod     *string            `db:"http_method" json:"http_method"`
 	HttpRoute      *string            `db:"http_route" json:"http_route"`
 	StatusCode     *int16             `db:"status_code" json:"status_code"`
-	ProjectID      *int32             `db:"project_id" json:"project_id"`
+	ProjectGuid    pgtype.UUID        `db:"project_guid" json:"project_guid"`
 	ElevationID    pgtype.UUID        `db:"elevation_id" json:"elevation_id"`
 	ReasonCode     *string            `db:"reason_code" json:"reason_code"`
 }
@@ -244,6 +244,9 @@ type ListAccessHistoryCentralOverridesRow struct {
 // The audit rows of the central override (R0.6), served by the partial index
 // of shared 0292. The person filter is the writer. The reason TEXT is not
 // selected: the history shows the reason code only.
+// The project is the GUID of a row written after the switch (shared 0432). A row
+// from before it holds only the old number, which names no GUID here, so it is
+// listed without a project.
 func (q *Queries) ListAccessHistoryCentralOverrides(ctx context.Context, arg ListAccessHistoryCentralOverridesParams) ([]ListAccessHistoryCentralOverridesRow, error) {
 	rows, err := q.db.Query(ctx, listAccessHistoryCentralOverrides,
 		arg.UserID,
@@ -273,7 +276,7 @@ func (q *Queries) ListAccessHistoryCentralOverrides(ctx context.Context, arg Lis
 			&i.HttpMethod,
 			&i.HttpRoute,
 			&i.StatusCode,
-			&i.ProjectID,
+			&i.ProjectGuid,
 			&i.ElevationID,
 			&i.ReasonCode,
 		); err != nil {

@@ -38,26 +38,26 @@ describe('the answer participant', () => {
     const frame = { type: 'agent_state', message_id: MESSAGE_ID, participant_id: 4, state: 'thinking' } as const;
     const early = applyChatStreamFrame([pending], frame, CONTEXT);
     expect(early[0]?.authorApplicationId).toBeUndefined();
-    const participants = [{ id: 4, entity_name: 'application', entity_meta: { id: 41 } }] as unknown as ChatStreamContext['participants'];
+    const participants = [{ id: 4, entity_name: 'application', entity_meta: { id: '00000041-0000-4000-8001-000000000000' } }] as unknown as ChatStreamContext['participants'];
     const late = applyChatStreamFrame(early, frame, { ...CONTEXT, participants });
-    expect(late[0]).toEqual({ ...pending, authorParticipantId: 4, authorApplicationId: 41 });
+    expect(late[0]).toEqual({ ...pending, authorParticipantId: 4, authorApplicationId: '00000041-0000-4000-8001-000000000000' });
     expect(applyChatStreamFrame(late, frame, { ...CONTEXT, participants })).toBe(late);
   });
 
   const TEAM = [
-    { id: 4, entity_name: 'application', entity_meta: { id: 41, name: 'Scout' } },
-    { id: 5, entity_name: 'application', entity_meta: { id: 42, name: 'Scribe' }, persona: { display_name: 'The Scribe', role: 'Writer' } },
+    { id: 4, entity_name: 'application', entity_meta: { id: '00000041-0000-4000-8001-000000000000', name: 'Scout' } },
+    { id: 5, entity_name: 'application', entity_meta: { id: '00000042-0000-4000-8001-000000000000', name: 'Scribe' }, persona: { display_name: 'The Scribe', role: 'Writer' } },
     { id: 6, entity_name: 'dummy', entity_meta: {} },
   ] as unknown as ChatStreamContext['participants'];
 
   it('names the agent that answers, not the one the composer has selected (issue 3931)', () => {
     const next = applyChatStreamFrame([pending], { type: 'agent_llm_chunk', message_id: MESSAGE_ID, content: 'Hi', participant_id: 5 }, { ...CONTEXT, participantId: '4', participants: TEAM });
-    expect(next[0]).toMatchObject({ authorParticipantId: 5, authorName: 'The Scribe', authorRole: 'Writer', authorApplicationId: 42 });
+    expect(next[0]).toMatchObject({ authorParticipantId: 5, authorName: 'The Scribe', authorRole: 'Writer', authorApplicationId: '00000042-0000-4000-8001-000000000000' });
   });
 
   it('adds the role when it reaches the participants after the first frame', () => {
     const frame = { type: 'agent_state', message_id: MESSAGE_ID, participant_id: 5, state: 'thinking' } as const;
-    const bare = [{ id: 5, entity_name: 'application', entity_meta: { id: 42 }, persona: { display_name: 'The Scribe' } }] as unknown as ChatStreamContext['participants'];
+    const bare = [{ id: 5, entity_name: 'application', entity_meta: { id: '00000042-0000-4000-8001-000000000000' }, persona: { display_name: 'The Scribe' } }] as unknown as ChatStreamContext['participants'];
     const early = applyChatStreamFrame([pending], frame, { ...CONTEXT, participants: bare });
     expect(early[0]).not.toHaveProperty('authorRole');
     const late = applyChatStreamFrame(early, frame, { ...CONTEXT, participants: TEAM });
@@ -72,7 +72,7 @@ describe('the answer participant', () => {
     // The memory key of an agent comes only from the participant that the stream names.
     expect(created[0]).not.toHaveProperty('authorApplicationId');
     const corrected = applyChatStreamFrame(created, { type: 'agent_llm_chunk', message_id: MESSAGE_ID, content: 'Hi', participant_id: 4 }, context);
-    expect(corrected[0]).toMatchObject({ authorParticipantId: 4, authorName: 'Scout', authorApplicationId: 41 });
+    expect(corrected[0]).toMatchObject({ authorParticipantId: 4, authorName: 'Scout', authorApplicationId: '00000041-0000-4000-8001-000000000000' });
     expect(corrected[0]).not.toHaveProperty('authorRole');
   });
 

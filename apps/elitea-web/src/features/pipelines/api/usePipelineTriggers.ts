@@ -44,7 +44,7 @@ import {
 } from '@/shared/api/generated/applications/applications';
 import type { ThreadTargetFieldsBody } from '@/entities/thread-target';
 import type { PipelineInboundTrigger, PipelineSchedule } from '@/shared/api/generated/model';
-import { wireId, wireIdOrNone, type ProjectId, type VersionId } from '@elitea/client-core/ids';
+import { idOrNone, type ProjectId, type VersionId } from '@elitea/client-core/ids';
 
 export interface UsePipelineTriggersResult {
   /** The cron schedule, or `undefined` while the read has not answered. */
@@ -82,7 +82,7 @@ function okBody<T>(answer: { readonly status: number; readonly data: unknown } |
 
 function toScope(projectId: string | undefined, versionId: VersionId | undefined): TriggerScope | undefined {
   if (projectId === undefined || projectId === '' || versionId === undefined) return undefined;
-  const project = wireIdOrNone(projectId);
+  const project = idOrNone(projectId);
   if (project === undefined) return undefined;
   return { projectId: project, versionId };
 }
@@ -92,8 +92,8 @@ export function usePipelineTriggers(projectId: string | undefined, versionId: Ve
   const scope = toScope(projectId, versionId);
   const enabled = scope !== undefined;
 
-  const scheduleQuery = useGetPipelineSchedule(wireId(scope?.projectId ?? 0), wireId(scope?.versionId ?? 0), { query: { enabled, retry: false } });
-  const webhookQuery = useGetPipelineInboundTrigger(wireId(scope?.projectId ?? 0), wireId(scope?.versionId ?? 0), { query: { enabled, retry: false } });
+  const scheduleQuery = useGetPipelineSchedule(scope?.projectId ?? '', scope?.versionId ?? '', { query: { enabled, retry: false } });
+  const webhookQuery = useGetPipelineInboundTrigger(scope?.projectId ?? '', scope?.versionId ?? '', { query: { enabled, retry: false } });
 
   const requireScope = useCallback((): TriggerScope => {
     if (scope === undefined) throw new Error('usePipelineTriggers: projectId/versionId are required to change a trigger');
@@ -103,8 +103,8 @@ export function usePipelineTriggers(projectId: string | undefined, versionId: Ve
   const invalidate = useCallback(
     async (target: TriggerScope, kind: 'schedule' | 'webhook'): Promise<void> => {
       const queryKey = kind === 'schedule'
-        ? getGetPipelineScheduleQueryKey(wireId(target.projectId), wireId(target.versionId))
-        : getGetPipelineInboundTriggerQueryKey(wireId(target.projectId), wireId(target.versionId));
+        ? getGetPipelineScheduleQueryKey(target.projectId, target.versionId)
+        : getGetPipelineInboundTriggerQueryKey(target.projectId, target.versionId);
       await queryClient.invalidateQueries({ queryKey });
     },
     [queryClient],
@@ -113,7 +113,7 @@ export function usePipelineTriggers(projectId: string | undefined, versionId: Ve
   const saveSchedule = useCallback(
     async (cron: string, threadTarget?: ThreadTargetFieldsBody, timezone?: string): Promise<void> => {
       const target = requireScope();
-      await savePipelineSchedule(wireId(target.projectId), wireId(target.versionId), {
+      await savePipelineSchedule(target.projectId, target.versionId, {
         cron,
         active: true,
         ...(timezone === undefined ? {} : { timezone }),
@@ -127,7 +127,7 @@ export function usePipelineTriggers(projectId: string | undefined, versionId: Ve
   const removeSchedule = useCallback(
     async (): Promise<void> => {
       const target = requireScope();
-      await deletePipelineSchedule(wireId(target.projectId), wireId(target.versionId));
+      await deletePipelineSchedule(target.projectId, target.versionId);
       await invalidate(target, 'schedule');
     },
     [requireScope, invalidate],
@@ -136,7 +136,7 @@ export function usePipelineTriggers(projectId: string | undefined, versionId: Ve
   const removeWebhook = useCallback(
     async (): Promise<void> => {
       const target = requireScope();
-      await revokePipelineInboundTrigger(wireId(target.projectId), wireId(target.versionId));
+      await revokePipelineInboundTrigger(target.projectId, target.versionId);
       await invalidate(target, 'webhook');
     },
     [requireScope, invalidate],

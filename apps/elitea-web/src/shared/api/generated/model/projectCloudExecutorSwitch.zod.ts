@@ -44,7 +44,7 @@ import * as zod from "zod";
 
 export const ProjectCloudExecutorSwitch = zod
   .object({
-    project_id: zod.int(),
+    project_id: zod.uuid(),
     platform_enabled: zod
       .boolean()
       .describe(

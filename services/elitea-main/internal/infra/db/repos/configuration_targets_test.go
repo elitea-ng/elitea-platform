@@ -22,14 +22,14 @@ func TestConfigurationTargetUsesAuthorizedResourceProjectTenantContext(t *testin
 	}
 	target, err := repository.ResolveValidationTarget(context.Background(), executionapp.AdmissionIdentity{
 		TenantID:            "tenant-1",
-		ResourceProjectID:   "42",
-		ProjectionProjectID: "99",
+		ResourceProjectID:   g7Project(42).String(),
+		ProjectionProjectID: g7Project(99).String(),
 		ActorID:             "actor-1",
 	}, "revision-1")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if projects.projectID != 42 {
+	if projects.projectID != g7Project(42) {
 		t.Fatalf("projection project selected tenant schema: got %d", projects.projectID)
 	}
 	if target.CatalogDigest != catalog || target.SchemaDigest != schema || target.ExpectedSettingsDigest != settings || target.SettingsVersion != "revision-1" {
@@ -49,8 +49,8 @@ func TestConfigurationTargetRejectsMalformedStoredSettingsDigest(t *testing.T) {
 	}
 	_, err = repository.ResolveValidationTarget(context.Background(), executionapp.AdmissionIdentity{
 		TenantID:            "tenant-1",
-		ResourceProjectID:   "42",
-		ProjectionProjectID: "99",
+		ResourceProjectID:   g7Project(42).String(),
+		ProjectionProjectID: g7Project(99).String(),
 		ActorID:             "actor-1",
 	}, "revision-1")
 	if err == nil {

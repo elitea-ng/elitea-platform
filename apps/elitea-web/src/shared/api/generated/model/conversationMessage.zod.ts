@@ -65,7 +65,7 @@ export const ConversationMessage = zod
       .describe(
         "The message group's UUID. For an assistant answer this is the `response_message_id` the send returned.",
       ),
-    conversation_id: zod.string(),
+    conversation_id: zod.uuid(),
     role: zod.string().describe("`user` or `assistant`."),
     content: zod.string(),
     content_type: zod.string().optional(),

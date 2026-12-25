@@ -8,6 +8,8 @@ import (
 	runtimev1 "github.com/elitea-ng/elitea-platform/libs/proto/gen/go/elitea/runtime/v1"
 	executiondomain "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/execution"
 	"google.golang.org/protobuf/proto"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 func newTestFactory(t *testing.T) *InputBundleFactory {
@@ -94,15 +96,15 @@ func TestBuildManifestMatchesTheBundleEntries(t *testing.T) {
 
 func TestBuildRefusesInputItCannotBind(t *testing.T) {
 	for name, inputs := range map[string]AuthoritativeInputs{
-		"no toolkit type": {ToolkitID: 1, ToolName: "t", Settings: json.RawMessage(`{}`), Arguments: json.RawMessage(`{}`)},
-		"no tool name":    {ToolkitType: "github", ToolkitID: 1, Settings: json.RawMessage(`{}`), Arguments: json.RawMessage(`{}`)},
+		"no toolkit type": {ToolkitID: objectids.ToolkitIDFromTestNumber(1), ToolName: "t", Settings: json.RawMessage(`{}`), Arguments: json.RawMessage(`{}`)},
+		"no tool name":    {ToolkitType: "github", ToolkitID: objectids.ToolkitIDFromTestNumber(1), Settings: json.RawMessage(`{}`), Arguments: json.RawMessage(`{}`)},
 		"no toolkit id":   {ToolkitType: "github", ToolName: "t", Settings: json.RawMessage(`{}`), Arguments: json.RawMessage(`{}`)},
 		"settings are not an object": {
-			ToolkitType: "github", ToolkitID: 1, ToolName: "t",
+			ToolkitType: "github", ToolkitID: objectids.ToolkitIDFromTestNumber(1), ToolName: "t",
 			Settings: json.RawMessage(`[]`), Arguments: json.RawMessage(`{}`),
 		},
 		"arguments are not an object": {
-			ToolkitType: "github", ToolkitID: 1, ToolName: "t",
+			ToolkitType: "github", ToolkitID: objectids.ToolkitIDFromTestNumber(1), ToolName: "t",
 			Settings: json.RawMessage(`{}`), Arguments: json.RawMessage(`"x"`),
 		},
 	} {

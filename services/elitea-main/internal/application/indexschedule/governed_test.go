@@ -42,8 +42,8 @@ func governedExecutor(t *testing.T, attached string) (*CurrentExecutor, *current
 	starter := &contextStarter{scheduledStarterStub: dependencies.start}
 	executor.start = starter
 	store := runmandatetest.New()
-	store.PutBinding("binding-1", candidate.ProjectID.Int64(), 0)
-	store.PutMandate("auto", candidate.ProjectID.Int64(), mandate.KindAutonomous, "binding-1", 0)
+	store.PutBinding("binding-1", candidate.ProjectID, objectids.ApplicationVersionID{})
+	store.PutMandate("auto", candidate.ProjectID, mandate.KindAutonomous, "binding-1", 0)
 	executor.WithMandates(scheduleMandatesStub{"docs": attached}, store.Service())
 	return executor, dependencies, starter, store
 }
@@ -82,7 +82,7 @@ func TestGovernedIndexScheduleWithoutAMandateIsRefused(t *testing.T) {
 	}
 	refusals := store.Refusals()
 	if len(refusals) != 1 || refusals[0].Code != runmandate.CodeMandateRequired ||
-		refusals[0].Target.Origin != runmandate.OriginIndexSchedule || refusals[0].Target.ResourceID != "7:docs" {
+		refusals[0].Target.Origin != runmandate.OriginIndexSchedule || refusals[0].Target.ResourceID != objectids.ToolkitIDFromTestNumber(7).String()+":docs" {
 		t.Fatalf("refusals=%+v", refusals)
 	}
 }
@@ -125,8 +125,8 @@ func modeExecutor(t *testing.T, mode profile.Mode, attached string) (*CurrentExe
 	starter := &contextStarter{scheduledStarterStub: dependencies.start}
 	executor.start = starter
 	store := runmandatetest.New()
-	store.PutBinding("binding-1", candidate.ProjectID.Int64(), 0)
-	store.PutMandate("auto", candidate.ProjectID.Int64(), mandate.KindAutonomous, "binding-1", 0)
+	store.PutBinding("binding-1", candidate.ProjectID, objectids.ApplicationVersionID{})
+	store.PutMandate("auto", candidate.ProjectID, mandate.KindAutonomous, "binding-1", 0)
 	executor.WithMandates(scheduleMandatesStub{"docs": attached}, store.ServiceWithModes(fixedIndexMode(mode)))
 	return executor, dependencies, starter, store
 }

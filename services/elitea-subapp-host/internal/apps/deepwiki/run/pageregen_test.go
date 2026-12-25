@@ -51,7 +51,7 @@ func regenBucket() *fakeStore {
 
 func regenArguments(pageKey, version string) map[string]any {
 	return map[string]any{
-		"llm_settings":    map[string]any{"api_key": "k", "project_id": "7"},
+		"llm_settings":    map[string]any{"api_key": "k", "project_id": "00000000-0000-0000-0000-000000000007"},
 		"repo_config":     map[string]any{"repository": "acme/notes-service", "branch": "main"},
 		"page_key":        pageKey,
 		"wiki_version_id": version,

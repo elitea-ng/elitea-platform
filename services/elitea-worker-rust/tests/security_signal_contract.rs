@@ -123,8 +123,8 @@ impl SignalFrameSender for FakeOutputService {
 fn identity() -> ExecutionIdentityV1 {
     ExecutionIdentityV1 {
         tenant_id: "tenant-1".to_owned(),
-        resource_project_id: "11".to_owned(),
-        projection_project_id: "11".to_owned(),
+        resource_project_id: "00000000-0000-0000-0000-000000000011".to_owned(),
+        projection_project_id: "00000000-0000-0000-0000-000000000011".to_owned(),
         command_id: "command-7".to_owned(),
         execution_id: "5b1d1f0e-2a7c-4c8b-8f43-7e2b9d6a1c55".to_owned(),
         generation: 2,

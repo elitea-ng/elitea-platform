@@ -23,7 +23,7 @@ afterEach(() => {
 });
 
 function baseInput() {
-  return { projectId: 'p1', applicationId: 3, versionId: 7 };
+  return { projectId: 'p1', applicationId: '00000003-0000-4000-8001-000000000000', versionId: '00000007-0000-4000-8001-000000000000' };
 }
 
 describe('resolveFallbackVersionId', () => {
@@ -97,9 +97,9 @@ describe('useDeleteVersion', () => {
         items: [],
         in_use: true,
         referencing_parents: [
-          { application_id: 7, application_name: 'Dependent', version_id: 70, version_name: 'base', tool_id: 5 },
+          { application_id: '00000007-0000-4000-8001-000000000000', application_name: 'Dependent', version_id: '00000070-0000-4000-8001-000000000000', version_name: 'base', tool_id: '00000005-0000-4000-8001-000000000000' },
         ],
-        replacement_versions: [{ id: 11, name: 'base', created_at: '2026-01-02T03:04:05Z' }],
+        replacement_versions: [{ id: '00000011-0000-4000-8001-000000000000', name: 'base', created_at: '2026-01-02T03:04:05Z' }],
       }),
     );
     const { result } = renderHookWithProviders(() => useDeleteVersion(baseInput()));
@@ -113,9 +113,9 @@ describe('useDeleteVersion', () => {
       items: [],
       isInUse: true,
       referencingParents: [
-        { application_id: 7, application_name: 'Dependent', version_id: 70, version_name: 'base', tool_id: 5 },
+        { application_id: '00000007-0000-4000-8001-000000000000', application_name: 'Dependent', version_id: '00000070-0000-4000-8001-000000000000', version_name: 'base', tool_id: '00000005-0000-4000-8001-000000000000' },
       ],
-      replacementVersions: [{ id: 11, name: 'base', created_at: '2026-01-02T03:04:05Z' }],
+      replacementVersions: [{ id: '00000011-0000-4000-8001-000000000000', name: 'base', created_at: '2026-01-02T03:04:05Z' }],
     });
   });
 
@@ -151,11 +151,11 @@ describe('useDeleteVersion', () => {
 
     let deleted;
     await act(async () => {
-      deleted = await result.current.doDeleteVersion(11);
+      deleted = await result.current.doDeleteVersion('00000011-0000-4000-8001-000000000000');
     });
 
     expect(deleted).toEqual({ ok: true, errorMessage: undefined });
-    expect(seenUrl).toContain('replacement_version_id=11');
+    expect(seenUrl).toContain('replacement_version_id=00000011-0000-4000-8001-000000000000');
   });
 
   /**

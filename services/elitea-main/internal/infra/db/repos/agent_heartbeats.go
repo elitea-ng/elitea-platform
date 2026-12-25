@@ -66,7 +66,7 @@ func (s *AgentHeartbeats) Settings(ctx context.Context) (platformconfig.Proactiv
 
 // Projects lists the tenant schemas that hold agent_heartbeat_settings, as
 // the pipeline schedule tick lists its own.
-func (s *AgentHeartbeats) Projects(ctx context.Context) ([]int64, error) {
+func (s *AgentHeartbeats) Projects(ctx context.Context) ([]objectids.ProjectID, error) {
 	rows, err := s.pool.Query(ctx, `
 SELECT namespace.nspname
   FROM pg_class AS table_entry
@@ -79,14 +79,16 @@ SELECT namespace.nspname
 		return nil, fmt.Errorf("agent heartbeat: list the projects: %w", err)
 	}
 	defer rows.Close()
-	var projects []int64
+	var projects []objectids.ProjectID
 	for rows.Next() {
 		var name string
 		if err := rows.Scan(&name); err != nil {
 			return nil, err
 		}
-		if id, ok := tenantschema.ProjectID(name); ok {
-			projects = append(projects, id)
+		if text, ok := tenantschema.ProjectID(name); ok {
+			if id, valid := objectids.Param[objectids.ProjectID](text); valid {
+				projects = append(projects, id)
+			}
 		}
 	}
 	return projects, rows.Err()
@@ -94,7 +96,7 @@ SELECT namespace.nspname
 
 // ProjectEnabled reads proactive_agents_enabled. No row: on.
 func (s *AgentHeartbeats) ProjectEnabled(ctx context.Context, projectID objectids.ProjectID) (bool, error) {
-	schema, err := tenantschema.QuoteInt(projectID.Int64())
+	schema, err := tenantschema.Quote(projectID.String())
 	if err != nil {
 		return false, err
 	}
@@ -112,7 +114,7 @@ func (s *AgentHeartbeats) ProjectEnabled(ctx context.Context, projectID objectid
 
 // SetProjectEnabled writes proactive_agents_enabled.
 func (s *AgentHeartbeats) SetProjectEnabled(ctx context.Context, projectID objectids.ProjectID, actorID int64, enabled bool) error {
-	schema, err := tenantschema.QuoteInt(projectID.Int64())
+	schema, err := tenantschema.Quote(projectID.String())
 	if err != nil {
 		return err
 	}
@@ -139,7 +141,7 @@ func scanHeartbeatAgent(projectID objectids.ProjectID, row pgx.Row) (heartbeat.A
 
 // DueAgents lists the enabled agents whose next wake has come.
 func (s *AgentHeartbeats) DueAgents(ctx context.Context, projectID objectids.ProjectID, now time.Time, limit int) ([]heartbeat.Agent, error) {
-	schema, err := tenantschema.QuoteInt(projectID.Int64())
+	schema, err := tenantschema.Quote(projectID.String())
 	if err != nil {
 		return nil, err
 	}
@@ -168,7 +170,7 @@ LIMIT $2`, schema), now, limit)
 // two passes cannot both take it: the second finds next_wake_at in the
 // future and claims nothing.
 func (s *AgentHeartbeats) Claim(ctx context.Context, agent heartbeat.Agent, now, until time.Time) (bool, error) {
-	schema, err := tenantschema.QuoteInt(agent.ProjectID.Int64())
+	schema, err := tenantschema.Quote(agent.ProjectID.String())
 	if err != nil {
 		return false, err
 	}
@@ -187,7 +189,7 @@ WHERE application_id = $1 AND enabled AND next_wake_at <= $2`, schema), agent.Ap
 // change request published it, and whether the project is the owner's
 // personal project.
 func (s *AgentHeartbeats) CurrentRelease(ctx context.Context, agent heartbeat.Agent) (heartbeat.Release, bool, error) {
-	schema, err := tenantschema.QuoteInt(agent.ProjectID.Int64())
+	schema, err := tenantschema.Quote(agent.ProjectID.String())
 	if err != nil {
 		return heartbeat.Release{}, false, err
 	}
@@ -244,7 +246,7 @@ WHERE h.tenant_project_id = $1 AND h.application_id = $2`, schema),
 
 // Reschedule moves the next wake.
 func (s *AgentHeartbeats) Reschedule(ctx context.Context, agent heartbeat.Agent, next time.Time, skipReason string) error {
-	schema, err := tenantschema.QuoteInt(agent.ProjectID.Int64())
+	schema, err := tenantschema.Quote(agent.ProjectID.String())
 	if err != nil {
 		return err
 	}
@@ -263,7 +265,7 @@ WHERE application_id = $1`, schema), agent.ApplicationID, next, skipReason)
 // output limit, chat_group_meta_paused). A message older than a day no
 // longer counts, so one wedged run cannot stop the heartbeat for good.
 func (s *AgentHeartbeats) RunActive(ctx context.Context, agent heartbeat.Agent) (bool, error) {
-	schema, err := tenantschema.QuoteInt(agent.ProjectID.Int64())
+	schema, err := tenantschema.Quote(agent.ProjectID.String())
 	if err != nil {
 		return false, err
 	}
@@ -277,7 +279,7 @@ SELECT EXISTS (
        AND conversation.meta ->> 'heartbeat_application_id' = $2
        AND (response.is_streaming OR %[1]s.chat_group_meta_paused(response.meta))
        AND response.created_at > (now() AT TIME ZONE 'UTC') - interval '1 day'
-)`, schema), HeartbeatConversationSource, strconv.FormatInt(agent.ApplicationID.Int64(), 10)).Scan(&active)
+)`, schema), HeartbeatConversationSource, agent.ApplicationID.String()).Scan(&active)
 	if err != nil {
 		return false, fmt.Errorf("agent heartbeat: read the overlap: %w", err)
 	}
@@ -328,7 +330,7 @@ SELECT (SELECT count(*) FROM wakes),
 // when the block watches schedule_note, and the new messages since the
 // cursor in the conversations the agent takes part in.
 func (s *AgentHeartbeats) Material(ctx context.Context, agent heartbeat.Agent, block proactivity.Block) (heartbeat.Material, error) {
-	schema, err := tenantschema.QuoteInt(agent.ProjectID.Int64())
+	schema, err := tenantschema.Quote(agent.ProjectID.String())
 	if err != nil {
 		return heartbeat.Material{}, err
 	}
@@ -423,7 +425,7 @@ WITH agent_conversations AS (
 SELECT name, entity_name, COALESCE(author_meta ->> 'name', entity_meta ->> 'id', entity_name),
        created_at, COALESCE(content, '')
 FROM recent ORDER BY created_at, id`, schema),
-		strconv.FormatInt(agent.ApplicationID.Int64(), 10), since, heartbeat.MaxMessages, agent.OwnerUserID)
+		agent.ApplicationID.String(), since, heartbeat.MaxMessages, agent.OwnerUserID)
 	if err != nil {
 		return heartbeat.Material{}, fmt.Errorf("agent heartbeat: read the messages: %w", err)
 	}
@@ -455,7 +457,7 @@ FROM recent ORDER BY created_at, id`, schema),
 // RecordWake writes the heartbeat row and the agent's clock in one
 // transaction.
 func (s *AgentHeartbeats) RecordWake(ctx context.Context, wake heartbeat.Wake) error {
-	schema, err := tenantschema.QuoteInt(wake.ProjectID.Int64())
+	schema, err := tenantschema.Quote(wake.ProjectID.String())
 	if err != nil {
 		return err
 	}
@@ -464,12 +466,12 @@ func (s *AgentHeartbeats) RecordWake(ctx context.Context, wake heartbeat.Wake) e
 INSERT INTO elitea_runtime.agent_heartbeats
     (wake_id, project_id, application_id, release_id, version_id, owner_user_id, outcome, reason_code,
      reason, digest_sha256, triage_spend_usd, execution_id, conversation_uuid, paused_until)
-VALUES ($1::uuid, $2::bigint, $3::bigint, NULLIF($4::bigint, 0), NULLIF($5::bigint, 0), $6::bigint, $7::text,
+VALUES ($1::uuid, $2::uuid, $3::uuid, NULLIF($4::bigint, 0), NULLIF($5::uuid, '00000000-0000-0000-0000-000000000000'::uuid), $6::bigint, $7::text,
         $8::text, $9::text, NULLIF($10::text, ''),
         COALESCE((SELECT sum(`+requestLogCostSQL+`)
                   FROM gateway.llm_request_logs AS l
                   LEFT JOIN gateway.gateway_models AS m ON m.provider = l.provider AND m.model_name = l.model
-                  WHERE l.project_id = $2::bigint AND l.execution_id = $14::text), 0),
+                  WHERE l.project_id = $2::uuid AND l.execution_id = $14::text), 0),
         NULLIF($11::text, ''), NULLIF($12::text, '')::uuid, $13::timestamptz)
 ON CONFLICT (wake_id) DO NOTHING`,
 			wake.WakeID, wake.ProjectID, wake.ApplicationID, wake.ReleaseID, wake.VersionID, wake.OwnerUserID,
@@ -494,7 +496,7 @@ WHERE application_id = $1`, schema),
 // PostToOwner writes one agent message to the owner in the home thread
 // (created on first use) and one notification.
 func (s *AgentHeartbeats) PostToOwner(ctx context.Context, post heartbeat.Post) (string, error) {
-	schema, err := tenantschema.QuoteInt(post.ProjectID.Int64())
+	schema, err := tenantschema.Quote(post.ProjectID.String())
 	if err != nil {
 		return "", err
 	}
@@ -576,7 +578,7 @@ func clipNotificationText(text string) string {
 }
 
 type homeThread struct {
-	id               int64
+	id               objectids.ConversationID
 	uuid             string
 	agentParticipant int64
 	ownerParticipant int64
@@ -599,13 +601,13 @@ SELECT home_conversation_uuid::text FROM %s.agent_heartbeat_settings WHERE appli
 	}
 	var home homeThread
 	if stored != nil {
-		err := tx.QueryRow(ctx, fmt.Sprintf(`SELECT id, uuid::text FROM %s.chat_conversations WHERE uuid = $1::uuid`, schema),
+		err := tx.QueryRow(ctx, fmt.Sprintf(`SELECT id, id::text FROM %s.chat_conversations WHERE id = $1::uuid`, schema),
 			*stored).Scan(&home.id, &home.uuid)
 		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 			return homeThread{}, err
 		}
 	}
-	if home.id == 0 {
+	if home.id.IsZero() {
 		created, err := createHeartbeatConversation(ctx, tx, schema, projectID, applicationID, ownerID, agentName, true)
 		if err != nil {
 			return homeThread{}, err
@@ -618,7 +620,7 @@ WHERE application_id = $1`, schema), applicationID, home.uuid); err != nil {
 		}
 	}
 	var err error
-	if home.agentParticipant, home.ownerParticipant, err = mapHeartbeatParticipants(ctx, tx, schema, objectids.ConversationIDFromInt64(home.id),
+	if home.agentParticipant, home.ownerParticipant, err = mapHeartbeatParticipants(ctx, tx, schema, home.id,
 		projectID, applicationID, ownerID, versionID); err != nil {
 		return homeThread{}, err
 	}
@@ -626,7 +628,7 @@ WHERE application_id = $1`, schema), applicationID, home.uuid); err != nil {
 }
 
 type createdConversation struct {
-	id   int64
+	id   objectids.ConversationID
 	uuid string
 }
 
@@ -635,7 +637,7 @@ func createHeartbeatConversation(
 ) (createdConversation, error) {
 	name := strings.TrimSpace(agentName)
 	if name == "" {
-		name = "Agent " + strconv.FormatInt(applicationID.Int64(), 10)
+		name = "Agent " + applicationID.String()
 	}
 	if home {
 		name += " (heartbeat)"
@@ -646,7 +648,7 @@ func createHeartbeatConversation(
 	name = entitylimits.Truncate(name, entitylimits.MaxNameLength)
 	meta, err := json.Marshal(map[string]any{
 		"conversation_type":        HeartbeatConversationSource,
-		"heartbeat_application_id": strconv.FormatInt(applicationID.Int64(), 10),
+		"heartbeat_application_id": applicationID.String(),
 		"heartbeat_home":           home,
 		"project_id":               projectID,
 	})
@@ -655,9 +657,9 @@ func createHeartbeatConversation(
 	}
 	var created createdConversation
 	if err := tx.QueryRow(ctx, fmt.Sprintf(`
-INSERT INTO %s.chat_conversations (uuid, name, is_private, author_id, meta, source, created_at)
-VALUES (gen_random_uuid(), $1, TRUE, $2, $3::jsonb, $4, now() AT TIME ZONE 'UTC')
-RETURNING id, uuid::text`, schema), name, ownerID, string(meta), HeartbeatConversationSource,
+INSERT INTO %s.chat_conversations (name, is_private, author_id, meta, source, created_at)
+VALUES ($1, TRUE, $2, $3::jsonb, $4, now() AT TIME ZONE 'UTC')
+RETURNING id, id::text`, schema), name, ownerID, string(meta), HeartbeatConversationSource,
 	).Scan(&created.id, &created.uuid); err != nil {
 		return createdConversation{}, fmt.Errorf("agent heartbeat: create the conversation: %w", err)
 	}
@@ -725,7 +727,7 @@ RETURNING id`, schema), entityName, string(raw)).Scan(&id); err != nil {
 // PrepareAct finds the home thread (or creates a new conversation for a
 // new_conversation target) and writes the run's notify_and_wait policy.
 func (s *AgentHeartbeats) PrepareAct(ctx context.Context, agent heartbeat.Agent, release heartbeat.Release, target string) (heartbeat.ActTarget, error) {
-	schema, err := tenantschema.QuoteInt(agent.ProjectID.Int64())
+	schema, err := tenantschema.Quote(agent.ProjectID.String())
 	if err != nil {
 		return heartbeat.ActTarget{}, err
 	}
@@ -738,7 +740,7 @@ func (s *AgentHeartbeats) PrepareAct(ctx context.Context, agent heartbeat.Agent,
 			if err != nil {
 				return err
 			}
-			conversationID, act.ConversationUUID, act.Created = objectids.ConversationIDFromInt64(created.id), created.uuid, true
+			conversationID, act.ConversationUUID, act.Created = created.id, created.uuid, true
 			participant, _, err := mapHeartbeatParticipants(ctx, tx, schema, conversationID, agent.ProjectID,
 				agent.ApplicationID, agent.OwnerUserID, release.VersionID)
 			if err != nil {
@@ -773,7 +775,7 @@ DO UPDATE SET version_id = EXCLUDED.version_id, owner_user_id = EXCLUDED.owner_u
 
 // DiscardAct removes a new conversation whose start was refused.
 func (s *AgentHeartbeats) DiscardAct(ctx context.Context, agent heartbeat.Agent, target heartbeat.ActTarget) {
-	schema, err := tenantschema.QuoteInt(agent.ProjectID.Int64())
+	schema, err := tenantschema.Quote(agent.ProjectID.String())
 	if err != nil || !target.Created {
 		return
 	}
@@ -804,7 +806,7 @@ type HeartbeatSettings struct {
 
 // GetHeartbeatSettings reads one agent's row.
 func (s *AgentHeartbeats) GetHeartbeatSettings(ctx context.Context, projectID objectids.ProjectID, applicationID objectids.ApplicationID) (HeartbeatSettings, error) {
-	schema, err := tenantschema.QuoteInt(projectID.Int64())
+	schema, err := tenantschema.Quote(projectID.String())
 	if err != nil {
 		return HeartbeatSettings{}, err
 	}
@@ -838,7 +840,7 @@ type HeartbeatSettingsUpdate struct {
 // heartbeat on makes it due now; the person who saves it becomes its
 // owner.
 func (s *AgentHeartbeats) SaveHeartbeatSettings(ctx context.Context, projectID objectids.ProjectID, applicationID objectids.ApplicationID, update HeartbeatSettingsUpdate) (HeartbeatSettings, error) {
-	schema, err := tenantschema.QuoteInt(projectID.Int64())
+	schema, err := tenantschema.Quote(projectID.String())
 	if err != nil {
 		return HeartbeatSettings{}, err
 	}
@@ -948,24 +950,24 @@ SELECT (SELECT risk_tier FROM elitea_lifecycle.agent_registry
 
 // ProactiveApplicationIDs answers which of ids have an enabled heartbeat:
 // the registry's proactive badge.
-func (s *AgentHeartbeats) ProactiveApplicationIDs(ctx context.Context, projectID objectids.ProjectID, ids []int64) (map[int64]bool, error) {
-	schema, err := tenantschema.QuoteInt(projectID.Int64())
+func (s *AgentHeartbeats) ProactiveApplicationIDs(ctx context.Context, projectID objectids.ProjectID, ids []objectids.ApplicationID) (map[objectids.ApplicationID]bool, error) {
+	schema, err := tenantschema.Quote(projectID.String())
 	if err != nil {
 		return nil, err
 	}
 	rows, err := s.pool.Query(ctx, fmt.Sprintf(
-		`SELECT application_id FROM %s.agent_heartbeat_settings WHERE enabled AND application_id = ANY($1::bigint[])`,
+		`SELECT application_id FROM %s.agent_heartbeat_settings WHERE enabled AND application_id = ANY($1::uuid[])`,
 		schema), ids)
 	if undefinedTable(err) {
-		return map[int64]bool{}, nil
+		return map[objectids.ApplicationID]bool{}, nil
 	}
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	out := map[int64]bool{}
+	out := map[objectids.ApplicationID]bool{}
 	for rows.Next() {
-		var id int64
+		var id objectids.ApplicationID
 		if err := rows.Scan(&id); err != nil {
 			return nil, err
 		}

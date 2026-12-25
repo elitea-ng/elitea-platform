@@ -71,7 +71,7 @@ import (
 const cloudRef = "refs/elitea/cloud"
 
 func main() {
-	project := flag.Int64("project", 0, "project id")
+	project := flag.String("project", "", "project id (a GUID)")
 	conversation := flag.String("conversation", "", "conversation uuid")
 	bundle := flag.String("bundle", "", "the git bundle of the cloud turn (every ref plus refs/elitea/cloud)")
 	commit := flag.String("commit", "", "the commit refs/elitea/cloud moves to")
@@ -88,7 +88,7 @@ func main() {
 	}
 }
 
-func run(ctx context.Context, project int64, conversation, bundle, commit, hold, changesFile, query string) error {
+func run(ctx context.Context, projectText string, conversation, bundle, commit, hold, changesFile, query string) error {
 	dsn := os.Getenv("DATABASE_URL")
 	if dsn == "" {
 		return errors.New("DATABASE_URL is required")
@@ -96,7 +96,8 @@ func run(ctx context.Context, project int64, conversation, bundle, commit, hold,
 	if query != "" {
 		return printRows(ctx, dsn, query)
 	}
-	if project <= 0 || !workspacestore.ValidUUID(conversation) || bundle == "" || commit == "" {
+	project, projectOK := objectids.Param[objectids.ProjectID](projectText)
+	if !projectOK || !workspacestore.ValidUUID(conversation) || bundle == "" || commit == "" {
 		return errors.New("-project, -conversation, -bundle and -commit are required")
 	}
 	pool, err := pgxpool.New(ctx, dsn)
@@ -108,7 +109,7 @@ func run(ctx context.Context, project int64, conversation, bundle, commit, hold,
 	if err != nil {
 		return err
 	}
-	thread := workspacestore.Thread{ProjectID: objectids.ProjectID(project), ConversationUUID: conversation}
+	thread := workspacestore.Thread{ProjectID: project, ConversationUUID: conversation}
 
 	var epoch int64
 	if err := pool.QueryRow(ctx, `SELECT epoch FROM elitea_runtime.workspace_handoffs
@@ -147,7 +148,7 @@ WHERE project_id = $1 AND conversation_uuid = $2::uuid AND deleted_at IS NULL`, 
 	}
 	var meta map[string]any
 	var raw []byte
-	if err := pool.QueryRow(ctx, fmt.Sprintf(`SELECT meta FROM %s.chat_message_group WHERE uuid = $1::uuid`, tenantschema.QuoteIntOrInvalid(project)),
+	if err := pool.QueryRow(ctx, fmt.Sprintf(`SELECT meta FROM %s.chat_message_group WHERE uuid = $1::uuid`, tenantschema.QuoteOrInvalid(project.String())),
 		answer).Scan(&raw); err != nil {
 		return fmt.Errorf("read the answer's meta: %w", err)
 	}
@@ -395,8 +396,8 @@ func (r *byteReader) Read(p []byte) (int, error) {
 // conversation's user participant, the answer by its application (or dummy)
 // participant, paired by reply_to_id, the answer's task_id empty. It returns
 // the answer's uuid.
-func writeQuestionAndAnswer(ctx context.Context, pool *pgxpool.Pool, project int64, conversation string) (string, error) {
-	schema := tenantschema.QuoteIntOrInvalid(project)
+func writeQuestionAndAnswer(ctx context.Context, pool *pgxpool.Pool, project objectids.ProjectID, conversation string) (string, error) {
+	schema := tenantschema.QuoteOrInvalid(project.String())
 	tx, err := pool.Begin(ctx)
 	if err != nil {
 		return "", err
@@ -417,7 +418,7 @@ JOIN LATERAL (
     ORDER BY (participant.entity_name = 'application') DESC, participant.id
     LIMIT 1
 ) AS answering ON TRUE
-WHERE conversation.uuid = $1::uuid
+WHERE conversation.id = $1::uuid
 ORDER BY author.id
 LIMIT 1`, schema), conversation).Scan(&conversationID, &userID, &answeringID)
 	if errors.Is(err, pgx.ErrNoRows) {

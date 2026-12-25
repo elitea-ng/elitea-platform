@@ -10,6 +10,7 @@ import (
 	"sync/atomic"
 	"testing"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/llmproxy"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/llmproxy/llmproxytest"
 	"github.com/go-chi/chi/v5"
@@ -74,7 +75,7 @@ func resolvedOpenAICredential() map[string]any {
 			"api_key":                  "sk-resolved-on-the-server",
 			"configuration_type":       "open_ai",
 			"configuration_uuid":       "c0ffee",
-			"configuration_project_id": int32(7),
+			"configuration_project_id": "00000000-0000-0000-0000-000000000007",
 		},
 	}
 }
@@ -89,9 +90,9 @@ func modelCheckHandler(stub *gatewayStub, resolver StoredConfigurationResolver) 
 
 func postModelCheck(t *testing.T, handler *Handler, body string) (*httptest.ResponseRecorder, map[string]any) {
 	t.Helper()
-	request := httptest.NewRequest(http.MethodPost, "/check_connection/7/llm_model", strings.NewReader(body))
+	request := httptest.NewRequest(http.MethodPost, "/check_connection/00000000-0000-0000-0000-000000000007/llm_model", strings.NewReader(body))
 	routeContext := chi.NewRouteContext()
-	routeContext.URLParams.Add("projectID", "7")
+	routeContext.URLParams.Add("projectID", "00000000-0000-0000-0000-000000000007")
 	routeContext.URLParams.Add("configType", "llm_model")
 	request = request.WithContext(context.WithValue(request.Context(), chi.RouteCtxKey, routeContext))
 	recorder := httptest.NewRecorder()
@@ -129,8 +130,8 @@ func TestLLMModelCheck_SuccessTestsTheUnsavedModelWithTheResolvedCredential(t *t
 	if len(reference) != 2 || reference["elitea_title"] != "openai_creds" || reference["private"] != false {
 		t.Fatalf("resolver reference = %v, want title and private only", reference)
 	}
-	if resolver.requests[0].ProjectID != 7 {
-		t.Fatalf("resolved in project %d, want the path project", resolver.requests[0].ProjectID)
+	if resolver.requests[0].ProjectID != objectids.ProjectIDFromTestNumber(7) {
+		t.Fatalf("resolved in project %v, want the path project", resolver.requests[0].ProjectID)
 	}
 
 	if len(stub.requests) != 1 {

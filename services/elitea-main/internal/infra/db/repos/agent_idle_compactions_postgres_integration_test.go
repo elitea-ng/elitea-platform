@@ -10,6 +10,7 @@ import (
 	"crypto/sha256"
 	"encoding/json"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"log/slog"
 	"strings"
 	"testing"
@@ -43,20 +44,20 @@ func newIdleHarness(t *testing.T) *idleHarness {
 		t.Fatal(err)
 	}
 	h := &idleHarness{wakeHarness: w, idle: idle, admitter: admitter}
-	if err := w.pool.QueryRow(t.Context(), `
-SELECT participant.id FROM p_1.chat_participants participant
-JOIN p_1.chat_participant_mapping mapping ON mapping.participant_id = participant.id AND mapping.conversation_id = $1
-WHERE participant.entity_name = 'application'`, w.conversationID).Scan(&h.agent); err != nil {
+	if err := w.pool.QueryRow(t.Context(), tq(`
+SELECT participant.id FROM p_00000000000000000000000000000001.chat_participants participant
+JOIN p_00000000000000000000000000000001.chat_participant_mapping mapping ON mapping.participant_id = participant.id AND mapping.conversation_id = $1
+WHERE participant.entity_name = 'application'`), w.conversationID).Scan(&h.agent); err != nil {
 		t.Fatal(err)
 	}
-	if err := w.pool.QueryRow(t.Context(), `
+	if err := w.pool.QueryRow(t.Context(), tq(`
 WITH participant AS (
-  INSERT INTO p_1.chat_participants (uuid, entity_name, entity_meta)
-  VALUES (gen_random_uuid(), 'application', '{"id": 2}'::jsonb) RETURNING id),
+  INSERT INTO p_00000000000000000000000000000001.chat_participants (uuid, entity_name, entity_meta)
+  VALUES (gen_random_uuid(), 'application', '{"id":"00000000-0000-0000-0000-000000000002","project_id":"00000000-0000-0000-0000-000000000001"}'::jsonb) RETURNING id),
 mapped AS (
-  INSERT INTO p_1.chat_participant_mapping (conversation_id, participant_id, created_at)
+  INSERT INTO p_00000000000000000000000000000001.chat_participant_mapping (conversation_id, participant_id, created_at)
   SELECT $1, id, now() AT TIME ZONE 'UTC' FROM participant)
-SELECT id FROM participant`, w.conversationID).Scan(&h.peer); err != nil {
+SELECT id FROM participant`), w.conversationID).Scan(&h.peer); err != nil {
 		t.Fatal(err)
 	}
 	return h
@@ -90,17 +91,17 @@ func (h *idleHarness) settledAnswer(responseID string, participant int64) string
 SET content_bytes = $2, content_digest = $3, content_size = $4, semantic_role = 'agent.execution_request'
 WHERE input_bundle_id = $1`, "bundle-"+executionID, encoded, digest[:], len(encoded))
 	h.exec(`UPDATE elitea_runtime.agent_execution_jobs
-SET client_stream_id = $2, client_execution_generation = $3, participant_id = $4, addressed_to = '{}', application_id = 7
+SET client_stream_id = $2, client_execution_generation = $3, participant_id = $4, addressed_to = '{}', application_id = '00000000-0000-0000-0000-000000000007'
 WHERE execution_id = $1`, executionID, h.conversation, generation, participant)
 	h.exec(`UPDATE elitea_runtime.execution_jobs SET state = 'SUCCEEDED', settled_at = clock_timestamp()
 WHERE execution_id = $1`, executionID)
-	h.exec(`UPDATE p_1.chat_message_group SET is_streaming = FALSE, task_id = $2::text,
+	h.exec(tq(`UPDATE p_00000000000000000000000000000001.chat_message_group SET is_streaming = FALSE, task_id = $2::text,
 updated_at = clock_timestamp() AT TIME ZONE 'UTC',
 meta = jsonb_build_object('thread_id', 'thread-' || $2::text, 'execution_generation', $3::text,
     'runtime_context', jsonb_build_object('execution_id', $2::text, 'generation', 1,
         'execution_generation', $3::text, 'response_message_id', $1::text, 'measurement', $4::jsonb),
     'runtime_request_started_at', to_jsonb(clock_timestamp()))
-WHERE uuid = $1::uuid`, responseID, executionID, generation, idleTestMeasurement)
+WHERE uuid = $1::uuid`), responseID, executionID, generation, idleTestMeasurement)
 	return executionID
 }
 
@@ -142,9 +143,9 @@ WHERE idempotency_key = $1`, agentexecutionapp.IdleCompactionIdempotencyKey(sour
 func (h *idleHarness) responseSnapshot(responseID string) string {
 	h.t.Helper()
 	var snapshot string
-	if err := h.pool.QueryRow(h.t.Context(), `
+	if err := h.pool.QueryRow(h.t.Context(), tq(`
 SELECT meta::text || '|' || COALESCE(updated_at::text, '') || '|' || is_streaming::text || '|' || COALESCE(task_id, '')
-FROM p_1.chat_message_group WHERE uuid = $1::uuid`, responseID).Scan(&snapshot); err != nil {
+FROM p_00000000000000000000000000000001.chat_message_group WHERE uuid = $1::uuid`), responseID).Scan(&snapshot); err != nil {
 		h.t.Fatal(err)
 	}
 	return snapshot
@@ -219,7 +220,7 @@ WHERE row.idempotency_key = $1`, agentexecutionapp.IdleCompactionIdempotencyKey(
 		if source, err := isIdleCompactionRun(t.Context(), tx, source); err != nil || source {
 			return fmt.Errorf("source detected as idle: %v %v", source, err)
 		}
-		return projectIdleCompactionContext(t.Context(), tx, 1, frame)
+		return projectIdleCompactionContext(t.Context(), tx, objectids.ProjectIDFromTestNumber(1), frame)
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -236,7 +237,7 @@ WHERE row.idempotency_key = $1`, agentexecutionapp.IdleCompactionIdempotencyKey(
 	}
 	// The idle run is no run of the agent's: a sweep still admits nothing,
 	// and the meter reads the compacted measurement.
-	rows, err := h.idle.LatestAgentContexts(t.Context(), 1, h.conversation)
+	rows, err := h.idle.LatestAgentContexts(t.Context(), objectids.ProjectIDFromTestNumber(1), h.conversation)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -270,14 +271,14 @@ func TestIdleCompactionIsCancelledByTheSameAgentOnly(t *testing.T) {
 	}
 	// A peer agent's turn never touches the row.
 	err := pgx.BeginFunc(t.Context(), h.pool, func(tx pgx.Tx) error {
-		return cancelParticipantIdleCompactions(t.Context(), pgxExecutor{queryer: tx}, 1, h.conversation, h.peer)
+		return cancelParticipantIdleCompactions(t.Context(), pgxExecutor{queryer: tx}, objectids.ProjectIDFromTestNumber(1), h.conversation, h.peer)
 	})
 	if err != nil || h.checkState(first) != "QUEUED" {
 		t.Fatalf("peer turn: %v %q", err, h.checkState(first))
 	}
 	// The same agent's turn cancels it.
 	err = pgx.BeginFunc(t.Context(), h.pool, func(tx pgx.Tx) error {
-		return cancelParticipantIdleCompactions(t.Context(), pgxExecutor{queryer: tx}, 1, h.conversation, h.agent)
+		return cancelParticipantIdleCompactions(t.Context(), pgxExecutor{queryer: tx}, objectids.ProjectIDFromTestNumber(1), h.conversation, h.agent)
 	})
 	if err != nil || h.checkState(first) != "CANCELLED:superseded_by_agent_turn" {
 		t.Fatalf("own turn: %v %q", err, h.checkState(first))
@@ -298,7 +299,7 @@ WHERE idempotency_key = $1`, agentexecutionapp.IdleCompactionIdempotencyKey(seco
 		t.Fatal(err)
 	}
 	err = pgx.BeginFunc(t.Context(), h.pool, func(tx pgx.Tx) error {
-		return cancelParticipantIdleCompactions(t.Context(), pgxExecutor{queryer: tx}, 1, h.conversation, h.agent)
+		return cancelParticipantIdleCompactions(t.Context(), pgxExecutor{queryer: tx}, objectids.ProjectIDFromTestNumber(1), h.conversation, h.agent)
 	})
 	if err != nil || h.checkState(second) != "CANCELLED:superseded_by_agent_turn" {
 		t.Fatalf("own turn over a running idle run: %v %q", err, h.checkState(second))
@@ -337,9 +338,9 @@ func TestIdleCompactionNewerAnswerSupersedesTheQueuedCheck(t *testing.T) {
 	}
 	// A small context, a non-Anthropic model or a paused answer is not armed.
 	small := h.settledAnswer(h.newResponse(), h.agent)
-	h.exec(`UPDATE p_1.chat_message_group
+	h.exec(tq(`UPDATE p_00000000000000000000000000000001.chat_message_group
 SET meta = jsonb_set(meta, '{runtime_context,measurement,estimated_input_tokens}', '1000')
-WHERE task_id = $1`, small)
+WHERE task_id = $1`), small)
 	if h.arm(small) {
 		t.Fatal("a small context armed")
 	}
@@ -399,8 +400,8 @@ WHERE execution_id = $1`, peerRun, h.conversation, h.peer)
 	h.exec(`UPDATE elitea_runtime.execution_jobs SET state = 'RUNNING' WHERE execution_id = $1`, peerRun)
 	responseID := h.newResponse()
 	source := h.settledAnswer(responseID, h.agent)
-	h.exec(`UPDATE p_1.chat_message_group SET meta = jsonb_set(meta, '{thread_id}', to_jsonb($2::text))
-WHERE uuid = $1::uuid`, responseID, agentexecutionapp.ParticipantSessionThreadID(h.conversation, h.agent))
+	h.exec(tq(`UPDATE p_00000000000000000000000000000001.chat_message_group SET meta = jsonb_set(meta, '{thread_id}', to_jsonb($2::text))
+WHERE uuid = $1::uuid`), responseID, agentexecutionapp.ParticipantSessionThreadID(h.conversation, h.agent))
 	if !h.arm(source) {
 		t.Fatal("the agent's check did not arm")
 	}
@@ -417,8 +418,8 @@ func TestIdleCompactionWaitsForTheAgentsOwnIdleRunOnAParticipantSessionThread(t 
 	h := newIdleHarness(t)
 	onOwnThread := func(responseID string) string {
 		source := h.settledAnswer(responseID, h.agent)
-		h.exec(`UPDATE p_1.chat_message_group SET meta = jsonb_set(meta, '{thread_id}', to_jsonb($2::text))
-WHERE uuid = $1::uuid`, responseID, agentexecutionapp.ParticipantSessionThreadID(h.conversation, h.agent))
+		h.exec(tq(`UPDATE p_00000000000000000000000000000001.chat_message_group SET meta = jsonb_set(meta, '{thread_id}', to_jsonb($2::text))
+WHERE uuid = $1::uuid`), responseID, agentexecutionapp.ParticipantSessionThreadID(h.conversation, h.agent))
 		return source
 	}
 	first := onOwnThread(h.newResponse())

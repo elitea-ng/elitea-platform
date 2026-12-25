@@ -21,7 +21,7 @@ const testContext = {
   is_archived: false,
   meta: {
     is_hidden: true,
-    editor_test: { revision: 1, actor_id: '1', project_id: '1', application_id: '9', application_version_id: '12' },
+    editor_test: { revision: 1, actor_id: '1', project_id: '00000001-0000-4000-8001-000000000000', application_id: '00000009-0000-4000-8001-000000000000', application_version_id: '00000012-0000-4000-8001-000000000000' },
   },
 };
 
@@ -31,14 +31,14 @@ beforeEach(() => {
   listReads = [];
   configureGeneratedClient({ baseUrl: '/api/v2' });
   server.use(
-    http.get('/api/v2/elitea_core/conversations/prompt_lib/1', ({ request }) => {
+    http.get('/api/v2/elitea_core/conversations/prompt_lib/00000001-0000-4000-8001-000000000000', ({ request }) => {
       const url = new URL(request.url);
       listReads.push(url);
       // Only the editor Test scope holds the Test chat's runs.
       const rows = url.searchParams.get('source') === 'editor_test' ? [testContext] : [];
       return HttpResponse.json({ total: rows.length, rows });
     }),
-    http.get('/api/v2/elitea_core/conversation/prompt_lib/1/42', () =>
+    http.get('/api/v2/elitea_core/conversation/prompt_lib/00000001-0000-4000-8001-000000000000/00000042-0000-4000-8001-000000000000', () =>
       HttpResponse.json({
         id: '42',
         source: 'editor_test',
@@ -66,11 +66,11 @@ describe('EditApplicationEditorTabs History', () => {
     renderWithTheme(
       <QueryClientProvider client={client}>
         <EditApplicationEditorTabs
-          projectId="1"
-          applicationId={9}
-          applicationVersionId={12}
+          projectId={'00000001-0000-4000-8001-000000000000'}
+          applicationId={'00000009-0000-4000-8001-000000000000'}
+          applicationVersionId={'00000012-0000-4000-8001-000000000000'}
           configurationPanel={<div />}
-          versions={[{ id: 12, name: 'base' }]}
+          versions={[{ id: '00000012-0000-4000-8001-000000000000', name: 'base' }]}
         />
       </QueryClientProvider>,
     );
@@ -81,7 +81,7 @@ describe('EditApplicationEditorTabs History', () => {
     expect(screen.getByTestId('editor-test-context')).toHaveTextContent('Saved version base');
     expect(listReads.length).toBeGreaterThan(0);
     for (const url of listReads) {
-      expect(url.searchParams.get('entity_meta_id')).toBe('9');
+      expect(url.searchParams.get('entity_meta_id')).toBe('00000009-0000-4000-8001-000000000000');
       expect(url.searchParams.get('source')).toBe('editor_test');
       expect(url.searchParams.get('hidden')).toBe('only');
     }

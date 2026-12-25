@@ -260,6 +260,7 @@ mod tests {
         PIPELINE_TOOL_BOUNDARY_METADATA_KEY, PipelinePendingEnvelope, family_from_event,
     };
     use crate::agents::application_tools::{ApplicationEventSignal, application_signal_event};
+    use elitea_object_ids::ApplicationVersionId;
     use std::sync::Arc;
 
     #[tokio::test]
@@ -312,7 +313,7 @@ mod tests {
             .descendants
             .get_mut("delegate/delegate")
             .unwrap()
-            .version_id += 1;
+            .version_id = ApplicationVersionId::from_test_number(99_999);
         assert!(
             application_signal_event(signal(leaf.clone(), wrong, Some(lineage.clone()))).is_err()
         );

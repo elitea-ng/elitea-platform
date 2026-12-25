@@ -102,7 +102,7 @@ func (r *ConfigurationValidationResultsRepository) ProjectConfigurationValidatio
 
 	var outcome outputapp.ProjectionOutcome
 	cancellationWon := false
-	err = r.projects.WithinProjectTx(ctx, objectids.ProjectIDFromInt64(projectID), pgx.TxOptions{IsoLevel: pgx.ReadCommitted, AccessMode: pgx.ReadWrite}, func(tx sqlExecutor) error {
+	err = r.projects.WithinProjectTx(ctx, projectID, pgx.TxOptions{IsoLevel: pgx.ReadCommitted, AccessMode: pgx.ReadWrite}, func(tx sqlExecutor) error {
 		existing, err := loadExistingOutput(ctx, tx, record)
 		if err == nil {
 			if sameDurableOutput(existing, record) {
@@ -283,7 +283,7 @@ func (r *RuntimeFailureResultsRepository) ProjectRuntimeFailure(ctx context.Cont
 	var outcome outputapp.ProjectionOutcome
 	cancellationWon := false
 	responseMissing := ""
-	err = r.projects.WithinProjectTx(ctx, objectids.ProjectIDFromInt64(projectID), pgx.TxOptions{IsoLevel: pgx.ReadCommitted, AccessMode: pgx.ReadWrite}, func(tx sqlExecutor) error {
+	err = r.projects.WithinProjectTx(ctx, projectID, pgx.TxOptions{IsoLevel: pgx.ReadCommitted, AccessMode: pgx.ReadWrite}, func(tx sqlExecutor) error {
 		existing, err := loadExistingOutput(ctx, tx, record)
 		if err == nil {
 			if sameDurableOutput(existing, record) {
@@ -377,7 +377,7 @@ func (r *RuntimeFailureResultsRepository) ProjectRuntimeFailure(ctx context.Cont
 						return err
 					}
 					if err := r.projectCurrentIndexActivityTerminal(
-						ctx, tx, objectids.ProjectIDFromInt64(projectID), projection.CapabilityID, currentIndexActivityCancellation(record),
+						ctx, tx, projectID, projection.CapabilityID, currentIndexActivityCancellation(record),
 					); err != nil {
 						return err
 					}
@@ -433,7 +433,7 @@ func (r *RuntimeFailureResultsRepository) ProjectRuntimeFailure(ctx context.Cont
 		if err != nil {
 			return err
 		}
-		if err := r.projectCurrentIndexActivityTerminal(ctx, tx, objectids.ProjectIDFromInt64(projectID), projection.CapabilityID, currentIndexActivityTerminal{
+		if err := r.projectCurrentIndexActivityTerminal(ctx, tx, projectID, projection.CapabilityID, currentIndexActivityTerminal{
 			ExecutionID: record.ExecutionID,
 			Generation:  record.Generation,
 			OccurredAt:  record.OccurredAt,
@@ -449,14 +449,14 @@ func (r *RuntimeFailureResultsRepository) ProjectRuntimeFailure(ctx context.Cont
 		} else if err := persistCurrentAgentRuntimeTerminal(
 			ctx,
 			tx,
-			objectids.ProjectIDFromInt64(projectID),
+			projectID,
 			projection.CapabilityID,
 			record,
 			projection.Frame.Failure.Code,
 			projection.Frame.Failure.SafeMessage,
 		); errors.Is(err, errRuntimeTerminalResponseUnavailable) {
 			var lookupErr error
-			if responseMissing, lookupErr = responseGone(ctx, tx, objectids.ProjectIDFromInt64(projectID), record.ExecutionID, record.Generation); lookupErr != nil {
+			if responseMissing, lookupErr = responseGone(ctx, tx, projectID, record.ExecutionID, record.Generation); lookupErr != nil {
 				return lookupErr
 			}
 			if responseMissing == "" {
@@ -552,7 +552,7 @@ WHERE agent.execution_id = $1
   )
   AND message_group.uuid::text = agent.client_message_id
   AND conversation.id = message_group.conversation_id
-  AND conversation.uuid::text = agent.client_stream_id
+  AND conversation.id::text = agent.client_stream_id
   AND message_group.task_id = agent.execution_id
   AND message_group.meta->>'execution_generation' =
       agent.client_execution_generation`,
@@ -622,36 +622,36 @@ func persistRuntimeIndexTerminalNotification(
 	)
 }
 
-func validationOutputRecord(frame outputapp.ConfigurationValidationFrame) (outputRecord, int64, error) {
+func validationOutputRecord(frame outputapp.ConfigurationValidationFrame) (outputRecord, objectids.ProjectID, error) {
 	resourceProjectID, err := parseProjectID(frame.ResourceProjectID)
 	if err != nil {
-		return outputRecord{}, 0, outputapp.ErrInvalidValidationOutput
+		return outputRecord{}, objectids.ProjectID{}, outputapp.ErrInvalidValidationOutput
 	}
 	projectionProjectID, err := parseProjectID(frame.ProjectionProjectID)
 	if err != nil {
-		return outputRecord{}, 0, outputapp.ErrInvalidValidationOutput
+		return outputRecord{}, objectids.ProjectID{}, outputapp.ErrInvalidValidationOutput
 	}
 	return frameOutputRecord(
 		frame.EventID, frame.LogicalOutputID, frame.StreamID, frame.TenantID,
-		objectids.ProjectIDFromInt64(resourceProjectID), objectids.ProjectIDFromInt64(projectionProjectID), frame.Sequence,
+		resourceProjectID, projectionProjectID, frame.Sequence,
 		frame.ClaimHandoffWatermark, frame.OccurredAt, frame.Fence,
 		payloadTypeConfigurationValidation, frame.PayloadDigest, frame.EncodedResult,
 		frame.Settlement, frame.EncodedSettlement,
 	), projectionProjectID, nil
 }
 
-func failureOutputRecord(frame outputapp.RuntimeFailureFrame) (outputRecord, int64, error) {
+func failureOutputRecord(frame outputapp.RuntimeFailureFrame) (outputRecord, objectids.ProjectID, error) {
 	resourceProjectID, err := parseProjectID(frame.ResourceProjectID)
 	if err != nil {
-		return outputRecord{}, 0, outputapp.ErrInvalidValidationOutput
+		return outputRecord{}, objectids.ProjectID{}, outputapp.ErrInvalidValidationOutput
 	}
 	projectionProjectID, err := parseProjectID(frame.ProjectionProjectID)
 	if err != nil {
-		return outputRecord{}, 0, outputapp.ErrInvalidValidationOutput
+		return outputRecord{}, objectids.ProjectID{}, outputapp.ErrInvalidValidationOutput
 	}
 	return frameOutputRecord(
 		frame.EventID, frame.LogicalOutputID, frame.StreamID, frame.TenantID,
-		objectids.ProjectIDFromInt64(resourceProjectID), objectids.ProjectIDFromInt64(projectionProjectID), frame.Sequence,
+		resourceProjectID, projectionProjectID, frame.Sequence,
 		frame.ClaimHandoffWatermark, frame.OccurredAt, frame.Fence,
 		payloadTypeRuntimeFailure, frame.PayloadDigest, frame.EncodedFailure,
 		frame.Settlement, frame.EncodedSettlement,

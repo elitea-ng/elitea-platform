@@ -81,7 +81,7 @@ export async function fetchTranscriptMarkdown(
   let result;
   try {
     result = await client.GET('/elitea_core/conversation_export/prompt_lib/{project_id}/{conversation_id}', {
-      params: { path: { project_id: String(projectId), conversation_id: conversationId }, query: { format: 'md' } },
+      params: { path: { project_id: projectId, conversation_id: conversationId }, query: { format: 'md' } },
       parseAs: 'text',
     });
   } catch (error) {

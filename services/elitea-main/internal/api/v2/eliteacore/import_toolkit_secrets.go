@@ -7,7 +7,6 @@ import (
 	"errors"
 	"fmt"
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
-	"strconv"
 	"strings"
 
 	"github.com/jackc/pgx/v5"
@@ -71,8 +70,8 @@ func newImportSecretID() (string, error) {
 // pool (one transaction per row is begun here) or the caller's transaction.
 func (h *Handler) insertImportedToolkit(
 	ctx context.Context, q relationQuerier, schema, projectID, name, toolkitType string,
-	settings map[string]any, ownerID, authorID int64, description string,
-) (int, error) {
+	settings map[string]any, ownerID objectids.ProjectID, authorID int64, description string,
+) (objectids.ToolkitID, error) {
 	if toolkitType == "inventory" {
 		// An imported or forked toolkit starts with automatic refresh off:
 		// nobody confirmed it here (inventory_refresh_grants.go).
@@ -80,14 +79,14 @@ func (h *Handler) insertImportedToolkit(
 	}
 	sealed, mutations, err := sealImportedMCPHeaders(ctx, toolkitType, settings)
 	if err != nil {
-		return 0, fmt.Errorf("invalid toolkit settings")
+		return objectids.ToolkitID{}, fmt.Errorf("invalid toolkit settings")
 	}
 	settingsJSON, err := importedJSONEncode("settings", sealed)
 	if err != nil {
-		return 0, err
+		return objectids.ToolkitID{}, err
 	}
-	insert := func(row relationQuerier) (int, error) {
-		var id int
+	insert := func(row relationQuerier) (objectids.ToolkitID, error) {
+		var id objectids.ToolkitID
 		err := row.QueryRow(ctx, importToolkitInsertSQL(schema),
 			name, toolkitType, settingsJSON, ownerID, authorID, description).Scan(&id)
 		return id, err
@@ -95,34 +94,34 @@ func (h *Handler) insertImportedToolkit(
 	if len(mutations) == 0 {
 		return insert(q)
 	}
-	project, err := strconv.ParseInt(strings.TrimSpace(projectID), 10, 64)
-	if err != nil || project <= 0 || h.importSecretSealer == nil {
-		return 0, errImportSecretStoreUnavailable
+	project, known := objectids.Param[objectids.ProjectID](strings.TrimSpace(projectID))
+	if !known || h.importSecretSealer == nil {
+		return objectids.ToolkitID{}, errImportSecretStoreUnavailable
 	}
 	if tx, inTx := q.(pgx.Tx); inTx {
 		id, err := insert(tx)
 		if err != nil {
-			return 0, err
+			return objectids.ToolkitID{}, err
 		}
-		if err := h.importSecretSealer.SealProjectHiddenSecrets(ctx, tx, objectids.ProjectIDFromInt64(project), mutations); err != nil {
-			return 0, errImportSecretStoreUnavailable
+		if err := h.importSecretSealer.SealProjectHiddenSecrets(ctx, tx, project, mutations); err != nil {
+			return objectids.ToolkitID{}, errImportSecretStoreUnavailable
 		}
 		return id, nil
 	}
 	if h.pool == nil {
-		return 0, errImportSecretStoreUnavailable
+		return objectids.ToolkitID{}, errImportSecretStoreUnavailable
 	}
 	tx, err := h.pool.Begin(ctx)
 	if err != nil {
-		return 0, err
+		return objectids.ToolkitID{}, err
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
 	id, err := insert(tx)
 	if err != nil {
-		return 0, err
+		return objectids.ToolkitID{}, err
 	}
-	if err := h.importSecretSealer.SealProjectHiddenSecrets(ctx, tx, objectids.ProjectIDFromInt64(project), mutations); err != nil {
-		return 0, errImportSecretStoreUnavailable
+	if err := h.importSecretSealer.SealProjectHiddenSecrets(ctx, tx, project, mutations); err != nil {
+		return objectids.ToolkitID{}, errImportSecretStoreUnavailable
 	}
 	return id, tx.Commit(ctx)
 }

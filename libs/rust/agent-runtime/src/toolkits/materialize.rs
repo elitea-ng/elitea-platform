@@ -31,6 +31,7 @@ use std::fmt;
 use std::sync::Arc;
 
 use adk_core::Toolset;
+use elitea_object_ids::ToolkitId;
 
 use super::DelegatedAuthorizationCatalog;
 use super::families::UnsupportedSetting;
@@ -780,7 +781,7 @@ async fn materialize_all(
             event = "agent_toolkit_refused",
             reason_code = super::snapshot::CREDENTIAL_UNAVAILABLE_CODE,
             toolkit_type = reference.tool_type(),
-            toolkit_id = reference.tool_id(),
+            toolkit_id = ?reference.tool_id(),
             "agent toolkit credential is unavailable; the toolkit was left out"
         );
         on_refused(
@@ -892,7 +893,7 @@ fn leave_family_out(
             event = "agent_toolkit_refused",
             reason_code = "unsupported_setting",
             toolkit_type = reference.tool_type(),
-            toolkit_id = reference.tool_id(),
+            toolkit_id = ?reference.tool_id(),
             reason = setting.reason(),
             index_tools_kept,
             "agent toolkit configuration is refused or unusable; the toolkit's own tools were left out"
@@ -907,7 +908,7 @@ fn leave_family_out(
         event = "agent_toolkit_skipped",
         reason_code = "unsupported_toolkit_family",
         toolkit_type = reference.tool_type(),
-        toolkit_id = reference.tool_id(),
+        toolkit_id = ?reference.tool_id(),
         index_tools_kept,
         "agent toolkit is unavailable in this runtime and its own tools were omitted from the native toolsets"
     );
@@ -934,7 +935,7 @@ fn memory_toolset_for(
                 event = "agent_toolkit_skipped",
                 reason_code = "no_memory_embedding_model",
                 toolkit_type = reference.tool_type(),
-                toolkit_id = reference.tool_id(),
+                toolkit_id = ?reference.tool_id(),
                 "the memory toolkit needs the deployment's memory embedding model (runtime.json memory_embedding_model); it was skipped"
             );
             return Ok(None);
@@ -945,7 +946,7 @@ fn memory_toolset_for(
                     event = "agent_toolkit_skipped",
                     reason_code = reason.reason_code(),
                     toolkit_type = reference.tool_type(),
-                    toolkit_id = reference.tool_id(),
+                    toolkit_id = ?reference.tool_id(),
                     "the memory toolkit needs the vector store and the claim's vector token; it was skipped"
                 );
             } else {
@@ -953,7 +954,7 @@ fn memory_toolset_for(
                     event = "agent_toolkit_skipped",
                     reason_code = reason.reason_code(),
                     toolkit_type = reference.tool_type(),
-                    toolkit_id = reference.tool_id(),
+                    toolkit_id = ?reference.tool_id(),
                     "the memory toolkit is not served on this path; it was skipped"
                 );
             }
@@ -983,7 +984,7 @@ fn memory_toolset_for(
             event = "agent_toolkit_refused",
             reason_code = "invalid_memory_setting",
             toolkit_type = reference.tool_type(),
-            toolkit_id = reference.tool_id(),
+            toolkit_id = ?reference.tool_id(),
             reason = setting.reason(),
             "the memory toolkit's settings are malformed; the toolkit was left out"
         );
@@ -1331,7 +1332,7 @@ fn index_tools_stand_alone(
             event = "agent_toolkit_tools_skipped",
             reason_code = "no_artifact_authority",
             toolkit_type = reference.tool_type(),
-            toolkit_id = reference.tool_id(),
+            toolkit_id = ?reference.tool_id(),
             "this path lends no artifact authority, so the artifact toolkit serves only its index tools"
         );
         return Ok(Some(false));
@@ -1362,7 +1363,7 @@ fn index_toolset_for(
                     event = "agent_index_tools_unavailable",
                     reason_code = reason.reason_code(),
                     toolkit_type = reference.tool_type(),
-                    toolkit_id = reference.tool_id(),
+                    toolkit_id = ?reference.tool_id(),
                     "{}",
                     reason.message()
                 );
@@ -1371,7 +1372,7 @@ fn index_toolset_for(
                     event = "agent_index_tools_unavailable",
                     reason_code = reason.reason_code(),
                     toolkit_type = reference.tool_type(),
-                    toolkit_id = reference.tool_id(),
+                    toolkit_id = ?reference.tool_id(),
                     "{}",
                     reason.message()
                 );
@@ -1391,7 +1392,7 @@ fn index_toolset_for(
                 event = "agent_index_tools_unavailable",
                 reason_code = "invalid_catalog",
                 toolkit_type = reference.tool_type(),
-                toolkit_id = reference.tool_id(),
+                toolkit_id = ?reference.tool_id(),
                 error = %error,
                 "the toolkit's frozen index catalog is not readable; its index tools were left out"
             );
@@ -2213,7 +2214,7 @@ fn materialize_artifact(
 /// that lends none still serves every other tool.
 fn materialize_github(
     name: &str,
-    toolkit_id: Option<u64>,
+    toolkit_id: Option<ToolkitId>,
     settings: &serde_json::Map<String, serde_json::Value>,
     policy: &Arc<ToolAdmissionPolicy>,
     artifacts: Option<&ArtifactToolAuthority>,
@@ -2599,7 +2600,7 @@ mod materialize_tests {
 
             // Through the reporting path itself, as the run sees it.
             let version = json!({"tools": [{
-                "id": 7, "type": tool_type, "toolkit_name": "kit",
+                "id": "00000000-0000-0000-0000-000000000007", "type": tool_type, "toolkit_name": "kit",
                 "settings": {"selected_tools": [served, MADE_UP]}
             }]});
             let snapshot =
@@ -2639,13 +2640,13 @@ mod materialize_tests {
     fn unserved_names_are_pruned_but_never_widen_the_selection() {
         let policy = ToolAdmissionPolicy::new(&[], &BTreeMap::new()).expect("policy");
         let version = json!({"tools": [
-            {"id": 1, "type": "slack", "toolkit_name": "a",
+            {"id": "00000000-0000-0000-0000-000000000001", "type": "slack", "toolkit_name": "a",
              "settings": {"selected_tools": ["send_message", MADE_UP]}},
-            {"id": 2, "type": "slack", "toolkit_name": "b",
+            {"id": "00000000-0000-0000-0000-000000000002", "type": "slack", "toolkit_name": "b",
              "settings": {"selected_tools": [MADE_UP]}},
-            {"id": 3, "type": "slack", "toolkit_name": "c",
+            {"id": "00000000-0000-0000-0000-000000000003", "type": "slack", "toolkit_name": "c",
              "settings": {"selected_tools": ["send_message"]}},
-            {"id": 4, "type": "slack", "toolkit_name": "d",
+            {"id": "00000000-0000-0000-0000-000000000004", "type": "slack", "toolkit_name": "d",
              "settings": {"selected_tools": ["search_index", MADE_UP]}}
         ]});
         let snapshot =
@@ -2879,7 +2880,7 @@ mod materialize_matrix_tests {
     ) -> Result<(Vec<String>, Vec<(String, LeftOutReason)>, usize), String> {
         let mut settings = settings.clone();
         settings["selected_tools"] = json!(selected);
-        let version = json!({"tools": [{"id": 3, "type": tool_type, "toolkit_name": "kit", "settings": settings}]});
+        let version = json!({"tools": [{"id": "00000000-0000-0000-0000-000000000003", "type": tool_type, "toolkit_name": "kit", "settings": settings}]});
         let policy = policy();
         let snapshot =
             FrozenToolSnapshot::from_version_details(version.as_object().expect("version"))
@@ -3077,8 +3078,8 @@ mod materialize_matrix_tests {
                 stripped.remove(key);
             }
             let version = json!({"tools": [
-                {"id": 3, "type": tool_type, "toolkit_name": "no-credential", "settings": stripped},
-                {"id": 4, "type": tool_type, "toolkit_name": "served", "settings": served}
+                {"id": "00000000-0000-0000-0000-000000000003", "type": tool_type, "toolkit_name": "no-credential", "settings": stripped},
+                {"id": "00000000-0000-0000-0000-000000000004", "type": tool_type, "toolkit_name": "served", "settings": served}
             ]});
             let snapshot =
                 FrozenToolSnapshot::from_version_details(version.as_object().expect("version"))
@@ -3145,10 +3146,10 @@ mod materialize_matrix_tests {
         use crate::toolkits::families::UnsupportedSetting;
         let policy = policy();
         let version = json!({"tools": [
-            {"id": 1, "type": "jira", "toolkit_name": "qa-tk-bad", "settings": {
+            {"id": "00000000-0000-0000-0000-000000000001", "type": "jira", "toolkit_name": "qa-tk-bad", "settings": {
                 "jira_configuration": {"base_url": "https://jira.example.test", "hosting": "Server", "username": "svc", "api_key": ""},
                 "selected_tools": ["search_using_jql"]}},
-            {"id": 2, "type": "confluence", "toolkit_name": "wiki", "settings": {"space": "ENG"}}
+            {"id": "00000000-0000-0000-0000-000000000002", "type": "confluence", "toolkit_name": "wiki", "settings": {"space": "ENG"}}
         ]});
         let snapshot =
             FrozenToolSnapshot::from_version_details(version.as_object().expect("version"))
@@ -3202,7 +3203,7 @@ mod materialize_matrix_tests {
         use crate::toolkits::families::UnsupportedSetting;
         let policy = policy();
         let version = json!({"tools": [
-            {"id": 41, "type": "wikis_query", "toolkit_name": "team-wiki", "settings": {}}
+            {"id": "00000000-0000-0000-0000-000000000041", "type": "wikis_query", "toolkit_name": "team-wiki", "settings": {}}
         ]});
         let snapshot =
             FrozenToolSnapshot::from_version_details(version.as_object().expect("version"))
@@ -3261,7 +3262,7 @@ mod materialize_matrix_tests {
             }
         };
         let materialized = build(json!({"tools": [
-            {"id": 1, "type": "jira", "toolkit_name": "qa-tk-bad",
+            {"id": "00000000-0000-0000-0000-000000000001", "type": "jira", "toolkit_name": "qa-tk-bad",
                 "settings": {"selected_tools": ["search_using_jql"]}}
         ]}))
         .await
@@ -3278,7 +3279,7 @@ mod materialize_matrix_tests {
         );
 
         let Err(error) = build(json!({"tools": [
-            {"id": 2, "type": "jira", "toolkit_name": "tracker", "settings": {
+            {"id": "00000000-0000-0000-0000-000000000002", "type": "jira", "toolkit_name": "tracker", "settings": {
                 "jira_configuration": {"base_url": "https://jira.example.test",
                     "hosting": "Server", "username": "svc", "api_key": "kept-secret"},
                 "verify_ssl": false, "selected_tools": ["search_using_jql"]}}
@@ -3311,9 +3312,9 @@ mod materialize_matrix_tests {
         use crate::toolkits::families::UnsupportedSetting;
         let policy = policy();
         let version = json!({"tools": [
-            {"id": 1, "type": "github", "toolkit_name": "qa5-tk14-broken", "name": "qa5-tk14-broken",
+            {"id": "00000000-0000-0000-0000-000000000001", "type": "github", "toolkit_name": "qa5-tk14-broken", "name": "qa5-tk14-broken",
                 "settings": {}, "unavailable_reason": "toolkit.credential_unavailable"},
-            {"id": 2, "type": "mcp_github", "toolkit_name": "gone-mcp",
+            {"id": "00000000-0000-0000-0000-000000000002", "type": "mcp_github", "toolkit_name": "gone-mcp",
                 "settings": {}, "unavailable_reason": "toolkit.credential_unavailable"}
         ]});
         let frozen =
@@ -3424,7 +3425,7 @@ mod materialize_matrix_tests {
             // (SharePoint) builds rather than answering unsupported.
             let first = family_tool_catalog(tool_type).expect(tool_type)[0].0;
             toolkit["selected_tools"] = json!([first]);
-            let version = json!({"tools": [{"id": 3, "type": tool_type, "toolkit_name": "kit", "settings": toolkit}]});
+            let version = json!({"tools": [{"id": "00000000-0000-0000-0000-000000000003", "type": tool_type, "toolkit_name": "kit", "settings": toolkit}]});
             let snapshot =
                 FrozenToolSnapshot::from_version_details(version.as_object().expect("version"))
                     .expect("snapshot")
@@ -3468,7 +3469,7 @@ mod materialize_matrix_tests {
         use crate::toolkits::families::UnsupportedSetting;
         let policy = policy();
         for tool_type in ["wikis_query", "inventory_search"] {
-            let version = json!({"tools": [{"id": 41, "type": tool_type, "toolkit_name": "kit", "settings": {}}]});
+            let version = json!({"tools": [{"id": "00000000-0000-0000-0000-000000000041", "type": tool_type, "toolkit_name": "kit", "settings": {}}]});
             let snapshot =
                 FrozenToolSnapshot::from_version_details(version.as_object().expect("version"))
                     .expect("snapshot")

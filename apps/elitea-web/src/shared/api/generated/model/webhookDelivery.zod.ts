@@ -46,7 +46,7 @@ export const WebhookDelivery = zod
   .object({
     id: zod.string(),
     webhook_id: zod.string(),
-    project_id: zod.string(),
+    project_id: zod.uuid(),
     event: zod
       .string()
       .describe(

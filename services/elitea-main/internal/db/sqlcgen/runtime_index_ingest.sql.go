@@ -8,6 +8,7 @@ package sqlcgen
 import (
 	"context"
 
+	objectids "github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
@@ -15,8 +16,8 @@ const allocateIndexGeneration = `-- name: AllocateIndexGeneration :one
 INSERT INTO elitea_runtime.index_generation_counters (
     resource_project_id, toolkit_id, index_name, last_generation, updated_at
 ) VALUES (
-    $1::integer,
-    $2::integer,
+    $1,
+    $2,
     $3::text,
     1,
     clock_timestamp()
@@ -31,9 +32,9 @@ RETURNING last_generation
 `
 
 type AllocateIndexGenerationParams struct {
-	ResourceProjectID int32  `db:"resource_project_id" json:"resource_project_id"`
-	ToolkitID         int32  `db:"toolkit_id" json:"toolkit_id"`
-	IndexName         string `db:"index_name" json:"index_name"`
+	ResourceProjectID objectids.ProjectID `db:"resource_project_id" json:"resource_project_id"`
+	ToolkitID         objectids.ToolkitID `db:"toolkit_id" json:"toolkit_id"`
+	IndexName         string              `db:"index_name" json:"index_name"`
 }
 
 func (q *Queries) AllocateIndexGeneration(ctx context.Context, arg AllocateIndexGenerationParams) (int64, error) {
@@ -299,23 +300,23 @@ WHERE a.artifact_id = $1::text
   AND a.immutable_version = $2::text
   AND a.execution_id = $3::text
   AND a.generation = $4::bigint
-  AND a.resource_project_id = $5::integer
+  AND a.resource_project_id = $5
   AND j.tenant_id = $6::text
-  AND j.resource_project_id = $5::integer
-  AND j.projection_project_id = $7::integer
+  AND j.resource_project_id = $5
+  AND j.projection_project_id = $7
   AND j.command_id = $8::text
   AND j.capability_id = 'index.ingest.v1'
 `
 
 type GetDurableIndexResultArtifactParams struct {
-	ArtifactID          string `db:"artifact_id" json:"artifact_id"`
-	ImmutableVersion    string `db:"immutable_version" json:"immutable_version"`
-	ExecutionID         string `db:"execution_id" json:"execution_id"`
-	Generation          int64  `db:"generation" json:"generation"`
-	ResourceProjectID   int32  `db:"resource_project_id" json:"resource_project_id"`
-	TenantID            string `db:"tenant_id" json:"tenant_id"`
-	ProjectionProjectID int32  `db:"projection_project_id" json:"projection_project_id"`
-	CommandID           string `db:"command_id" json:"command_id"`
+	ArtifactID          string              `db:"artifact_id" json:"artifact_id"`
+	ImmutableVersion    string              `db:"immutable_version" json:"immutable_version"`
+	ExecutionID         string              `db:"execution_id" json:"execution_id"`
+	Generation          int64               `db:"generation" json:"generation"`
+	ResourceProjectID   objectids.ProjectID `db:"resource_project_id" json:"resource_project_id"`
+	TenantID            string              `db:"tenant_id" json:"tenant_id"`
+	ProjectionProjectID objectids.ProjectID `db:"projection_project_id" json:"projection_project_id"`
+	CommandID           string              `db:"command_id" json:"command_id"`
 }
 
 type GetDurableIndexResultArtifactRow struct {
@@ -391,22 +392,22 @@ type GetExpectedIndexIngestHeaderParams struct {
 }
 
 type GetExpectedIndexIngestHeaderRow struct {
-	TenantID                    string  `db:"tenant_id" json:"tenant_id"`
-	ResourceProjectID           int32   `db:"resource_project_id" json:"resource_project_id"`
-	ProjectionProjectID         int32   `db:"projection_project_id" json:"projection_project_id"`
-	CapabilityID                string  `db:"capability_id" json:"capability_id"`
-	CommandID                   string  `db:"command_id" json:"command_id"`
-	ExecutionID                 string  `db:"execution_id" json:"execution_id"`
-	Generation                  int64   `db:"generation" json:"generation"`
-	InputBundleID               string  `db:"input_bundle_id" json:"input_bundle_id"`
-	InputBundleDigest           []byte  `db:"input_bundle_digest" json:"input_bundle_digest"`
-	ToolkitConfigurationEntryID string  `db:"toolkit_configuration_entry_id" json:"toolkit_configuration_entry_id"`
-	ToolParametersEntryID       string  `db:"tool_parameters_entry_id" json:"tool_parameters_entry_id"`
-	LlmModelEntryID             *string `db:"llm_model_entry_id" json:"llm_model_entry_id"`
-	LlmConfigurationEntryID     *string `db:"llm_configuration_entry_id" json:"llm_configuration_entry_id"`
-	McpTokensEntryID            *string `db:"mcp_tokens_entry_id" json:"mcp_tokens_entry_id"`
-	EmbeddingBindingEntryID     *string `db:"embedding_binding_entry_id" json:"embedding_binding_entry_id"`
-	LimitsRevision              string  `db:"limits_revision" json:"limits_revision"`
+	TenantID                    string              `db:"tenant_id" json:"tenant_id"`
+	ResourceProjectID           objectids.ProjectID `db:"resource_project_id" json:"resource_project_id"`
+	ProjectionProjectID         objectids.ProjectID `db:"projection_project_id" json:"projection_project_id"`
+	CapabilityID                string              `db:"capability_id" json:"capability_id"`
+	CommandID                   string              `db:"command_id" json:"command_id"`
+	ExecutionID                 string              `db:"execution_id" json:"execution_id"`
+	Generation                  int64               `db:"generation" json:"generation"`
+	InputBundleID               string              `db:"input_bundle_id" json:"input_bundle_id"`
+	InputBundleDigest           []byte              `db:"input_bundle_digest" json:"input_bundle_digest"`
+	ToolkitConfigurationEntryID string              `db:"toolkit_configuration_entry_id" json:"toolkit_configuration_entry_id"`
+	ToolParametersEntryID       string              `db:"tool_parameters_entry_id" json:"tool_parameters_entry_id"`
+	LlmModelEntryID             *string             `db:"llm_model_entry_id" json:"llm_model_entry_id"`
+	LlmConfigurationEntryID     *string             `db:"llm_configuration_entry_id" json:"llm_configuration_entry_id"`
+	McpTokensEntryID            *string             `db:"mcp_tokens_entry_id" json:"mcp_tokens_entry_id"`
+	EmbeddingBindingEntryID     *string             `db:"embedding_binding_entry_id" json:"embedding_binding_entry_id"`
+	LimitsRevision              string              `db:"limits_revision" json:"limits_revision"`
 }
 
 func (q *Queries) GetExpectedIndexIngestHeader(ctx context.Context, arg GetExpectedIndexIngestHeaderParams) (GetExpectedIndexIngestHeaderRow, error) {
@@ -448,17 +449,17 @@ type GetIndexResultArtifactByPrimaryKeyParams struct {
 }
 
 type GetIndexResultArtifactByPrimaryKeyRow struct {
-	ArtifactID        string             `db:"artifact_id" json:"artifact_id"`
-	ImmutableVersion  string             `db:"immutable_version" json:"immutable_version"`
-	ExecutionID       string             `db:"execution_id" json:"execution_id"`
-	Generation        int64              `db:"generation" json:"generation"`
-	ResourceProjectID int32              `db:"resource_project_id" json:"resource_project_id"`
-	MediaType         string             `db:"media_type" json:"media_type"`
-	ByteLength        int64              `db:"byte_length" json:"byte_length"`
-	Digest            []byte             `db:"digest" json:"digest"`
-	Classification    string             `db:"classification" json:"classification"`
-	StorageRecordID   string             `db:"storage_record_id" json:"storage_record_id"`
-	BytesVerifiedAt   pgtype.Timestamptz `db:"bytes_verified_at" json:"bytes_verified_at"`
+	ArtifactID        string              `db:"artifact_id" json:"artifact_id"`
+	ImmutableVersion  string              `db:"immutable_version" json:"immutable_version"`
+	ExecutionID       string              `db:"execution_id" json:"execution_id"`
+	Generation        int64               `db:"generation" json:"generation"`
+	ResourceProjectID objectids.ProjectID `db:"resource_project_id" json:"resource_project_id"`
+	MediaType         string              `db:"media_type" json:"media_type"`
+	ByteLength        int64               `db:"byte_length" json:"byte_length"`
+	Digest            []byte              `db:"digest" json:"digest"`
+	Classification    string              `db:"classification" json:"classification"`
+	StorageRecordID   string              `db:"storage_record_id" json:"storage_record_id"`
+	BytesVerifiedAt   pgtype.Timestamptz  `db:"bytes_verified_at" json:"bytes_verified_at"`
 }
 
 // S20c: keyed only by the table's actual primary key, no execution_jobs
@@ -701,8 +702,8 @@ INSERT INTO elitea_runtime.execution_jobs (
     $2::bigint,
     $3::text,
     $4::text,
-    $5::integer,
-    $6::integer,
+    $5,
+    $6,
     $7::text,
     $8::text,
     'index.ingest.v1',
@@ -724,21 +725,21 @@ RETURNING execution_id
 `
 
 type InsertIndexIngestExecutionJobParams struct {
-	ExecutionID         string             `db:"execution_id" json:"execution_id"`
-	Generation          int64              `db:"generation" json:"generation"`
-	CommandID           string             `db:"command_id" json:"command_id"`
-	TenantID            string             `db:"tenant_id" json:"tenant_id"`
-	ResourceProjectID   int32              `db:"resource_project_id" json:"resource_project_id"`
-	ProjectionProjectID int32              `db:"projection_project_id" json:"projection_project_id"`
-	ActorID             string             `db:"actor_id" json:"actor_id"`
-	PrincipalRef        string             `db:"principal_ref" json:"principal_ref"`
-	CapabilityVersion   string             `db:"capability_version" json:"capability_version"`
-	InputBundleID       string             `db:"input_bundle_id" json:"input_bundle_id"`
-	RequestDigest       []byte             `db:"request_digest" json:"request_digest"`
-	IdempotencyScope    string             `db:"idempotency_scope" json:"idempotency_scope"`
-	IdempotencyKey      string             `db:"idempotency_key" json:"idempotency_key"`
-	State               string             `db:"state" json:"state"`
-	AdmittedAt          pgtype.Timestamptz `db:"admitted_at" json:"admitted_at"`
+	ExecutionID         string              `db:"execution_id" json:"execution_id"`
+	Generation          int64               `db:"generation" json:"generation"`
+	CommandID           string              `db:"command_id" json:"command_id"`
+	TenantID            string              `db:"tenant_id" json:"tenant_id"`
+	ResourceProjectID   objectids.ProjectID `db:"resource_project_id" json:"resource_project_id"`
+	ProjectionProjectID objectids.ProjectID `db:"projection_project_id" json:"projection_project_id"`
+	ActorID             string              `db:"actor_id" json:"actor_id"`
+	PrincipalRef        string              `db:"principal_ref" json:"principal_ref"`
+	CapabilityVersion   string              `db:"capability_version" json:"capability_version"`
+	InputBundleID       string              `db:"input_bundle_id" json:"input_bundle_id"`
+	RequestDigest       []byte              `db:"request_digest" json:"request_digest"`
+	IdempotencyScope    string              `db:"idempotency_scope" json:"idempotency_scope"`
+	IdempotencyKey      string              `db:"idempotency_key" json:"idempotency_key"`
+	State               string              `db:"state" json:"state"`
+	AdmittedAt          pgtype.Timestamptz  `db:"admitted_at" json:"admitted_at"`
 }
 
 func (q *Queries) InsertIndexIngestExecutionJob(ctx context.Context, arg InsertIndexIngestExecutionJobParams) (string, error) {
@@ -796,32 +797,32 @@ INSERT INTO elitea_runtime.index_ingest_jobs (
     'PENDING',
     0,
     $16::timestamptz,
-    $17::integer,
+    $17,
     $18::text,
     $19::text
 )
 `
 
 type InsertIndexIngestJobParams struct {
-	ExecutionID                          string             `db:"execution_id" json:"execution_id"`
-	Generation                           int64              `db:"generation" json:"generation"`
-	IndexGeneration                      int64              `db:"index_generation" json:"index_generation"`
-	InputBundleID                        string             `db:"input_bundle_id" json:"input_bundle_id"`
-	ToolkitConfigurationEntryID          string             `db:"toolkit_configuration_entry_id" json:"toolkit_configuration_entry_id"`
-	ToolParametersEntryID                string             `db:"tool_parameters_entry_id" json:"tool_parameters_entry_id"`
-	LlmModelEntryID                      *string            `db:"llm_model_entry_id" json:"llm_model_entry_id"`
-	LlmConfigurationEntryID              *string            `db:"llm_configuration_entry_id" json:"llm_configuration_entry_id"`
-	McpTokensEntryID                     *string            `db:"mcp_tokens_entry_id" json:"mcp_tokens_entry_id"`
-	EmbeddingBindingEntryID              *string            `db:"embedding_binding_entry_id" json:"embedding_binding_entry_id"`
-	ClientStreamID                       *string            `db:"client_stream_id" json:"client_stream_id"`
-	ClientMessageID                      *string            `db:"client_message_id" json:"client_message_id"`
-	SioEvent                             *string            `db:"sio_event" json:"sio_event"`
-	IndexMetaID                          string             `db:"index_meta_id" json:"index_meta_id"`
-	IndexMetaCorrelationID               string             `db:"index_meta_correlation_id" json:"index_meta_correlation_id"`
-	IndexMetaInitializationNextAttemptAt pgtype.Timestamptz `db:"index_meta_initialization_next_attempt_at" json:"index_meta_initialization_next_attempt_at"`
-	ToolkitID                            int32              `db:"toolkit_id" json:"toolkit_id"`
-	IndexName                            string             `db:"index_name" json:"index_name"`
-	Initiator                            string             `db:"initiator" json:"initiator"`
+	ExecutionID                          string              `db:"execution_id" json:"execution_id"`
+	Generation                           int64               `db:"generation" json:"generation"`
+	IndexGeneration                      int64               `db:"index_generation" json:"index_generation"`
+	InputBundleID                        string              `db:"input_bundle_id" json:"input_bundle_id"`
+	ToolkitConfigurationEntryID          string              `db:"toolkit_configuration_entry_id" json:"toolkit_configuration_entry_id"`
+	ToolParametersEntryID                string              `db:"tool_parameters_entry_id" json:"tool_parameters_entry_id"`
+	LlmModelEntryID                      *string             `db:"llm_model_entry_id" json:"llm_model_entry_id"`
+	LlmConfigurationEntryID              *string             `db:"llm_configuration_entry_id" json:"llm_configuration_entry_id"`
+	McpTokensEntryID                     *string             `db:"mcp_tokens_entry_id" json:"mcp_tokens_entry_id"`
+	EmbeddingBindingEntryID              *string             `db:"embedding_binding_entry_id" json:"embedding_binding_entry_id"`
+	ClientStreamID                       *string             `db:"client_stream_id" json:"client_stream_id"`
+	ClientMessageID                      *string             `db:"client_message_id" json:"client_message_id"`
+	SioEvent                             *string             `db:"sio_event" json:"sio_event"`
+	IndexMetaID                          string              `db:"index_meta_id" json:"index_meta_id"`
+	IndexMetaCorrelationID               string              `db:"index_meta_correlation_id" json:"index_meta_correlation_id"`
+	IndexMetaInitializationNextAttemptAt pgtype.Timestamptz  `db:"index_meta_initialization_next_attempt_at" json:"index_meta_initialization_next_attempt_at"`
+	ToolkitID                            objectids.ToolkitID `db:"toolkit_id" json:"toolkit_id"`
+	IndexName                            string              `db:"index_name" json:"index_name"`
+	Initiator                            string              `db:"initiator" json:"initiator"`
 }
 
 func (q *Queries) InsertIndexIngestJob(ctx context.Context, arg InsertIndexIngestJobParams) error {
@@ -857,7 +858,7 @@ INSERT INTO elitea_runtime.index_result_artifacts (
 ) VALUES (
     $1::text, $2::text,
     $3::text, $4::bigint,
-    $5::integer, $6::text,
+    $5, $6::text,
     $7::bigint, $8::bytea,
     $9::text, $10::text,
     $11::timestamptz, $11::timestamptz
@@ -868,31 +869,31 @@ RETURNING artifact_id, immutable_version, execution_id, generation,
 `
 
 type InsertIndexResultArtifactParams struct {
-	ArtifactID        string             `db:"artifact_id" json:"artifact_id"`
-	ImmutableVersion  string             `db:"immutable_version" json:"immutable_version"`
-	ExecutionID       string             `db:"execution_id" json:"execution_id"`
-	Generation        int64              `db:"generation" json:"generation"`
-	ResourceProjectID int32              `db:"resource_project_id" json:"resource_project_id"`
-	MediaType         string             `db:"media_type" json:"media_type"`
-	ByteLength        int64              `db:"byte_length" json:"byte_length"`
-	Digest            []byte             `db:"digest" json:"digest"`
-	Classification    string             `db:"classification" json:"classification"`
-	StorageRecordID   string             `db:"storage_record_id" json:"storage_record_id"`
-	BytesVerifiedAt   pgtype.Timestamptz `db:"bytes_verified_at" json:"bytes_verified_at"`
+	ArtifactID        string              `db:"artifact_id" json:"artifact_id"`
+	ImmutableVersion  string              `db:"immutable_version" json:"immutable_version"`
+	ExecutionID       string              `db:"execution_id" json:"execution_id"`
+	Generation        int64               `db:"generation" json:"generation"`
+	ResourceProjectID objectids.ProjectID `db:"resource_project_id" json:"resource_project_id"`
+	MediaType         string              `db:"media_type" json:"media_type"`
+	ByteLength        int64               `db:"byte_length" json:"byte_length"`
+	Digest            []byte              `db:"digest" json:"digest"`
+	Classification    string              `db:"classification" json:"classification"`
+	StorageRecordID   string              `db:"storage_record_id" json:"storage_record_id"`
+	BytesVerifiedAt   pgtype.Timestamptz  `db:"bytes_verified_at" json:"bytes_verified_at"`
 }
 
 type InsertIndexResultArtifactRow struct {
-	ArtifactID        string             `db:"artifact_id" json:"artifact_id"`
-	ImmutableVersion  string             `db:"immutable_version" json:"immutable_version"`
-	ExecutionID       string             `db:"execution_id" json:"execution_id"`
-	Generation        int64              `db:"generation" json:"generation"`
-	ResourceProjectID int32              `db:"resource_project_id" json:"resource_project_id"`
-	MediaType         string             `db:"media_type" json:"media_type"`
-	ByteLength        int64              `db:"byte_length" json:"byte_length"`
-	Digest            []byte             `db:"digest" json:"digest"`
-	Classification    string             `db:"classification" json:"classification"`
-	StorageRecordID   string             `db:"storage_record_id" json:"storage_record_id"`
-	BytesVerifiedAt   pgtype.Timestamptz `db:"bytes_verified_at" json:"bytes_verified_at"`
+	ArtifactID        string              `db:"artifact_id" json:"artifact_id"`
+	ImmutableVersion  string              `db:"immutable_version" json:"immutable_version"`
+	ExecutionID       string              `db:"execution_id" json:"execution_id"`
+	Generation        int64               `db:"generation" json:"generation"`
+	ResourceProjectID objectids.ProjectID `db:"resource_project_id" json:"resource_project_id"`
+	MediaType         string              `db:"media_type" json:"media_type"`
+	ByteLength        int64               `db:"byte_length" json:"byte_length"`
+	Digest            []byte              `db:"digest" json:"digest"`
+	Classification    string              `db:"classification" json:"classification"`
+	StorageRecordID   string              `db:"storage_record_id" json:"storage_record_id"`
+	BytesVerifiedAt   pgtype.Timestamptz  `db:"bytes_verified_at" json:"bytes_verified_at"`
 }
 
 // S20c: the writer side of elitea_runtime.index_result_artifacts —
@@ -1007,7 +1008,7 @@ INSERT INTO elitea_runtime.input_bundles (
     $1::text,
     $2::text,
     $3::text,
-    $4::integer,
+    $4,
     $5::bytea,
     $6::bigint,
     $7::bytea,
@@ -1017,15 +1018,15 @@ INSERT INTO elitea_runtime.input_bundles (
 `
 
 type InsertRuntimeInputBundleParams struct {
-	InputBundleID     string             `db:"input_bundle_id" json:"input_bundle_id"`
-	ImmutableVersion  string             `db:"immutable_version" json:"immutable_version"`
-	MediaType         string             `db:"media_type" json:"media_type"`
-	ResourceProjectID int32              `db:"resource_project_id" json:"resource_project_id"`
-	ManifestDigest    []byte             `db:"manifest_digest" json:"manifest_digest"`
-	ManifestSize      int64              `db:"manifest_size" json:"manifest_size"`
-	ManifestBytes     []byte             `db:"manifest_bytes" json:"manifest_bytes"`
-	CreatedBy         string             `db:"created_by" json:"created_by"`
-	CreatedAt         pgtype.Timestamptz `db:"created_at" json:"created_at"`
+	InputBundleID     string              `db:"input_bundle_id" json:"input_bundle_id"`
+	ImmutableVersion  string              `db:"immutable_version" json:"immutable_version"`
+	MediaType         string              `db:"media_type" json:"media_type"`
+	ResourceProjectID objectids.ProjectID `db:"resource_project_id" json:"resource_project_id"`
+	ManifestDigest    []byte              `db:"manifest_digest" json:"manifest_digest"`
+	ManifestSize      int64               `db:"manifest_size" json:"manifest_size"`
+	ManifestBytes     []byte              `db:"manifest_bytes" json:"manifest_bytes"`
+	CreatedBy         string              `db:"created_by" json:"created_by"`
+	CreatedAt         pgtype.Timestamptz  `db:"created_at" json:"created_at"`
 }
 
 func (q *Queries) InsertRuntimeInputBundle(ctx context.Context, arg InsertRuntimeInputBundleParams) error {
@@ -1102,10 +1103,10 @@ JOIN elitea_runtime.index_ingest_jobs AS i
  AND i.generation = j.generation
 WHERE j.capability_id = 'index.ingest.v1'
   AND j.tenant_id = $1::text
-  AND j.resource_project_id = $2::integer
-  AND j.projection_project_id = $3::integer
+  AND j.resource_project_id = $2
+  AND j.projection_project_id = $3
   AND i.capability_id = j.capability_id
-  AND i.toolkit_id = $4::integer
+  AND i.toolkit_id = $4
   AND i.index_name = $5::text
   AND j.state IN ('PENDING', 'DISPATCHED', 'CLAIMED', 'RUNNING', 'SETTLING')
 ORDER BY j.admitted_at, j.execution_id
@@ -1113,11 +1114,11 @@ LIMIT 2
 `
 
 type ListActiveIndexIngestTargetParams struct {
-	TenantID            string `db:"tenant_id" json:"tenant_id"`
-	ResourceProjectID   int32  `db:"resource_project_id" json:"resource_project_id"`
-	ProjectionProjectID int32  `db:"projection_project_id" json:"projection_project_id"`
-	ToolkitID           int32  `db:"toolkit_id" json:"toolkit_id"`
-	IndexName           string `db:"index_name" json:"index_name"`
+	TenantID            string              `db:"tenant_id" json:"tenant_id"`
+	ResourceProjectID   objectids.ProjectID `db:"resource_project_id" json:"resource_project_id"`
+	ProjectionProjectID objectids.ProjectID `db:"projection_project_id" json:"projection_project_id"`
+	ToolkitID           objectids.ToolkitID `db:"toolkit_id" json:"toolkit_id"`
+	IndexName           string              `db:"index_name" json:"index_name"`
 }
 
 func (q *Queries) ListActiveIndexIngestTarget(ctx context.Context, arg ListActiveIndexIngestTargetParams) ([]string, error) {
@@ -1259,23 +1260,23 @@ type LoadIndexMetaInitializationWorkParams struct {
 }
 
 type LoadIndexMetaInitializationWorkRow struct {
-	CommandID              string             `db:"command_id" json:"command_id"`
-	TenantID               string             `db:"tenant_id" json:"tenant_id"`
-	ResourceProjectID      int32              `db:"resource_project_id" json:"resource_project_id"`
-	ProjectionProjectID    int32              `db:"projection_project_id" json:"projection_project_id"`
-	ActorID                string             `db:"actor_id" json:"actor_id"`
-	AdmittedAt             pgtype.Timestamptz `db:"admitted_at" json:"admitted_at"`
-	Deadline               pgtype.Timestamptz `db:"deadline" json:"deadline"`
-	IndexGeneration        int64              `db:"index_generation" json:"index_generation"`
-	IndexMetaID            *string            `db:"index_meta_id" json:"index_meta_id"`
-	IndexMetaCorrelationID *string            `db:"index_meta_correlation_id" json:"index_meta_correlation_id"`
-	ClientStreamID         *string            `db:"client_stream_id" json:"client_stream_id"`
-	ClientMessageID        *string            `db:"client_message_id" json:"client_message_id"`
-	SioEvent               *string            `db:"sio_event" json:"sio_event"`
-	ToolkitID              int32              `db:"toolkit_id" json:"toolkit_id"`
-	Initiator              string             `db:"initiator" json:"initiator"`
-	ToolkitConfiguration   []byte             `db:"toolkit_configuration" json:"toolkit_configuration"`
-	ToolParameters         []byte             `db:"tool_parameters" json:"tool_parameters"`
+	CommandID              string              `db:"command_id" json:"command_id"`
+	TenantID               string              `db:"tenant_id" json:"tenant_id"`
+	ResourceProjectID      objectids.ProjectID `db:"resource_project_id" json:"resource_project_id"`
+	ProjectionProjectID    objectids.ProjectID `db:"projection_project_id" json:"projection_project_id"`
+	ActorID                string              `db:"actor_id" json:"actor_id"`
+	AdmittedAt             pgtype.Timestamptz  `db:"admitted_at" json:"admitted_at"`
+	Deadline               pgtype.Timestamptz  `db:"deadline" json:"deadline"`
+	IndexGeneration        int64               `db:"index_generation" json:"index_generation"`
+	IndexMetaID            *string             `db:"index_meta_id" json:"index_meta_id"`
+	IndexMetaCorrelationID *string             `db:"index_meta_correlation_id" json:"index_meta_correlation_id"`
+	ClientStreamID         *string             `db:"client_stream_id" json:"client_stream_id"`
+	ClientMessageID        *string             `db:"client_message_id" json:"client_message_id"`
+	SioEvent               *string             `db:"sio_event" json:"sio_event"`
+	ToolkitID              objectids.ToolkitID `db:"toolkit_id" json:"toolkit_id"`
+	Initiator              string              `db:"initiator" json:"initiator"`
+	ToolkitConfiguration   []byte              `db:"toolkit_configuration" json:"toolkit_configuration"`
+	ToolParameters         []byte              `db:"tool_parameters" json:"tool_parameters"`
 }
 
 func (q *Queries) LoadIndexMetaInitializationWork(ctx context.Context, arg LoadIndexMetaInitializationWorkParams) (LoadIndexMetaInitializationWorkRow, error) {

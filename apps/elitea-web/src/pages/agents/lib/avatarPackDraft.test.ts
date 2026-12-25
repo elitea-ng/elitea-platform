@@ -12,7 +12,7 @@ import { areAvatarPacksEqual, avatarPackDraftOf, avatarPackWriteField, withAvata
  * refused it with "the avatar pack needs a still".
  */
 describe('a drawn default still (issue 4110)', () => {
-  const media = (ext: string) => `/api/v2/agent_media/9/${'ab'.repeat(32)}.${ext}`;
+  const media = (ext: string) => `/api/v2/agent_media/00000009-0000-4000-8001-000000000000/${'ab'.repeat(32)}.${ext}`;
   const stored = { schema: 'elitea.avatar_pack/v1', slots: { still: { url: 'default:owl' } } };
 
   it('forwards the default still on an untouched save, in a shape the schema accepts', () => {

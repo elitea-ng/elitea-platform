@@ -1838,6 +1838,8 @@ name = "elitea-object-ids"
 version = "0.1.0"
 dependencies = [
  "serde",
+ "serde_json",
+ "uuid",
 ]
 
 [[package]]
@@ -1899,6 +1901,7 @@ version = "0.1.0"
 dependencies = [
  "chrono",
  "elitea-engine-core",
+ "elitea-object-ids",
  "futures-util",
  "prost",
  "protoc-bin-vendored",

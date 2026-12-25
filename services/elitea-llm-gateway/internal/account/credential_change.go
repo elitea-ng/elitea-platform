@@ -51,7 +51,7 @@ func (r *RemoteResolver) ApplyCredentialChange(change natsconn.CredentialChange)
 			return k.kind == kindRow && k.a == owner && k.b == change.ConfigurationID
 		})
 	}
-	guardrails := r.publicProjectID == 0 || r.publicProjectID == change.OwnerProjectID
+	guardrails := r.publicProjectID.IsZero() || r.publicProjectID == change.OwnerProjectID
 	return r.cache.dropMatching(func(k cacheKey) bool {
 		return (k.kind == kindRow && k.a == owner) || (guardrails && k.kind == kindGuardrail)
 	})

@@ -104,7 +104,7 @@ func (r *CodeNativeReader) authorize(ctx context.Context, a domain.Admission, pe
 		return ctx, domain.ErrUnauthorized
 	}
 	user := auth.User{ID: actor, UserID: actor}
-	resolved, err := r.permissions.ResolvePermissions(ctx, user, auth.PermissionModeDefault, strconv.FormatInt(a.Job.ProjectID.Int64(), 10))
+	resolved, err := r.permissions.ResolvePermissions(ctx, user, auth.PermissionModeDefault, a.Job.ProjectID.String())
 	if err != nil {
 		return ctx, err
 	}
@@ -144,7 +144,7 @@ func (r *CodeNativeReader) ReadCodeCatalog(ctx context.Context, a domain.Admissi
 	if err != nil {
 		return nativeReadFailure(err), nil
 	}
-	project := strconv.FormatInt(a.Job.ProjectID.Int64(), 10)
+	project := a.Job.ProjectID.String()
 	switch request.Operation {
 	case "user_get":
 		return catalogResult(map[string]string{"id": strconv.FormatInt(a.Job.ActorID, 10)})
@@ -153,12 +153,12 @@ func (r *CodeNativeReader) ReadCodeCatalog(ctx context.Context, a domain.Admissi
 		if request.Operation == "application_version_get" {
 			id = request.Resource["application_id"]
 		}
-		numeric, err := strconv.ParseInt(id, 10, 32)
-		if err != nil || numeric < 1 {
+		applicationID, ok := objectids.Param[objectids.ApplicationID](id)
+		if !ok {
 			return status("invalid_resource"), nil
 		}
 		// The existing folder-visible list checks the executing actor before Get.
-		visible, err := r.applications.List(ctx, applications.ListRequest{ProjectID: project, Page: 1, PageSize: 1, IDs: []int32{int32(numeric)}})
+		visible, err := r.applications.List(ctx, applications.ListRequest{ProjectID: project, Page: 1, PageSize: 1, IDs: []objectids.ApplicationID{applicationID}})
 		if err != nil {
 			return nativeReadFailure(err), nil
 		}
@@ -206,12 +206,12 @@ func (r *CodeNativeReader) ReadCodeCatalog(ctx context.Context, a domain.Admissi
 			if !ok {
 				return status("dependency_unavailable"), nil
 			}
-			numeric, err := strconv.ParseInt(id, 10, 32)
-			if err != nil || numeric < 1 {
+			toolkitID, ok := objectids.Param[objectids.ToolkitID](id)
+			if !ok {
 				return status("dependency_unavailable"), nil
 			}
 			// The native resolver independently applies exact ID/actor/folder visibility.
-			revision, err := r.runs.ResolveCodeToolkitRevision(ctx, toolkit.RunRequest{ProjectID: a.Job.ProjectID, ActorUserID: a.Job.ActorID, ToolkitID: objectids.ToolkitIDFromInt64(numeric), ToolName: "catalog_metadata", Arguments: json.RawMessage("{}")})
+			revision, err := r.runs.ResolveCodeToolkitRevision(ctx, toolkit.RunRequest{ProjectID: a.Job.ProjectID, ActorUserID: a.Job.ActorID, ToolkitID: toolkitID, ToolName: "catalog_metadata", Arguments: json.RawMessage("{}")})
 			if errors.Is(err, toolkit.ErrToolkitNotVisible) {
 				continue
 			}
@@ -318,7 +318,7 @@ func (r *CodeNativeReader) AuthorizeCodeReply(ctx context.Context, a domain.Admi
 	if err != nil {
 		return err
 	}
-	project := strconv.FormatInt(a.Job.ProjectID.Int64(), 10)
+	project := a.Job.ProjectID.String()
 	if request.Operation == "user_get" || reply.Status == "not_found" {
 		return nil
 	}
@@ -345,15 +345,15 @@ func (r *CodeNativeReader) AuthorizeCodeReply(ctx context.Context, a domain.Admi
 			ids = append(ids, id)
 			continue
 		}
-		numeric, err := strconv.ParseInt(id, 10, 32)
-		if err != nil || numeric < 1 {
+		toolkitID, ok := objectids.Param[objectids.ToolkitID](id)
+		if !ok {
 			return domain.ErrConflict
 		}
 		var selected string
 		if json.Unmarshal(row["revision"], &selected) != nil {
 			return domain.ErrConflict
 		}
-		revision, err := r.runs.ResolveCodeToolkitRevision(ctx, toolkit.RunRequest{ProjectID: a.Job.ProjectID, ActorUserID: a.Job.ActorID, ToolkitID: objectids.ToolkitIDFromInt64(numeric), ToolName: "catalog_metadata", Arguments: json.RawMessage("{}")})
+		revision, err := r.runs.ResolveCodeToolkitRevision(ctx, toolkit.RunRequest{ProjectID: a.Job.ProjectID, ActorUserID: a.Job.ActorID, ToolkitID: toolkitID, ToolName: "catalog_metadata", Arguments: json.RawMessage("{}")})
 		if err != nil {
 			return err
 		}
@@ -373,18 +373,18 @@ func (r *CodeNativeReader) authorizeCodeApplications(ctx context.Context, projec
 	if len(ids) == 0 {
 		return nil
 	}
-	selected := make([]int32, 0, len(ids))
+	selected := make([]objectids.ApplicationID, 0, len(ids))
 	expected := make(map[string]struct{}, len(ids))
 	for _, id := range ids {
-		numeric, err := strconv.ParseInt(id, 10, 32)
-		if err != nil || numeric < 1 || strconv.FormatInt(numeric, 10) != id {
+		applicationID, ok := objectids.Param[objectids.ApplicationID](id)
+		if !ok {
 			return domain.ErrConflict
 		}
 		if _, found := expected[id]; found {
 			return domain.ErrConflict
 		}
 		expected[id] = struct{}{}
-		selected = append(selected, int32(numeric))
+		selected = append(selected, applicationID)
 	}
 	visible, err := r.applications.List(ctx, applications.ListRequest{ProjectID: project, Page: 1, PageSize: len(selected), IDs: selected})
 	if err != nil {

@@ -177,13 +177,15 @@ const testChat = (
   </Box>
 );
 
+const BASE_VERSION_ID = '00000001-0000-4000-8001-000000000000';
+const CURRENT_VERSION_ID = '00000002-0000-4000-8001-000000000000';
 const VERSIONS = [
-  { id: 1, name: 'base' },
-  { id: 2, name: 'v2' },
+  { id: BASE_VERSION_ID, name: 'base' },
+  { id: CURRENT_VERSION_ID, name: 'v2' },
 ];
 
 const versionSelector = (
-  <AgentPipelineVersionSelector versions={VERSIONS} applicationVersionId={2} defaultVersionId={1} onSelectVersion={noop} />
+  <AgentPipelineVersionSelector versions={VERSIONS} applicationVersionId={CURRENT_VERSION_ID} defaultVersionId={BASE_VERSION_ID} onSelectVersion={noop} />
 );
 
 const editActions = (

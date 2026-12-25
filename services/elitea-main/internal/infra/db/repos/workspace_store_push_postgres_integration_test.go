@@ -232,7 +232,7 @@ func TestPostgresWorkspaceStoreSweeperKeepsAnObjectAGrantTargets(t *testing.T) {
 		t.Fatal(err)
 	}
 	object := func(digest string) bool {
-		ref, err := storage.NewObjectRef(strconv.FormatInt(f.thread.ProjectID.Int64(), 10), storage.WorkspaceBucketName,
+		ref, err := storage.NewObjectRef(f.thread.ProjectID.String(), storage.WorkspaceBucketName,
 			workspacestore.ObjectKey(f.thread.ConversationUUID, digest))
 		if err != nil {
 			t.Fatal(err)

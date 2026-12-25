@@ -135,8 +135,8 @@ func serveSave(t *testing.T, router http.Handler, method, target string, body ma
 }
 
 const (
-	createTarget = "/tools/prompt_lib/1"
-	updateTarget = "/tool/prompt_lib/1/11"
+	createTarget = "/tools/prompt_lib/00000000-0000-0000-0000-000000000001"
+	updateTarget = "/tool/prompt_lib/00000000-0000-0000-0000-000000000001/00000000-0000-0000-0000-000000000011"
 )
 
 // ── DEFECT 1: caller-controlled invalidity must refuse ──────────────────────

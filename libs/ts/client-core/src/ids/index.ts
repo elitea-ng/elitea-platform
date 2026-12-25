@@ -4,8 +4,6 @@ export {
   isObjectId,
   parseObjectId,
   sameId,
-  wireId,
-  wireIdOrNone,
   type AgentId,
   type ChatId,
   type EntityId,

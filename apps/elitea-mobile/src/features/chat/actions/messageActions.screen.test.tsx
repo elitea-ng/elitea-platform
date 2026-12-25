@@ -15,8 +15,9 @@ import { __resetSessionForTests, setCredential, setSession } from '@/state/sessi
 import { __resetWorkspaceInfoForTests, setWorkspaceInfo } from '@/state/workspaceInfo';
 import { FAKE_ORIGIN, fakeServer, type FakeServer } from '@/test/fakeServer';
 import { copyableTexts, selectableTexts } from '@/test/selectable';
+import { gid } from '@/test/ids';
 
-jest.mock('expo-router', () => ({ useIsFocused: () => true, useLocalSearchParams: () => ({ id: '3' }), Stack: { Screen: () => null }, router: { replace: jest.fn() } }));
+jest.mock('expo-router', () => ({ useIsFocused: () => true, useLocalSearchParams: () => ({ id: require('@/test/ids').gid(3) }), Stack: { Screen: () => null }, router: { replace: jest.fn() } }));
 jest.mock('react-native-safe-area-context', () => require('react-native-safe-area-context/jest/mock').default);
 jest.mock('expo-secure-store', () => require('@/test/fakeSecureStore').fakeSecureStoreModule());
 jest.mock('expo-clipboard', () => ({ setStringAsync: jest.fn(async () => true) }));
@@ -27,8 +28,8 @@ const FEEDBACK = `/elitea_core/message_feedback/prompt_lib/${P}/${CAPTURE.answer
 function installServer(): FakeServer {
   const server = fakeServer();
   globalThis.fetch = ((input: RequestInfo, init?: RequestInit) => server.fetch(new Request(input, init))) as typeof fetch;
-  server.on('GET', `/elitea_core/conversation/prompt_lib/${P}/3`, { status: 200, body: conversationDetail13 });
-  server.on('GET', `/elitea_core/messages/prompt_lib/${P}/3`, { status: 200, body: { total: 0, rows: [] } });
+  server.on('GET', `/elitea_core/conversation/prompt_lib/${P}/${gid(3)}`, { status: 200, body: conversationDetail13 });
+  server.on('GET', `/elitea_core/messages/prompt_lib/${P}/${gid(3)}`, { status: 200, body: { total: 0, rows: [] } });
   server.on('GET', `/elitea_core/message_traces/prompt_lib/${P}`, { status: 200, body: { total: 0, rows: [] } });
   return server;
 }
@@ -182,7 +183,7 @@ describe('the action row sits under the latest answer only', () => {
 
   function installTwoTurns() {
     const server = installServer();
-    server.on('GET', `/elitea_core/conversation/prompt_lib/${P}/3`, { status: 200, body: twoTurns });
+    server.on('GET', `/elitea_core/conversation/prompt_lib/${P}/${gid(3)}`, { status: 200, body: twoTurns });
     server.on('GET', `/elitea_core/message_feedback/prompt_lib/${P}/`, { status: 200, body: feedbackEmpty });
   }
 

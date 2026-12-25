@@ -1,5 +1,6 @@
 import { useCallback, useMemo, type ReactNode } from 'react';
 
+import { type AgentId, parseObjectId } from '@elitea/client-core/ids';
 import Box from '@mui/material/Box';
 
 import { useNavigate, useParams, useSearch } from '@tanstack/react-router';
@@ -36,7 +37,7 @@ import { EditApplicationPersonaPanel } from './ui/EditApplicationPersonaPanel';
 import { EditApplicationSaveBar } from './ui/EditApplicationSaveBar';
 import { EditApplicationSplit, EditApplicationTestPane } from './ui/EditApplicationTestPane';
 import { EditApplicationNotices } from './ui/EditApplicationNotices';
-import { wireId } from '@elitea/client-core/ids';
+
 
 interface EditApplicationParams {
   readonly tab?: string;
@@ -48,9 +49,8 @@ interface EditApplicationSearch {
   readonly isFromCreation?: string;
 }
 
-function parseApplicationId(agentId: string | undefined): number | undefined {
-  if (agentId === undefined || !/^\d+$/.test(agentId)) return undefined;
-  return wireId(agentId);
+function parseApplicationId(agentId: string | undefined): AgentId | undefined {
+  return parseObjectId(agentId) ?? undefined;
 }
 
 /**

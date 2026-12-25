@@ -4,8 +4,8 @@ import { personalProjectIdOf, selectPersonalProjectId } from './personalProject'
 
 describe('personalProjectIdOf', () => {
   it.each([
-    [{ personal_project_id: 7 }, '7'],
-    [{ personal_project_id: '7' }, '7'],
+    [{ personal_project_id: '00000007-0000-4000-8001-000000000000' }, '00000007-0000-4000-8001-000000000000'],
+    [{ personal_project_id: '00000007-0000-4000-8001-000000000000' }, '00000007-0000-4000-8001-000000000000'],
     [{ personal_project_id: '' }, undefined],
     [{ personal_project_id: Number.NaN }, undefined],
     [{ personal_project_id: null }, undefined],
@@ -19,7 +19,7 @@ describe('personalProjectIdOf', () => {
 
 describe('selectPersonalProjectId', () => {
   it('reads the session user off the router context', () => {
-    expect(selectPersonalProjectId({ auth: { getUser: () => ({ personal_project_id: 12 }) } })).toBe('12');
+    expect(selectPersonalProjectId({ auth: { getUser: () => ({ personal_project_id: '00000012-0000-4000-8001-000000000000' }) } })).toBe('00000012-0000-4000-8001-000000000000');
   });
 
   it('is undefined without a context, an auth or a user', () => {

@@ -84,9 +84,9 @@ import {
 } from '../fixtures/api';
 
 /** Matched WITHOUT a project id: the chat persona works inside its own personal project (#290). */
-const START_RE = /\/elitea_core\/messages\/prompt_lib\/(\d+)\/[0-9a-f-]+/;
+const START_RE = /\/elitea_core\/messages\/prompt_lib\/([0-9a-f-]{36})\/[0-9a-f-]+/;
 /** The REST resume — `POST …/continue_predict/prompt_lib/{project}/{conversationUuid}`. */
-const CONTINUE_RE = /\/elitea_core\/continue_predict\/prompt_lib\/(\d+)\/[0-9a-f-]+/;
+const CONTINUE_RE = /\/elitea_core\/continue_predict\/prompt_lib\/([0-9a-f-]{36})\/[0-9a-f-]+/;
 
 /** The structured result a denied call is replaced by (`BLOCKED_TOOL_RESULT_TYPE`). */
 const BLOCKED_RESULT_TYPE = 'sensitive_tool_blocked';
@@ -920,7 +920,7 @@ test('the guardrails configuration is stored platform-wide and reads back unchan
   expect(
     new URL(stored.url()).pathname,
     'a policy addressed through a project would not be environment-wide',
-  ).not.toMatch(/\/\d+(?:\/|$)/);
+  ).not.toMatch(/\/(?:\d+|[0-9a-f]{8}-[0-9a-f-]{27})(?:\/|$)/);
 
   await admin.dispose();
 });

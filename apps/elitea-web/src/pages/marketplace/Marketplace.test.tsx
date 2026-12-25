@@ -24,11 +24,17 @@ import { server } from '../../test/setup';
 import { CARD_OPEN_ATTRIBUTE } from './listing';
 import { Marketplace } from './Marketplace';
 
+/** The public twin of listing `id`: a GUID that is the same for the same listing. */
+function twinOf(id: string): string {
+  const digits = id.replace(/\D/g, '').slice(0, 6);
+  return `${String(700 + Number(digits || '0')).padStart(8, '0')}-0000-4000-8001-000000000000`;
+}
+
 function row(id: string, name: string, overrides: Partial<MarketplaceListingSummary> = {}): MarketplaceListingSummary {
   return {
     id,
     kind: 'agent',
-    entity_id: `e${id}`,
+    entity_id: twinOf(id),
     name,
     description: `${name} does things`,
     category: 'Development',
@@ -51,11 +57,11 @@ function row(id: string, name: string, overrides: Partial<MarketplaceListingSumm
 }
 
 const ROWS = [
-  row('1', 'Research Agent', { hires: 9, featured: true }),
+  row('00000001-0000-4000-8001-000000000000', 'Research Agent', { hires: 9, featured: true }),
   row('2', 'Support Bot', {
     category: 'Support',
     required_types: ['github'],
-    hired: [{ application_id: '70', mode: 'install', version_id: 'v2', version_name: 'v1' }],
+    hired: [{ application_id: '00000070-0000-4000-8001-000000000000', mode: 'install', version_id: 'v2', version_name: 'v1' }],
   }),
   row('3', 'Release Notes Writer', { hires: 3 }),
 ];
@@ -140,7 +146,7 @@ function mount(initial = '/marketplace'): void {
       }),
     ]),
     history: createMemoryHistory({ initialEntries: [initial] }),
-    context: { auth: { getSelectedProjectId: () => '5' } },
+    context: { auth: { getSelectedProjectId: () => '00000005-0000-4000-8001-000000000000' } },
   });
   renderWithTheme(<RouterProvider router={router} />);
 }
@@ -157,7 +163,7 @@ describe('Marketplace', () => {
 
     const all = await screen.findByTestId('marketplace-section-all');
     const link = within(all).getByRole('link', { name: /Research Agent/ });
-    expect(link).toHaveAttribute('href', '/marketplace/agents/1');
+    expect(link).toHaveAttribute('href', '/marketplace/agents/00000001-0000-4000-8001-000000000000');
     expect(within(all).getAllByTestId('marketplace-card')).toHaveLength(3);
     for (const card of screen.getAllByTestId('marketplace-card')) {
       const links = within(card).getAllByRole('link');
@@ -203,7 +209,7 @@ describe('Marketplace', () => {
     server.use(
       http.get('/api/v2/elitea_core/marketplace_listings/prompt_lib/:projectId', () =>
         HttpResponse.json({
-          rows: [row('9', 'PR Reviewer', { kind: 'skill', entity_id: '501', likes: 6, is_liked: true })],
+          rows: [row('9', 'PR Reviewer', { kind: 'skill', entity_id: '00000501-0000-4000-8001-000000000000', likes: 6, is_liked: true })],
           total: 1,
           facets: FACETS,
         }),
@@ -226,17 +232,17 @@ describe('Marketplace', () => {
       http.get('/api/v2/elitea_core/marketplace_listings/prompt_lib/:projectId', () =>
         HttpResponse.json({
           rows: [
-            row('9', 'PR Reviewer', { kind: 'skill', entity_id: '501', current_version: { id: '311', name: 'v1', published_at: '2026-10-30T09:00:00Z' } }),
+            row('9', 'PR Reviewer', { kind: 'skill', entity_id: '00000501-0000-4000-8001-000000000000', current_version: { id: '00000311-0000-4000-8001-000000000000', name: 'v1', published_at: '2026-10-30T09:00:00Z' } }),
             row('2', 'Support Bot'),
           ],
           total: 2,
           facets: FACETS,
         }),
       ),
-      http.get('/api/v2/configurations/models/:projectId', () => HttpResponse.json({ items: [{ name: 'gpt-main', project_id: 1, default: true }] })),
+      http.get('/api/v2/configurations/models/:projectId', () => HttpResponse.json({ items: [{ name: 'gpt-main', project_id: '00000001-0000-4000-8001-000000000000', default: true }] })),
       http.post('/api/v2/elitea_core/conversations/prompt_lib/:projectId', async ({ request }) => {
         calls.push({ url: 'create', body: await request.json() });
-        return HttpResponse.json({ id: 55 }, { status: 201 });
+        return HttpResponse.json({ id: '00000055-0000-4000-8001-000000000000' }, { status: 201 });
       }),
       http.post('/api/v2/elitea_core/conversation_skills/prompt_lib/:projectId/:conversationId', async ({ request, params }) => {
         calls.push({ url: `pin:${String(params['conversationId'])}`, body: await request.json() });
@@ -259,7 +265,7 @@ describe('Marketplace', () => {
 
     await waitFor(() => expect(calls).toHaveLength(2));
     expect(calls[0]?.body).toMatchObject({ participants: [{ entity_name: 'dummy', entity_settings: { llm_settings: { model_name: 'gpt-main' } } }], meta: { origin: 'skill_try' } });
-    expect(calls[1]).toEqual({ url: 'pin:55', body: { listing_id: 9, listing_version_id: 311 } });
+    expect(calls[1]).toEqual({ url: 'pin:00000055-0000-4000-8001-000000000000', body: { listing_id: 9, listing_version_id: '00000311-0000-4000-8001-000000000000' } });
     expect(await screen.findByTestId('chat-page')).toBeInTheDocument();
   });
 

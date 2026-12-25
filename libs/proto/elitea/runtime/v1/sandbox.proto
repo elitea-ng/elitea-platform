@@ -44,7 +44,7 @@ message SkillScriptInputArtifactV1 {
 
 // Air-gapped gVisor execution specification for a frozen skill package script.
 message SkillScriptSpecV1 {
-  int64 skill_version_id = 1;
+  string skill_version_id = 16;
   string manifest_sha256 = 2;
   string script_path = 3;
   repeated string args = 4;
@@ -55,6 +55,7 @@ message SkillScriptSpecV1 {
   uint32 timeout_seconds = 9;
   string stdin_sha256 = 10;
   reserved 11 to 15;
+  reserved 1;
 }
 
 // No fence token, credential, source code or state enters the signed claims.
@@ -63,7 +64,7 @@ message SkillScriptSpecV1 {
 message SandboxJobGrantClaimsV1 {
   uint32 revision = 1;
   string tenant_id = 2;
-  int32 project_id = 3;
+  string project_id = 35;
   string execution_id = 4;
   string activation_id = 5;
   bytes request_digest = 6;
@@ -83,6 +84,7 @@ message SandboxJobGrantClaimsV1 {
   // authorized an air-gapped run_skill_script execution (revision 1 only).
   // Empty for plain Code, workspace, cancel, and bundle-content grants.
   bytes skill_script_sha256 = 34;
+  reserved 3;
 }
 
 // Bundle content uses Main's private content listener, never this RPC body:

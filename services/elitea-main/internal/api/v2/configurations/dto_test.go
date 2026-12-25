@@ -13,13 +13,14 @@ import (
 	"testing"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	configurationapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/configurations"
 )
 
 func TestCurrentConfigurationDTOUsesExactCurrentNamesAndNulls(t *testing.T) {
 	createdAt := time.Date(2026, time.July, 22, 10, 0, 0, 0, time.UTC)
 	dto := newCurrentConfigurationDTO(configurationapp.CurrentConfiguration{
-		ID: 9, UUID: "00000000-0000-4000-8000-000000000009", ProjectID: 7,
+		ID: 9, UUID: "00000000-0000-4000-8000-000000000009", ProjectID: objectids.ProjectIDFromTestNumber(7),
 		EliteaTitle: "elitea-pgvector", Type: "pgvector", Section: "vectorstorage",
 		CreatedAt: createdAt, Source: "system",
 	})
@@ -30,7 +31,7 @@ func TestCurrentConfigurationDTOUsesExactCurrentNamesAndNulls(t *testing.T) {
 	text := string(payload)
 	for _, field := range []string{
 		`"id":9`, `"uuid":"00000000-0000-4000-8000-000000000009"`,
-		`"project_id":7`, `"elitea_title":"elitea-pgvector"`, `"label":null`,
+		`"project_id":"00000000-0000-0000-0000-000000000007"`, `"elitea_title":"elitea-pgvector"`, `"label":null`,
 		`"data":{}`, `"meta":{}`, `"status_logs":null`, `"author_id":null`,
 		`"created_at":"2026-07-22T10:00:00"`, `"updated_at":null`,
 		`"is_pinned":false`,
@@ -82,20 +83,20 @@ func TestCurrentConfigurationDTOUsesNaivePythonMicrosecondTimestampContract(t *t
 // using `===`. A number never equals a string, so every card on that screen
 // reported "No edit permissions" and no configuration could be edited.
 //
-// The column is an INTEGER. Both projections now emit a JSON number. This test
+// Both projections emit the project GUID as a JSON string (ADR-0068). This test
 // marshals both and inspects the decoded type, so a change to either struct
 // that reintroduces the disagreement fails here rather than in a browser.
 func TestConfigurationProjectIDAgreesBetweenListAndSingleRow(t *testing.T) {
 	const projectID = 2
 
 	reviewed, err := json.Marshal(newCurrentConfigurationDTO(configurationapp.CurrentConfiguration{
-		ID: 9, ProjectID: projectID, EliteaTitle: "vllm_creds", Type: "vllm", Section: "ai_credentials",
+		ID: 9, ProjectID: objectids.ProjectIDFromTestNumber(projectID), EliteaTitle: "vllm_creds", Type: "vllm", Section: "ai_credentials",
 	}))
 	if err != nil {
 		t.Fatal(err)
 	}
 	compatibility, err := json.Marshal(Configuration{
-		ID: 9, ProjectID: projectID, Name: "vllm_creds", Type: "vllm", Section: "ai_credentials",
+		ID: 9, ProjectID: objectids.ProjectIDFromTestNumber(projectID), Name: "vllm_creds", Type: "vllm", Section: "ai_credentials",
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -110,14 +111,14 @@ func TestConfigurationProjectIDAgreesBetweenListAndSingleRow(t *testing.T) {
 		if !present {
 			t.Fatalf("%s payload has no project_id: %s", name, payload)
 		}
-		// A JSON number decodes into float64 here. A JSON string does not,
-		// which is exactly the difference that broke the client.
-		number, ok := value.(float64)
+		// A project id is its GUID as a quoted string (ADR-0068), and both
+		// projections say the same string.
+		text, ok := value.(string)
 		if !ok {
-			t.Fatalf("%s project_id is %T (%v), want a JSON number", name, value, value)
+			t.Fatalf("%s project_id is %T (%v), want a JSON string", name, value, value)
 		}
-		if int(number) != projectID {
-			t.Fatalf("%s project_id=%v, want %d", name, value, projectID)
+		if want := objectids.ProjectIDFromTestNumber(projectID).String(); text != want {
+			t.Fatalf("%s project_id=%v, want %s", name, value, want)
 		}
 	}
 }
@@ -158,7 +159,7 @@ func TestCurrentConfigurationListDTOOmitsUnrequestedSharedAndUsesArrays(t *testi
 	}
 }
 
-// Every configurations DTO must describe `project_id` as an integer.
+// Every configurations DTO must describe `project_id` as the project GUID string (ADR-0068).
 //
 // The list/single-row disagreement above was not the only copy of it. The
 // compatibility model list (`Model`) kept a `string` while its
@@ -169,20 +170,20 @@ func TestCurrentConfigurationListDTOOmitsUnrequestedSharedAndUsesArrays(t *testi
 //
 // The two tests below close the class, not one instance:
 //
-//   - the round trip proves the WIRE value of each named DTO is a JSON number;
+//   - the round trip proves the WIRE value of each named DTO is the GUID as a JSON string;
 //   - the source scan proves that NO struct in either configurations package
 //     declares a `json:"project_id"` field with a string type, so a DTO added
 //     later cannot reintroduce the disagreement without failing here.
-func TestConfigurationsDTOsMarshalProjectIDAsANumber(t *testing.T) {
+func TestConfigurationsDTOsMarshalProjectIDAsAGUIDString(t *testing.T) {
 	const projectID = 4
 
 	dtos := map[string]any{
-		"api.Configuration":                         Configuration{ProjectID: projectID},
-		"api.Model":                                 Model{ProjectID: projectID},
-		"api.CurrentConfigurationDTO":               CurrentConfigurationDTO{ProjectID: projectID},
-		"app.CurrentModelCatalogItem":               configurationapp.CurrentModelCatalogItem{ProjectID: projectID},
-		"app.CurrentConfigurationOption":            configurationapp.CurrentConfigurationOption{ProjectID: projectID},
-		"app.CurrentConfigurationLifecycleSnapshot": configurationapp.CurrentConfigurationLifecycleSnapshot{ProjectID: projectID},
+		"api.Configuration":                         Configuration{ProjectID: objectids.ProjectIDFromTestNumber(projectID)},
+		"api.Model":                                 Model{ProjectID: objectids.ProjectIDFromTestNumber(projectID)},
+		"api.CurrentConfigurationDTO":               CurrentConfigurationDTO{ProjectID: objectids.ProjectIDFromTestNumber(projectID)},
+		"app.CurrentModelCatalogItem":               configurationapp.CurrentModelCatalogItem{ProjectID: objectids.ProjectIDFromTestNumber(projectID)},
+		"app.CurrentConfigurationOption":            configurationapp.CurrentConfigurationOption{ProjectID: objectids.ProjectIDFromTestNumber(projectID)},
+		"app.CurrentConfigurationLifecycleSnapshot": configurationapp.CurrentConfigurationLifecycleSnapshot{ProjectID: objectids.ProjectIDFromTestNumber(projectID)},
 	}
 
 	for name, dto := range dtos {
@@ -198,14 +199,14 @@ func TestConfigurationsDTOsMarshalProjectIDAsANumber(t *testing.T) {
 		if !present {
 			t.Fatalf("%s payload has no project_id: %s", name, payload)
 		}
-		// A JSON number decodes into float64 here. A JSON string does not,
-		// which is exactly the difference that broke the client.
-		number, ok := value.(float64)
+		// A project id is its GUID as a quoted string (ADR-0068), and both
+		// projections say the same string.
+		text, ok := value.(string)
 		if !ok {
-			t.Fatalf("%s project_id is %T (%v), want a JSON number", name, value, value)
+			t.Fatalf("%s project_id is %T (%v), want a JSON string", name, value, value)
 		}
-		if int(number) != projectID {
-			t.Fatalf("%s project_id=%v, want %d", name, value, projectID)
+		if want := objectids.ProjectIDFromTestNumber(projectID).String(); text != want {
+			t.Fatalf("%s project_id=%v, want %s", name, value, want)
 		}
 	}
 }

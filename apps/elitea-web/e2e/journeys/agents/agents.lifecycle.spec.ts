@@ -220,7 +220,7 @@ test('J15: a saved agent exposes a version selector listing its versions', async
 
   // A real server round trip: the created version must be addressable, i.e.
   // the page navigates onto `/agents/:tab/:id/:version` with the NEW id.
-  await page.waitForURL(/\/agents\/[^/]+\/[^/]+\/\d+/, { timeout: 15_000 });
+  await page.waitForURL(/\/agents\/[^/]+\/[^/]+\/[^/]+/, { timeout: 15_000 });
 
   // …and the dropdown must now list both versions, which only holds if the
   // detail query was invalidated after the POST.
@@ -297,7 +297,7 @@ test('J15: a saved agent exposes a version selector listing its versions', async
   await expect(thirdDialog).toBeVisible({ timeout: 5_000 });
   await thirdDialog.getByRole('textbox').fill('v3');
   await thirdDialog.getByRole('button', { name: /^save$/i }).click();
-  await page.waitForURL(/\/agents\/[^/]+\/[^/]+\/\d+/, { timeout: 15_000 });
+  await page.waitForURL(/\/agents\/[^/]+\/[^/]+\/[^/]+/, { timeout: 15_000 });
 
   await versionTrigger.click();
   const deleteItem = page.getByTestId('agent-version-delete');

@@ -39,7 +39,7 @@ const BASE = '/api/v2';
 function stubConfigurationsEndpoints(): void {
   server.use(
     http.get(`${BASE}/configurations/available/`, () => HttpResponse.json([])),
-    http.get(`${BASE}/configurations/configurations/7`, () => HttpResponse.json({ items: [], total: 0 })),
+    http.get(`${BASE}/configurations/configurations/00000007-0000-4000-8001-000000000000`, () => HttpResponse.json({ items: [], total: 0 })),
   );
 }
 
@@ -74,7 +74,7 @@ describe('AIAssistantInput', () => {
   it('opens the AIAssistantModal when the trigger button is clicked', async () => {
     configureGeneratedClient({ baseUrl: BASE });
     stubConfigurationsEndpoints();
-    const ui = renderInput({ value: 'draft prompt', fieldName: 'system', projectId: 7 });
+    const ui = renderInput({ value: 'draft prompt', fieldName: 'system', projectId: '00000007-0000-4000-8001-000000000000' });
 
     await userEvent.click(ui.getByRole('button', { name: 'AI Assistant' }));
 
@@ -84,7 +84,7 @@ describe('AIAssistantInput', () => {
   it('closes the modal via its close button', async () => {
     configureGeneratedClient({ baseUrl: BASE });
     stubConfigurationsEndpoints();
-    const ui = renderInput({ value: 'draft prompt', fieldName: 'system', projectId: 7 });
+    const ui = renderInput({ value: 'draft prompt', fieldName: 'system', projectId: '00000007-0000-4000-8001-000000000000' });
 
     await userEvent.click(ui.getByRole('button', { name: 'AI Assistant' }));
     expect(ui.getByPlaceholderText('Describe your idea to generate or rewrite the value.')).toBeInTheDocument();
@@ -167,7 +167,7 @@ describe('AIAssistantInput', () => {
     configureGeneratedClient({ baseUrl: BASE });
     stubConfigurationsEndpoints();
     const user = userEvent.setup();
-    const ui = renderInput({ value: 'a long condition', fieldName: 'condition', label: 'Condition', projectId: 7 });
+    const ui = renderInput({ value: 'a long condition', fieldName: 'condition', label: 'Condition', projectId: '00000007-0000-4000-8001-000000000000' });
     expect(ui.getByRole('button', { name: 'AI Assistant' })).toBeInTheDocument();
 
     await user.hover(ui.getByDisplayValue('a long condition'));

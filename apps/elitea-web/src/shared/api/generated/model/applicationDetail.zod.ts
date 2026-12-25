@@ -46,11 +46,11 @@ import { ApplicationVersionSummary } from "./applicationVersionSummary.zod";
 
 export const ApplicationDetail = zod
   .object({
-    id: zod.string(),
+    id: zod.uuid(),
     name: zod.string(),
     description: zod.string(),
     icon: zod.string(),
-    owner_id: zod.string().describe("Populated from applications.created_by."),
+    owner_id: zod.uuid().describe("Populated from applications.created_by."),
     created_at: zod.iso.datetime({ offset: true }),
     versions: zod.array(ApplicationVersionSummary),
     version_details: ApplicationVersionDetail.optional(),

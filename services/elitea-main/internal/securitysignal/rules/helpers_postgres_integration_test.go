@@ -19,17 +19,16 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/dbtest"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal/rules"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal/signaltest"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/testpg"
-	platformmigrations "github.com/elitea-ng/elitea-platform/services/elitea-main/migrations"
 )
 
 const (
-	databaseURLEnv  = "ELITEA_TEST_DATABASE_URL"
-	bootstrapSchema = "../../infra/db/migrations/001_initial.sql"
+	databaseURLEnv = "ELITEA_TEST_DATABASE_URL"
 )
 
 var (
@@ -42,11 +41,6 @@ func TestMain(m *testing.M) {
 	if databaseURL == "" {
 		os.Exit(m.Run())
 	}
-	bootstrap, err := os.ReadFile(bootstrapSchema)
-	if err != nil {
-		fmt.Fprintf(os.Stderr, "read bootstrap schema: %v\n", err)
-		os.Exit(1)
-	}
 	ctx, cancel := dbtest.BuildContext(context.Background())
 	adminPool, err := pgxpool.New(ctx, databaseURL)
 	if err != nil {
@@ -54,7 +48,7 @@ func TestMain(m *testing.M) {
 		cancel()
 		os.Exit(1)
 	}
-	name, err := dbtest.EnsureTemplate(ctx, adminPool, dbtest.Spec{Files: platformmigrations.Files, Seed: string(bootstrap)})
+	name, err := dbtest.EnsureTemplate(ctx, adminPool, dbtest.ConvertedSpec())
 	adminPool.Close()
 	cancel()
 	if err != nil {
@@ -243,7 +237,7 @@ func setOf(t *testing.T, rs ...rules.Rule) *rules.Set {
 // attack is a content signal of user 11 (the subject) in one run.
 func attack(run string, detector string) securitysignal.Input {
 	return securitysignal.Input{
-		EventID: uuid.NewString(), Time: time.Date(2026, 12, 3, 9, 0, 0, 0, time.UTC), ProjectID: 7,
+		EventID: uuid.NewString(), Time: time.Date(2026, 12, 3, 9, 0, 0, 0, time.UTC), ProjectID: objectids.ProjectIDFromTestNumber(7),
 		Actor:       securitysignal.InputActor{Type: "user", UserID: 11, Role: "subject"},
 		ExecutionID: run, Type: "content.jailbreak", Disposition: securitysignal.DispositionBlocked,
 		Detector: &securitysignal.SignalDetector{Component: detectorComponent, Name: detector, Type: "classifier"},
@@ -270,14 +264,14 @@ func ingest(t *testing.T, pool *pgxpool.Pool, r replica, in securitysignal.Input
 
 // derived is one stored derived signal, decoded.
 type derived struct {
-	ProjectID int64
+	ProjectID objectids.ProjectID
 	Canonical securitysignal.Canonical
 }
 
 func derivedSignals(t *testing.T, pool *pgxpool.Pool, signalType string) []derived {
 	t.Helper()
 	rows, err := pool.Query(context.Background(),
-		`SELECT project_id, canonical FROM elitea_runtime.security_signals WHERE signal_type = $1 ORDER BY id`, signalType)
+		`SELECT project_guid, canonical FROM elitea_runtime.security_signals WHERE signal_type = $1 ORDER BY id`, signalType)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -285,11 +279,15 @@ func derivedSignals(t *testing.T, pool *pgxpool.Pool, signalType string) []deriv
 	var out []derived
 	for rows.Next() {
 		var (
-			d   derived
-			raw []byte
+			d           derived
+			raw         []byte
+			projectGUID *objectids.ProjectID
 		)
-		if err := rows.Scan(&d.ProjectID, &raw); err != nil {
+		if err := rows.Scan(&projectGUID, &raw); err != nil {
 			t.Fatal(err)
+		}
+		if projectGUID != nil {
+			d.ProjectID = *projectGUID
 		}
 		if err := json.Unmarshal(raw, &d.Canonical); err != nil {
 			t.Fatal(err)

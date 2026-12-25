@@ -14,9 +14,13 @@ import (
 	"testing"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	app "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/egressaudit"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/audit"
 )
+
+// project7 is the project the shared cases report for.
+var project7 = objectids.ProjectIDFromTestNumber(7)
 
 // Recorder is an audit.Recorder that keeps what it is given.
 type Recorder struct {
@@ -74,7 +78,7 @@ func (e *env) main() *app.Merger {
 
 func (e *env) report(m *app.Merger, replica string, final bool, reached ...app.HostReached) app.Report {
 	e.t.Helper()
-	r := app.Report{ReplicaID: replica, ExecutionID: "exec-1", ProjectID: 7, Final: final,
+	r := app.Report{ReplicaID: replica, ExecutionID: "exec-1", ProjectID: project7, Final: final,
 		TokenExpiresAt: epoch.Add(10 * time.Minute), Connections: int64(len(reached)), BytesUp: 10, BytesDown: 20,
 		HostsReached: reached}
 	if err := m.Report(context.Background(), r); err != nil {
@@ -132,7 +136,7 @@ func twoMainReplicasOneEvent(e *env) {
 		e.t.Fatalf("events: %d, want one per turn", len(events))
 	}
 	want := "egress proxy: reached github.com:443, pypi.org:443"
-	if events[0].Action != want || events[0].EntityName != "exec-1" || *events[0].ProjectID != 7 {
+	if events[0].Action != want || events[0].EntityName != "exec-1" || *events[0].ProjectID != project7 {
 		e.t.Fatalf("event %+v", events[0])
 	}
 	e.clock.advance(time.Hour)
@@ -267,7 +271,7 @@ func retentionDeletes(e *env) {
 	e.clock.advance(time.Minute)
 	e.sweep(m) // claimed and written
 	e.clock.advance(47 * time.Hour)
-	if err := m.Report(context.Background(), app.Report{ReplicaID: "proxy-a", ExecutionID: "exec-2", ProjectID: 7,
+	if err := m.Report(context.Background(), app.Report{ReplicaID: "proxy-a", ExecutionID: "exec-2", ProjectID: project7,
 		Final: true, TokenExpiresAt: e.clock.now().Add(time.Minute)}); err != nil {
 		e.t.Fatal(err)
 	}
@@ -303,7 +307,7 @@ func (e *env) worker(m *app.Merger, reached ...app.HostReached) {
 
 func (e *env) workerCommand(m *app.Merger, commandID string, reached ...app.HostReached) {
 	e.t.Helper()
-	if err := m.ReportWorker(context.Background(), app.WorkerSummary{ExecutionID: "exec-1", CommandID: commandID, ProjectID: 7,
+	if err := m.ReportWorker(context.Background(), app.WorkerSummary{ExecutionID: "exec-1", CommandID: commandID, ProjectID: project7,
 		HostsReached: reached,
 		HostsRefused: []app.HostRefused{{Host: "evil.example", Port: 443, Reason: "egress_host_not_allowed", Count: 2}}}); err != nil {
 		e.t.Fatalf("worker report: %v", err)
@@ -330,7 +334,7 @@ func workerFinalOnSettlement(e *env) {
 	e.sweep(m)
 	events := e.rec.All()
 	want := "worker egress: reached github.com:443, pypi.org:443; refused evil.example:443 (egress_host_not_allowed x2)"
-	if len(events) != 1 || events[0].Action != want || *events[0].ProjectID != 7 {
+	if len(events) != 1 || events[0].Action != want || *events[0].ProjectID != project7 {
 		e.t.Fatalf("events %+v", events)
 	}
 	if err := m.SettleWorker(context.Background(), "exec-1", "cmd-1"); err != nil {
@@ -400,7 +404,7 @@ func workerResumeKeepsEachCommandsRow(e *env) {
 	if len(events) != 2 || events[1].Action != want {
 		e.t.Fatalf("a later turn is its own event with only its hosts: events %+v", events)
 	}
-	if err := m.ReportWorker(context.Background(), app.WorkerSummary{ExecutionID: "exec-1", ProjectID: 7}); err == nil {
+	if err := m.ReportWorker(context.Background(), app.WorkerSummary{ExecutionID: "exec-1", ProjectID: project7}); err == nil {
 		e.t.Fatal("a worker summary without its command is refused")
 	}
 	if err := m.SettleWorker(context.Background(), "exec-1", ""); err == nil {

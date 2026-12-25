@@ -110,7 +110,7 @@ export type getDeepWikiSlotsResponseError = (
 export type getDeepWikiSlotsResponse =
   getDeepWikiSlotsResponseSuccess | getDeepWikiSlotsResponseError;
 
-export const getGetDeepWikiSlotsUrl = (projectId: number) => {
+export const getGetDeepWikiSlotsUrl = (projectId: string) => {
   return `/deepwiki/slots/${projectId}`;
 };
 
@@ -126,7 +126,7 @@ export const getGetDeepWikiSlotsUrl = (projectId: number) => {
  * @summary Report DeepWiki generation capacity
  */
 export const getDeepWikiSlots = async (
-  projectId: number,
+  projectId: string,
   options?: Parameters<typeof eliteaFetch>[1],
 ): Promise<getDeepWikiSlotsResponse> => {
   return eliteaFetch<getDeepWikiSlotsResponse>(
@@ -138,7 +138,7 @@ export const getDeepWikiSlots = async (
   );
 };
 
-export const getGetDeepWikiSlotsQueryKey = (projectId: number) => {
+export const getGetDeepWikiSlotsQueryKey = (projectId: string) => {
   return [`/deepwiki/slots/${projectId}`] as const;
 };
 
@@ -146,7 +146,7 @@ export const getGetDeepWikiSlotsQueryOptions = <
   TData = Awaited<ReturnType<typeof getDeepWikiSlots>>,
   TError = ErrorResponse,
 >(
-  projectId: number,
+  projectId: string,
   options?: {
     query?: Partial<
       UseQueryOptions<
@@ -189,7 +189,7 @@ export function useGetDeepWikiSlots<
   TData = Awaited<ReturnType<typeof getDeepWikiSlots>>,
   TError = ErrorResponse,
 >(
-  projectId: number,
+  projectId: string,
   options: {
     query: Partial<
       UseQueryOptions<
@@ -216,7 +216,7 @@ export function useGetDeepWikiSlots<
   TData = Awaited<ReturnType<typeof getDeepWikiSlots>>,
   TError = ErrorResponse,
 >(
-  projectId: number,
+  projectId: string,
   options?: {
     query?: Partial<
       UseQueryOptions<
@@ -243,7 +243,7 @@ export function useGetDeepWikiSlots<
   TData = Awaited<ReturnType<typeof getDeepWikiSlots>>,
   TError = ErrorResponse,
 >(
-  projectId: number,
+  projectId: string,
   options?: {
     query?: Partial<
       UseQueryOptions<
@@ -266,7 +266,7 @@ export function useGetDeepWikiSlots<
   TData = Awaited<ReturnType<typeof getDeepWikiSlots>>,
   TError = ErrorResponse,
 >(
-  projectId: number,
+  projectId: string,
   options?: {
     query?: Partial<
       UseQueryOptions<
@@ -327,7 +327,7 @@ export type invokeDeepWikiToolResponse =
   invokeDeepWikiToolResponseSuccess | invokeDeepWikiToolResponseError;
 
 export const getInvokeDeepWikiToolUrl = (
-  projectId: number,
+  projectId: string,
   toolkitName: string,
   toolName: string,
 ) => {
@@ -351,7 +351,7 @@ export const getInvokeDeepWikiToolUrl = (
  * @summary Start a DeepWiki tool invocation
  */
 export const invokeDeepWikiTool = async (
-  projectId: number,
+  projectId: string,
   toolkitName: string,
   toolName: string,
   deepWikiInvokeRequest: DeepWikiInvokeRequest,
@@ -393,7 +393,7 @@ export const invokeDeepWikiTool = async (
 };
 
 export const getInvokeDeepWikiToolQueryKey = (
-  projectId: number,
+  projectId: string,
   toolkitName: string,
   toolName: string,
   deepWikiInvokeRequest?: DeepWikiInvokeRequest,
@@ -409,7 +409,7 @@ export const getInvokeDeepWikiToolQueryOptions = <
   TData = Awaited<ReturnType<typeof invokeDeepWikiTool>>,
   TError = ErrorResponse,
 >(
-  projectId: number,
+  projectId: string,
   toolkitName: string,
   toolName: string,
   deepWikiInvokeRequest: DeepWikiInvokeRequest,
@@ -473,7 +473,7 @@ export function useInvokeDeepWikiTool<
   TData = Awaited<ReturnType<typeof invokeDeepWikiTool>>,
   TError = ErrorResponse,
 >(
-  projectId: number,
+  projectId: string,
   toolkitName: string,
   toolName: string,
   deepWikiInvokeRequest: DeepWikiInvokeRequest,
@@ -503,7 +503,7 @@ export function useInvokeDeepWikiTool<
   TData = Awaited<ReturnType<typeof invokeDeepWikiTool>>,
   TError = ErrorResponse,
 >(
-  projectId: number,
+  projectId: string,
   toolkitName: string,
   toolName: string,
   deepWikiInvokeRequest: DeepWikiInvokeRequest,
@@ -533,7 +533,7 @@ export function useInvokeDeepWikiTool<
   TData = Awaited<ReturnType<typeof invokeDeepWikiTool>>,
   TError = ErrorResponse,
 >(
-  projectId: number,
+  projectId: string,
   toolkitName: string,
   toolName: string,
   deepWikiInvokeRequest: DeepWikiInvokeRequest,
@@ -559,7 +559,7 @@ export function useInvokeDeepWikiTool<
   TData = Awaited<ReturnType<typeof invokeDeepWikiTool>>,
   TError = ErrorResponse,
 >(
-  projectId: number,
+  projectId: string,
   toolkitName: string,
   toolName: string,
   deepWikiInvokeRequest: DeepWikiInvokeRequest,
@@ -629,7 +629,7 @@ export type getDeepWikiInvocationResponse =
   getDeepWikiInvocationResponseSuccess | getDeepWikiInvocationResponseError;
 
 export const getGetDeepWikiInvocationUrl = (
-  projectId: number,
+  projectId: string,
   toolkitName: string,
   toolName: string,
   invocationId: string,
@@ -657,7 +657,7 @@ export const getGetDeepWikiInvocationUrl = (
  * @summary Poll a DeepWiki invocation
  */
 export const getDeepWikiInvocation = async (
-  projectId: number,
+  projectId: string,
   toolkitName: string,
   toolName: string,
   invocationId: string,
@@ -673,7 +673,7 @@ export const getDeepWikiInvocation = async (
 };
 
 export const getGetDeepWikiInvocationQueryKey = (
-  projectId: number,
+  projectId: string,
   toolkitName: string,
   toolName: string,
   invocationId: string,
@@ -687,7 +687,7 @@ export const getGetDeepWikiInvocationQueryOptions = <
   TData = Awaited<ReturnType<typeof getDeepWikiInvocation>>,
   TError = ErrorResponse,
 >(
-  projectId: number,
+  projectId: string,
   toolkitName: string,
   toolName: string,
   invocationId: string,
@@ -750,7 +750,7 @@ export function useGetDeepWikiInvocation<
   TData = Awaited<ReturnType<typeof getDeepWikiInvocation>>,
   TError = ErrorResponse,
 >(
-  projectId: number,
+  projectId: string,
   toolkitName: string,
   toolName: string,
   invocationId: string,
@@ -780,7 +780,7 @@ export function useGetDeepWikiInvocation<
   TData = Awaited<ReturnType<typeof getDeepWikiInvocation>>,
   TError = ErrorResponse,
 >(
-  projectId: number,
+  projectId: string,
   toolkitName: string,
   toolName: string,
   invocationId: string,
@@ -810,7 +810,7 @@ export function useGetDeepWikiInvocation<
   TData = Awaited<ReturnType<typeof getDeepWikiInvocation>>,
   TError = ErrorResponse,
 >(
-  projectId: number,
+  projectId: string,
   toolkitName: string,
   toolName: string,
   invocationId: string,
@@ -836,7 +836,7 @@ export function useGetDeepWikiInvocation<
   TData = Awaited<ReturnType<typeof getDeepWikiInvocation>>,
   TError = ErrorResponse,
 >(
-  projectId: number,
+  projectId: string,
   toolkitName: string,
   toolName: string,
   invocationId: string,
@@ -907,7 +907,7 @@ export type cancelDeepWikiInvocationResponse =
   | cancelDeepWikiInvocationResponseError;
 
 export const getCancelDeepWikiInvocationUrl = (
-  projectId: number,
+  projectId: string,
   toolkitName: string,
   toolName: string,
   invocationId: string,
@@ -923,7 +923,7 @@ export const getCancelDeepWikiInvocationUrl = (
  * @summary Cancel a DeepWiki invocation
  */
 export const cancelDeepWikiInvocation = async (
-  projectId: number,
+  projectId: string,
   toolkitName: string,
   toolName: string,
   invocationId: string,
@@ -944,7 +944,7 @@ export const cancelDeepWikiInvocation = async (
 };
 
 export const getCancelDeepWikiInvocationQueryKey = (
-  projectId: number,
+  projectId: string,
   toolkitName: string,
   toolName: string,
   invocationId: string,
@@ -959,7 +959,7 @@ export const getCancelDeepWikiInvocationQueryOptions = <
   TData = Awaited<ReturnType<typeof cancelDeepWikiInvocation>>,
   TError = ErrorResponse,
 >(
-  projectId: number,
+  projectId: string,
   toolkitName: string,
   toolName: string,
   invocationId: string,
@@ -1022,7 +1022,7 @@ export function useCancelDeepWikiInvocation<
   TData = Awaited<ReturnType<typeof cancelDeepWikiInvocation>>,
   TError = ErrorResponse,
 >(
-  projectId: number,
+  projectId: string,
   toolkitName: string,
   toolName: string,
   invocationId: string,
@@ -1052,7 +1052,7 @@ export function useCancelDeepWikiInvocation<
   TData = Awaited<ReturnType<typeof cancelDeepWikiInvocation>>,
   TError = ErrorResponse,
 >(
-  projectId: number,
+  projectId: string,
   toolkitName: string,
   toolName: string,
   invocationId: string,
@@ -1082,7 +1082,7 @@ export function useCancelDeepWikiInvocation<
   TData = Awaited<ReturnType<typeof cancelDeepWikiInvocation>>,
   TError = ErrorResponse,
 >(
-  projectId: number,
+  projectId: string,
   toolkitName: string,
   toolName: string,
   invocationId: string,
@@ -1108,7 +1108,7 @@ export function useCancelDeepWikiInvocation<
   TData = Awaited<ReturnType<typeof cancelDeepWikiInvocation>>,
   TError = ErrorResponse,
 >(
-  projectId: number,
+  projectId: string,
   toolkitName: string,
   toolName: string,
   invocationId: string,

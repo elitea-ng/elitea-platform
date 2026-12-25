@@ -48,7 +48,7 @@ const err = (res: ServerResponse, status: number, code: string, message: string)
 const key = (bucket: string, k: string) => `${bucket}/${k}`;
 const SIG = "X-Amz-Signature=secret-signature-value";
 
-export function mountArtifacts(elitea: FakeElitea, project: number, options: Partial<Pick<FakeArtifacts, "mode" | "multipartAbove">> = {}): FakeArtifacts {
+export function mountArtifacts(elitea: FakeElitea, project: string, options: Partial<Pick<FakeArtifacts, "mode" | "multipartAbove">> = {}): FakeArtifacts {
   const fake: FakeArtifacts = {
     buckets: new Set(["reports"]), objects: new Map(), grants: new Map(), mode: options.mode ?? "presign", multipartAbove: options.multipartAbove ?? 64 * 1024 * 1024,
     storeRequests: [], aborted: [],
@@ -74,10 +74,10 @@ export function mountArtifacts(elitea: FakeElitea, project: number, options: Par
       }
       return true;
     }
-    const m = /^\/api\/v2\/artifacts\/(grants|objects)\/(\d+)\/(.+)$/.exec(path);
+    const m = /^\/api\/v2\/artifacts\/(grants|objects)\/([0-9a-f-]{36})\/(.+)$/.exec(path);
     if (!m) return false;
     if (req.headers.authorization !== `Bearer ${TOKEN}`) return err(res, 401, "Unauthorized", "missing credential"), true;
-    if (Number(m[2]) !== project) return err(res, 403, "AccessDenied", "other project"), true;
+    if (m[2] !== project) return err(res, 403, "AccessDenied", "other project"), true;
     const rest = decodeURIComponent(m[3] as string);
 
     if (m[1] === "grants") {

@@ -158,7 +158,7 @@ func newRunner(store *fakeStore, starter *fakeStarter, canceller *fakeCanceller,
 
 func caseRequest() evaluation.AgentRunRequest {
 	return evaluation.AgentRunRequest{
-		ProjectID: "3", RunID: "8", CaseID: "21", ActorUserID: 7, ApplicationID: 4, VersionID: 9,
+		ProjectID: "00000000-0000-0000-0000-000000000003", RunID: "8", CaseID: "21", ActorUserID: 7, ApplicationID: objectids.ApplicationIDFromTestNumber(4), VersionID: objectids.ApplicationVersionIDFromTestNumber(9),
 		Input: "what is Go?", TimeLimit: 5 * time.Second,
 	}
 }
@@ -194,7 +194,7 @@ func TestRunCaseAdmitsThroughTheChatStartAndReturnsTheFinalText(t *testing.T) {
 		t.Fatalf("result = %+v", result)
 	}
 	got := starter.request
-	if got.ProjectID != 3 || got.ActorUserID != 7 || got.UserInput != "what is Go?" ||
+	if got.ProjectID != objectids.ProjectIDFromTestNumber(3) || got.ActorUserID != 7 || got.UserInput != "what is Go?" ||
 		got.ConversationUUID != "conv-uuid" || got.TargetParticipantID != 5 ||
 		got.TriggerOrigin != executiondomain.TriggerOriginAPI || got.QuestionID == "" {
 		t.Errorf("the start request = %+v", got)

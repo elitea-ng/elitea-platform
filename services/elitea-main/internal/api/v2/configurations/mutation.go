@@ -11,7 +11,6 @@ import (
 	"mime"
 	"net/http"
 	"sort"
-	"strconv"
 	"strings"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
@@ -139,7 +138,7 @@ func (h *currentConfigurationMutationHandler) settingsWriteForbidden(
 		writeCurrentConfigurationMutationError(w, http.StatusForbidden, tracingConfigurationsForbiddenMessage, "type")
 		return true
 	}
-	if !projectSettingsWriteForbidden(r.Context(), h.permissions, strconv.FormatInt(int64(projectID), 10), typeNames...) {
+	if !projectSettingsWriteForbidden(r.Context(), h.permissions, projectID.String(), typeNames...) {
 		return false
 	}
 	writeCurrentConfigurationMutationError(w, http.StatusForbidden, projectSettingsPermissionMessage, "type")
@@ -196,7 +195,7 @@ func (route *CurrentConfigurationMutationRoute) WithCredentialChanges(n credenti
 func (h *currentConfigurationMutationHandler) create(w http.ResponseWriter, r *http.Request) {
 	projectID, ok := currentProjectID(chi.URLParam(r, "projectID"))
 	if !ok {
-		writeCurrentConfigurationMutationError(w, http.StatusBadRequest, "invalid project", "project_id")
+		writeCurrentConfigurationMutationError(w, http.StatusNotFound, "project not found", "project_id")
 		return
 	}
 	authorID, ok := currentConfigurationMutationAuthorID(r.Context())
@@ -334,7 +333,7 @@ func (h *currentConfigurationMutationHandler) update(w http.ResponseWriter, r *h
 		writeCurrentConfigurationMutationServiceError(w, err)
 		return
 	}
-	announceCredentialRow(r.Context(), h.credentialChanges, objectids.ProjectIDFromInt64(int64(configuration.ProjectID)),
+	announceCredentialRow(r.Context(), h.credentialChanges, configuration.ProjectID,
 		configuration.Section, configuration.UUID, int(configuration.ID))
 	writeCurrentConfigurationMutationDTO(w, configuration)
 }
@@ -364,7 +363,7 @@ func (h *currentConfigurationMutationHandler) delete(w http.ResponseWriter, r *h
 		return
 	}
 	if deleted != nil {
-		announceCredentialRow(r.Context(), h.credentialChanges, objectids.ProjectIDFromInt64(int64(deleted.ProjectID)),
+		announceCredentialRow(r.Context(), h.credentialChanges, deleted.ProjectID,
 			deleted.Section, deleted.UUID, int(deleted.ID))
 	}
 	setCurrentConfigurationMutationResponseHeaders(w)

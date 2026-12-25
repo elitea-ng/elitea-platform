@@ -36,7 +36,7 @@ func seedRenameProjects(t *testing.T, pool *pgxpool.Pool) {
 INSERT INTO centry.project (id, name, owner_id, create_success)
 VALUES ($1, 'team project', $3, true),
        ($2, 'project_user_' || $3::text, $3, true)
-ON CONFLICT (id) DO NOTHING`, renameTeamProject, renamePersonalProject, renameOwner); err != nil {
+ON CONFLICT (id) DO NOTHING`, projectOf(renameTeamProject), projectOf(renamePersonalProject), renameOwner); err != nil {
 		t.Fatalf("seed the projects: %v", err)
 	}
 }
@@ -45,7 +45,7 @@ func projectName(t *testing.T, pool *pgxpool.Pool, projectID int) string {
 	t.Helper()
 	var name string
 	if err := pool.QueryRow(context.Background(),
-		`SELECT name FROM centry.project WHERE id = $1`, projectID).Scan(&name); err != nil {
+		`SELECT name FROM centry.project WHERE id = $1`, projectOf(projectID)).Scan(&name); err != nil {
 		t.Fatalf("read project %d: %v", projectID, err)
 	}
 	return name
@@ -56,7 +56,7 @@ func putProjectInfo(t *testing.T, handler *eliteacore.Handler, projectID int, bo
 	router := chi.NewRouter()
 	router.Put("/project_info/prompt_lib/{projectID}/project-info", handler.UpdateProjectInfo)
 	request := httptest.NewRequest(http.MethodPut,
-		fmt.Sprintf("/project_info/prompt_lib/%d/project-info", projectID), strings.NewReader(body))
+		fmt.Sprintf("/project_info/prompt_lib/%s/project-info", projectOf(projectID)), strings.NewReader(body))
 	request.Header.Set("Content-Type", "application/json")
 	recorder := httptest.NewRecorder()
 	router.ServeHTTP(recorder, request)

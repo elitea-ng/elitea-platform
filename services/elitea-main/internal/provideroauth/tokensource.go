@@ -139,7 +139,7 @@ func (s *TokenSource) AccessToken(ctx context.Context, key GrantKey) (AccessToke
 	if !ok {
 		return AccessToken{}, ErrProviderNotConfigured
 	}
-	partition := refresh.Partition(partitionLabel, strconv.FormatInt(key.TenantProjectID.Int64(), 10), key.Provider,
+	partition := refresh.Partition(partitionLabel, key.TenantProjectID.String(), key.Provider,
 		key.TargetBindingID, strconv.FormatInt(key.SubjectUserID, 10), key.AgentBindingID)
 	// latest is the snapshot the flight read last; Read and Refresh run in
 	// order on the flight's goroutine.

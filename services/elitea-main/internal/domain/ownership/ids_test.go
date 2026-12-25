@@ -5,6 +5,7 @@ import (
 	"reflect"
 	"testing"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/ownership"
 )
 
@@ -17,14 +18,16 @@ import (
 func TestProjectIDAndUserIDAreDifferentTypes(t *testing.T) {
 	t.Parallel()
 
-	project := reflect.TypeOf(ownership.ProjectID(0))
+	project := reflect.TypeOf(ownership.ProjectID{})
 	user := reflect.TypeOf(ownership.UserID(0))
 
 	if project == user {
 		t.Fatal("ProjectID and UserID are the same type, so one can be passed where the other belongs")
 	}
-	if !project.ConvertibleTo(user) {
-		t.Fatal("the two types are not convertible, so this test is measuring something else")
+	// A GUID and a number are not even convertible: a user id cannot reach a
+	// project column by a conversion either.
+	if project.ConvertibleTo(user) || user.ConvertibleTo(project) {
+		t.Error("the two types are convertible to each other")
 	}
 	// Assignment without a conversion is what must fail, and it does: the two
 	// named types are not assignable to each other. reflect states the same
@@ -37,17 +40,17 @@ func TestProjectIDAndUserIDAreDifferentTypes(t *testing.T) {
 func TestNewProjectIDRefusesWhatCannotNameAProject(t *testing.T) {
 	t.Parallel()
 
-	for _, value := range []int64{0, -1, -4200} {
-		if _, err := ownership.NewProjectID(value); !errors.Is(err, ownership.ErrNotAProjectID) {
-			t.Errorf("NewProjectID(%d) = %v, want ErrNotAProjectID", value, err)
-		}
+	// The zero id and the nil GUID are the same value: no project.
+	if _, err := ownership.NewProjectID(objectids.ProjectID{}); !errors.Is(err, ownership.ErrNotAProjectID) {
+		t.Errorf("NewProjectID(zero) = %v, want ErrNotAProjectID", err)
 	}
-	id, err := ownership.NewProjectID(42)
+	project := objectids.ProjectIDFromTestNumber(42)
+	id, err := ownership.NewProjectID(project)
 	if err != nil {
 		t.Fatalf("NewProjectID(42): %v", err)
 	}
-	if id.Int64() != 42 || id.String() != "42" {
-		t.Errorf("NewProjectID(42) = %d / %q, want 42 / \"42\"", id.Int64(), id.String())
+	if id.ID() != project || id.String() != "00000000-0000-0000-0000-000000000042" {
+		t.Errorf("NewProjectID(42) = %s / %q", id.ID(), id.String())
 	}
 }
 

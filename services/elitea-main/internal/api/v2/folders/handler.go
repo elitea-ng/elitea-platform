@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"io"
 	"net/http"
 	"sort"
@@ -131,8 +132,9 @@ func (h *Handler) List(w http.ResponseWriter, r *http.Request) {
 }
 
 type conversationItem struct {
-	ID       int    `json:"id"`
-	Name     string `json:"name"`
+	ID   objectids.ConversationID `json:"id"`
+	Name string                   `json:"name"`
+	// UUID repeats ID for the clients that read the old member.
 	UUID     string `json:"uuid,omitempty"`
 	AuthorID int    `json:"author_id"`
 	FolderID *int   `json:"folder_id"`
@@ -270,10 +272,10 @@ func (h *Handler) loadConversations(ctx context.Context, r *http.Request, projec
 	// section included. Archived conversations are listed through
 	// listConversations with `archived=only`.
 	q := fmt.Sprintf(`
-		SELECT c.id, c.name, COALESCE(c.uuid::text, ''), c.author_id, c.folder_id,
+		SELECT c.id, c.name, c.id::text, c.author_id, c.folder_id,
 		       EXISTS (SELECT 1 FROM centry.social_pins p
 		                       WHERE p.entity = 'conversation'
-		                         AND p.project_id = $2::text::integer
+		                         AND p.project_id = $2::uuid
 		                         AND p.entity_id = c.id) AS is_pinned,
 		       c.is_private, COALESCE(c.source, ''),
 		       c.created_at, c.updated_at,
@@ -437,7 +439,7 @@ func sortByActivity(bucket []conversationItem, ascending bool) {
 		if !a.Equal(b) {
 			return a.After(b) != ascending
 		}
-		return (bucket[i].ID > bucket[j].ID) != ascending
+		return (bucket[i].ID.Compare(bucket[j].ID) > 0) != ascending
 	})
 }
 
@@ -740,7 +742,7 @@ func (h *Handler) listGrouped(w http.ResponseWriter, r *http.Request, projectID 
 // selectedConversationID reads the caller's currently-selected conversation,
 // or nil when there is none (or no pool / no authenticated user). A miss here
 // is not an error: an unselected sidebar is the normal first-visit state.
-func (h *Handler) selectedConversationID(ctx context.Context, projectID string) *int {
+func (h *Handler) selectedConversationID(ctx context.Context, projectID string) *objectids.ConversationID {
 	if h.pool == nil {
 		return nil
 	}
@@ -763,7 +765,7 @@ func (h *Handler) selectedConversationID(ctx context.Context, projectID string) 
 	q := fmt.Sprintf(`SELECT selected.conversation_id FROM %[1]s.chat_selected_conversations selected JOIN %[1]s.chat_conversations c ON c.id=selected.conversation_id WHERE selected.user_id=$1 AND %[2]s
 		AND NOT EXISTS (SELECT 1 FROM %[1]s.chat_conversation_archives ca WHERE ca.conversation_id = c.id)
 		ORDER BY selected.id DESC LIMIT 1`, schema, visibility)
-	var selID int
+	var selID objectids.ConversationID
 	if err := h.pool.QueryRow(ctx, q, args...).Scan(&selID); err != nil {
 		return nil
 	}

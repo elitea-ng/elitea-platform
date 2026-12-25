@@ -210,7 +210,7 @@ func (s *Store) SaveGrant(ctx context.Context, grant Grant) (Grant, error) {
 	if err != nil {
 		return Grant{}, err
 	}
-	if grant.ProjectID <= 0 {
+	if !grant.ProjectID.Valid() {
 		return Grant{}, PolicyValidationError{Message: "a project id is required"}
 	}
 	if grant.GrantedBy == "" {

@@ -19,7 +19,7 @@ func TestHTTPFreezeLeavesNonHTTPPipelinesToTheWorker(t *testing.T) {
 		"128 nodes":                          "entry_point: n\nnodes:\n" + strings.Repeat("  - {id: n, type: llm}\n", 128),
 	} {
 		t.Run(name, func(t *testing.T) {
-			if snapshot, err := FreezeSnapshot(31, 41, instructions); err != nil || snapshot != nil {
+			if snapshot, err := FreezeSnapshot(testApplication(31), testVersion(41), instructions); err != nil || snapshot != nil {
 				t.Fatalf("non-HTTP pipeline entered the HTTP grammar: %v %v", snapshot, err)
 			}
 		})
@@ -27,7 +27,7 @@ func TestHTTPFreezeLeavesNonHTTPPipelinesToTheWorker(t *testing.T) {
 }
 
 func TestHTTPFreezeKeepsStrictGrammarAndWorkerBounds(t *testing.T) {
-	if snapshot, err := FreezeSnapshot(31, 41, "nodes:\n"+scopedHTTPNode); err != nil || snapshot == nil {
+	if snapshot, err := FreezeSnapshot(testApplication(31), testVersion(41), "nodes:\n"+scopedHTTPNode); err != nil || snapshot == nil {
 		t.Fatalf("valid HTTP node not frozen: %v", err)
 	}
 	for name, bad := range map[string]string{
@@ -43,7 +43,7 @@ func TestHTTPFreezeKeepsStrictGrammarAndWorkerBounds(t *testing.T) {
 		"empty":                  "",
 	} {
 		t.Run(name, func(t *testing.T) {
-			if snapshot, err := FreezeSnapshot(31, 41, bad); err == nil {
+			if snapshot, err := FreezeSnapshot(testApplication(31), testVersion(41), bad); err == nil {
 				t.Fatalf("admitted without a strict HTTP decision: %v", snapshot)
 			}
 		})
@@ -60,7 +60,7 @@ func TestHTTPFreezeRefusalsNameTheSharedPipelineLimit(t *testing.T) {
 		"nodes": {"nodes:\n" + strings.Repeat("  - {id: n, type: llm}\n", pipelinelimits.MaxNodes+1), pipelinelimits.ErrTooManyNodes},
 	} {
 		t.Run(name, func(t *testing.T) {
-			if _, err := FreezeSnapshot(31, 41, tc.instructions); !errors.Is(err, tc.want) {
+			if _, err := FreezeSnapshot(testApplication(31), testVersion(41), tc.instructions); !errors.Is(err, tc.want) {
 				t.Fatalf("got %v, want %v", err, tc.want)
 			}
 		})

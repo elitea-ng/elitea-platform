@@ -74,7 +74,7 @@ describe('Access history', () => {
 
       const override = row('central_override-9051');
       expect(override).toHaveTextContent('Central override');
-      expect(override).toHaveTextContent('Project 42');
+      expect(override).toHaveTextContent('Project a5d409dc-e3ff-4e37-a40d-b39455c0483f');
       expect(override).toHaveTextContent('Changed a project they are not a member of');
       expect(override).toHaveTextContent('Ada Admin');
       expect(override).toHaveTextContent('Console');

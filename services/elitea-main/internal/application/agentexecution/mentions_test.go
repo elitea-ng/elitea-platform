@@ -3,8 +3,9 @@ package agentexecution
 import (
 	"context"
 	"errors"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"testing"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 // The audience rules (#977), which are the whole of the policy: every other
@@ -101,7 +102,7 @@ func TestNotifyMentionedUsersWritesOneRowPerRecipient(t *testing.T) {
 	writer := &recordingMentionWriter{members: []int64{7, 11, 12}}
 	service := (&CurrentApplicationStartService{}).WithMentionNotifications(writer)
 	service.notifyMentionedUsers(context.Background(), CurrentApplicationStartRequest{
-		ProjectID:        42,
+		ProjectID:        objectids.ProjectIDFromTestNumber(42),
 		ActorUserID:      7,
 		ConversationUUID: "11111111-1111-1111-1111-111111111111",
 		QuestionID:       "22222222-2222-2222-2222-222222222222",
@@ -115,7 +116,7 @@ func TestNotifyMentionedUsersWritesOneRowPerRecipient(t *testing.T) {
 		t.Fatalf("want one row per recipient; got %d", len(writer.rows))
 	}
 	for _, row := range writer.rows {
-		if row.ProjectID != 42 || row.SenderUserID != 7 {
+		if row.ProjectID != objectids.ProjectIDFromTestNumber(42) || row.SenderUserID != 7 {
 			t.Fatalf("row does not carry the project and the sender: %+v", row)
 		}
 		// The link back to the exact message is the point of the row: a
@@ -132,7 +133,7 @@ func TestNotifyMentionedUsersWritesNothingForAnOrdinaryMessage(t *testing.T) {
 	writer := &recordingMentionWriter{}
 	service := (&CurrentApplicationStartService{}).WithMentionNotifications(writer)
 	service.notifyMentionedUsers(context.Background(), CurrentApplicationStartRequest{
-		ProjectID: 42, ActorUserID: 7,
+		ProjectID: objectids.ProjectIDFromTestNumber(42), ActorUserID: 7,
 	})
 	if writer.writes != 0 {
 		t.Fatalf("a message with no mentions must write nothing; got %d writes", writer.writes)
@@ -148,7 +149,7 @@ func TestNotifyMentionedUsersSurvivesAFailedWrite(t *testing.T) {
 	writer := &recordingMentionWriter{members: []int64{7, 11}, writeErr: errors.New("nope")}
 	service := (&CurrentApplicationStartService{}).WithMentionNotifications(writer)
 	service.notifyMentionedUsers(context.Background(), CurrentApplicationStartRequest{
-		ProjectID: 42, ActorUserID: 7, MentionedUserIDs: []int64{11},
+		ProjectID: objectids.ProjectIDFromTestNumber(42), ActorUserID: 7, MentionedUserIDs: []int64{11},
 	})
 }
 
@@ -161,7 +162,7 @@ func TestNotifyMentionedUsersWritesNothingWhenMembershipCannotBeResolved(t *test
 	writer := &recordingMentionWriter{memberErr: errors.New("nope")}
 	service := (&CurrentApplicationStartService{}).WithMentionNotifications(writer)
 	service.notifyMentionedUsers(context.Background(), CurrentApplicationStartRequest{
-		ProjectID: 42, ActorUserID: 7, MentionsEveryone: true, MentionedUserIDs: []int64{11},
+		ProjectID: objectids.ProjectIDFromTestNumber(42), ActorUserID: 7, MentionsEveryone: true, MentionedUserIDs: []int64{11},
 	})
 	if writer.writes != 0 {
 		t.Fatalf("a failed membership read must write nothing; got %d writes", writer.writes)
@@ -176,7 +177,7 @@ func TestNotifyMentionedUsersIsInertWithoutAWriter(t *testing.T) {
 	// produces.
 	service := &CurrentApplicationStartService{}
 	service.notifyMentionedUsers(context.Background(), CurrentApplicationStartRequest{
-		ProjectID: 42, ActorUserID: 7, MentionedUserIDs: []int64{11},
+		ProjectID: objectids.ProjectIDFromTestNumber(42), ActorUserID: 7, MentionedUserIDs: []int64{11},
 	})
 }
 
@@ -230,7 +231,7 @@ func TestNotifyMentionedUsersResolvesMembershipForANamedList(t *testing.T) {
 	writer := &recordingMentionWriter{members: []int64{7, 11}}
 	service := (&CurrentApplicationStartService{}).WithMentionNotifications(writer)
 	service.notifyMentionedUsers(context.Background(), CurrentApplicationStartRequest{
-		ProjectID:        42,
+		ProjectID:        objectids.ProjectIDFromTestNumber(42),
 		ActorUserID:      7,
 		ConversationUUID: "11111111-1111-1111-1111-111111111111",
 		QuestionID:       "22222222-2222-2222-2222-222222222222",
@@ -249,7 +250,7 @@ func TestNotifyMentionedUsersWritesNothingWhenANamedListsMembershipFails(t *test
 	writer := &recordingMentionWriter{memberErr: errors.New("nope")}
 	service := (&CurrentApplicationStartService{}).WithMentionNotifications(writer)
 	service.notifyMentionedUsers(context.Background(), CurrentApplicationStartRequest{
-		ProjectID: 42, ActorUserID: 7, MentionedUserIDs: []int64{11},
+		ProjectID: objectids.ProjectIDFromTestNumber(42), ActorUserID: 7, MentionedUserIDs: []int64{11},
 	})
 	if writer.writes != 0 {
 		t.Fatalf("a failed membership read must write nothing; got %d writes", writer.writes)

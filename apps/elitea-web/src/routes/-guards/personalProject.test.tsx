@@ -31,7 +31,7 @@ import { server } from '../../test/setup';
 import { useIsPersonalProject } from './personalProject';
 
 const BASE = '/api/v2';
-const PUBLIC_PROJECT_ID = '11';
+const PUBLIC_PROJECT_ID = '00000011-0000-4000-8001-000000000000';
 
 /** One shared project (id 1) and one real personal project (id 7). */
 const PROJECTS = [

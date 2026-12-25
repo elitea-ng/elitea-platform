@@ -15,7 +15,7 @@ func (p memoryPolicies) PlatformPolicy(_ context.Context, class retention.DataCl
 	return retention.Policy{Class: class, MaxAgeDays: &p.maxDays}, nil
 }
 
-func (memoryPolicies) ProjectOverrides(context.Context, retention.DataClass) (map[int64]retention.Policy, error) {
+func (memoryPolicies) ProjectOverrides(context.Context, retention.DataClass) (map[objectids.ProjectID]retention.Policy, error) {
 	return nil, nil
 }
 
@@ -24,8 +24,8 @@ type emptyRunStore struct{ RetentionStore }
 
 func (emptyRunStore) ClaimPurges(context.Context, int) ([]Purge, error) { return nil, nil }
 func (emptyRunStore) AnchorPending(context.Context, int) (int, error)   { return 0, nil }
-func (emptyRunStore) EvidenceProjects(context.Context) ([]int64, error) {
-	return []int64{4}, nil
+func (emptyRunStore) EvidenceProjects(context.Context) ([]objectids.ProjectID, error) {
+	return []objectids.ProjectID{objectids.ProjectIDFromTestNumber(4)}, nil
 }
 func (emptyRunStore) HeldRuns(context.Context, objectids.ProjectID, time.Time) (int64, error) {
 	return 0, nil
@@ -72,8 +72,8 @@ func TestRecordPassPurgesDeletedAgentsMemoryAtTheStepRecordCutoff(t *testing.T) 
 	if err != nil {
 		t.Fatal(err)
 	}
-	if spy.calls != 1 || spy.project != 4 || !spy.cutoff.Equal(now.Add(-30*24*time.Hour)) || stats.MemoryAgents != 2 {
-		t.Fatalf("calls %d project %d cutoff %s agents %d", spy.calls, spy.project, spy.cutoff, stats.MemoryAgents)
+	if spy.calls != 1 || spy.project != objectids.ProjectIDFromTestNumber(4) || !spy.cutoff.Equal(now.Add(-30*24*time.Hour)) || stats.MemoryAgents != 2 {
+		t.Fatalf("calls %d project %s cutoff %s agents %d", spy.calls, spy.project, spy.cutoff, stats.MemoryAgents)
 	}
 }
 

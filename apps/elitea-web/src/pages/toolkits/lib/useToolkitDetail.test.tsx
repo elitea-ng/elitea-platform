@@ -15,8 +15,10 @@ function wrapper({ children }: { children: ReactNode }) {
   return <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>;
 }
 
-function toolkitRow(id: number, type = 'github') {
-  return { id: String(id), type, name: `toolkit-${id}`, description: '', settings: {}, meta: {}, created_at: '2026-01-01T00:00:00Z', author_id: 1 };
+const guid = (n: number): string => `${String(n).padStart(8, '0')}-0000-4000-8001-000000000000`;
+
+function toolkitRow(id: string, type = 'github') {
+  return { id, type, name: `toolkit-${id}`, description: '', settings: {}, meta: {}, created_at: '2026-01-01T00:00:00Z', author_id: 1 };
 }
 
 beforeEach(() => {
@@ -33,16 +35,16 @@ describe('useToolkitDetail', () => {
     server.use(
       http.get('/api/v2/elitea_core/tool/prompt_lib/:projectId/:toolkitId', ({ request, params }) => {
         paths.push(new URL(request.url).pathname);
-        return HttpResponse.json(toolkitRow(Number(params['toolkitId']), 'jira'));
+        return HttpResponse.json(toolkitRow(String(params['toolkitId']), 'jira'));
       }),
     );
 
-    const { result } = renderHook(() => useToolkitDetail('proj-1', '2'), { wrapper });
+    const { result } = renderHook(() => useToolkitDetail(guid(1), guid(2)), { wrapper });
 
-    await waitFor(() => expect(result.current.detail?.id).toBe('2'));
+    await waitFor(() => expect(result.current.detail?.id).toBe(guid(2)));
     expect(result.current.detail?.type).toBe('jira');
     expect(result.current.isMissing).toBe(false);
-    expect(paths).toEqual(['/api/v2/elitea_core/tool/prompt_lib/proj-1/2']);
+    expect(paths).toEqual([`/api/v2/elitea_core/tool/prompt_lib/${guid(1)}/${guid(2)}`]);
   });
 
   /*
@@ -53,16 +55,16 @@ describe('useToolkitDetail', () => {
   it('issue 3390: opens a toolkit that is not on the first page of the project list', async () => {
     server.use(
       http.get('/api/v2/elitea_core/tools/prompt_lib/:projectId', () =>
-        HttpResponse.json({ rows: Array.from({ length: 100 }, (_, index) => toolkitRow(index + 1)), total: 150 }),
+        HttpResponse.json({ rows: Array.from({ length: 100 }, (_, index) => toolkitRow(guid(index + 1))), total: 150 }),
       ),
       http.get('/api/v2/elitea_core/tool/prompt_lib/:projectId/:toolkitId', ({ params }) =>
-        params['toolkitId'] === '131' ? HttpResponse.json(toolkitRow(131)) : HttpResponse.json({ error: 'not found' }, { status: 404 }),
+        params['toolkitId'] === guid(131) ? HttpResponse.json(toolkitRow(guid(131))) : HttpResponse.json({ error: 'not found' }, { status: 404 }),
       ),
     );
 
-    const { result } = renderHook(() => useToolkitDetail('proj-1', '131'), { wrapper });
+    const { result } = renderHook(() => useToolkitDetail(guid(1), guid(131)), { wrapper });
 
-    await waitFor(() => expect(result.current.detail?.id).toBe('131'));
+    await waitFor(() => expect(result.current.detail?.id).toBe(guid(131)));
     expect(result.current.isMissing).toBe(false);
   });
 

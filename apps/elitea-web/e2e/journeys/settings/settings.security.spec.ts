@@ -30,19 +30,19 @@ test('a project administrator sees only the selected project’s signals, throug
   const requests: Request[] = [];
   page.on('request', (request) => requests.push(request));
   const listed = page.waitForResponse((r) =>
-    /\/api\/v2\/elitea_core\/security_signals\/prompt_lib\/\d+$/.test(new URL(r.url()).pathname),
+    /\/api\/v2\/elitea_core\/security_signals\/prompt_lib\/[0-9a-f-]{36}$/.test(new URL(r.url()).pathname),
   );
 
   await page.goto(SECURITY_PAGE, { waitUntil: 'domcontentloaded' });
   await expect(page.getByTestId('settings-security')).toBeVisible({ timeout: 20_000 });
   // The selected project is the page's own answer: the persona's selection, not an assumed default.
   const projectId = await page.getByTestId('settings-security').getAttribute('data-project-id');
-  expect(projectId, 'a project is selected').toMatch(/^\d+$/);
+  expect(projectId, 'a project is selected').toMatch(/^[0-9a-f-]{36}$/);
   const read = await listed;
   expect(read.status(), await read.text()).toBe(200);
-  const body = (await read.json()) as { signals: { signal_id: string; project_id: number }[] };
+  const body = (await read.json()) as { signals: { signal_id: string; project_id: string | null }[] };
   // The server answers only the path's project: never the platform, never another.
-  expect(body.signals.every((signal) => signal.project_id === Number(projectId))).toBe(true);
+  expect(body.signals.every((signal) => signal.project_id === projectId)).toBe(true);
 
   if (body.signals.length === 0) {
     await expect(page.getByTestId('security-signals-empty')).toBeVisible();

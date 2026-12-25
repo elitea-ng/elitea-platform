@@ -5,7 +5,7 @@ import { defaultRunVersionId } from '@/entities/version';
 import type { AgentPipelineVersionOption } from '../lib/types';
 
 import { useSetDefaultVersion } from './useSetDefaultVersion';
-import { wireId, type AgentId, type VersionId } from '@elitea/client-core/ids';
+import { type AgentId, type VersionId } from '@elitea/client-core/ids';
 
 /**
  * The state behind the two commands the agent version menu offers: "Set as
@@ -85,8 +85,8 @@ export interface VersionBarCommands {
  */
 function resolveDefaultVersionId(
   versions: readonly AgentPipelineVersionOption[],
-  justSet: number | undefined,
-): number | undefined {
+  justSet: string | undefined,
+): string | undefined {
   if (justSet !== undefined) return justSet;
   return versions.find((version) => version.is_default === true)?.id;
 }
@@ -102,7 +102,7 @@ function resolveDefaultVersionId(
  */
 function withoutDeleted(
   versions: readonly AgentPipelineVersionOption[],
-  deletedIds: readonly number[],
+  deletedIds: readonly string[],
 ): readonly AgentPipelineVersionOption[] {
   if (deletedIds.length === 0) return versions;
   return versions.filter((version) => !deletedIds.includes(version.id));
@@ -115,7 +115,7 @@ function withoutDeleted(
  */
 function withRunDefault(
   versions: readonly AgentPipelineVersionOption[],
-  recordedDefaultId: number | undefined,
+  recordedDefaultId: string | undefined,
 ): readonly AgentPipelineVersionOption[] {
   if (recordedDefaultId !== undefined) return versions;
   const runs = defaultRunVersionId(versions, undefined);
@@ -161,7 +161,7 @@ function toDeleteDialogProps(params: {
   return {
     open: params.enabled && params.pending !== undefined,
     projectId: params.projectId,
-    applicationId: wireId(params.applicationId),
+    applicationId: params.applicationId,
     versionId: params.pending?.id,
     versionName: params.pending?.name ?? '',
     onClose: params.onClose,
@@ -174,16 +174,16 @@ export function useVersionBarCommands(input: VersionBarCommandsInput): VersionBa
   const { applicationId, projectId, versions, canWrite, versionDelete } = input;
 
   const [pendingDefault, setPendingDefault] = useState<AgentPipelineVersionOption | undefined>(undefined);
-  const [justSetDefaultId, setJustSetDefaultId] = useState<number | undefined>(undefined);
+  const [justSetDefaultId, setJustSetDefaultId] = useState<string | undefined>(undefined);
   const [pendingDelete, setPendingDelete] = useState<AgentPipelineVersionOption | undefined>(undefined);
-  const [deletedVersionIds, setDeletedVersionIds] = useState<readonly number[]>([]);
+  const [deletedVersionIds, setDeletedVersionIds] = useState<readonly string[]>([]);
 
   // The hook's ids are non-optional; neither command is offered until
   // `projectId` resolves, so the placeholder below is never the one a request
   // is made with — the same guard `DeleteVersionDialog` states for its ids.
   const { doSetDefaultVersion, isSettingDefaultVersion, errorMessage, resetError } = useSetDefaultVersion({
     projectId: projectId ?? '',
-    applicationId: wireId(applicationId),
+    applicationId: applicationId,
   });
 
   const requestSetDefault = useCallback(
@@ -196,7 +196,7 @@ export function useVersionBarCommands(input: VersionBarCommandsInput): VersionBa
 
   const confirmSetDefault = useCallback((): void => {
     void runSetDefault(pendingDefault, doSetDefaultVersion, (versionId) => {
-      setJustSetDefaultId(wireId(versionId));
+      setJustSetDefaultId(versionId);
       setPendingDefault(undefined);
     });
   }, [doSetDefaultVersion, pendingDefault]);

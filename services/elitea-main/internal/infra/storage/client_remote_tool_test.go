@@ -22,11 +22,11 @@ func (stub clientPolicyStub) ResolveCurrentAgentGuardrails(context.Context) (gua
 // The nested agent (3, 4) holds toolkit 9; the parent (1, 2) holds toolkit 7
 // and the child.
 const clientChildVersionDetails = `{
-  "id": 4, "application_id": 3, "name": "Child", "status": "all", "agent_type": "agent",
+  "id": "00000000-0000-0000-0000-000000000004", "application_id": "00000000-0000-0000-0000-000000000003", "name": "Child", "status": "all", "agent_type": "agent",
   "instructions": "", "welcome_message": "", "llm_settings": {"model_name": "model"},
   "meta": {}, "conversation_starters": [], "pipeline_settings": {}, "author_id": 11,
   "tools": [
-    {"id": 9, "type": "jira", "name": "jr", "toolkit_name": "jr", "description": "Jira",
+    {"id": "00000000-0000-0000-0000-000000000009", "type": "jira", "name": "jr", "toolkit_name": "jr", "description": "Jira",
      "author_id": 11, "settings": {"selected_tools": ["read_file"]},
      "meta": {}, "created_at": "2026-01-01T00:00:00Z",
      "author": null, "agent_type": null, "online": null, "icon_meta": null,
@@ -42,15 +42,15 @@ func clientRemoteToolService(t *testing.T, policy guardrails.Policy) *ClientAppl
 		nestedVersionToolkitNameStub{result: "gh"},
 		&nestedVersionModelCatalogStub{},
 		clientPolicyStub{policy: policy}, nestedVersionProjectContextStub{},
-		1,
+		objectids.ProjectIDFromTestNumber(1),
 	)
 	require.NoError(t, err)
 	source := currentApplicationVersionSourceFunc(func(_ context.Context, _ objectids.ProjectID, applicationID objectids.ApplicationID, versionID objectids.ApplicationVersionID) (CurrentApplicationVersionRecord, error) {
 		switch {
-		case applicationID == 1 && versionID == 2:
-			return CurrentApplicationVersionRecord{ApplicationID: 1, VersionID: 2, VersionDetails: json.RawMessage(clientVersionStoredDetails)}, nil
-		case applicationID == 3 && versionID == 4:
-			return CurrentApplicationVersionRecord{ApplicationID: 3, VersionID: 4, VersionDetails: json.RawMessage(clientChildVersionDetails)}, nil
+		case applicationID == objectids.ApplicationIDFromTestNumber(1) && versionID == objectids.ApplicationVersionIDFromTestNumber(2):
+			return CurrentApplicationVersionRecord{ApplicationID: objectids.ApplicationIDFromTestNumber(1), VersionID: objectids.ApplicationVersionIDFromTestNumber(2), VersionDetails: json.RawMessage(clientVersionStoredDetails)}, nil
+		case applicationID == objectids.ApplicationIDFromTestNumber(3) && versionID == objectids.ApplicationVersionIDFromTestNumber(4):
+			return CurrentApplicationVersionRecord{ApplicationID: objectids.ApplicationIDFromTestNumber(3), VersionID: objectids.ApplicationVersionIDFromTestNumber(4), VersionDetails: json.RawMessage(clientChildVersionDetails)}, nil
 		}
 		return CurrentApplicationVersionRecord{}, ErrContentNotFound
 	})
@@ -61,9 +61,9 @@ func clientRemoteToolService(t *testing.T, policy guardrails.Policy) *ClientAppl
 
 func clientRemoteToolRequest(mutate func(*RemoteToolAuthorization)) RemoteToolAuthorization {
 	request := RemoteToolAuthorization{
-		ProjectID: 90106, ActorID: 11, TurnApplicationID: 1, TurnVersionID: 2,
-		ApplicationID: 1, VersionID: 2, ToolkitID: 7, ToolName: "read_file",
-		ToolkitRef: ClientToolkitRef(ClientVersionIdentity{ProjectID: 90106, ApplicationID: 1, VersionID: 2}, 7, "github"),
+		ProjectID: objectids.ProjectIDFromTestNumber(90106), ActorID: 11, TurnApplicationID: objectids.ApplicationIDFromTestNumber(1), TurnVersionID: objectids.ApplicationVersionIDFromTestNumber(2),
+		ApplicationID: objectids.ApplicationIDFromTestNumber(1), VersionID: objectids.ApplicationVersionIDFromTestNumber(2), ToolkitID: objectids.ToolkitIDFromTestNumber(7), ToolName: "read_file",
+		ToolkitRef: ClientToolkitRef(ClientVersionIdentity{ProjectID: objectids.ProjectIDFromTestNumber(90106), ApplicationID: objectids.ApplicationIDFromTestNumber(1), VersionID: objectids.ApplicationVersionIDFromTestNumber(2)}, objectids.ToolkitIDFromTestNumber(7), "github"),
 	}
 	if mutate != nil {
 		mutate(&request)
@@ -89,14 +89,18 @@ func TestAuthorizeRemoteToolHasExactlyTheTurnsAuthority(t *testing.T) {
 	for name, mutate := range map[string]func(*RemoteToolAuthorization){
 		"a tool outside selected_tools": func(r *RemoteToolAuthorization) { r.ToolName = "create_file" },
 		"a toolkit the agent does not have": func(r *RemoteToolAuthorization) {
-			r.ToolkitID = 99
-			r.ToolkitRef = ClientToolkitRef(ClientVersionIdentity{ProjectID: 90106, ApplicationID: 1, VersionID: 2}, 99, "github")
+			r.ToolkitID = objectids.ToolkitIDFromTestNumber(99)
+			r.ToolkitRef = ClientToolkitRef(ClientVersionIdentity{ProjectID: objectids.ProjectIDFromTestNumber(90106), ApplicationID: objectids.ApplicationIDFromTestNumber(1), VersionID: objectids.ApplicationVersionIDFromTestNumber(2)}, objectids.ToolkitIDFromTestNumber(99), "github")
 		},
-		"a version the turn does not run": func(r *RemoteToolAuthorization) { r.TurnApplicationID, r.TurnVersionID = 5, 6 },
-		"a model turn":                    func(r *RemoteToolAuthorization) { r.TurnApplicationID, r.TurnVersionID = 0, 0 },
+		"a version the turn does not run": func(r *RemoteToolAuthorization) {
+			r.TurnApplicationID, r.TurnVersionID = objectids.ApplicationIDFromTestNumber(5), objectids.ApplicationVersionIDFromTestNumber(6)
+		},
+		"a model turn": func(r *RemoteToolAuthorization) {
+			r.TurnApplicationID, r.TurnVersionID = objectids.ApplicationIDFromTestNumber(0), objectids.ApplicationVersionIDFromTestNumber(0)
+		},
 		"a nested agent's toolkit named under the parent": func(r *RemoteToolAuthorization) {
-			r.ToolkitID = 9
-			r.ToolkitRef = ClientToolkitRef(ClientVersionIdentity{ProjectID: 90106, ApplicationID: 1, VersionID: 2}, 9, "jira")
+			r.ToolkitID = objectids.ToolkitIDFromTestNumber(9)
+			r.ToolkitRef = ClientToolkitRef(ClientVersionIdentity{ProjectID: objectids.ProjectIDFromTestNumber(90106), ApplicationID: objectids.ApplicationIDFromTestNumber(1), VersionID: objectids.ApplicationVersionIDFromTestNumber(2)}, objectids.ToolkitIDFromTestNumber(9), "jira")
 		},
 	} {
 		_, err := service.AuthorizeRemoteTool(t.Context(), clientRemoteToolRequest(mutate))
@@ -104,7 +108,7 @@ func TestAuthorizeRemoteToolHasExactlyTheTurnsAuthority(t *testing.T) {
 	}
 
 	_, err = service.AuthorizeRemoteTool(t.Context(), clientRemoteToolRequest(func(r *RemoteToolAuthorization) {
-		r.ToolkitRef = ClientToolkitRef(ClientVersionIdentity{ProjectID: 90106, ApplicationID: 3, VersionID: 4}, 7, "github")
+		r.ToolkitRef = ClientToolkitRef(ClientVersionIdentity{ProjectID: objectids.ProjectIDFromTestNumber(90106), ApplicationID: objectids.ApplicationIDFromTestNumber(3), VersionID: objectids.ApplicationVersionIDFromTestNumber(4)}, objectids.ToolkitIDFromTestNumber(7), "github")
 	}))
 	require.ErrorIs(t, err, ErrRemoteToolkitRefMismatch, "a reference from another version")
 	_, err = service.AuthorizeRemoteTool(t.Context(), clientRemoteToolRequest(func(r *RemoteToolAuthorization) { r.ToolkitRef = "" }))
@@ -113,8 +117,8 @@ func TestAuthorizeRemoteToolHasExactlyTheTurnsAuthority(t *testing.T) {
 	// A nested agent reachable from the turn's agent, named as the running
 	// version, reaches ITS toolkits.
 	grant, err = service.AuthorizeRemoteTool(t.Context(), clientRemoteToolRequest(func(r *RemoteToolAuthorization) {
-		r.ApplicationID, r.VersionID, r.ToolkitID = 3, 4, 9
-		r.ToolkitRef = ClientToolkitRef(ClientVersionIdentity{ProjectID: 90106, ApplicationID: 3, VersionID: 4}, 9, "jira")
+		r.ApplicationID, r.VersionID, r.ToolkitID = objectids.ApplicationIDFromTestNumber(3), objectids.ApplicationVersionIDFromTestNumber(4), objectids.ToolkitIDFromTestNumber(9)
+		r.ToolkitRef = ClientToolkitRef(ClientVersionIdentity{ProjectID: objectids.ProjectIDFromTestNumber(90106), ApplicationID: objectids.ApplicationIDFromTestNumber(3), VersionID: objectids.ApplicationVersionIDFromTestNumber(4)}, objectids.ToolkitIDFromTestNumber(9), "jira")
 	}))
 	require.NoError(t, err)
 	require.Equal(t, "jira", grant.ToolkitType)
@@ -154,7 +158,7 @@ func selectionService(t *testing.T, policy guardrails.Policy, savedSelection str
 	}
 	freezer, err := agentexecutionapp.NewCurrentApplicationToolSnapshotService(
 		nestedVersionToolkitSettingsStub{result: settings}, nestedVersionToolkitNameStub{result: "gh"},
-		&nestedVersionModelCatalogStub{}, clientPolicyStub{policy: policy}, nestedVersionProjectContextStub{}, 1,
+		&nestedVersionModelCatalogStub{}, clientPolicyStub{policy: policy}, nestedVersionProjectContextStub{}, objectids.ProjectIDFromTestNumber(1),
 	)
 	require.NoError(t, err)
 	const savedFixture = `"settings": {"selected_tools": ["read_file"]}`
@@ -169,14 +173,14 @@ func selectionService(t *testing.T, policy guardrails.Policy, savedSelection str
 // the desktop's resolved document.
 func resolvedGithubSelection(t *testing.T, service *ClientApplicationVersionService) ([]any, any) {
 	t.Helper()
-	document, err := service.Resolve(t.Context(), 90106, 11, 1, 2)
+	document, err := service.Resolve(t.Context(), objectids.ProjectIDFromTestNumber(90106), 11, objectids.ApplicationIDFromTestNumber(1), objectids.ApplicationVersionIDFromTestNumber(2))
 	require.NoError(t, err)
 	var details struct {
 		Tools []map[string]any `json:"tools"`
 	}
 	require.NoError(t, json.Unmarshal(document.VersionDetails, &details))
 	for _, tool := range details.Tools {
-		if tool["kind"] == ClientToolKindRemoteToolkit && tool["id"] == float64(7) {
+		if tool["kind"] == ClientToolKindRemoteToolkit && tool["id"] == objectids.ToolkitIDFromTestNumber(7).String() {
 			selected, _ := tool["selected_tools"].([]any)
 			return selected, tool["all_tools"]
 		}
@@ -246,7 +250,7 @@ func TestAuthorizeRemoteToolNeedsThePolicy(t *testing.T) {
 func TestFrozenRunModelKeepsOnlyTheRunsModelSettings(t *testing.T) {
 	t.Parallel()
 	model, settings := frozenRunModel(json.RawMessage(
-		`{"llm_settings":{"model_name":"gpt-x","model_project_id":1,"temperature":0.3,"max_tokens":512,` +
+		`{"llm_settings":{"model_name":"gpt-x","model_project_id":"00000000-0000-0000-0000-000000000001","temperature":0.3,"max_tokens":512,` +
 			`"reasoning_effort":"low","openai_compatible":true,"max_tokens_auto":true}}`))
 	require.Equal(t, "gpt-x", model)
 	require.JSONEq(t, `{"temperature":0.3,"max_tokens":512,"reasoning_effort":"low"}`, string(settings))
@@ -257,8 +261,8 @@ func TestFrozenRunModelKeepsOnlyTheRunsModelSettings(t *testing.T) {
 
 func platformToolRequest(toolkitType string, mutate func(*RemoteToolAuthorization)) RemoteToolAuthorization {
 	return clientRemoteToolRequest(func(r *RemoteToolAuthorization) {
-		r.ToolkitID, r.ToolName = 0, "get_elitea_core_applications"
-		r.ToolkitRef = ClientToolkitRef(ClientVersionIdentity{ProjectID: 90106, ApplicationID: 1, VersionID: 2}, 0, toolkitType)
+		r.ToolkitID, r.ToolName = objectids.ToolkitIDFromTestNumber(0), "get_elitea_core_applications"
+		r.ToolkitRef = ClientToolkitRef(ClientVersionIdentity{ProjectID: objectids.ProjectIDFromTestNumber(90106), ApplicationID: objectids.ApplicationIDFromTestNumber(1), VersionID: objectids.ApplicationVersionIDFromTestNumber(2)}, objectids.ToolkitIDFromTestNumber(0), toolkitType)
 		if mutate != nil {
 			mutate(r)
 		}
@@ -280,22 +284,22 @@ func TestAuthorizeRemoteToolPlatformMCP(t *testing.T) {
 
 	// Another version's reference, or one for a type that is no builder.
 	_, err = service.AuthorizeRemoteTool(t.Context(), platformToolRequest("mcp_elitea_internal_builder", func(r *RemoteToolAuthorization) {
-		r.ToolkitRef = ClientToolkitRef(ClientVersionIdentity{ProjectID: 90106, ApplicationID: 3, VersionID: 4}, 0, "mcp_elitea_internal_builder")
+		r.ToolkitRef = ClientToolkitRef(ClientVersionIdentity{ProjectID: objectids.ProjectIDFromTestNumber(90106), ApplicationID: objectids.ApplicationIDFromTestNumber(3), VersionID: objectids.ApplicationVersionIDFromTestNumber(4)}, objectids.ToolkitIDFromTestNumber(0), "mcp_elitea_internal_builder")
 	}))
 	require.ErrorIs(t, err, ErrRemoteToolkitRefMismatch)
 	_, err = service.AuthorizeRemoteTool(t.Context(), platformToolRequest("github", nil))
 	require.ErrorIs(t, err, ErrRemoteToolkitRefMismatch)
 	// A saved toolkit's reference under toolkit id 0.
 	_, err = service.AuthorizeRemoteTool(t.Context(), platformToolRequest("", func(r *RemoteToolAuthorization) {
-		r.ToolkitRef = ClientToolkitRef(ClientVersionIdentity{ProjectID: 90106, ApplicationID: 1, VersionID: 2}, 7, "github")
+		r.ToolkitRef = ClientToolkitRef(ClientVersionIdentity{ProjectID: objectids.ProjectIDFromTestNumber(90106), ApplicationID: objectids.ApplicationIDFromTestNumber(1), VersionID: objectids.ApplicationVersionIDFromTestNumber(2)}, objectids.ToolkitIDFromTestNumber(7), "github")
 	}))
 	require.ErrorIs(t, err, ErrRemoteToolkitRefMismatch)
 
 	// The child version selects no internal MCP: its builder reference is
 	// valid for it, and still not in the agent.
 	_, err = service.AuthorizeRemoteTool(t.Context(), platformToolRequest("", func(r *RemoteToolAuthorization) {
-		r.ApplicationID, r.VersionID = 3, 4
-		r.ToolkitRef = ClientToolkitRef(ClientVersionIdentity{ProjectID: 90106, ApplicationID: 3, VersionID: 4}, 0, "mcp_elitea_internal_builder")
+		r.ApplicationID, r.VersionID = objectids.ApplicationIDFromTestNumber(3), objectids.ApplicationVersionIDFromTestNumber(4)
+		r.ToolkitRef = ClientToolkitRef(ClientVersionIdentity{ProjectID: objectids.ProjectIDFromTestNumber(90106), ApplicationID: objectids.ApplicationIDFromTestNumber(3), VersionID: objectids.ApplicationVersionIDFromTestNumber(4)}, objectids.ToolkitIDFromTestNumber(0), "mcp_elitea_internal_builder")
 	}))
 	require.ErrorIs(t, err, ErrRemoteToolNotInAgent)
 

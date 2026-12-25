@@ -313,7 +313,7 @@ func TestTheListenerRequiresAndVerifiesTheClientCertificate(t *testing.T) {
 		t.Fatalf("the allowed client was refused: %v", err)
 	}
 	// The platform operations sit on the same listener; echo has none.
-	_, err := subappv1.NewPlatformOperationsClient(dial(p.clientTLS(t, true))).DeleteProject(callContext(t), &subappv1.DeleteProjectRequest{ProjectId: 17})
+	_, err := subappv1.NewPlatformOperationsClient(dial(p.clientTLS(t, true))).DeleteProject(callContext(t), &subappv1.DeleteProjectRequest{ProjectId: "00000000-0000-0000-0000-000000000017"})
 	if status.Code(err) != codes.Unimplemented {
 		t.Fatalf("echo's platform operations: %v", err)
 	}
@@ -358,13 +358,13 @@ func TestThePlatformOperationsShareTheListenerAndItsAllowlist(t *testing.T) {
 	_, dial := serve(t, with(map[string]string{"ELITEA_DEEPWIKI_PLATFORM_CLIENTS": "client"}))
 	// The allowed client reaches the operation; the engine is not running, so
 	// the operation FAILS (not Unauthenticated, not PermissionDenied).
-	_, err := subappv1.NewPlatformOperationsClient(dial(p.clientTLS(t, true))).DeleteProject(callContext(t), &subappv1.DeleteProjectRequest{ProjectId: 17})
+	_, err := subappv1.NewPlatformOperationsClient(dial(p.clientTLS(t, true))).DeleteProject(callContext(t), &subappv1.DeleteProjectRequest{ProjectId: "00000000-0000-0000-0000-000000000017"})
 	if status.Code(err) != codes.Internal {
 		t.Fatalf("the allowed client got %v", err)
 	}
 	_, dial = serve(t, with(map[string]string{"ELITEA_DEEPWIKI_PLATFORM_CLIENTS": "someone-else"}))
 	conn := dial(p.clientTLS(t, true))
-	if _, err := subappv1.NewPlatformOperationsClient(conn).DeleteProject(callContext(t), &subappv1.DeleteProjectRequest{ProjectId: 17}); status.Code(err) != codes.PermissionDenied {
+	if _, err := subappv1.NewPlatformOperationsClient(conn).DeleteProject(callContext(t), &subappv1.DeleteProjectRequest{ProjectId: "00000000-0000-0000-0000-000000000017"}); status.Code(err) != codes.PermissionDenied {
 		t.Fatalf("a client off the allowlist reached the platform operations: %v", err)
 	}
 	if _, err := subappv1.NewProviderServiceClient(conn).Slots(callContext(t), &subappv1.SlotsRequest{}); status.Code(err) != codes.PermissionDenied {
@@ -399,10 +399,10 @@ func TestInventoryServesTheGraphDeletionsOnItsOwnPrefix(t *testing.T) {
 	// The allowed client reaches both operations; the engine is not running,
 	// so they FAIL (not Unauthenticated, not PermissionDenied, and for
 	// DeleteToolkit not Unimplemented).
-	if _, err := client.DeleteToolkit(callContext(t), &subappv1.DeleteToolkitRequest{ProjectId: 7, ToolkitId: 70}); status.Code(err) != codes.Internal {
+	if _, err := client.DeleteToolkit(callContext(t), &subappv1.DeleteToolkitRequest{ProjectId: "00000000-0000-0000-0000-000000000007", ToolkitId: "00000000-0000-0000-0000-000000000070"}); status.Code(err) != codes.Internal {
 		t.Fatalf("DeleteToolkit: %v", err)
 	}
-	if _, err := client.DeleteProject(callContext(t), &subappv1.DeleteProjectRequest{ProjectId: 7}); status.Code(err) != codes.Internal {
+	if _, err := client.DeleteProject(callContext(t), &subappv1.DeleteProjectRequest{ProjectId: "00000000-0000-0000-0000-000000000007"}); status.Code(err) != codes.Internal {
 		t.Fatalf("DeleteProject: %v", err)
 	}
 }

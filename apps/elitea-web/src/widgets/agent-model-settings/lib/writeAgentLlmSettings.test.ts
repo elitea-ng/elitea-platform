@@ -10,18 +10,18 @@ import { DEFAULT_MAX_TOKENS, DEFAULT_TEMPERATURE } from '@/shared/lib/constants'
 
 import { writeAgentLlmSettings } from './writeAgentLlmSettings';
 
-const GPT = { name: 'gpt-4o', projectId: '17', supportsReasoning: false } as const;
-const REASONER = { name: 'o3-mini', projectId: 17, supportsReasoning: true } as const;
+const GPT = { name: 'gpt-4o', projectId: '00000017-0000-4000-8001-000000000000', supportsReasoning: false } as const;
+const REASONER = { name: 'o3-mini', projectId: '00000017-0000-4000-8001-000000000000', supportsReasoning: true } as const;
 
 describe('writeAgentLlmSettings', () => {
   it('coerces the catalogue project id to a number, whichever way the catalogue spelled it', () => {
-    expect(writeAgentLlmSettings(GPT, undefined)?.model_project_id).toBe(17);
-    expect(writeAgentLlmSettings(REASONER, undefined)?.model_project_id).toBe(17);
+    expect(writeAgentLlmSettings(GPT, undefined)?.model_project_id).toBe('00000017-0000-4000-8001-000000000000');
+    expect(writeAgentLlmSettings(REASONER, undefined)?.model_project_id).toBe('00000017-0000-4000-8001-000000000000');
   });
 
   it('writes temperature for a model that does not reason', () => {
     const settings = writeAgentLlmSettings(GPT, { temperature: 0.3 });
-    expect(settings).toEqual({ model_name: 'gpt-4o', model_project_id: 17, max_tokens: DEFAULT_MAX_TOKENS, temperature: 0.3 });
+    expect(settings).toEqual({ model_name: 'gpt-4o', model_project_id: '00000017-0000-4000-8001-000000000000', max_tokens: DEFAULT_MAX_TOKENS, temperature: 0.3 });
   });
 
   it('omits temperature entirely for a reasoning model, even when one is handed in', () => {
@@ -113,8 +113,7 @@ describe('writeAgentLlmSettings', () => {
 
   it('refuses to build a profile with no usable project id', () => {
     expect(writeAgentLlmSettings({ ...GPT, projectId: undefined }, {})).toBeUndefined();
-    expect(writeAgentLlmSettings({ ...GPT, projectId: 'public' }, {})).toBeUndefined();
-    expect(writeAgentLlmSettings({ ...GPT, projectId: 0 }, {})).toBeUndefined();
+    expect(writeAgentLlmSettings({ ...GPT, projectId: '' }, {})).toBeUndefined();
   });
 
   it('refuses to build a profile with no model name', () => {

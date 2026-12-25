@@ -1,226 +1,241 @@
 use std::collections::{BTreeSet, HashSet};
+use std::str::FromStr;
+
+use serde::Deserialize;
+use serde_json::json;
 
 use crate::{
-    AgentTeamId, ApplicationId, ApplicationVersionId, ConversationId, ProjectId, SkillId,
-    SkillVersionId, ToolkitId,
+    AgentTeamId, ApplicationId, ApplicationVersionId, ConversationId, IdError, ProjectId, SkillId,
+    SkillVersionId, ToolkitId, lenient,
 };
 
+const A: &str = "254d24d7-d582-43db-8eba-218657890e39";
+const NIL: &str = "00000000-0000-0000-0000-000000000000";
+
 #[test]
-fn the_zero_value_is_no_object_and_is_not_valid() {
-    let id = ProjectId::default();
+fn a_canonical_guid_reads_and_writes_the_same_text() {
+    let id: ProjectId = A.parse().unwrap();
+    assert_eq!(id.to_string(), A);
+    assert_eq!(format!("{id}"), A);
+    assert_eq!(format!("{id:?}"), A);
+    assert_eq!(format!("{:?}", Some(id)), format!("Some({A})"));
+    assert!(id.is_valid());
+    assert!(!id.is_zero());
+}
+
+#[test]
+fn every_type_reads_the_same_text() {
+    assert_eq!(A.parse::<ConversationId>().unwrap().to_string(), A);
+    assert_eq!(A.parse::<ApplicationId>().unwrap().to_string(), A);
+    assert_eq!(A.parse::<ApplicationVersionId>().unwrap().to_string(), A);
+    assert_eq!(A.parse::<ToolkitId>().unwrap().to_string(), A);
+    assert_eq!(A.parse::<SkillId>().unwrap().to_string(), A);
+    assert_eq!(A.parse::<SkillVersionId>().unwrap().to_string(), A);
+    assert_eq!(A.parse::<AgentTeamId>().unwrap().to_string(), A);
+}
+
+#[test]
+fn from_str_takes_canonical_lower_case_only() {
+    for text in [
+        A.to_uppercase(),
+        A.replace('-', ""),
+        format!("{{{A}}}"),
+        format!("urn:uuid:{A}"),
+        format!(" {A}"),
+        format!("{A} "),
+        format!("{A}\n"),
+        "42".to_owned(),
+        "-5".to_owned(),
+        String::new(),
+        "a1b2c3d4".to_owned(),
+    ] {
+        assert_eq!(text.parse::<ProjectId>(), Err(IdError), "{text:?}");
+    }
+    // One upper-case letter is enough to refuse.
+    assert!(
+        "254D24d7-d582-43db-8eba-218657890e39"
+            .parse::<ProjectId>()
+            .is_err()
+    );
+}
+
+#[test]
+fn the_nil_guid_parses_but_is_not_valid() {
+    let id = ProjectId::from_str(NIL).unwrap();
     assert!(id.is_zero());
     assert!(!id.is_valid());
-    assert_eq!(id.as_i64(), 0);
-    assert_eq!(id, ProjectId::from_i64(0));
+    assert_eq!(id, ProjectId::default());
+    assert_eq!(id.to_string(), NIL);
 }
 
 #[test]
-fn a_positive_number_is_valid_and_a_negative_one_is_not() {
-    assert!(ApplicationId::from_i64(1).is_valid());
-    assert!(!ApplicationId::from_i64(1).is_zero());
-    assert!(!ApplicationId::from_i64(-5).is_valid());
-    assert!(!ApplicationId::from_i64(-5).is_zero());
-    assert!(ApplicationId::from_i64(i64::MAX).is_valid());
+fn the_error_prints_and_is_an_error() {
+    let err: Box<dyn std::error::Error> = Box::new(IdError);
+    assert_eq!(err.to_string(), "not a canonical GUID");
 }
 
 #[test]
-fn the_number_goes_in_and_comes_out_unchanged() {
-    for n in [i64::MIN, -1, 0, 1, 7, i64::MAX] {
-        assert_eq!(ToolkitId::from_i64(n).as_i64(), n);
-        assert_eq!(SkillId::from_i64(n).as_i64(), n);
-        assert_eq!(SkillVersionId::from_i64(n).as_i64(), n);
-        assert_eq!(AgentTeamId::from_i64(n).as_i64(), n);
-        assert_eq!(ConversationId::from_i64(n).as_i64(), n);
-        assert_eq!(ApplicationVersionId::from_i64(n).as_i64(), n);
-    }
+fn json_is_a_string() {
+    let id: ProjectId = A.parse().unwrap();
+    assert_eq!(serde_json::to_value(id).unwrap(), json!(A));
+    assert_eq!(serde_json::from_value::<ProjectId>(json!(A)).unwrap(), id);
+    assert_eq!(
+        serde_json::to_string(&Some(id)).unwrap(),
+        format!("\"{A}\"")
+    );
+    assert_eq!(
+        serde_json::to_string(&[id, id]).unwrap(),
+        format!("[\"{A}\",\"{A}\"]")
+    );
 }
 
 #[test]
-fn text_is_read_as_an_i64_is() {
-    for text in [
-        "7",
-        "+7",
-        "007",
-        "-5",
-        "0",
-        "9223372036854775807",
-        "-9223372036854775808",
+fn json_refuses_numbers_and_anything_not_canonical() {
+    for value in [
+        json!(7),
+        json!(0),
+        json!(7.5),
+        json!(null),
+        json!(true),
+        json!([A]),
+        json!({}),
+        json!(""),
+        json!("42"),
+        json!(A.to_uppercase()),
+        json!(A.replace('-', "")),
+        json!(NIL),
     ] {
-        assert_eq!(
-            text.parse::<ProjectId>().map(ProjectId::as_i64),
-            text.parse::<i64>(),
-            "{text}"
+        assert!(
+            serde_json::from_value::<ProjectId>(value.clone()).is_err(),
+            "{value}"
         );
     }
-    assert_eq!("007".parse::<ProjectId>().unwrap().as_i64(), 7);
-    assert_eq!("-5".parse::<ProjectId>().unwrap().as_i64(), -5);
-    assert!(!"0".parse::<ProjectId>().unwrap().is_valid());
 }
 
 #[test]
-fn text_an_i64_refuses_is_refused_with_the_same_error() {
-    for text in [
-        "",
-        " 7",
-        "7 ",
-        "0x7",
-        "1_000",
-        "7.0",
-        "1e3",
-        "abc",
-        "-",
-        "+",
-        "9223372036854775808",
-        "-9223372036854775809",
-        "a1b2c3d4-0000-4000-8000-000000000000",
-    ] {
-        let ours = text.parse::<ProjectId>().unwrap_err();
-        let theirs = text.parse::<i64>().unwrap_err();
-        assert_eq!(ours, theirs, "{text:?}");
-    }
-}
-
-#[test]
-fn the_32_bit_reading_refuses_what_an_i32_refuses() {
-    assert_eq!(
-        ProjectId::parse_i32("2147483647").unwrap().as_i64(),
-        2_147_483_647
-    );
-    assert_eq!(
-        ProjectId::parse_i32("-2147483648").unwrap().as_i64(),
-        -2_147_483_648
-    );
-    for text in ["2147483648", "-2147483649", "", " 1", "0x1"] {
-        assert_eq!(
-            ProjectId::parse_i32(text).unwrap_err(),
-            text.parse::<i32>().unwrap_err(),
-            "{text:?}"
-        );
-    }
-    assert!("2147483648".parse::<ProjectId>().is_ok());
-}
-
-#[test]
-fn display_and_debug_print_the_number() {
-    let id = ConversationId::from_i64(42);
-    assert_eq!(id.to_string(), "42");
-    assert_eq!(format!("{id}"), "42");
-    assert_eq!(format!("{id:?}"), "42");
-    assert_eq!(format!("{id:>5}"), "   42");
-    assert_eq!(format!("{:?}", Some(id)), "Some(42)");
-    assert_eq!(ConversationId::from_i64(-3).to_string(), "-3");
-    assert_eq!(ConversationId::default().to_string(), "0");
-}
-
-#[test]
-fn json_is_a_number() {
-    assert_eq!(serde_json::to_string(&ProjectId::from_i64(7)).unwrap(), "7");
-    assert_eq!(
-        serde_json::to_string(&ProjectId::from_i64(-7)).unwrap(),
-        "-7"
-    );
-    assert_eq!(serde_json::from_str::<ProjectId>("7").unwrap().as_i64(), 7);
-    assert_eq!(
-        serde_json::from_str::<ProjectId>("0").unwrap(),
-        ProjectId::default()
-    );
-    assert_eq!(
-        serde_json::to_string(&Some(SkillId::from_i64(3))).unwrap(),
-        "3"
-    );
-    assert_eq!(
-        serde_json::to_string(&[ToolkitId::from_i64(1), ToolkitId::from_i64(2)]).unwrap(),
-        "[1,2]"
-    );
-}
-
-#[test]
-fn json_refuses_what_an_i64_refuses() {
-    for text in [
-        "\"7\"",
-        "7.5",
-        "1e3",
-        "null",
-        "true",
-        "[7]",
-        "{}",
-        "9223372036854775808",
-    ] {
-        assert_eq!(
-            serde_json::from_str::<ProjectId>(text).is_err(),
-            serde_json::from_str::<i64>(text).is_err(),
-            "{text}"
-        );
-        assert!(serde_json::from_str::<ProjectId>(text).is_err(), "{text}");
-    }
-}
-
-#[test]
-fn json_in_a_struct_reads_and_writes_the_same_bytes_as_an_i64() {
-    #[derive(serde::Serialize, serde::Deserialize, PartialEq, Debug)]
+fn json_in_a_struct_reads_and_writes_text() {
+    #[derive(serde::Serialize, Deserialize, PartialEq, Debug)]
     struct Typed {
         project_id: ProjectId,
         version_id: Option<ApplicationVersionId>,
     }
-    #[derive(serde::Serialize, serde::Deserialize, PartialEq, Debug)]
-    struct Plain {
-        project_id: i64,
-        version_id: Option<i64>,
-    }
     let typed = Typed {
-        project_id: ProjectId::from_i64(9),
-        version_id: Some(ApplicationVersionId::from_i64(4)),
+        project_id: ProjectId::from_test_number(9),
+        version_id: Some(ApplicationVersionId::from_test_number(4)),
     };
-    let plain = Plain {
-        project_id: 9,
-        version_id: Some(4),
-    };
+    let text = serde_json::to_string(&typed).unwrap();
     assert_eq!(
-        serde_json::to_string(&typed).unwrap(),
-        serde_json::to_string(&plain).unwrap()
+        text,
+        r#"{"project_id":"00000000-0000-0000-0000-000000000009","version_id":"00000000-0000-0000-0000-000000000004"}"#
     );
-    let text = r#"{"project_id":9,"version_id":null}"#;
+    assert_eq!(serde_json::from_str::<Typed>(&text).unwrap(), typed);
+    let none = r#"{"project_id":"00000000-0000-0000-0000-000000000009","version_id":null}"#;
     assert_eq!(
-        serde_json::from_str::<Typed>(text).unwrap(),
-        Typed {
-            project_id: ProjectId::from_i64(9),
-            version_id: None
-        }
+        serde_json::from_str::<Typed>(none).unwrap().version_id,
+        None
     );
+    assert!(serde_json::from_str::<Typed>(r#"{"project_id":9,"version_id":null}"#).is_err());
 }
 
 #[test]
-fn ids_order_hash_and_copy_as_numbers() {
+fn lenient_reading_lowers_the_case_and_drops_the_rest() {
+    let id = ProjectId::parse_lenient(&A.to_uppercase()).unwrap();
+    assert_eq!(id.to_string(), A);
+    assert_eq!(ProjectId::parse_lenient(A), Some(id));
+    let no_dashes = A.replace('-', "");
+    for text in ["", "42", "-1", NIL, " ", "not a guid", no_dashes.as_str()] {
+        assert_eq!(ProjectId::parse_lenient(text), None, "{text:?}");
+    }
+}
+
+#[test]
+fn from_value_and_from_field_take_only_text_that_holds_a_guid() {
+    let id: SkillId = A.parse().unwrap();
+    assert_eq!(SkillId::from_value(&json!(A)), Some(id));
+    assert_eq!(SkillId::from_value(&json!(A.to_uppercase())), Some(id));
+    for value in [json!(42), json!("42"), json!(null), json!(NIL), json!([A])] {
+        assert_eq!(SkillId::from_value(&value), None, "{value}");
+    }
+    let body = json!({"skill_id": A, "old": 7, "nil": NIL});
+    assert_eq!(SkillId::from_field(&body, "skill_id"), Some(id));
+    assert_eq!(SkillId::from_field(&body, "old"), None);
+    assert_eq!(SkillId::from_field(&body, "nil"), None);
+    assert_eq!(SkillId::from_field(&body, "missing"), None);
+    assert_eq!(SkillId::from_field(&json!(7), "skill_id"), None);
+}
+
+#[test]
+fn the_lenient_serde_helper_drops_old_values_and_never_fails() {
+    #[derive(Deserialize)]
+    struct Saved {
+        #[serde(default, deserialize_with = "lenient")]
+        project_id: Option<ProjectId>,
+    }
+    let id: ProjectId = A.parse().unwrap();
+    for (body, want) in [
+        (json!({"project_id": 7}), None),
+        (json!({"project_id": "7"}), None),
+        (json!({"project_id": null}), None),
+        (json!({"project_id": NIL}), None),
+        (json!({}), None),
+        (json!({"project_id": A}), Some(id)),
+        (json!({"project_id": A.to_uppercase()}), Some(id)),
+    ] {
+        let saved: Saved = serde_json::from_value(body.clone()).unwrap();
+        assert_eq!(saved.project_id, want, "{body}");
+    }
+}
+
+#[test]
+fn ids_order_hash_and_copy() {
     let mut ids = [
-        SkillId::from_i64(10),
-        SkillId::from_i64(-1),
-        SkillId::from_i64(2),
+        SkillId::from_test_number(10),
+        SkillId::from_test_number(2),
         SkillId::default(),
+        SkillId::from_test_number(1),
     ];
     ids.sort();
     assert_eq!(
-        ids.iter().copied().map(SkillId::as_i64).collect::<Vec<_>>(),
-        [-1, 0, 2, 10]
+        ids.map(|id| id.to_string()),
+        [
+            "00000000-0000-0000-0000-000000000000",
+            "00000000-0000-0000-0000-000000000001",
+            "00000000-0000-0000-0000-000000000002",
+            "00000000-0000-0000-0000-000000000010",
+        ]
     );
-    assert!(SkillId::from_i64(1) < SkillId::from_i64(2));
-    assert_eq!(
-        SkillId::from_i64(2).cmp(&SkillId::from_i64(2)),
-        std::cmp::Ordering::Equal
-    );
-
-    let set: HashSet<SkillId> = [1, 2, 2, 3].into_iter().map(SkillId::from_i64).collect();
+    // The order is that of the bytes of the GUID.
+    assert!(SkillId::from_test_number(2) < SkillId::from_test_number(10));
+    let set: HashSet<SkillId> = [1, 2, 2, 3]
+        .into_iter()
+        .map(SkillId::from_test_number)
+        .collect();
     assert_eq!(set.len(), 3);
-    let ordered: BTreeSet<SkillId> = [3, 1, 2].into_iter().map(SkillId::from_i64).collect();
-    assert_eq!(ordered.first(), Some(&SkillId::from_i64(1)));
-
-    let one = AgentTeamId::from_i64(1);
+    let ordered: BTreeSet<SkillId> = [3, 1, 2]
+        .into_iter()
+        .map(SkillId::from_test_number)
+        .collect();
+    assert_eq!(ordered.first(), Some(&SkillId::from_test_number(1)));
+    let one = AgentTeamId::from_test_number(1);
     let copy = one;
     assert_eq!(one, copy);
 }
 
 #[test]
-fn from_i64_and_as_i64_work_in_a_const() {
-    const ROOT: ApplicationId = ApplicationId::from_i64(175);
-    const NUMBER: i64 = ROOT.as_i64();
-    assert_eq!(NUMBER, 175);
+fn a_test_number_reads_like_its_digits_and_works_in_a_const() {
+    const ROOT: ApplicationId = ApplicationId::from_test_number(175);
+    assert_eq!(ROOT.to_string(), "00000000-0000-0000-0000-000000000175");
+    assert_eq!(
+        ProjectId::from_test_number(1).to_string(),
+        "00000000-0000-0000-0000-000000000001"
+    );
+    assert!(ProjectId::from_test_number(0).is_zero());
+    assert_eq!(ROOT.to_string().parse::<ApplicationId>(), Ok(ROOT));
+}
+
+#[test]
+fn the_uuid_goes_in_and_comes_out_unchanged() {
+    let id: ConversationId = A.parse().unwrap();
+    assert_eq!(ConversationId::from_uuid(id.as_uuid()), id);
+    assert_eq!(id.as_uuid().to_string(), A);
 }

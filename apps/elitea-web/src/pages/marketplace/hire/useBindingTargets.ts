@@ -16,7 +16,7 @@ export interface BindingOption {
 }
 
 interface NamedRow {
-  readonly id?: string | number;
+  readonly id?: string;
   readonly name?: string;
   readonly type?: string;
 }

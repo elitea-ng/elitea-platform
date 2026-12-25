@@ -13,21 +13,11 @@ import (
 	"time"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/gateway"
-	dbschema "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/db/schema"
 )
 
 func TestPlatformUsageReportsReasoningTokensApart(t *testing.T) {
 	pool := newAlertPool(t)
 	ctx := context.Background()
-	// The project and member breakdowns LEFT JOIN these two tables.
-	for _, projection := range []string{
-		dbschema.CentryProjectsBaselineSQLCProjection,
-		dbschema.AuthCoreBaselineSQLCProjection,
-	} {
-		if _, err := pool.Exec(ctx, projection); err != nil {
-			t.Fatalf("apply schema projection: %v", err)
-		}
-	}
 	now := time.Now().UTC()
 	start := time.Date(now.Year(), now.Month(), 1, 0, 0, 0, 0, time.UTC)
 	for _, row := range []struct {
@@ -42,7 +32,7 @@ INSERT INTO gateway.llm_usage_events
     (event_id, project_id, user_id, provider, model,
      prompt_tokens, completion_tokens, reasoning_tokens, cost_usd,
      period_start, period_end, occurred_at)
-VALUES ($1, 42, 7, 'openai', 'gpt-5.1', 100, 800, $2, 0.5, $3, $4, $5)`,
+VALUES ($1, '00000000-0000-0000-0000-000000000042', 7, 'openai', 'gpt-5.1', 100, 800, $2, 0.5, $3, $4, $5)`,
 			row.id, row.reasoning, start, start.AddDate(0, 1, 0), now.Add(-time.Minute)); err != nil {
 			t.Fatalf("plant usage event: %v", err)
 		}

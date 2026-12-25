@@ -134,7 +134,7 @@ export interface UseChatBoxSendResult {
   readonly createConversationForSend: (
     question: string,
   ) => Promise<
-    { readonly id?: string | number; readonly uuid?: string } | undefined
+    { readonly id?: string; readonly uuid?: string } | undefined
   >;
   readonly uploadAttachmentsForSend: (
     conversationId: ChatId,

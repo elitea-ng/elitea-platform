@@ -65,13 +65,13 @@ func (service *CurrentApplicationStartService) captureApplicationSource(ctx cont
 	if err != nil {
 		return originalSourceCaptureError(err)
 	}
-	if ref.Validate() != nil || ref.Kind != "saved_application" || ref.ApplicationID != uint64(target.ApplicationID) || ref.VersionID != uint64(target.ApplicationVersionID) {
+	if ref.Validate() != nil || ref.Kind != "saved_application" || ref.ApplicationID != target.ApplicationID || ref.VersionID != target.ApplicationVersionID {
 		return UnsupportedStartRefused(RefusalSourceRefused)
 	}
 	target.OriginalSource = &ref
 	return nil
 }
-func (service *CurrentApplicationStartService) captureAdhocSource(ctx context.Context, project, actor int64, target *CurrentAdhocTarget, snapshot json.RawMessage) error {
+func (service *CurrentApplicationStartService) captureAdhocSource(ctx context.Context, project objectids.ProjectID, actor int64, target *CurrentAdhocTarget, snapshot json.RawMessage) error {
 	target.OriginalSource = nil
 	if service.originalSources == nil {
 		return nil
@@ -88,7 +88,7 @@ func (service *CurrentApplicationStartService) captureAdhocSource(ctx context.Co
 	if err != nil {
 		return UnsupportedStartRefused(RefusalSnapshotInvalid)
 	}
-	ref, err := service.originalSources.CaptureOriginalRootSource(ctx, RootSourceCaptureRequest{ProjectID: objectids.ProjectIDFromInt64(project), ActorID: actor, VersionDetails: raw})
+	ref, err := service.originalSources.CaptureOriginalRootSource(ctx, RootSourceCaptureRequest{ProjectID: project, ActorID: actor, VersionDetails: raw})
 	if err != nil {
 		return originalSourceCaptureError(err)
 	}

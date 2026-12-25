@@ -217,7 +217,7 @@ async function startTurn(
   },
 ): Promise<void> {
   const body: Record<string, unknown> = {
-    project_id: Number(input.projectId),
+    project_id: input.projectId,
     conversation_uuid: input.conversation.uuid,
     participant_id: Number(input.participantId),
     question_id: randomUUID(),
@@ -419,7 +419,7 @@ test('a toolkit in the conversation is offered to a bare-model turn, and the ope
       // `elitea_tools` on, and `project_id` is what scopes that join.
       {
         entity_name: 'toolkit',
-        entity_meta: { id: toolkit.toolkitId, project_id: Number(projectId), name: toolkitName },
+        entity_meta: { id: toolkit.toolkitId, project_id: projectId, name: toolkitName },
       },
     ]);
     const model = participants.find((participant) => participant.entityName === 'dummy');
@@ -556,7 +556,7 @@ test('an agent in the conversation is offered to a bare-model turn as a tool, an
       // agent offered to nobody, so that variant would assert an absence.
       {
         entity_name: 'application',
-        entity_meta: { id: agent.id, project_id: Number(projectId), name: agentName },
+        entity_meta: { id: agent.id, project_id: projectId, name: agentName },
         entity_settings: { version_id: agent.versionId },
       },
     ]);

@@ -758,11 +758,11 @@ func (h *Handler) writeGroupFailure(w http.ResponseWriter, r *http.Request, err 
 	case errors.As(err, &roleMissing):
 		writeError(w, http.StatusConflict, "invalidValue",
 			"the binding grants the role "+strconv.Quote(roleMissing.RoleName)+
-				" on project "+strconv.Itoa(int(roleMissing.ProjectID.Int64()))+
+				" on project "+roleMissing.ProjectID.String()+
 				", and that project has no such role; re-author the binding")
 	case errors.As(err, &unknownProject):
 		writeError(w, http.StatusConflict, "invalidValue",
-			"the binding names project "+strconv.Itoa(int(unknownProject.ProjectID.Int64()))+", which does not exist")
+			"the binding names project "+unknownProject.ProjectID.String()+", which does not exist")
 	default:
 		slog.Error("SCIM: "+operation+" failed", "err", err)
 		writeError(w, http.StatusInternalServerError, "", "the directory could not be reached")

@@ -178,7 +178,7 @@ func approvalTx(executor sqlExecutor) (pgx.Tx, error) {
 // and writes nothing, when the wait already has a row of this phase: a
 // replayed write is a no-op, and a second decision is the caller's conflict.
 func recordApproval(ctx context.Context, executor sqlExecutor, entry approvalEntry) (bool, error) {
-	if entry.ProjectID <= 0 || entry.ExecutionID == "" || entry.InterruptID == "" ||
+	if !entry.ProjectID.Valid() || entry.ExecutionID == "" || entry.InterruptID == "" ||
 		entry.Path == "" || entry.Phase == "" || entry.Outcome == "" {
 		return false, errors.New("approval ledger entry is incomplete")
 	}
@@ -271,7 +271,6 @@ RETURNING id`,
 	if err := appender.Append(ctx, tx, securityaudit.SecurityEvent{
 		ID:              eventID.String(),
 		Type:            securityaudit.TypeAgentApproval,
-		TenantProjectID: entry.ProjectID,
 		Action:          "agent.approval." + entry.Outcome,
 		Effect:          approvalEffect(entry.Outcome),
 		Reasons:         reasons,
@@ -285,7 +284,7 @@ RETURNING id`,
 		ToolName:        auditText(entry.Call.ToolName),
 		ToolkitName:     auditText(firstNonEmpty(entry.Call.ToolkitName, entry.Call.ToolkitType)),
 		ArgumentsDigest: digest,
-	}); err != nil {
+	}.InProject(uuid.UUID(entry.ProjectID))); err != nil {
 		return false, fmt.Errorf("mirror approval to the security audit outbox: %w", err)
 	}
 	return true, nil

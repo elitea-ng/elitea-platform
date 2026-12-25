@@ -62,13 +62,14 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 
 import { BASE_URL } from '../../playwright.config';
+import { testGuid } from '../../scripts/lib/test-guids.mjs';
 
 /** The toolkit `seed-index` provisions — see `index.streaming.spec.ts`. */
-const TOOLKIT_ID = '9002';
+const TOOLKIT_ID = testGuid(9002);
 const BUCKET = 'elitea-artifacts';
 
-const INDEX_META_RE = /\/elitea_core\/index_meta\/prompt_lib\/(\d+)\/\d+/;
-const START_RE = /\/elitea_core\/test_toolkit_tool\/prompt_lib\/(\d+)/;
+const INDEX_META_RE = /\/elitea_core\/index_meta\/prompt_lib\/([0-9a-f-]{36})\/[0-9a-f-]{36}/;
+const START_RE = /\/elitea_core\/test_toolkit_tool\/prompt_lib\/([0-9a-f-]{36})/;
 
 /** One stored index row, as `GET index_meta` answers it. */
 type StoredIndex = { readonly id?: string; readonly metadata?: Record<string, unknown> };
@@ -420,7 +421,7 @@ test('the asynchronous index start refuses every tool but index_data, and admits
   const searchAttempt = await page.request.post(`${BASE_URL}/api/v2/elitea_core/test_toolkit_tool/prompt_lib/${projectId}?await_response=false`, {
     data: {
       tool_name: 'search_index',
-      toolkit_config: { toolkit_id: Number(TOOLKIT_ID) },
+      toolkit_config: { toolkit_id: TOOLKIT_ID },
       tool_params: { query: 'anything' },
     },
     timeout: 30_000,
@@ -444,7 +445,7 @@ test('the asynchronous index start refuses every tool but index_data, and admits
   const indexAttempt = await page.request.post(`${BASE_URL}/api/v2/elitea_core/test_toolkit_tool/prompt_lib/${projectId}?await_response=false&execution_contract=index.ingest.v1`, {
     data: {
       tool_name: 'index_data',
-      toolkit_config: { toolkit_id: Number(TOOLKIT_ID) },
+      toolkit_config: { toolkit_id: TOOLKIT_ID },
       tool_params: { index_name: uniqueIndexName() },
     },
     timeout: 60_000,

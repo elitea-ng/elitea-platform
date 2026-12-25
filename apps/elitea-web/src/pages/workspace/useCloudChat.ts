@@ -35,7 +35,7 @@ import { useChatPageData } from '@/pages/chat/useChatPageData';
 
 import { cloudPrompt, continueBody, hitlBody, markDecided, type CloudPrompt, type HitlDecision } from './cloudPrompts';
 import { threadAgentsOf } from './useEnsureConversation';
-import { wireId } from '@elitea/client-core/ids';
+
 
 const SERVER_POLL_MS = 3000;
 
@@ -221,7 +221,7 @@ export function useCloudChat({ conversationId, workspace, active, mayChat }: Clo
         conversationUuid: uuid,
         contract: conversationApi.contracts.application,
         body: {
-          project_id: wireId(projectId),
+          project_id: projectId,
           conversation_uuid: uuid,
           question_id: questionId,
           interaction_uuid: crypto.randomUUID(),

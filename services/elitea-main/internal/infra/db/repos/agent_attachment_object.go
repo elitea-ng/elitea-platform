@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"strconv"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
@@ -101,7 +100,7 @@ func (repository *CurrentAttachmentObjectRepository) ReadAttachmentObject(
 			"current attachment object repository is unavailable",
 		)
 	}
-	if projectID <= 0 || bucket == "" || name == "" || maxBytes <= 0 {
+	if !projectID.Valid() || bucket == "" || name == "" || maxBytes <= 0 {
 		return storage.AttachmentObjectRecord{}, storage.ErrContentNotFound
 	}
 
@@ -118,7 +117,7 @@ func (repository *CurrentAttachmentObjectRepository) ReadAttachmentObject(
 		return storage.AttachmentObjectRecord{}, &storage.AttachmentUnreadableError{Reason: extract.ReasonTooLarge}
 	}
 
-	ref, err := storage.NewObjectRef(strconv.FormatInt(projectID.Int64(), 10), bucket, name)
+	ref, err := storage.NewObjectRef(projectID.String(), bucket, name)
 	if err != nil {
 		// A key the metadata row holds but NewObjectRef refuses is a row whose
 		// bytes nothing can address — the same condition the admission path
@@ -167,7 +166,7 @@ func (repository *CurrentAttachmentObjectRepository) attachmentObjectRow(
 	bucket string,
 	name string,
 ) (ObjectRow, error) {
-	if projectID <= 0 || bucket == "" || name == "" {
+	if !projectID.Valid() || bucket == "" || name == "" {
 		return ObjectRow{}, storage.ErrContentNotFound
 	}
 	bucketRow, err := repository.buckets.GetBucket(ctx, projectID, bucket)

@@ -32,8 +32,8 @@ func (f *fakeHands) Skip(_ context.Context, _ objectids.ProjectID, _ int64, _ st
 }
 
 const (
-	handURL = "/api/v2/elitea_core/local_turn_hand_floor/prompt_lib/1/0123456789abcdef0123456789abcdef"
-	skipURL = "/api/v2/elitea_core/local_turn_hand_floor_skip/prompt_lib/1/6f1c2d3e-4a5b-4c6d-8e7f-901234567890"
+	handURL = "/api/v2/elitea_core/local_turn_hand_floor/prompt_lib/00000000-0000-0000-0000-000000000001/0123456789abcdef0123456789abcdef"
+	skipURL = "/api/v2/elitea_core/local_turn_hand_floor_skip/prompt_lib/00000000-0000-0000-0000-000000000001/6f1c2d3e-4a5b-4c6d-8e7f-901234567890"
 )
 
 func TestHandFloorPassesTheTurnAndAnswersTheWorkersShape(t *testing.T) {

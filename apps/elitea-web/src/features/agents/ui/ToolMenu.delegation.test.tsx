@@ -35,8 +35,8 @@ const DB: DelegationItem = { kind: 'toolkit', name: 'toolkit:13' };
 
 function preview(overrides: Partial<DelegationPreview> = {}): DelegationPreview {
   return {
-    callee_application_id: 7,
-    callee_version_id: 100,
+    callee_application_id: '00000007-0000-4000-8001-000000000000',
+    callee_version_id: '00000100-0000-4000-8001-000000000000',
     callee_name: 'Other Bot',
     digest: 'abc',
     items: [GIT, GIT_PUSH, DB],
@@ -51,10 +51,10 @@ function preview(overrides: Partial<DelegationPreview> = {}): DelegationPreview 
 function pendingGrant(overrides: Partial<DelegationGrant> = {}): DelegationGrant {
   return {
     id: 5,
-    caller_application_id: 42,
-    callee_application_id: 7,
+    caller_application_id: '00000042-0000-4000-8001-000000000000',
+    callee_application_id: '00000007-0000-4000-8001-000000000000',
     edge_kind: 'agent_tool',
-    callee_version_id: 100,
+    callee_version_id: '00000100-0000-4000-8001-000000000000',
     state: 'pending',
     legacy: false,
     governed: false,
@@ -72,14 +72,14 @@ function pendingGrant(overrides: Partial<DelegationGrant> = {}): DelegationGrant
 
 function applicationDetail() {
   return {
-    id: '42',
+    id: '00000042-0000-4000-8001-000000000000',
     name: 'Helper Bot',
     description: '',
     icon: '',
     owner_id: 'user-1',
     created_at: '2026-01-01T00:00:00Z',
     versions: [],
-    version_details: { id: '100', application_id: '42', name: 'base', status: 'draft', tools: [], meta: {} },
+    version_details: { id: '00000100-0000-4000-8001-000000000000', application_id: '00000042-0000-4000-8001-000000000000', name: 'base', status: 'draft', tools: [], meta: {} },
   };
 }
 
@@ -93,7 +93,7 @@ function renderMenu(onToolsChanged: () => void) {
           defaultMode={DEFAULT_COLOR_SCHEME}
         >
           <ToolMenu
-            applicationId={42}
+            applicationId={'00000042-0000-4000-8001-000000000000'}
             onToolsChanged={onToolsChanged}
           />
         </ThemeProvider>
@@ -124,7 +124,7 @@ function serve(options: { readonly preview: DelegationPreview | 'unreadable'; re
       const url = new URL(info.request.url);
       if (url.searchParams.get('agents_type') !== 'classic') return { rows: [], total: 0, page: 0, page_size: 20, total_pages: 0 };
       return {
-        rows: [{ id: '7', name: 'Other Bot', owner_id: 'user-1', created_at: '2026-01-01T00:00:00Z', updated_at: '2026-01-01T00:00:00Z', is_forked: false, meta: {}, has_interrupt: false, tags: [] }],
+        rows: [{ id: '00000007-0000-4000-8001-000000000000', name: 'Other Bot', owner_id: 'user-1', created_at: '2026-01-01T00:00:00Z', updated_at: '2026-01-01T00:00:00Z', is_forked: false, meta: {}, has_interrupt: false, tags: [] }],
         total: 1,
         page: 0,
         page_size: 20,
@@ -140,7 +140,7 @@ function serve(options: { readonly preview: DelegationPreview | 'unreadable'; re
   server.use(
     getUpdateApplicationRelationMockHandler(() => {
       calls.relations += 1;
-      return { application_id: '42', version_id: '100', has_relation: true };
+      return { application_id: '00000042-0000-4000-8001-000000000000', version_id: '00000100-0000-4000-8001-000000000000', has_relation: true };
     }),
   );
   server.use(getListDelegationGrantsMockHandler({ grants: options.grants ?? [pendingGrant()] }));

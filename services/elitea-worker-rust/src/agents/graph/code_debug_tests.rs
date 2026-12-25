@@ -1,5 +1,6 @@
 use super::super::code::CodeProvenance;
 use super::*;
+use elitea_object_ids::ProjectId;
 use serde_json::json;
 fn invocation(source: &str) -> CodeInvocation<'_> {
     CodeInvocation {
@@ -109,20 +110,20 @@ fn reference_requires_exact_digest_size_project_and_opaque_key() {
     let (intent, _) = snapshot(&invocation("7"), &original_visit(), &[7; 32], 1, &[5; 32]).unwrap();
     let mut reference = CodeDebugArtifactReference {
         schema_version: ARTIFACT_SCHEMA.into(),
-        project_id: 7,
+        project_id: ProjectId::from_test_number(7),
         bucket: "code-debug".into(),
         name: format!("{}.json", "a".repeat(64)),
         media_type: "application/json".into(),
         byte_length: intent.byte_length,
         sha256: intent.snapshot_sha256.clone(),
     };
-    assert!(reference.matches(&intent, 7));
-    assert!(!reference.matches(&intent, 8));
+    assert!(reference.matches(&intent, ProjectId::from_test_number(7)));
+    assert!(!reference.matches(&intent, ProjectId::from_test_number(8)));
     reference.byte_length += 1;
-    assert!(!reference.matches(&intent, 7));
+    assert!(!reference.matches(&intent, ProjectId::from_test_number(7)));
     reference.byte_length = intent.byte_length;
     reference.sha256 = "a".repeat(64);
-    assert!(!reference.matches(&intent, 7));
+    assert!(!reference.matches(&intent, ProjectId::from_test_number(7)));
 }
 #[test]
 fn trace_refuses_payload_fields_and_links_after_failed_export() {
@@ -147,7 +148,7 @@ fn trace_refuses_payload_fields_and_links_after_failed_export() {
     proof.status = "denied".into();
     proof.artifact = Some(CodeDebugArtifactReference {
         schema_version: ARTIFACT_SCHEMA.into(),
-        project_id: 7,
+        project_id: ProjectId::from_test_number(7),
         bucket: "code-debug".into(),
         name: format!("{}.json", "c".repeat(64)),
         media_type: "application/json".into(),
@@ -270,14 +271,14 @@ fn malformed_unicode_artifact_names_fail_without_panicking() {
     ] {
         let reference = CodeDebugArtifactReference {
             schema_version: ARTIFACT_SCHEMA.into(),
-            project_id: 7,
+            project_id: ProjectId::from_test_number(7),
             bucket: "code-debug".into(),
             name,
             media_type: "application/json".into(),
             byte_length: intent.byte_length,
             sha256: intent.snapshot_sha256.clone(),
         };
-        assert!(!reference.matches(&intent, 7));
+        assert!(!reference.matches(&intent, ProjectId::from_test_number(7)));
         let proof = CodeDebugProof {
             revision: 1,
             original_visit: original_visit(),

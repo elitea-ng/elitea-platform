@@ -7,7 +7,7 @@
  * request and are not touched. A project with no default, or a read that failed, leaves an ordinary new chat.
  */
 import type { NewChatTemplateRequest } from '@/shared/lib/createdParticipantChannel';
-import { wireId, type ChatId, type ProjectId } from '@elitea/client-core/ids';
+import type { ChatId, ProjectId } from '@elitea/client-core/ids';
 import { useEffect, useRef, useState } from 'react';
 
 import { useChatTemplates } from '@/entities/chat-template';
@@ -81,7 +81,7 @@ export function useApplyChatTemplate(params: {
       addParticipant,
       createConversation: current.createConversation,
       pinSkill: async (conversationKey, skillId) => {
-        await pin({ conversationId: conversationKey, request: { skill_id: wireId(skillId) } });
+        await pin({ conversationId: conversationKey, request: { skill_id: skillId } });
       },
       isCurrent: () => !token.cancelled,
     }).then((outcome) => {

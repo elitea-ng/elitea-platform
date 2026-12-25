@@ -28,7 +28,7 @@ function renderButton(props: Partial<ComponentProps<typeof SaveNewVersionButton>
   return render(
     <QueryClientProvider client={queryClient}>
       <SaveNewVersionButton
-        applicationId="3"
+        applicationId={'00000003-0000-4000-8001-000000000000'}
         projectId="p1"
         existingVersionNames={['base', 'v1']}
         version={{ instructions: 'Be helpful' }}
@@ -60,7 +60,7 @@ describe('SaveNewVersionButton', () => {
     server.use(
       getSaveApplicationNewVersionMockHandler(() => {
         requestCount += 1;
-        return { id: '9', application_id: '3', name: 'base', status: 'draft' };
+        return { id: '9', application_id: '00000003-0000-4000-8001-000000000000', name: 'base', status: 'draft' };
       }),
     );
     const user = userEvent.setup();
@@ -76,7 +76,7 @@ describe('SaveNewVersionButton', () => {
     server.use(
       getSaveApplicationNewVersionMockHandler({
         id: '9',
-        application_id: '3',
+        application_id: '00000003-0000-4000-8001-000000000000',
         name: 'v2',
         status: 'draft',
         instructions: 'Be helpful',

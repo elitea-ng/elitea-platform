@@ -53,7 +53,7 @@ func requireOne(t *testing.T, got []accesssignal.Refusal, kind accesssignal.Kind
 	}
 	r := got[0]
 	if r.Kind != kind || r.Reason != reason || r.Stage != stage || r.Plane != nativeapi.SignalPlane ||
-		r.ProjectID != 0 || r.UserID != 0 || r.ClientKey != nativeClientKey {
+		r.ProjectID.Valid() || r.UserID != 0 || r.ClientKey != nativeClientKey {
 		t.Fatalf("signal = %+v, want %s %s%s", r, kind, reason, stage)
 	}
 	if reason != "" && !slices.Contains(nativeapi.SignalReasons, reason) {

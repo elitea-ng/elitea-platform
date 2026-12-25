@@ -51,7 +51,7 @@ func linkedAppend(t *testing.T, pool *pgxpool.Pool, signer LinkSigner, projectID
 // rows' recorded_at of epochs 2 and 3.
 func threeEpochs(t *testing.T, pool *pgxpool.Pool, signer LinkSigner, projectID int64) {
 	t.Helper()
-	partition := PartitionFor(objectids.ProjectIDFromInt64(projectID))
+	partition := PartitionFor(objectids.ProjectIDFromTestNumber(uint64(projectID)))
 	first := linkedAppend(t, pool, signer, projectID, 0, time.Now())
 	linkedAppend(t, pool, signer, projectID, 1, time.Now())
 	linkedAppend(t, pool, signer, projectID, 2, time.Now())
@@ -75,6 +75,7 @@ type storedLink struct {
 }
 
 func linkRowOf(t *testing.T, pool *pgxpool.Pool, partition string, epoch int64) storedLink {
+	partition = part(partition)
 	t.Helper()
 	var (
 		l   storedLink
@@ -93,6 +94,7 @@ SELECT id, recorded_at, canonical FROM elitea_runtime.security_signals
 }
 
 func countLinks(t *testing.T, pool *pgxpool.Pool, partition string, epoch int64) int {
+	partition = part(partition)
 	t.Helper()
 	var n int
 	if err := pool.QueryRow(context.Background(), `
@@ -104,6 +106,7 @@ SELECT count(*) FROM elitea_runtime.security_signals
 }
 
 func verifyPartition(t *testing.T, pool *pgxpool.Pool, partition string, keys LinkKeySource) PartitionReport {
+	partition = part(partition)
 	t.Helper()
 	ctx := context.Background()
 	tx, err := pool.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly})
@@ -141,6 +144,7 @@ func sameStarts(got []EpochStart, want ...EpochStart) bool {
 // backdate moves recorded_at of an epoch back by days, with the triggers
 // off: recorded_at is outside the chained form, so the chain is unchanged.
 func backdate(t *testing.T, pool *pgxpool.Pool, partition string, epoch int64, days int) {
+	partition = part(partition)
 	t.Helper()
 	asSuperuser(t, pool, `UPDATE elitea_runtime.security_signals
    SET recorded_at = recorded_at - make_interval(days => $3)
@@ -153,6 +157,7 @@ func backdate(t *testing.T, pool *pgxpool.Pool, partition string, epoch int64, d
 // the sweeper it keeps an epoch's link while the epoch before it still
 // holds a signal (a legal hold keeps it).
 func sweepDelete(t *testing.T, pool *pgxpool.Pool, partition string, epoch int64, batch int) int64 {
+	partition = part(partition)
 	t.Helper()
 	tag, err := pool.Exec(context.Background(), `
 	WITH doomed AS (
@@ -181,6 +186,7 @@ func sweepDelete(t *testing.T, pool *pgxpool.Pool, partition string, epoch int64
 // with the triggers off: what a party holding the database credential who
 // rewrites a whole epoch consistently does.
 func rechain(t *testing.T, pool *pgxpool.Pool, partition string, epoch int64) {
+	partition = part(partition)
 	t.Helper()
 	ctx := context.Background()
 	rows, err := pool.Query(ctx, `SELECT id, canonical FROM elitea_runtime.security_signals
@@ -214,6 +220,7 @@ func rechain(t *testing.T, pool *pgxpool.Pool, partition string, epoch int64) {
 // rewriteLink replaces the chained form of a link row and rechains its
 // epoch.
 func rewriteLink(t *testing.T, pool *pgxpool.Pool, partition string, epoch int64, mutate func(*LinkCanonical)) storedLink {
+	partition = part(partition)
 	t.Helper()
 	l := linkRowOf(t, pool, partition, epoch)
 	mutate(&l.canonical)
@@ -279,7 +286,7 @@ func TestEpochLinkTamperingIsFound(t *testing.T) {
 	}{
 		"last row of a closed epoch removed": {
 			tamper: func(t *testing.T, pool *pgxpool.Pool) {
-				asSuperuser(t, pool, `DELETE FROM elitea_runtime.security_signals WHERE partition = '42' AND epoch = 1 AND partition_seq = 3`)
+				asSuperuser(t, pool, `DELETE FROM elitea_runtime.security_signals WHERE partition = '00000000-0000-0000-0000-000000000042' AND epoch = 1 AND partition_seq = 3`)
 			},
 			epoch: 1, seq: 3, reason: "ends at partition_seq 2",
 		},
@@ -287,7 +294,7 @@ func TestEpochLinkTamperingIsFound(t *testing.T) {
 			tamper: func(t *testing.T, pool *pgxpool.Pool) {
 				asSuperuser(t, pool, `UPDATE elitea_runtime.security_signals
    SET canonical = convert_to(replace(convert_from(canonical, 'UTF8'), '"n:2"', '"n:9"'), 'UTF8')
- WHERE partition = '42' AND epoch = 1 AND partition_seq = 3`)
+ WHERE partition = '00000000-0000-0000-0000-000000000042' AND epoch = 1 AND partition_seq = 3`)
 				rechain(t, pool, "42", 1)
 			},
 			epoch: 1, seq: 3, reason: "head hash differs",
@@ -303,7 +310,7 @@ func TestEpochLinkTamperingIsFound(t *testing.T) {
 				rewriteLink(t, pool, "42", 2, func(c *LinkCanonical) {
 					sig, _ := other.SignEpochLink(func(keyID string) []byte {
 						h := testPrevHash()
-						return LinkSignedBytes("42", 1, 2, h, 3, keyID)
+						return LinkSignedBytes(part("42"), 1, 2, h, 3, keyID)
 					})
 					c.Link.Signature = base64.StdEncoding.EncodeToString(sig.Bytes)
 				})
@@ -318,7 +325,7 @@ func TestEpochLinkTamperingIsFound(t *testing.T) {
 		},
 		"link removed": {
 			tamper: func(t *testing.T, pool *pgxpool.Pool) {
-				asSuperuser(t, pool, `DELETE FROM elitea_runtime.security_signals WHERE partition = '42' AND epoch = 2 AND partition_seq = 1`)
+				asSuperuser(t, pool, `DELETE FROM elitea_runtime.security_signals WHERE partition = '00000000-0000-0000-0000-000000000042' AND epoch = 2 AND partition_seq = 1`)
 			},
 			epoch: 2, seq: 1, reason: "row missing",
 		},
@@ -327,13 +334,13 @@ func TestEpochLinkTamperingIsFound(t *testing.T) {
 		// while the epoch below it holds signals is a break.
 		"middle epoch deleted": {
 			tamper: func(t *testing.T, pool *pgxpool.Pool) {
-				asSuperuser(t, pool, `DELETE FROM elitea_runtime.security_signals WHERE partition = '42' AND epoch = 2`)
+				asSuperuser(t, pool, `DELETE FROM elitea_runtime.security_signals WHERE partition = '00000000-0000-0000-0000-000000000042' AND epoch = 2`)
 			},
 			epoch: 2, seq: 0, reason: "missing while an earlier epoch with signals is stored",
 		},
 		"middle epoch cut short": {
 			tamper: func(t *testing.T, pool *pgxpool.Pool) {
-				asSuperuser(t, pool, `DELETE FROM elitea_runtime.security_signals WHERE partition = '42' AND epoch = 2 AND partition_seq = (SELECT max(partition_seq) FROM elitea_runtime.security_signals WHERE partition = '42' AND epoch = 2)`)
+				asSuperuser(t, pool, `DELETE FROM elitea_runtime.security_signals WHERE partition = '00000000-0000-0000-0000-000000000042' AND epoch = 2 AND partition_seq = (SELECT max(partition_seq) FROM elitea_runtime.security_signals WHERE partition = '00000000-0000-0000-0000-000000000042' AND epoch = 2)`)
 			},
 			epoch: 2, reason: "the link records length",
 		},
@@ -386,7 +393,7 @@ func TestEpochLinkWithoutASigningKey(t *testing.T) {
 	first := linkedAppend(t, pool, nil, 44, 0, time.Now())
 	appender := NewAppenderWith(AppenderConfig{
 		Meter: meter, Signer: failingSigner{},
-		Now: func() time.Time { return EpochBoundary("44", first.RecordedAt) },
+		Now: func() time.Time { return EpochBoundary(part("44"), first.RecordedAt) },
 	})
 	var row Row
 	if err := pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
@@ -435,27 +442,27 @@ func linkCounts(t *testing.T, reader *sdkmetric.ManualReader) map[string]int64 {
 func TestLegacyEpochsVerify(t *testing.T) {
 	pool := newLedgerPool(t, 4)
 	appendMany(t, pool, 45, 3, 3)
-	rotateEpoch(t, pool, "45") // a rotation before E0.7b: no link
+	rotateEpoch(t, pool, "00000000-0000-0000-0000-000000000045") // a rotation before E0.7b: no link
 	appendMany(t, pool, 45, 2, 2)
 	linkedAppend(t, pool, linkKey, 45, 9, time.Now())
 	var start time.Time
 	if err := pool.QueryRow(context.Background(), `SELECT recorded_at FROM elitea_runtime.security_signals
- WHERE partition = '45' AND epoch = 2 AND partition_seq = 1`).Scan(&start); err != nil {
+ WHERE partition = '00000000-0000-0000-0000-000000000045' AND epoch = 2 AND partition_seq = 1`).Scan(&start); err != nil {
 		t.Fatal(err)
 	}
-	linkedAppend(t, pool, linkKey, 45, 10, EpochBoundary("45", start))
+	linkedAppend(t, pool, linkKey, 45, 10, EpochBoundary(part("45"), start))
 	report := verifyPartition(t, pool, "45", linkKey)
 	if !report.Verified() || !sameStarts(starts(report), StartGenesis, StartLegacy, LinkSigned) {
 		t.Fatalf("legacy then linked: %+v", report)
 	}
 	// The legacy epoch pruned: the linked epoch still verifies.
-	asSuperuser(t, pool, `DELETE FROM elitea_runtime.security_signals WHERE partition = '45' AND epoch = 1`)
+	asSuperuser(t, pool, `DELETE FROM elitea_runtime.security_signals WHERE partition = '00000000-0000-0000-0000-000000000045' AND epoch = 1`)
 	if report := verifyPartition(t, pool, "45", linkKey); !report.Verified() {
 		t.Fatalf("legacy epoch 1 pruned: %+v", report)
 	}
 
 	// An epoch with no link after a linked epoch is a break.
-	rotateEpoch(t, pool, "45")
+	rotateEpoch(t, pool, "00000000-0000-0000-0000-000000000045")
 	appendMany(t, pool, 45, 1, 1)
 	report = verifyPartition(t, pool, "45", linkKey)
 	if b := report.Break; b == nil || b.Epoch != 4 || b.PartitionSeq != 1 || !strings.Contains(b.Reason, "does not start with an epoch link") {
@@ -468,7 +475,7 @@ func TestLegacyEpochsVerify(t *testing.T) {
 func TestConcurrentAppendsRotateOnce(t *testing.T) {
 	pool := newLedgerPool(t, 8)
 	first := linkedAppend(t, pool, linkKey, 46, 0, time.Now())
-	at := EpochBoundary("46", first.RecordedAt)
+	at := EpochBoundary(part("46"), first.RecordedAt)
 	var wg sync.WaitGroup
 	errs := make(chan error, 8)
 	for i := range 8 {
@@ -511,11 +518,11 @@ func TestUnlinkedEpochAfterPrunedLinksIsABreak(t *testing.T) {
 	// A credential holder moves the head on with no link and writes a
 	// signal, then removes the linked epochs, as if retention had.
 	if _, err := pool.Exec(ctx, `UPDATE elitea_runtime.security_signal_heads
-   SET epoch = epoch + 1, last_seq = 0, last_hash = decode(repeat('00', 32), 'hex') WHERE partition = '47'`); err != nil {
+   SET epoch = epoch + 1, last_seq = 0, last_hash = decode(repeat('00', 32), 'hex') WHERE partition = '00000000-0000-0000-0000-000000000047'`); err != nil {
 		t.Fatal(err)
 	}
 	appendMany(t, pool, 47, 1, 1)
-	asSuperuser(t, pool, `DELETE FROM elitea_runtime.security_signals WHERE partition = '47' AND epoch < 4`)
+	asSuperuser(t, pool, `DELETE FROM elitea_runtime.security_signals WHERE partition = '00000000-0000-0000-0000-000000000047' AND epoch < 4`)
 	report := verifyPartition(t, pool, "47", linkKey)
 	if b := report.Break; b == nil || b.Epoch != 4 || b.PartitionSeq != 1 || !strings.Contains(b.Reason, "links begin at epoch 2") {
 		t.Fatalf("unlinked epoch after pruned links: %+v", report)

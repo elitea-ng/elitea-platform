@@ -92,7 +92,7 @@ describe('ApplicationCatalog', () => {
         id: 1,
         user_id: 7,
         user_email: 'requester@example.com',
-        project_id: 1,
+        project_id: '00000001-0000-4000-8001-000000000000',
         issue_type: 'Inventory',
         entity_id: 'inventory',
         description: 'I need this',

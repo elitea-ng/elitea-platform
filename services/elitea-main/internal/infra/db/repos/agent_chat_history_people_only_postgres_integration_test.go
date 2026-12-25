@@ -10,6 +10,7 @@ package repos
 
 import (
 	"encoding/json"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"testing"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/db/sqlcgen"
@@ -25,7 +26,7 @@ func TestPostgresChatHistoryCarriesAPeopleOnlyPostAndNotAFailedQuestion(t *testi
 INSERT INTO chat_participants (id, uuid, entity_name, entity_meta, meta) VALUES
     (27, '90000000-0000-4000-8000-000000001970', 'user', '{"id":12}'::jsonb, '{"user_name":"Sam"}'::json);
 INSERT INTO chat_participant_mapping (conversation_id, participant_id, entity_settings, created_at) VALUES
-    (1, 27, '{}'::jsonb, now() AT TIME ZONE 'UTC');`); err != nil {
+    ('10000000-0000-4000-8000-000000000031', 27, '{}'::jsonb, now() AT TIME ZONE 'UTC');`); err != nil {
 		t.Fatal(err)
 	}
 	// Turn one, a failed question of the asker (no completed reply), a
@@ -92,17 +93,17 @@ func TestPostgresAdhocChatHistoryCarriesAPeopleOnlyPost(t *testing.T) {
 	tx := beginCurrentAgentAttachmentTx(t, pool)
 	queries := sqlcgen.New(tx)
 
-	first := insertPostgresHistoryGroupIn(t, tx, 2, 1970011, 20, 0, "check the build", 4)
-	insertPostgresHistoryGroupIn(t, tx, 2, 1970012, 23, first, "It is green.", 3)
-	insertPostgresHistoryGroupIn(t, tx, 2, 1970013, 20, 0, "unanswered", 2)
-	insertPostgresHistoryGroupIn(t, tx, 2, 1970014, 20, 0, "@Sam lunch?", 1)
+	first := insertPostgresHistoryGroupIn(t, tx, continuationAdhocChatID, 1970011, 20, 0, "check the build", 4)
+	insertPostgresHistoryGroupIn(t, tx, continuationAdhocChatID, 1970012, 23, first, "It is green.", 3)
+	insertPostgresHistoryGroupIn(t, tx, continuationAdhocChatID, 1970013, 20, 0, "unanswered", 2)
+	insertPostgresHistoryGroupIn(t, tx, continuationAdhocChatID, 1970014, 20, 0, "@Sam lunch?", 1)
 	if _, err := tx.Exec(t.Context(), `UPDATE chat_message_group SET meta = '{"people_only":true}'::jsonb WHERE id = 1970014`); err != nil {
 		t.Fatal(err)
 	}
 	target, err := queries.ResolveCurrentAdhocTurn(t.Context(), sqlcgen.ResolveCurrentAdhocTurnParams{
-		ActorUserID: 11, TargetParticipantID: 0, ProjectID: 1,
-		QuestionID:       mustCurrentPGUUID(t, "50000000-0000-4000-8000-000000001971"),
-		ConversationUuid: mustCurrentPGUUID(t, "10000000-0000-4000-8000-000000000032"),
+		ActorUserID: 11, TargetParticipantID: 0, ProjectID: objectids.PG(objectids.ProjectIDFromTestNumber(1)),
+		QuestionID:     mustCurrentPGUUID(t, "50000000-0000-4000-8000-000000001971"),
+		ConversationID: pgConversationID(mustCurrentPGUUID(t, "10000000-0000-4000-8000-000000000032")),
 	})
 	if err != nil {
 		t.Fatalf("resolve ad-hoc turn: %v", err)

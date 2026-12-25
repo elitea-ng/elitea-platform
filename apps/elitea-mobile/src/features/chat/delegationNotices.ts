@@ -1,4 +1,5 @@
 import { missingNames, parseDelegationNotices, type DelegationNotice } from '@elitea/client-core/stream';
+import { parseObjectId, type ObjectId } from '@/api/ids';
 
 /**
  * A refused or narrowed delegation of a cloud answer (client contract 1.60,
@@ -13,8 +14,9 @@ import { missingNames, parseDelegationNotices, type DelegationNotice } from '@el
  * `callee` (the called agent's id) puts that edge first and marks it, so the person lands on the
  * grant the notice is about; `name` titles the screen with the caller.
  */
-export const delegationReviewHref = (callerId: number, calleeId?: number, callerName?: string): string => {
-  const query = [calleeId === undefined || !Number.isSafeInteger(calleeId) || calleeId < 1 ? '' : `callee=${calleeId}`, callerName === undefined ? '' : `name=${encodeURIComponent(callerName)}`].filter((part) => part !== '');
+export const delegationReviewHref = (callerId: ObjectId, calleeId?: unknown, callerName?: string): string => {
+  const callee = parseObjectId(calleeId);
+  const query = [callee === null ? '' : `callee=${callee}`, callerName === undefined ? '' : `name=${encodeURIComponent(callerName)}`].filter((part) => part !== '');
   return query.length === 0 ? `/agent-delegations/${callerId}` : `/agent-delegations/${callerId}?${query.join('&')}`;
 };
 

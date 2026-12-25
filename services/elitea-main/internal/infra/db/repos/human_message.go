@@ -8,6 +8,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	agentexecutionapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/agentexecution"
 	executionapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/execution"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/db/sqlcgen"
@@ -60,11 +61,11 @@ func (repo *HumanMessageRepo) PostHumanMessage(ctx context.Context, message agen
 			_ = tx.Rollback(context.WithoutCancel(ctx))
 		}
 	}()
-	if err := tenant.BindProject(ctx, tx, tenant.Project{ID: message.ProjectID.Int64()}); err != nil {
+	if err := tenant.BindProject(ctx, tx, tenant.Project{ID: message.ProjectID}); err != nil {
 		return false, fmt.Errorf("bind human message project: %w", err)
 	}
 	queries := sqlcgen.New(tx)
-	conversationID, err := queries.LockCurrentAgentConversation(ctx, conversationUUID)
+	conversationID, err := queries.LockCurrentAgentConversation(ctx, pgID[objectids.ConversationID](conversationUUID))
 	if errors.Is(err, pgx.ErrNoRows) {
 		return false, agentexecutionapp.UnsupportedStartRefused(agentexecutionapp.RefusalConversationGone)
 	}
@@ -80,7 +81,7 @@ FROM chat_participant_mapping AS mapping
 JOIN chat_participants AS participant ON participant.id = mapping.participant_id
 WHERE mapping.conversation_id = $1
   AND participant.entity_name = 'user'
-  AND (participant.entity_meta ->> 'id')::bigint = $2::bigint
+  AND participant.entity_meta ->> 'id' = $2::bigint::text
 LIMIT 1`, conversationID, message.AuthorUserID).Scan(&authorID)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return false, agentexecutionapp.UnsupportedStartRefused(agentexecutionapp.RefusalSenderNotParticipant)
@@ -94,7 +95,8 @@ LIMIT 1`, conversationID, message.AuthorUserID).Scan(&authorID)
 	// the insert. Only a replay of this very post by its sender stores nothing;
 	// an id that started a turn (a reply group, an addressee) or belongs to
 	// another sender or conversation is a conflict, never "posted, no turn".
-	var existingAuthor, existingConversation int32
+	var existingAuthor int32
+	var existingConversation objectids.ConversationID
 	var startedTurn bool
 	err = tx.QueryRow(ctx, `
 SELECT g.author_participant_id, g.conversation_id,

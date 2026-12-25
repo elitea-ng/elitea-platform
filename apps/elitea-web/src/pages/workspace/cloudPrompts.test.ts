@@ -6,7 +6,7 @@ import { cloudPrompt, continueBody, hitlBody, markDecided } from './cloudPrompts
 
 const labels = { approve: (tool: string) => `Approve: ${tool}`, continuePrompt: 'Continue?', chat: 'Answer in chat' };
 const message = (over: Partial<ChatMessage> = {}): ChatMessage => ({ id: 'm1', role: 'assistant', name: 'Agent', content: '', createdAt: '2026-10-20T00:00:00Z', ...over });
-const identity = (m: ChatMessage) => ({ projectId: 42, conversationUuid: 'u1', message: m });
+const identity = (m: ChatMessage) => ({ projectId: '00000042-0000-4000-8001-000000000000', conversationUuid: 'u1', message: m });
 
 describe('cloudPrompt', () => {
   it('is null for a finished or streaming turn, or a question of the user', () => {
@@ -34,7 +34,7 @@ describe('the answer bodies', () => {
   const m = message({ threadId: 'thread-1' });
 
   it('answers a root approval with the action (and the value only for the valued actions)', () => {
-    expect(hitlBody(identity(m), { action: 'approve' }, undefined)).toEqual({ project_id: 42, conversation_uuid: 'u1', message_id: 'm1', thread_id: 'thread-1', hitl_resume: true, hitl_action: 'approve' });
+    expect(hitlBody(identity(m), { action: 'approve' }, undefined)).toEqual({ project_id: '00000042-0000-4000-8001-000000000000', conversation_uuid: 'u1', message_id: 'm1', thread_id: 'thread-1', hitl_resume: true, hitl_action: 'approve' });
     expect(hitlBody(identity(m), { action: 'edit', value: 'new text' }, undefined)).toMatchObject({ hitl_action: 'edit', hitl_value: 'new text' });
     expect(hitlBody(identity(m), { action: 'answer', value: '{"env":"staging"}' }, undefined)).toMatchObject({ hitl_value: { env: 'staging' } });
   });
@@ -53,7 +53,7 @@ describe('the answer bodies', () => {
   });
 
   it('continues a token-limit turn with just the identity', () => {
-    expect(continueBody(identity(m))).toEqual({ project_id: 42, conversation_uuid: 'u1', message_id: 'm1' });
+    expect(continueBody(identity(m))).toEqual({ project_id: '00000042-0000-4000-8001-000000000000', conversation_uuid: 'u1', message_id: 'm1' });
   });
 
   it('marks the cards decided (streaming) and restores them', () => {

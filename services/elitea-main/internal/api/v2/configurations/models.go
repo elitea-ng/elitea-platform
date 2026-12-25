@@ -64,7 +64,7 @@ func NewCurrentModelCatalogRoute(
 	permissions auth.PermissionResolver,
 	options ...CurrentModelCatalogOption,
 ) (*CurrentModelCatalogRoute, error) {
-	if reader == nil || publicProjectID <= 0 ||
+	if reader == nil || !publicProjectID.Valid() ||
 		!authConfig.CredentialPlaneComposed() || permissions == nil {
 		return nil, ErrInvalidCurrentModelCatalogRoute
 	}
@@ -109,7 +109,7 @@ type currentModelCatalogHandler struct {
 func (h *currentModelCatalogHandler) get(w http.ResponseWriter, r *http.Request) {
 	projectID, ok := currentProjectID(chi.URLParam(r, "projectID"))
 	if !ok {
-		writeCurrentConfigurationError(w, http.StatusBadRequest, "invalid project")
+		writeCurrentConfigurationError(w, http.StatusNotFound, "project not found")
 		return
 	}
 
@@ -147,7 +147,7 @@ func (h *currentModelCatalogHandler) get(w http.ResponseWriter, r *http.Request)
 		return
 	}
 	if modelSection == configurationapp.CurrentModelSectionLLM {
-		h.applyPrices(r, objectids.ProjectIDFromInt64(int64(projectID)), response.Items)
+		h.applyPrices(r, projectID, response.Items)
 	}
 	writeJSON(w, http.StatusOK, response)
 }
@@ -174,7 +174,7 @@ func (h *currentModelCatalogHandler) applyPrices(
 	for _, item := range items {
 		names = append(names, item.Name)
 	}
-	prices, err := h.prices.ModelPrices(r.Context(), objectids.ProjectIDFromInt64(int64(projectID)), userID, names)
+	prices, err := h.prices.ModelPrices(r.Context(), projectID, userID, names)
 	if err != nil {
 		slog.WarnContext(r.Context(), "model catalog price read failed; serving unpriced",
 			"project_id", projectID, "error", err)

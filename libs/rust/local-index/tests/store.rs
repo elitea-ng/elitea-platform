@@ -474,3 +474,41 @@ async fn a_rebuild_replaces_unchanged_chunks_and_an_unstaged_new_version_drops_t
     commit_chunks(&store, "v3", None, true).await;
     assert_eq!(texts(&store), [] as [String; 0]);
 }
+
+#[tokio::test]
+async fn a_file_with_number_keys_is_moved_to_the_guid_key() {
+    let dir = tempfile::tempdir().unwrap();
+    let index = dir.path().join("index");
+    let store = SqliteGraphStore::open(&index).unwrap();
+    let graph = graph_of(2, 1);
+    commit(&store, &graph, 2).await;
+    store.close();
+
+    // Turn the key columns back into what version 4 wrote: the number 1.
+    let raw = rusqlite::Connection::open(index.join(FILE_NAME)).unwrap();
+    raw.execute_batch(
+        "UPDATE graphs SET project_id = 1, application_id = 1;
+         UPDATE entities SET project_id = 1, application_id = 1;
+         UPDATE relations SET project_id = 1, application_id = 1;
+         UPDATE documents SET project_id = 1, application_id = 1;
+         UPDATE sources SET project_id = 1, application_id = 1;
+         UPDATE runs SET project_id = 1, application_id = 1;
+         UPDATE meta SET value = '4' WHERE key = 'schema_version';
+         PRAGMA user_version = 4;",
+    )
+    .unwrap();
+    drop(raw);
+
+    let store = SqliteGraphStore::open(&index).unwrap();
+    let (loaded, _) = store.load_now(GraphKey::LOCAL).unwrap().unwrap();
+    assert_eq!(
+        loaded.node_count(),
+        graph.node_count(),
+        "the graph survives the move"
+    );
+    let stored: String = rusqlite::Connection::open(index.join(FILE_NAME))
+        .unwrap()
+        .query_row("SELECT project_id FROM graphs", [], |row| row.get(0))
+        .unwrap();
+    assert_eq!(stored, GraphKey::LOCAL.project_id.to_string());
+}

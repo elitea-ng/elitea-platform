@@ -8,7 +8,7 @@
  * unreachable). Two different states therefore looked identical:
  *
  *  - a member without `users.view` (a live 403 on
- *    `GET /api/v2/admin/users/default/1`) saw the header and blank space;
+ *    `GET /api/v2/admin/users/default/00000001-0000-4000-8001-000000000000`) saw the header and blank space;
  *  - a failed fetch fell through to `UsersTable`'s `users.length === 0`
  *    branch and stated "No users", which is not known to be true.
  *

@@ -33,8 +33,8 @@ type Device struct {
 	// Scopes are the scopes the person granted an `mcp` session.
 	Scopes []string `json:"scopes,omitempty"`
 	// DefaultProjectID is the project a model endpoint session bills to when
-	// a call names none; 0 for every other session.
-	DefaultProjectID objectids.ProjectID `json:"default_project_id,omitempty"`
+	// a call names none; the zero id for every other session.
+	DefaultProjectID objectids.ProjectID `json:"default_project_id,omitzero"`
 	// anchor is the live auth_core__token id; it decides `current`.
 	anchor *int64
 }
@@ -60,17 +60,22 @@ var ErrDeviceNotFound = errors.New("nativeauth: device not found")
 
 const deviceColumns = `s.id::text, s.user_id, COALESCE(owner.email, ''), s.client_id, s.device_name, s.platform,
 	s.client_version, s.created_at, s.last_seen_at, s.revoked_at, s.revoke_reason, s.token_id,
-	COALESCE(s.resource, ''), COALESCE(s.default_project_id, 0), s.scopes`
+	COALESCE(s.resource, ''), s.default_project_id, s.scopes`
 
 func scanDevices(rows pgx.Rows) ([]Device, error) {
 	defer rows.Close()
 	devices := []Device{}
 	for rows.Next() {
 		var device Device
+		// The column is null for every session but a model endpoint one.
+		var defaultProject *objectids.ProjectID
 		if err := rows.Scan(&device.ID, &device.UserID, &device.Email, &device.ClientID, &device.DeviceName,
 			&device.Platform, &device.ClientVersion, &device.CreatedAt, &device.LastSeenAt, &device.RevokedAt,
-			&device.RevokeReason, &device.anchor, &device.Resource, &device.DefaultProjectID, &device.Scopes); err != nil {
+			&device.RevokeReason, &device.anchor, &device.Resource, &defaultProject, &device.Scopes); err != nil {
 			return nil, err
+		}
+		if defaultProject != nil {
+			device.DefaultProjectID = *defaultProject
 		}
 		devices = append(devices, device)
 	}
@@ -226,15 +231,15 @@ func validUUID(value string) bool {
 // see the project, so a device row names the project of a sign-in only to a
 // viewer who belongs to it. A project the viewer does not belong to, or that
 // does not exist, or that is suspended or not yet created, is absent from the answer.
-func (s *Store) VisibleProjectNames(ctx context.Context, viewer int64, ids []int64) (map[int64]string, error) {
-	names := map[int64]string{}
+func (s *Store) VisibleProjectNames(ctx context.Context, viewer int64, ids []objectids.ProjectID) (map[objectids.ProjectID]string, error) {
+	names := map[objectids.ProjectID]string{}
 	if len(ids) == 0 || viewer <= 0 {
 		return names, nil
 	}
 	rows, err := s.pool.Query(ctx, `
 		SELECT project.id, project.name
 		FROM centry.project AS project
-		WHERE project.id = ANY($1::bigint[])
+		WHERE project.id = ANY($1::uuid[])
 		  AND project.suspended IS FALSE AND project.create_success IS TRUE
 		  AND EXISTS (SELECT 1 FROM public.auth_core__project_user_role AS assignment
 		              WHERE assignment.project_id = project.id AND assignment.user_id = $2)`, ids, viewer)
@@ -243,7 +248,7 @@ func (s *Store) VisibleProjectNames(ctx context.Context, viewer int64, ids []int
 	}
 	defer rows.Close()
 	for rows.Next() {
-		var id int64
+		var id objectids.ProjectID
 		var name string
 		if err := rows.Scan(&id, &name); err != nil {
 			return nil, unavailable("read project names", err)

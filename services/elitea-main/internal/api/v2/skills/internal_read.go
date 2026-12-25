@@ -11,6 +11,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	apimw "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth/runtoken"
@@ -76,8 +77,8 @@ func NewInternalSkillFileReadRoute(
 		auth.PermissionModeDefault,
 		func(request *http.Request) (string, bool) {
 			projectID := strings.TrimSpace(chi.URLParam(request, "projectID"))
-			id, err := strconv.ParseInt(projectID, 10, 64)
-			return projectID, err == nil && id > 0
+			_, ok := objectids.Param[objectids.ProjectID](projectID)
+			return projectID, ok
 		},
 		"models.applications.skills.details",
 	)(ep)
@@ -103,14 +104,14 @@ func (h *Handler) GetFileSliceInternal(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	projectID := chi.URLParam(r, "projectID")
-	skillID, err := rowID(chi.URLParam(r, "skillID"), "skill_id")
+	skillID, err := pathID(chi.URLParam(r, "skillID"), "skill")
 	if err != nil {
-		apierr.Write(w, apierr.BadRequest(err.Error()))
+		apierr.Write(w, err)
 		return
 	}
-	versionID, err := rowID(chi.URLParam(r, "versionID"), "version_id")
+	versionID, err := pathID(chi.URLParam(r, "versionID"), "skill version")
 	if err != nil {
-		apierr.Write(w, apierr.BadRequest(err.Error()))
+		apierr.Write(w, err)
 		return
 	}
 	filePath, err := h.extractPackageFilePath(r)

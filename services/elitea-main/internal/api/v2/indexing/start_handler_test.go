@@ -13,6 +13,7 @@ import (
 	"testing"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/faults"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	handler "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/indexing"
 	executionapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/execution"
 	indexingapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/indexing"
@@ -41,14 +42,14 @@ func TestStartMapsCurrentAsyncShapeWithoutTrustingClientToolkitSettings(t *testi
 		t.Fatal(err)
 	}
 	body := `{
-		"toolkit_config":{"toolkit_id":"42","type":"confluence","settings":{"password":"` + canary + `"}},
+		"toolkit_config":{"toolkit_id":"00000000-0000-0000-0000-000000000042","type":"confluence","settings":{"password":"` + canary + `"}},
 		"tool_name":"index_data",
 		"tool_params":{"index_name":"docs","clean_index":false},
 		"llm_model":"gpt-test",
 		"llm_settings":{"temperature":0.2,"max_tokens":512},
 		"stream_id":"stream-1",
 		"message_id":"message-1",
-		"project_id":999,
+		"project_id":"00000000-0000-0000-0000-000000000999",
 		"user_id":999,
 		"project_auth_token":"` + canary + `",
 		"unknown_current_extension":true
@@ -68,9 +69,9 @@ func TestStartMapsCurrentAsyncShapeWithoutTrustingClientToolkitSettings(t *testi
 		t.Fatalf("use case calls=%d, want 1", useCase.calls)
 	}
 	want := indexingapp.StartRequest{
-		ProjectID:            7,
+		ProjectID:            objectids.ProjectIDFromTestNumber(7),
 		ActorUserID:          11,
-		ToolkitID:            42,
+		ToolkitID:            objectids.ToolkitIDFromTestNumber(42),
 		ToolParameters:       json.RawMessage(`{"index_name":"docs","clean_index":false}`),
 		RequestedLLMModel:    stringPointer("gpt-test"),
 		RequestedLLMSettings: json.RawMessage(`{"temperature":0.2,"max_tokens":512}`),
@@ -97,12 +98,12 @@ func TestStartDefersModelDefaultsToConfigurationsAndAcceptsResolvedIDAlias(t *te
 		t.Fatal(err)
 	}
 	response := httptest.NewRecorder()
-	start.Start(response, currentRequest(`{"toolkit_config":{"id":9},"tool_name":"index_data","tool_params":{"index_name":"docs"}}`))
+	start.Start(response, currentRequest(`{"toolkit_config":{"id":"00000000-0000-0000-0000-000000000009"},"tool_name":"index_data","tool_params":{"index_name":"docs"}}`))
 
 	if response.Code != http.StatusOK {
 		t.Fatalf("status=%d body=%s", response.Code, response.Body.String())
 	}
-	if useCase.request.ToolkitID != 9 || string(useCase.request.ToolParameters) != `{"index_name":"docs"}` ||
+	if useCase.request.ToolkitID != objectids.ToolkitIDFromTestNumber(9) || string(useCase.request.ToolParameters) != `{"index_name":"docs"}` ||
 		useCase.request.RequestedLLMModel != nil ||
 		string(useCase.request.RequestedLLMSettings) != `{"max_tokens":1024,"temperature":0.1}` {
 		t.Fatalf("model defaults leaked into the HTTP boundary: %+v", useCase.request)
@@ -110,7 +111,7 @@ func TestStartDefersModelDefaultsToConfigurationsAndAcceptsResolvedIDAlias(t *te
 }
 
 func TestStartRejectsUnsupportedOrMalformedCurrentRequestsBeforeUseCase(t *testing.T) {
-	valid := `{"toolkit_config":{"toolkit_id":9},"tool_name":"index_data","tool_params":{"index_name":"docs"}}`
+	valid := `{"toolkit_config":{"toolkit_id":"00000000-0000-0000-0000-000000000009"},"tool_name":"index_data","tool_params":{"index_name":"docs"}}`
 	tests := []struct {
 		name        string
 		body        string
@@ -121,8 +122,8 @@ func TestStartRejectsUnsupportedOrMalformedCurrentRequestsBeforeUseCase(t *testi
 		{name: "synchronous", body: valid, contentType: "application/json", query: "await_response=true", status: http.StatusBadRequest},
 		{name: "other tool", body: strings.Replace(valid, "index_data", "search_index", 1), contentType: "application/json", query: "await_response=false", status: http.StatusBadRequest},
 		{name: "missing toolkit id", body: `{"toolkit_config":{"settings":{}},"tool_name":"index_data"}`, contentType: "application/json", query: "await_response=false", status: http.StatusBadRequest},
-		{name: "missing index name", body: `{"toolkit_config":{"toolkit_id":9},"tool_name":"index_data","tool_params":{}}`, contentType: "application/json", query: "await_response=false", status: http.StatusBadRequest},
-		{name: "tool params array", body: `{"toolkit_config":{"toolkit_id":9},"tool_name":"index_data","tool_params":[]}`, contentType: "application/json", query: "await_response=false", status: http.StatusBadRequest},
+		{name: "missing index name", body: `{"toolkit_config":{"toolkit_id":"00000000-0000-0000-0000-000000000009"},"tool_name":"index_data","tool_params":{}}`, contentType: "application/json", query: "await_response=false", status: http.StatusBadRequest},
+		{name: "tool params array", body: `{"toolkit_config":{"toolkit_id":"00000000-0000-0000-0000-000000000009"},"tool_name":"index_data","tool_params":[]}`, contentType: "application/json", query: "await_response=false", status: http.StatusBadRequest},
 		{name: "malformed json", body: `{`, contentType: "application/json", query: "await_response=false", status: http.StatusBadRequest},
 		{name: "trailing json", body: valid + `{}`, contentType: "application/json", query: "await_response=false", status: http.StatusBadRequest},
 		{name: "wrong media type", body: valid, contentType: "text/plain", query: "await_response=false", status: http.StatusUnsupportedMediaType},
@@ -190,7 +191,7 @@ func TestStartBoundsBodyAndMapsUseCaseErrorsWithoutLeakingCauses(t *testing.T) {
 				t.Fatal(err)
 			}
 			response := httptest.NewRecorder()
-			start.Start(response, currentRequest(`{"toolkit_config":{"toolkit_id":9},"tool_name":"index_data","tool_params":{"index_name":"docs"}}`))
+			start.Start(response, currentRequest(`{"toolkit_config":{"toolkit_id":"00000000-0000-0000-0000-000000000009"},"tool_name":"index_data","tool_params":{"index_name":"docs"}}`))
 			if response.Code != test.status || strings.TrimSpace(response.Body.String()) != test.body {
 				t.Fatalf("status/body=%d %s, want %d %s", response.Code, response.Body.String(), test.status, test.body)
 			}
@@ -212,7 +213,7 @@ func TestStartBoundsBodyAndMapsUseCaseErrorsWithoutLeakingCauses(t *testing.T) {
 		t.Fatal(err)
 	}
 	response := httptest.NewRecorder()
-	oversized := `{"padding":"` + strings.Repeat("x", int(handler.MaxCurrentIndexStartBodyBytes)) + `","toolkit_config":{"toolkit_id":9},"tool_name":"index_data"}`
+	oversized := `{"padding":"` + strings.Repeat("x", int(handler.MaxCurrentIndexStartBodyBytes)) + `","toolkit_config":{"toolkit_id":"00000000-0000-0000-0000-000000000009"},"tool_name":"index_data"}`
 	start.Start(response, currentRequest(oversized))
 	if response.Code != http.StatusRequestEntityTooLarge || useCase.calls != 0 {
 		t.Fatalf("oversized status=%d calls=%d body=%s", response.Code, useCase.calls, response.Body.String())
@@ -228,7 +229,7 @@ func currentRequestWith(body, contentType, query string) *http.Request {
 	request.Header.Set("Content-Type", contentType)
 	request = request.WithContext(auth.ContextWithUser(request.Context(), auth.User{ID: "11", UserID: "11", AuthType: "user"}))
 	routeContext := chi.NewRouteContext()
-	routeContext.URLParams.Add("projectID", "7")
+	routeContext.URLParams.Add("projectID", "00000000-0000-0000-0000-000000000007")
 	return request.WithContext(context.WithValue(request.Context(), chi.RouteCtxKey, routeContext))
 }
 

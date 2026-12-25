@@ -30,12 +30,12 @@ import { server } from '../../../test/setup';
 import { AppIpcProvider, DesktopFrame, useDesktopLayout } from '../index';
 
 const globals = globalThis as unknown as Record<string, unknown>;
-const APP: Workspace = { id: 'w1', path: '/Users/me/code/app', name: 'app', project_id: 42, is_git: true };
+const APP: Workspace = { id: 'w1', path: '/Users/me/code/app', name: 'app', project_id: '00000042-0000-4000-8001-000000000000', is_git: true };
 const DOCS: Workspace = { id: 'w2', path: '/Users/me/docs', name: 'docs', project_id: null, is_git: false };
 
 const PROJECTS = [
-  { id: 42, name: 'Marketing', suspended: false },
-  { id: 7, name: 'Sales', suspended: false },
+  { id: '00000042-0000-4000-8001-000000000000', name: 'Marketing', suspended: false },
+  { id: '00000007-0000-4000-8001-000000000000', name: 'Sales', suspended: false },
 ];
 
 /**
@@ -53,7 +53,7 @@ function DeepWikiShortcutProbe(): React.JSX.Element {
 function mount(options: { appIpc?: AppIpc | null; path?: string; workspaces?: Workspace[]; nextOpen?: Workspace; handoffIpc?: FakeHandoffIpc; onSelectProject?: (id: string, name: string) => void; projects?: typeof PROJECTS; permissions?: ReadonlySet<string> } = {}) {
   const rootRoute = createRootRoute({
     component: () => (
-      <DesktopFrame permissions={options.permissions ?? new Set()} projects={options.projects ?? PROJECTS} selectedProjectId="42" onSelectProject={options.onSelectProject ?? (() => undefined)}>
+      <DesktopFrame permissions={options.permissions ?? new Set()} projects={options.projects ?? PROJECTS} selectedProjectId={'00000042-0000-4000-8001-000000000000'} onSelectProject={options.onSelectProject ?? (() => undefined)}>
         <Outlet />
       </DesktopFrame>
     ),
@@ -86,7 +86,7 @@ function mount(options: { appIpc?: AppIpc | null; path?: string; workspaces?: Wo
 
 beforeEach(() => {
   resetConfigForTests();
-  globals['elitea_ui_config'] = { vite_server_url: 'https://elitea.example', vite_base_uri: '/', vite_public_project_id: '1' };
+  globals['elitea_ui_config'] = { vite_server_url: 'https://elitea.example', vite_base_uri: '/', vite_public_project_id: '00000001-0000-4000-8001-000000000000' };
   configureGeneratedClient({ baseUrl: '/api/v2' });
   clearNamespace();
   useDesktopLayout.setState({ sidebarOpen: true, changesOpen: true, paletteOpen: false, hostMenu: false, notice: null, session: null, platform: BROWSER_PLATFORM });
@@ -100,8 +100,8 @@ afterEach(() => {
 
 describe('DesktopFrame sidebar', () => {
   it("lists the project's folders and their threads, newest first, and opens a thread", async () => {
-    recordThread('w1', { id: '77', title: 'fix the build', updatedAt: 1 });
-    recordThread('w1', { id: '78', title: 'quick overview', updatedAt: 2 });
+    recordThread('w1', { id: '00000077-0000-4000-8001-000000000000', title: 'fix the build', updatedAt: 1 });
+    recordThread('w1', { id: '00000078-0000-4000-8001-000000000000', title: 'quick overview', updatedAt: 2 });
     const user = userEvent.setup();
     const { router } = mount();
 
@@ -114,7 +114,7 @@ describe('DesktopFrame sidebar', () => {
     // The row's first button opens it; the second is its hover "⋯".
     await user.click(within(threads[1] as HTMLElement).getAllByRole('button')[0] as HTMLElement);
     await waitFor(() => expect(router.state.location.pathname).toBe('/workspaces/w1'));
-    expect(router.state.location.search).toEqual({ conversation: '77' });
+    expect(router.state.location.search).toEqual({ conversation: '00000077-0000-4000-8001-000000000000' });
     expect(within(threads[1] as HTMLElement).getAllByRole('button')[0]).toHaveAttribute('aria-current', 'page');
 
     // A folder collapses to its row.
@@ -123,11 +123,11 @@ describe('DesktopFrame sidebar', () => {
   });
 
   it('lists a rewound thread\'s earlier attempts under it, even after the rewound thread moved up', async () => {
-    recordThread('w1', { id: '77', title: 'fix the build', updatedAt: 1 });
-    recordThread('w1', { id: '78', title: 'quick overview', updatedAt: 2 });
-    recordThread('w1', { id: '88', title: 'fix the build (fork)', updatedAt: 3 }, '77');
-    recordThread('w1', { id: '78', title: 'quick overview', updatedAt: 4 });
-    recordThread('w1', { id: '88', title: 'fix the build (fork)', updatedAt: 5 });
+    recordThread('w1', { id: '00000077-0000-4000-8001-000000000000', title: 'fix the build', updatedAt: 1 });
+    recordThread('w1', { id: '00000078-0000-4000-8001-000000000000', title: 'quick overview', updatedAt: 2 });
+    recordThread('w1', { id: '00000088-0000-4000-8001-000000000000', title: 'fix the build (fork)', updatedAt: 3 }, '00000077-0000-4000-8001-000000000000');
+    recordThread('w1', { id: '00000078-0000-4000-8001-000000000000', title: 'quick overview', updatedAt: 4 });
+    recordThread('w1', { id: '00000088-0000-4000-8001-000000000000', title: 'fix the build (fork)', updatedAt: 5 });
     mount();
 
     const folders = await screen.findAllByTestId('shell-folder');
@@ -136,11 +136,11 @@ describe('DesktopFrame sidebar', () => {
   });
 
   it('badges a thread that runs in the cloud or is on its way back, and no other', async () => {
-    recordThread('w1', { id: '77', title: 'fix the build', updatedAt: 1 });
-    recordThread('w1', { id: '78', title: 'quick overview', updatedAt: 2 });
-    recordThread('w1', { id: '79', title: 'no uuid yet', updatedAt: 3 });
-    rememberThreadUuid('w1', '77', 'u-77');
-    rememberThreadUuid('w1', '78', 'u-78');
+    recordThread('w1', { id: '00000077-0000-4000-8001-000000000000', title: 'fix the build', updatedAt: 1 });
+    recordThread('w1', { id: '00000078-0000-4000-8001-000000000000', title: 'quick overview', updatedAt: 2 });
+    recordThread('w1', { id: '00000079-0000-4000-8001-000000000000', title: 'no uuid yet', updatedAt: 3 });
+    rememberThreadUuid('w1', '00000077-0000-4000-8001-000000000000', 'u-77');
+    rememberThreadUuid('w1', '00000078-0000-4000-8001-000000000000', 'u-78');
     const handoffIpc = createFakeHandoffIpc();
     handoffIpc.setStatusOf('u-77', { state: 'CLOUD_IDLE', epoch: 2, executor: 'cloud', read_only: true, sent_from_here: true });
     handoffIpc.setStatusOf('u-78', { state: 'RECLAIMING', epoch: 3, executor: 'returning', read_only: true, sent_from_here: true });
@@ -157,11 +157,11 @@ describe('DesktopFrame sidebar', () => {
   it('subscribes each bound project to the live handoff stream, once each, and skips the unbound folders', async () => {
     const registry = installTestEventSource();
     try {
-      const APP2: Workspace = { id: 'w4', path: '/Users/me/code/app2', name: 'app2', project_id: 42, is_git: true };
+      const APP2: Workspace = { id: 'w4', path: '/Users/me/code/app2', name: 'app2', project_id: '00000042-0000-4000-8001-000000000000', is_git: true };
       mount({ handoffIpc: createFakeHandoffIpc(), workspaces: [APP, APP2, DOCS] });
       await screen.findAllByTestId('shell-folder');
       await waitFor(() => {
-        expect(registry.getOpen().filter((source) => source.url === 'https://elitea.example/events/prompt_lib/42')).toHaveLength(1);
+        expect(registry.getOpen().filter((source) => source.url === 'https://elitea.example/events/prompt_lib/00000042-0000-4000-8001-000000000000')).toHaveLength(1);
       });
       // The unbound folder (project_id null) opens no stream.
       expect(registry.getOpen().filter((source) => source.url.includes('/events/prompt_lib/'))).toHaveLength(1);
@@ -253,7 +253,7 @@ describe('DesktopFrame Workshop group', () => {
 
 describe('DesktopFrame context menus', () => {
   it('pops the native menu on a thread row and acts on the choice', async () => {
-    recordThread('w1', { id: '77', title: 'fix the build', updatedAt: 1 });
+    recordThread('w1', { id: '00000077-0000-4000-8001-000000000000', title: 'fix the build', updatedAt: 1 });
     const appIpc: FakeAppIpc = createFakeAppIpc(MACOS_PLATFORM);
     const { router } = mount({ appIpc });
     const folders = await screen.findAllByTestId('shell-folder');
@@ -262,11 +262,11 @@ describe('DesktopFrame context menus', () => {
     fireEvent.contextMenu(thread);
     await waitFor(() => expect(appIpc.calls.contextMenus).toHaveLength(1));
     expect((appIpc.calls.contextMenus[0] ?? []).map((item) => ('label' in item ? item.label : '-'))).toEqual(['Open', 'Open in chat', 'Copy Link', 'Rename…', '-', 'Archive', '-', 'Delete…']);
-    await waitFor(() => expect(router.state.location.pathname).toBe('/42/chat/77'));
+    await waitFor(() => expect(router.state.location.pathname).toBe('/00000042-0000-4000-8001-000000000000/chat/00000077-0000-4000-8001-000000000000'));
   });
 
   it('keeps the rename field open and says so when the server refuses the rename', async () => {
-    recordThread('w1', { id: '77', title: 'fix the build', updatedAt: 1 });
+    recordThread('w1', { id: '00000077-0000-4000-8001-000000000000', title: 'fix the build', updatedAt: 1 });
     server.use(http.put('*/elitea_core/conversation/prompt_lib/:projectId/:conversationId', () => HttpResponse.json({ error: 'forbidden' }, { status: 403 })));
     const appIpc: FakeAppIpc = createFakeAppIpc(MACOS_PLATFORM);
     mount({ appIpc });
@@ -278,16 +278,16 @@ describe('DesktopFrame context menus', () => {
     fireEvent.keyDown(field, { key: 'Enter' });
     expect(await screen.findByTestId('thread-rename-error')).toBeInTheDocument();
     expect(screen.getByTestId('thread-rename')).toHaveValue('Fix the CI build');
-    expect(readThreads('w1').find((x) => x.id === '77')?.title).toBe('fix the build');
+    expect(readThreads('w1').find((x) => x.id === '00000077-0000-4000-8001-000000000000')?.title).toBe('fix the build');
   });
 
   it('renames a thread in place from its menu', async () => {
-    recordThread('w1', { id: '77', title: 'fix the build', updatedAt: 1 });
+    recordThread('w1', { id: '00000077-0000-4000-8001-000000000000', title: 'fix the build', updatedAt: 1 });
     const renamed: unknown[] = [];
     server.use(
       http.put('*/elitea_core/conversation/prompt_lib/:projectId/:conversationId', async ({ request, params }) => {
         renamed.push({ ...params, body: await request.json() });
-        return HttpResponse.json({ id: 77, name: 'Fix the CI build' });
+        return HttpResponse.json({ id: '00000077-0000-4000-8001-000000000000', name: 'Fix the CI build' });
       }),
     );
     const appIpc: FakeAppIpc = createFakeAppIpc(MACOS_PLATFORM);
@@ -300,9 +300,9 @@ describe('DesktopFrame context menus', () => {
     expect(field).toHaveValue('fix the build');
     fireEvent.change(field, { target: { value: 'Fix the CI build' } });
     fireEvent.keyDown(field, { key: 'Enter' });
-    await waitFor(() => expect(readThreads('w1').find((x) => x.id === '77')).toMatchObject({ title: 'Fix the CI build', named: true }));
+    await waitFor(() => expect(readThreads('w1').find((x) => x.id === '00000077-0000-4000-8001-000000000000')).toMatchObject({ title: 'Fix the CI build', named: true }));
     expect(renamed).toHaveLength(1);
-    expect(renamed[0]).toMatchObject({ projectId: '42', conversationId: '77', body: { name: 'Fix the CI build' } });
+    expect(renamed[0]).toMatchObject({ projectId: '00000042-0000-4000-8001-000000000000', conversationId: '00000077-0000-4000-8001-000000000000', body: { name: 'Fix the CI build' } });
     expect(await within(folders[0] as HTMLElement).findByText('Fix the CI build')).toBeInTheDocument();
   });
 
@@ -359,7 +359,7 @@ describe('DesktopFrame sidebar layout', () => {
   it("has one project switcher; the folders listed are that project's and those with none", async () => {
     const user = userEvent.setup();
     const onSelectProject = vi.fn();
-    const other: Workspace = { id: 'w9', path: '/Users/me/sales', name: 'sales-deck', project_id: 7, is_git: false };
+    const other: Workspace = { id: 'w9', path: '/Users/me/sales', name: 'sales-deck', project_id: '00000007-0000-4000-8001-000000000000', is_git: false };
     mount({ workspaces: [APP, DOCS, other], onSelectProject });
     const sidebar = await screen.findByTestId('desktop-sidebar');
     await within(sidebar).findAllByTestId('shell-folder');
@@ -370,7 +370,7 @@ describe('DesktopFrame sidebar layout', () => {
     await user.click(switcher);
     expect(await screen.findByRole('option', { name: 'Marketing' })).toHaveAttribute('aria-selected', 'true');
     await user.click(screen.getByRole('option', { name: 'Sales' }));
-    expect(onSelectProject).toHaveBeenCalledWith('7', 'Sales');
+    expect(onSelectProject).toHaveBeenCalledWith('00000007-0000-4000-8001-000000000000', 'Sales');
   });
 
   it('opens the Local work page from its caption, and a new chat from the Chats caption', async () => {
@@ -385,7 +385,7 @@ describe('DesktopFrame sidebar layout', () => {
 
   it('searches the projects as the person types and draws a long list a page at a time', async () => {
     const user = userEvent.setup();
-    const many = Array.from({ length: 120 }, (_, index) => ({ id: 1000 + index, name: `Team ${index}`, suspended: false }));
+    const many = Array.from({ length: 120 }, (_, index) => ({ id: `${String(1000 + index).padStart(8, '0')}-0000-4000-8001-000000000000`, name: `Team ${index}`, suspended: false }));
     const onSelectProject = vi.fn();
     mount({ projects: [...PROJECTS, ...many], onSelectProject });
     await user.click(await screen.findByTestId('shell-project-switcher'));
@@ -396,7 +396,7 @@ describe('DesktopFrame sidebar layout', () => {
     await user.type(search, 'team 11');
     expect(within(list).getAllByRole('option').map((option) => option.textContent)).toEqual(['Team 11', ...Array.from({ length: 10 }, (_, index) => `Team ${110 + index}`)]);
     await user.keyboard('{ArrowDown}{Enter}');
-    expect(onSelectProject).toHaveBeenCalledWith('1110', 'Team 110');
+    expect(onSelectProject).toHaveBeenCalledWith('00001110-0000-4000-8001-000000000000', 'Team 110');
     await user.click(screen.getByTestId('shell-project-switcher'));
     await user.type(await screen.findByTestId('project-picker-search'), 'nothing like it');
     expect(screen.getByText('No projects match')).toBeInTheDocument();
@@ -408,7 +408,7 @@ describe('DesktopFrame sidebar layout', () => {
     const { router } = mount({ path: `/workspaces/${APP.id}`, onSelectProject });
     await user.click(await screen.findByTestId('shell-project-switcher'));
     await user.click(await screen.findByRole('option', { name: 'Sales' }));
-    await waitFor(() => expect(onSelectProject).toHaveBeenCalledWith('7', 'Sales'));
+    await waitFor(() => expect(onSelectProject).toHaveBeenCalledWith('00000007-0000-4000-8001-000000000000', 'Sales'));
     expect(router.state.location.pathname).toBe('/workspaces');
   });
 
@@ -537,7 +537,7 @@ describe('DesktopFrame commands', () => {
   });
 
   it('runs palette entries: filters by every word, Enter runs the highlighted one', async () => {
-    recordThread('w1', { id: '77', title: 'fix the build', updatedAt: 1 });
+    recordThread('w1', { id: '00000077-0000-4000-8001-000000000000', title: 'fix the build', updatedAt: 1 });
     const user = userEvent.setup();
     const { router } = mount({ appIpc: null });
     await screen.findAllByTestId('shell-folder');
@@ -550,7 +550,7 @@ describe('DesktopFrame commands', () => {
     expect(options[0]).toHaveTextContent('fix the build');
     await user.keyboard('{Enter}');
     await waitFor(() => expect(router.state.location.pathname).toBe('/workspaces/w1'));
-    expect(router.state.location.search).toEqual({ conversation: '77' });
+    expect(router.state.location.search).toEqual({ conversation: '00000077-0000-4000-8001-000000000000' });
     expect(screen.queryByRole('combobox', { name: 'Command palette' })).toBeNull();
 
     await user.keyboard('{Meta>}k{/Meta}');

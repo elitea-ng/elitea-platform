@@ -35,9 +35,9 @@ WITH target AS MATERIALIZED (
      AND job.generation = binding.generation
      AND job.capability_id = binding.capability_id
     WHERE response.uuid = sqlc.arg(response_message_id)::uuid
-      AND job.tenant_id = sqlc.arg(project_id)::integer::text
-      AND job.resource_project_id = sqlc.arg(project_id)::integer
-      AND job.projection_project_id = sqlc.arg(project_id)::integer
+      AND job.tenant_id = job.resource_project_id::text
+      AND job.resource_project_id = sqlc.arg(project_id)
+      AND job.projection_project_id = sqlc.arg(project_id)
       AND job.capability_id IN (
           'agent.execute.application.v1',
           'agent.execute.adhoc.v1'
@@ -46,8 +46,8 @@ WITH target AS MATERIALIZED (
           conversation.author_id = sqlc.arg(actor_user_id)::bigint
           OR (
               question_author.entity_meta ->> 'id' ~ '^[1-9][0-9]*$'
-              AND (question_author.entity_meta ->> 'id')::bigint
-                  = sqlc.arg(actor_user_id)::bigint
+              AND question_author.entity_meta ->> 'id'
+                  = sqlc.arg(actor_user_id)::bigint::text
           )
       )
 ), cancelled AS (
@@ -236,11 +236,11 @@ SELECT EXISTS (
      AND binding.generation = job.generation
      AND binding.capability_id = job.capability_id
     LEFT JOIN chat_conversations AS conversation
-      ON conversation.uuid::text = binding.client_stream_id
+      ON conversation.id::text = binding.client_stream_id
     WHERE binding.client_message_id = sqlc.arg(response_message_id)::text
-      AND job.tenant_id = sqlc.arg(project_id)::integer::text
-      AND job.resource_project_id = sqlc.arg(project_id)::integer
-      AND job.projection_project_id = sqlc.arg(project_id)::integer
+      AND job.tenant_id = job.resource_project_id::text
+      AND job.resource_project_id = sqlc.arg(project_id)
+      AND job.projection_project_id = sqlc.arg(project_id)
       AND (
           conversation.author_id = sqlc.arg(actor_user_id)::bigint
           OR binding.stop_question_author_id = sqlc.arg(actor_user_id)::bigint

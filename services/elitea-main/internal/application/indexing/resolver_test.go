@@ -29,7 +29,7 @@ func (s *currentToolkitReaderStub) GetCurrentToolkit(
 	toolkitID objectids.ToolkitID,
 ) (CurrentToolkitSnapshot, bool, error) {
 	s.calls++
-	if projectID != 7 || userID != 42 || toolkitID != 19 {
+	if projectID != objectids.ProjectIDFromTestNumber(7) || userID != 42 || toolkitID != objectids.ToolkitIDFromTestNumber(19) {
 		return CurrentToolkitSnapshot{}, false, errors.New("unexpected toolkit scope")
 	}
 	return s.toolkit, s.found, s.err
@@ -85,8 +85,8 @@ func (s *currentEmbeddingBindingSelectorStub) Resolve(
 	}
 	binding := currentEmbeddingBindingForTest(projectID, modelName)
 	if preferredProjectID != nil {
-		binding.ModelProjectID = objectids.ProjectIDFromInt64(int64(*preferredProjectID))
-		binding.ConfigurationProjectID = objectids.ProjectIDFromInt64(int64(*preferredProjectID))
+		binding.ModelProjectID = *preferredProjectID
+		binding.ConfigurationProjectID = *preferredProjectID
 	}
 	return binding, nil
 }
@@ -125,7 +125,7 @@ func (s *currentModelCatalogStub) Get(
 		response.DefaultModelName == nil {
 		// An index start needs a model to embed with, so a fixture that is not
 		// about that gives the project one default embedding model (#2042).
-		name, project := "fixture-embedding", objectids.ProjectID(7)
+		name, project := "fixture-embedding", objectids.ProjectIDFromTestNumber(7)
 		return configurationapp.CurrentModelCatalogResponse{DefaultModelName: &name, DefaultModelProjectID: &project}, nil
 	}
 	return response, err
@@ -134,7 +134,7 @@ func (s *currentModelCatalogStub) Get(
 func TestCurrentAuthoritativeInputResolverLoadsSavedToolkitAndConfigurationModelMetadata(t *testing.T) {
 	openAICompatible := true
 	toolkits := &currentToolkitReaderStub{found: true, toolkit: CurrentToolkitSnapshot{
-		ID:   19,
+		ID:   objectids.ToolkitIDFromTestNumber(19),
 		Type: "confluence",
 		Name: "Wiki.Main !",
 		Settings: map[string]any{
@@ -145,7 +145,7 @@ func TestCurrentAuthoritativeInputResolverLoadsSavedToolkitAndConfigurationModel
 	}}
 	models := &currentModelCatalogStub{response: configurationapp.CurrentModelCatalogResponse{
 		Items: []configurationapp.CurrentModelCatalogItem{
-			{Name: "claude-through-openai", ProjectID: 1, Shared: true, OpenAICompatible: &openAICompatible},
+			{Name: "claude-through-openai", ProjectID: objectids.ProjectIDFromTestNumber(1), Shared: true, OpenAICompatible: &openAICompatible},
 		},
 	}}
 	settingsValidator := &currentToolkitSettingsValidatorStub{result: map[string]any{
@@ -156,7 +156,7 @@ func TestCurrentAuthoritativeInputResolverLoadsSavedToolkitAndConfigurationModel
 			"url":                      "https://wiki.example",
 			"token":                    "{{secret.CONFLUENCE_TOKEN}}",
 			"configuration_uuid":       "configuration-confluence",
-			"configuration_project_id": int32(1),
+			"configuration_project_id": objectids.ProjectIDFromTestNumber(1),
 			"configuration_type":       "confluence",
 		},
 		"pgvector_configuration": map[string]any{
@@ -165,7 +165,7 @@ func TestCurrentAuthoritativeInputResolverLoadsSavedToolkitAndConfigurationModel
 			"private":                  true,
 			"connection_string":        "{{secret.PGVECTOR_CONNECTION}}",
 			"configuration_uuid":       "configuration-pgvector",
-			"configuration_project_id": int32(700),
+			"configuration_project_id": objectids.ProjectIDFromTestNumber(700),
 			"configuration_type":       "pgvector",
 		},
 		"large_integer": json.Number("9007199254740993"),
@@ -175,16 +175,16 @@ func TestCurrentAuthoritativeInputResolverLoadsSavedToolkitAndConfigurationModel
 		models,
 		settingsValidator,
 		&currentEmbeddingBindingSelectorStub{},
-		1,
+		objectids.ProjectIDFromTestNumber(1),
 	)
 	if err != nil {
 		t.Fatal(err)
 	}
 	model := "claude-through-openai"
 	request := StartRequest{
-		ProjectID:            7,
+		ProjectID:            objectids.ProjectIDFromTestNumber(7),
 		ActorUserID:          42,
-		ToolkitID:            19,
+		ToolkitID:            objectids.ToolkitIDFromTestNumber(19),
 		ToolParameters:       json.RawMessage(`{"index_name":"docs","source":"all"}`),
 		RequestedLLMModel:    &model,
 		RequestedLLMSettings: json.RawMessage(`{"temperature":0.1,"seed":9007199254740993}`),
@@ -195,12 +195,12 @@ func TestCurrentAuthoritativeInputResolverLoadsSavedToolkitAndConfigurationModel
 		t.Fatal(err)
 	}
 	if toolkits.calls != 1 || models.calls != 2 || models.query != (configurationapp.CurrentModelCatalogQuery{
-		Section: configurationapp.CurrentModelSectionLLM, ProjectID: 7, PublicProjectID: 1, IncludeShared: true,
+		Section: configurationapp.CurrentModelSectionLLM, ProjectID: objectids.ProjectIDFromTestNumber(7), PublicProjectID: objectids.ProjectIDFromTestNumber(1), IncludeShared: true,
 	}) {
 		t.Fatalf("toolkit calls=%d model calls=%d query=%+v", toolkits.calls, models.calls, models.query)
 	}
 	if len(settingsValidator.calls) != 1 || settingsValidator.calls[0].ToolkitType != "confluence" ||
-		settingsValidator.calls[0].ProjectID != 7 || settingsValidator.calls[0].UserID != 42 ||
+		settingsValidator.calls[0].ProjectID != objectids.ProjectIDFromTestNumber(7) || settingsValidator.calls[0].UserID != 42 ||
 		settingsValidator.calls[0].Mode != configurationapp.CurrentToolkitSettingsReferenceMode {
 		t.Fatalf("settings validation calls=%+v", settingsValidator.calls)
 	}
@@ -209,7 +209,7 @@ func TestCurrentAuthoritativeInputResolverLoadsSavedToolkitAndConfigurationModel
 	if err != nil {
 		t.Fatal(err)
 	}
-	if toolkit["id"] != json.Number("19") || toolkit["type"] != "confluence" || toolkit["toolkit_name"] != "Wiki_Main" {
+	if toolkit["id"] != objectids.ToolkitIDFromTestNumber(19).String() || toolkit["type"] != "confluence" || toolkit["toolkit_name"] != "Wiki_Main" {
 		t.Fatalf("toolkit identity=%#v", toolkit)
 	}
 	settings := toolkit["settings"].(map[string]any)
@@ -217,10 +217,10 @@ func TestCurrentAuthoritativeInputResolverLoadsSavedToolkitAndConfigurationModel
 	pgvector := settings["pgvector_configuration"].(map[string]any)
 	if settings["large_integer"] != json.Number("9007199254740993") ||
 		confluence["configuration_uuid"] != "configuration-confluence" ||
-		confluence["configuration_project_id"] != json.Number("1") ||
+		confluence["configuration_project_id"] != objectids.ProjectIDFromTestNumber(1).String() ||
 		confluence["token"] != "{{secret.CONFLUENCE_TOKEN}}" ||
 		pgvector["configuration_uuid"] != "configuration-pgvector" ||
-		pgvector["configuration_project_id"] != json.Number("700") ||
+		pgvector["configuration_project_id"] != objectids.ProjectIDFromTestNumber(700).String() ||
 		pgvector["connection_string"] != "{{secret.PGVECTOR_CONNECTION}}" {
 		t.Fatalf("sealed expansion was not frozen at admission: %#v", settings)
 	}
@@ -245,14 +245,8 @@ func TestCurrentAuthoritativeInputResolverRejectsDatabaseIdentityOverflowBeforeD
 	t *testing.T,
 ) {
 	for name, mutate := range map[string]func(*StartRequest){
-		"project": func(request *StartRequest) {
-			request.ProjectID = math.MaxInt32 + 1
-		},
 		"actor": func(request *StartRequest) {
 			request.ActorUserID = math.MaxInt32 + 1
-		},
-		"toolkit": func(request *StartRequest) {
-			request.ToolkitID = math.MaxInt32 + 1
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -294,7 +288,7 @@ func TestCurrentAuthoritativeInputResolverRejectsDatabaseIdentityOverflowBeforeD
 func TestCurrentAuthoritativeInputResolverUsesConfigurationsDefaultWithoutCopyingCredentials(t *testing.T) {
 	compatible := false
 	defaultName := "configured-default"
-	defaultProjectID := objectids.ProjectID(7)
+	defaultProjectID := objectids.ProjectIDFromTestNumber(7)
 	toolkits := validCurrentToolkitReader()
 	models := &currentModelCatalogStub{get: func(
 		query configurationapp.CurrentModelCatalogQuery,
@@ -306,7 +300,7 @@ func TestCurrentAuthoritativeInputResolverUsesConfigurationsDefaultWithoutCopyin
 			DefaultModelName:      &defaultName,
 			DefaultModelProjectID: &defaultProjectID,
 			Items: []configurationapp.CurrentModelCatalogItem{{
-				Name: defaultName, ProjectID: 7, OpenAICompatible: &compatible,
+				Name: defaultName, ProjectID: objectids.ProjectIDFromTestNumber(7), OpenAICompatible: &compatible,
 			}},
 		}, nil
 	}}
@@ -336,7 +330,7 @@ func TestCurrentAuthoritativeInputResolverFreezesScheduledOverrideWithoutReloadi
 		settings,
 	)
 	snapshot := CurrentToolkitSnapshot{
-		ID:   19,
+		ID:   objectids.ToolkitIDFromTestNumber(19),
 		Type: "github",
 		Name: "scheduled",
 		Settings: map[string]any{
@@ -379,7 +373,7 @@ func TestCurrentAuthoritativeInputResolverFreezesScheduledOverrideWithoutReloadi
 
 func TestCurrentAuthoritativeInputResolverAppliesConfigurationsEmbeddingDefault(t *testing.T) {
 	defaultEmbedding := "configured-embedding"
-	defaultProjectID := objectids.ProjectID(7)
+	defaultProjectID := objectids.ProjectIDFromTestNumber(7)
 	toolkits := validCurrentToolkitReader()
 	toolkits.toolkit.Settings["embedding_model"] = ""
 	var sections []configurationapp.CurrentModelSection
@@ -418,9 +412,9 @@ func TestCurrentAuthoritativeInputResolverAppliesConfigurationsEmbeddingDefault(
 	}
 	if inputs.EmbeddingBinding == nil ||
 		inputs.EmbeddingBinding.ModelName != defaultEmbedding ||
-		inputs.EmbeddingBinding.ResolvedModelGroup != "7_"+defaultEmbedding ||
+		inputs.EmbeddingBinding.ResolvedModelGroup != objectids.ProjectIDFromTestNumber(7).String()+"_"+defaultEmbedding ||
 		len(embeddings.calls) != 1 ||
-		embeddings.calls[0].projectID != 7 ||
+		embeddings.calls[0].projectID != objectids.ProjectIDFromTestNumber(7) ||
 		embeddings.calls[0].modelName != defaultEmbedding ||
 		embeddings.calls[0].preferredProjectID == nil ||
 		*embeddings.calls[0].preferredProjectID != defaultProjectID {
@@ -436,7 +430,7 @@ func TestCurrentAuthoritativeInputResolverAppliesConfigurationsEmbeddingDefault(
 
 func TestCurrentAuthoritativeInputResolverFreezesConfigurationsEmbeddingDefaultForOmittedUIShape(t *testing.T) {
 	defaultEmbedding := "configured-embedding"
-	defaultProjectID := objectids.ProjectID(7)
+	defaultProjectID := objectids.ProjectIDFromTestNumber(7)
 	toolkits := validCurrentToolkitReader()
 	models := &currentModelCatalogStub{get: func(
 		query configurationapp.CurrentModelCatalogQuery,
@@ -469,7 +463,7 @@ func TestCurrentAuthoritativeInputResolverFreezesConfigurationsEmbeddingDefaultF
 	settings := toolkit["settings"].(map[string]any)
 	if settings["embedding_model"] != defaultEmbedding ||
 		inputs.EmbeddingBinding == nil ||
-		inputs.EmbeddingBinding.ResolvedModelGroup != "7_"+defaultEmbedding ||
+		inputs.EmbeddingBinding.ResolvedModelGroup != objectids.ProjectIDFromTestNumber(7).String()+"_"+defaultEmbedding ||
 		len(embeddings.calls) != 1 {
 		t.Fatalf("settings=%#v binding=%+v calls=%+v", settings, inputs.EmbeddingBinding, embeddings.calls)
 	}
@@ -514,7 +508,7 @@ func TestCurrentAuthoritativeInputResolverFailsClosedForRequiredEmbeddingWithout
 			embeddings *currentEmbeddingBindingSelectorStub,
 		) {
 			toolkits.toolkit.Settings["embedding_model"] = "saved-embedding"
-			embeddings.binding = currentEmbeddingBindingForTest(7, "other-embedding")
+			embeddings.binding = currentEmbeddingBindingForTest(objectids.ProjectIDFromTestNumber(7), "other-embedding")
 		},
 		"runtime unavailable": func(
 			toolkits *currentToolkitReaderStub,
@@ -583,7 +577,7 @@ func TestCurrentAuthoritativeInputResolverPreservesExplicitEmbeddingModel(t *tes
 		t.Fatalf("embedding_model=%#v, want saved value", settings["embedding_model"])
 	}
 	if inputs.EmbeddingBinding == nil ||
-		inputs.EmbeddingBinding.ResolvedModelGroup != "7_saved-embedding" ||
+		inputs.EmbeddingBinding.ResolvedModelGroup != objectids.ProjectIDFromTestNumber(7).String()+"_saved-embedding" ||
 		len(embeddings.calls) != 1 {
 		t.Fatalf("embedding binding=%+v calls=%+v", inputs.EmbeddingBinding, embeddings.calls)
 	}
@@ -595,7 +589,7 @@ func TestCurrentAuthoritativeInputResolverPreservesExplicitEmbeddingModel(t *tes
 func TestCurrentAuthoritativeInputResolverOverwritesCallerCompatibilityFromConfigurations(t *testing.T) {
 	compatible := false
 	models := &currentModelCatalogStub{response: configurationapp.CurrentModelCatalogResponse{Items: []configurationapp.CurrentModelCatalogItem{{
-		Name: "explicit-model", ProjectID: 7, OpenAICompatible: &compatible,
+		Name: "explicit-model", ProjectID: objectids.ProjectIDFromTestNumber(7), OpenAICompatible: &compatible,
 	}}}}
 	resolver := newCurrentAuthoritativeResolverForTest(t, validCurrentToolkitReader(), models)
 	model := "explicit-model"
@@ -638,7 +632,7 @@ func TestCurrentAuthoritativeInputResolverFreezesSealedExpansionWithoutAliasing(
 			"private":                  false,
 			"token":                    "{{secret.FROZEN}}",
 			"configuration_uuid":       "frozen-uuid",
-			"configuration_project_id": int32(7),
+			"configuration_project_id": objectids.ProjectIDFromTestNumber(7),
 			"configuration_type":       "github",
 		},
 	}
@@ -667,7 +661,7 @@ func TestCurrentAuthoritativeInputResolverFreezesSealedExpansionWithoutAliasing(
 	}
 	credential := toolkit["settings"].(map[string]any)["credential"].(map[string]any)
 	if credential["elitea_title"] != "frozen-title" || credential["token"] != "{{secret.FROZEN}}" ||
-		credential["configuration_project_id"] != json.Number("7") {
+		credential["configuration_project_id"] != objectids.ProjectIDFromTestNumber(7).String() {
 		t.Fatalf("frozen expansion changed through an alias: %#v", credential)
 	}
 }
@@ -729,11 +723,11 @@ func TestCurrentAuthoritativeInputResolverRejectsMissingOrInvalidSavedToolkit(t 
 		"not found": {found: false},
 		"wrong id": {
 			found:   true,
-			toolkit: CurrentToolkitSnapshot{ID: 20, Type: "github", Name: "repo", Settings: map[string]any{}},
+			toolkit: CurrentToolkitSnapshot{ID: objectids.ToolkitIDFromTestNumber(20), Type: "github", Name: "repo", Settings: map[string]any{}},
 		},
 		"missing settings": {
 			found:   true,
-			toolkit: CurrentToolkitSnapshot{ID: 19, Type: "github", Name: "repo"},
+			toolkit: CurrentToolkitSnapshot{ID: objectids.ToolkitIDFromTestNumber(19), Type: "github", Name: "repo"},
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -757,26 +751,26 @@ func TestNewCurrentAuthoritativeInputResolverRejectsIncompleteComposition(t *tes
 	toolkits := validCurrentToolkitReader()
 	settings := &currentToolkitSettingsValidatorStub{}
 	embeddings := &currentEmbeddingBindingSelectorStub{}
-	if _, err := NewCurrentAuthoritativeInputResolver(nil, models, settings, embeddings, 1); err == nil {
+	if _, err := NewCurrentAuthoritativeInputResolver(nil, models, settings, embeddings, objectids.ProjectIDFromTestNumber(1)); err == nil {
 		t.Fatal("expected missing toolkit reader to fail")
 	}
-	if _, err := NewCurrentAuthoritativeInputResolver(toolkits, nil, settings, embeddings, 1); err == nil {
+	if _, err := NewCurrentAuthoritativeInputResolver(toolkits, nil, settings, embeddings, objectids.ProjectIDFromTestNumber(1)); err == nil {
 		t.Fatal("expected missing model catalog to fail")
 	}
-	if _, err := NewCurrentAuthoritativeInputResolver(toolkits, models, nil, embeddings, 1); err == nil {
+	if _, err := NewCurrentAuthoritativeInputResolver(toolkits, models, nil, embeddings, objectids.ProjectIDFromTestNumber(1)); err == nil {
 		t.Fatal("expected missing settings validator to fail")
 	}
-	if _, err := NewCurrentAuthoritativeInputResolver(toolkits, models, settings, nil, 1); err == nil {
+	if _, err := NewCurrentAuthoritativeInputResolver(toolkits, models, settings, nil, objectids.ProjectIDFromTestNumber(1)); err == nil {
 		t.Fatal("expected missing embedding binding selector to fail")
 	}
-	if _, err := NewCurrentAuthoritativeInputResolver(toolkits, models, settings, embeddings, 0); err == nil {
+	if _, err := NewCurrentAuthoritativeInputResolver(toolkits, models, settings, embeddings, objectids.ProjectID{}); err == nil {
 		t.Fatal("expected invalid public project to fail")
 	}
 }
 
 func validCurrentToolkitReader() *currentToolkitReaderStub {
 	return &currentToolkitReaderStub{found: true, toolkit: CurrentToolkitSnapshot{
-		ID:       19,
+		ID:       objectids.ToolkitIDFromTestNumber(19),
 		Type:     "github",
 		Name:     "repo",
 		Settings: map[string]any{"credential": "{{secret.CREDENTIAL}}"},
@@ -785,9 +779,9 @@ func validCurrentToolkitReader() *currentToolkitReaderStub {
 
 func validCurrentStartRequest(model *string, settings string) StartRequest {
 	return StartRequest{
-		ProjectID:            7,
+		ProjectID:            objectids.ProjectIDFromTestNumber(7),
 		ActorUserID:          42,
-		ToolkitID:            19,
+		ToolkitID:            objectids.ToolkitIDFromTestNumber(19),
 		ToolParameters:       json.RawMessage(`{"index_name":"docs"}`),
 		RequestedLLMModel:    model,
 		RequestedLLMSettings: json.RawMessage(settings),
@@ -831,7 +825,7 @@ func newCurrentAuthoritativeResolverWithSettingsAndEmbeddingsForTest(
 	embeddings CurrentEmbeddingBindingSelector,
 ) *CurrentAuthoritativeInputResolver {
 	t.Helper()
-	resolver, err := NewCurrentAuthoritativeInputResolver(toolkits, models, settings, embeddings, 1)
+	resolver, err := NewCurrentAuthoritativeInputResolver(toolkits, models, settings, embeddings, objectids.ProjectIDFromTestNumber(1))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -842,9 +836,9 @@ func currentEmbeddingBindingForTest(projectID objectids.ProjectID, modelName str
 	return EmbeddingBinding{
 		SchemaVersion:          CurrentEmbeddingBindingSchema,
 		ModelName:              modelName,
-		ResolvedModelGroup:     "7_" + modelName,
+		ResolvedModelGroup:     objectids.ProjectIDFromTestNumber(7).String() + "_" + modelName,
 		Route:                  "project",
-		ConfigurationProjectID: objectids.ProjectIDFromInt64(int64(projectID)),
+		ConfigurationProjectID: projectID,
 		ConfigurationUUID:      "00000000-0000-0000-0000-000000000107",
 		ConfigurationDigest:    runtimedomain.SHA256([]byte("configuration:" + modelName)),
 	}

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import { formatLastLogin, selectLastLogin } from './lastLogin';
 
-/** The exact body a running stack returned for `GET /api/v2/social/authors/2`. */
+/** The exact body a running stack returned for `GET /api/v2/social/authors/00000002-0000-4000-8001-000000000000`. */
 const LIVE_BODY = [
   {
     id: 2,

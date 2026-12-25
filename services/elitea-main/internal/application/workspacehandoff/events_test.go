@@ -38,7 +38,7 @@ func (c *countingStateEvents) HandoffChanged(_ context.Context, _ objectids.Proj
 // #1311: a retried take back or release and a repeated claim redemption
 // change nothing, so they publish no live event; a real change publishes one.
 func TestReplayedTransitionsPublishNoLiveEvent(t *testing.T) {
-	handoff := Handoff{ProjectID: 1, ConversationUUID: "10000000-0000-4000-8000-000000000001",
+	handoff := Handoff{ProjectID: objectids.ProjectIDFromTestNumber(1), ConversationUUID: "10000000-0000-4000-8000-000000000001",
 		State: workspacestore.StateReclaiming, Epoch: 3, OwnerUserID: 11}
 	calls := map[string]func(Repository) error{
 		"reclaim": func(r Repository) error {

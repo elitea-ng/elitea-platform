@@ -6,7 +6,7 @@
 WITH personal_project AS MATERIALIZED (
     SELECT project.id
     FROM centry.project AS project
-    WHERE project.name = ('project_user_' || sqlc.arg('user_id')::integer::text)
+    WHERE project.name = ('project_user_' || sqlc.arg(user_id)::integer::text)
     ORDER BY project.id
     LIMIT 1
 ), member_personal_project AS MATERIALIZED (
@@ -16,7 +16,7 @@ WITH personal_project AS MATERIALIZED (
         SELECT 1
         FROM public.auth_core__project_user_role AS assignment
         WHERE assignment.project_id = project.id
-          AND assignment.user_id = sqlc.arg('user_id')::integer
+          AND assignment.user_id = sqlc.arg(user_id)::integer
     )
 ), resolved_project AS (
     SELECT project.id AS project_id
@@ -26,14 +26,14 @@ WITH personal_project AS MATERIALIZED (
 
     SELECT substring(
                user_account.email
-               FROM '^system_user_([0-9]+)@centry[.]user$'
-           )::integer AS project_id
+               FROM '^system_user_([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})@centry[.]user$'
+           )::uuid AS project_id
     FROM public.auth_core__user AS user_account
-    WHERE user_account.id = sqlc.arg('user_id')::integer
-      AND user_account.email ~ '^system_user_[0-9]+@centry[.]user$'
+    WHERE user_account.id = sqlc.arg(user_id)::integer
+      AND user_account.email ~ '^system_user_[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}@centry[.]user$'
       AND NOT EXISTS (SELECT 1 FROM personal_project)
 )
-SELECT project.project_id::integer AS project_id
+SELECT project.project_id AS project_id
 FROM resolved_project AS project
 LIMIT 1;
 
@@ -42,8 +42,8 @@ SELECT EXISTS (
     SELECT 1
     FROM public.auth_core__project_user_role AS assignment
     JOIN centry.project AS project ON project.id = assignment.project_id
-    WHERE assignment.user_id = sqlc.arg('user_id')::integer
-      AND assignment.project_id = sqlc.arg('project_id')::integer
+    WHERE assignment.user_id = sqlc.arg(user_id)::integer
+      AND assignment.project_id = sqlc.arg(project_id)
       AND project.create_success IS TRUE
       AND project.suspended IS FALSE
 ) AS is_member;
@@ -61,15 +61,15 @@ SELECT CASE WHEN
         JOIN public.auth_core__project_role AS project_role
           ON project_role.id = assignment.role_id
          AND project_role.project_id = assignment.project_id
-        WHERE assignment.project_id = sqlc.arg('project_id')::bigint
-          AND assignment.user_id = sqlc.arg('user_id')::bigint
+        WHERE assignment.project_id = sqlc.arg(project_id)
+          AND assignment.user_id = sqlc.arg(user_id)::bigint
           AND project_role.name = ANY(ARRAY['admin', 'super_admin', 'system']::text[])
     )
     OR EXISTS (
         SELECT 1
         FROM centry.project AS project
-        WHERE project.id = sqlc.arg('project_id')::bigint
-          AND project.name = 'project_user_' || sqlc.arg('user_id')::bigint::text
+        WHERE project.id = sqlc.arg(project_id)
+          AND project.name = 'project_user_' || sqlc.arg(user_id)::bigint::text
     )
 THEN TRUE ELSE FALSE END AS can_manage;
 
@@ -85,16 +85,16 @@ WITH candidate_projects AS MATERIALIZED (
         project.suspended
     FROM centry.project AS project
     WHERE (
-        sqlc.narg('search')::text IS NULL
-        OR project.name ILIKE ('%' || sqlc.narg('search')::text || '%')
+        sqlc.narg(search)::text IS NULL
+        OR project.name ILIKE ('%' || sqlc.narg(search)::text || '%')
     )
-    ORDER BY project.id
+    ORDER BY project.name, project.id
     LIMIT sqlc.narg('limit')::integer
     OFFSET sqlc.narg('offset')::integer
 ), member_projects AS MATERIALIZED (
     SELECT DISTINCT assignment.project_id
     FROM public.auth_core__project_user_role AS assignment
-    WHERE assignment.user_id = sqlc.arg('user_id')::integer
+    WHERE assignment.user_id = sqlc.arg(user_id)::integer
 )
 SELECT
     project.id,
@@ -113,8 +113,8 @@ LEFT JOIN centry.project_group_association AS association
 LEFT JOIN centry.project_group AS project_group
     ON project_group.id = association.group_id
 WHERE (
-    NOT sqlc.arg('check_public_role')::boolean
-    OR project.id <> sqlc.arg('public_project_id')::integer
+    NOT sqlc.arg(check_public_role)::boolean
+    OR project.id <> sqlc.arg(public_project_id)
     OR EXISTS (
         SELECT 1
         FROM public.auth_core__project_user_role AS assignment
@@ -122,8 +122,8 @@ WHERE (
             ON project_role.id = assignment.role_id
             AND project_role.project_id = assignment.project_id
         WHERE assignment.project_id = project.id
-          AND assignment.user_id = sqlc.arg('user_id')::integer
+          AND assignment.user_id = sqlc.arg(user_id)::integer
           AND project_role.name = 'admin'
     )
 )
-ORDER BY project.id, project_group.id;
+ORDER BY project.name, project.id, project_group.id;

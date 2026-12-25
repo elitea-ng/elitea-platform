@@ -2,13 +2,16 @@
  * Client contract 1.3 chat shapes, CAPTURED 2026-10-06 from the mobile-wave
  * stack (elitea-platform main 22403f640, Python worker, mock LLM echoing the
  * prompt as `MOCK: …`) as Alice (user 8) in her personal project 90501. The
- * bodies are verbatim; only the variable names are ours. The 1.3 branch
+ * bodies are verbatim, except that the ids of projects, chats, agents, versions and toolkits are
+ * GUIDs from the contract's examples (contract 2.0); only the variable names are ours. The 1.3 branch
  * (507a13b0c) tags these routes `client` without changing their bodies.
  */
 
+import { AGENT, OTHER_AGENT, PROJECT, THIRD_AGENT, TOOLKIT, VERSION } from '@/test/ids';
+
 export const CAPTURE = {
-  "projectId": 90501,
-  "conversationId": "3",
+  "projectId": PROJECT,
+  "conversationId": "9bb96505-d0fb-4473-be67-4884de5047d3",
   "conversationUuid": "9bb96505-d0fb-4473-be67-4884de5047d3",
   "agentParticipantId": 3,
   "questionUuid": "36f70ef8-6009-411e-b4e3-ad99917eb63b",
@@ -41,18 +44,18 @@ export const participants13 = [
     "id": 3,
     "entity_name": "application",
     "entity_meta": {
-      "id": "1",
+      "id": AGENT,
       "name": "Elitea Tool Agent",
-      "project_id": 90501
+      "project_id": PROJECT
     },
     "entity_settings": {
-      "version_id": 1
+      "version_id": VERSION
     },
     "meta": {
       "name": "Elitea Tool Agent",
       "tools": [
         {
-          "id": 1,
+          "id": TOOLKIT,
           "name": "Elitea Mock Tools personal",
           "selected_tools": [],
           "toolkit_name": "Elitea Mock Tools personal",
@@ -204,7 +207,7 @@ export const recommendationsPersonal = {
   "applications": [
     {
       "description": "Calls the mock tool; every call needs your approval (HITL).",
-      "id": "1",
+      "id": AGENT,
       "likes": 0,
       "name": "Elitea Tool Agent"
     }
@@ -215,19 +218,19 @@ export const recommendationsTeam = {
   "applications": [
     {
       "description": "Friendly team helper agent.",
-      "id": "2",
+      "id": OTHER_AGENT,
       "likes": 0,
       "name": "Elitea Helper"
     },
     {
       "description": "Calls the mock tool; every call needs your approval (HITL).",
-      "id": "1",
+      "id": AGENT,
       "likes": 0,
       "name": "Elitea Ops Agent"
     },
     {
       "description": "Elitea Concierge: a public agent anyone can find in Discover.",
-      "id": "5",
+      "id": THIRD_AGENT,
       "likes": 0,
       "name": "Elitea Concierge"
     }
@@ -246,7 +249,7 @@ export const conversationDetail13 = {
   "created_by": "8",
   "description": "",
   "folder_id": null,
-  "id": "3",
+  "id": "9bb96505-d0fb-4473-be67-4884de5047d3",
   "instructions": "",
   "is_private": true,
   "message_count": 2,
@@ -317,13 +320,13 @@ export const conversationDetail13 = {
     },
     "single_participant": {
       "entity_meta": {
-        "id": 1,
+        "id": AGENT,
         "name": "Elitea Tool Agent",
-        "project_id": 90501
+        "project_id": PROJECT
       },
       "entity_name": "application",
       "entity_settings": {
-        "version_id": 1
+        "version_id": VERSION
       }
     }
   },
@@ -353,18 +356,18 @@ export const conversationDetail13 = {
       "id": 3,
       "entity_name": "application",
       "entity_meta": {
-        "id": "1",
+        "id": AGENT,
         "name": "Elitea Tool Agent",
-        "project_id": 90501
+        "project_id": PROJECT
       },
       "entity_settings": {
-        "version_id": 1
+        "version_id": VERSION
       },
       "meta": {
         "name": "Elitea Tool Agent",
         "tools": [
           {
-            "id": 1,
+            "id": TOOLKIT,
             "name": "Elitea Mock Tools personal",
             "selected_tools": [],
             "toolkit_name": "Elitea Mock Tools personal",
@@ -376,7 +379,7 @@ export const conversationDetail13 = {
       }
     }
   ],
-  "project_id": "90501",
+  "project_id": PROJECT,
   "source": "elitea",
   "updated_at": "2026-10-06T20:58:51.239141Z",
   "uuid": "9bb96505-d0fb-4473-be67-4884de5047d3"

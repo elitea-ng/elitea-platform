@@ -3,7 +3,6 @@ package storage
 import (
 	"context"
 	"errors"
-	"math"
 	"strconv"
 	"strings"
 
@@ -62,23 +61,23 @@ type RuntimeAgentMemoryRememberRequest struct {
 	// saved agent reached from the claimed execution (FU-353). Both must be
 	// omitted (0) for a root call, or both positive for a nested call. Main
 	// proves composition reachability and principal visibility server-side.
-	TargetApplicationID objectids.ApplicationID        `json:"target_application_id,omitempty"`
-	TargetVersionID     objectids.ApplicationVersionID `json:"target_version_id,omitempty"`
+	TargetApplicationID objectids.ApplicationID        `json:"target_application_id,omitzero"`
+	TargetVersionID     objectids.ApplicationVersionID `json:"target_version_id,omitzero"`
 }
 
 // RuntimeAgentMemoryRecallRequest is the recall tool's body.
 type RuntimeAgentMemoryRecallRequest struct {
 	Query               string                         `json:"query"`
 	Limit               int                            `json:"limit"`
-	TargetApplicationID objectids.ApplicationID        `json:"target_application_id,omitempty"`
-	TargetVersionID     objectids.ApplicationVersionID `json:"target_version_id,omitempty"`
+	TargetApplicationID objectids.ApplicationID        `json:"target_application_id,omitzero"`
+	TargetVersionID     objectids.ApplicationVersionID `json:"target_version_id,omitzero"`
 }
 
 // RuntimeAgentMemoryForgetRequest is the forget tool's body.
 type RuntimeAgentMemoryForgetRequest struct {
 	EntryID             string                         `json:"entry_id"`
-	TargetApplicationID objectids.ApplicationID        `json:"target_application_id,omitempty"`
-	TargetVersionID     objectids.ApplicationVersionID `json:"target_version_id,omitempty"`
+	TargetApplicationID objectids.ApplicationID        `json:"target_application_id,omitzero"`
+	TargetVersionID     objectids.ApplicationVersionID `json:"target_version_id,omitzero"`
 }
 
 // AgentMemoryTarget names a nested saved agent reached from the claimed run.
@@ -91,11 +90,11 @@ type AgentMemoryTarget struct {
 // parseAgentMemoryTarget enforces that either both target ids are omitted
 // (root call) or both are positive 32-bit application/version ids (nested).
 func parseAgentMemoryTarget(applicationID objectids.ApplicationID, versionID objectids.ApplicationVersionID) (AgentMemoryTarget, error) {
-	if applicationID == 0 && versionID == 0 {
+	if applicationID.IsZero() && versionID.IsZero() {
 		return AgentMemoryTarget{}, nil
 	}
-	if applicationID <= 0 || applicationID > math.MaxInt32 ||
-		versionID <= 0 || versionID > math.MaxInt32 {
+	if !applicationID.Valid() ||
+		!versionID.Valid() {
 		return AgentMemoryTarget{}, ErrContentRejected
 	}
 	return AgentMemoryTarget{
@@ -220,11 +219,11 @@ func (service *RuntimeAgentMemoryService) run(ctx context.Context, claim Content
 	// nested target must resolve strictly to the requested application.
 	if run.ProjectID != authorization.ResourceProjectID ||
 		(authorization.ConversationID != "" && run.ConversationUUID != authorization.ConversationID) ||
-		(target.ApplicationID > 0 && run.ApplicationID != target.ApplicationID) {
+		(target.ApplicationID.Valid() && run.ApplicationID != target.ApplicationID) {
 		return AgentMemoryRun{}, ErrContentUnauthorized
 	}
 	// No agent (an ad hoc chat) or memory off: there is no memory to reach.
-	if run.ApplicationID <= 0 || !run.Settings.Enabled {
+	if !run.ApplicationID.Valid() || !run.Settings.Enabled {
 		return AgentMemoryRun{}, ErrContentRejected
 	}
 	return run, nil

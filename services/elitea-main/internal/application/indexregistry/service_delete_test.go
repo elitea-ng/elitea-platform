@@ -15,7 +15,7 @@ import (
 type deleteToolkits struct{}
 
 func (deleteToolkits) GetCurrentToolkit(_ context.Context, _ objectids.ProjectID, _ int32, toolkit objectids.ToolkitID) (indexingapp.CurrentToolkitSnapshot, bool, error) {
-	return indexingapp.CurrentToolkitSnapshot{ID: objectids.ToolkitIDFromInt64(int64(toolkit)), Type: "github"}, true, nil
+	return indexingapp.CurrentToolkitSnapshot{ID: toolkit, Type: "github"}, true, nil
 }
 
 type deleteStore struct {
@@ -69,7 +69,7 @@ const deleteIndexID = "0d7a4a6e-7b4e-4c1a-9d2c-2f0f0a9f5e11"
 // time the route still succeeds, the tombstone stays (not purged) for the
 // sweeper, the failure is reported, and the schedule entry is removed.
 func TestDeleteBoundsTheVectorAttemptAndSucceedsWithoutTheStore(t *testing.T) {
-	store := &deleteStore{row: Row{IndexID: deleteIndexID, ProjectID: 7, ToolkitID: 19, Name: "docs"}}
+	store := &deleteStore{row: Row{IndexID: deleteIndexID, ProjectID: objectids.ProjectIDFromTestNumber(7), ToolkitID: objectids.ToolkitIDFromTestNumber(19), Name: "docs"}}
 	schedules := &deleteSchedules{}
 	vectors := &hangingVectors{}
 	var reported []error
@@ -79,7 +79,7 @@ func TestDeleteBoundsTheVectorAttemptAndSucceedsWithoutTheStore(t *testing.T) {
 	}
 	started := time.Now()
 	err = service.Delete(context.Background(), indexmetaapp.DeleteRequest{
-		ProjectID: 7, ActorUserID: 3, ToolkitID: 19, IndexMetaID: deleteIndexID,
+		ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: 3, ToolkitID: objectids.ToolkitIDFromTestNumber(19), IndexMetaID: deleteIndexID,
 	})
 	elapsed := time.Since(started)
 	if err != nil {

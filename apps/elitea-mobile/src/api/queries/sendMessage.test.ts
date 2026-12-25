@@ -9,12 +9,13 @@ import {
   restorePreparedTurn,
   type TurnRequest,
 } from '@/api/queries/sendMessage';
+import { gid } from '@/test/ids';
 
 const UUID = '6f1c2b9e-0a7d-4c3e-9b1a-2d4e6f8a0b1c';
 const Q = '0b7e5d3a-1c2f-4e6a-8b9d-0a1b2c3d4e5f';
 
 function request(overrides: Partial<TurnRequest> = {}): TurnRequest {
-  return { projectId: 7, conversationUuid: UUID, participantId: 3, questionId: Q, userInput: 'hello', ...overrides };
+  return { projectId: gid(7), conversationUuid: UUID, participantId: 3, questionId: Q, userInput: 'hello', ...overrides };
 }
 
 const reasonOf = (fn: () => unknown) => {
@@ -29,16 +30,16 @@ const reasonOf = (fn: () => unknown) => {
 describe('prepareTurn body bytes (ChatSendRequest)', () => {
   it('a plain send carries neither mentions nor attachments', () => {
     expect(prepareTurn(request()).bodyJson).toBe(
-      `{"payload":{"user_input":"hello"},"project_id":7,"participant_id":3,"conversation_uuid":"${UUID}","question_id":"${Q}"}`,
+      `{"payload":{"user_input":"hello"},"project_id":"${gid(7)}","participant_id":3,"conversation_uuid":"${UUID}","question_id":"${Q}"}`,
     );
   });
 
   it('adds user_ids (deduped, in order) and is_mentioning_everyone only when true', () => {
     expect(prepareTurn(request({ mentions: { userIds: [42, 9, 42], everyone: false } })).bodyJson).toBe(
-      `{"payload":{"user_input":"hello"},"project_id":7,"conversation_uuid":"${UUID}","question_id":"${Q}","user_ids":[42,9]}`,
+      `{"payload":{"user_input":"hello"},"project_id":"${gid(7)}","conversation_uuid":"${UUID}","question_id":"${Q}","user_ids":[42,9]}`,
     );
     expect(prepareTurn(request({ mentions: { userIds: [], everyone: true } })).bodyJson).toBe(
-      `{"payload":{"user_input":"hello"},"project_id":7,"conversation_uuid":"${UUID}","question_id":"${Q}","is_mentioning_everyone":true}`,
+      `{"payload":{"user_input":"hello"},"project_id":"${gid(7)}","conversation_uuid":"${UUID}","question_id":"${Q}","is_mentioning_everyone":true}`,
     );
     expect(prepareTurn(request({ mentions: { userIds: [], everyone: false } })).bodyJson).toBe(prepareTurn(request()).bodyJson);
   });
@@ -52,7 +53,7 @@ describe('prepareTurn body bytes (ChatSendRequest)', () => {
       `{"payload":{"user_input":"hello","attachments":[` +
         `{"filepath":"/chat-attachments/${UUID}/photo-a1b2.jpg","name":"photo.jpg"},` +
         `{"filepath":"/chat-attachments/${UUID}/report-c3d4.pdf","name":"report.pdf"}]},` +
-        `"project_id":7,"participant_id":3,"conversation_uuid":"${UUID}","question_id":"${Q}"}`,
+        `"project_id":"${gid(7)}","participant_id":3,"conversation_uuid":"${UUID}","question_id":"${Q}"}`,
     );
   });
 

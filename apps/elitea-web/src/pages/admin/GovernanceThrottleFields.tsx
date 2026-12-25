@@ -29,7 +29,7 @@ export function ThrottleScopeFields({
           errors.scopeAgentIds ??
           t(
             'pages.admin.governance.field.agentIdsHelp',
-            'Comma-separated agent ids of the ONE project in Projects. Each agent gets its own counter. At most 100.',
+            'Comma-separated agent GUIDs of the ONE project in Projects. Each agent gets its own counter. At most 100.',
           )
         }
         value={draft.scopeAgentIds}

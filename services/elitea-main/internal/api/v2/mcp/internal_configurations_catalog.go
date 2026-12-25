@@ -40,7 +40,7 @@ var internalConfigurationToolDefinitions = []internalConfigurationToolDefinition
 		permission: "configurations.configurations.list",
 		operation:  internalListConfigurationTypesAvailable,
 		schema: objectSchema(map[string]any{
-			"project_id": intProperty("Current project ID. The server verifies this value."),
+			"project_id": guidProperty("Current project ID. The server verifies this value."),
 			"type":       boundedStringProperty("Exact configuration type to retrieve with its schema. Omit to list names first.", 1, 128),
 			"section": stringArrayProperty(
 				"Optional configuration sections.", 64, 128,
@@ -53,7 +53,7 @@ var internalConfigurationToolDefinitions = []internalConfigurationToolDefinition
 		permission:  "configurations.configurations.list",
 		operation:   internalListConfigurations,
 		schema: objectSchema(map[string]any{
-			"project_id": intProperty("Current project ID. The server verifies this value."),
+			"project_id": guidProperty("Current project ID. The server verifies this value."),
 			"type":       stringArrayProperty("Optional configuration types.", 64, 128),
 			"section":    stringArrayProperty("Optional configuration sections.", 64, 128),
 			"ids":        boundedStringProperty("Optional comma-separated positive configuration IDs. Maximum 100; empty means no filter.", 0, 1200),
@@ -79,7 +79,7 @@ var internalConfigurationToolDefinitions = []internalConfigurationToolDefinition
 		permission: "configurations.configuration.create",
 		operation:  internalCreateConfiguration,
 		schema: objectSchema(map[string]any{
-			"project_id":   intProperty("Current project ID. The server verifies this value."),
+			"project_id":   guidProperty("Current project ID. The server verifies this value."),
 			"elitea_title": configurationTitleProperty("Stable configuration identifier."),
 			"label":        boundedStringProperty("Optional display name.", 0, 768),
 			"type":         boundedStringProperty("Configuration type from the available catalogue.", 1, 128),
@@ -93,7 +93,7 @@ var internalConfigurationToolDefinitions = []internalConfigurationToolDefinition
 		permission:  "configurations.configuration.details",
 		operation:   internalGetConfiguration,
 		schema: objectSchema(map[string]any{
-			"project_id": intProperty("Current project ID. The server verifies this value."),
+			"project_id": guidProperty("Current project ID. The server verifies this value."),
 			"config_id":  intProperty("Configuration ID."),
 		}, "project_id", "config_id"),
 	},
@@ -104,7 +104,7 @@ var internalConfigurationToolDefinitions = []internalConfigurationToolDefinition
 		permission: "configurations.configuration.update",
 		operation:  internalUpdateConfiguration,
 		schema: objectSchema(map[string]any{
-			"project_id":   intProperty("Current project ID. The server verifies this value."),
+			"project_id":   guidProperty("Current project ID. The server verifies this value."),
 			"config_id":    intProperty("Configuration ID."),
 			"elitea_title": configurationTitleProperty("Optional stable configuration identifier."),
 			"label":        boundedStringProperty("Optional display name.", 0, 768),
@@ -122,7 +122,7 @@ var internalTypedConfigurationToolDefinitions = []internalConfigurationToolDefin
 		permission:  "configurations.configurations.list",
 		operation:   internalListStoredConfigurationTypes,
 		schema: objectSchema(map[string]any{
-			"project_id": intProperty("Current project ID. The server verifies this value."),
+			"project_id": guidProperty("Current project ID. The server verifies this value."),
 			"section":    boundedStringProperty("Configuration section. Defaults to credentials; an empty string includes all sections.", 0, 128),
 		}, "project_id"),
 	},
@@ -132,7 +132,7 @@ var internalTypedConfigurationToolDefinitions = []internalConfigurationToolDefin
 		permission:  "configurations.configurations.list",
 		operation:   internalListConfigurationModels,
 		schema: objectSchema(map[string]any{
-			"project_id":     intProperty("Current project ID. The server verifies this value."),
+			"project_id":     guidProperty("Current project ID. The server verifies this value."),
 			"section":        boundedStringProperty("Model section. Defaults to llm. Unknown sections return an empty catalogue.", 0, 128),
 			"include_shared": map[string]any{"type": "boolean", "description": "Include models shared by the public project. Defaults to false."},
 		}, "project_id"),
@@ -143,9 +143,9 @@ var internalTypedConfigurationToolDefinitions = []internalConfigurationToolDefin
 		permission:  "configurations.configuration.update",
 		operation:   internalSetDefaultConfigurationModel,
 		schema: objectSchema(map[string]any{
-			"project_id":        intProperty("Current project ID. The server verifies this value."),
+			"project_id":        guidProperty("Current project ID. The server verifies this value."),
 			"name":              boundedStringProperty("Existing model name.", 1, 1024),
-			"target_project_id": intProperty("Project that supplies the model. This does not change the project whose default is updated."),
+			"target_project_id": guidProperty("Project that supplies the model. This does not change the project whose default is updated."),
 			"section": map[string]any{"anyOf": []any{
 				boundedStringProperty("Model section. Defaults to llm.", 0, 128), map[string]any{"type": "null"},
 			}},

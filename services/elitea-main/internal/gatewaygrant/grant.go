@@ -55,13 +55,19 @@ const (
 	// MaxEncodedBytes bounds a grant before it is decoded.
 	MaxEncodedBytes = 256
 
-	version   = 1
-	callIDLen = 16
-	macLen    = sha256.Size
-	// payload: version (1), not_after unix ms (8), project (8), user (8),
-	// call id (16).
-	payloadLen = 1 + 8 + 8 + 8 + callIDLen
+	version    = 2
+	projectLen = 16
+	callIDLen  = 16
+	macLen     = sha256.Size
+	// payload: version (1), not_after unix ms (8), project GUID (16 raw
+	// bytes), user (8), call id (16).
+	payloadLen = 1 + 8 + projectLen + 8 + callIDLen
 	grantLen   = payloadLen + macLen
+
+	// Byte offsets inside the payload.
+	projectOff = 9
+	userOff    = projectOff + projectLen
+	callIDOff  = userOff + 8
 )
 
 // Claims is what a verified grant says.
@@ -165,14 +171,14 @@ func NewMinter(ring *vaultkey.Ring) (*Minter, error) {
 // Mint returns the encoded grant and its call id for one call made for
 // projectID and userID. deadline is the call's deadline, or the zero time:
 // not_after is the sooner of the deadline and now + MaxLifetime. A project
-// id that is not positive is an error; the user id may be 0 (a call with no
+// id that is not a GUID (the zero id, the nil GUID) is an error; the user id may be 0 (a call with no
 // user, such as a project-scoped check).
 func (m *Minter) Mint(projectID objectids.ProjectID, userID int64, deadline time.Time) (string, string, error) {
 	if m == nil || m.key == nil {
 		return "", "", errors.New("credential grant: no minter")
 	}
-	if projectID <= 0 || userID < 0 {
-		return "", "", errors.New("credential grant: the project id must be positive and the user id not negative")
+	if !projectID.Valid() || userID < 0 {
+		return "", "", errors.New("credential grant: the project id must be a GUID and the user id not negative")
 	}
 	now := m.now()
 	notAfter := now.Add(MaxLifetime)
@@ -182,13 +188,13 @@ func (m *Minter) Mint(projectID objectids.ProjectID, userID int64, deadline time
 	payload := make([]byte, payloadLen, grantLen)
 	payload[0] = version
 	binary.BigEndian.PutUint64(payload[1:9], uint64(notAfter.UnixMilli())) //nolint:gosec // a time after 1970
-	binary.BigEndian.PutUint64(payload[9:17], uint64(projectID))           //nolint:gosec // positive, checked above
-	binary.BigEndian.PutUint64(payload[17:25], uint64(userID))             //nolint:gosec // not negative, checked above
-	if err := m.rand(payload[25:payloadLen]); err != nil {
+	copy(payload[projectOff:userOff], projectID[:])
+	binary.BigEndian.PutUint64(payload[userOff:callIDOff], uint64(userID)) //nolint:gosec // not negative, checked above
+	if err := m.rand(payload[callIDOff:payloadLen]); err != nil {
 		return "", "", fmt.Errorf("credential grant: call id: %w", err)
 	}
 	grant := append(payload, sign(m.key, payload)...)
-	return base64.RawURLEncoding.EncodeToString(grant), fmt.Sprintf("%x", payload[25:payloadLen]), nil
+	return base64.RawURLEncoding.EncodeToString(grant), fmt.Sprintf("%x", payload[callIDOff:payloadLen]), nil
 }
 
 // Verifier verifies grants and scope tokens under every key of the ring. It
@@ -241,16 +247,16 @@ func (v *Verifier) Verify(encoded string) (Claims, error) {
 	if payload[0] != version {
 		return Claims{}, ErrMalformed
 	}
-	notAfterMillis := int64(binary.BigEndian.Uint64(payload[1:9])) //nolint:gosec // MACed by Main
-	projectID := int64(binary.BigEndian.Uint64(payload[9:17]))     //nolint:gosec // MACed by Main
-	userID := int64(binary.BigEndian.Uint64(payload[17:25]))       //nolint:gosec // MACed by Main
-	if projectID <= 0 || userID < 0 || notAfterMillis <= 0 {
+	notAfterMillis := int64(binary.BigEndian.Uint64(payload[1:9]))       //nolint:gosec // MACed by Main
+	userID := int64(binary.BigEndian.Uint64(payload[userOff:callIDOff])) //nolint:gosec // MACed by Main
+	projectID := objectids.ProjectID(payload[projectOff:userOff])
+	if !projectID.Valid() || userID < 0 || notAfterMillis <= 0 {
 		return Claims{}, ErrMalformed
 	}
 	claims := Claims{
-		ProjectID: objectids.ProjectIDFromInt64(projectID),
+		ProjectID: projectID,
 		UserID:    userID,
-		CallID:    fmt.Sprintf("%x", payload[25:payloadLen]),
+		CallID:    fmt.Sprintf("%x", payload[callIDOff:payloadLen]),
 		NotAfter:  time.UnixMilli(notAfterMillis),
 		Scope:     ScopeProject,
 	}

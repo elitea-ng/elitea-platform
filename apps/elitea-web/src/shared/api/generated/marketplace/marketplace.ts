@@ -1546,7 +1546,7 @@ export type publishMarketplaceTeamResponse =
 
 export const getPublishMarketplaceTeamUrl = (
   projectId: string,
-  teamId: number,
+  teamId: string,
 ) => {
   return `/elitea_core/marketplace_team_publish/prompt_lib/${projectId}/${teamId}`;
 };
@@ -1563,7 +1563,7 @@ export const getPublishMarketplaceTeamUrl = (
  */
 export const publishMarketplaceTeam = async (
   projectId: string,
-  teamId: number,
+  teamId: string,
   marketplaceTeamPublishRequest?: MarketplaceTeamPublishRequest,
   options?: Parameters<typeof eliteaFetch>[1],
 ): Promise<publishMarketplaceTeamResponse> => {
@@ -1604,7 +1604,7 @@ export const publishMarketplaceTeam = async (
 
 export const getPublishMarketplaceTeamQueryKey = (
   projectId: string,
-  teamId: number,
+  teamId: string,
   marketplaceTeamPublishRequest?: MarketplaceTeamPublishRequest,
 ) => {
   return [
@@ -1620,7 +1620,7 @@ export const getPublishMarketplaceTeamQueryOptions = <
     N400Response | N401Response | N403Response | N404Response | ErrorResponse,
 >(
   projectId: string,
-  teamId: number,
+  teamId: string,
   marketplaceTeamPublishRequest?: MarketplaceTeamPublishRequest,
   options?: {
     query?: Partial<
@@ -1679,7 +1679,7 @@ export function usePublishMarketplaceTeam<
     N400Response | N401Response | N403Response | N404Response | ErrorResponse,
 >(
   projectId: string,
-  teamId: number,
+  teamId: string,
   marketplaceTeamPublishRequest: undefined | MarketplaceTeamPublishRequest,
   options: {
     query: Partial<
@@ -1709,7 +1709,7 @@ export function usePublishMarketplaceTeam<
     N400Response | N401Response | N403Response | N404Response | ErrorResponse,
 >(
   projectId: string,
-  teamId: number,
+  teamId: string,
   marketplaceTeamPublishRequest?: MarketplaceTeamPublishRequest,
   options?: {
     query?: Partial<
@@ -1739,7 +1739,7 @@ export function usePublishMarketplaceTeam<
     N400Response | N401Response | N403Response | N404Response | ErrorResponse,
 >(
   projectId: string,
-  teamId: number,
+  teamId: string,
   marketplaceTeamPublishRequest?: MarketplaceTeamPublishRequest,
   options?: {
     query?: Partial<
@@ -1765,7 +1765,7 @@ export function usePublishMarketplaceTeam<
     N400Response | N401Response | N403Response | N404Response | ErrorResponse,
 >(
   projectId: string,
-  teamId: number,
+  teamId: string,
   marketplaceTeamPublishRequest?: MarketplaceTeamPublishRequest,
   options?: {
     query?: Partial<
@@ -2122,7 +2122,7 @@ export type getMarketplaceOriginResponse =
 
 export const getGetMarketplaceOriginUrl = (
   projectId: string,
-  applicationId: number,
+  applicationId: string,
 ) => {
   return `/elitea_core/marketplace_origin/prompt_lib/${projectId}/${applicationId}`;
 };
@@ -2136,7 +2136,7 @@ export const getGetMarketplaceOriginUrl = (
  */
 export const getMarketplaceOrigin = async (
   projectId: string,
-  applicationId: number,
+  applicationId: string,
   options?: Parameters<typeof eliteaFetch>[1],
 ): Promise<getMarketplaceOriginResponse> => {
   return eliteaFetch<getMarketplaceOriginResponse>(
@@ -2150,7 +2150,7 @@ export const getMarketplaceOrigin = async (
 
 export const getGetMarketplaceOriginQueryKey = (
   projectId: string,
-  applicationId: number,
+  applicationId: string,
 ) => {
   return [
     `/elitea_core/marketplace_origin/prompt_lib/${projectId}/${applicationId}`,
@@ -2162,7 +2162,7 @@ export const getGetMarketplaceOriginQueryOptions = <
   TError = N401Response | N403Response | N404Response,
 >(
   projectId: string,
-  applicationId: number,
+  applicationId: string,
   options?: {
     query?: Partial<
       UseQueryOptions<
@@ -2215,7 +2215,7 @@ export function useGetMarketplaceOrigin<
   TError = N401Response | N403Response | N404Response,
 >(
   projectId: string,
-  applicationId: number,
+  applicationId: string,
   options: {
     query: Partial<
       UseQueryOptions<
@@ -2243,7 +2243,7 @@ export function useGetMarketplaceOrigin<
   TError = N401Response | N403Response | N404Response,
 >(
   projectId: string,
-  applicationId: number,
+  applicationId: string,
   options?: {
     query?: Partial<
       UseQueryOptions<
@@ -2271,7 +2271,7 @@ export function useGetMarketplaceOrigin<
   TError = N401Response | N403Response | N404Response,
 >(
   projectId: string,
-  applicationId: number,
+  applicationId: string,
   options?: {
     query?: Partial<
       UseQueryOptions<
@@ -2295,7 +2295,7 @@ export function useGetMarketplaceOrigin<
   TError = N401Response | N403Response | N404Response,
 >(
   projectId: string,
-  applicationId: number,
+  applicationId: string,
   options?: {
     query?: Partial<
       UseQueryOptions<
@@ -2361,7 +2361,7 @@ export type getMarketplaceBindingsResponse =
 
 export const getGetMarketplaceBindingsUrl = (
   projectId: string,
-  applicationId: number,
+  applicationId: string,
 ) => {
   return `/elitea_core/marketplace_bindings/prompt_lib/${projectId}/${applicationId}`;
 };
@@ -2373,7 +2373,7 @@ export const getGetMarketplaceBindingsUrl = (
  */
 export const getMarketplaceBindings = async (
   projectId: string,
-  applicationId: number,
+  applicationId: string,
   options?: Parameters<typeof eliteaFetch>[1],
 ): Promise<getMarketplaceBindingsResponse> => {
   return eliteaFetch<getMarketplaceBindingsResponse>(
@@ -2387,7 +2387,7 @@ export const getMarketplaceBindings = async (
 
 export const getGetMarketplaceBindingsQueryKey = (
   projectId: string,
-  applicationId: number,
+  applicationId: string,
 ) => {
   return [
     `/elitea_core/marketplace_bindings/prompt_lib/${projectId}/${applicationId}`,
@@ -2399,7 +2399,7 @@ export const getGetMarketplaceBindingsQueryOptions = <
   TError = N401Response | N403Response | N404Response,
 >(
   projectId: string,
-  applicationId: number,
+  applicationId: string,
   options?: {
     query?: Partial<
       UseQueryOptions<
@@ -2452,7 +2452,7 @@ export function useGetMarketplaceBindings<
   TError = N401Response | N403Response | N404Response,
 >(
   projectId: string,
-  applicationId: number,
+  applicationId: string,
   options: {
     query: Partial<
       UseQueryOptions<
@@ -2480,7 +2480,7 @@ export function useGetMarketplaceBindings<
   TError = N401Response | N403Response | N404Response,
 >(
   projectId: string,
-  applicationId: number,
+  applicationId: string,
   options?: {
     query?: Partial<
       UseQueryOptions<
@@ -2508,7 +2508,7 @@ export function useGetMarketplaceBindings<
   TError = N401Response | N403Response | N404Response,
 >(
   projectId: string,
-  applicationId: number,
+  applicationId: string,
   options?: {
     query?: Partial<
       UseQueryOptions<
@@ -2532,7 +2532,7 @@ export function useGetMarketplaceBindings<
   TError = N401Response | N403Response | N404Response,
 >(
   projectId: string,
-  applicationId: number,
+  applicationId: string,
   options?: {
     query?: Partial<
       UseQueryOptions<
@@ -2610,7 +2610,7 @@ export type setMarketplaceBindingsResponse =
 
 export const getSetMarketplaceBindingsUrl = (
   projectId: string,
-  applicationId: number,
+  applicationId: string,
 ) => {
   return `/elitea_core/marketplace_bindings/prompt_lib/${projectId}/${applicationId}`;
 };
@@ -2626,7 +2626,7 @@ export const getSetMarketplaceBindingsUrl = (
  */
 export const setMarketplaceBindings = async (
   projectId: string,
-  applicationId: number,
+  applicationId: string,
   marketplaceBindingsRequest: MarketplaceBindingsRequest,
   options?: Parameters<typeof eliteaFetch>[1],
 ): Promise<setMarketplaceBindingsResponse> => {
@@ -2667,7 +2667,7 @@ export const setMarketplaceBindings = async (
 
 export const getSetMarketplaceBindingsQueryKey = (
   projectId: string,
-  applicationId: number,
+  applicationId: string,
   marketplaceBindingsRequest?: MarketplaceBindingsRequest,
 ) => {
   return [
@@ -2683,7 +2683,7 @@ export const getSetMarketplaceBindingsQueryOptions = <
     N400Response | N401Response | N403Response | N404Response | ErrorResponse,
 >(
   projectId: string,
-  applicationId: number,
+  applicationId: string,
   marketplaceBindingsRequest: MarketplaceBindingsRequest,
   options?: {
     query?: Partial<
@@ -2744,7 +2744,7 @@ export function useSetMarketplaceBindings<
     N400Response | N401Response | N403Response | N404Response | ErrorResponse,
 >(
   projectId: string,
-  applicationId: number,
+  applicationId: string,
   marketplaceBindingsRequest: MarketplaceBindingsRequest,
   options: {
     query: Partial<
@@ -2774,7 +2774,7 @@ export function useSetMarketplaceBindings<
     N400Response | N401Response | N403Response | N404Response | ErrorResponse,
 >(
   projectId: string,
-  applicationId: number,
+  applicationId: string,
   marketplaceBindingsRequest: MarketplaceBindingsRequest,
   options?: {
     query?: Partial<
@@ -2804,7 +2804,7 @@ export function useSetMarketplaceBindings<
     N400Response | N401Response | N403Response | N404Response | ErrorResponse,
 >(
   projectId: string,
-  applicationId: number,
+  applicationId: string,
   marketplaceBindingsRequest: MarketplaceBindingsRequest,
   options?: {
     query?: Partial<
@@ -2830,7 +2830,7 @@ export function useSetMarketplaceBindings<
     N400Response | N401Response | N403Response | N404Response | ErrorResponse,
 >(
   projectId: string,
-  applicationId: number,
+  applicationId: string,
   marketplaceBindingsRequest: MarketplaceBindingsRequest,
   options?: {
     query?: Partial<
@@ -4113,7 +4113,7 @@ export type getMarketplaceUpgradePlanResponse =
 
 export const getGetMarketplaceUpgradePlanUrl = (
   projectId: string,
-  applicationId: number,
+  applicationId: string,
   params?: GetMarketplaceUpgradePlanParams,
 ) => {
   const normalizedParams = new URLSearchParams();
@@ -4144,7 +4144,7 @@ export const getGetMarketplaceUpgradePlanUrl = (
  */
 export const getMarketplaceUpgradePlan = async (
   projectId: string,
-  applicationId: number,
+  applicationId: string,
   params?: GetMarketplaceUpgradePlanParams,
   options?: Parameters<typeof eliteaFetch>[1],
 ): Promise<getMarketplaceUpgradePlanResponse> => {
@@ -4159,7 +4159,7 @@ export const getMarketplaceUpgradePlan = async (
 
 export const getGetMarketplaceUpgradePlanQueryKey = (
   projectId: string,
-  applicationId: number,
+  applicationId: string,
   params?: GetMarketplaceUpgradePlanParams,
 ) => {
   return [
@@ -4173,7 +4173,7 @@ export const getGetMarketplaceUpgradePlanQueryOptions = <
   TError = N401Response | N403Response | N404Response | ErrorResponse,
 >(
   projectId: string,
-  applicationId: number,
+  applicationId: string,
   params?: GetMarketplaceUpgradePlanParams,
   options?: {
     query?: Partial<
@@ -4227,7 +4227,7 @@ export function useGetMarketplaceUpgradePlan<
   TError = N401Response | N403Response | N404Response | ErrorResponse,
 >(
   projectId: string,
-  applicationId: number,
+  applicationId: string,
   params: undefined | GetMarketplaceUpgradePlanParams,
   options: {
     query: Partial<
@@ -4256,7 +4256,7 @@ export function useGetMarketplaceUpgradePlan<
   TError = N401Response | N403Response | N404Response | ErrorResponse,
 >(
   projectId: string,
-  applicationId: number,
+  applicationId: string,
   params?: GetMarketplaceUpgradePlanParams,
   options?: {
     query?: Partial<
@@ -4285,7 +4285,7 @@ export function useGetMarketplaceUpgradePlan<
   TError = N401Response | N403Response | N404Response | ErrorResponse,
 >(
   projectId: string,
-  applicationId: number,
+  applicationId: string,
   params?: GetMarketplaceUpgradePlanParams,
   options?: {
     query?: Partial<
@@ -4310,7 +4310,7 @@ export function useGetMarketplaceUpgradePlan<
   TError = N401Response | N403Response | N404Response | ErrorResponse,
 >(
   projectId: string,
-  applicationId: number,
+  applicationId: string,
   params?: GetMarketplaceUpgradePlanParams,
   options?: {
     query?: Partial<
@@ -4390,7 +4390,7 @@ export type upgradeMarketplaceAgentResponse =
 
 export const getUpgradeMarketplaceAgentUrl = (
   projectId: string,
-  applicationId: number,
+  applicationId: string,
 ) => {
   return `/elitea_core/marketplace_upgrade/prompt_lib/${projectId}/${applicationId}`;
 };
@@ -4407,7 +4407,7 @@ export const getUpgradeMarketplaceAgentUrl = (
  */
 export const upgradeMarketplaceAgent = async (
   projectId: string,
-  applicationId: number,
+  applicationId: string,
   marketplaceUpgradeRequest: MarketplaceUpgradeRequest,
   options?: Parameters<typeof eliteaFetch>[1],
 ): Promise<upgradeMarketplaceAgentResponse> => {
@@ -4448,7 +4448,7 @@ export const upgradeMarketplaceAgent = async (
 
 export const getUpgradeMarketplaceAgentQueryKey = (
   projectId: string,
-  applicationId: number,
+  applicationId: string,
   marketplaceUpgradeRequest?: MarketplaceUpgradeRequest,
 ) => {
   return [
@@ -4464,7 +4464,7 @@ export const getUpgradeMarketplaceAgentQueryOptions = <
     N400Response | N401Response | N403Response | N404Response | ErrorResponse,
 >(
   projectId: string,
-  applicationId: number,
+  applicationId: string,
   marketplaceUpgradeRequest: MarketplaceUpgradeRequest,
   options?: {
     query?: Partial<
@@ -4525,7 +4525,7 @@ export function useUpgradeMarketplaceAgent<
     N400Response | N401Response | N403Response | N404Response | ErrorResponse,
 >(
   projectId: string,
-  applicationId: number,
+  applicationId: string,
   marketplaceUpgradeRequest: MarketplaceUpgradeRequest,
   options: {
     query: Partial<
@@ -4555,7 +4555,7 @@ export function useUpgradeMarketplaceAgent<
     N400Response | N401Response | N403Response | N404Response | ErrorResponse,
 >(
   projectId: string,
-  applicationId: number,
+  applicationId: string,
   marketplaceUpgradeRequest: MarketplaceUpgradeRequest,
   options?: {
     query?: Partial<
@@ -4585,7 +4585,7 @@ export function useUpgradeMarketplaceAgent<
     N400Response | N401Response | N403Response | N404Response | ErrorResponse,
 >(
   projectId: string,
-  applicationId: number,
+  applicationId: string,
   marketplaceUpgradeRequest: MarketplaceUpgradeRequest,
   options?: {
     query?: Partial<
@@ -4611,7 +4611,7 @@ export function useUpgradeMarketplaceAgent<
     N400Response | N401Response | N403Response | N404Response | ErrorResponse,
 >(
   projectId: string,
-  applicationId: number,
+  applicationId: string,
   marketplaceUpgradeRequest: MarketplaceUpgradeRequest,
   options?: {
     query?: Partial<
@@ -4686,7 +4686,7 @@ export type setMarketplaceUpgradePolicyResponse =
 
 export const getSetMarketplaceUpgradePolicyUrl = (
   projectId: string,
-  applicationId: number,
+  applicationId: string,
 ) => {
   return `/elitea_core/marketplace_upgrade_policy/prompt_lib/${projectId}/${applicationId}`;
 };
@@ -4703,7 +4703,7 @@ export const getSetMarketplaceUpgradePolicyUrl = (
  */
 export const setMarketplaceUpgradePolicy = async (
   projectId: string,
-  applicationId: number,
+  applicationId: string,
   marketplaceUpgradePolicy: MarketplaceUpgradePolicy,
   options?: Parameters<typeof eliteaFetch>[1],
 ): Promise<setMarketplaceUpgradePolicyResponse> => {
@@ -4744,7 +4744,7 @@ export const setMarketplaceUpgradePolicy = async (
 
 export const getSetMarketplaceUpgradePolicyQueryKey = (
   projectId: string,
-  applicationId: number,
+  applicationId: string,
   marketplaceUpgradePolicy?: MarketplaceUpgradePolicy,
 ) => {
   return [
@@ -4759,7 +4759,7 @@ export const getSetMarketplaceUpgradePolicyQueryOptions = <
   TError = N400Response | N401Response | N403Response | N404Response,
 >(
   projectId: string,
-  applicationId: number,
+  applicationId: string,
   marketplaceUpgradePolicy: MarketplaceUpgradePolicy,
   options?: {
     query?: Partial<
@@ -4819,7 +4819,7 @@ export function useSetMarketplaceUpgradePolicy<
   TError = N400Response | N401Response | N403Response | N404Response,
 >(
   projectId: string,
-  applicationId: number,
+  applicationId: string,
   marketplaceUpgradePolicy: MarketplaceUpgradePolicy,
   options: {
     query: Partial<
@@ -4848,7 +4848,7 @@ export function useSetMarketplaceUpgradePolicy<
   TError = N400Response | N401Response | N403Response | N404Response,
 >(
   projectId: string,
-  applicationId: number,
+  applicationId: string,
   marketplaceUpgradePolicy: MarketplaceUpgradePolicy,
   options?: {
     query?: Partial<
@@ -4877,7 +4877,7 @@ export function useSetMarketplaceUpgradePolicy<
   TError = N400Response | N401Response | N403Response | N404Response,
 >(
   projectId: string,
-  applicationId: number,
+  applicationId: string,
   marketplaceUpgradePolicy: MarketplaceUpgradePolicy,
   options?: {
     query?: Partial<
@@ -4902,7 +4902,7 @@ export function useSetMarketplaceUpgradePolicy<
   TError = N400Response | N401Response | N403Response | N404Response,
 >(
   projectId: string,
-  applicationId: number,
+  applicationId: string,
   marketplaceUpgradePolicy: MarketplaceUpgradePolicy,
   options?: {
     query?: Partial<
@@ -4977,7 +4977,7 @@ export type getMarketplaceUpstreamReviewResponse =
 
 export const getGetMarketplaceUpstreamReviewUrl = (
   projectId: string,
-  applicationId: number,
+  applicationId: string,
   params?: GetMarketplaceUpstreamReviewParams,
 ) => {
   const normalizedParams = new URLSearchParams();
@@ -5006,7 +5006,7 @@ export const getGetMarketplaceUpstreamReviewUrl = (
  */
 export const getMarketplaceUpstreamReview = async (
   projectId: string,
-  applicationId: number,
+  applicationId: string,
   params?: GetMarketplaceUpstreamReviewParams,
   options?: Parameters<typeof eliteaFetch>[1],
 ): Promise<getMarketplaceUpstreamReviewResponse> => {
@@ -5021,7 +5021,7 @@ export const getMarketplaceUpstreamReview = async (
 
 export const getGetMarketplaceUpstreamReviewQueryKey = (
   projectId: string,
-  applicationId: number,
+  applicationId: string,
   params?: GetMarketplaceUpstreamReviewParams,
 ) => {
   return [
@@ -5035,7 +5035,7 @@ export const getGetMarketplaceUpstreamReviewQueryOptions = <
   TError = N401Response | N403Response | N404Response | ErrorResponse,
 >(
   projectId: string,
-  applicationId: number,
+  applicationId: string,
   params?: GetMarketplaceUpstreamReviewParams,
   options?: {
     query?: Partial<
@@ -5089,7 +5089,7 @@ export function useGetMarketplaceUpstreamReview<
   TError = N401Response | N403Response | N404Response | ErrorResponse,
 >(
   projectId: string,
-  applicationId: number,
+  applicationId: string,
   params: undefined | GetMarketplaceUpstreamReviewParams,
   options: {
     query: Partial<
@@ -5118,7 +5118,7 @@ export function useGetMarketplaceUpstreamReview<
   TError = N401Response | N403Response | N404Response | ErrorResponse,
 >(
   projectId: string,
-  applicationId: number,
+  applicationId: string,
   params?: GetMarketplaceUpstreamReviewParams,
   options?: {
     query?: Partial<
@@ -5147,7 +5147,7 @@ export function useGetMarketplaceUpstreamReview<
   TError = N401Response | N403Response | N404Response | ErrorResponse,
 >(
   projectId: string,
-  applicationId: number,
+  applicationId: string,
   params?: GetMarketplaceUpstreamReviewParams,
   options?: {
     query?: Partial<
@@ -5172,7 +5172,7 @@ export function useGetMarketplaceUpstreamReview<
   TError = N401Response | N403Response | N404Response | ErrorResponse,
 >(
   projectId: string,
-  applicationId: number,
+  applicationId: string,
   params?: GetMarketplaceUpstreamReviewParams,
   options?: {
     query?: Partial<
@@ -5253,7 +5253,7 @@ export type proposeMarketplaceUpstreamMergeResponse =
 
 export const getProposeMarketplaceUpstreamMergeUrl = (
   projectId: string,
-  applicationId: number,
+  applicationId: string,
 ) => {
   return `/elitea_core/marketplace_upstream/prompt_lib/${projectId}/${applicationId}`;
 };
@@ -5270,7 +5270,7 @@ export const getProposeMarketplaceUpstreamMergeUrl = (
  */
 export const proposeMarketplaceUpstreamMerge = async (
   projectId: string,
-  applicationId: number,
+  applicationId: string,
   marketplaceUpstreamRequest: MarketplaceUpstreamRequest,
   options?: Parameters<typeof eliteaFetch>[1],
 ): Promise<proposeMarketplaceUpstreamMergeResponse> => {
@@ -5311,7 +5311,7 @@ export const proposeMarketplaceUpstreamMerge = async (
 
 export const getProposeMarketplaceUpstreamMergeQueryKey = (
   projectId: string,
-  applicationId: number,
+  applicationId: string,
   marketplaceUpstreamRequest?: MarketplaceUpstreamRequest,
 ) => {
   return [
@@ -5327,7 +5327,7 @@ export const getProposeMarketplaceUpstreamMergeQueryOptions = <
     N400Response | N401Response | N403Response | N404Response | ErrorResponse,
 >(
   projectId: string,
-  applicationId: number,
+  applicationId: string,
   marketplaceUpstreamRequest: MarketplaceUpstreamRequest,
   options?: {
     query?: Partial<
@@ -5388,7 +5388,7 @@ export function useProposeMarketplaceUpstreamMerge<
     N400Response | N401Response | N403Response | N404Response | ErrorResponse,
 >(
   projectId: string,
-  applicationId: number,
+  applicationId: string,
   marketplaceUpstreamRequest: MarketplaceUpstreamRequest,
   options: {
     query: Partial<
@@ -5418,7 +5418,7 @@ export function useProposeMarketplaceUpstreamMerge<
     N400Response | N401Response | N403Response | N404Response | ErrorResponse,
 >(
   projectId: string,
-  applicationId: number,
+  applicationId: string,
   marketplaceUpstreamRequest: MarketplaceUpstreamRequest,
   options?: {
     query?: Partial<
@@ -5448,7 +5448,7 @@ export function useProposeMarketplaceUpstreamMerge<
     N400Response | N401Response | N403Response | N404Response | ErrorResponse,
 >(
   projectId: string,
-  applicationId: number,
+  applicationId: string,
   marketplaceUpstreamRequest: MarketplaceUpstreamRequest,
   options?: {
     query?: Partial<
@@ -5474,7 +5474,7 @@ export function useProposeMarketplaceUpstreamMerge<
     N400Response | N401Response | N403Response | N404Response | ErrorResponse,
 >(
   projectId: string,
-  applicationId: number,
+  applicationId: string,
   marketplaceUpstreamRequest: MarketplaceUpstreamRequest,
   options?: {
     query?: Partial<

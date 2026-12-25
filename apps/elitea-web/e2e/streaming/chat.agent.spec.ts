@@ -43,9 +43,9 @@ import {
 } from '../fixtures/api';
 
 /** Matched WITHOUT a project id: the chat persona works inside its own personal project (#290). */
-const START_RE = /\/elitea_core\/messages\/prompt_lib\/(\d+)\/[0-9a-f-]+/;
-const EVENTS_RE = /\/executions\/(\d+)\/[^/]+\/events/;
-const PARTICIPANTS_RE = /\/elitea_core\/participants\/prompt_lib\/(\d+)\/([^/?]+)/;
+const START_RE = /\/elitea_core\/messages\/prompt_lib\/([0-9a-f-]{36})\/[0-9a-f-]+/;
+const EVENTS_RE = /\/executions\/([0-9a-f-]{36})\/[^/]+\/events/;
+const PARTICIPANTS_RE = /\/elitea_core\/participants\/prompt_lib\/([0-9a-f-]{36})\/([^/?]+)/;
 
 /** Open the "+" menu, walk into one entity submenu, and pick a row by name. */
 async function attachParticipant(page: Page, submenu: string, name: string): Promise<void> {
@@ -181,7 +181,7 @@ test('an agent authored in the UI answers in chat, and the participant carries i
   ).toBe(200);
   const startBody = (await startResponse.json()) as { events_url?: string };
   expect(startBody.events_url, 'the start must hand back a stream to read').toMatch(
-    /^\/api\/v2\/executions\/\d+\/[0-9a-f]+\/events$/,
+    /^\/api\/v2\/executions\/[0-9a-f-]{36}\/[0-9a-f]+\/events$/,
   );
 
   const streamResponse = await streamed;

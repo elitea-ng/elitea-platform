@@ -1,19 +1,44 @@
 import { z } from 'zod';
 
-import { isObjectId, parseObjectId, wireId, type ObjectId } from '@elitea/client-core/ids';
+/**
+ * The id of a project, chat, agent, agent version, toolkit, skill, skill version or team: a GUID in
+ * lower case (ADR-0068). It is an opaque value: compare it with `===`, put it in a path or a key,
+ * store it. Never count with it, sort by it or turn it into a number. Ids of users, messages,
+ * message items, notifications and participants are not these ids and stay numbers.
+ */
+export type ObjectId = string;
 
-// The id helpers are shared with the other clients (libs/ts/client-core/src/ids). Only the saved-state
-// schema stays here, because it needs zod.
-export { isObjectId, parseObjectId, wireId, type ObjectId };
+/** A GUID in its written form, as a pattern body, to build the patterns of a path from. */
+export const OBJECT_ID_PATTERN = '[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}';
+const GUID = new RegExp(`^${OBJECT_ID_PATTERN}$`);
 
-/** A GUID in its written form. */
-const GUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+/** Whether a value is an id: a GUID string. A number, number text and anything else are not. */
+export function isObjectId(value: unknown): value is ObjectId {
+  return typeof value === 'string' && GUID.test(value);
+}
 
-/** Schema for an id read from the wire or from saved state: the old number or a GUID string. */
-export const objectIdSchema = z.union([z.number().int().positive(), z.string().regex(GUID).transform((text) => text.toLowerCase())]);
+/**
+ * Reads an id from a link, a route, a saved file or an untyped payload: a GUID comes back in lower
+ * case, anything else (a number, number text, an empty value) gives null.
+ */
+export function parseObjectId(value: unknown): ObjectId | null {
+  return isObjectId(value) ? value.toLowerCase() : null;
+}
+
+/** Schema for an id read from the wire or from saved state: a GUID string, kept in lower case. */
+export const objectIdSchema = z.string().regex(GUID).transform((text) => text.toLowerCase());
 
 /**
  * Schema for the project of a row that the platform itself can own, such as a notification or a
- * security signal: 0 today, null once ids are GUIDs. Both read as 0, which no project has.
+ * security signal: null for the platform, a GUID for a project.
  */
-export const projectOrPlatformIdSchema = z.union([z.literal(0), z.null().transform(() => 0 as const), objectIdSchema]);
+export const projectOrPlatformIdSchema = z.union([z.null(), objectIdSchema]);
+
+/**
+ * The id a query function needs. A query runs only when its id is known (`enabled`), so a missing id
+ * here is a bug in the caller, not a state to hide: it fails loudly instead of sending a made-up id.
+ */
+export function requireId(id: ObjectId | null | undefined): ObjectId {
+  if (id === null || id === undefined) throw new Error('an id is required');
+  return id;
+}

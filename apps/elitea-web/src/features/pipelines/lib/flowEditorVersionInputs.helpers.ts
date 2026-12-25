@@ -35,7 +35,7 @@ export const DEFAULT_MAX_TOKENS = -1;
  * not commit to which endpoint populates which.
  */
 interface RawVersionTool {
-  readonly id?: string | number;
+  readonly id?: string;
   readonly type?: string;
   readonly name?: string;
   readonly entity_type?: string;

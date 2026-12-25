@@ -9,8 +9,9 @@ import AgentMemoryScreen from '@/app/(app)/agent-memory/[id]';
 import { __resetSessionForTests, setCredential, setSession } from '@/state/session';
 import { __resetWorkspaceInfoForTests, setWorkspaceInfo } from '@/state/workspaceInfo';
 import { FAKE_ORIGIN, fakeServer, type FakeServer } from '@/test/fakeServer';
+import { gid } from '@/test/ids';
 
-let mockParams: Record<string, string> = { id: '41', name: 'Mira' };
+let mockParams: Record<string, string> = { id: gid(41), name: 'Mira' };
 let mockTitle: unknown = null;
 jest.mock('expo-router', () => ({
   useLocalSearchParams: () => mockParams,
@@ -25,13 +26,13 @@ jest.mock('expo-secure-store', () => require('@/test/fakeSecureStore').fakeSecur
 const ME = 5;
 jest.mock('@/state/selfIdentity', () => ({ useSelfUserId: () => 5 }));
 
-const P = 7;
-const LIST = `/elitea_core/agent_memory/prompt_lib/${P}/41`;
-const OPT_OUT = `/elitea_core/agent_memory_opt_out/prompt_lib/${P}/41`;
+const P = gid(7);
+const LIST = `/elitea_core/agent_memory/prompt_lib/${P}/${gid(41)}`;
+const OPT_OUT = `/elitea_core/agent_memory_opt_out/prompt_lib/${P}/${gid(41)}`;
 
 const entry = (id: number, extra: Record<string, unknown> = {}) => ({
   id,
-  application_id: 41,
+  application_id: gid(41),
   kind: 'fact',
   content: `Note ${id}`,
   subject_user_id: null,
@@ -76,7 +77,7 @@ const settle = () => act(() => new Promise<void>((resolve) => setImmediate(() =>
 beforeEach(() => {
   __resetSessionForTests();
   __resetWorkspaceInfoForTests();
-  mockParams = { id: '41', name: 'Mira' };
+  mockParams = { id: gid(41), name: 'Mira' };
   queries = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   setSession({ hydrated: true, serverOrigin: FAKE_ORIGIN, workspaceId: 'aaaaaaaaaaaa', projectId: P });
   setCredential({ kind: 'pat', token: 't' });
@@ -153,7 +154,7 @@ it('a confirmation answered after a project switch deletes nothing', async () =>
   await render(withQueries(<AgentMemoryScreen />));
   await fireEvent.press(await screen.findByRole('button', { name: 'Delete note: Prefers short answers' }));
   const buttons = alert.mock.calls[0][2]!;
-  setSession({ projectId: 12 });
+  setSession({ projectId: gid(12) });
   await act(async () => buttons.find((b) => b.text === 'Delete')!.onPress!());
   expect(server.requests.some((r) => r.method === 'DELETE')).toBe(false);
 });
@@ -262,7 +263,7 @@ it('a project switch while open shows "moved" and reads nothing from the new pro
   server.on('GET', LIST, { status: 200, body: list([MINE]) });
   await render(withQueries(<AgentMemoryScreen />));
   await screen.findByText('Prefers short answers');
-  await act(async () => setSession({ projectId: 12 }));
+  await act(async () => setSession({ projectId: gid(12) }));
   expect(screen.getByText('You switched project or workspace. Go back and open this agent again.')).toBeTruthy();
   expect(server.requests.every((r) => r.url.pathname.includes(`/prompt_lib/${P}/`))).toBe(true);
 });

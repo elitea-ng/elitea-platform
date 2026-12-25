@@ -18,13 +18,13 @@ afterEach(() => {
 describe('Credentials (ROUTE-022 target)', () => {
   it('renders the credentials list under its toolbar', async () => {
     configureGeneratedClient({ baseUrl: BASE });
-    server.use(http.get(`${BASE}/configurations/configurations/7`, () => HttpResponse.json({ items: [], total: 0, limit: 20, offset: 0 })));
+    server.use(http.get(`${BASE}/configurations/configurations/00000007-0000-4000-8001-000000000000`, () => HttpResponse.json({ items: [], total: 0, limit: 20, offset: 0 })));
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     renderCredentialsRoute(
       <QueryClientProvider client={client}>
         <Credentials
           tab="all"
-          projectId="7"
+          projectId={'00000007-0000-4000-8001-000000000000'}
           onSelectCredential={vi.fn()}
           onCreateNew={vi.fn()}
         />
@@ -38,13 +38,13 @@ describe('Credentials (ROUTE-022 target)', () => {
   /** COMPOSITION ROOT — the shell's breadcrumb names the page; the page draws only its toolbar. */
   it('renders its search and create action in the page toolbar, and no heading of its own', async () => {
     configureGeneratedClient({ baseUrl: BASE });
-    server.use(http.get(`${BASE}/configurations/configurations/7`, () => HttpResponse.json({ items: [], total: 0, limit: 20, offset: 0 })));
+    server.use(http.get(`${BASE}/configurations/configurations/00000007-0000-4000-8001-000000000000`, () => HttpResponse.json({ items: [], total: 0, limit: 20, offset: 0 })));
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     renderCredentialsRoute(
       <QueryClientProvider client={client}>
         <Credentials
           tab="all"
-          projectId="7"
+          projectId={'00000007-0000-4000-8001-000000000000'}
           onSelectCredential={vi.fn()}
           onCreateNew={vi.fn()}
         />

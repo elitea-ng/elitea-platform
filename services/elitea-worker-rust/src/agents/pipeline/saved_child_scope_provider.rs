@@ -5,6 +5,7 @@
 //! claim-bound registration and caching provider (`RegisteredSavedChildScopeProvider`)
 //! without duplicating wire encoding, parent chaining, or fail-closed checks.
 
+use elitea_object_ids::{ApplicationId, ApplicationVersionId};
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 use std::time::Duration;
@@ -76,19 +77,28 @@ pub(crate) trait SavedChildScopeProvider: Send + Sync {
 /// `request.payload.application["source_definition"]`.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(crate) struct SavedChildRootIdentity {
-    pub(crate) application_id: u64,
-    pub(crate) version_id: u64,
+    pub(crate) application_id: ApplicationId,
+    pub(crate) version_id: ApplicationVersionId,
     pub(crate) frozen_definition_sha256: String,
 }
 
 impl SavedChildRootIdentity {
     pub(crate) fn from_source_definition(value: Option<&serde_json::Value>) -> Option<Self> {
         let obj = value?.as_object()?;
-        let application_id = obj.get("application_id")?.as_u64()?;
-        let version_id = obj.get("version_id")?.as_u64()?;
+        let application_id = obj
+            .get("application_id")?
+            .as_str()?
+            .parse::<ApplicationId>()
+            .ok()
+            .filter(|id| id.is_valid())?;
+        let version_id = obj
+            .get("version_id")?
+            .as_str()?
+            .parse::<ApplicationVersionId>()
+            .ok()
+            .filter(|id| id.is_valid())?;
         let frozen_definition_sha256 = obj.get("source_definition_sha256")?.as_str()?.to_owned();
-        if application_id == 0 || version_id == 0 || !is_valid_sha256_hex(&frozen_definition_sha256)
-        {
+        if !is_valid_sha256_hex(&frozen_definition_sha256) {
             return None;
         }
         Some(Self {
@@ -113,8 +123,8 @@ pub(crate) struct SavedChildMemberSpec {
 #[derive(Clone, Debug, Eq, PartialEq)]
 #[allow(clippy::struct_excessive_bools)]
 pub(crate) struct SavedChildHttpOwner {
-    pub(crate) application_id: u64,
-    pub(crate) version_id: u64,
+    pub(crate) application_id: ApplicationId,
+    pub(crate) version_id: ApplicationVersionId,
     pub(crate) frozen_definition_sha256: String,
     /// Relative member path (`""` for this saved pipeline, `"sub"` for a nested
     /// saved pipeline beneath an Agent node `sub`) -> member spec.
@@ -137,8 +147,8 @@ pub(crate) struct SavedChildHttpOwner {
 
 impl SavedChildHttpOwner {
     pub(crate) fn new(
-        application_id: u64,
-        version_id: u64,
+        application_id: ApplicationId,
+        version_id: ApplicationVersionId,
         frozen_definition_sha256: &[u8; 32],
         allowed_node_ids: BTreeSet<String>,
     ) -> Self {
@@ -269,8 +279,8 @@ pub(crate) struct SavedChildFamilyWire {
 /// Wire mirror of Go `executionchildscope.SavedSelector`.
 #[derive(Clone, Debug, Eq, PartialEq, Serialize)]
 pub(crate) struct SavedChildSelectedWire {
-    pub(crate) application_id: u64,
-    pub(crate) version_id: u64,
+    pub(crate) application_id: ApplicationId,
+    pub(crate) version_id: ApplicationVersionId,
     pub(crate) frozen_definition_sha256: String,
     pub(crate) member_path: String,
 }
@@ -939,10 +949,12 @@ impl RootAgentSavedChildScopeProvider {
             .map(|(_, parent, child)| (parent, child))
             .ok_or(HttpActionError::PolicyDenied)?;
         let (parent_thread, child_thread) = split_at;
-        let tool_name = format!(
-            "elitea_agent_{}_v_{}",
-            self.owner.application_id, self.owner.version_id
-        );
+        // The server compares this with the name it makes itself, so there is one
+        // builder of the name in the worker.
+        let tool_name = crate::agents::application_tools::application_tool_name((
+            self.owner.application_id,
+            self.owner.version_id,
+        ));
         let arguments_digest = sha256_domain(
             b"elitea.runtime.agent-graph-args.v1\0",
             &[
@@ -1105,8 +1117,8 @@ mod tests {
     async fn registered_provider_caches_nested_http_and_refuses_wrong_purpose_thread_or_node() {
         let registrar = Arc::new(RecordingRegistrar::new(0xaa));
         let root = SavedChildRootIdentity {
-            application_id: 10,
-            version_id: 20,
+            application_id: ApplicationId::from_test_number(10),
+            version_id: ApplicationVersionId::from_test_number(20),
             frozen_definition_sha256: "11".repeat(32),
         };
         let provider = RegisteredSavedChildScopeProvider::for_direct_fanout_child(
@@ -1171,11 +1183,16 @@ mod tests {
         let parent_reg = Arc::new(RecordingRegistrar::new(0x10));
         let child_reg = Arc::new(RecordingRegistrar::new(0x20));
         let root = SavedChildRootIdentity {
-            application_id: 10,
-            version_id: 20,
+            application_id: ApplicationId::from_test_number(10),
+            version_id: ApplicationVersionId::from_test_number(20),
             frozen_definition_sha256: "11".repeat(32),
         };
-        let mut agent_owner = SavedChildHttpOwner::new(30, 40, &[0x33; 32], BTreeSet::new());
+        let mut agent_owner = SavedChildHttpOwner::new(
+            ApplicationId::from_test_number(30),
+            ApplicationVersionId::from_test_number(40),
+            &[0x33; 32],
+            BTreeSet::new(),
+        );
         agent_owner.push_saved_agent_member("helper_agent".to_owned(), &[0x77; 32]);
         let parent_provider: Arc<dyn SavedChildScopeProvider> = Arc::new(
             RegisteredSavedChildScopeProvider::for_fanout_saved_child_pipeline(
@@ -1195,8 +1212,8 @@ mod tests {
         );
 
         let tool_owner = SavedChildHttpOwner::new(
-            50,
-            60,
+            ApplicationId::from_test_number(50),
+            ApplicationVersionId::from_test_number(60),
             &[0x44; 32],
             BTreeSet::from(["enrich_fx".to_owned()]),
         );
@@ -1206,12 +1223,12 @@ mod tests {
             "agent_native",
             "m1:item0/worker_agent",
             "m1:item0/worker_agent/pt1:abc",
-            "elitea_agent_50_v_60",
+            "elitea_agent_cd32b1eeb3b4f994b98885d4",
             "inv-1",
             "batch-1",
             1,
             "call-1",
-            "elitea_agent_50_v_60",
+            "elitea_agent_cd32b1eeb3b4f994b98885d4",
             &"55".repeat(32),
             &tool_owner,
             vec![SavedChildPurpose::NestedHttp],
@@ -1254,8 +1271,8 @@ mod tests {
         let reg1 = Arc::new(RecordingRegistrar::new(0x01));
         let reg2 = Arc::new(RecordingRegistrar::new(0x02));
         let root = SavedChildRootIdentity {
-            application_id: 10,
-            version_id: 20,
+            application_id: ApplicationId::from_test_number(10),
+            version_id: ApplicationVersionId::from_test_number(20),
             frozen_definition_sha256: "11".repeat(32),
         };
         let visit1 = RegisteredSavedChildScopeProvider::for_direct_fanout_child(
@@ -1315,8 +1332,8 @@ mod tests {
     async fn nested_db_purpose_registers_caches_isolates_and_routes_composite() {
         let reg = Arc::new(RecordingRegistrar::new(0x5e));
         let root = SavedChildRootIdentity {
-            application_id: 31,
-            version_id: 41,
+            application_id: ApplicationId::from_test_number(31),
+            version_id: ApplicationVersionId::from_test_number(41),
             frozen_definition_sha256: "ab".repeat(32),
         };
         let db_provider = Arc::new(RegisteredSavedChildScopeProvider::for_direct_fanout_child(
@@ -1405,21 +1422,31 @@ mod tests {
 
     #[test]
     fn saved_child_http_owner_requested_purposes_matches_action_kinds() {
-        let http_only = SavedChildHttpOwner::new(10, 20, &[0x11; 32], BTreeSet::from(["h".into()]))
-            .with_action_kinds(true, false);
+        let http_only = SavedChildHttpOwner::new(
+            ApplicationId::from_test_number(10),
+            ApplicationVersionId::from_test_number(20),
+            &[0x11; 32],
+            BTreeSet::from(["h".into()]),
+        )
+        .with_action_kinds(true, false);
         assert_eq!(
             http_only.requested_purposes(),
             vec![SavedChildPurpose::NestedHttp]
         );
-        let db_only = SavedChildHttpOwner::new(10, 20, &[0x11; 32], BTreeSet::from(["d".into()]))
-            .with_action_kinds(false, true);
+        let db_only = SavedChildHttpOwner::new(
+            ApplicationId::from_test_number(10),
+            ApplicationVersionId::from_test_number(20),
+            &[0x11; 32],
+            BTreeSet::from(["d".into()]),
+        )
+        .with_action_kinds(false, true);
         assert_eq!(
             db_only.requested_purposes(),
             vec![SavedChildPurpose::NestedDb]
         );
         let both = SavedChildHttpOwner::new(
-            10,
-            20,
+            ApplicationId::from_test_number(10),
+            ApplicationVersionId::from_test_number(20),
             &[0x11; 32],
             BTreeSet::from(["h".into(), "d".into()]),
         )
@@ -1433,8 +1460,13 @@ mod tests {
     #[test]
     fn saved_child_http_owner_requested_purposes_covers_all_six_purposes_minimal_privilege() {
         let base = || {
-            SavedChildHttpOwner::new(10, 20, &[0x11; 32], BTreeSet::new())
-                .with_action_kinds(false, false)
+            SavedChildHttpOwner::new(
+                ApplicationId::from_test_number(10),
+                ApplicationVersionId::from_test_number(20),
+                &[0x11; 32],
+                BTreeSet::new(),
+            )
+            .with_action_kinds(false, false)
         };
         assert_eq!(
             base().requested_purposes(),
@@ -1485,10 +1517,14 @@ mod tests {
     #[tokio::test]
     async fn root_agent_provider_picks_longest_matching_member_path_for_same_named_nested_agents() {
         let registrar = Arc::new(RecordingRegistrar::new(0x77));
-        let mut owner =
-            SavedChildHttpOwner::new(10, 20, &[0x11; 32], BTreeSet::from(["step_a".to_owned()]))
-                .with_action_kinds(false, false)
-                .with_code_capabilities(true, false, false, false);
+        let mut owner = SavedChildHttpOwner::new(
+            ApplicationId::from_test_number(10),
+            ApplicationVersionId::from_test_number(20),
+            &[0x11; 32],
+            BTreeSet::from(["step_a".to_owned()]),
+        )
+        .with_action_kinds(false, false)
+        .with_code_capabilities(true, false, false, false);
         owner.push_member_spec(SavedChildMemberSpec {
             member_path: "delegate".to_owned(),
             frozen_definition_sha256: "22".repeat(32),
@@ -1516,14 +1552,32 @@ mod tests {
         assert_eq!(wire["family"]["child_thread_id"], "e1:root/delegate");
         assert_eq!(wire["family"]["node_id"], "delegate");
         assert_eq!(wire["purposes"], serde_json::json!(["code_recovery"]));
+        // The server accepts only the name it builds itself (`SavedApplicationCallName`).
+        let lineage: serde_json::Value = serde_json::from_slice(
+            &STANDARD
+                .decode(
+                    wire["family"]["original_lineage_wire_b64"]
+                        .as_str()
+                        .unwrap(),
+                )
+                .unwrap(),
+        )
+        .unwrap();
+        assert_eq!(
+            lineage["tool_name"],
+            crate::agents::application_tools::application_tool_name((
+                ApplicationId::from_test_number(10),
+                ApplicationVersionId::from_test_number(20),
+            ))
+        );
     }
 
     #[tokio::test]
     async fn masked_fanout_member_denies_visit_while_unmasked_parent_allows_registration() {
         let registrar = Arc::new(RecordingRegistrar::new(0x88));
         let mut owner = SavedChildHttpOwner::new(
-            10,
-            20,
+            ApplicationId::from_test_number(10),
+            ApplicationVersionId::from_test_number(20),
             &[0x11; 32],
             BTreeSet::from(["per_batch".to_owned()]),
         )

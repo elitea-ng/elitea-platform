@@ -30,7 +30,7 @@ const buckets: Bucket[] = [
 
 function sidebarProps(): Parameters<typeof BucketSidebar>[0] {
   return {
-    projectId: '7',
+    projectId: '00000007-0000-4000-8001-000000000000',
     // #901: "Manage access" is gated to Team projects — this test exercises
     // that action, so it renders as a Team project (unrelated to the gate
     // itself, which has its own coverage in `BucketList.test.tsx`).
@@ -57,9 +57,9 @@ function sidebarProps(): Parameters<typeof BucketSidebar>[0] {
 /** The two reads the panel performs, with the bodies the routes answer. */
 function seedReads(rows: unknown[]): void {
   server.use(
-    http.get(`${BASE}/artifacts/bucket_permissions/7`, () =>
+    http.get(`${BASE}/artifacts/bucket_permissions/00000007-0000-4000-8001-000000000000`, () =>
       HttpResponse.json({ total: rows.length, rows })),
-    http.get(`${BASE}/admin/users/default/7`, () =>
+    http.get(`${BASE}/admin/users/default/00000007-0000-4000-8001-000000000000`, () =>
       HttpResponse.json({
         total: 2,
         rows: [
@@ -136,7 +136,7 @@ describe('BucketAccessPanel, through the bucket row', () => {
     ]);
     let sent: unknown;
     server.use(
-      http.put(`${BASE}/artifacts/bucket_permissions/7`, async ({ request }) => {
+      http.put(`${BASE}/artifacts/bucket_permissions/00000007-0000-4000-8001-000000000000`, async ({ request }) => {
         sent = await request.json();
         return HttpResponse.json({ user_id: 11, bucket_permissions: {} });
       }),
@@ -163,7 +163,7 @@ describe('BucketAccessPanel, through the bucket row', () => {
     ]);
     let sent: unknown;
     server.use(
-      http.put(`${BASE}/artifacts/bucket_permissions/7`, async ({ request }) => {
+      http.put(`${BASE}/artifacts/bucket_permissions/00000007-0000-4000-8001-000000000000`, async ({ request }) => {
         sent = await request.json();
         return HttpResponse.json({ user_id: 11, bucket_permissions: {} });
       }),
@@ -186,7 +186,7 @@ describe('BucketAccessPanel, through the bucket row', () => {
     ]);
     let sent: unknown;
     server.use(
-      http.delete(`${BASE}/artifacts/bucket_permissions/7`, async ({ request }) => {
+      http.delete(`${BASE}/artifacts/bucket_permissions/00000007-0000-4000-8001-000000000000`, async ({ request }) => {
         sent = await request.json();
         return new HttpResponse(null, { status: 204 });
       }),
@@ -207,7 +207,7 @@ describe('BucketAccessPanel, through the bucket row', () => {
       { user_id: 11, name: 'Blocked Member', email: 'blocked@example.test', bucket_permissions: { reports: [] } },
     ]);
     server.use(
-      http.put(`${BASE}/artifacts/bucket_permissions/7`, () =>
+      http.put(`${BASE}/artifacts/bucket_permissions/00000007-0000-4000-8001-000000000000`, () =>
         HttpResponse.json({ error: { code: 'Forbidden', message: 'no' } }, { status: 403 })),
     );
     renderWithProviders(<BucketSidebar {...sidebarProps()} />);

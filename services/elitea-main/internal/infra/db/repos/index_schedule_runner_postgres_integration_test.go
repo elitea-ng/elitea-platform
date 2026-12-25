@@ -2,17 +2,20 @@ package repos
 
 import (
 	"context"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"testing"
 	"time"
 
 	indexscheduleapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/indexschedule"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/dbtest"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 func TestCurrentIndexScheduleCatalogPostgresKeysetAndDeleteWins(t *testing.T) {
-	pool := newMigratedPostgresIntegrationPool(t)
-	prepareCurrentIndexSchedulePatchProjects(t, pool)
-	prepareCurrentIndexScheduleRunnerFixtures(t, pool)
+	db := newMigratedPostgresIntegrationDatabase(t)
+	pool := db.Pool
+	prepareCurrentIndexSchedulePatchProjects(t, db)
+	prepareCurrentIndexScheduleRunnerFixtures(t, db)
 
 	catalog, err := NewCurrentIndexScheduleCatalog(pool)
 	if err != nil {
@@ -21,12 +24,12 @@ func TestCurrentIndexScheduleCatalogPostgresKeysetAndDeleteWins(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
 
-	firstProjects, err := catalog.ListProjectPage(ctx, 0, 1)
-	if err != nil || len(firstProjects) != 1 || firstProjects[0] != 1 {
+	firstProjects, err := catalog.ListProjectPage(ctx, objectids.ProjectIDFromTestNumber(0), 1)
+	if err != nil || len(firstProjects) != 1 || firstProjects[0] != objectids.ProjectIDFromTestNumber(1) {
 		t.Fatalf("first project page=%v error=%v", firstProjects, err)
 	}
 	secondProjects, err := catalog.ListProjectPage(ctx, firstProjects[0], 1)
-	if err != nil || len(secondProjects) != 1 || secondProjects[0] != 2 {
+	if err != nil || len(secondProjects) != 1 || secondProjects[0] != objectids.ProjectIDFromTestNumber(2) {
 		t.Fatalf("second project page=%v error=%v", secondProjects, err)
 	}
 	lastProjects, err := catalog.ListProjectPage(ctx, secondProjects[0], 1)
@@ -34,19 +37,19 @@ func TestCurrentIndexScheduleCatalogPostgresKeysetAndDeleteWins(t *testing.T) {
 		t.Fatalf("last project page=%v error=%v", lastProjects, err)
 	}
 
-	firstToolkits, err := catalog.ListToolkitSchedulePage(ctx, 1, 0, 1)
-	if err != nil || len(firstToolkits) != 1 || firstToolkits[0].ToolkitID != 1 ||
+	firstToolkits, err := catalog.ListToolkitSchedulePage(ctx, g7Project(1), objectids.ToolkitIDFromTestNumber(0), 1)
+	if err != nil || len(firstToolkits) != 1 || firstToolkits[0].ToolkitID != g7Toolkit(1) ||
 		len(firstToolkits[0].Candidates) != 2 {
 		t.Fatalf("first toolkit page=%+v error=%v", firstToolkits, err)
 	}
-	secondToolkits, err := catalog.ListToolkitSchedulePage(ctx, 1, 1, 1)
-	if err != nil || len(secondToolkits) != 1 || secondToolkits[0].ToolkitID != 3 ||
+	secondToolkits, err := catalog.ListToolkitSchedulePage(ctx, g7Project(1), objectids.ToolkitIDFromTestNumber(1), 1)
+	if err != nil || len(secondToolkits) != 1 || secondToolkits[0].ToolkitID != g7Toolkit(3) ||
 		len(secondToolkits[0].Candidates) != 1 {
 		t.Fatalf("second toolkit page=%+v error=%v", secondToolkits, err)
 	}
-	projectTwo, err := catalog.ListToolkitSchedulePage(ctx, 2, 0, 2)
+	projectTwo, err := catalog.ListToolkitSchedulePage(ctx, g7Project(2), objectids.ToolkitIDFromTestNumber(0), 2)
 	if err != nil || len(projectTwo) != 1 ||
-		projectTwo[0].Candidates[0].ProjectID != 2 {
+		projectTwo[0].Candidates[0].ProjectID != g7Project(2) {
 		t.Fatalf("project-two page=%+v error=%v", projectTwo, err)
 	}
 
@@ -56,15 +59,15 @@ func TestCurrentIndexScheduleCatalogPostgresKeysetAndDeleteWins(t *testing.T) {
 	if err != nil || !updated {
 		t.Fatalf("MarkLastRun() updated=%v error=%v", updated, err)
 	}
-	stored := readRunnerSchedule(t, pool, "p_1", 1, candidate.IndexMetaID, "-1")
+	stored := readRunnerSchedule(t, pool, "p_00000000000000000000000000000001", g7Toolkit(1), candidate.IndexMetaID, "-1")
 	if stored.LastRun != "2026-07-28T03:00:00.123456+00:00" {
 		t.Fatalf("last_run=%q", stored.LastRun)
 	}
 	rawStored := readRunnerScheduleObject(
 		t,
 		pool,
-		"p_1",
-		1,
+		"p_00000000000000000000000000000001",
+		g7Toolkit(1),
 		candidate.IndexMetaID,
 		"-1",
 	)
@@ -80,25 +83,25 @@ func TestCurrentIndexScheduleCatalogPostgresKeysetAndDeleteWins(t *testing.T) {
 
 	edited := secondToolkits[0].Candidates[0]
 	if _, err := pool.Exec(ctx, `
-UPDATE p_1.elitea_tools
+UPDATE p_00000000000000000000000000000001.elitea_tools
 SET meta = jsonb_set(
     meta,
     '{indexes_meta,wiki,schedules,-1,cron}',
     '"15 5 * * *"'::jsonb
 )
-WHERE id = 3`); err != nil {
+WHERE id = $1`, g7Toolkit(3)); err != nil {
 		t.Fatalf("edit live schedule: %v", err)
 	}
 	updated, err = catalog.MarkLastRun(ctx, edited, markedAt)
 	if err != nil || updated {
 		t.Fatalf("edited MarkLastRun() updated=%v error=%v", updated, err)
 	}
-	liveEdited := readRunnerSchedule(t, pool, "p_1", 3, "wiki", "-1")
+	liveEdited := readRunnerSchedule(t, pool, "p_00000000000000000000000000000001", g7Toolkit(3), "wiki", "-1")
 	if liveEdited.Cron != "15 5 * * *" {
 		t.Fatalf("last_run CAS overwrote a live edit: %+v", liveEdited)
 	}
 
-	deleteRunnerSchedule(t, pool, "p_1", 1, candidate.IndexMetaID, "12")
+	deleteRunnerSchedule(t, pool, "p_00000000000000000000000000000001", g7Toolkit(1), candidate.IndexMetaID, "12")
 	refreshed := firstToolkits[0].Candidates[1]
 	updated, err = catalog.MarkLastRun(ctx, refreshed, markedAt)
 	if err != nil || updated {
@@ -108,13 +111,29 @@ WHERE id = 3`); err != nil {
 
 func prepareCurrentIndexScheduleRunnerFixtures(
 	t *testing.T,
-	pool *pgxpool.Pool,
+	db *dbtest.Database,
 ) {
 	t.Helper()
+	pool := db.Pool
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
+	db.SeedToolkit(t, g7Project(1), dbtest.ToolkitSeed{ID: g7Toolkit(2), Name: "without-indexes", AuthorID: 11})
+	db.SeedToolkit(t, g7Project(1), dbtest.ToolkitSeed{ID: g7Toolkit(3), Name: "scheduled", AuthorID: 11})
+	meta3 := `{
+      "indexes_meta": {
+        "wiki": {
+          "schedules": {
+            "-1": {
+              "cron":"0 5 * * *","enabled":true,"credentials":null,
+              "created_by":11,"timezone":"UTC",
+              "last_run":"2026-07-27T05:00:00+00:00"
+            }
+          }
+        }
+      }
+    }`
 	if _, err := pool.Exec(ctx, `
-UPDATE p_1.elitea_tools
+UPDATE p_00000000000000000000000000000001.elitea_tools
 SET settings = '{"pgvector_configuration":{"private":false}}'::jsonb,
     meta = '{
       "indexes_meta": {
@@ -135,27 +154,9 @@ SET settings = '{"pgvector_configuration":{"private":false}}'::jsonb,
         }
       }
     }'::jsonb
-WHERE id = 1;
+WHERE id = '00000000-0000-0000-0000-000000000001';
 
-INSERT INTO p_1.elitea_tools (
-    id, type, name, settings, author_id, meta
-, created_at) VALUES
-    (2, 'github', 'without-indexes', '{}'::jsonb, 11, '{}'::jsonb, now() AT TIME ZONE 'UTC'),
-    (3, 'confluence', 'scheduled', '{}'::jsonb, 11, '{
-      "indexes_meta": {
-        "wiki": {
-          "schedules": {
-            "-1": {
-              "cron":"0 5 * * *","enabled":true,"credentials":null,
-              "created_by":11,"timezone":"UTC",
-              "last_run":"2026-07-27T05:00:00+00:00"
-            }
-          }
-        }
-      }
-    }'::jsonb, now() AT TIME ZONE 'UTC');
-
-UPDATE p_2.elitea_tools
+UPDATE p_00000000000000000000000000000002.elitea_tools
 SET settings = '{"pgvector_configuration":{"private":true}}'::jsonb,
     meta = '{
       "indexes_meta": {
@@ -171,8 +172,14 @@ SET settings = '{"pgvector_configuration":{"private":true}}'::jsonb,
         }
       }
     }'::jsonb
-WHERE id = 1;`); err != nil {
+WHERE id = '00000000-0000-0000-0000-000000000001';`); err != nil {
 		t.Fatalf("prepare schedule runner fixtures: %v", err)
+	}
+	if _, err := pool.Exec(ctx, `
+UPDATE p_00000000000000000000000000000001.elitea_tools
+SET type = 'confluence', meta = $1::jsonb
+WHERE id = $2`, meta3, g7Toolkit(3)); err != nil {
+		t.Fatalf("prepare scheduled toolkit: %v", err)
 	}
 }
 
@@ -180,7 +187,7 @@ func readRunnerSchedule(
 	t *testing.T,
 	pool *pgxpool.Pool,
 	schema string,
-	toolkitID int64,
+	toolkitID objectids.ToolkitID,
 	indexMetaID, userID string,
 ) indexscheduleapp.Schedule {
 	t.Helper()
@@ -209,7 +216,7 @@ func readRunnerScheduleObject(
 	t *testing.T,
 	pool *pgxpool.Pool,
 	schema string,
-	toolkitID int64,
+	toolkitID objectids.ToolkitID,
 	indexMetaID, userID string,
 ) map[string]any {
 	t.Helper()
@@ -238,7 +245,7 @@ func deleteRunnerSchedule(
 	t *testing.T,
 	pool *pgxpool.Pool,
 	schema string,
-	toolkitID int64,
+	toolkitID objectids.ToolkitID,
 	indexMetaID, userID string,
 ) {
 	t.Helper()

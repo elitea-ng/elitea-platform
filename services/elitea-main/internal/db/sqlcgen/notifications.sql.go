@@ -8,6 +8,7 @@ package sqlcgen
 import (
 	"context"
 
+	objectids "github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
@@ -149,15 +150,15 @@ type GetCurrentNotificationParams struct {
 }
 
 type GetCurrentNotificationRow struct {
-	ID        int32              `db:"id" json:"id"`
-	Uuid      string             `db:"uuid" json:"uuid"`
-	IsSeen    bool               `db:"is_seen" json:"is_seen"`
-	ProjectID *int32             `db:"project_id" json:"project_id"`
-	UserID    int32              `db:"user_id" json:"user_id"`
-	Meta      []byte             `db:"meta" json:"meta"`
-	EventType string             `db:"event_type" json:"event_type"`
-	CreatedAt pgtype.Timestamptz `db:"created_at" json:"created_at"`
-	UpdatedAt pgtype.Timestamptz `db:"updated_at" json:"updated_at"`
+	ID        int32                `db:"id" json:"id"`
+	Uuid      string               `db:"uuid" json:"uuid"`
+	IsSeen    bool                 `db:"is_seen" json:"is_seen"`
+	ProjectID *objectids.ProjectID `db:"project_id" json:"project_id"`
+	UserID    int32                `db:"user_id" json:"user_id"`
+	Meta      []byte               `db:"meta" json:"meta"`
+	EventType string               `db:"event_type" json:"event_type"`
+	CreatedAt pgtype.Timestamptz   `db:"created_at" json:"created_at"`
+	UpdatedAt pgtype.Timestamptz   `db:"updated_at" json:"updated_at"`
 }
 
 func (q *Queries) GetCurrentNotification(ctx context.Context, arg GetCurrentNotificationParams) (GetCurrentNotificationRow, error) {
@@ -203,16 +204,16 @@ type ListCurrentNotificationChangesParams struct {
 }
 
 type ListCurrentNotificationChangesRow struct {
-	ID        int32              `db:"id" json:"id"`
-	Uuid      string             `db:"uuid" json:"uuid"`
-	IsSeen    bool               `db:"is_seen" json:"is_seen"`
-	ProjectID *int32             `db:"project_id" json:"project_id"`
-	UserID    int32              `db:"user_id" json:"user_id"`
-	Meta      []byte             `db:"meta" json:"meta"`
-	EventType string             `db:"event_type" json:"event_type"`
-	CreatedAt pgtype.Timestamptz `db:"created_at" json:"created_at"`
-	UpdatedAt pgtype.Timestamptz `db:"updated_at" json:"updated_at"`
-	SyncAt    pgtype.Timestamptz `db:"sync_at" json:"sync_at"`
+	ID        int32                `db:"id" json:"id"`
+	Uuid      string               `db:"uuid" json:"uuid"`
+	IsSeen    bool                 `db:"is_seen" json:"is_seen"`
+	ProjectID *objectids.ProjectID `db:"project_id" json:"project_id"`
+	UserID    int32                `db:"user_id" json:"user_id"`
+	Meta      []byte               `db:"meta" json:"meta"`
+	EventType string               `db:"event_type" json:"event_type"`
+	CreatedAt pgtype.Timestamptz   `db:"created_at" json:"created_at"`
+	UpdatedAt pgtype.Timestamptz   `db:"updated_at" json:"updated_at"`
+	SyncAt    pgtype.Timestamptz   `db:"sync_at" json:"sync_at"`
 }
 
 // The caller's notifications whose sync_at stamp (shared 0144) is after the
@@ -366,15 +367,15 @@ type ListCurrentNotificationsParams struct {
 }
 
 type ListCurrentNotificationsRow struct {
-	ID        int32              `db:"id" json:"id"`
-	Uuid      string             `db:"uuid" json:"uuid"`
-	IsSeen    bool               `db:"is_seen" json:"is_seen"`
-	ProjectID *int32             `db:"project_id" json:"project_id"`
-	UserID    int32              `db:"user_id" json:"user_id"`
-	Meta      []byte             `db:"meta" json:"meta"`
-	EventType string             `db:"event_type" json:"event_type"`
-	CreatedAt pgtype.Timestamptz `db:"created_at" json:"created_at"`
-	UpdatedAt pgtype.Timestamptz `db:"updated_at" json:"updated_at"`
+	ID        int32                `db:"id" json:"id"`
+	Uuid      string               `db:"uuid" json:"uuid"`
+	IsSeen    bool                 `db:"is_seen" json:"is_seen"`
+	ProjectID *objectids.ProjectID `db:"project_id" json:"project_id"`
+	UserID    int32                `db:"user_id" json:"user_id"`
+	Meta      []byte               `db:"meta" json:"meta"`
+	EventType string               `db:"event_type" json:"event_type"`
+	CreatedAt pgtype.Timestamptz   `db:"created_at" json:"created_at"`
+	UpdatedAt pgtype.Timestamptz   `db:"updated_at" json:"updated_at"`
 }
 
 func (q *Queries) ListCurrentNotifications(ctx context.Context, arg ListCurrentNotificationsParams) ([]ListCurrentNotificationsRow, error) {
@@ -461,7 +462,7 @@ type MarkCurrentNotificationSeenRow struct {
 	ID        int32              `db:"id" json:"id"`
 	Uuid      string             `db:"uuid" json:"uuid"`
 	IsSeen    bool               `db:"is_seen" json:"is_seen"`
-	ProjectID *int32             `db:"project_id" json:"project_id"`
+	ProjectID pgtype.UUID        `db:"project_id" json:"project_id"`
 	UserID    int32              `db:"user_id" json:"user_id"`
 	Meta      []byte             `db:"meta" json:"meta"`
 	EventType string             `db:"event_type" json:"event_type"`

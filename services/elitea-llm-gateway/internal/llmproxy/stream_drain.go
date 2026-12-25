@@ -1126,7 +1126,7 @@ func (h *Handler) publishStreamLossEvent(p unbilledStreamPayload) {
 	// parseProjectID before use. An unresolvable project has no budget row and
 	// nothing to attribute, so there is nothing to publish.
 	pid := parseProjectID(p.ProjectID)
-	if pid < 0 {
+	if !pid.Valid() {
 		h.logger.Warn("unbilled-stream event: unresolvable project id; loss not attributable",
 			"project_id", p.ProjectID, "provider", p.Provider, "model", p.Model, "reason", p.Reason)
 		return

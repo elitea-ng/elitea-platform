@@ -89,7 +89,7 @@ func TestGuardrailScopeAcceptsAgentsButNotUsers(t *testing.T) {
 		}}
 	}
 	if err := validateGovernanceRow(GovernanceRow{Type: guardrailType, Name: "g",
-		Data: data(map[string]any{"project_ids": []any{7.0}, "agent_ids": []any{3.0}})}); err != nil {
+		Data: data(map[string]any{"project_ids": []any{govProject7.String()}, "agent_ids": []any{govAgent3.String()}})}); err != nil {
 		t.Fatalf("an agent-scoped guardrail was refused: %v", err)
 	}
 	if err := validateGovernanceRow(GovernanceRow{Type: guardrailType, Name: "g",
@@ -97,7 +97,7 @@ func TestGuardrailScopeAcceptsAgentsButNotUsers(t *testing.T) {
 		t.Fatal("a user-scoped guardrail was accepted")
 	}
 	if err := validateGovernanceRow(GovernanceRow{Type: "budget", Name: "b",
-		Data: map[string]any{"scope": map[string]any{"project_ids": []any{7.0}, "agent_ids": []any{3.0}}}}); err == nil {
+		Data: map[string]any{"scope": map[string]any{"project_ids": []any{govProject7.String()}, "agent_ids": []any{govAgent3.String()}}}}); err == nil {
 		t.Fatal("an agent-scoped budget was accepted")
 	}
 }

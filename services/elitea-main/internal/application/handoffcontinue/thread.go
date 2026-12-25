@@ -155,7 +155,7 @@ func (s *Service) StartThreadTurn(ctx context.Context, turn ThreadTurn) (ThreadT
 	if err != nil {
 		return ThreadTurnStarted{}, err
 	}
-	if turn.VersionID > 0 && (!target.Agent || target.VersionID != turn.VersionID) {
+	if turn.VersionID.Valid() && (!target.Agent || target.VersionID != turn.VersionID) {
 		return ThreadTurnStarted{}, ErrThreadVersion
 	}
 	if !target.Idle {

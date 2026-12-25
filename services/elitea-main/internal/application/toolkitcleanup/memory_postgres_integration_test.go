@@ -12,6 +12,7 @@ package toolkitcleanup_test
 
 import (
 	"context"
+	"encoding/binary"
 	"errors"
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"slices"
@@ -25,9 +26,38 @@ import (
 )
 
 type memoryCall struct {
-	kind      string // "toolkit" or "user"
-	project   int64
-	toolkitOr int64 // the toolkit id, or the user id
+	kind    string // "toolkit" or "user"
+	project objectids.ProjectID
+	toolkit objectids.ToolkitID // set for "toolkit"
+	user    int64               // set for "user"
+}
+
+func toolkitCall(project, toolkit uint64) memoryCall {
+	return memoryCall{kind: "toolkit", project: pid(project), toolkit: tid(toolkit)}
+}
+
+func userCall(project uint64, user int64) memoryCall {
+	call := memoryCall{kind: "user", user: user}
+	if project != 0 {
+		call.project = pid(project)
+	}
+	return call
+}
+
+// userRow is the toolkit column of a memory_user row: the user's number in the
+// last eight bytes.
+func userRow(user int64) objectids.ToolkitID {
+	var id objectids.ToolkitID
+	binary.BigEndian.PutUint64(id[8:], uint64(user))
+	return id
+}
+
+// projectOrZero is the project id of a test number, the zero id for 0.
+func projectOrZero(n uint64) objectids.ProjectID {
+	if n == 0 {
+		return objectids.ProjectID{}
+	}
+	return pid(n)
 }
 
 type fakeMemory struct {
@@ -36,12 +66,12 @@ type fakeMemory struct {
 }
 
 func (f *fakeMemory) DeleteMemoryToolkit(_ context.Context, projectID objectids.ProjectID, toolkitID objectids.ToolkitID) error {
-	f.calls = append(f.calls, memoryCall{"toolkit", projectID.Int64(), toolkitID.Int64()})
+	f.calls = append(f.calls, memoryCall{kind: "toolkit", project: projectID, toolkit: toolkitID})
 	return f.err
 }
 
 func (f *fakeMemory) DeleteMemoryUser(_ context.Context, projectID objectids.ProjectID, userID int64) error {
-	f.calls = append(f.calls, memoryCall{"user", projectID.Int64(), userID})
+	f.calls = append(f.calls, memoryCall{kind: "user", project: projectID, user: userID})
 	return f.err
 }
 
@@ -51,7 +81,7 @@ func enqueueMemory(ctx context.Context, t *testing.T, pool *pgxpool.Pool, journa
 	if err != nil {
 		t.Fatal(err)
 	}
-	app, err := journal.EnqueueMemory(ctx, tx, 7, 70)
+	app, err := journal.EnqueueMemory(ctx, tx, pid(7), tid(70))
 	if err != nil {
 		t.Fatalf("enqueue memory: %v", err)
 	}
@@ -61,13 +91,13 @@ func enqueueMemory(ctx context.Context, t *testing.T, pool *pgxpool.Pool, journa
 	return app
 }
 
-func enqueueUsers(ctx context.Context, t *testing.T, pool *pgxpool.Pool, journal *toolkitcleanup.Journal, projectID int64, userIDs ...int64) string {
+func enqueueUsers(ctx context.Context, t *testing.T, pool *pgxpool.Pool, journal *toolkitcleanup.Journal, projectID uint64, userIDs ...int64) string {
 	t.Helper()
 	tx, err := pool.Begin(ctx)
 	if err != nil {
 		t.Fatal(err)
 	}
-	app, err := journal.EnqueueMemoryUsers(ctx, tx, objectids.ProjectIDFromInt64(projectID), userIDs...)
+	app, err := journal.EnqueueMemoryUsers(ctx, tx, projectOrZero(projectID), userIDs...)
 	if err != nil {
 		t.Fatalf("enqueue memory users: %v", err)
 	}
@@ -99,10 +129,10 @@ func TestAMemoryToolkitDeleteJournalsItsIdAndTheReconcilerDeletesEverythingOfIt(
 	if completed, err := claimAndResume(ctx, t, journal); err != nil || !completed {
 		t.Fatalf("resume: completed=%v err=%v", completed, err)
 	}
-	if want := []memoryCall{{"toolkit", 7, 70}}; !slices.Equal(memory.calls, want) {
+	if want := []memoryCall{toolkitCall(7, 70)}; !slices.Equal(memory.calls, want) {
 		t.Fatalf("the vector store was asked %v, want %v", memory.calls, want)
 	}
-	row := readRow(ctx, t, pool, 7, 70)
+	row := readRow(ctx, t, pool, pid(7), tid(70))
 	if deref(row.outcome) != toolkitcleanup.OutcomeDeleted || row.completed == nil {
 		t.Fatalf("closed row = %+v outcome=%q", row, deref(row.outcome))
 	}
@@ -135,16 +165,16 @@ func TestUsersMemoryCleanupIsOneStatementForManyUsersAndDrainsToEveryProject(t *
 	var got []memoryCall
 	got = append(got, memory.calls...)
 	slices.SortFunc(got, func(a, b memoryCall) int {
-		if a.project != b.project {
-			return int(a.project - b.project)
+		if c := a.project.Compare(b.project); c != 0 {
+			return c
 		}
-		return int(a.toolkitOr - b.toolkitOr)
+		return int(a.user - b.user)
 	})
-	want := []memoryCall{{"user", 0, 10}, {"user", 0, 11}, {"user", 0, 12}, {"user", 7, 10}}
+	want := []memoryCall{userCall(0, 10), userCall(0, 11), userCall(0, 12), userCall(7, 10)}
 	if !slices.Equal(got, want) {
 		t.Fatalf("the vector store was asked %v, want %v", got, want)
 	}
-	if row := readRow(ctx, t, pool, 0, 11); deref(row.outcome) != toolkitcleanup.OutcomeDeleted || row.completed == nil {
+	if row := readRow(ctx, t, pool, projectOrZero(0), userRow(11)); deref(row.outcome) != toolkitcleanup.OutcomeDeleted || row.completed == nil {
 		t.Fatalf("closed row = %+v", row)
 	}
 	// The same user again reopens the row (generation bumped), it does not add one.
@@ -152,7 +182,7 @@ func TestUsersMemoryCleanupIsOneStatementForManyUsersAndDrainsToEveryProject(t *
 	if rows := countRows(ctx, t, pool); rows != 4 {
 		t.Fatalf("%d journal rows after a repeat, want 4", rows)
 	}
-	if row := readRow(ctx, t, pool, 0, 11); row.generation != 2 || row.completed != nil {
+	if row := readRow(ctx, t, pool, projectOrZero(0), userRow(11)); row.generation != 2 || row.completed != nil {
 		t.Fatalf("reopened row = %+v", row)
 	}
 	// Nobody to clean: no row, no app.
@@ -175,7 +205,7 @@ func TestAUsersCleanupSurvivesTheVectorServiceBeingDownAndRunsLater(t *testing.T
 	if completed, err := claimAndResume(ctx, t, journal); completed || !errors.Is(err, platformops.ErrRetryLater) {
 		t.Fatalf("down: completed=%v err=%v", completed, err)
 	}
-	row := readRow(ctx, t, pool, 0, 10)
+	row := readRow(ctx, t, pool, projectOrZero(0), userRow(10))
 	if row.completed != nil || row.attempts != 1 || row.lastError == nil {
 		t.Fatalf("the row must stay open and back off: %+v", row)
 	}
@@ -190,7 +220,7 @@ func TestAUsersCleanupSurvivesTheVectorServiceBeingDownAndRunsLater(t *testing.T
 	if completed, err := claimAndResume(ctx, t, journal); err != nil || !completed {
 		t.Fatalf("recovered: completed=%v err=%v", completed, err)
 	}
-	if row := readRow(ctx, t, pool, 0, 10); deref(row.outcome) != toolkitcleanup.OutcomeDeleted || row.completed == nil {
+	if row := readRow(ctx, t, pool, projectOrZero(0), userRow(10)); deref(row.outcome) != toolkitcleanup.OutcomeDeleted || row.completed == nil {
 		t.Fatalf("closed row = %+v", row)
 	}
 	if len(memory.calls) != 3 {
@@ -207,10 +237,10 @@ func TestAMemoryRowRollsBackWithTheDeleteAndANonRecordingReplicaWritesNone(t *te
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := journal.EnqueueMemory(ctx, tx, 7, 70); err != nil {
+	if _, err := journal.EnqueueMemory(ctx, tx, pid(7), tid(70)); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := journal.EnqueueMemoryUsers(ctx, tx, 0, 10); err != nil {
+	if _, err := journal.EnqueueMemoryUsers(ctx, tx, objectids.ProjectID{}, 10); err != nil {
 		t.Fatal(err)
 	}
 	if err := tx.Rollback(ctx); err != nil {
@@ -237,7 +267,7 @@ func TestAMemoryRowRollsBackWithTheDeleteAndANonRecordingReplicaWritesNone(t *te
 		t.Fatal(err)
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
-	if _, err := journal.EnqueueMemory(ctx, tx, 0, 70); err == nil {
+	if _, err := journal.EnqueueMemory(ctx, tx, objectids.ProjectID{}, tid(70)); err == nil {
 		t.Fatal("a memory toolkit row for project 0 was accepted")
 	}
 }
@@ -253,7 +283,7 @@ func TestAMemoryRowWaitsForAReplicaWithTheClientAndRetriesATransientFailure(t *t
 	if completed || err == nil {
 		t.Fatalf("an unwired replica closed the memory row: %v %v", completed, err)
 	}
-	if row := readRow(ctx, t, pool, 7, 70); row.completed != nil {
+	if row := readRow(ctx, t, pool, pid(7), tid(70)); row.completed != nil {
 		t.Fatalf("the row was closed: %+v", row)
 	}
 	reopenForRetry(ctx, t, pool)
@@ -275,7 +305,7 @@ func TestAMemoryRowWaitsForAReplicaWithTheClientAndRetriesATransientFailure(t *t
 	if completed, err := claimAndResume(ctx, t, wired); err != nil || !completed {
 		t.Fatalf("refused: completed=%v err=%v", completed, err)
 	}
-	if row := readRow(ctx, t, pool, 7, 70); deref(row.outcome) != toolkitcleanup.OutcomeFailedPermanent {
+	if row := readRow(ctx, t, pool, pid(7), tid(70)); deref(row.outcome) != toolkitcleanup.OutcomeFailedPermanent {
 		t.Fatalf("outcome = %q", deref(row.outcome))
 	}
 }
@@ -294,13 +324,13 @@ func TestAUserReAddedBeforeTheDrainKeepsTheirPersonalMemories(t *testing.T) {
 	// a deleted one; role 1 exists in projects 7 and 8.
 	for _, statement := range []string{
 		`CREATE TABLE IF NOT EXISTS public.auth_core__user (id serial PRIMARY KEY, email text UNIQUE)`,
-		`CREATE TABLE IF NOT EXISTS public.auth_core__project_role (id serial PRIMARY KEY, project_id integer NOT NULL, name text NOT NULL)`,
+		`CREATE TABLE IF NOT EXISTS public.auth_core__project_role (id serial PRIMARY KEY, project_id uuid NOT NULL, name text NOT NULL)`,
 		`CREATE TABLE IF NOT EXISTS public.auth_core__project_user_role (
-		    id serial PRIMARY KEY, project_id integer NOT NULL,
+		    id serial PRIMARY KEY, project_id uuid NOT NULL,
 		    user_id integer NOT NULL REFERENCES public.auth_core__user (id) ON DELETE CASCADE,
 		    role_id integer NOT NULL REFERENCES public.auth_core__project_role (id) ON DELETE CASCADE)`,
 		`INSERT INTO public.auth_core__user (id, email) VALUES (20, 'member@example.com') ON CONFLICT DO NOTHING`,
-		`INSERT INTO public.auth_core__project_role (id, project_id, name) VALUES (9001, 7, 'm9-test') ON CONFLICT DO NOTHING`,
+		`INSERT INTO public.auth_core__project_role (id, project_id, name) VALUES (9001, '` + pid(7).String() + `', 'm9-test') ON CONFLICT DO NOTHING`,
 	} {
 		if _, err := pool.Exec(ctx, statement); err != nil {
 			t.Fatal(err)
@@ -318,29 +348,29 @@ func TestAUserReAddedBeforeTheDrainKeepsTheirPersonalMemories(t *testing.T) {
 	// User 20 is removed from project 7 (the membership row is gone when the
 	// removal commits), then re-added before the reconciler runs.
 	enqueueUsers(ctx, t, pool, journal, 7, 20)
-	exec(`INSERT INTO public.auth_core__project_user_role (project_id, user_id, role_id) VALUES (7, 20, 9001)`)
+	exec(`INSERT INTO public.auth_core__project_user_role (project_id, user_id, role_id) VALUES ($1, 20, 9001)`, pid(7))
 	if completed, err := claimAndResume(ctx, t, journal); err != nil || !completed {
 		t.Fatalf("re-added: completed=%v err=%v", completed, err)
 	}
 	if len(memory.calls) != 0 {
 		t.Fatalf("a re-added user's memories were deleted: %v", memory.calls)
 	}
-	if row := readRow(ctx, t, pool, 7, 20); deref(row.outcome) != toolkitcleanup.OutcomeSuperseded || row.completed == nil {
+	if row := readRow(ctx, t, pool, projectOrZero(7), userRow(20)); deref(row.outcome) != toolkitcleanup.OutcomeSuperseded || row.completed == nil {
 		t.Fatalf("the cancelled row = %+v outcome=%q", row, deref(row.outcome))
 	}
 
 	// Removed again, and still gone at the drain: deleted. A membership in
 	// ANOTHER project does not keep this project's memories.
-	exec(`DELETE FROM public.auth_core__project_user_role WHERE project_id = 7 AND user_id = 20`)
-	exec(`INSERT INTO public.auth_core__project_user_role (project_id, user_id, role_id) VALUES (8, 20, 9001)`)
+	exec(`DELETE FROM public.auth_core__project_user_role WHERE project_id = $1 AND user_id = 20`, pid(7))
+	exec(`INSERT INTO public.auth_core__project_user_role (project_id, user_id, role_id) VALUES ($1, 20, 9001)`, pid(8))
 	enqueueUsers(ctx, t, pool, journal, 7, 20)
 	if completed, err := claimAndResume(ctx, t, journal); err != nil || !completed {
 		t.Fatalf("still gone: completed=%v err=%v", completed, err)
 	}
-	if want := []memoryCall{{"user", 7, 20}}; !slices.Equal(memory.calls, want) {
+	if want := []memoryCall{userCall(7, 20)}; !slices.Equal(memory.calls, want) {
 		t.Fatalf("the vector store was asked %v, want %v", memory.calls, want)
 	}
-	if row := readRow(ctx, t, pool, 7, 20); deref(row.outcome) != toolkitcleanup.OutcomeDeleted {
+	if row := readRow(ctx, t, pool, projectOrZero(7), userRow(20)); deref(row.outcome) != toolkitcleanup.OutcomeDeleted {
 		t.Fatalf("outcome = %q", deref(row.outcome))
 	}
 
@@ -353,10 +383,10 @@ func TestAUserReAddedBeforeTheDrainKeepsTheirPersonalMemories(t *testing.T) {
 			t.Fatalf("project 0: completed=%v err=%v", completed, err)
 		}
 	}
-	if want := []memoryCall{{"user", 7, 20}, {"user", 0, 22}}; !slices.Equal(memory.calls, want) {
+	if want := []memoryCall{userCall(7, 20), userCall(0, 22)}; !slices.Equal(memory.calls, want) {
 		t.Fatalf("the vector store was asked %v, want %v", memory.calls, want)
 	}
-	if row := readRow(ctx, t, pool, 0, 21); deref(row.outcome) != toolkitcleanup.OutcomeSuperseded {
+	if row := readRow(ctx, t, pool, projectOrZero(0), userRow(21)); deref(row.outcome) != toolkitcleanup.OutcomeSuperseded {
 		t.Fatalf("a user that exists again: outcome = %q", deref(row.outcome))
 	}
 }

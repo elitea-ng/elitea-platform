@@ -26,7 +26,7 @@ function review(overrides: Partial<MarketplaceUpstreamReview> = {}): Marketplace
       published_at: '2026-10-01T00:00:00Z',
     },
     theirs: {
-      id: '2',
+      id: '00000002-0000-4000-8001-000000000000',
       name: 'v2',
       state: 'current',
       state_reason: '',
@@ -84,7 +84,7 @@ function mock(served: MarketplaceUpstreamReview): void {
     http.post('/api/v2/elitea_core/marketplace_upstream/prompt_lib/:projectId/:applicationId', async ({ request }) => {
       posts.push(await request.json());
       return HttpResponse.json(
-        { application_id: '88', draft_version_id: '900', version_id: '2', applied: false, awaiting_approval: true },
+        { application_id: '00000088-0000-4000-8001-000000000000', draft_version_id: '00000900-0000-4000-8001-000000000000', version_id: '00000002-0000-4000-8001-000000000000', applied: false, awaiting_approval: true },
         { status: 201 },
       );
     }),
@@ -92,7 +92,7 @@ function mock(served: MarketplaceUpstreamReview): void {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
   renderWithTheme(
     <QueryClientProvider client={queryClient}>
-      <UpstreamReviewDialog open onClose={() => undefined} projectId="5" applicationId={88} />
+      <UpstreamReviewDialog open onClose={() => undefined} projectId={'00000005-0000-4000-8001-000000000000'} applicationId={'00000088-0000-4000-8001-000000000000'} />
     </QueryClientProvider>,
   );
 }
@@ -121,7 +121,7 @@ describe('UpstreamReviewDialog', () => {
     expect(within(dialog).getByRole('button', { name: 'Propose the merge' })).toBeEnabled();
     await user.click(within(dialog).getByRole('button', { name: 'Propose the merge' }));
     await waitFor(() =>
-      expect(posts).toEqual([{ version_id: '2', resolutions: { instructions: { choice: 'theirs' } } }]),
+      expect(posts).toEqual([{ version_id: '00000002-0000-4000-8001-000000000000', resolutions: { instructions: { choice: 'theirs' } } }]),
     );
     expect(await within(dialog).findByTestId('upstream-result')).toHaveTextContent('sent for approval');
   });
@@ -137,7 +137,7 @@ describe('UpstreamReviewDialog', () => {
     await user.click(within(dialog).getByRole('button', { name: 'Propose the merge' }));
     await waitFor(() =>
       expect(posts).toEqual([
-        { version_id: '2', resolutions: { instructions: { choice: 'edit', value: 'merged text' } } },
+        { version_id: '00000002-0000-4000-8001-000000000000', resolutions: { instructions: { choice: 'edit', value: 'merged text' } } },
       ]),
     );
   });

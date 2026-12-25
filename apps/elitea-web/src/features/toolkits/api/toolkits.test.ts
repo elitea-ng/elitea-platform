@@ -160,10 +160,10 @@ describe('useToolkitDelete', () => {
     const queryClient = createTestQueryClient();
     const { result } = renderHookWithProviders(() => useToolkitDelete(), queryClient);
 
-    await result.current.deleteToolkit({ projectId: 'proj-1', toolkitId: '42' });
+    await result.current.deleteToolkit({ projectId: 'proj-1', toolkitId: '00000042-0000-4000-8001-000000000000' });
 
     expect(deletedProjectId).toBe('proj-1');
-    expect(deletedToolId).toBe('42');
+    expect(deletedToolId).toBe('00000042-0000-4000-8001-000000000000');
   });
 });
 
@@ -171,36 +171,36 @@ describe('useToolkitDelete', () => {
 describe('toolkit MCP sharing persistence', () => {
   it.each([true, false])('sends the explicit sharing value %s on update', async (available) => {
     let saved: unknown;
-    server.use(http.put('/api/v2/elitea_core/tool/prompt_lib/2/31', async ({ request }) => {
+    server.use(http.put('/api/v2/elitea_core/tool/prompt_lib/00000002-0000-4000-8001-000000000000/00000031-0000-4000-8001-000000000000', async ({ request }) => {
       saved = await request.json();
-      return HttpResponse.json({ id: '31', type: 'openapi', name: 'Echo' });
+      return HttpResponse.json({ id: '00000031-0000-4000-8001-000000000000', type: 'openapi', name: 'Echo' });
     }));
     const { result } = renderHookWithProviders(() => useToolkitEdit());
     const meta = { mcp_options: { available_by_mcp: available }, icon_meta: { icon: 'echo' } };
-    await result.current({ projectId: '2', toolId: '31', type: 'openapi', meta });
+    await result.current({ projectId: '00000002-0000-4000-8001-000000000000', toolId: '00000031-0000-4000-8001-000000000000', type: 'openapi', meta });
     expect(saved).toEqual({ type: 'openapi', meta });
   });
 
   it('preserves sharing metadata when creating a toolkit', async () => {
     let saved: unknown;
-    server.use(http.post('/api/v2/elitea_core/tools/prompt_lib/2', async ({ request }) => {
+    server.use(http.post('/api/v2/elitea_core/tools/prompt_lib/00000002-0000-4000-8001-000000000000', async ({ request }) => {
       saved = await request.json();
-      return HttpResponse.json({ id: '31', type: 'openapi', name: 'Echo' });
+      return HttpResponse.json({ id: '00000031-0000-4000-8001-000000000000', type: 'openapi', name: 'Echo' });
     }));
     const { result } = renderHookWithProviders(() => useToolkitCreate());
     const meta = { mcp_options: { available_by_mcp: true } };
-    await result.current({ projectId: '2', type: 'openapi', name: 'Echo', meta });
+    await result.current({ projectId: '00000002-0000-4000-8001-000000000000', type: 'openapi', name: 'Echo', meta });
     expect(saved).toEqual({ type: 'openapi', name: 'Echo', meta });
   });
 
   it('omits metadata when a caller leaves it unchanged', async () => {
     let saved: unknown;
-    server.use(http.put('/api/v2/elitea_core/tool/prompt_lib/2/31', async ({ request }) => {
+    server.use(http.put('/api/v2/elitea_core/tool/prompt_lib/00000002-0000-4000-8001-000000000000/00000031-0000-4000-8001-000000000000', async ({ request }) => {
       saved = await request.json();
-      return HttpResponse.json({ id: '31', type: 'openapi', name: 'Echo' });
+      return HttpResponse.json({ id: '00000031-0000-4000-8001-000000000000', type: 'openapi', name: 'Echo' });
     }));
     const { result } = renderHookWithProviders(() => useToolkitEdit());
-    await result.current({ projectId: '2', toolId: '31', type: 'openapi', name: 'Renamed' });
+    await result.current({ projectId: '00000002-0000-4000-8001-000000000000', toolId: '00000031-0000-4000-8001-000000000000', type: 'openapi', name: 'Renamed' });
     expect(saved).toEqual({ type: 'openapi', name: 'Renamed' });
   });
 });

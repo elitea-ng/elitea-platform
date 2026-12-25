@@ -103,14 +103,17 @@ export function frameMatchesFilters(
   if (type !== '' && frame.type !== type) return false;
   if (filters.severity !== '' && frame.severity !== filters.severity) return false;
   if (filters.to !== '' && dayAfter(filters.to) <= now) return false;
-  return !central || projectMatches(frame, filters.project.trim());
+  return !central || projectMatches(frame, filters.project.trim(), filters.platform !== '');
 }
 
-/** Whether a central list's project filter (`0` the platform; empty or not an id: any) holds the frame. */
-function projectMatches(frame: SecuritySignalStreamFrameOutput, project: string): boolean {
-  if (project === '0') return frame.project_id === null;
+/**
+ * Whether a central list's project filter holds the frame: the project typed, and the platform partition when it is
+ * included (alone, when no project is typed). Empty or not an id, and no platform: any.
+ */
+function projectMatches(frame: SecuritySignalStreamFrameOutput, project: string, includePlatform: boolean): boolean {
   const id = parseObjectId(project);
-  return id === null || sameId(frame.project_id, id);
+  if (id === null) return !includePlatform || frame.project_id === null;
+  return sameId(frame.project_id, id) || (includePlatform && frame.project_id === null);
 }
 
 interface SecuritySignalLiveOptions {

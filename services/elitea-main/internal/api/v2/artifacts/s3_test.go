@@ -3,6 +3,7 @@ package artifacts_test
 import (
 	"bytes"
 	"encoding/json"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"net/http/httptest"
 	"strconv"
@@ -62,9 +63,9 @@ func getS3Listing(t *testing.T, h *artifacts.Handler, target string) (int, map[s
 // vocabulary.
 func TestListObjectsS3_UsesExactSDKKeyNames(t *testing.T) {
 	h, _, store := newObjectTestHandler(t)
-	store.seed("1", "reports", "a.png", 10)
+	store.seed("00000000-0000-0000-0000-000000000001", "reports", "a.png", 10)
 
-	code, body := getS3Listing(t, h, "/artifacts/s3/reports?project_id=1&format=json&list-type=2")
+	code, body := getS3Listing(t, h, "/artifacts/s3/reports?project_id=00000000-0000-0000-0000-000000000001&format=json&list-type=2")
 	if code != http.StatusOK {
 		t.Fatalf("status = %d, want 200; body=%v", code, body)
 	}
@@ -114,7 +115,7 @@ func TestListObjectsS3_UsesExactSDKKeyNames(t *testing.T) {
 func TestListObjectsS3_EmptyBucketEmitsArraysNotNull(t *testing.T) {
 	h, _, _ := newObjectTestHandler(t)
 
-	code, body := getS3Listing(t, h, "/artifacts/s3/reports?project_id=1&list-type=2")
+	code, body := getS3Listing(t, h, "/artifacts/s3/reports?project_id=00000000-0000-0000-0000-000000000001&list-type=2")
 	if code != http.StatusOK {
 		t.Fatalf("status = %d, want 200; body=%v", code, body)
 	}
@@ -135,10 +136,10 @@ func TestListObjectsS3_EmptyBucketEmitsArraysNotNull(t *testing.T) {
 // to) and must NOT appear in contents.
 func TestListObjectsS3_DelimiterGroupsFolders(t *testing.T) {
 	h, _, store := newObjectTestHandler(t)
-	store.seed("1", "reports", "docs/top.txt", 5)
-	store.seed("1", "reports", "docs/nested/deep.txt", 7)
+	store.seed("00000000-0000-0000-0000-000000000001", "reports", "docs/top.txt", 5)
+	store.seed("00000000-0000-0000-0000-000000000001", "reports", "docs/nested/deep.txt", 7)
 
-	code, body := getS3Listing(t, h, "/artifacts/s3/reports?project_id=1&list-type=2&prefix=docs%2F&delimiter=%2F")
+	code, body := getS3Listing(t, h, "/artifacts/s3/reports?project_id=00000000-0000-0000-0000-000000000001&list-type=2&prefix=docs%2F&delimiter=%2F")
 	if code != http.StatusOK {
 		t.Fatalf("status = %d, want 200; body=%v", code, body)
 	}
@@ -174,10 +175,10 @@ func TestListObjectsS3_DelimiterGroupsFolders(t *testing.T) {
 // indexing path makes, so getting it wrong reproduces the zero-document run.
 func TestListObjectsS3_OmittedDelimiterListsRecursively(t *testing.T) {
 	h, _, store := newObjectTestHandler(t)
-	store.seed("1", "reports", "docs/top.txt", 5)
-	store.seed("1", "reports", "docs/nested/deep.txt", 7)
+	store.seed("00000000-0000-0000-0000-000000000001", "reports", "docs/top.txt", 5)
+	store.seed("00000000-0000-0000-0000-000000000001", "reports", "docs/nested/deep.txt", 7)
 
-	code, body := getS3Listing(t, h, "/artifacts/s3/reports?project_id=1&list-type=2&prefix=docs%2F")
+	code, body := getS3Listing(t, h, "/artifacts/s3/reports?project_id=00000000-0000-0000-0000-000000000001&list-type=2&prefix=docs%2F")
 	if code != http.StatusOK {
 		t.Fatalf("status = %d, want 200; body=%v", code, body)
 	}
@@ -206,9 +207,9 @@ func TestListObjectsS3_OmittedDelimiterListsRecursively(t *testing.T) {
 // proven at the router level in internal/api.
 func TestListObjectsS3_ScopesBucketLookupToQueryProject(t *testing.T) {
 	h, _, store := newObjectTestHandler(t)
-	store.seed("1", "reports", "secret.txt", 42)
+	store.seed("00000000-0000-0000-0000-000000000001", "reports", "secret.txt", 42)
 
-	code, body := getS3Listing(t, h, "/artifacts/s3/reports?project_id=2&list-type=2")
+	code, body := getS3Listing(t, h, "/artifacts/s3/reports?project_id=00000000-0000-0000-0000-000000000002&list-type=2")
 	if code != http.StatusNotFound {
 		t.Fatalf("status = %d, want 404 for another project's bucket; body=%v", code, body)
 	}
@@ -231,7 +232,7 @@ func TestListObjectsS3_ErrorEnvelopeMatchesWhatTheSDKReads(t *testing.T) {
 	}{
 		{
 			name:       "missing bucket",
-			target:     "/artifacts/s3/nope?project_id=1&list-type=2",
+			target:     "/artifacts/s3/nope?project_id=00000000-0000-0000-0000-000000000001&list-type=2",
 			wantStatus: http.StatusNotFound,
 			wantCode:   "NoSuchBucket",
 		},
@@ -240,7 +241,7 @@ func TestListObjectsS3_ErrorEnvelopeMatchesWhatTheSDKReads(t *testing.T) {
 			// InvalidKey internally and must reach the SDK as the S3
 			// InvalidArgument it knows how to phrase.
 			name:       "traversal prefix",
-			target:     "/artifacts/s3/reports?project_id=1&prefix=..%2Fetc",
+			target:     "/artifacts/s3/reports?project_id=00000000-0000-0000-0000-000000000001&prefix=..%2Fetc",
 			wantStatus: http.StatusBadRequest,
 			wantCode:   "InvalidArgument",
 		},
@@ -276,11 +277,11 @@ func TestListObjectsS3_ErrorEnvelopeMatchesWhatTheSDKReads(t *testing.T) {
 // lower-cases the bucket before building the URL (client.py:1105).
 func TestListObjectsS3_AcceptsLowercasedBucketName(t *testing.T) {
 	h, _, store := newObjectTestHandler(t)
-	store.seed("1", "reports", "a.png", 10)
+	store.seed("00000000-0000-0000-0000-000000000001", "reports", "a.png", 10)
 
 	// "REPORTS" stands in for a caller that did not lower-case; the stored
 	// bucket is "reports".
-	code, body := getS3Listing(t, h, "/artifacts/s3/REPORTS?project_id=1&list-type=2")
+	code, body := getS3Listing(t, h, "/artifacts/s3/REPORTS?project_id=00000000-0000-0000-0000-000000000001&list-type=2")
 	if code != http.StatusOK {
 		t.Fatalf("status = %d, want 200; body=%v", code, body)
 	}
@@ -316,9 +317,9 @@ func getS3Object(t *testing.T, h *artifacts.Handler, target string) *httptest.Re
 func TestDownloadObjectS3_ServesRawBytes(t *testing.T) {
 	h, _, store := newObjectTestHandler(t)
 	content := []byte("the quick brown fox\n")
-	store.seedContent("1", "reports", "notes.txt", content, "text/plain; charset=utf-8")
+	store.seedContent("00000000-0000-0000-0000-000000000001", "reports", "notes.txt", content, "text/plain; charset=utf-8")
 
-	rr := getS3Object(t, h, "/artifacts/s3/reports/notes.txt?project_id=1&format=json")
+	rr := getS3Object(t, h, "/artifacts/s3/reports/notes.txt?project_id=00000000-0000-0000-0000-000000000001&format=json")
 	if rr.Code != http.StatusOK {
 		t.Fatalf("status = %d, want 200; body=%s", rr.Code, rr.Body.String())
 	}
@@ -345,9 +346,9 @@ func TestDownloadObjectS3_ServesRawBytes(t *testing.T) {
 // fallback path, so it is pinned rather than left incidental.
 func TestDownloadObjectS3_FallsBackToExtensionContentType(t *testing.T) {
 	h, _, store := newObjectTestHandler(t)
-	store.seedContent("1", "reports", "diagram.png", []byte("\x89PNG"), "")
+	store.seedContent("00000000-0000-0000-0000-000000000001", "reports", "diagram.png", []byte("\x89PNG"), "")
 
-	rr := getS3Object(t, h, "/artifacts/s3/reports/diagram.png?project_id=1")
+	rr := getS3Object(t, h, "/artifacts/s3/reports/diagram.png?project_id=00000000-0000-0000-0000-000000000001")
 	if rr.Code != http.StatusOK {
 		t.Fatalf("status = %d, want 200; body=%s", rr.Code, rr.Body.String())
 	}
@@ -365,9 +366,9 @@ func TestDownloadObjectS3_FallsBackToExtensionContentType(t *testing.T) {
 func TestDownloadObjectS3_KeyWithSlashes(t *testing.T) {
 	h, _, store := newObjectTestHandler(t)
 	content := []byte("nested content")
-	store.seedContent("1", "reports", "folder/sub/file.txt", content, "text/plain")
+	store.seedContent("00000000-0000-0000-0000-000000000001", "reports", "folder/sub/file.txt", content, "text/plain")
 
-	rr := getS3Object(t, h, "/artifacts/s3/reports/folder/sub/file.txt?project_id=1")
+	rr := getS3Object(t, h, "/artifacts/s3/reports/folder/sub/file.txt?project_id=00000000-0000-0000-0000-000000000001")
 	if rr.Code != http.StatusOK {
 		t.Fatalf("status = %d, want 200 for a key containing slashes; body=%s", rr.Code, rr.Body.String())
 	}
@@ -380,9 +381,9 @@ func TestDownloadObjectS3_KeyWithSlashes(t *testing.T) {
 // lower-cases the bucket before building the URL (client.py:1176).
 func TestDownloadObjectS3_AcceptsLowercasedBucketName(t *testing.T) {
 	h, _, store := newObjectTestHandler(t)
-	store.seedContent("1", "reports", "a.txt", []byte("x"), "text/plain")
+	store.seedContent("00000000-0000-0000-0000-000000000001", "reports", "a.txt", []byte("x"), "text/plain")
 
-	rr := getS3Object(t, h, "/artifacts/s3/REPORTS/a.txt?project_id=1")
+	rr := getS3Object(t, h, "/artifacts/s3/REPORTS/a.txt?project_id=00000000-0000-0000-0000-000000000001")
 	if rr.Code != http.StatusOK {
 		t.Fatalf("status = %d, want 200; body=%s", rr.Code, rr.Body.String())
 	}
@@ -396,18 +397,18 @@ func TestDownloadObjectS3_AcceptsLowercasedBucketName(t *testing.T) {
 // internal/api.
 func TestDownloadObjectS3_ScopesObjectLookupToQueryProject(t *testing.T) {
 	h, repo, store := newObjectTestHandler(t)
-	store.seedContent("1", "reports", "secret.txt", []byte("classified"), "text/plain")
+	store.seedContent("00000000-0000-0000-0000-000000000001", "reports", "secret.txt", []byte("classified"), "text/plain")
 	// Give project 2 a same-named bucket, so the request gets PAST the bucket
 	// check and the 404 can only come from the object lookup being scoped to
 	// the project — otherwise this would pass for the weaker reason that
 	// project 2 has no bucket at all.
 	if _, err := repo.CreateBucket(t.Context(), repos.NewBucketInput{
-		ProjectID: 2, Name: "reports", DisplayName: "reports", BucketType: "local",
+		ProjectID: objectids.ProjectIDFromTestNumber(2), Name: "reports", DisplayName: "reports", BucketType: "local",
 	}); err != nil {
 		t.Fatalf("seed CreateBucket: %v", err)
 	}
 
-	rr := getS3Object(t, h, "/artifacts/s3/reports/secret.txt?project_id=2")
+	rr := getS3Object(t, h, "/artifacts/s3/reports/secret.txt?project_id=00000000-0000-0000-0000-000000000002")
 	if rr.Code != http.StatusNotFound {
 		t.Fatalf("status = %d, want 404 for another project's object; body=%s", rr.Code, rr.Body.String())
 	}
@@ -431,13 +432,13 @@ func TestDownloadObjectS3_ErrorEnvelopeMatchesWhatTheSDKReads(t *testing.T) {
 	}{
 		{
 			name:       "missing key in an existing bucket",
-			target:     "/artifacts/s3/reports/absent.txt?project_id=1",
+			target:     "/artifacts/s3/reports/absent.txt?project_id=00000000-0000-0000-0000-000000000001",
 			wantStatus: http.StatusNotFound,
 			wantCode:   "NoSuchKey",
 		},
 		{
 			name:       "missing bucket",
-			target:     "/artifacts/s3/nope/a.txt?project_id=1",
+			target:     "/artifacts/s3/nope/a.txt?project_id=00000000-0000-0000-0000-000000000001",
 			wantStatus: http.StatusNotFound,
 			wantCode:   "NoSuchBucket",
 		},
@@ -450,7 +451,7 @@ func TestDownloadObjectS3_ErrorEnvelopeMatchesWhatTheSDKReads(t *testing.T) {
 			// router does not use), so this is the form that actually
 			// reaches the handler.
 			name:       "traversal key",
-			target:     "/artifacts/s3/reports/../../etc/passwd?project_id=1",
+			target:     "/artifacts/s3/reports/../../etc/passwd?project_id=00000000-0000-0000-0000-000000000001",
 			wantStatus: http.StatusBadRequest,
 			wantCode:   "InvalidArgument",
 		},

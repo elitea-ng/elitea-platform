@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"testing"
 )
 
@@ -14,8 +15,8 @@ import (
 func jiraToolkitWithReference(t *testing.T, ref map[string]any, mode CurrentToolkitSettingsMode, refuse bool) ([]byte, []currentExpansionLookup, error) {
 	t.Helper()
 	finder := &currentExpansionFinderStub{rows: map[currentExpansionLookup]CurrentExpansionConfiguration{
-		{projectID: 7, title: "jira-prod"}: {
-			UUID: "33333333-3333-3333-3333-333333333333", ProjectID: 7, Type: "jira",
+		{projectID: objectids.ProjectIDFromTestNumber(7), title: "jira-prod"}: {
+			UUID: "33333333-3333-3333-3333-333333333333", ProjectID: objectids.ProjectIDFromTestNumber(7), Type: "jira",
 			Data: map[string]any{"base_url": "https://jira.example.test", "api_key": "{{secret.JIRA}}"},
 		},
 	}}
@@ -29,7 +30,7 @@ func jiraToolkitWithReference(t *testing.T, ref map[string]any, mode CurrentTool
 	deps := currentToolkitSettingsTestDependencies()
 	resolver := newCurrentToolkitSettingsResolverForTest(t, schemas, deps.toolkits, expander, deps.models, deps.unsecreter)
 	settings, err := resolver.Resolve(context.Background(), CurrentToolkitSettingsRequest{
-		ToolkitType: "jira", ProjectID: 7, UserID: 42, Mode: mode, RefuseCredentialReference: refuse,
+		ToolkitType: "jira", ProjectID: objectids.ProjectIDFromTestNumber(7), UserID: 42, Mode: mode, RefuseCredentialReference: refuse,
 		Settings: map[string]any{"jira_configuration": ref, "limit": json.Number("5")},
 	})
 	if err != nil {
@@ -65,7 +66,7 @@ func TestLegacyToolkitSettingsIgnoreTheCredentialReferenceID(t *testing.T) {
 			if len(lookups) != len(legacyLookups) || lookups[0] != legacyLookups[0] {
 				t.Fatalf("lookups differ: %v vs %v", lookups, legacyLookups)
 			}
-			const golden = `{"jira_configuration":{"__elitea_frozen_configuration_v1":true,"api_key":"{{secret.JIRA}}","base_url":"https://jira.example.test","configuration_project_id":7,"configuration_type":"jira","configuration_uuid":"33333333-3333-3333-3333-333333333333","elitea_title":"jira-prod","private":false},"limit":5}`
+			const golden = `{"jira_configuration":{"__elitea_frozen_configuration_v1":true,"api_key":"{{secret.JIRA}}","base_url":"https://jira.example.test","configuration_project_id":"00000000-0000-0000-0000-000000000007","configuration_type":"jira","configuration_uuid":"33333333-3333-3333-3333-333333333333","elitea_title":"jira-prod","private":false},"limit":5}`
 			if mode == CurrentToolkitSettingsReferenceMode && string(legacy) != golden {
 				t.Fatalf("legacy frozen settings changed:\n got  %s\n want %s", legacy, golden)
 			}

@@ -58,7 +58,7 @@ func TestBudgetPending_RefusesEverySpendRouteBeforeTheProvider(t *testing.T) {
 		req := httptest.NewRequest(http.MethodPost, "/llm/v1/embeddings",
 			strings.NewReader(`{"model":"openai/text-embedding-3-small","input":"hi"}`))
 		req.Header.Set("Content-Type", "application/json")
-		req.Header.Set(headerProjectID, "42")
+		req.Header.Set(headerProjectID, "00000000-0000-0000-0000-000000000042")
 		return req
 	}
 	for _, tc := range []struct {
@@ -66,12 +66,12 @@ func TestBudgetPending_RefusesEverySpendRouteBeforeTheProvider(t *testing.T) {
 		serve func(http.ResponseWriter, *http.Request)
 		req   *http.Request
 	}{
-		{"chat", h.Chat, chatReqWithProject(t, "42", false)},
-		{"chat stream", h.Chat, chatReqWithProject(t, "42", true)},
+		{"chat", h.Chat, chatReqWithProject(t, "00000000-0000-0000-0000-000000000042", false)},
+		{"chat stream", h.Chat, chatReqWithProject(t, "00000000-0000-0000-0000-000000000042", true)},
 		// No project: nothing can tell whether it has a cap without the gate.
 		{"chat anonymous", h.Chat, chatReqWithProject(t, "", false)},
-		{"messages", h.Messages, messagesReqWithProject(t, "42")},
-		{"messages stream", h.Messages, messagesStreamReqWithProject(t, "42")},
+		{"messages", h.Messages, messagesReqWithProject(t, "00000000-0000-0000-0000-000000000042")},
+		{"messages stream", h.Messages, messagesStreamReqWithProject(t, "00000000-0000-0000-0000-000000000042")},
 		{"embeddings", h.Embeddings, embeddings()},
 	} {
 		rec := httptest.NewRecorder()
@@ -93,7 +93,7 @@ func TestBudgetPending_NotPendingKeepsTheUnmeteredPosture(t *testing.T) {
 		t.Fatal("a handler built without the option is pending")
 	}
 	rec := httptest.NewRecorder()
-	h.Chat(rec, chatReqWithProject(t, "42", false))
+	h.Chat(rec, chatReqWithProject(t, "00000000-0000-0000-0000-000000000042", false))
 	if rec.Code != http.StatusOK || !router.called.Load() {
 		t.Fatalf("status = %d, provider called = %v; want 200 and true", rec.Code, router.called.Load())
 	}
@@ -208,7 +208,7 @@ func TestBudgetPending_InstalledGateDecidesEveryLaterRequest(t *testing.T) {
 				}
 				wasInstalled := installed.Load()
 				rec := httptest.NewRecorder()
-				h.Chat(rec, chatReqWithProject(t, "42", false))
+				h.Chat(rec, chatReqWithProject(t, "00000000-0000-0000-0000-000000000042", false))
 				switch rec.Code {
 				case http.StatusServiceUnavailable:
 					pending.Add(1)

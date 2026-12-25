@@ -67,7 +67,7 @@
 {{- $expected = $n }}
 {{- end }}
 {{- $env = merge (dict "LLM_BUDGET_EXPECTED_REPLICAS" (toString $expected)) (omit $env "LLM_BUDGET_EXPECTED_REPLICAS") }}
-{{- $aiProjectId := include "elitea.aiProjectId" . }}
+{{- $aiProjectId := include "elitea.aiProjectGuid" . }}
 {{- if and $aiProjectId (not (get $env "ELITEA_AI_PROJECT_ID")) }}{{- $env = merge (deepCopy $env) (dict "ELITEA_AI_PROJECT_ID" $aiProjectId) }}{{- end }}
 {{- /*
   The database secret, resolved once for every component that reads it.
@@ -104,8 +104,8 @@
 
   The gateway reads gateway.governance_config once at boot and enforces the
   compiled result on every request. `gateway` is a SHARED schema, created by
-  migrations/shared/0067_gateway_budget_schema.sql, which templates/main/
-  migrate-job.yaml applies.
+  migrations/shared/0067_gateway_budget_schema.sql, which templates/upgrade/
+  job.yaml applies.
 
   That Job is a `helm.sh/hook: pre-install,pre-upgrade`. Helm applies and AWAITS
   every pre-install/pre-upgrade hook before it touches any of the release's

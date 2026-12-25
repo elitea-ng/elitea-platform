@@ -84,6 +84,7 @@
 import { test as adminTest, expect, request as apiRequest, type Page } from '@playwright/test';
 
 import { checkA11y } from '../../fixtures/axe';
+import { DEFAULT_PROJECT_ID } from '../../fixtures/project';
 import { withPlatformFlagLock } from '../../fixtures/platformFlags';
 import { BASE_URL, STORAGE_STATE } from '../../../playwright.config';
 
@@ -521,8 +522,8 @@ adminTest(
         // The half that cannot be done in a client. A switch that only hides
         // buttons leaves every one of these routes open to anyone with the URL,
         // while telling the operator they closed them.
-        const proxied = await page.evaluate(async () => {
-          const response = await fetch('/api/v2/elitea_core/mcp_dcr_proxy/1', {
+        const proxied = await page.evaluate(async (project) => {
+          const response = await fetch(`/api/v2/elitea_core/mcp_dcr_proxy/${project}`, {
             method: 'POST',
             credentials: 'include',
             headers: { 'Content-Type': 'application/json' },
@@ -531,7 +532,7 @@ adminTest(
             }),
           });
           return { status: response.status, body: await response.text() };
-        });
+        }, DEFAULT_PROJECT_ID);
         expect(proxied.status, 'the MCP API must refuse while the master switch is off').toBe(403);
         expect(proxied.body).toContain('MCP exposure is disabled');
       } finally {
@@ -573,15 +574,15 @@ adminTest('J36c: blocking publishing is enforced by the publish endpoint', async
       // because the guardrail is checked before anything is looked up — a refusal
       // that arrives after validation leaks which version ids exist to a caller
       // the platform has just decided may not publish at all.
-      const refused = await page.evaluate(async () => {
-        const response = await fetch('/api/v2/elitea_core/publish/prompt_lib/1/99999', {
+      const refused = await page.evaluate(async (project) => {
+        const response = await fetch(`/api/v2/elitea_core/publish/prompt_lib/${project}/00099999-0000-4000-8001-000000000000`, {
           method: 'POST',
           credentials: 'include',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ version_name: 'e2e-probe' }),
         });
         return { status: response.status, body: await response.text() };
-      });
+      }, DEFAULT_PROJECT_ID);
       expect(refused.status, 'the publish guardrail must be enforced server-side').toBe(403);
       expect(refused.body).toContain('publishing is blocked');
     } finally {

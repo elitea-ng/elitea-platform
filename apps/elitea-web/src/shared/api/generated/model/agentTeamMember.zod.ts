@@ -46,14 +46,13 @@ export const agentTeamMemberNameMax = 256;
 
 export const AgentTeamMember = zod
   .object({
-    application_id: zod.int().min(1),
+    application_id: zod.uuid(),
     project_id: zod
-      .int()
-      .min(1)
+      .uuid()
       .describe(
         "The project that owns the agent (the team's own, or the public catalogue).",
       ),
-    version_id: zod.int().min(1),
+    version_id: zod.uuid(),
     name: zod
       .string()
       .max(agentTeamMemberNameMax)

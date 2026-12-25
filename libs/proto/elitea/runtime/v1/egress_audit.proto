@@ -59,7 +59,7 @@ message ReportRunSummaryRequestV1 {
   string replica_id = 1;
   // From the verified run token: the execution and its project.
   string execution_id = 2;
-  int64 project_id = 3;
+  string project_id = 21;
   // The run's token expired on this replica: no more reports for it.
   bool final = 4;
   // This replica is shutting down: its last report for the run.
@@ -74,6 +74,7 @@ message ReportRunSummaryRequestV1 {
   repeated EgressHostRefusedV1 hosts_refused = 11;
   int64 other_hosts = 12;
   reserved 13 to 20;
+  reserved 3;
 }
 
 message ReportRunSummaryResponseV1 {
@@ -104,9 +105,9 @@ message EgressSignalV1 {
   // were known. The first refused host of the window.
   string host = 4;
   uint32 port = 5;
-  // From the verified run token; empty and 0 when the run is unknown.
+  // From the verified run token; empty when the run is unknown.
   string execution_id = 6;
-  int64 project_id = 7;
+  string project_id = 21;
   // The client key of a refusal whose run is unknown: the peer address (an
   // IPv4 address, or the /64 of an IPv6 address). Empty when the run is
   // known.
@@ -116,6 +117,7 @@ message EgressSignalV1 {
   int64 first_seen_unix_ms = 10;
   int64 last_seen_unix_ms = 11;
   reserved 12 to 20;
+  reserved 7;
 }
 
 message ReportSignalsRequestV1 {

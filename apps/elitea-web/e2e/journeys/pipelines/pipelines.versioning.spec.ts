@@ -63,7 +63,7 @@ async function createPipelineThroughUi(page: Page, name: string): Promise<string
   await page.getByTestId('pipeline-save-button').click();
 
   await awaitPipelineEditorAfterCreate(page);
-  const id = /\/app\/pipelines\/latest\/(\d+)/.exec(page.url())?.[1];
+  const id = /\/app\/pipelines\/latest\/([0-9a-f-]{36})/.exec(page.url())?.[1];
   expect(id, 'create must navigate to the backend-assigned pipeline id').toBeTruthy();
   createdIds.push(id as string);
   return id as string;

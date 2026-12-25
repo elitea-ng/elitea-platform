@@ -34,7 +34,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/sharedchat"
 )
 
-const sharedChatLinksProject = "1"
+const sharedChatLinksProject = "00000000-0000-0000-0000-000000000001"
 
 func sharedChatLinkInput(token string, expiresAt time.Time) sharedchat.CreateInput {
 	return sharedChatLinkInputPtr(token, &expiresAt)
@@ -44,7 +44,7 @@ func sharedChatLinkInputPtr(token string, expiresAt *time.Time) sharedchat.Creat
 	sum := sha256.Sum256([]byte(token))
 	return sharedchat.CreateInput{
 		ProjectID:      sharedChatLinksProject,
-		ConversationID: 4242,
+		ConversationID: objectids.ConversationIDFromTestNumber(4242),
 		Scope:          "all",
 		TokenHash:      sum[:],
 		CreatedBy:      "1",
@@ -76,7 +76,7 @@ func TestSharedChatLinksResolutionEnforcesRevocationAndExpiryInSQL(t *testing.T)
 		if err != nil {
 			t.Fatalf("resolve a live link: %v", err)
 		}
-		if resolved.ProjectID != sharedChatLinksProject || resolved.ConversationID != 4242 {
+		if resolved.ProjectID != sharedChatLinksProject || resolved.ConversationID != objectids.ConversationIDFromTestNumber(4242) {
 			t.Fatalf("resolved = %+v, want project %s conversation 4242", resolved, sharedChatLinksProject)
 		}
 	})
@@ -89,7 +89,7 @@ func TestSharedChatLinksResolutionEnforcesRevocationAndExpiryInSQL(t *testing.T)
 		if _, err := repo.ResolveByTokenHash(ctx, hash("revoked-token")); err != nil {
 			t.Fatalf("precondition: the link must resolve before revocation: %v", err)
 		}
-		if err := repo.Revoke(ctx, sharedChatLinksProject, 4242, link.ID); err != nil {
+		if err := repo.Revoke(ctx, sharedChatLinksProject, objectids.ConversationIDFromTestNumber(4242), link.ID); err != nil {
 			t.Fatalf("revoke: %v", err)
 		}
 		if _, err := repo.ResolveByTokenHash(ctx, hash("revoked-token")); !errors.Is(err, sharedchat.ErrNoLink) {
@@ -117,7 +117,7 @@ func TestSharedChatLinksResolutionEnforcesRevocationAndExpiryInSQL(t *testing.T)
 		if err != nil {
 			t.Fatalf("create: %v", err)
 		}
-		if err := repo.Revoke(ctx, sharedChatLinksProject, 9999, link.ID); !errors.Is(err, sharedchat.ErrNoLink) {
+		if err := repo.Revoke(ctx, sharedChatLinksProject, objectids.ConversationIDFromTestNumber(9999), link.ID); !errors.Is(err, sharedchat.ErrNoLink) {
 			t.Fatalf("cross-conversation revoke: err = %v, want ErrNoLink", err)
 		}
 		if _, err := repo.ResolveByTokenHash(ctx, hash("scoped-token")); err != nil {
@@ -163,7 +163,7 @@ func TestSharedChatLinksResolutionEnforcesRevocationAndExpiryInSQL(t *testing.T)
 		if resolved.ExpiresAt != nil {
 			t.Fatalf("resolved expiry = %v, want nil", resolved.ExpiresAt)
 		}
-		links, err := repo.ListByConversation(ctx, sharedChatLinksProject, 4242)
+		links, err := repo.ListByConversation(ctx, sharedChatLinksProject, objectids.ConversationIDFromTestNumber(4242))
 		if err != nil {
 			t.Fatalf("list: %v", err)
 		}
@@ -179,7 +179,7 @@ func TestSharedChatLinksResolutionEnforcesRevocationAndExpiryInSQL(t *testing.T)
 		if !found {
 			t.Fatal("the link with no expiry is not listed")
 		}
-		if err := repo.Revoke(ctx, sharedChatLinksProject, 4242, link.ID); err != nil {
+		if err := repo.Revoke(ctx, sharedChatLinksProject, objectids.ConversationIDFromTestNumber(4242), link.ID); err != nil {
 			t.Fatalf("revoke: %v", err)
 		}
 		if _, err := repo.ResolveByTokenHash(ctx, hash("forever-token")); !errors.Is(err, sharedchat.ErrNoLink) {
@@ -192,7 +192,7 @@ func TestSharedChatLinksResolutionEnforcesRevocationAndExpiryInSQL(t *testing.T)
 			INSERT INTO elitea_chat.shared_chat_links
 				(token_hash, project_id, conversation_id, scope, password_hash,
 				 created_by, expires_at)
-			VALUES ($1, 1, 4242, 'all', $2, '1', now() + interval '1 hour')`,
+			VALUES ($1, '00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000004242', 'all', $2, '1', now() + interval '1 hour')`,
 			hash("half-password"), []byte("hash-with-no-salt"))
 		if err == nil {
 			t.Fatal("a password hash with no salt was accepted")
@@ -207,7 +207,7 @@ func TestSharedChatLinksResolutionEnforcesRevocationAndExpiryInSQL(t *testing.T)
 		_, err := pool.Exec(ctx, `
 			INSERT INTO elitea_chat.shared_chat_links
 				(token_hash, project_id, conversation_id, scope, created_by, expires_at)
-			VALUES ($1, 1, 4242, 'everything', '1', now() + interval '1 hour')`,
+			VALUES ($1, '00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000004242', 'everything', '1', now() + interval '1 hour')`,
 			hash("bad-scope"))
 		var pgErr *pgconn.PgError
 		if !errors.As(err, &pgErr) || pgErr.Code != "23514" {
@@ -219,7 +219,7 @@ func TestSharedChatLinksResolutionEnforcesRevocationAndExpiryInSQL(t *testing.T)
 		if _, err := repo.Create(ctx, sharedChatLinkInput("listing-live", time.Now().Add(time.Hour))); err != nil {
 			t.Fatalf("create: %v", err)
 		}
-		links, err := repo.ListByConversation(ctx, sharedChatLinksProject, 4242)
+		links, err := repo.ListByConversation(ctx, sharedChatLinksProject, objectids.ConversationIDFromTestNumber(4242))
 		if err != nil {
 			t.Fatalf("list: %v", err)
 		}
@@ -256,16 +256,16 @@ func TestSharedChatTranscriptProjectsOnlyTheSharedFields(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 
-	var conversationID int64
+	var conversationID objectids.ConversationID
 	if err := pool.QueryRow(ctx, `
-		INSERT INTO p_1.chat_conversations (name, author_id, created_at)
+		INSERT INTO p_00000000000000000000000000000001.chat_conversations (name, author_id, created_at)
 		VALUES ('shared transcript', 1, now() AT TIME ZONE 'UTC') RETURNING id`).Scan(&conversationID); err != nil {
 		t.Fatalf("seed conversation: %v", err)
 	}
 
 	var participantID int64
 	if err := pool.QueryRow(ctx, `
-		INSERT INTO p_1.chat_participants (uuid, entity_name, entity_meta)
+		INSERT INTO p_00000000000000000000000000000001.chat_participants (uuid, entity_name, entity_meta)
 		VALUES (gen_random_uuid(), 'user', '{"id":"1","name":"Ada"}'::jsonb)
 		RETURNING id`).Scan(&participantID); err != nil {
 		t.Fatalf("seed participant: %v", err)
@@ -275,19 +275,19 @@ func TestSharedChatTranscriptProjectsOnlyTheSharedFields(t *testing.T) {
 		t.Helper()
 		var groupID int64
 		if err := pool.QueryRow(ctx, `
-			INSERT INTO p_1.chat_message_group (uuid, author_participant_id, conversation_id, task_id, created_at)
+			INSERT INTO p_00000000000000000000000000000001.chat_message_group (uuid, author_participant_id, conversation_id, task_id, created_at)
 			VALUES (gen_random_uuid(), $1, $2, 'task-should-not-be-shared', now() AT TIME ZONE 'UTC')
 			RETURNING id`, participantID, conversationID).Scan(&groupID); err != nil {
 			t.Fatalf("seed group: %v", err)
 		}
 		var itemID int64
 		if err := pool.QueryRow(ctx, `
-			INSERT INTO p_1.chat_message_items (uuid, item_type, order_index, message_group_id, created_at)
+			INSERT INTO p_00000000000000000000000000000001.chat_message_items (uuid, item_type, order_index, message_group_id, created_at)
 			VALUES (gen_random_uuid(), 'text_message', 0, $1, now() AT TIME ZONE 'UTC') RETURNING id`, groupID).Scan(&itemID); err != nil {
 			t.Fatalf("seed item: %v", err)
 		}
 		if _, err := pool.Exec(ctx, `
-			INSERT INTO p_1.chat_messages_text (id, content) VALUES ($1, $2)`, itemID, text); err != nil {
+			INSERT INTO p_00000000000000000000000000000001.chat_messages_text (id, content) VALUES ($1, $2)`, itemID, text); err != nil {
 			t.Fatalf("seed text: %v", err)
 		}
 		return groupID
@@ -297,7 +297,7 @@ func TestSharedChatTranscriptProjectsOnlyTheSharedFields(t *testing.T) {
 	second := newGroup("second message")
 
 	t.Run("a full share returns every group", func(t *testing.T) {
-		name, messages, err := repo.SharedTranscript(ctx, "1", objectids.ConversationID(conversationID), nil)
+		name, messages, err := repo.SharedTranscript(ctx, projectOneText, conversationID, nil)
 		if err != nil {
 			t.Fatalf("transcript: %v", err)
 		}
@@ -316,7 +316,7 @@ func TestSharedChatTranscriptProjectsOnlyTheSharedFields(t *testing.T) {
 	})
 
 	t.Run("a partial share returns only the named groups", func(t *testing.T) {
-		_, messages, err := repo.SharedTranscript(ctx, "1", objectids.ConversationID(conversationID), []int64{second})
+		_, messages, err := repo.SharedTranscript(ctx, projectOneText, conversationID, []int64{second})
 		if err != nil {
 			t.Fatalf("transcript: %v", err)
 		}
@@ -330,7 +330,7 @@ func TestSharedChatTranscriptProjectsOnlyTheSharedFields(t *testing.T) {
 	})
 
 	t.Run("a conversation that no longer exists is empty, not an error", func(t *testing.T) {
-		name, messages, err := repo.SharedTranscript(ctx, "1", 999999, nil)
+		name, messages, err := repo.SharedTranscript(ctx, projectOneText, objectids.ConversationIDFromTestNumber(999999), nil)
 		if err != nil {
 			t.Fatalf("transcript of a missing conversation: %v", err)
 		}

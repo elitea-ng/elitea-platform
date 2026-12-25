@@ -19,160 +19,94 @@ package folders_test
 // conversation went on being offered the control that publishes it.
 //
 // AGAINST A REAL DATABASE, because both facts are one SQL statement. The
-// schema is a hand-cut subset for the reason the conversations package's own
-// listing test gives: the statement touches three tables, and standing up the
-// migration corpus for it would make this a test of the migration runner.
+// database is a private copy of the converted catalogue (dbtest): the project
+// is DefaultProject (a GUID), a conversation is a GUID, and its folder is still
+// a number.
 //
 // Requires a PostgreSQL service (ELITEA_TEST_DATABASE_URL).
 
 import (
 	"context"
 	"encoding/json"
-	"fmt"
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/chatactivity/chatactivitytest"
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/testpg"
 	"net/http"
 	"net/http/httptest"
-	"os"
 	"testing"
 	"time"
 
 	"github.com/go-chi/chi/v5"
-	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	handler "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/folders"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/dbtest"
 )
 
-const pinnedListingDatabaseURL = "ELITEA_TEST_DATABASE_URL"
+// pinnedProject is the project every listing here reads (the default project
+// of the converted catalogue); pinnedOtherProject is a second one, where user 9
+// is the only member. pinnedProjectPath is the project segment of an address.
+var (
+	pinnedProject      = dbtest.DefaultProject
+	pinnedOtherProject = objectids.ProjectIDFromTestNumber(2)
+)
 
+const (
+	pinnedProjectPath = "00000000-0000-0000-0000-000000000001"
+	// pinnedSchema is the tenant schema of pinnedProject.
+	pinnedSchema = "p_00000000000000000000000000000001"
+)
+
+// newPinnedListingPool makes a private converted database where users 7 and 8
+// are members of the project and participate as users, and user 9 is the only
+// member of the second project. The read baseline of the activity is the start
+// of time: every answer is unread until it is read.
 func newPinnedListingPool(t *testing.T) *pgxpool.Pool {
 	t.Helper()
-	databaseURL := testpg.DSN(os.Getenv(pinnedListingDatabaseURL))
-	if databaseURL == "" {
-		t.Skipf("set %s to run the pinned-listing integration test", pinnedListingDatabaseURL)
-	}
-	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
-	defer cancel()
-
-	adminPool, err := pgxpool.New(ctx, databaseURL)
-	if err != nil {
-		t.Fatalf("open PostgreSQL: %v", err)
-	}
-	name := fmt.Sprintf("elitea_pins_%d_%d", os.Getpid(), time.Now().UnixNano())
-	quoted := pgx.Identifier{name}.Sanitize()
-	if _, err := adminPool.Exec(ctx, "CREATE DATABASE "+quoted); err != nil {
-		adminPool.Close()
-		t.Fatalf("create database: %v", err)
-	}
-
-	config, err := pgxpool.ParseConfig(databaseURL)
-	if err != nil {
-		t.Fatal(err)
-	}
-	config.ConnConfig.Database = name
-	pool, err := pgxpool.NewWithConfig(ctx, config)
-	if err != nil {
-		adminPool.Close()
-		t.Fatalf("open %s: %v", name, err)
-	}
-	t.Cleanup(func() {
-		pool.Close()
-		dropCtx, cancelDrop := context.WithTimeout(context.Background(), 60*time.Second)
-		defer cancelDrop()
-		if _, err := adminPool.Exec(dropCtx, "DROP DATABASE "+quoted+" WITH (FORCE)"); err != nil {
-			t.Errorf("drop %s: %v", name, err)
-		}
-		adminPool.Close()
-	})
-
-	// Use the shared pin key from migrations/shared/0064_centry_social_pins.sql.
-	// The tenant tables are the subset needed by chat authority and listing.
-	if _, err := pool.Exec(ctx, `
-CREATE SCHEMA p_1;
-CREATE SCHEMA centry;
-CREATE TABLE centry.project(id integer PRIMARY KEY,suspended boolean NOT NULL DEFAULT false);
-INSERT INTO centry.project VALUES (1),(2);
-CREATE TABLE public.auth_core__user(id integer PRIMARY KEY,email text,name text,last_login timestamp,suspended boolean NOT NULL DEFAULT false);
-CREATE TABLE public.auth_core__project_role(id integer PRIMARY KEY,project_id integer,name text);
-CREATE TABLE public.auth_core__project_user_role(project_id integer,user_id integer,role_id integer);
-CREATE TABLE public.auth_core__role(id integer PRIMARY KEY,name text,mode text);
-CREATE TABLE public.auth_core__user_role(user_id integer,role_id integer);
-INSERT INTO public.auth_core__project_role VALUES (1,1,'member'),(2,2,'member');
-INSERT INTO public.auth_core__project_user_role VALUES (1,7,1),(1,8,1),(2,9,2);
-CREATE TABLE p_1.chat_conversations (
-    id serial PRIMARY KEY,
-    uuid uuid NOT NULL UNIQUE DEFAULT gen_random_uuid(),
-    name varchar NOT NULL,
-    is_private boolean NOT NULL DEFAULT TRUE,
-    author_id integer NOT NULL,
-    folder_id integer,
-    meta jsonb NOT NULL DEFAULT '{}'::jsonb,
-    source varchar(64) NOT NULL DEFAULT 'elitea',
-    created_at timestamp NOT NULL DEFAULT now(),
-    updated_at timestamp,
-    -- tenant/0144: a conversation pin stamps sync_at (client contract 1.4).
-    sync_at timestamptz NOT NULL DEFAULT clock_timestamp()
-);
-CREATE TABLE p_1.chat_participants(id integer PRIMARY KEY,entity_name text,entity_meta jsonb);
--- The listing buckets by last activity, which reads the newest message group.
-CREATE TABLE p_1.chat_message_group(id serial PRIMARY KEY,conversation_id integer NOT NULL REFERENCES p_1.chat_conversations(id),created_at timestamp NOT NULL DEFAULT now());
-CREATE TABLE p_1.chat_message_items(id serial PRIMARY KEY,message_group_id integer NOT NULL REFERENCES p_1.chat_message_group(id),item_type text NOT NULL);
--- tenant/0151: an archived conversation leaves this listing (client contract 1.10).
-CREATE TABLE p_1.chat_conversation_archives(conversation_id integer PRIMARY KEY REFERENCES p_1.chat_conversations(id) ON DELETE CASCADE,archived_by bigint NOT NULL,archived_at timestamp NOT NULL DEFAULT now());
-CREATE TABLE p_1.chat_selected_conversations(id serial PRIMARY KEY,user_id integer NOT NULL,conversation_id integer NOT NULL REFERENCES p_1.chat_conversations(id) ON DELETE CASCADE);
-INSERT INTO p_1.chat_participants VALUES (7,'user','{"id":7}'),(8,'user','{"id":8}');
-CREATE TABLE p_1.chat_participant_mapping(conversation_id integer,participant_id integer);
-CREATE TABLE centry.social_pins (
-    id serial PRIMARY KEY,
-    entity varchar NOT NULL,
-    project_id integer,
-    entity_id integer NOT NULL,
-    user_id integer NOT NULL,
-    created_at timestamp NOT NULL DEFAULT now(),
-    updated_at timestamp NOT NULL DEFAULT now(),
-    CONSTRAINT _pin_unique UNIQUE (entity, project_id, entity_id)
-);`); err != nil {
-		t.Fatalf("create the pinned-listing fixture schema: %v", err)
-	}
-	// Client contract 1.12: the list rows read the activity columns.
-	if _, err := pool.Exec(ctx, chatactivitytest.Schema("p_1")); err != nil {
-		t.Fatalf("apply the activity fixture: %v", err)
-	}
-	return pool
+	db := dbtest.New(t)
+	db.CreateProject(t, pinnedOtherProject, "Second")
+	db.Exec(t, `INSERT INTO public.auth_core__user (id, email, name) VALUES
+  (7, 'u7@example.test', 'U7'), (8, 'u8@example.test', 'U8'), (9, 'u9@example.test', 'U9')
+ON CONFLICT (id) DO NOTHING`)
+	db.Exec(t, `INSERT INTO public.auth_core__project_role (id, project_id, name) VALUES (7001, $1, 'member'), (7002, $2, 'member')
+ON CONFLICT DO NOTHING`, pinnedProject, pinnedOtherProject)
+	db.Exec(t, `INSERT INTO public.auth_core__project_user_role (project_id, user_id, role_id) VALUES ($1, 7, 7001), ($1, 8, 7001), ($2, 9, 7002)
+ON CONFLICT DO NOTHING`, pinnedProject, pinnedOtherProject)
+	db.Exec(t, `INSERT INTO `+pinnedSchema+`.chat_participants (id, entity_name, entity_meta)
+VALUES (7, 'user', '{"id":7}'), (8, 'user', '{"id":8}')`)
+	db.Exec(t, `UPDATE `+pinnedSchema+`.chat_conversation_read_settings SET baseline = '-infinity'`)
+	return db.Pool
 }
 
-func seedPinnedListingConversation(t *testing.T, pool *pgxpool.Pool, name string, isPrivate bool) int {
+func seedPinnedListingConversation(t *testing.T, pool *pgxpool.Pool, name string, isPrivate bool) objectids.ConversationID {
 	t.Helper()
-	var id int
+	var id objectids.ConversationID
 	if err := pool.QueryRow(context.Background(),
-		`INSERT INTO p_1.chat_conversations (name, author_id, is_private, created_at) VALUES ($1, 1, $2, now() AT TIME ZONE 'UTC') RETURNING id`,
+		`INSERT INTO p_00000000000000000000000000000001.chat_conversations (name, author_id, is_private, created_at) VALUES ($1, 1, $2, now() AT TIME ZONE 'UTC') RETURNING id`,
 		name, isPrivate).Scan(&id); err != nil {
 		t.Fatalf("seed %q: %v", name, err)
 	}
 	// Both readers participate; these tests isolate pin and ordering behavior.
-	if _, err := pool.Exec(context.Background(), `INSERT INTO p_1.chat_participant_mapping VALUES ($1,7),($1,8)`, id); err != nil {
+	if _, err := pool.Exec(context.Background(), `INSERT INTO p_00000000000000000000000000000001.chat_participant_mapping (conversation_id, participant_id, created_at) VALUES ($1,7,now() AT TIME ZONE 'UTC'),($1,8,now() AT TIME ZONE 'UTC')`, id); err != nil {
 		t.Fatal(err)
 	}
 	return id
 }
 
 type groupedListing struct {
-	SelectedConversationID *int `json:"selected_conversation_id"`
+	SelectedConversationID *objectids.ConversationID `json:"selected_conversation_id"`
 	Pinned                 struct {
 		Conversations []struct {
-			ID        int    `json:"id"`
-			Name      string `json:"name"`
-			IsPrivate bool   `json:"is_private"`
+			ID        objectids.ConversationID `json:"id"`
+			Name      string                   `json:"name"`
+			IsPrivate bool                     `json:"is_private"`
 		} `json:"conversations"`
 	} `json:"pinned"`
 	DateGroups []struct {
 		Name          string `json:"name"`
 		Conversations []struct {
-			ID        int    `json:"id"`
-			Name      string `json:"name"`
-			IsPrivate bool   `json:"is_private"`
+			ID        objectids.ConversationID `json:"id"`
+			Name      string                   `json:"name"`
+			IsPrivate bool                     `json:"is_private"`
 		} `json:"conversations"`
 	} `json:"date_groups"`
 }
@@ -186,7 +120,7 @@ func readGroupedListing(t *testing.T, pool *pgxpool.Pool, userID string) grouped
 		r.Mount("/", h.Routes())
 	})
 
-	request := httptest.NewRequest(http.MethodGet, "/api/v2/projects/1/folders/?grouped=true", nil)
+	request := httptest.NewRequest(http.MethodGet, "/api/v2/projects/"+pinnedProjectPath+"/folders/?grouped=true", nil)
 	request = request.WithContext(auth.ContextWithUser(request.Context(), auth.User{ID: userID}))
 	recorder := httptest.NewRecorder()
 	router.ServeHTTP(recorder, request)
@@ -212,14 +146,14 @@ func TestGroupedListingReadsThePinnedSetFromSocialPins(t *testing.T) {
 
 	// The pin, written the way the pin routes write it.
 	if _, err := pool.Exec(context.Background(),
-		`INSERT INTO centry.social_pins (entity, project_id, entity_id, user_id, created_at, updated_at) VALUES ('conversation', 1, $1, 7, now() AT TIME ZONE 'UTC', now() AT TIME ZONE 'UTC')`,
+		`INSERT INTO centry.social_pins (entity, project_id, entity_id, user_id, created_at, updated_at) VALUES ('conversation', '00000000-0000-0000-0000-000000000001', $1, 7, now() AT TIME ZONE 'UTC', now() AT TIME ZONE 'UTC')`,
 		pinned); err != nil {
 		t.Fatalf("pin the conversation: %v", err)
 	}
 
 	listing := readGroupedListing(t, pool, "7")
 	if len(listing.Pinned.Conversations) != 1 || listing.Pinned.Conversations[0].ID != pinned {
-		t.Fatalf("pinned=%v, want exactly the pinned conversation %d", listing.Pinned.Conversations, pinned)
+		t.Fatalf("pinned=%v, want exactly the pinned conversation %s", listing.Pinned.Conversations, pinned)
 	}
 	// …and it left the date groups, which is what makes the sidebar show it
 	// once rather than twice.
@@ -239,12 +173,12 @@ func TestGroupedListingLeavesOutArchivedConversations(t *testing.T) {
 	archived := seedPinnedListingConversation(t, pool, "autotest_archived", false)
 	kept := seedPinnedListingConversation(t, pool, "autotest_kept", false)
 	if _, err := pool.Exec(context.Background(),
-		`INSERT INTO centry.social_pins (entity, project_id, entity_id, user_id, created_at, updated_at) VALUES ('conversation', 1, $1, 7, now() AT TIME ZONE 'UTC', now() AT TIME ZONE 'UTC')`,
+		`INSERT INTO centry.social_pins (entity, project_id, entity_id, user_id, created_at, updated_at) VALUES ('conversation', '00000000-0000-0000-0000-000000000001', $1, 7, now() AT TIME ZONE 'UTC', now() AT TIME ZONE 'UTC')`,
 		archived); err != nil {
 		t.Fatalf("pin the conversation: %v", err)
 	}
 	if _, err := pool.Exec(context.Background(),
-		`INSERT INTO p_1.chat_conversation_archives (conversation_id, archived_by) VALUES ($1, 7)`, archived); err != nil {
+		`INSERT INTO p_00000000000000000000000000000001.chat_conversation_archives (conversation_id, archived_by) VALUES ($1, 7)`, archived); err != nil {
 		t.Fatalf("archive the conversation: %v", err)
 	}
 	for _, reader := range []string{"7", "8"} {
@@ -252,14 +186,14 @@ func TestGroupedListingLeavesOutArchivedConversations(t *testing.T) {
 		if len(listing.Pinned.Conversations) != 0 {
 			t.Fatalf("reader %s's pinned section = %v, want the archived pin left out", reader, listing.Pinned.Conversations)
 		}
-		seen := map[int]bool{}
+		seen := map[objectids.ConversationID]bool{}
 		for _, group := range listing.DateGroups {
 			for _, conversation := range group.Conversations {
 				seen[conversation.ID] = true
 			}
 		}
 		if seen[archived] || !seen[kept] {
-			t.Fatalf("reader %s's date groups = %v, want %d and not %d", reader, seen, kept, archived)
+			t.Fatalf("reader %s's date groups = %v, want %s and not %s", reader, seen, kept, archived)
 		}
 	}
 }
@@ -271,25 +205,25 @@ func TestGroupedListingSelectionIsNullForAnArchivedConversation(t *testing.T) {
 	pool := newPinnedListingPool(t)
 	selected := seedPinnedListingConversation(t, pool, "autotest_selected", false)
 	if _, err := pool.Exec(context.Background(),
-		`INSERT INTO p_1.chat_selected_conversations (user_id, conversation_id) VALUES (7, $1)`, selected); err != nil {
+		`INSERT INTO p_00000000000000000000000000000001.chat_selected_conversations (user_id, conversation_id) VALUES (7, $1)`, selected); err != nil {
 		t.Fatalf("select the conversation: %v", err)
 	}
 	if got := readGroupedListing(t, pool, "7").SelectedConversationID; got == nil || *got != selected {
-		t.Fatalf("selected_conversation_id = %v, want %d before the archive", got, selected)
+		t.Fatalf("selected_conversation_id = %v, want %s before the archive", got, selected)
 	}
 	if _, err := pool.Exec(context.Background(),
-		`INSERT INTO p_1.chat_conversation_archives (conversation_id, archived_by) VALUES ($1, 8)`, selected); err != nil {
+		`INSERT INTO p_00000000000000000000000000000001.chat_conversation_archives (conversation_id, archived_by) VALUES ($1, 8)`, selected); err != nil {
 		t.Fatalf("archive the conversation: %v", err)
 	}
 	if got := readGroupedListing(t, pool, "7").SelectedConversationID; got != nil {
-		t.Fatalf("selected_conversation_id = %d, want null for an archived conversation", *got)
+		t.Fatalf("selected_conversation_id = %s, want null for an archived conversation", *got)
 	}
 	if _, err := pool.Exec(context.Background(),
-		`DELETE FROM p_1.chat_conversation_archives WHERE conversation_id = $1`, selected); err != nil {
+		`DELETE FROM p_00000000000000000000000000000001.chat_conversation_archives WHERE conversation_id = $1`, selected); err != nil {
 		t.Fatal(err)
 	}
 	if got := readGroupedListing(t, pool, "7").SelectedConversationID; got == nil || *got != selected {
-		t.Fatalf("selected_conversation_id = %v, want %d after the unarchive", got, selected)
+		t.Fatalf("selected_conversation_id = %v, want %s after the unarchive", got, selected)
 	}
 }
 
@@ -298,14 +232,14 @@ func TestGroupedListingPinsAreSharedByVisibleReaders(t *testing.T) {
 	pool := newPinnedListingPool(t)
 	pinned := seedPinnedListingConversation(t, pool, "autotest_pinned_by_7", true)
 	if _, err := pool.Exec(context.Background(),
-		`INSERT INTO centry.social_pins (entity, project_id, entity_id, user_id, created_at, updated_at) VALUES ('conversation', 1, $1, 7, now() AT TIME ZONE 'UTC', now() AT TIME ZONE 'UTC')`,
+		`INSERT INTO centry.social_pins (entity, project_id, entity_id, user_id, created_at, updated_at) VALUES ('conversation', '00000000-0000-0000-0000-000000000001', $1, 7, now() AT TIME ZONE 'UTC', now() AT TIME ZONE 'UTC')`,
 		pinned); err != nil {
 		t.Fatalf("pin the conversation: %v", err)
 	}
 	for _, reader := range []string{"7", "8"} {
 		got := readGroupedListing(t, pool, reader).Pinned.Conversations
 		if len(got) != 1 || got[0].ID != pinned {
-			t.Fatalf("reader %s sees %v, want shared pin %d", reader, got, pinned)
+			t.Fatalf("reader %s sees %v, want shared pin %s", reader, got, pinned)
 		}
 	}
 }
@@ -317,7 +251,7 @@ func TestGroupedListingIgnoresPinsOnOtherEntities(t *testing.T) {
 	pool := newPinnedListingPool(t)
 	conversation := seedPinnedListingConversation(t, pool, "autotest_not_pinned", true)
 	if _, err := pool.Exec(context.Background(),
-		`INSERT INTO centry.social_pins (entity, project_id, entity_id, user_id, created_at, updated_at) VALUES ('configuration', 1, $1, 7, now() AT TIME ZONE 'UTC', now() AT TIME ZONE 'UTC')`,
+		`INSERT INTO centry.social_pins (entity, project_id, entity_id, user_id, created_at, updated_at) VALUES ('configuration', '00000000-0000-0000-0000-000000000001', $1, 7, now() AT TIME ZONE 'UTC', now() AT TIME ZONE 'UTC')`,
 		conversation); err != nil {
 		t.Fatalf("pin a configuration: %v", err)
 	}
@@ -355,17 +289,17 @@ func TestGroupedListingCarriesEachConversationsVisibility(t *testing.T) {
 // timestamps the listing sorts and groups on. `updatedAt` is nil for a
 // conversation nobody has revised — which is the state EVERY freshly created
 // conversation is in, because the column is nullable and carries no default.
-func seedPinnedListingConversationAt(t *testing.T, pool *pgxpool.Pool, name string, createdAt time.Time, updatedAt *time.Time) int {
+func seedPinnedListingConversationAt(t *testing.T, pool *pgxpool.Pool, name string, createdAt time.Time, updatedAt *time.Time) objectids.ConversationID {
 	t.Helper()
-	var id int
+	var id objectids.ConversationID
 	if err := pool.QueryRow(context.Background(),
-		`INSERT INTO p_1.chat_conversations (name, author_id, is_private, created_at, updated_at)
+		`INSERT INTO p_00000000000000000000000000000001.chat_conversations (name, author_id, is_private, created_at, updated_at)
 		 VALUES ($1, 1, TRUE, $2, $3) RETURNING id`,
 		name, createdAt, updatedAt).Scan(&id); err != nil {
 		t.Fatalf("seed %q: %v", name, err)
 	}
 	// Both readers participate; these tests isolate pin and ordering behavior.
-	if _, err := pool.Exec(context.Background(), `INSERT INTO p_1.chat_participant_mapping VALUES ($1,7),($1,8)`, id); err != nil {
+	if _, err := pool.Exec(context.Background(), `INSERT INTO p_00000000000000000000000000000001.chat_participant_mapping (conversation_id, participant_id, created_at) VALUES ($1,7,now() AT TIME ZONE 'UTC'),($1,8,now() AT TIME ZONE 'UTC')`, id); err != nil {
 		t.Fatal(err)
 	}
 	return id

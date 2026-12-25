@@ -38,7 +38,7 @@ func recordHeadLockWait(ctx context.Context, histogram metric.Float64Histogram, 
 		return
 	}
 	kind, result := "project", "ok"
-	if partition == PlatformPartition {
+	if IsPlatformPartition(partition) {
 		kind = "platform"
 	}
 	if err != nil {
@@ -148,7 +148,7 @@ func countEpochLink(ctx context.Context, counter metric.Int64Counter, partition 
 		return
 	}
 	kind, status := "project", LinkStatusUnsigned
-	if partition == PlatformPartition {
+	if IsPlatformPartition(partition) {
 		kind = "platform"
 	}
 	if signed {

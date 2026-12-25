@@ -18,6 +18,8 @@ import (
 	"time"
 
 	"github.com/nats-io/nats.go/jetstream"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 const (
@@ -98,8 +100,8 @@ type PlatformReplayStore interface {
 // platformReplayKey is the KV key of one call: SHA-256 of (caller, project,
 // Idempotency-Key), so no raw identifier or client-chosen byte reaches a key
 // (KV keys allow only [-/_=.a-zA-Z0-9]).
-func platformReplayKey(actor, project int64, idempotencyKey string) string {
-	digest := sha256.Sum256([]byte(strconv.FormatInt(actor, 10) + "\x00" + strconv.FormatInt(project, 10) + "\x00" + idempotencyKey))
+func platformReplayKey(actor int64, project objectids.ProjectID, idempotencyKey string) string {
+	digest := sha256.Sum256([]byte(strconv.FormatInt(actor, 10) + "\x00" + project.String() + "\x00" + idempotencyKey))
 	return "call." + hex.EncodeToString(digest[:])
 }
 

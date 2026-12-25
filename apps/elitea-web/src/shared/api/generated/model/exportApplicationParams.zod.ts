@@ -45,7 +45,7 @@ import * as zod from "zod";
 export const ExportApplicationParams = zod.object({
   fork: zod.boolean().optional(),
   as_file: zod.boolean().optional(),
-  follow_version_ids: zod.array(zod.int()).optional(),
+  follow_version_ids: zod.array(zod.uuid()).optional(),
   format: zod.enum(["json", "md"]).optional(),
 });
 

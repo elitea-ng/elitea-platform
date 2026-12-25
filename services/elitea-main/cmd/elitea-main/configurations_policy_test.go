@@ -63,8 +63,8 @@ func (e *currentPolicyEffects) RepairCurrentDeletedLLMReferences(
 func TestProjectOwnLLMPolicyFromEnvDecidesStatusOK(t *testing.T) {
 	t.Parallel()
 
-	const publicProjectID = int32(1)
-	const privateProjectID = int32(7)
+	var publicProjectID = objectids.ProjectIDFromTestNumber(1)
+	var privateProjectID = objectids.ProjectIDFromTestNumber(7)
 
 	tests := []struct {
 		name         string
@@ -76,10 +76,10 @@ func TestProjectOwnLLMPolicyFromEnvDecidesStatusOK(t *testing.T) {
 			name: "denied private project is never admitted",
 			env: map[string]string{
 				"ELITEA_CONFIGURATIONS_ENABLED": "true",
-				"ELITEA_AI_PROJECT_ID":          "1",
+				"ELITEA_AI_PROJECT_ID":          publicOneText,
 				"ELITEA_ALLOW_PROJECT_OWN_LLMS": "false",
 			},
-			projectID:    objectids.ProjectIDFromInt64(int64(privateProjectID)),
+			projectID:    privateProjectID,
 			wantStatusOK: false,
 		},
 		{
@@ -88,10 +88,10 @@ func TestProjectOwnLLMPolicyFromEnvDecidesStatusOK(t *testing.T) {
 			name: "allowed private project is admitted",
 			env: map[string]string{
 				"ELITEA_CONFIGURATIONS_ENABLED": "true",
-				"ELITEA_AI_PROJECT_ID":          "1",
+				"ELITEA_AI_PROJECT_ID":          publicOneText,
 				"ELITEA_ALLOW_PROJECT_OWN_LLMS": "true",
 			},
-			projectID:    objectids.ProjectIDFromInt64(int64(privateProjectID)),
+			projectID:    privateProjectID,
 			wantStatusOK: true,
 		},
 		{
@@ -100,10 +100,10 @@ func TestProjectOwnLLMPolicyFromEnvDecidesStatusOK(t *testing.T) {
 			name: "public project is admitted despite the denial",
 			env: map[string]string{
 				"ELITEA_CONFIGURATIONS_ENABLED": "true",
-				"ELITEA_AI_PROJECT_ID":          "1",
+				"ELITEA_AI_PROJECT_ID":          publicOneText,
 				"ELITEA_ALLOW_PROJECT_OWN_LLMS": "false",
 			},
-			projectID:    objectids.ProjectIDFromInt64(int64(publicProjectID)),
+			projectID:    publicProjectID,
 			wantStatusOK: true,
 		},
 	}
@@ -135,7 +135,7 @@ func TestProjectOwnLLMPolicyFromEnvDecidesStatusOK(t *testing.T) {
 			}
 
 			after := configurationapp.CurrentConfigurationLifecycleSnapshot{
-				ID: 9, UUID: "configuration-uuid", ProjectID: objectids.ProjectIDFromInt64(int64(test.projectID)),
+				ID: 9, UUID: "configuration-uuid", ProjectID: test.projectID,
 				EliteaTitle: "OpenAI", Type: "open_ai", Section: "ai_credentials",
 				StatusOK: true, Source: configurationapp.CurrentConfigurationSourceUser,
 				Data: map[string]any{},

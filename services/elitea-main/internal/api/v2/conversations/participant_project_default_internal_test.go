@@ -15,28 +15,28 @@ import "testing"
 func TestDefaultEntityProjectIDFillsTheMissingProjectID(t *testing.T) {
 	body := map[string]any{
 		"entity_name": "application",
-		"entity_meta": map[string]any{"id": 42, "name": "Foo"},
+		"entity_meta": map[string]any{"id": "00000000-0000-0000-0000-000000000042", "name": "Foo"},
 	}
 
-	defaultEntityProjectID(body, "7")
+	defaultEntityProjectID(body, "00000000-0000-0000-0000-000000000007")
 
 	meta, _ := body["entity_meta"].(map[string]any)
-	if got := meta["project_id"]; got != 7 {
-		t.Fatalf("project_id = %v, want 7", got)
+	if got := meta["project_id"]; got != "00000000-0000-0000-0000-000000000007" {
+		t.Fatalf("project_id = %v, want project 7", got)
 	}
 }
 
 func TestDefaultEntityProjectIDKeepsTheCallersValue(t *testing.T) {
 	body := map[string]any{
 		"entity_name": "application",
-		"entity_meta": map[string]any{"id": 42, "project_id": 3},
+		"entity_meta": map[string]any{"id": "00000000-0000-0000-0000-000000000042", "project_id": "00000000-0000-0000-0000-000000000003"},
 	}
 
-	defaultEntityProjectID(body, "7")
+	defaultEntityProjectID(body, "00000000-0000-0000-0000-000000000007")
 
 	meta, _ := body["entity_meta"].(map[string]any)
-	if got := meta["project_id"]; got != 3 {
-		t.Fatalf("project_id = %v, want the caller's 3", got)
+	if got := meta["project_id"]; got != "00000000-0000-0000-0000-000000000003" {
+		t.Fatalf("project_id = %v, want the caller's project 3", got)
 	}
 }
 
@@ -48,7 +48,7 @@ func TestDefaultEntityProjectIDLeavesAModelParticipantAlone(t *testing.T) {
 		"entity_meta": map[string]any{"integration_uid": "u", "model_name": "gpt-4o"},
 	}
 
-	defaultEntityProjectID(body, "7")
+	defaultEntityProjectID(body, "00000000-0000-0000-0000-000000000007")
 
 	meta, _ := body["entity_meta"].(map[string]any)
 	if _, present := meta["project_id"]; present {

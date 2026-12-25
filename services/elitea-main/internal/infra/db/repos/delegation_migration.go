@@ -39,7 +39,7 @@ func (e *DelegationEdges) MigrateAll(ctx context.Context) (DelegationMigrationRe
 		if err := ctx.Err(); err != nil {
 			return report, err
 		}
-		result, err := e.Run(ctx, objectids.ProjectIDFromInt64(projectID), DelegationEdgeOptions{
+		result, err := e.Run(ctx, projectID, DelegationEdgeOptions{
 			Origin: dg.OriginMigration, Legacy: true, Notify: true, Marker: DelegationEdgesMigrationName,
 		})
 		switch {
@@ -75,7 +75,7 @@ func (e *DelegationEdges) ScanAll(ctx context.Context) (DelegationMigrationRepor
 		if err := ctx.Err(); err != nil {
 			return report, err
 		}
-		result, err := e.Run(ctx, objectids.ProjectIDFromInt64(projectID), DelegationEdgeOptions{Origin: dg.OriginMigration, Legacy: true, Notify: true})
+		result, err := e.Run(ctx, projectID, DelegationEdgeOptions{Origin: dg.OriginMigration, Legacy: true, Notify: true})
 		if err != nil {
 			report.Failed++
 			slog.WarnContext(ctx, "delegation scan: the project was not scanned", "project_id", projectID, "error", err)
@@ -105,7 +105,7 @@ func (e *DelegationEdges) SyncQuietly(ctx context.Context, projectID objectids.P
 }
 
 // projectIDs lists the projects that have the delegation tables.
-func (e *DelegationEdges) projectIDs(ctx context.Context) ([]int64, error) {
+func (e *DelegationEdges) projectIDs(ctx context.Context) ([]objectids.ProjectID, error) {
 	rows, err := e.grants.pool.Query(ctx, `
 SELECT p.id FROM centry.project AS p
 WHERE to_regclass(format('%I.delegation_migration_runs', `+tenantschema.SQLName("p.id")+`)) IS NOT NULL
@@ -117,9 +117,9 @@ ORDER BY p.id`)
 		return nil, fmt.Errorf("delegation migration: list the projects: %w", err)
 	}
 	defer rows.Close()
-	var ids []int64
+	var ids []objectids.ProjectID
 	for rows.Next() {
-		var id int64
+		var id objectids.ProjectID
 		if err := rows.Scan(&id); err != nil {
 			return nil, err
 		}

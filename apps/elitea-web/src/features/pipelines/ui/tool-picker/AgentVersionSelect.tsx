@@ -14,10 +14,10 @@ import { SingleSelect, type SingleSelectOption } from '@/shared/ui/SingleSelect'
 import { useSelectedProjectId } from '../../lib/flow-editor/hooks/useSelectedProjectId';
 import type { PickerToolEntry } from '../../lib/tool-picker/toolPicker.types';
 import { useIsVersionLocked } from '../../lib/tool-picker/useIsVersionLocked';
-import { hasId, wireId, type AgentId, type VersionId, sameId } from '@elitea/client-core/ids';
+import { type AgentId, hasId, sameId, type VersionId } from '@elitea/client-core/ids';
 
 interface ApplicationVersionEntry {
-  readonly id?: number | string | undefined;
+  readonly id?: string | undefined;
   readonly name?: string | undefined;
   readonly created_at?: string | undefined;
   readonly icon_meta?: Readonly<Record<string, unknown>> | undefined;
@@ -73,7 +73,7 @@ const rootSx: SxProps<Theme> = (theme: Theme) => ({
 
 function buildVersionOptions(entries: readonly ApplicationVersionEntry[]): SingleSelectOption[] {
   return entries.map((version) => ({
-    value: String(wireId(version.id)),
+    value: String(version.id),
     label: formatVersionLabel(version),
   }));
 }
@@ -131,7 +131,7 @@ export const AgentVersionSelect = memo(function AgentVersionSelect({
   const isVersionLocked = useIsVersionLocked(versionStatus);
   const { applicationId, versionId, stringVersionId } = resolveVersionIds(tool);
 
-  const query = useGetApplication(projectId, wireId(applicationId ?? 0), {
+  const query = useGetApplication(projectId, applicationId ?? '', {
     query: { enabled: Boolean(projectId && applicationId) },
   });
 

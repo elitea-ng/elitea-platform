@@ -13,25 +13,25 @@ import (
 func TestGroupEdgesChoosesTheKindOfEachPair(t *testing.T) {
 	t.Parallel()
 	pairs, kinds, versions := groupEdges([]edgeCandidate{
-		{callerID: 20, callerVersionID: 201, calleeID: 5, calleeVersionID: 51},
-		{callerID: 10, callerVersionID: 101, calleeID: 5, calleeVersionID: 51, pipeline: true, alias: "spec"},
-		{callerID: 11, callerVersionID: 111, calleeID: 5, calleeVersionID: 51, pipeline: true},
+		{callerID: na(20), callerVersionID: nv(201), calleeID: na(5), calleeVersionID: nv(51)},
+		{callerID: na(10), callerVersionID: nv(101), calleeID: na(5), calleeVersionID: nv(51), pipeline: true, alias: "spec"},
+		{callerID: na(11), callerVersionID: nv(111), calleeID: na(5), calleeVersionID: nv(51), pipeline: true},
 		// Two versions of one pipeline: one runs the attachment from a node, the
 		// other does not. The pair is a pipeline node edge.
-		{callerID: 12, callerVersionID: 121, calleeID: 5, calleeVersionID: 51, pipeline: true},
-		{callerID: 12, callerVersionID: 122, calleeID: 5, calleeVersionID: 52, pipeline: true, alias: "spec"},
+		{callerID: na(12), callerVersionID: nv(121), calleeID: na(5), calleeVersionID: nv(51), pipeline: true},
+		{callerID: na(12), callerVersionID: nv(122), calleeID: na(5), calleeVersionID: nv(52), pipeline: true, alias: "spec"},
 	})
-	if want := []edgePair{{10, 5}, {11, 5}, {12, 5}, {20, 5}}; !reflect.DeepEqual(pairs, want) {
+	if want := []edgePair{{na(10), na(5)}, {na(11), na(5)}, {na(12), na(5)}, {na(20), na(5)}}; !reflect.DeepEqual(pairs, want) {
 		t.Fatalf("pairs = %v, want %v in a stable order", pairs, want)
 	}
 	for pair, kind := range map[edgePair]dg.EdgeKind{
-		{10, 5}: dg.EdgePipelineNode, {11, 5}: dg.EdgePipelineChild, {12, 5}: dg.EdgePipelineNode, {20, 5}: dg.EdgeAgentTool,
+		{na(10), na(5)}: dg.EdgePipelineNode, {na(11), na(5)}: dg.EdgePipelineChild, {na(12), na(5)}: dg.EdgePipelineNode, {na(20), na(5)}: dg.EdgeAgentTool,
 	} {
 		if kinds[pair] != kind {
 			t.Errorf("pair %v: kind %s, want %s", pair, kinds[pair], kind)
 		}
 	}
-	if len(versions[edgePair{12, 5}]) != 2 {
-		t.Fatalf("both versions of a pair are compared: %+v", versions[edgePair{12, 5}])
+	if len(versions[edgePair{na(12), na(5)}]) != 2 {
+		t.Fatalf("both versions of a pair are compared: %+v", versions[edgePair{na(12), na(5)}])
 	}
 }

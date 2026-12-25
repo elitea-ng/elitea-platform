@@ -37,8 +37,8 @@ import { testTimeout } from '@/test/timeouts';
 
 const BASE = '/api/v2';
 const globals = globalThis as unknown as Record<string, unknown>;
-const APP: Workspace = { id: 'w1', path: '/Users/me/code/app', name: 'app', project_id: 42, is_git: true };
-const CONVERSATION = { id: '72', name: 'quick overview', participants: [{ id: 7, entity_name: 'user', entity_meta: { id: 3 }, meta: { name: 'Me' } }] };
+const APP: Workspace = { id: 'w1', path: '/Users/me/code/app', name: 'app', project_id: '00000042-0000-4000-8001-000000000000', is_git: true };
+const CONVERSATION = { id: '00000072-0000-4000-8001-000000000000', name: 'quick overview', participants: [{ id: 7, entity_name: 'user', entity_meta: { id: 3 }, meta: { name: 'Me' } }] };
 
 vi.setConfig({ testTimeout: testTimeout(30_000) });
 let asyncUtilTimeout = 1000;
@@ -51,7 +51,7 @@ afterAll(() => configure({ asyncUtilTimeout }));
 function mount(path: string): { router: ReturnType<typeof createRouter>; appIpc: FakeAppIpc } {
   const rootRoute = createRootRoute({
     component: () => (
-      <DesktopFrame permissions={new Set()} projects={[{ id: 42, name: 'Marketing', suspended: false }]} selectedProjectId="42" onSelectProject={() => undefined}>
+      <DesktopFrame permissions={new Set()} projects={[{ id: '00000042-0000-4000-8001-000000000000', name: 'Marketing', suspended: false }]} selectedProjectId={'00000042-0000-4000-8001-000000000000'} onSelectProject={() => undefined}>
         <Outlet />
       </DesktopFrame>
     ),
@@ -60,7 +60,7 @@ function mount(path: string): { router: ReturnType<typeof createRouter>; appIpc:
     <ChatParticipantsPanel
       activeConversation={CONVERSATION}
       activeParticipant={undefined}
-      projectId="42"
+      projectId={'00000042-0000-4000-8001-000000000000'}
       isMcpVisible={false}
       handlers={{ onSelectParticipant: () => undefined, onDeleteParticipant: () => undefined, onEditParticipant: () => undefined, onAddParticipants: () => undefined }}
     />
@@ -93,10 +93,10 @@ const persisted = (): { inspector: Record<string, { groups: { tabs: string[] }[]
 
 beforeEach(() => {
   resetConfigForTests();
-  globals['elitea_ui_config'] = { vite_server_url: 'https://elitea.example', vite_base_uri: '/', vite_public_project_id: '1' };
+  globals['elitea_ui_config'] = { vite_server_url: 'https://elitea.example', vite_base_uri: '/', vite_public_project_id: '00000001-0000-4000-8001-000000000000' };
   configureGeneratedClient({ baseUrl: BASE });
   clearNamespace();
-  recordThread('w1', { id: '77', title: 'fix the build', updatedAt: 1 });
+  recordThread('w1', { id: '00000077-0000-4000-8001-000000000000', title: 'fix the build', updatedAt: 1 });
   useDesktopLayout.setState({
     sidebarOpen: true,
     changesOpen: true,
@@ -114,8 +114,8 @@ beforeEach(() => {
     platform: BROWSER_PLATFORM,
   });
   server.use(
-    http.get(`${BASE}/projects/project/default/1`, () => HttpResponse.json([{ id: '42', name: 'Marketing', suspended: false }])),
-    http.get(`${BASE}/elitea_core/applications/prompt_lib/42`, () => HttpResponse.json({ rows: [], total: 0 })),
+    http.get(`${BASE}/projects/project/default/00000001-0000-4000-8001-000000000000`, () => HttpResponse.json([{ id: '00000042-0000-4000-8001-000000000000', name: 'Marketing', suspended: false }])),
+    http.get(`${BASE}/elitea_core/applications/prompt_lib/00000042-0000-4000-8001-000000000000`, () => HttpResponse.json({ rows: [], total: 0 })),
     http.get(`${BASE}/social/author`, () => HttpResponse.json({ id: 3, name: 'Me' })),
   );
 });
@@ -129,7 +129,7 @@ afterEach(() => {
 
 describe('the desktop inspector, composed', () => {
   it('lets every tab scroll its own body, not just the panel as a whole', async () => {
-    mount('/workspaces/w1?conversation=77');
+    mount('/workspaces/w1?conversation=00000077-0000-4000-8001-000000000000');
     await waitFor(() => expect(tabsOf(0)).toEqual(['Changes', 'Approvals', 'Index', 'Context']));
     // The body every tab portals into scrolls its content, as the web side panel's does.
     const body = await within(inspector()).findByTestId('inspector-body-0');
@@ -137,7 +137,7 @@ describe('the desktop inspector, composed', () => {
   });
 
   it('holds a thread\'s tabs in one panel, and only the chat\'s on a chat', async () => {
-    const { router } = mount('/workspaces/w1?conversation=77');
+    const { router } = mount('/workspaces/w1?conversation=00000077-0000-4000-8001-000000000000');
     await waitFor(() => expect(tabsOf(0)).toEqual(['Changes', 'Approvals', 'Index', 'Context']));
     expect(screen.getAllByTestId('desktop-inspector')).toHaveLength(1);
     // The thread draws no panel of its own any more.
@@ -155,7 +155,7 @@ describe('the desktop inspector, composed', () => {
     fireEvent.keyDown(document.activeElement as HTMLElement, { key: 'End' });
     expect(await within(inspector()).findByTestId('context-panel-empty')).toBeInTheDocument();
 
-    await act(() => router.navigate({ to: '/chat/$conversationId', params: { conversationId: '72' } }));
+    await act(() => router.navigate({ to: '/chat/$conversationId', params: { conversationId: '00000072-0000-4000-8001-000000000000' } }));
     await waitFor(() => expect(tabsOf(0)).toEqual(['Conversation']));
     expect(await within(inspector()).findByTestId('participants-wrapper')).toHaveAttribute('data-appearance', 'inspector');
     expect(screen.getAllByTestId('desktop-inspector')).toHaveLength(1);
@@ -163,7 +163,7 @@ describe('the desktop inspector, composed', () => {
 
   it('stacks a second group, moves tabs between the groups, closes and reopens one, and remembers it per page', async () => {
     const user = userEvent.setup();
-    mount('/workspaces/w1?conversation=77');
+    mount('/workspaces/w1?conversation=00000077-0000-4000-8001-000000000000');
     await waitFor(() => expect(tabsOf(0)).toEqual(['Changes', 'Approvals', 'Index', 'Context']));
 
     // Right-click a chip: move it to a new bottom group.
@@ -204,7 +204,7 @@ describe('the desktop inspector, composed', () => {
 
   it('maps "Index settings…" to activating the Index tab, opening the panel', async () => {
     const user = userEvent.setup();
-    mount('/workspaces/w1?conversation=77');
+    mount('/workspaces/w1?conversation=00000077-0000-4000-8001-000000000000');
     await waitFor(() => expect(tabsOf(0)).toEqual(['Changes', 'Approvals', 'Index', 'Context']));
     await user.click(within(inspector()).getByRole('button', { name: 'Hide inspector' }));
     await waitFor(() => expect(screen.queryByTestId('desktop-inspector')).toBeNull());
@@ -215,7 +215,7 @@ describe('the desktop inspector, composed', () => {
 
   it('maximizes over the main column until Esc', async () => {
     const user = userEvent.setup();
-    mount('/workspaces/w1?conversation=77');
+    mount('/workspaces/w1?conversation=00000077-0000-4000-8001-000000000000');
     await waitFor(() => expect(tabsOf(0)).toEqual(['Changes', 'Approvals', 'Index', 'Context']));
     await user.click(within(inspector()).getByRole('button', { name: 'Maximize' }));
     expect(inspector()).toHaveAttribute('data-maximized');
@@ -243,7 +243,7 @@ describe('the desktop inspector, composed', () => {
     // The desktop's link handling, as `launchApp` installs it: the window's links go to the system browser too.
     const openExternal = vi.fn<(url: string) => Promise<void>>().mockResolvedValue();
     const uninstall = installExternalLinks({ openExternal }, 'https://elitea.example', document, window);
-    const { appIpc } = mount('/workspaces/w1?conversation=77');
+    const { appIpc } = mount('/workspaces/w1?conversation=00000077-0000-4000-8001-000000000000');
     await waitFor(() => expect(tabsOf(0)).toEqual(['Changes', 'Approvals', 'Index', 'Context']));
 
     await user.click(within(inspector()).getByRole('button', { name: 'Open in new window' }));
@@ -286,7 +286,7 @@ describe('the desktop inspector, composed', () => {
 
   it('brings the panel back, tabs and all, after every tab was closed', async () => {
     const user = userEvent.setup();
-    mount('/workspaces/w1?conversation=77');
+    mount('/workspaces/w1?conversation=00000077-0000-4000-8001-000000000000');
     await waitFor(() => expect(tabsOf(0)).toEqual(['Changes', 'Approvals', 'Index', 'Context']));
     const closeAll = async (): Promise<void> => {
       for (const name of ['Changes', 'Approvals', 'Index', 'Context']) await user.click(within(inspector()).getByRole('button', { name: `Close ${name}` }));

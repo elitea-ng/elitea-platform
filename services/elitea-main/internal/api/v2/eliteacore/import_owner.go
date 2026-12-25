@@ -2,31 +2,31 @@ package eliteacore
 
 import (
 	"fmt"
-	"strconv"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/ownership"
 )
 
 // tenantOwnerID converts the project id in an import route's path into the
-// integer written to a tenant table's owner_id column. The tenant schema is
-// p_<project id>, so a schema this handler can address is by definition a
-// project id it can store. A path segment that is not a project id gets an
-// error rather than a substitute value: the import path already has one
-// silent substitution (a failed fmt.Sscanf on the principal gives every row to
-// user 1) and it is a defect, not a pattern to repeat.
+// GUID written to a tenant table's owner_id column. The tenant schema is
+// p_<32 hex digits of the project GUID>, so a schema this handler can address
+// is by definition a project id it can store. A path segment that is not a
+// project id gets an error rather than a substitute value: the import path
+// already has one silent substitution (a failed fmt.Sscanf on the principal
+// gives every row to user 1) and it is a defect, not a pattern to repeat.
 //
-// The return type is ownership.ProjectID and not int, because the same import
-// path also holds a USER id (the caller). Both were plain integers, and #533
-// measured what that costs: one number reached the wrong column and the
-// database accepted it. The types now refuse the swap at compile time.
+// The return type is ownership.ProjectID and not a plain id, because the same
+// import path also holds a USER id (the caller). #533 measured what mixing
+// them costs: one number reached the wrong column and the database accepted
+// it. The types refuse the swap at compile time.
 func tenantOwnerID(projectID string) (ownership.ProjectID, error) {
-	ownerID, err := strconv.ParseInt(projectID, 10, 64)
-	if err != nil {
-		return 0, fmt.Errorf("%q is not a project id", projectID)
+	project, ok := objectids.Param[objectids.ProjectID](projectID)
+	if !ok {
+		return ownership.ProjectID{}, fmt.Errorf("%q is not a project id", projectID)
 	}
-	typed, err := ownership.NewProjectID(ownerID)
+	typed, err := ownership.NewProjectID(project)
 	if err != nil {
-		return 0, fmt.Errorf("%q is not a project id", projectID)
+		return ownership.ProjectID{}, fmt.Errorf("%q is not a project id", projectID)
 	}
 	return typed, nil
 }
@@ -36,7 +36,7 @@ func tenantOwnerID(projectID string) (ownership.ProjectID, error) {
 //
 // # Why owner_id is here at all
 //
-// p_<id>.elitea_tools.owner_id is INTEGER NOT NULL with no default
+// p_<id>.elitea_tools.owner_id is a project GUID, NOT NULL with no default
 // (internal/infra/db/migrations/001_initial.sql:435-447). The import statement
 // named six columns and owner_id was not one of them, so on every deployment
 // whose schema comes from this repository's migration corpus each toolkit

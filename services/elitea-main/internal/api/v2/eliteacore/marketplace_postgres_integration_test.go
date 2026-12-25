@@ -7,7 +7,7 @@ package eliteacore_test
 // what a project holds.
 //
 // The schema is the production migration chain, as catalog_mirror's test builds
-// it: p_1 is the public project and p_2 an ordinary project. Every assertion
+// it: p_00000000000000000000000000000001 is the public project and p_00000000000000000000000000000002 an ordinary project. Every assertion
 // reads back through the route the UI calls or reads the rows the route wrote.
 
 import (
@@ -110,39 +110,39 @@ func (h *marketplaceHarness) do(router chi.Router, method, target string, body a
 // named by tools (type to selected tool names).
 type seededAgent struct {
 	projectID int
-	appID     int
-	versionID int
+	appID     objectids.ApplicationID
+	versionID objectids.ApplicationVersionID
 }
 
 func (h *marketplaceHarness) seedAgent(projectID int, name string, tools map[string][]string) seededAgent {
 	h.t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
-	schema := fmt.Sprintf("p_%d", projectID)
+	schema := schemaOf(projectID)
 	agent := seededAgent{projectID: projectID}
 	if err := h.pool.QueryRow(ctx, fmt.Sprintf(`
-INSERT INTO %s.applications (name, description, owner_id) VALUES ($1, 'seeded for the marketplace', $2) RETURNING id`, schema),
-		name, projectID).Scan(&agent.appID); err != nil {
+INSERT INTO %s.applications (name, description, owner_id, created_at, updated_at) VALUES ($1, 'seeded for the marketplace', $2, now() AT TIME ZONE 'UTC', now() AT TIME ZONE 'UTC') RETURNING id`, schema),
+		name, projectOf(projectID)).Scan(&agent.appID); err != nil {
 		h.t.Fatalf("seed application: %v", err)
 	}
 	if err := h.pool.QueryRow(ctx, fmt.Sprintf(`
-INSERT INTO %s.application_versions (application_id, name, status, author_id, instructions, agent_type, welcome_message, meta)
-VALUES ($1, 'latest', 'draft', $2, 'summarise the release', 'agent', 'hello', '{"category":"Development"}'::jsonb)
+INSERT INTO %s.application_versions (application_id, name, status, author_id, instructions, agent_type, welcome_message, meta, created_at)
+VALUES ($1, 'latest', 'draft', $2, 'summarise the release', 'agent', 'hello', '{"category":"Development"}'::jsonb, now() AT TIME ZONE 'UTC')
 RETURNING id`, schema), agent.appID, marketplacePublisher).Scan(&agent.versionID); err != nil {
 		h.t.Fatalf("seed application version: %v", err)
 	}
 	for toolType, selected := range tools {
-		var toolID int
+		var toolID objectids.ToolkitID
 		selectedJSON, _ := json.Marshal(selected)
 		if err := h.pool.QueryRow(ctx, fmt.Sprintf(`
-INSERT INTO %s.elitea_tools (name, type, owner_id, author_id, settings)
-VALUES ($1, $2, $3, $4, '{"token":"never-copied"}'::jsonb) RETURNING id`, schema),
-			toolType+" toolkit", toolType, projectID, marketplacePublisher).Scan(&toolID); err != nil {
+INSERT INTO %s.elitea_tools (name, type, owner_id, author_id, settings, created_at)
+VALUES ($1, $2, $3, $4, '{"token":"never-copied"}'::jsonb, now() AT TIME ZONE 'UTC') RETURNING id`, schema),
+			toolType+" toolkit", toolType, projectOf(projectID), marketplacePublisher).Scan(&toolID); err != nil {
 			h.t.Fatalf("seed toolkit: %v", err)
 		}
 		if _, err := h.pool.Exec(ctx, fmt.Sprintf(`
-INSERT INTO %s.entity_tool_mapping (entity_version_id, entity_id, entity_type, tool_id, selected_tools)
-VALUES ($1, $2, 'agent', $3, $4::jsonb)`, schema), agent.versionID, agent.appID, toolID, string(selectedJSON)); err != nil {
+INSERT INTO %s.entity_tool_mapping (entity_version_id, entity_id, entity_type, tool_id, selected_tools, created_at)
+VALUES ($1, $2, 'agent', $3, $4::jsonb, now() AT TIME ZONE 'UTC')`, schema), agent.versionID, agent.appID, toolID, string(selectedJSON)); err != nil {
 			h.t.Fatalf("seed tool mapping: %v", err)
 		}
 	}
@@ -152,9 +152,9 @@ VALUES ($1, $2, 'agent', $3, $4::jsonb)`, schema), agent.versionID, agent.appID,
 func (h *marketplaceHarness) publish(agent seededAgent, versionName, notes string) {
 	h.t.Helper()
 	token := eliteacore.NewHandler(h.pool).PublishValidationTokenFor(
-		context.Background(), fmt.Sprintf("p_%d", agent.projectID), strconv.Itoa(agent.versionID))
+		context.Background(), schemaOf(agent.projectID), agent.versionID)
 	status, body := h.do(h.router, http.MethodPost,
-		fmt.Sprintf("/elitea_core/publish/prompt_lib/%d/%d", agent.projectID, agent.versionID),
+		fmt.Sprintf("/elitea_core/publish/prompt_lib/%s/%s", projectOf(agent.projectID), agent.versionID),
 		map[string]any{"version_name": versionName, "validation_token": token, "category": "Development", "release_notes": notes})
 	if status != http.StatusOK {
 		h.t.Fatalf("publish status = %d, body = %v", status, body)
@@ -163,7 +163,7 @@ func (h *marketplaceHarness) publish(agent seededAgent, versionName, notes strin
 
 func (h *marketplaceHarness) search(query string) map[string]any {
 	h.t.Helper()
-	status, body := h.do(h.router, http.MethodGet, "/elitea_core/marketplace_listings/prompt_lib/2"+query, nil)
+	status, body := h.do(h.router, http.MethodGet, "/elitea_core/marketplace_listings/prompt_lib/00000000-0000-0000-0000-000000000002"+query, nil)
 	if status != http.StatusOK {
 		h.t.Fatalf("search %q status = %d, body = %v", query, status, body)
 	}
@@ -194,7 +194,7 @@ func (h *marketplaceHarness) listingID(name string) string {
 
 func (h *marketplaceHarness) detail(listingID string) map[string]any {
 	h.t.Helper()
-	status, body := h.do(h.router, http.MethodGet, "/elitea_core/marketplace_listing/prompt_lib/2/"+listingID, nil)
+	status, body := h.do(h.router, http.MethodGet, "/elitea_core/marketplace_listing/prompt_lib/00000000-0000-0000-0000-000000000002/"+listingID, nil)
 	if status != http.StatusOK {
 		h.t.Fatalf("listing %s status = %d, body = %v", listingID, status, body)
 	}
@@ -301,7 +301,7 @@ func TestFacetSearch(t *testing.T) {
 		t.Errorf("required_types facet under requires=github = %v, want both types", narrowed["required_types"])
 	}
 	for _, bad := range []string{"?sort=best", "?kind=pipeline", "?max_tier=extreme", "?min_rating=9", "?limit=1000"} {
-		status, _ := h.do(h.router, http.MethodGet, "/elitea_core/marketplace_listings/prompt_lib/2"+bad, nil)
+		status, _ := h.do(h.router, http.MethodGet, "/elitea_core/marketplace_listings/prompt_lib/00000000-0000-0000-0000-000000000002"+bad, nil)
 		if status != http.StatusBadRequest {
 			t.Errorf("%s answered %d, want 400", bad, status)
 		}
@@ -323,12 +323,12 @@ func (h *marketplaceHarness) currentVersionID(listingID string) string {
 	return ""
 }
 
-func (h *marketplaceHarness) projectToolkit(projectID int, toolType string) int {
+func (h *marketplaceHarness) projectToolkit(projectID int, toolType string) objectids.ToolkitID {
 	h.t.Helper()
-	var id int
+	var id objectids.ToolkitID
 	if err := h.pool.QueryRow(context.Background(), fmt.Sprintf(`
-INSERT INTO p_%d.elitea_tools (name, type, owner_id, author_id) VALUES ($1, $2, $3, 1) RETURNING id`, projectID),
-		"project "+toolType, toolType, projectID).Scan(&id); err != nil {
+INSERT INTO %s.elitea_tools (name, type, owner_id, author_id, created_at) VALUES ($1, $2, $3, 1, now() AT TIME ZONE 'UTC') RETURNING id`, schemaOf(projectID)),
+		"project "+toolType, toolType, projectOf(projectID)).Scan(&id); err != nil {
 		h.t.Fatalf("seed a project toolkit: %v", err)
 	}
 	return id
@@ -349,20 +349,20 @@ func TestInstallPinsTheVersionAndIsReadOnly(t *testing.T) {
 	}
 
 	// An unbound required toolkit refuses the hire.
-	status, body := h.do(h.router, http.MethodPost, "/elitea_core/marketplace_hire/prompt_lib/2", hireBody(id, versionID, "install"))
+	status, body := h.do(h.router, http.MethodPost, "/elitea_core/marketplace_hire/prompt_lib/00000000-0000-0000-0000-000000000002", hireBody(id, versionID, "install"))
 	if status != http.StatusConflict || body["error"] != "binding_missing" {
 		t.Fatalf("unbound hire = %d %v, want 409 binding_missing", status, body)
 	}
 	// A binding to the wrong type is refused.
 	wrong := h.projectToolkit(2, "jira")
-	status, body = h.do(h.router, http.MethodPost, "/elitea_core/marketplace_hire/prompt_lib/2",
-		hireBody(id, versionID, "install", map[string]any{"requirement_key": key, "toolkit_id": strconv.Itoa(wrong)}))
+	status, body = h.do(h.router, http.MethodPost, "/elitea_core/marketplace_hire/prompt_lib/00000000-0000-0000-0000-000000000002",
+		hireBody(id, versionID, "install", map[string]any{"requirement_key": key, "toolkit_id": wrong.String()}))
 	if status != http.StatusBadRequest || body["error"] != "binding_invalid" {
 		t.Fatalf("mistyped binding = %d %v, want 400 binding_invalid", status, body)
 	}
 
-	status, body = h.do(h.router, http.MethodPost, "/elitea_core/marketplace_hire/prompt_lib/2",
-		hireBody(id, versionID, "install", map[string]any{"requirement_key": key, "toolkit_id": strconv.Itoa(toolkit)}))
+	status, body = h.do(h.router, http.MethodPost, "/elitea_core/marketplace_hire/prompt_lib/00000000-0000-0000-0000-000000000002",
+		hireBody(id, versionID, "install", map[string]any{"requirement_key": key, "toolkit_id": toolkit.String()}))
 	if status != http.StatusCreated {
 		t.Fatalf("hire = %d %v", status, body)
 	}
@@ -373,7 +373,7 @@ func TestInstallPinsTheVersionAndIsReadOnly(t *testing.T) {
 
 	ctx := context.Background()
 	var meta, instructions string
-	if err := h.pool.QueryRow(ctx, `SELECT meta::text, instructions FROM p_2.application_versions WHERE application_id = $1`, appID).
+	if err := h.pool.QueryRow(ctx, `SELECT meta::text, instructions FROM p_00000000000000000000000000000002.application_versions WHERE application_id = $1`, appID).
 		Scan(&meta, &instructions); err != nil {
 		t.Fatalf("read the installed version: %v", err)
 	}
@@ -390,54 +390,53 @@ func TestInstallPinsTheVersionAndIsReadOnly(t *testing.T) {
 	}
 	var mapped int
 	if err := h.pool.QueryRow(ctx, `
-SELECT count(*) FROM p_2.entity_tool_mapping m JOIN p_2.application_versions v ON v.id = m.entity_version_id
+SELECT count(*) FROM p_00000000000000000000000000000002.entity_tool_mapping m JOIN p_00000000000000000000000000000002.application_versions v ON v.id = m.entity_version_id
 WHERE v.application_id = $1 AND m.tool_id = $2`, appID, toolkit).Scan(&mapped); err != nil || mapped != 1 {
 		t.Errorf("the project toolkit is bound %d times (%v), want 1", mapped, err)
 	}
 
 	// The registry row exists at the listing's tier, and no change request was needed.
 	var tier string
-	if err := h.pool.QueryRow(ctx, `SELECT risk_tier FROM elitea_lifecycle.agent_registry WHERE tenant_project_id = 2 AND application_id = $1`, appID).
+	if err := h.pool.QueryRow(ctx, `SELECT risk_tier FROM elitea_lifecycle.agent_registry WHERE tenant_project_id = $2 AND application_id = $1`, appID, projectOf(2)).
 		Scan(&tier); err != nil || tier != "low" {
 		t.Errorf("registry tier = %q (%v), want low", tier, err)
 	}
 
 	// The origin route and the hired-here facet report it.
-	status, origin := h.do(h.router, http.MethodGet, "/elitea_core/marketplace_origin/prompt_lib/2/"+appID, nil)
+	status, origin := h.do(h.router, http.MethodGet, "/elitea_core/marketplace_origin/prompt_lib/00000000-0000-0000-0000-000000000002/"+appID, nil)
 	if status != http.StatusOK || origin["mode"] != "installed" || origin["version_state"] != "available" {
 		t.Errorf("origin = %d %v", status, origin)
 	}
 	if n := len(rowsOf(h.search("?hired_here=true"))); n != 1 {
 		t.Errorf("hired_here = %d rows, want 1", n)
 	}
-	appIDInt, _ := strconv.ParseInt(appID, 10, 64)
-	if !marketplace.IsInstalledApplication(ctx, h.pool, "p_2", appIDInt) {
+	if !marketplace.IsInstalledApplication(ctx, h.pool, "p_00000000000000000000000000000002", appID) {
 		t.Errorf("the application is not reported as installed")
 	}
 
 	// A save that repeats the stored definition is no change; a different
 	// instruction is.
-	var versionRow int64
-	if err := h.pool.QueryRow(ctx, `SELECT id FROM p_2.application_versions WHERE application_id = $1`, appID).Scan(&versionRow); err != nil {
+	var versionRow objectids.ApplicationVersionID
+	if err := h.pool.QueryRow(ctx, `SELECT id FROM p_00000000000000000000000000000002.application_versions WHERE application_id = $1`, appID).Scan(&versionRow); err != nil {
 		t.Fatal(err)
 	}
-	if marketplace.DefinitionChanged(ctx, h.pool, "p_2", versionRow, map[string]any{"instructions": "summarise the release", "welcome_message": "hello"}) {
+	if marketplace.DefinitionChanged(ctx, h.pool, "p_00000000000000000000000000000002", versionRow, map[string]any{"instructions": "summarise the release", "welcome_message": "hello"}) {
 		t.Errorf("a save that repeats the stored definition counted as a change")
 	}
-	if !marketplace.DefinitionChanged(ctx, h.pool, "p_2", versionRow, map[string]any{"instructions": "something else"}) {
+	if !marketplace.DefinitionChanged(ctx, h.pool, "p_00000000000000000000000000000002", versionRow, map[string]any{"instructions": "something else"}) {
 		t.Errorf("a changed instruction was not seen as a change")
 	}
 
 	// A new listing version leaves the installed agent unchanged.
-	if _, err := h.pool.Exec(ctx, `UPDATE p_2.application_versions SET instructions = 'v2 text' WHERE id = $1`, agent.versionID); err != nil {
+	if _, err := h.pool.Exec(ctx, `UPDATE p_00000000000000000000000000000002.application_versions SET instructions = 'v2 text' WHERE id = $1`, agent.versionID); err != nil {
 		t.Fatal(err)
 	}
 	h.publish(agent, "v2", "Changed the text.")
-	if err := h.pool.QueryRow(ctx, `SELECT instructions FROM p_2.application_versions WHERE id = $1`, versionRow).Scan(&instructions); err != nil ||
+	if err := h.pool.QueryRow(ctx, `SELECT instructions FROM p_00000000000000000000000000000002.application_versions WHERE id = $1`, versionRow).Scan(&instructions); err != nil ||
 		instructions != "summarise the release" {
 		t.Errorf("the installed instructions = %q (%v), want the pinned text", instructions, err)
 	}
-	_, origin = h.do(h.router, http.MethodGet, "/elitea_core/marketplace_origin/prompt_lib/2/"+appID, nil)
+	_, origin = h.do(h.router, http.MethodGet, "/elitea_core/marketplace_origin/prompt_lib/00000000-0000-0000-0000-000000000002/"+appID, nil)
 	if latest, _ := origin["latest_version"].(map[string]any); latest["name"] != "v2" {
 		t.Errorf("latest_version = %v, want v2", origin["latest_version"])
 	}
@@ -460,21 +459,21 @@ func TestHireAboveLowTierNeedsApproval(t *testing.T) {
 
 	// The writing hirer is 11, a member of a shared project (not personal).
 	hirer := h.newRouter(11)
-	status, body := h.do(hirer, http.MethodPost, "/elitea_core/marketplace_hire/prompt_lib/2",
-		hireBody(id, versionID, "install", map[string]any{"requirement_key": key, "toolkit_id": strconv.Itoa(toolkit)}))
+	status, body := h.do(hirer, http.MethodPost, "/elitea_core/marketplace_hire/prompt_lib/00000000-0000-0000-0000-000000000002",
+		hireBody(id, versionID, "install", map[string]any{"requirement_key": key, "toolkit_id": toolkit.String()}))
 	if status != http.StatusCreated {
 		t.Fatalf("hire = %d %v", status, body)
 	}
 	if body["tools_enabled"] != false || body["awaiting_approval"] != true || body["change_request_id"] == nil {
 		t.Fatalf("a write-tool hire = %v, want tools disabled and a change request", body)
 	}
-	appID, _ := strconv.ParseInt(body["application_id"].(string), 10, 64)
+	appID := mustApp(t, body["application_id"].(string))
 	changeID, _ := strconv.ParseInt(body["change_request_id"].(string), 10, 64)
 
 	ctx := context.Background()
 	var mapped int
 	if err := h.pool.QueryRow(ctx, `
-SELECT count(*) FROM p_2.entity_tool_mapping m JOIN p_2.application_versions v ON v.id = m.entity_version_id
+SELECT count(*) FROM p_00000000000000000000000000000002.entity_tool_mapping m JOIN p_00000000000000000000000000000002.application_versions v ON v.id = m.entity_version_id
 WHERE v.application_id = $1`, appID).Scan(&mapped); err != nil || mapped != 0 {
 		t.Fatalf("tools attached before approval = %d (%v), want 0", mapped, err)
 	}
@@ -485,10 +484,10 @@ WHERE v.application_id = $1`, appID).Scan(&mapped); err != nil || mapped != 0 {
 	}
 
 	// The proposer cannot approve; another person can.
-	if _, err := h.lifecycle.ApproveChangeRequest(ctx, repos.Approval{ProjectID: 2, ApplicationID: objectids.ApplicationIDFromInt64(appID), ChangeID: changeID, ApproverID: 11}); err == nil {
+	if _, err := h.lifecycle.ApproveChangeRequest(ctx, repos.Approval{ProjectID: objectids.ProjectIDFromTestNumber(2), ApplicationID: appID, ChangeID: changeID, ApproverID: 11}); err == nil {
 		t.Fatal("the hirer approved their own hire")
 	}
-	outcome, err := h.lifecycle.ApproveChangeRequest(ctx, repos.Approval{ProjectID: 2, ApplicationID: objectids.ApplicationIDFromInt64(appID), ChangeID: changeID, ApproverID: 12, Governance: true})
+	outcome, err := h.lifecycle.ApproveChangeRequest(ctx, repos.Approval{ProjectID: objectids.ProjectIDFromTestNumber(2), ApplicationID: appID, ChangeID: changeID, ApproverID: 12, Governance: true})
 	if err != nil {
 		t.Fatalf("approve the hire: %v", err)
 	}
@@ -496,7 +495,7 @@ WHERE v.application_id = $1`, appID).Scan(&mapped); err != nil || mapped != 0 {
 		t.Fatalf("hire state after approval = %q (complete=%v)", outcome.Change.State, outcome.Complete)
 	}
 	if err := h.pool.QueryRow(ctx, `
-SELECT count(*) FROM p_2.entity_tool_mapping m JOIN p_2.application_versions v ON v.id = m.entity_version_id
+SELECT count(*) FROM p_00000000000000000000000000000002.entity_tool_mapping m JOIN p_00000000000000000000000000000002.application_versions v ON v.id = m.entity_version_id
 WHERE v.application_id = $1 AND m.tool_id = $2`, appID, toolkit).Scan(&mapped); err != nil || mapped != 1 {
 		t.Errorf("tools attached after approval = %d (%v), want 1", mapped, err)
 	}
@@ -514,18 +513,18 @@ func TestHireIsRefusedForAYankedVersion(t *testing.T) {
 	h.publish(agent, "v1", "")
 	id := h.listingID("Plain Helper")
 	versionID := h.currentVersionID(id)
-	stateURL := "/elitea_core/marketplace_listing_version/prompt_lib/2/" + id + "/" + versionID
+	stateURL := "/elitea_core/marketplace_listing_version/prompt_lib/00000000-0000-0000-0000-000000000002/" + id + "/" + versionID
 
 	if status, _ := h.do(h.router, http.MethodPost, stateURL, map[string]any{"state": "deprecated", "reason": "old"}); status != http.StatusOK {
 		t.Fatalf("deprecate = %d", status)
 	}
-	if status, body := h.do(h.router, http.MethodPost, "/elitea_core/marketplace_hire/prompt_lib/2", hireBody(id, versionID, "install")); status != http.StatusCreated {
+	if status, body := h.do(h.router, http.MethodPost, "/elitea_core/marketplace_hire/prompt_lib/00000000-0000-0000-0000-000000000002", hireBody(id, versionID, "install")); status != http.StatusCreated {
 		t.Fatalf("a deprecated version is hireable: %d %v", status, body)
 	}
 	if status, _ := h.do(h.router, http.MethodPost, stateURL, map[string]any{"state": "yanked", "reason": "bad"}); status != http.StatusOK {
 		t.Fatalf("yank = %d", status)
 	}
-	status, body := h.do(h.router, http.MethodPost, "/elitea_core/marketplace_hire/prompt_lib/2", hireBody(id, versionID, "install"))
+	status, body := h.do(h.router, http.MethodPost, "/elitea_core/marketplace_hire/prompt_lib/00000000-0000-0000-0000-000000000002", hireBody(id, versionID, "install"))
 	if status != http.StatusConflict || body["error"] != "version_not_hireable" {
 		t.Fatalf("hire of a yanked version = %d %v, want 409 version_not_hireable", status, body)
 	}
@@ -548,13 +547,13 @@ func TestForkRecordsTheOriginVersion(t *testing.T) {
 	id := h.listingID("Plain Helper")
 	versionID := h.currentVersionID(id)
 
-	status, body := h.do(h.router, http.MethodPost, "/elitea_core/marketplace_hire/prompt_lib/2", hireBody(id, versionID, "fork"))
+	status, body := h.do(h.router, http.MethodPost, "/elitea_core/marketplace_hire/prompt_lib/00000000-0000-0000-0000-000000000002", hireBody(id, versionID, "fork"))
 	if status != http.StatusCreated {
 		t.Fatalf("fork = %d %v", status, body)
 	}
 	appID := body["application_id"].(string)
 	var meta string
-	if err := h.pool.QueryRow(context.Background(), `SELECT meta::text FROM p_2.application_versions WHERE application_id = $1`, appID).Scan(&meta); err != nil {
+	if err := h.pool.QueryRow(context.Background(), `SELECT meta::text FROM p_00000000000000000000000000000002.application_versions WHERE application_id = $1`, appID).Scan(&meta); err != nil {
 		t.Fatal(err)
 	}
 	for _, want := range []string{`"origin_kind": "forked"`, `"origin_listing_id": "` + id + `"`, `"origin_version_id": "` + versionID + `"`, `"origin_digest"`, `"parent_entity_id"`} {
@@ -562,8 +561,7 @@ func TestForkRecordsTheOriginVersion(t *testing.T) {
 			t.Errorf("fork meta = %s, want %s", meta, want)
 		}
 	}
-	appIDInt, _ := strconv.ParseInt(appID, 10, 64)
-	if marketplace.IsInstalledApplication(context.Background(), h.pool, "p_2", appIDInt) {
+	if marketplace.IsInstalledApplication(context.Background(), h.pool, "p_00000000000000000000000000000002", appID) {
 		t.Errorf("a fork is editable, but the application reads as installed")
 	}
 }
@@ -581,7 +579,7 @@ func TestForkOfAPublishedVersionRecordsItsListingVersion(t *testing.T) {
 	if err := h.pool.QueryRow(context.Background(), `SELECT entity_id::text FROM elitea_marketplace.listings WHERE id = $1`, id).Scan(&twinApp); err != nil {
 		t.Fatal(err)
 	}
-	status, body := h.do(h.router, http.MethodPost, "/elitea_core/fork/prompt_lib/2", map[string]any{
+	status, body := h.do(h.router, http.MethodPost, "/elitea_core/fork/prompt_lib/00000000-0000-0000-0000-000000000002", map[string]any{
 		"applications": []any{map[string]any{
 			"id": twinApp, "owner_id": "1", "name": "Forked Helper", "description": "d",
 			"versions": []any{map[string]any{"id": versionID, "name": "v1", "agent_type": "agent", "instructions": "do the thing"}},
@@ -592,7 +590,7 @@ func TestForkOfAPublishedVersionRecordsItsListingVersion(t *testing.T) {
 	}
 	var meta string
 	if err := h.pool.QueryRow(context.Background(),
-		`SELECT v.meta::text FROM p_2.application_versions v JOIN p_2.applications a ON a.id = v.application_id WHERE a.name = 'Forked Helper'`).Scan(&meta); err != nil {
+		`SELECT v.meta::text FROM p_00000000000000000000000000000002.application_versions v JOIN p_00000000000000000000000000000002.applications a ON a.id = v.application_id WHERE a.name = 'Forked Helper'`).Scan(&meta); err != nil {
 		t.Fatalf("read the fork: %v", err)
 	}
 	for _, want := range []string{`"origin_kind": "forked"`, `"origin_listing_id": "` + id + `"`, `"origin_version_id": "` + versionID + `"`, `"origin_listing_name": "Plain Helper"`} {
@@ -615,7 +613,7 @@ func TestPersonalProjectRefusesOrSelfApproves(t *testing.T) {
 	id := h.listingID("Release Writer")
 	versionID := h.currentVersionID(id)
 	ctx := context.Background()
-	if _, err := h.pool.Exec(ctx, `UPDATE centry.project SET name = 'project_user_11' WHERE id = 2`); err != nil {
+	if _, err := h.pool.Exec(ctx, `UPDATE centry.project SET name = 'project_user_11' WHERE id = '00000000-0000-0000-0000-000000000002'`); err != nil {
 		t.Fatalf("make project 2 personal: %v", err)
 	}
 	toolkit := h.projectToolkit(2, "github")
@@ -623,24 +621,24 @@ func TestPersonalProjectRefusesOrSelfApproves(t *testing.T) {
 	for _, item := range h.detail(id)["versions"].([]any)[0].(map[string]any)["requirements"].(map[string]any)["items"].([]any) {
 		key = item.(map[string]any)["key"].(string)
 	}
-	hire := hireBody(id, versionID, "install", map[string]any{"requirement_key": key, "toolkit_id": strconv.Itoa(toolkit)})
+	hire := hireBody(id, versionID, "install", map[string]any{"requirement_key": key, "toolkit_id": toolkit.String()})
 	hirer := h.newRouter(11)
 
-	status, body := h.do(hirer, http.MethodPost, "/elitea_core/marketplace_hire/prompt_lib/2", hire)
+	status, body := h.do(hirer, http.MethodPost, "/elitea_core/marketplace_hire/prompt_lib/00000000-0000-0000-0000-000000000002", hire)
 	if status != http.StatusConflict || body["error"] != "hire_needs_shared_project" {
 		t.Fatalf("personal hire = %d %v, want 409 hire_needs_shared_project", status, body)
 	}
 	var apps int
-	if err := h.pool.QueryRow(ctx, `SELECT count(*) FROM p_2.applications WHERE name = 'Release Writer' AND id <> $1`, agent.appID).Scan(&apps); err != nil || apps != 0 {
+	if err := h.pool.QueryRow(ctx, `SELECT count(*) FROM p_00000000000000000000000000000002.applications WHERE name = 'Release Writer' AND id <> $1`, agent.appID).Scan(&apps); err != nil || apps != 0 {
 		t.Fatalf("a refused hire left %d agents (%v)", apps, err)
 	}
 
 	if _, err := h.pool.Exec(ctx, `
 INSERT INTO centry.platform_config (section, key, value, updated_at)
-VALUES ('agent_lifecycle', 'marketplace_personal_self_approve', 'true'::jsonb, now())`); err != nil {
+VALUES ('agent_lifecycle', 'marketplace_personal_self_approve', 'true'::jsonb, now() AT TIME ZONE 'UTC')`); err != nil {
 		t.Fatalf("turn the policy on: %v", err)
 	}
-	status, body = h.do(hirer, http.MethodPost, "/elitea_core/marketplace_hire/prompt_lib/2", hire)
+	status, body = h.do(hirer, http.MethodPost, "/elitea_core/marketplace_hire/prompt_lib/00000000-0000-0000-0000-000000000002", hire)
 	if status != http.StatusCreated || body["tools_enabled"] != true || body["awaiting_approval"] != false {
 		t.Fatalf("self-approved hire = %d %v", status, body)
 	}
@@ -669,19 +667,19 @@ func TestUnpublishDelistsAndKeepsWhatAProjectHolds(t *testing.T) {
 	h.publish(agent, "v1", "")
 	id := h.listingID("Plain Helper")
 	versionID := h.currentVersionID(id)
-	status, body := h.do(h.router, http.MethodPost, "/elitea_core/marketplace_hire/prompt_lib/2", hireBody(id, versionID, "install"))
+	status, body := h.do(h.router, http.MethodPost, "/elitea_core/marketplace_hire/prompt_lib/00000000-0000-0000-0000-000000000002", hireBody(id, versionID, "install"))
 	if status != http.StatusCreated {
 		t.Fatalf("hire = %d %v", status, body)
 	}
 	appID := body["application_id"].(string)
 
 	// Publish created the published clone in p_2; find it and unpublish it.
-	var clone int
+	var clone objectids.ApplicationVersionID
 	if err := h.pool.QueryRow(context.Background(),
-		`SELECT id FROM p_2.application_versions WHERE application_id = $1 AND status = 'published'`, agent.appID).Scan(&clone); err != nil {
+		`SELECT id FROM p_00000000000000000000000000000002.application_versions WHERE application_id = $1 AND status = 'published'`, agent.appID).Scan(&clone); err != nil {
 		t.Fatalf("find the published clone: %v", err)
 	}
-	status, body = h.do(h.router, http.MethodPost, fmt.Sprintf("/elitea_core/unpublish/prompt_lib/2/%d", clone), map[string]any{})
+	status, body = h.do(h.router, http.MethodPost, fmt.Sprintf("/elitea_core/unpublish/prompt_lib/00000000-0000-0000-0000-000000000002/%s", clone), map[string]any{})
 	if status != http.StatusOK {
 		t.Fatalf("unpublish = %d %v", status, body)
 	}
@@ -690,7 +688,7 @@ func TestUnpublishDelistsAndKeepsWhatAProjectHolds(t *testing.T) {
 		t.Errorf("a delisted listing is in search: %d rows", n)
 	}
 	var twins int
-	if err := h.pool.QueryRow(context.Background(), `SELECT count(*) FROM p_1.application_versions WHERE shared_owner_id = 2`).Scan(&twins); err != nil || twins != 0 {
+	if err := h.pool.QueryRow(context.Background(), `SELECT count(*) FROM p_00000000000000000000000000000001.application_versions WHERE shared_owner_id = $1`, projectOf(2)).Scan(&twins); err != nil || twins != 0 {
 		t.Errorf("chat twin versions after unpublish = %d (%v), want 0", twins, err)
 	}
 	var snapshots int
@@ -702,7 +700,7 @@ func TestUnpublishDelistsAndKeepsWhatAProjectHolds(t *testing.T) {
 	if listing := detail["listing"].(map[string]any); listing["state"] != "delisted" {
 		t.Errorf("listing state = %v, want delisted", listing["state"])
 	}
-	status, origin := h.do(h.router, http.MethodGet, "/elitea_core/marketplace_origin/prompt_lib/2/"+appID, nil)
+	status, origin := h.do(h.router, http.MethodGet, "/elitea_core/marketplace_origin/prompt_lib/00000000-0000-0000-0000-000000000002/"+appID, nil)
 	if status != http.StatusOK || origin["listing_state"] != "delisted" {
 		t.Errorf("origin after unpublish = %d %v, want the withdrawn state", status, origin)
 	}
@@ -718,8 +716,8 @@ func TestUnpublishDelistsAndKeepsWhatAProjectHolds(t *testing.T) {
 		t.Errorf("a held snapshot was deleted")
 	}
 	// A second publish brings the listing back.
-	var draft int
-	if err := h.pool.QueryRow(context.Background(), `SELECT id FROM p_2.application_versions WHERE id = $1`, agent.versionID).Scan(&draft); err != nil {
+	var draft objectids.ApplicationVersionID
+	if err := h.pool.QueryRow(context.Background(), `SELECT id FROM p_00000000000000000000000000000002.application_versions WHERE id = $1`, agent.versionID).Scan(&draft); err != nil {
 		t.Fatal(err)
 	}
 	h.publish(agent, "v1b", "Again.")
@@ -763,7 +761,7 @@ func TestFeaturedFlagNeedsAnAdministrator(t *testing.T) {
 	h := newMarketplaceHarness(t)
 	h.publish(h.seedAgent(2, "Plain Helper", nil), "v1", "")
 	id := h.listingID("Plain Helper")
-	status, _ := h.do(h.router, http.MethodPatch, "/elitea_core/marketplace_listing/prompt_lib/2/"+id, map[string]any{"featured": true})
+	status, _ := h.do(h.router, http.MethodPatch, "/elitea_core/marketplace_listing/prompt_lib/00000000-0000-0000-0000-000000000002/"+id, map[string]any{"featured": true})
 	if status != http.StatusForbidden {
 		t.Errorf("featuring without the permission answered %d, want 403", status)
 	}
@@ -784,15 +782,15 @@ func TestInstallCarriesNestedAgentsWithTheirOwnToolkits(t *testing.T) {
 	child := h.seedAgent(2, "Child Helper", map[string][]string{"jira": {"search_issues"}})
 	parent := h.seedAgent(2, "Parent Helper", nil)
 	// The parent uses the child as a tool, as the agent relation route writes it.
-	var toolID int
+	var toolID objectids.ToolkitID
 	if err := h.pool.QueryRow(ctx, `
-INSERT INTO p_2.elitea_tools (name, type, owner_id, author_id, settings)
-VALUES ('Child Helper', 'application', 2, $1, jsonb_build_object('application_id', $2::int, 'application_version_id', $3::int))
-RETURNING id`, marketplacePublisher, child.appID, child.versionID).Scan(&toolID); err != nil {
+INSERT INTO p_00000000000000000000000000000002.elitea_tools (name, type, owner_id, author_id, settings, created_at)
+VALUES ('Child Helper', 'application', $4, $1, jsonb_build_object('application_id', $2::text, 'application_version_id', $3::text), now() AT TIME ZONE 'UTC')
+RETURNING id`, marketplacePublisher, child.appID, child.versionID, projectOf(2)).Scan(&toolID); err != nil {
 		t.Fatalf("seed the sub-agent tool: %v", err)
 	}
 	if _, err := h.pool.Exec(ctx, `
-INSERT INTO p_2.entity_tool_mapping (entity_version_id, entity_id, entity_type, tool_id) VALUES ($1, $2, 'agent', $3)`,
+INSERT INTO p_00000000000000000000000000000002.entity_tool_mapping (entity_version_id, entity_id, entity_type, tool_id, created_at) VALUES ($1, $2, 'agent', $3, now() AT TIME ZONE 'UTC')`,
 		parent.versionID, parent.appID, toolID); err != nil {
 		t.Fatalf("map the sub-agent tool: %v", err)
 	}
@@ -813,8 +811,8 @@ INSERT INTO p_2.entity_tool_mapping (entity_version_id, entity_id, entity_type, 
 		t.Fatalf("requirements = %v, want the nested agent and its toolkit", kinds)
 	}
 	toolkit := h.projectToolkit(2, "jira")
-	status, body := h.do(h.router, http.MethodPost, "/elitea_core/marketplace_hire/prompt_lib/2",
-		hireBody(id, versionID, "install", map[string]any{"requirement_key": key, "toolkit_id": strconv.Itoa(toolkit)}))
+	status, body := h.do(h.router, http.MethodPost, "/elitea_core/marketplace_hire/prompt_lib/00000000-0000-0000-0000-000000000002",
+		hireBody(id, versionID, "install", map[string]any{"requirement_key": key, "toolkit_id": toolkit.String()}))
 	if status != http.StatusCreated {
 		t.Fatalf("hire = %d %v", status, body)
 	}
@@ -822,20 +820,38 @@ INSERT INTO p_2.entity_tool_mapping (entity_version_id, entity_id, entity_type, 
 
 	var embedded int
 	if err := h.pool.QueryRow(ctx, `
-SELECT count(*) FROM p_2.entity_tool_mapping m
-JOIN p_2.application_versions pv ON pv.id = m.entity_version_id AND pv.application_id = $1
-JOIN p_2.elitea_tools t ON t.id = m.tool_id AND t.type = 'application'
-JOIN p_2.application_versions cv ON cv.id = (t.settings->>'application_version_id')::int
+SELECT count(*) FROM p_00000000000000000000000000000002.entity_tool_mapping m
+JOIN p_00000000000000000000000000000002.application_versions pv ON pv.id = m.entity_version_id AND pv.application_id = $1
+JOIN p_00000000000000000000000000000002.elitea_tools t ON t.id = m.tool_id AND t.type = 'application'
+JOIN p_00000000000000000000000000000002.application_versions cv ON cv.id = (t.settings->>'application_version_id')::uuid
 WHERE cv.status = 'embedded'`, appID).Scan(&embedded); err != nil || embedded != 1 {
 		t.Fatalf("embedded sub-agents wired under the install = %d (%v), want 1", embedded, err)
 	}
 	var childTools int
 	if err := h.pool.QueryRow(ctx, `
-SELECT count(*) FROM p_2.entity_tool_mapping m
-JOIN p_2.application_versions cv ON cv.id = m.entity_version_id AND cv.status = 'embedded'
+SELECT count(*) FROM p_00000000000000000000000000000002.entity_tool_mapping m
+JOIN p_00000000000000000000000000000002.application_versions cv ON cv.id = m.entity_version_id AND cv.status = 'embedded'
 WHERE m.tool_id = $1 AND cv.application_id NOT IN ($2, $3)`, toolkit, child.appID, parent.appID).Scan(&childTools); err != nil || childTools != 1 {
 		t.Fatalf("the bound toolkit on the nested agent = %d (%v), want 1", childTools, err)
 	}
+}
+
+func mustApp(t *testing.T, text string) objectids.ApplicationID {
+	t.Helper()
+	id, err := objectids.ParseApplicationID(text)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return id
+}
+
+func mustAppVersion(t *testing.T, text string) objectids.ApplicationVersionID {
+	t.Helper()
+	id, err := objectids.ParseApplicationVersionID(text)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return id
 }
 
 func mustInt(t *testing.T, text string) int64 {
@@ -854,25 +870,29 @@ func (h *marketplaceHarness) seedSkillListing(name string, sourceEntity, twin in
 	var id int64
 	if err := h.pool.QueryRow(context.Background(), `
 INSERT INTO elitea_marketplace.listings (kind, source_project_id, source_entity_id, entity_id, name, search_text, publisher_id)
-VALUES ('skill', 2, $1, $2, $3, lower($3), $4) RETURNING id`,
-		sourceEntity, twin, name, marketplacePublisher).Scan(&id); err != nil {
+VALUES ('skill', $5, $1, $2, $3, lower($3), $4) RETURNING id`,
+		objectids.SkillIDFromTestNumber(uint64(sourceEntity)), skillTwin(twin), name, marketplacePublisher, projectOf(2)).Scan(&id); err != nil {
 		h.t.Fatalf("seed a skill listing: %v", err)
 	}
 	// A listing is browsable only with a version that is neither yanked nor withdrawn.
 	if _, err := h.pool.Exec(context.Background(), `
 INSERT INTO elitea_marketplace.listing_versions (listing_id, version_id, name, digest, definition)
 VALUES ($1, $2, 'v1', decode(repeat('ab', 32), 'hex'), jsonb_build_object('name', $3::text, 'instructions', 'steps'))`,
-		id, twin, name); err != nil {
+		id, objectids.SkillVersionIDFromTestNumber(uint64(twin)), name); err != nil {
 		h.t.Fatalf("seed a skill listing version: %v", err)
 	}
 	return strconv.FormatInt(id, 10)
 }
 
-func (h *marketplaceHarness) like(entityName string, entityID, userID int) {
+// skillTwin is the id a skill listing names as its entity, and so the id a
+// like of the skill names.
+func skillTwin(n int) objectids.SkillID { return objectids.SkillIDFromTestNumber(uint64(n)) }
+
+func (h *marketplaceHarness) like(entityName string, entityID fmt.Stringer, userID int) {
 	h.t.Helper()
 	if _, err := h.pool.Exec(context.Background(), `
-INSERT INTO p_1.social_likes (entity_name, entity_id, user_id, created_at) VALUES ($1, $2, $3, now() AT TIME ZONE 'UTC')`,
-		entityName, entityID, userID); err != nil {
+INSERT INTO p_00000000000000000000000000000001.social_likes (entity_name, entity_id, user_id, created_at) VALUES ($1, $2, $3, now() AT TIME ZONE 'UTC')`,
+		entityName, entityID.String(), userID); err != nil {
 		h.t.Fatalf("seed a like: %v", err)
 	}
 }
@@ -886,16 +906,16 @@ func TestSkillListingsCarryLikesAndSortByThem(t *testing.T) {
 	h := newMarketplaceHarness(t)
 	agent := h.seedAgent(2, "Liked Agent", nil)
 	h.publish(agent, "v1", "")
-	agentTwin, _ := strconv.Atoi(rowsOf(h.search("?kind=agent"))[0]["entity_id"].(string))
+	agentTwin := mustApp(t, rowsOf(h.search("?kind=agent"))[0]["entity_id"].(string))
 
 	h.seedSkillListing("Quiet Skill", 91, 501)
 	h.seedSkillListing("Loved Skill", 92, 502)
 	// The caller (7) likes both skills; user 8 also likes the second one.
-	h.like("skill", 501, marketplacePublisher)
-	h.like("skill", 502, marketplacePublisher)
-	h.like("skill", 502, 8)
+	h.like("skill", skillTwin(501), marketplacePublisher)
+	h.like("skill", skillTwin(502), marketplacePublisher)
+	h.like("skill", skillTwin(502), 8)
 	// An agent like with the id of the first skill's twin must not count for the skill.
-	h.like("application", 501, 9)
+	h.like("application", skillTwin(501), 9)
 	// A skill like with the agent twin's id must not count for the agent.
 	h.like("skill", agentTwin, 9)
 

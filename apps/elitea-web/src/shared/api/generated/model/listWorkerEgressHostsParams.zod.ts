@@ -46,7 +46,6 @@ export const listWorkerEgressHostsParamsDaysDefault = 30;
 export const listWorkerEgressHostsParamsDaysMax = 90;
 
 export const listWorkerEgressHostsParamsSourceDefault = `worker`;
-
 export const ListWorkerEgressHostsParams = zod.object({
   days: zod
     .int()
@@ -56,7 +55,7 @@ export const ListWorkerEgressHostsParams = zod.object({
   source: zod
     .enum(["worker", "proxy", "all"])
     .default(listWorkerEgressHostsParamsSourceDefault),
-  project_id: zod.int().min(1).optional(),
+  project_id: zod.uuid().optional(),
 });
 
 export type ListWorkerEgressHostsParams = zod.input<

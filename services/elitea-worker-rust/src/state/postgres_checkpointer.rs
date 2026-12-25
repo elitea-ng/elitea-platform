@@ -11,6 +11,7 @@ use adk_rust::graph::checkpoint::RetentionPolicy;
 use adk_rust::graph::{Checkpoint, Checkpointer, GraphError, State};
 use async_trait::async_trait;
 use chrono::{DateTime, SecondsFormat, TimeZone as _, Utc};
+use elitea_object_ids::ProjectId;
 use serde_json::Value;
 use sqlx::{PgPool, Postgres, Row, Transaction};
 use thiserror::Error;
@@ -258,8 +259,8 @@ impl From<PostgresCheckpointError> for GraphError {
 /// zeroizing, non-debug field and never written to either checkpoint table.
 pub(crate) struct CheckpointWriterAuthority {
     tenant_id: String,
-    resource_project_id: i32,
-    projection_project_id: i32,
+    resource_project_id: ProjectId,
+    projection_project_id: ProjectId,
     capability_id: &'static str,
     definition_digest: [u8; 32],
     thread_id: String,
@@ -278,8 +279,8 @@ impl CheckpointWriterAuthority {
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn new(
         tenant_id: String,
-        resource_project_id: i32,
-        projection_project_id: i32,
+        resource_project_id: ProjectId,
+        projection_project_id: ProjectId,
         capability_id: &'static str,
         definition_digest: [u8; 32],
         thread_id: String,
@@ -342,8 +343,8 @@ impl CheckpointWriterAuthority {
             || !bounded_identity(&self.claim_id, MAX_IDENTITY_BYTES)
             || !bounded_identity(&self.workload_session_id, MAX_IDENTITY_BYTES)
             || !bounded_identity(&self.producer_id, MAX_IDENTITY_BYTES)
-            || self.resource_project_id <= 0
-            || self.projection_project_id <= 0
+            || !self.resource_project_id.is_valid()
+            || !self.projection_project_id.is_valid()
             || !matches!(
                 self.capability_id,
                 APPLICATION_CAPABILITY_ID | ADHOC_CAPABILITY_ID
@@ -548,8 +549,8 @@ FOR SHARE
                     ",
                 )
                 .bind(&authority.tenant_id)
-                .bind(authority.resource_project_id)
-                .bind(authority.projection_project_id)
+                .bind(authority.resource_project_id.as_uuid())
+                .bind(authority.projection_project_id.as_uuid())
                 .bind(authority.capability_id)
                 .bind(CHECKPOINT_FAMILY)
                 .bind(authority.definition_digest.as_slice())
@@ -582,8 +583,8 @@ FOR SHARE
                     ",
                 )
                 .bind(&key.tenant_id)
-                .bind(key.resource_project_id)
-                .bind(key.projection_project_id)
+                .bind(key.resource_project_id.as_uuid())
+                .bind(key.projection_project_id.as_uuid())
                 .bind(key.capability_id)
                 .bind(key.session_family)
                 .bind(key.definition_digest.as_slice())
@@ -646,8 +647,8 @@ RETURNING writer_claim_id
             ",
         )
         .bind(&authority.tenant_id)
-        .bind(authority.resource_project_id)
-        .bind(authority.projection_project_id)
+        .bind(authority.resource_project_id.as_uuid())
+        .bind(authority.projection_project_id.as_uuid())
         .bind(authority.capability_id)
         .bind(CHECKPOINT_FAMILY)
         .bind(authority.definition_digest.as_slice())
@@ -738,8 +739,8 @@ WHERE tenant_id = $1
             ",
         )
         .bind(&self.scope.authority.tenant_id)
-        .bind(self.scope.authority.resource_project_id)
-        .bind(self.scope.authority.projection_project_id)
+        .bind(self.scope.authority.resource_project_id.as_uuid())
+        .bind(self.scope.authority.projection_project_id.as_uuid())
         .bind(self.scope.authority.capability_id)
         .bind(CHECKPOINT_FAMILY)
         .bind(self.scope.authority.definition_digest.as_slice())
@@ -810,8 +811,8 @@ ORDER BY save_ordinal DESC LIMIT 1
 ",
         )
         .bind(&self.scope.authority.tenant_id)
-        .bind(self.scope.authority.resource_project_id)
-        .bind(self.scope.authority.projection_project_id)
+        .bind(self.scope.authority.resource_project_id.as_uuid())
+        .bind(self.scope.authority.projection_project_id.as_uuid())
         .bind(self.scope.authority.capability_id)
         .bind(CHECKPOINT_FAMILY)
         .bind(self.scope.authority.definition_digest.as_slice())
@@ -845,8 +846,8 @@ WHERE tenant_id = $1
             ",
         )
         .bind(&self.scope.authority.tenant_id)
-        .bind(self.scope.authority.resource_project_id)
-        .bind(self.scope.authority.projection_project_id)
+        .bind(self.scope.authority.resource_project_id.as_uuid())
+        .bind(self.scope.authority.projection_project_id.as_uuid())
         .bind(self.scope.authority.capability_id)
         .bind(CHECKPOINT_FAMILY)
         .bind(self.scope.authority.definition_digest.as_slice())
@@ -900,8 +901,8 @@ INSERT INTO elitea_runtime.agent_graph_checkpoints (
             ",
         )
         .bind(&self.scope.authority.tenant_id)
-        .bind(self.scope.authority.resource_project_id)
-        .bind(self.scope.authority.projection_project_id)
+        .bind(self.scope.authority.resource_project_id.as_uuid())
+        .bind(self.scope.authority.projection_project_id.as_uuid())
         .bind(self.scope.authority.capability_id)
         .bind(CHECKPOINT_FAMILY)
         .bind(self.scope.authority.definition_digest.as_slice())
@@ -949,8 +950,8 @@ RETURNING next_save_ordinal - 1
             ",
         )
         .bind(&self.scope.authority.tenant_id)
-        .bind(self.scope.authority.resource_project_id)
-        .bind(self.scope.authority.projection_project_id)
+        .bind(self.scope.authority.resource_project_id.as_uuid())
+        .bind(self.scope.authority.projection_project_id.as_uuid())
         .bind(self.scope.authority.capability_id)
         .bind(CHECKPOINT_FAMILY)
         .bind(self.scope.authority.definition_digest.as_slice())
@@ -993,8 +994,8 @@ WHERE tenant_id = $1
                 ",
             )
             .bind(&self.scope.authority.tenant_id)
-            .bind(self.scope.authority.resource_project_id)
-            .bind(self.scope.authority.projection_project_id)
+            .bind(self.scope.authority.resource_project_id.as_uuid())
+            .bind(self.scope.authority.projection_project_id.as_uuid())
             .bind(self.scope.authority.capability_id)
             .bind(CHECKPOINT_FAMILY)
             .bind(self.scope.authority.definition_digest.as_slice())
@@ -1021,8 +1022,8 @@ LIMIT 1
                 ",
             )
             .bind(&self.scope.authority.tenant_id)
-            .bind(self.scope.authority.resource_project_id)
-            .bind(self.scope.authority.projection_project_id)
+            .bind(self.scope.authority.resource_project_id.as_uuid())
+            .bind(self.scope.authority.projection_project_id.as_uuid())
             .bind(self.scope.authority.capability_id)
             .bind(CHECKPOINT_FAMILY)
             .bind(self.scope.authority.definition_digest.as_slice())
@@ -1055,8 +1056,8 @@ WHERE tenant_id = $1
             ",
         )
         .bind(&self.scope.authority.tenant_id)
-        .bind(self.scope.authority.resource_project_id)
-        .bind(self.scope.authority.projection_project_id)
+        .bind(self.scope.authority.resource_project_id.as_uuid())
+        .bind(self.scope.authority.projection_project_id.as_uuid())
         .bind(self.scope.authority.capability_id)
         .bind(CHECKPOINT_FAMILY)
         .bind(self.scope.authority.definition_digest.as_slice())
@@ -1098,8 +1099,8 @@ LIMIT $8
             ",
         )
         .bind(&self.scope.authority.tenant_id)
-        .bind(self.scope.authority.resource_project_id)
-        .bind(self.scope.authority.projection_project_id)
+        .bind(self.scope.authority.resource_project_id.as_uuid())
+        .bind(self.scope.authority.projection_project_id.as_uuid())
         .bind(self.scope.authority.capability_id)
         .bind(CHECKPOINT_FAMILY)
         .bind(self.scope.authority.definition_digest.as_slice())
@@ -1139,8 +1140,8 @@ WHERE tenant_id = $1
             ",
         )
         .bind(&self.scope.authority.tenant_id)
-        .bind(self.scope.authority.resource_project_id)
-        .bind(self.scope.authority.projection_project_id)
+        .bind(self.scope.authority.resource_project_id.as_uuid())
+        .bind(self.scope.authority.projection_project_id.as_uuid())
         .bind(self.scope.authority.capability_id)
         .bind(CHECKPOINT_FAMILY)
         .bind(self.scope.authority.definition_digest.as_slice())
@@ -1223,8 +1224,8 @@ WHERE checkpoint.tenant_id = $1
             ",
         )
         .bind(&self.scope.authority.tenant_id)
-        .bind(self.scope.authority.resource_project_id)
-        .bind(self.scope.authority.projection_project_id)
+        .bind(self.scope.authority.resource_project_id.as_uuid())
+        .bind(self.scope.authority.projection_project_id.as_uuid())
         .bind(self.scope.authority.capability_id)
         .bind(CHECKPOINT_FAMILY)
         .bind(self.scope.authority.definition_digest.as_slice())
@@ -1258,8 +1259,8 @@ WHERE checkpoint.tenant_id = $1
         };
         let current_writer = sqlx::query_scalar::<_, i32>(writer_query)
             .bind(&self.scope.authority.tenant_id)
-            .bind(self.scope.authority.resource_project_id)
-            .bind(self.scope.authority.projection_project_id)
+            .bind(self.scope.authority.resource_project_id.as_uuid())
+            .bind(self.scope.authority.projection_project_id.as_uuid())
             .bind(self.scope.authority.capability_id)
             .bind(CHECKPOINT_FAMILY)
             .bind(self.scope.authority.definition_digest.as_slice())
@@ -1985,8 +1986,8 @@ mod tests {
     fn authority(thread_id: &str) -> CheckpointWriterAuthority {
         CheckpointWriterAuthority::new(
             "tenant-1".to_owned(),
-            1,
-            1,
+            ProjectId::from_test_number(1),
+            ProjectId::from_test_number(1),
             APPLICATION_CAPABILITY_ID,
             [0x42; 32],
             thread_id.to_owned(),
@@ -2061,8 +2062,8 @@ mod tests {
         assert!(
             CheckpointWriterAuthority::new(
                 "tenant-1".to_owned(),
-                1,
-                1,
+                ProjectId::from_test_number(1),
+                ProjectId::from_test_number(1),
                 APPLICATION_CAPABILITY_ID,
                 [0x42; 32],
                 "thread-1".to_owned(),
@@ -2081,8 +2082,8 @@ mod tests {
         assert!(
             CheckpointWriterAuthority::new(
                 "tenant-1".to_owned(),
-                0,
-                1,
+                ProjectId::from_test_number(0),
+                ProjectId::from_test_number(1),
                 APPLICATION_CAPABILITY_ID,
                 [0x42; 32],
                 "thread-1".to_owned(),
@@ -2101,8 +2102,8 @@ mod tests {
         assert!(
             CheckpointWriterAuthority::new(
                 "tenant-1".to_owned(),
-                1,
-                1,
+                ProjectId::from_test_number(1),
+                ProjectId::from_test_number(1),
                 APPLICATION_CAPABILITY_ID,
                 [0x42; 32],
                 "wrong\nthread".to_owned(),
@@ -2323,8 +2324,8 @@ mod tests {
         assert!(matches!(
             CheckpointWriterAuthority::new(
                 "tenant-1".to_owned(),
-                1,
-                1,
+                ProjectId::from_test_number(1),
+                ProjectId::from_test_number(1),
                 APPLICATION_CAPABILITY_ID,
                 [0x42; 32],
                 over.clone(),

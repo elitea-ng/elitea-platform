@@ -19,7 +19,7 @@
 import { getConfig } from '@/shared/config';
 import { normalizeBasename } from '@/shared/lib/basename';
 
-import { exchangeMcpOAuthToken, type McpOAuthGrantResponse } from '../api/mcpOAuthClient';
+import { exchangeMcpOAuthToken, requireOAuthProject, type McpOAuthGrantResponse } from '../api/mcpOAuthClient';
 
 import { MCP_OAUTH_ERRORS } from './constants';
 import { normalizeScope, randomString, sha256, isOIDCFlow } from './crypto';
@@ -213,11 +213,11 @@ function validGrantResponse(response: McpOAuthGrantResponse, referenceOnly: bool
 /** Trades the authorization code for a token — credentials (`client_id`/`client_secret`) are sent only when DCR issued them or the toolkit isn't a pre-built MCP (baseline: pre-built MCPs with backend-resolved credentials must not leak them client-side). */
 async function exchangeAuthorizationCode(params: ExchangeAuthorizationCodeParams): Promise<McpOAuthGrantResponse> {
   const shouldSendCredentials = params.usedDCR || !params.isPrebuildMcp;
-
+  const project = requireOAuthProject(params.projectId); // before the call: a missing project is said as it is
   let tokenJson: McpOAuthGrantResponse;
   try {
     tokenJson = await exchangeMcpOAuthToken({
-      projectId: params.projectId ?? 1,
+      projectId: project,
       authorization_reference_only: params.authorizationReferenceOnly,
       token_endpoint: params.tokenEndpoint,
       code: params.code,

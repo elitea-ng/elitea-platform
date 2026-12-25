@@ -146,11 +146,11 @@ func WriteInvalidRequest(w http.ResponseWriter) {
 
 func toolkitReferenceID(raw json.RawMessage) (objectids.ToolkitID, error) {
 	if len(raw) == 0 {
-		return 0, errInvalidBody
+		return objectids.ToolkitID{}, errInvalidBody
 	}
 	var fields map[string]json.RawMessage
 	if err := json.Unmarshal(raw, &fields); err != nil {
-		return 0, errInvalidBody
+		return objectids.ToolkitID{}, errInvalidBody
 	}
 	value := fields["toolkit_id"]
 	if len(value) == 0 {
@@ -159,17 +159,17 @@ func toolkitReferenceID(raw json.RawMessage) (objectids.ToolkitID, error) {
 		value = fields["id"]
 	}
 	if len(value) == 0 {
-		return 0, errInvalidBody
+		return objectids.ToolkitID{}, errInvalidBody
 	}
 	text := strings.TrimSpace(string(value))
 	if len(text) >= 2 && text[0] == '"' && text[len(text)-1] == '"' {
 		if err := json.Unmarshal(value, &text); err != nil {
-			return 0, errInvalidBody
+			return objectids.ToolkitID{}, errInvalidBody
 		}
 	}
 	id, err := objectids.ParseToolkitID(text)
 	if err != nil || !id.Valid() {
-		return 0, errInvalidBody
+		return objectids.ToolkitID{}, errInvalidBody
 	}
 	return id, nil
 }

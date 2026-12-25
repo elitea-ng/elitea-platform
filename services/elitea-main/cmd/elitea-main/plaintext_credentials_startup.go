@@ -247,30 +247,30 @@ func countSealOutcome(findings []plaintextFinding) (sealed, left int) {
 // credential outside the vault: one per row however many fields it has.
 func plaintextRowsByProject(findings []plaintextFinding) []adminaccess.PlaintextCredentialCount {
 	type rowKey struct {
-		project int64
+		project objectids.ProjectID
 		table   string
-		row     int64
+		row     plaintextRowID
 	}
 	seen := map[rowKey]bool{}
-	byProject := map[int64]int{}
-	var order []int64
+	byProject := map[objectids.ProjectID]int{}
+	var order []objectids.ProjectID
 	for _, f := range findings {
 		if f.Action == actionSealed {
 			continue
 		}
-		key := rowKey{f.ProjectID.Int64(), f.Table, f.RowID}
+		key := rowKey{f.ProjectID, f.Table, f.RowID}
 		if seen[key] {
 			continue
 		}
 		seen[key] = true
-		if byProject[f.ProjectID.Int64()] == 0 {
-			order = append(order, f.ProjectID.Int64())
+		if byProject[f.ProjectID] == 0 {
+			order = append(order, f.ProjectID)
 		}
-		byProject[f.ProjectID.Int64()]++
+		byProject[f.ProjectID]++
 	}
 	out := make([]adminaccess.PlaintextCredentialCount, 0, len(order))
 	for _, project := range order {
-		out = append(out, adminaccess.PlaintextCredentialCount{ProjectID: objectids.ProjectIDFromInt64(project), Rows: byProject[project]})
+		out = append(out, adminaccess.PlaintextCredentialCount{ProjectID: project, Rows: byProject[project]})
 	}
 	return out
 }

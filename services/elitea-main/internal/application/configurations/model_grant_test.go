@@ -16,6 +16,7 @@ package configurations
 
 import (
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
+	"strings"
 	"testing"
 )
 
@@ -33,7 +34,7 @@ func TestReadModelGrantIsLenientAboutTheScope(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			grant := ReadModelGrant(data)
-			if !grant.Allows(42) {
+			if !grant.Allows(objectids.ProjectIDFromTestNumber(42)) {
 				t.Fatalf("%v was read as %#v, want every project", data, grant)
 			}
 		})
@@ -50,26 +51,25 @@ func TestReadModelGrantWithdrawsTheNoneScope(t *testing.T) {
 	// The list is IGNORED for this scope, not merged with it. A row that had
 	// been granted to projects and was then withdrawn keeps the list until the
 	// next save rewrites it, and reading it here would un-withdraw the model.
-	if grant.Allows(42) {
+	if grant.Allows(objectids.ProjectIDFromTestNumber(42)) {
 		t.Error("a none-scoped model was offered to a project named in shared_with")
 	}
 }
 
-func TestReadModelGrantReadsEverySpellingOfAProjectID(t *testing.T) {
+func TestReadModelGrantReadsTheCanonicalSpellingOfAProjectID(t *testing.T) {
 	t.Parallel()
 
+	granted := objectids.ProjectIDFromTestNumber(42).String()
 	cases := map[string]any{
-		"a JSON number":            []any{42.0},
-		"a stringified id":         []any{"42"},
-		"a Go int":                 []any{42},
-		"an id among others":       []any{7.0, 42.0, 9.0},
-		"an id with a leading nil": []any{nil, 42.0},
+		"the canonical text":                []any{granted},
+		"an id among others":                []any{objectids.ProjectIDFromTestNumber(7).String(), granted, objectids.ProjectIDFromTestNumber(9).String()},
+		"an id after entries that are none": []any{nil, 7.0, "42", granted},
 	}
 	for name, list := range cases {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			grant := ReadModelGrant(map[string]any{"share_scope": "projects", "shared_with": list})
-			if !grant.Allows(42) {
+			if !grant.Allows(objectids.ProjectIDFromTestNumber(42)) {
 				t.Fatalf("%v was read as %#v, want project 42 granted", list, grant)
 			}
 		})
@@ -80,14 +80,16 @@ func TestReadModelGrantRefusesAProjectItDoesNotName(t *testing.T) {
 	t.Parallel()
 
 	cases := map[string]any{
-		"an empty list":              []any{},
-		"a list that is not a list":  "42",
-		"an absent list":             nil,
-		"another project":            []any{7.0},
-		"an id that is not a number": []any{"forty-two"},
-		"a fractional id":            []any{42.5},
-		"a zero":                     []any{0.0},
-		"a negative id":              []any{-42.0},
+		"an empty list":             []any{},
+		"a list that is not a list": objectids.ProjectIDFromTestNumber(42).String(),
+		"an absent list":            nil,
+		"another project":           []any{objectids.ProjectIDFromTestNumber(7).String()},
+		"an id that is not a GUID":  []any{"forty-two"},
+		"a number from before":      []any{42.0},
+		"a Go int":                  []any{42},
+		"a number as text":          []any{"42"},
+		"the nil GUID":              []any{"00000000-0000-0000-0000-000000000000"},
+		"a fractional id":           []any{42.5},
 	}
 	for name, list := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -97,7 +99,7 @@ func TestReadModelGrantRefusesAProjectItDoesNotName(t *testing.T) {
 				data["shared_with"] = list
 			}
 			grant := ReadModelGrant(data)
-			if grant.Allows(42) {
+			if grant.Allows(objectids.ProjectIDFromTestNumber(42)) {
 				t.Fatalf("%v was read as %#v, want project 42 refused", list, grant)
 			}
 		})
@@ -128,24 +130,24 @@ func TestTheCatalogueMergeAppliesTheGrant(t *testing.T) {
 	t.Parallel()
 
 	own := []CurrentModelCatalogItem{{
-		Name: "own", ProjectID: 5,
+		Name: "own", ProjectID: objectids.ProjectIDFromTestNumber(5),
 		// An own row carrying a withdrawing grant. It must survive: the row is
 		// this project's own and no grant was ever needed for it.
 		Grant: ModelGrant{Scope: ModelShareScopeNone},
 	}}
 	shared := []CurrentModelCatalogItem{
-		{Name: "to-all", ProjectID: 1, Shared: true, Grant: ModelGrant{Scope: ModelShareScopeAll}},
-		{Name: "to-none", ProjectID: 1, Shared: true, Grant: ModelGrant{Scope: ModelShareScopeNone}},
-		{Name: "to-five", ProjectID: 1, Shared: true,
-			Grant: ModelGrant{Scope: ModelShareScopeProjects, Projects: []objectids.ProjectID{5}}},
-		{Name: "to-six", ProjectID: 1, Shared: true,
-			Grant: ModelGrant{Scope: ModelShareScopeProjects, Projects: []objectids.ProjectID{6}}},
+		{Name: "to-all", ProjectID: objectids.ProjectIDFromTestNumber(1), Shared: true, Grant: ModelGrant{Scope: ModelShareScopeAll}},
+		{Name: "to-none", ProjectID: objectids.ProjectIDFromTestNumber(1), Shared: true, Grant: ModelGrant{Scope: ModelShareScopeNone}},
+		{Name: "to-five", ProjectID: objectids.ProjectIDFromTestNumber(1), Shared: true,
+			Grant: ModelGrant{Scope: ModelShareScopeProjects, Projects: []objectids.ProjectID{objectids.ProjectIDFromTestNumber(5)}}},
+		{Name: "to-six", ProjectID: objectids.ProjectIDFromTestNumber(1), Shared: true,
+			Grant: ModelGrant{Scope: ModelShareScopeProjects, Projects: []objectids.ProjectID{objectids.ProjectIDFromTestNumber(6)}}},
 	}
 
 	response := BuildCurrentModelCatalog(CurrentModelCatalogRequest{
 		Section:           CurrentModelSectionLLM,
-		ProjectID:         5,
-		PublicProjectID:   1,
+		ProjectID:         objectids.ProjectIDFromTestNumber(5),
+		PublicProjectID:   objectids.ProjectIDFromTestNumber(1),
 		IncludeShared:     true,
 		ProjectItems:      own,
 		PublicSharedItems: shared,
@@ -168,5 +170,21 @@ func TestTheCatalogueMergeAppliesTheGrant(t *testing.T) {
 	if response.Total != len(response.Items) {
 		t.Errorf("total = %d, items = %d — the count must describe the filtered set",
 			response.Total, len(response.Items))
+	}
+}
+
+// The canonical text is lower case; the same GUID in upper case is not read.
+func TestReadModelGrantRefusesAnUpperCaseGUID(t *testing.T) {
+	t.Parallel()
+
+	project, err := objectids.ParseProjectID("abcdef00-0000-4000-8000-0000000000ab")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for text, want := range map[string]bool{project.String(): true, strings.ToUpper(project.String()): false} {
+		grant := ReadModelGrant(map[string]any{"share_scope": "projects", "shared_with": []any{text}})
+		if grant.Allows(project) != want {
+			t.Errorf("%q: allows = %v, want %v", text, !want, want)
+		}
 	}
 }

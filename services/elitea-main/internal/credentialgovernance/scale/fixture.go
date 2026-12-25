@@ -125,7 +125,7 @@ const Policy = `{"schema":"elitea.credential-policy.v1","allowed_identity_modes"
 
 // Toolkit is one credentialed toolkit of an agent.
 type Toolkit struct {
-	ID                    int64
+	ID                    objectids.ToolkitID
 	TargetBindingID       string
 	CredentialReferenceID string
 	GrantID               string
@@ -242,6 +242,12 @@ func putRevision(ctx context.Context, store *repos.CredentialGovernanceStore) (p
 	return revision, nil
 }
 
+// ProjectOfTeam is the project of team n (1 to Teams): a version 4 GUID, which
+// the security audit chain of a project needs.
+func ProjectOfTeam(n int) objectids.ProjectID {
+	return objectids.V4FromTestNumber[objectids.ProjectID](uint64(n))
+}
+
 // plan names every row before anything is written.
 func plan(d Dimensions) []Agent {
 	agents := make([]Agent, 0, d.Agents())
@@ -251,10 +257,10 @@ func plan(d Dimensions) []Agent {
 				index := len(agents)
 				a := Agent{
 					Index:                index,
-					TenantProjectID:      objectids.ProjectIDFromInt64(int64(team + 1)),
+					TenantProjectID:      ProjectOfTeam(team + 1),
 					CallingApplicationID: fmt.Sprintf("scale-app-%d-%d", team+1, app+1),
-					ApplicationID:        objectids.ApplicationIDFromInt64(int64(index + 1)),
-					ApplicationVersionID: objectids.ApplicationVersionIDFromInt64(int64(index + 1)),
+					ApplicationID:        objectids.V4FromTestNumber[objectids.ApplicationID](uint64(index + 1)),
+					ApplicationVersionID: objectids.V4FromTestNumber[objectids.ApplicationVersionID](uint64(index + 1)),
 					DefinitionDigest:     digestOf("definition", index),
 					ExternalIdentityID:   newID(),
 					BindingID:            newID(),
@@ -263,7 +269,7 @@ func plan(d Dimensions) []Agent {
 				}
 				for g := range d.GrantsPerAgent {
 					tk := Toolkit{
-						ID:                    int64(index*d.GrantsPerAgent + g + 1),
+						ID:                    objectids.V4FromTestNumber[objectids.ToolkitID](uint64(index*d.GrantsPerAgent + g + 1)),
 						TargetBindingID:       newID(),
 						CredentialReferenceID: newID(),
 						GrantID:               newID(),
@@ -311,10 +317,16 @@ func Locator(agent, toolkit int) string {
 
 // seedProjects makes the projects the execution kernel's foreign keys need.
 func seedProjects(ctx context.Context, pool *pgxpool.Pool, teams int) error {
+	ids := make([]objectids.ProjectID, 0, teams)
+	numbers := make([]int32, 0, teams)
+	for team := 1; team <= teams; team++ {
+		ids = append(ids, ProjectOfTeam(team))
+		numbers = append(numbers, int32(team))
+	}
 	_, err := pool.Exec(ctx, `
 INSERT INTO centry.project (id, name, owner_id, create_success)
-SELECT g, 'scale-team-' || g, 1, true FROM generate_series(1, $1::int) AS g
-ON CONFLICT (id) DO NOTHING`, teams)
+SELECT t.id, 'scale-team-' || t.n, 1, true FROM unnest($1::uuid[], $2::int[]) AS t(id, n)
+ON CONFLICT (id) DO NOTHING`, ids, numbers)
 	if err != nil {
 		return fmt.Errorf("scale: seed projects: %w", err)
 	}
@@ -448,7 +460,7 @@ func (s seeder) authority(ctx context.Context, a *Agent) error {
 func (s seeder) grant(ctx context.Context, a *Agent) error {
 	for _, tk := range a.Toolkits {
 		if _, err := s.grants.CreateGrant(ctx, credentialgrant.CredentialUseGrant{
-			ID: tk.GrantID, TenantProjectID: a.TenantProjectID, AgentBindingID: a.BindingID, ToolkitID: objectids.ToolkitIDFromInt64(tk.ID),
+			ID: tk.GrantID, TenantProjectID: a.TenantProjectID, AgentBindingID: a.BindingID, ToolkitID: tk.ID,
 			CredentialReferenceID: tk.CredentialReferenceID, TargetBindingID: tk.TargetBindingID,
 			Capabilities: []credentialgrant.Capability{credentialgrant.CapUse}, OperationScopes: []string{Operation},
 			Obligations: []string{credentialgrant.ObligationAuditSync}, State: credentialgrant.GrantActive,

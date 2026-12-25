@@ -10,6 +10,7 @@ use adk_rust::tool::BasicToolset;
 use adk_rust::{Tool, ToolContext, Toolset};
 use async_trait::async_trait;
 use bytes::Bytes;
+use elitea_object_ids::{ApplicationId, ApplicationVersionId, ProjectId, ToolkitId};
 use http::Response;
 use http_body_util::Full;
 use tonic::body::Body;
@@ -114,7 +115,7 @@ fn runtime_context_client_for_redemptions(
         .map(|_| {
             runtime_context_response(&serde_json::json!({
                 "schema_version": "elitea.runtime.elitea-client-token.v1",
-                "project_id": 17,
+                "project_id": "00000000-0000-0000-0000-000000000017",
                 "token": TOKEN,
             }))
         })
@@ -164,7 +165,7 @@ fn runtime_context_with_child() -> (
     let paths = Arc::new(Mutex::new(Vec::new()));
     let token = runtime_context_response(&serde_json::json!({
         "schema_version": "elitea.runtime.elitea-client-token.v1",
-        "project_id": 17,
+        "project_id": "00000000-0000-0000-0000-000000000017",
         "token": TOKEN,
     }));
     let child = application_version_response(
@@ -178,7 +179,7 @@ fn runtime_context_with_child() -> (
             "tools": [],
             "llm_settings": {
                 "model_name": "child-model",
-                "model_project_id": 23,
+                "model_project_id": "00000000-0000-0000-0000-000000000023",
                 "max_tokens": 2048,
                 "reasoning_effort": null,
                 "temperature": 0.2,
@@ -202,7 +203,7 @@ fn runtime_context_with_sensitive_child() -> (RuntimeContextClient, Arc<AtomicUs
             [
                 runtime_context_response(&serde_json::json!({
                     "schema_version": "elitea.runtime.elitea-client-token.v1",
-                    "project_id": 17,
+                    "project_id": "00000000-0000-0000-0000-000000000017",
                     "token": TOKEN,
                 })),
                 application_version_response(
@@ -244,7 +245,7 @@ fn runtime_context_with_ask_user_child(
             [
                 runtime_context_response(&serde_json::json!({
                     "schema_version": "elitea.runtime.elitea-client-token.v1",
-                    "project_id": 17,
+                    "project_id": "00000000-0000-0000-0000-000000000017",
                     "token": TOKEN,
                 })),
                 application_version_response(31, 41, child),
@@ -266,7 +267,7 @@ fn runtime_context_with_recursive_sensitive_child(
             [
                 runtime_context_response(&serde_json::json!({
                     "schema_version": "elitea.runtime.elitea-client-token.v1",
-                    "project_id": 17,
+                    "project_id": "00000000-0000-0000-0000-000000000017",
                     "token": TOKEN,
                 })),
                 application_version_response(
@@ -297,15 +298,15 @@ fn runtime_context_with_recursive_sensitive_child(
 }
 
 fn application_version_response(
-    application_id: u64,
-    version_id: u64,
+    application_number: u128,
+    version_number: u128,
     version_details: serde_json::Value,
 ) -> RuntimeContextReply {
     let mut response = serde_json::json!({
         "schema_version": "elitea.runtime.application-version.v1",
-        "project_id": 17,
-        "application_id": application_id,
-        "version_id": version_id,
+        "project_id": "00000000-0000-0000-0000-000000000017",
+        "application_id": ApplicationId::from_test_number(application_number),
+        "version_id": ApplicationVersionId::from_test_number(version_number),
         "version_details": null
     });
     response["version_details"] = version_details;
@@ -426,7 +427,7 @@ fn ask_user_tool_call_response_with_id(call_id: &str) -> Response<Body> {
 
 fn nested_agent_call_response() -> Response<Body> {
     let raw = concat!(
-        "data: {\"choices\":[{\"delta\":{\"tool_calls\":[{\"index\":0,\"id\":\"call_child\",\"type\":\"function\",\"function\":{\"name\":\"elitea_agent_31_v_41\",\"arguments\":\"{\\\"task\\\":\\\"Summarize release risk\\\"}\"}}]},\"finish_reason\":null}]}\n\n",
+        "data: {\"choices\":[{\"delta\":{\"tool_calls\":[{\"index\":0,\"id\":\"call_child\",\"type\":\"function\",\"function\":{\"name\":\"elitea_agent_b8da75fd4ad41254fab02070\",\"arguments\":\"{\\\"task\\\":\\\"Summarize release risk\\\"}\"}}]},\"finish_reason\":null}]}\n\n",
         "data: {\"choices\":[{\"delta\":{},\"finish_reason\":\"tool_calls\"}]}\n\n",
         "data: {\"choices\":[],\"usage\":{\"prompt_tokens\":3,\"completion_tokens\":2}}\n\n",
         "data: [DONE]\n\n",
@@ -465,7 +466,7 @@ fn saved_agent_call_response_with_arguments(
 
 fn parallel_nested_agent_call_response() -> Response<Body> {
     let raw = concat!(
-        "data: {\"choices\":[{\"delta\":{\"tool_calls\":[{\"index\":0,\"id\":\"call_olivia\",\"type\":\"function\",\"function\":{\"name\":\"elitea_agent_31_v_41\",\"arguments\":\"{\\\"task\\\":\\\"Resolve Olivia Lovelace\\\"}\"}},{\"index\":1,\"id\":\"call_sasha\",\"type\":\"function\",\"function\":{\"name\":\"elitea_agent_31_v_41\",\"arguments\":\"{\\\"task\\\":\\\"Resolve Sasha Grey\\\"}\"}}]},\"finish_reason\":null}]}\n\n",
+        "data: {\"choices\":[{\"delta\":{\"tool_calls\":[{\"index\":0,\"id\":\"call_olivia\",\"type\":\"function\",\"function\":{\"name\":\"elitea_agent_b8da75fd4ad41254fab02070\",\"arguments\":\"{\\\"task\\\":\\\"Resolve Olivia Lovelace\\\"}\"}},{\"index\":1,\"id\":\"call_sasha\",\"type\":\"function\",\"function\":{\"name\":\"elitea_agent_b8da75fd4ad41254fab02070\",\"arguments\":\"{\\\"task\\\":\\\"Resolve Sasha Grey\\\"}\"}}]},\"finish_reason\":null}]}\n\n",
         "data: {\"choices\":[{\"delta\":{},\"finish_reason\":\"tool_calls\"}]}\n\n",
         "data: {\"choices\":[],\"usage\":{\"prompt_tokens\":3,\"completion_tokens\":2}}\n\n",
         "data: [DONE]\n\n",
@@ -483,7 +484,7 @@ fn parallel_variable_agent_call_response() -> Response<Body> {
     .map(|(index, (id, task, audience))| {
         serde_json::json!({
             "index":index, "id":id, "type":"function", "function": {
-                "name":"elitea_agent_31_v_41",
+                "name":"elitea_agent_b8da75fd4ad41254fab02070",
                 "arguments":serde_json::json!({"task":task,"audience":audience}).to_string()
             }
         })
@@ -498,7 +499,7 @@ fn parallel_variable_agent_call_response() -> Response<Body> {
 
 fn parallel_resolver_call_response() -> Response<Body> {
     let raw = concat!(
-        "data: {\"choices\":[{\"delta\":{\"tool_calls\":[{\"index\":0,\"id\":\"call_first\",\"type\":\"function\",\"function\":{\"name\":\"elitea_agent_32_v_42\",\"arguments\":\"{\\\"task\\\":\\\"Resolve first name\\\"}\"}},{\"index\":1,\"id\":\"call_last\",\"type\":\"function\",\"function\":{\"name\":\"elitea_agent_32_v_42\",\"arguments\":\"{\\\"task\\\":\\\"Resolve last name\\\"}\"}}]},\"finish_reason\":null}]}\n\n",
+        "data: {\"choices\":[{\"delta\":{\"tool_calls\":[{\"index\":0,\"id\":\"call_first\",\"type\":\"function\",\"function\":{\"name\":\"elitea_agent_2fff8df93d84de7cd81251b2\",\"arguments\":\"{\\\"task\\\":\\\"Resolve first name\\\"}\"}},{\"index\":1,\"id\":\"call_last\",\"type\":\"function\",\"function\":{\"name\":\"elitea_agent_2fff8df93d84de7cd81251b2\",\"arguments\":\"{\\\"task\\\":\\\"Resolve last name\\\"}\"}}]},\"finish_reason\":null}]}\n\n",
         "data: {\"choices\":[{\"delta\":{},\"finish_reason\":\"tool_calls\"}]}\n\n",
         "data: {\"choices\":[],\"usage\":{\"prompt_tokens\":3,\"completion_tokens\":2}}\n\n",
         "data: [DONE]\n\n",
@@ -530,12 +531,12 @@ fn recursive_sensitive_outcomes() -> Vec<TestModelGatewayOutcome> {
     vec![
         TestModelGatewayOutcome::Response(saved_agent_call_response(
             "call_orchestrator",
-            "elitea_agent_31_v_41",
+            "elitea_agent_b8da75fd4ad41254fab02070",
             "Resolve Olivia Lovelace",
         )),
         TestModelGatewayOutcome::Response(saved_agent_call_response(
             "call_resolver",
-            "elitea_agent_32_v_42",
+            "elitea_agent_2fff8df93d84de7cd81251b2",
             "Resolve Olivia Lovelace",
         )),
         TestModelGatewayOutcome::Response(mcp_tool_call_response()),
@@ -547,7 +548,7 @@ fn recursive_sensitive_outcomes() -> Vec<TestModelGatewayOutcome> {
 
 fn attach_local_gitlab_tool(request: &mut super::request::AgentExecutionRequest) {
     let tool = serde_json::json!({
-        "id": 91,
+        "id": "00000000-0000-0000-0000-000000000091",
         "type": "gitlab_org",
         "toolkit_name": "release_repository",
         "settings": {
@@ -577,7 +578,7 @@ fn attach_local_gitlab_tool(request: &mut super::request::AgentExecutionRequest)
 
 fn remote_mcp_tool() -> serde_json::Value {
     serde_json::json!({
-        "id": 92,
+        "id": "00000000-0000-0000-0000-000000000092",
         "type": "mcp",
         "toolkit_name": "release intelligence",
         "settings": {
@@ -615,7 +616,7 @@ fn attach_remote_mcp_tool(request: &mut super::request::AgentExecutionRequest) {
 fn attach_colliding_remote_mcp_tools(request: &mut super::request::AgentExecutionRequest) {
     let tools = serde_json::json!([
         {
-            "id": 92,
+            "id": "00000000-0000-0000-0000-000000000092",
             "type": "mcp",
             "toolkit_name": "release intelligence",
             "settings": {
@@ -628,7 +629,7 @@ fn attach_colliding_remote_mcp_tools(request: &mut super::request::AgentExecutio
             }
         },
         {
-            "id": 93,
+            "id": "00000000-0000-0000-0000-000000000093",
             "type": "mcp",
             "toolkit_name": "audit intelligence",
             "settings": {
@@ -869,20 +870,20 @@ fn recursive_sensitive_harness(
 }
 
 fn stored_application_reference(
-    tool_id: u64,
-    application_id: u64,
-    version_id: u64,
+    tool_number: u128,
+    application_number: u128,
+    version_number: u128,
     name: &str,
 ) -> serde_json::Value {
     serde_json::json!({
-        "id": tool_id,
+        "id": ToolkitId::from_test_number(tool_number),
         "type": "application",
         "name": name,
         "description": "Evaluates release readiness and summarizes concrete risks.",
         "author_id": 11,
         "settings": {
-            "application_id": application_id,
-            "application_version_id": version_id
+            "application_id": ApplicationId::from_test_number(application_number),
+            "application_version_id": ApplicationVersionId::from_test_number(version_number)
         },
         "meta": {},
         "created_at": "2026-08-19T10:00:00Z",
@@ -898,9 +899,9 @@ fn stored_application_reference(
 }
 
 fn adhoc_application_reference(
-    application_id: u64,
-    version_id: u64,
-    project_id: u64,
+    application_number: u128,
+    version_number: u128,
+    project_number: u128,
 ) -> serde_json::Value {
     serde_json::json!({
         "id": null,
@@ -909,8 +910,8 @@ fn adhoc_application_reference(
         "description": "A participant-bound saved agent.",
         "author_id": 11,
         "settings": {
-            "application_id": application_id,
-            "application_version_id": version_id,
+            "application_id": ApplicationId::from_test_number(application_number),
+            "application_version_id": ApplicationVersionId::from_test_number(version_number),
             "variables": [],
             "selected_tools": []
         },
@@ -918,7 +919,7 @@ fn adhoc_application_reference(
         "toolkit_name": "cross-project-agent",
         "agent_type": "agent",
         "participant_id": 71,
-        "project_id": project_id
+        "project_id": ProjectId::from_test_number(project_number)
     })
 }
 
@@ -950,7 +951,7 @@ fn attach_nested_agent(request: &mut super::request::AgentExecutionRequest) {
 fn nested_agent_version(
     instructions: &str,
     model_name: &str,
-    model_project_id: u64,
+    model_project_number: u128,
     tools: Vec<serde_json::Value>,
 ) -> serde_json::Value {
     let mut version = serde_json::json!({
@@ -961,7 +962,7 @@ fn nested_agent_version(
         "tools": [],
         "llm_settings": {
             "model_name": model_name,
-            "model_project_id": model_project_id,
+            "model_project_id": ProjectId::from_test_number(model_project_number),
             "max_tokens": 2048,
             "reasoning_effort": null,
             "temperature": 0.2,
@@ -974,14 +975,23 @@ fn nested_agent_version(
 
 fn assert_nested_agent_model_requests(captured: &[CapturedModelRequest]) {
     assert_eq!(captured.len(), 3);
-    assert_eq!(captured[0].headers["x-project-id"], "17");
-    assert_eq!(captured[1].headers["x-project-id"], "17");
-    assert_eq!(captured[2].headers["x-project-id"], "17");
+    assert_eq!(
+        captured[0].headers["x-project-id"],
+        "00000000-0000-0000-0000-000000000017"
+    );
+    assert_eq!(
+        captured[1].headers["x-project-id"],
+        "00000000-0000-0000-0000-000000000017"
+    );
+    assert_eq!(
+        captured[2].headers["x-project-id"],
+        "00000000-0000-0000-0000-000000000017"
+    );
     let root_first: serde_json::Value =
         serde_json::from_slice(&captured[0].body).expect("root tool request");
     assert_eq!(
         root_first["tools"][0]["function"]["name"],
-        "elitea_agent_31_v_41"
+        "elitea_agent_b8da75fd4ad41254fab02070"
     );
     let declaration = &root_first["tools"][0]["function"];
     assert!(
@@ -1162,7 +1172,10 @@ async fn application_and_adhoc_share_authorized_redemption_model_session_and_pro
                 AgentExecutionKind::Adhoc => "be concise",
             }
         );
-        assert_eq!(captured[0].headers["x-project-id"], "17");
+        assert_eq!(
+            captured[0].headers["x-project-id"],
+            "00000000-0000-0000-0000-000000000017"
+        );
         assert!(captured[0].headers["authorization"].is_sensitive());
     }
 }
@@ -1722,7 +1735,10 @@ async fn application_and_adhoc_select_native_anthropic_without_changing_the_life
             body["messages"][2]["content"],
             serde_json::json!([{"type":"text","text":"current","cache_control":{"type":"ephemeral"}}])
         );
-        assert_eq!(captured[0].headers["x-project-id"], "17");
+        assert_eq!(
+            captured[0].headers["x-project-id"],
+            "00000000-0000-0000-0000-000000000017"
+        );
         assert!(captured[0].headers["authorization"].is_sensitive());
         assert!(captured[0].headers["x-api-key"].is_sensitive());
     }
@@ -1989,7 +2005,7 @@ async fn toolkits_sharing_a_tool_name_reach_the_model_with_distinct_names() {
 fn attach_toolkits_sharing_read_file(request: &mut super::request::AgentExecutionRequest) {
     let tools = serde_json::json!([
         {
-            "id": 95,
+            "id": "00000000-0000-0000-0000-000000000095",
             "type": "github",
             "toolkit_name": "qa5-tk-j6-ghread",
             "settings": {
@@ -2006,7 +2022,7 @@ fn attach_toolkits_sharing_read_file(request: &mut super::request::AgentExecutio
             }
         },
         {
-            "id": 96,
+            "id": "00000000-0000-0000-0000-000000000096",
             "type": "artifact",
             "toolkit_name": "qa5-tk-j6-art2",
             "settings": {
@@ -2762,7 +2778,10 @@ async fn saved_agent_is_resolved_once_and_runs_as_an_adk_agent_tool() {
     assert_eq!(context_calls.load(Ordering::Acquire), 2);
     assert_eq!(
         *context_paths.lock().expect("runtime-context paths"),
-        ["elitea-client-token", "applications/31/versions/41",]
+        [
+            "elitea-client-token",
+            "applications/00000000-0000-0000-0000-000000000031/versions/00000000-0000-0000-0000-000000000041",
+        ]
     );
     let _ = invocation
         .project_start(chrono::Utc::now())
@@ -3265,7 +3284,7 @@ fn runtime_context_with_mixed_guard_child() -> RuntimeContextClient {
     child["meta"] = serde_json::json!({"internal_tools": ["ask_user"]});
     let responses = (0..4).flat_map(|_| [
         runtime_context_response(&serde_json::json!({
-            "schema_version": "elitea.runtime.elitea-client-token.v1", "project_id": 17, "token": TOKEN,
+            "schema_version": "elitea.runtime.elitea-client-token.v1", "project_id": "00000000-0000-0000-0000-000000000017", "token": TOKEN,
         })),
         application_version_response(31, 41, child.clone()),
     ]).collect();
@@ -4260,7 +4279,7 @@ async fn nested_agent_cycle_fails_after_one_exact_resolution_and_before_model_di
     let responses = VecDeque::from([
         runtime_context_response(&serde_json::json!({
             "schema_version": "elitea.runtime.elitea-client-token.v1",
-            "project_id": 17,
+            "project_id": "00000000-0000-0000-0000-000000000017",
             "token": TOKEN,
         })),
         application_version_response(
@@ -4324,7 +4343,7 @@ async fn nested_agent_tier_limit_fails_before_fetching_the_seventh_tier() {
     let responses = VecDeque::from([
         runtime_context_response(&serde_json::json!({
             "schema_version": "elitea.runtime.elitea-client-token.v1",
-            "project_id": 17,
+            "project_id": "00000000-0000-0000-0000-000000000017",
             "token": TOKEN,
         })),
         application_version_response(
@@ -4385,7 +4404,7 @@ async fn nested_agent_tier_limit_fails_before_fetching_the_seventh_tier() {
     assert!(
         paths
             .iter()
-            .all(|path| !path.starts_with("applications/36/"))
+            .all(|path| !path.starts_with("applications/00000000-0000-0000-0000-000000000036/"))
     );
     assert!(captured.lock().expect("captured model requests").is_empty());
 }
@@ -4470,7 +4489,10 @@ async fn duplicate_exact_application_identity_resolves_and_declares_once() {
     let body: serde_json::Value =
         serde_json::from_slice(&captured[0].body).expect("model request JSON");
     assert_eq!(body["tools"].as_array().map(Vec::len), Some(1));
-    assert_eq!(body["tools"][0]["function"]["name"], "elitea_agent_31_v_41");
+    assert_eq!(
+        body["tools"][0]["function"]["name"],
+        "elitea_agent_b8da75fd4ad41254fab02070"
+    );
 }
 
 #[tokio::test(flavor = "current_thread")]
@@ -4532,7 +4554,7 @@ async fn direct_resume_requires_restorable_sessions_before_pat_redemption() {
 }
 
 fn instruction_skill(content: &str) -> serde_json::Value {
-    serde_json::json!({"skill_id":1,"id":"skill:1:version:2","revision":super::instruction_authority::content_digest(content),"scope":"project:17","name":"review","instructions":content})
+    serde_json::json!({"skill_id": "00000000-0000-0000-0000-000000000001","id":"skill:1:version:2","revision":super::instruction_authority::content_digest(content),"scope":"project:17","name":"review","instructions":content})
 }
 
 fn instruction_load_response() -> Response<Body> {
@@ -4615,7 +4637,7 @@ async fn nested_instruction_loading_keeps_parent_and_child_scopes_separate() {
     let runtime_context = runtime_context_client_from(
         VecDeque::from([
             runtime_context_response(
-                &serde_json::json!({"schema_version":"elitea.runtime.elitea-client-token.v1","project_id":17,"token":TOKEN}),
+                &serde_json::json!({"schema_version":"elitea.runtime.elitea-client-token.v1","project_id": "00000000-0000-0000-0000-000000000017","token":TOKEN}),
             ),
             application_version_response(31, 41, child),
         ]),
@@ -4871,12 +4893,13 @@ async fn ordinary_model_checkpoint_proof(with_instructions: bool) {
 /// picked: the same `type: "application"` entry a sub-agent produces, with
 /// `agent_type: "pipeline"`.
 fn stored_pipeline_reference(
-    tool_id: u64,
-    application_id: u64,
-    version_id: u64,
+    tool_number: u128,
+    application_number: u128,
+    version_number: u128,
     name: &str,
 ) -> serde_json::Value {
-    let mut reference = stored_application_reference(tool_id, application_id, version_id, name);
+    let mut reference =
+        stored_application_reference(tool_number, application_number, version_number, name);
     reference["agent_type"] = serde_json::json!("pipeline");
     reference["description"] = serde_json::json!("Reviews a change and pauses for approval.");
     reference
@@ -4891,7 +4914,7 @@ fn runtime_context_with_pipeline_child() -> (RuntimeContextClient, Arc<AtomicUsi
     let paths = Arc::new(Mutex::new(Vec::new()));
     let token = runtime_context_response(&serde_json::json!({
         "schema_version": "elitea.runtime.elitea-client-token.v1",
-        "project_id": 17,
+        "project_id": "00000000-0000-0000-0000-000000000017",
         "token": TOKEN,
     }));
     let child = application_version_response(
@@ -4905,7 +4928,7 @@ fn runtime_context_with_pipeline_child() -> (RuntimeContextClient, Arc<AtomicUsi
             "tools": [],
             "llm_settings": {
                 "model_name": "child-model",
-                "model_project_id": 23,
+                "model_project_id": "00000000-0000-0000-0000-000000000023",
                 "max_tokens": 2048,
                 "reasoning_effort": null,
                 "temperature": 0.2,
@@ -4930,7 +4953,7 @@ fn runtime_context_with_unbuildable_pipeline_child() -> (RuntimeContextClient, A
     let paths = Arc::new(Mutex::new(Vec::new()));
     let token = runtime_context_response(&serde_json::json!({
         "schema_version": "elitea.runtime.elitea-client-token.v1",
-        "project_id": 17,
+        "project_id": "00000000-0000-0000-0000-000000000017",
         "token": TOKEN,
     }));
     let child = application_version_response(
@@ -4944,7 +4967,7 @@ fn runtime_context_with_unbuildable_pipeline_child() -> (RuntimeContextClient, A
             "tools": [],
             "llm_settings": {
                 "model_name": "child-model",
-                "model_project_id": 23,
+                "model_project_id": "00000000-0000-0000-0000-000000000023",
                 "max_tokens": 2048,
                 "reasoning_effort": null,
                 "temperature": 0.2,
@@ -5034,7 +5057,7 @@ async fn an_unbuildable_attached_pipeline_is_skipped_and_the_agent_still_answers
 async fn an_attachment_past_the_byte_budget_is_left_out_and_the_agent_still_answers() {
     const EACH: usize = 900_000;
     let mut request = ordinary_request(AgentExecutionKind::Application);
-    let references = (0..5u64)
+    let references = (0..5_u128)
         .map(|index| {
             stored_application_reference(
                 60 + index,
@@ -5047,10 +5070,10 @@ async fn an_attachment_past_the_byte_budget_is_left_out_and_the_agent_still_answ
     attach_application_tools(&mut request, references);
     let mut responses = VecDeque::from([runtime_context_response(&serde_json::json!({
         "schema_version": "elitea.runtime.elitea-client-token.v1",
-        "project_id": 17,
+        "project_id": "00000000-0000-0000-0000-000000000017",
         "token": TOKEN,
     }))]);
-    for index in 0..5u64 {
+    for index in 0..5_u128 {
         let mut version = nested_agent_version("Worker.", "model-w", 23, Vec::new());
         version["meta"] = serde_json::json!({"padding": "x".repeat(EACH)});
         responses.push_back(application_version_response(
@@ -5179,7 +5202,7 @@ async fn an_attached_pipeline_is_compiled_and_offered_to_the_model() {
         .collect::<Vec<_>>();
     assert_eq!(
         names,
-        vec!["elitea_agent_31_v_41"],
+        vec!["elitea_agent_b8da75fd4ad41254fab02070"],
         "the attached pipeline must be offered as one callable tool: {}",
         body["tools"]
     );
@@ -5196,7 +5219,7 @@ fn runtime_context_with_pipeline_and_agent_children() -> (RuntimeContextClient, 
     let paths = Arc::new(Mutex::new(Vec::new()));
     let token = runtime_context_response(&serde_json::json!({
         "schema_version": "elitea.runtime.elitea-client-token.v1",
-        "project_id": 17,
+        "project_id": "00000000-0000-0000-0000-000000000017",
         "token": TOKEN,
     }));
     // The pipeline child is materialized before the agent children, so its
@@ -5212,7 +5235,7 @@ fn runtime_context_with_pipeline_and_agent_children() -> (RuntimeContextClient, 
             "tools": [],
             "llm_settings": {
                 "model_name": "child-model",
-                "model_project_id": 23,
+                "model_project_id": "00000000-0000-0000-0000-000000000023",
                 "max_tokens": 2048,
                 "reasoning_effort": null,
                 "temperature": 0.2,
@@ -5231,7 +5254,7 @@ fn runtime_context_with_pipeline_and_agent_children() -> (RuntimeContextClient, 
             "tools": [],
             "llm_settings": {
                 "model_name": "child-model",
-                "model_project_id": 23,
+                "model_project_id": "00000000-0000-0000-0000-000000000023",
                 "max_tokens": 2048,
                 "reasoning_effort": null,
                 "temperature": 0.2,
@@ -5313,9 +5336,12 @@ async fn an_attached_pipeline_leaves_the_agent_children_beside_it_bound() {
     names.sort_unstable();
     assert_eq!(
         names,
+        // Sorted: the pipeline's key (application 32, version 42) sorts before
+        // the sub-agent's (31, 41), which the old `_31_v_41` names did the
+        // other way round.
         vec![
-            "elitea_agent_31_v_41".to_owned(),
-            "elitea_agent_32_v_42".to_owned()
+            "elitea_agent_2fff8df93d84de7cd81251b2".to_owned(),
+            "elitea_agent_b8da75fd4ad41254fab02070".to_owned()
         ],
         "both the sub-agent and the pipeline must reach the model: {}",
         body["tools"]
@@ -5338,7 +5364,7 @@ async fn nested_agent_variable_overrides_reach_provider_without_leaking_to_next_
     let runtime_context = runtime_context_client_from(
         VecDeque::from([
             runtime_context_response(
-                &serde_json::json!({"schema_version":"elitea.runtime.elitea-client-token.v1","project_id":17,"token":TOKEN}),
+                &serde_json::json!({"schema_version":"elitea.runtime.elitea-client-token.v1","project_id": "00000000-0000-0000-0000-000000000017","token":TOKEN}),
             ),
             application_version_response(31, 41, child),
         ]),
@@ -5349,13 +5375,13 @@ async fn nested_agent_variable_overrides_reach_provider_without_leaking_to_next_
         vec![
             TestModelGatewayOutcome::Response(saved_agent_call_response_with_arguments(
                 "first",
-                "elitea_agent_31_v_41",
+                "elitea_agent_b8da75fd4ad41254fab02070",
                 &serde_json::json!({"task":"First", "audience":"operators", "tone":"brief"}),
             )),
             TestModelGatewayOutcome::Response(text_response("First result.")),
             TestModelGatewayOutcome::Response(saved_agent_call_response_with_arguments(
                 "second",
-                "elitea_agent_31_v_41",
+                "elitea_agent_b8da75fd4ad41254fab02070",
                 &serde_json::json!({"task":"Second", "tone":null}),
             )),
             TestModelGatewayOutcome::Response(text_response("Second result.")),
@@ -5415,7 +5441,7 @@ fn the_index_tool_host_is_built_only_for_a_snapshot_carrying_a_catalog() {
     }]);
     let github = |indexes: Option<&serde_json::Value>, toolkit_type: &str| {
         let mut toolkit = serde_json::json!({
-            "id": 41,
+            "id": "00000000-0000-0000-0000-000000000041",
             "type": toolkit_type,
             "toolkit_name": "repo",
             "settings": {
@@ -6061,7 +6087,7 @@ mod internal_tools_graph {
         let id = attachment_id_of(&key);
         let document = runtime_context_response(&serde_json::json!({
             "schema_version": "elitea.runtime.attachment-object.v1",
-            "project_id": 17,
+            "project_id": "00000000-0000-0000-0000-000000000017",
             "bucket": "chat-attachments",
             "name": key,
             "media_type": "text/plain",
@@ -6072,12 +6098,12 @@ mod internal_tools_graph {
             VecDeque::from([
                 runtime_context_response(&serde_json::json!({
                     "schema_version": "elitea.runtime.elitea-client-token.v1",
-                    "project_id": 17,
+                    "project_id": "00000000-0000-0000-0000-000000000017",
                     "token": TOKEN,
                 })),
                 runtime_context_response(&serde_json::json!({
                     "schema_version": "elitea.runtime.artifact-list.v1",
-                    "project_id": 17,
+                    "project_id": "00000000-0000-0000-0000-000000000017",
                     "bucket": "chat-attachments",
                     "files": [{"name": key, "byte_length": 31, "media_type": "text/plain",
                                "modified_at": "2026-10-01T00:00:00Z"}],
@@ -6231,12 +6257,12 @@ mod internal_tools_graph {
             let calls = Arc::new(AtomicUsize::new(0));
             let redeem = runtime_context_response(&serde_json::json!({
                 "schema_version": "elitea.runtime.elitea-client-token.v1",
-                "project_id": 17,
+                "project_id": "00000000-0000-0000-0000-000000000017",
                 "token": TOKEN,
             }));
             let listing = runtime_context_response(&serde_json::json!({
                 "schema_version": "elitea.runtime.artifact-list.v1",
-                "project_id": 17,
+                "project_id": "00000000-0000-0000-0000-000000000017",
                 "bucket": "chat-attachments",
                 "files": [{"name": key, "byte_length": 31, "media_type": "text/plain",
                            "modified_at": "2026-10-01T00:00:00Z"}],
@@ -6244,7 +6270,7 @@ mod internal_tools_graph {
             }));
             let document = runtime_context_response(&serde_json::json!({
                 "schema_version": "elitea.runtime.attachment-object.v1",
-                "project_id": 17,
+                "project_id": "00000000-0000-0000-0000-000000000017",
                 "bucket": "chat-attachments",
                 "name": key,
                 "media_type": "text/plain",
@@ -6460,12 +6486,12 @@ mod internal_tools_graph {
         let id = attachment_id_in("team-files", &key);
         let redeem = runtime_context_response(&serde_json::json!({
             "schema_version": "elitea.runtime.elitea-client-token.v1",
-            "project_id": 17,
+            "project_id": "00000000-0000-0000-0000-000000000017",
             "token": TOKEN,
         }));
         let listing = runtime_context_response(&serde_json::json!({
             "schema_version": "elitea.runtime.artifact-list.v1",
-            "project_id": 17,
+            "project_id": "00000000-0000-0000-0000-000000000017",
             "bucket": "team-files",
             "files": [{"name": key, "byte_length": 31, "media_type": "text/plain",
                        "modified_at": "2026-10-01T00:00:00Z"}],
@@ -6473,7 +6499,7 @@ mod internal_tools_graph {
         }));
         let document = runtime_context_response(&serde_json::json!({
             "schema_version": "elitea.runtime.attachment-object.v1",
-            "project_id": 17,
+            "project_id": "00000000-0000-0000-0000-000000000017",
             "bucket": "team-files",
             "name": key,
             "media_type": "text/plain",
@@ -6927,7 +6953,7 @@ mod internal_tools_graph {
         let redeem = || {
             runtime_context_response(&serde_json::json!({
                 "schema_version": "elitea.runtime.elitea-client-token.v1",
-                "project_id": 17,
+                "project_id": "00000000-0000-0000-0000-000000000017",
                 "token": TOKEN,
             }))
         };
@@ -7143,7 +7169,7 @@ mod internal_tools_graph {
         let redeem = || {
             runtime_context_response(&serde_json::json!({
                 "schema_version": "elitea.runtime.elitea-client-token.v1",
-                "project_id": 17,
+                "project_id": "00000000-0000-0000-0000-000000000017",
                 "token": TOKEN,
             }))
         };
@@ -7665,7 +7691,7 @@ fn two_mcp_request(
     let mut request = ordinary_request(kind);
     let release = remote_mcp_tool();
     let mut audit = remote_mcp_tool();
-    audit["id"] = serde_json::json!(93);
+    audit["id"] = serde_json::json!(ToolkitId::from_test_number(93));
     audit["toolkit_name"] = serde_json::json!("audit intelligence");
     let mut tools = vec![release, audit];
     if discovery_only {

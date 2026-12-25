@@ -7,6 +7,7 @@ import { registerAsk } from "../src/ask-tools.ts";
 import { registerChats } from "../src/chats.ts";
 import { registerTools } from "../src/tools.ts";
 import { AGENT, CONVERSATION, startElitea, type FakeElitea } from "./support/elitea.ts";
+import { CHAT, OTHER_AGENT, OTHER_PROJECT, PROJECT } from "./support/ids.ts";
 import { makePi, withAgentDir, type Entry, type FakePi } from "./support/pi.ts";
 import { json } from "./support/stub.ts";
 
@@ -51,7 +52,7 @@ test("continuity: 'new' starts a new conversation, and another agent has its own
     await ask(h);
     await ask(h, { conversationId: "new" });
     assert.equal(elitea.conversations.size, 2);
-    await ask(h, { agentId: 6 });
+    await ask(h, { agentId: OTHER_AGENT });
     assert.equal(elitea.conversations.size, 3);
   });
 });
@@ -60,7 +61,7 @@ test("continuity: an id is used only on the deployment and in the project it cam
   await scene(async (h, elitea, session) => {
     await ask(h);
     const entry = h.entries[0].data as Record<string, unknown>;
-    for (const change of [{ projectId: 8 }, { origin: "https://elsewhere.example.com" }]) {
+    for (const change of [{ projectId: OTHER_PROJECT }, { origin: "https://elsewhere.example.com" }]) {
       await ask(session([{ type: "custom", customType: "elitea-conversation", data: { ...entry, ...change } }]));
     }
     assert.equal(elitea.conversations.size, 3);
@@ -74,8 +75,8 @@ test("continuity: an explicit conversation is checked and never replaced", async
     const other = await ask(h, { conversationId: "99999999-3c57-4e0f-9f0a-6a3f5f1d2c10" });
     assert.equal(other.isError, true);
     assert.match(other.content[0].text, /Not found/);
-    assert.match((await ask(h, { conversationId: CONVERSATION, agentId: 6 })).content[0].text, /Agent #6 does not take part/);
-    assert.match((await ask(h, { conversationId: "311/../x" })).content[0].text, /must be a UUID/);
+    assert.match((await ask(h, { conversationId: CONVERSATION, agentId: OTHER_AGENT })).content[0].text, new RegExp(`Agent #${OTHER_AGENT} does not take part`));
+    assert.match((await ask(h, { conversationId: "0192f5e2/../x" })).content[0].text, /must be a UUID/);
     assert.equal(elitea.sent.length, 2);
     assert.equal(elitea.conversations.size, 1);
   });
@@ -90,7 +91,7 @@ test("continuity: a deleted or busy remembered conversation gives a new one; a n
     // route.go ErrConversationTurnInFlight.
     const busy = uuids(elitea).at(-1);
     elitea.intercept = (req, res) => {
-      if (req.method !== "POST" || !req.url.includes(`/messages/prompt_lib/7/${busy}`)) return false;
+      if (req.method !== "POST" || !req.url.includes(`/messages/prompt_lib/${PROJECT}/${busy}`)) return false;
       json(res, 409, { error: "agent_regeneration_pending", message: "Another answer in this conversation is still being written.", retryable: true });
       return true;
     };
@@ -104,12 +105,12 @@ test("/elitea-chats: lists with the state, and completes ids", async () => {
   await scene(async (h) => {
     await ask(h);
     const text = await h.run("elitea-chats", "list");
-    assert.match(text, /#311 Pi ask — agent #5: q · 2026-12-21 00:00 · needs you/);
+    assert.match(text, new RegExp(`#${CHAT} Pi ask — agent #${AGENT}: q · 2026-12-21 00:00 · needs you`));
     await h.emit("session_start");
     const complete = h.commands.get("elitea-chats")!.getArgumentCompletions!;
     assert.deepEqual((await complete("res"))?.map((c) => c.value), ["resume "]);
-    assert.deepEqual((await complete("resume 3"))?.map((c) => c.value), ["resume 311"]);
-    assert.equal(await complete("resume 9"), null);
+    assert.deepEqual((await complete("resume 0192"))?.map((c) => c.value), [`resume ${CHAT}`]);
+    assert.equal(await complete("resume 9999"), null);
     h.token = null;
     assert.match(await h.run("elitea-chats", "list"), /Not signed in/);
   });
@@ -119,7 +120,7 @@ test("/elitea-chats resume: the next question continues the chosen conversation;
   await scene(async (h, elitea, session) => {
     await ask(h);
     const other = session([]);
-    assert.match(await other.run("elitea-chats", "resume 311"), /The next question to Release helper \(#5\) continues/);
+    assert.match(await other.run("elitea-chats", `resume ${CHAT}`), new RegExp(`The next question to Release helper \\(#${AGENT}\\) continues`));
     await ask(other);
     assert.equal(uuids(elitea).at(-1), CONVERSATION);
     await other.run("elitea-chats", `new ${AGENT}`);
@@ -137,19 +138,19 @@ test("/elitea-chats: the picker resumes, shows and exports", async () => {
       const pick = (d: { options?: string[] }) => d.options?.[0];
       h.answers.push(pick, "Export as Markdown");
       assert.match(await h.run("elitea-chats"), /Exported/);
-      await h.run("elitea-chats", "export 311 json");
+      await h.run("elitea-chats", `export ${CHAT} json`);
       const files = (await readdir(dir)).sort();
       assert.equal(files.length, 2);
       const markdown = files.find((f) => f.endsWith(".md")) ?? "";
-      assert.match(markdown, /^elitea-chat-7-311-/);
+      assert.match(markdown, new RegExp(`^elitea-chat-${PROJECT}-${CHAT}-`));
       assert.match(await readFile(join(dir, markdown), "utf8"), /^# Pi ask/);
       elitea.rows.clear();
       elitea.rows.set("u", { role: "assistant", content: "stored\u001b[2J", metadata: { is_error: false } } as never);
-      const shown = await h.run("elitea-chats", "show 311");
+      const shown = await h.run("elitea-chats", `show ${CHAT}`);
       assert.match(shown, /\[assistant\] stored\\u\{1b\}/);
       h.answers.push(undefined);
       await h.run("elitea-chats");
-      assert.match(await h.run("elitea-chats", "delete 311"), /^Usage/);
+      assert.match(await h.run("elitea-chats", `delete ${CHAT}`), /^Usage/);
     } finally {
       await rm(dir, { recursive: true, force: true });
     }

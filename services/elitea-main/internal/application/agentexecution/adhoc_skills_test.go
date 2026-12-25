@@ -10,11 +10,11 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	executionapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/execution"
 )
 
@@ -22,7 +22,7 @@ func adhocSkillsService(t *testing.T, stub *projectSkillResolverStub) (*CurrentA
 	t.Helper()
 	resolver := &currentApplicationResolverStub{adhocTarget: CurrentAdhocTarget{
 		TargetParticipantID: 21,
-		LLMSettings:         json.RawMessage(`{"model_name":"saved","model_project_id":7}`),
+		LLMSettings:         json.RawMessage(`{"model_name":"saved","model_project_id":"00000000-0000-0000-0000-000000000007"}`),
 		Tools:               json.RawMessage(`[]`),
 		ChatHistory:         json.RawMessage(`[]`),
 		ConversationMeta:    json.RawMessage(`{}`),
@@ -57,10 +57,10 @@ func skillObjects(t *testing.T, raw []byte) []map[string]any {
 }
 
 func TestCurrentAdhocStartAppliesAPickedProjectSkill(t *testing.T) {
-	stub := &projectSkillResolverStub{project: 1, skills: map[int64]CurrentProjectSkill{4: projectSkill(4, "Triage", "Triage steps")}}
+	stub := &projectSkillResolverStub{project: objectids.ProjectIDFromTestNumber(1), skills: map[objectids.SkillID]CurrentProjectSkill{objectids.SkillIDFromTestNumber(4): projectSkill(4, "Triage", "Triage steps")}}
 	service, admissions := adhocSkillsService(t, stub)
-	request := adhocRequestWithPicks("please ~Triage this", 4)
-	request.ProjectID = 1
+	request := adhocRequestWithPicks("please ~Triage this", objectids.SkillIDFromTestNumber(4))
+	request.ProjectID = objectids.ProjectIDFromTestNumber(1)
 
 	if _, err := service.StartCurrentAdhoc(context.Background(), request); err != nil {
 		t.Fatalf("StartCurrentAdhoc() error = %v", err)
@@ -71,10 +71,10 @@ func TestCurrentAdhocStartAppliesAPickedProjectSkill(t *testing.T) {
 	submitted := admissions.requests[0]
 	invoked := skillObjects(t, submitted.Input.GetInvokedSkills())
 	applied := skillObjects(t, submitted.Input.GetAppliedSkills())
-	if len(invoked) != 1 || invoked[0]["id"] != "skill:4:version:1004" ||
+	if len(invoked) != 1 || invoked[0]["id"] != "skill:00000000-0000-0000-0000-000000000004:version:00000000-0000-0000-0000-000000001004" ||
 		invoked[0]["instructions"] != "Triage steps" ||
 		invoked[0]["revision"] != currentInstructionRevision("Triage steps") ||
-		invoked[0]["scope"] != "project:1" {
+		invoked[0]["scope"] != "project:00000000-0000-0000-0000-000000000001" {
 		t.Fatalf("invoked = %#v", invoked)
 	}
 	if _, marked := invoked[0]["trust"]; marked {
@@ -99,10 +99,10 @@ func TestCurrentAdhocStartAppliesAPickedProjectSkill(t *testing.T) {
 }
 
 func TestCurrentAdhocStartAppliesAPickTheTextDoesNotName(t *testing.T) {
-	stub := &projectSkillResolverStub{project: 1, skills: map[int64]CurrentProjectSkill{4: projectSkill(4, "Triage", "Triage steps")}}
+	stub := &projectSkillResolverStub{project: objectids.ProjectIDFromTestNumber(1), skills: map[objectids.SkillID]CurrentProjectSkill{objectids.SkillIDFromTestNumber(4): projectSkill(4, "Triage", "Triage steps")}}
 	service, admissions := adhocSkillsService(t, stub)
-	request := adhocRequestWithPicks("what now?", 4)
-	request.ProjectID = 1
+	request := adhocRequestWithPicks("what now?", objectids.SkillIDFromTestNumber(4))
+	request.ProjectID = objectids.ProjectIDFromTestNumber(1)
 
 	if _, err := service.StartCurrentAdhoc(context.Background(), request); err != nil {
 		t.Fatal(err)
@@ -117,9 +117,9 @@ func TestCurrentAdhocStartAppliesAPickTheTextDoesNotName(t *testing.T) {
 }
 
 func TestCurrentAdhocStartWithoutPicksKeepsEmptySkills(t *testing.T) {
-	service, admissions := adhocSkillsService(t, &projectSkillResolverStub{project: 1})
+	service, admissions := adhocSkillsService(t, &projectSkillResolverStub{project: objectids.ProjectIDFromTestNumber(1)})
 	request := adhocRequestWithPicks("follow up")
-	request.ProjectID = 1
+	request.ProjectID = objectids.ProjectIDFromTestNumber(1)
 	if _, err := service.StartCurrentAdhoc(context.Background(), request); err != nil {
 		t.Fatal(err)
 	}
@@ -135,11 +135,11 @@ func TestCurrentAdhocStartWithoutPicksKeepsEmptySkills(t *testing.T) {
 // untrusted, so the worker quotes it as data (skills epic story S1).
 func TestCurrentAdhocStartFreezesAnUntrustedPickAsUntrusted(t *testing.T) {
 	fork := projectSkill(4, "Triage", "Triage steps")
-	fork.Untrusted, fork.PublisherProjectID = true, 1
-	stub := &projectSkillResolverStub{project: 7, skills: map[int64]CurrentProjectSkill{4: fork}}
+	fork.Untrusted, fork.PublisherProjectID = true, objectids.ProjectIDFromTestNumber(1)
+	stub := &projectSkillResolverStub{project: objectids.ProjectIDFromTestNumber(7), skills: map[objectids.SkillID]CurrentProjectSkill{objectids.SkillIDFromTestNumber(4): fork}}
 	service, admissions := adhocSkillsService(t, stub)
-	request := adhocRequestWithPicks("go", 4)
-	request.ProjectID = 7
+	request := adhocRequestWithPicks("go", objectids.SkillIDFromTestNumber(4))
+	request.ProjectID = objectids.ProjectIDFromTestNumber(7)
 
 	if _, err := service.StartCurrentAdhoc(context.Background(), request); err != nil {
 		t.Fatal(err)
@@ -155,10 +155,10 @@ func TestCurrentAdhocStartFreezesAnUntrustedPickAsUntrusted(t *testing.T) {
 // A pick the caller cannot read refuses the turn before anything is admitted,
 // with the answer a missing skill gets.
 func TestCurrentAdhocStartRefusesAnUnreadablePickBeforeAdmission(t *testing.T) {
-	stub := &projectSkillResolverStub{project: 8, skills: map[int64]CurrentProjectSkill{4: projectSkill(4, "Triage", "Triage steps")}}
+	stub := &projectSkillResolverStub{project: objectids.ProjectIDFromTestNumber(8), skills: map[objectids.SkillID]CurrentProjectSkill{objectids.SkillIDFromTestNumber(4): projectSkill(4, "Triage", "Triage steps")}}
 	service, admissions := adhocSkillsService(t, stub)
-	request := adhocRequestWithPicks("go", 4)
-	request.ProjectID = 1 // the skill lives in project 8
+	request := adhocRequestWithPicks("go", objectids.SkillIDFromTestNumber(4))
+	request.ProjectID = objectids.ProjectIDFromTestNumber(1) // the skill lives in project 8
 
 	if _, err := service.StartCurrentAdhoc(context.Background(), request); !errors.Is(err, ErrProjectSkillUnknown) {
 		t.Fatalf("error = %v", err)
@@ -175,22 +175,22 @@ func TestCurrentAdhocStartRefusesAnUnreadablePickBeforeAdmission(t *testing.T) {
 }
 
 func TestCurrentAdhocStartRefusesTooManyAndTooLargeSkills(t *testing.T) {
-	skills := map[int64]CurrentProjectSkill{}
+	skills := map[objectids.SkillID]CurrentProjectSkill{}
 	for id := int64(1); id <= 5; id++ {
-		skills[id] = projectSkill(id, "Skill"+string(rune('A'+id)), strings.Repeat("x", 14*1024))
+		skills[objectids.SkillIDFromTestNumber(uint64(id))] = projectSkill(id, "Skill"+string(rune('A'+id)), strings.Repeat("x", 14*1024))
 	}
-	stub := &projectSkillResolverStub{project: 1, skills: skills}
+	stub := &projectSkillResolverStub{project: objectids.ProjectIDFromTestNumber(1), skills: skills}
 	service, admissions := adhocSkillsService(t, stub)
 
 	// Six picks are refused before anything is read.
-	six := adhocRequestWithPicks("go", 1, 2, 3, 4, 5, 6)
-	six.ProjectID = 1
+	six := adhocRequestWithPicks("go", objectids.SkillIDFromTestNumber(1), objectids.SkillIDFromTestNumber(2), objectids.SkillIDFromTestNumber(3), objectids.SkillIDFromTestNumber(4), objectids.SkillIDFromTestNumber(5), objectids.SkillIDFromTestNumber(6))
+	six.ProjectID = objectids.ProjectIDFromTestNumber(1)
 	if _, err := service.StartCurrentAdhoc(context.Background(), six); !errors.Is(err, ErrProjectSkillsTooMany) {
 		t.Fatalf("six picks: error = %v", err)
 	}
 	// Five skills over 64 KiB together are refused, not cut.
-	large := adhocRequestWithPicks("go", 1, 2, 3, 4, 5)
-	large.ProjectID = 1
+	large := adhocRequestWithPicks("go", objectids.SkillIDFromTestNumber(1), objectids.SkillIDFromTestNumber(2), objectids.SkillIDFromTestNumber(3), objectids.SkillIDFromTestNumber(4), objectids.SkillIDFromTestNumber(5))
+	large.ProjectID = objectids.ProjectIDFromTestNumber(1)
 	if _, err := service.StartCurrentAdhoc(context.Background(), large); !errors.Is(err, ErrProjectSkillsTooLarge) {
 		t.Fatalf("over 64 KiB: error = %v", err)
 	}
@@ -200,7 +200,7 @@ func TestCurrentAdhocStartRefusesTooManyAndTooLargeSkills(t *testing.T) {
 }
 
 func TestAdhocRequestValidateRefusesMalformedProjectSkillIDs(t *testing.T) {
-	for name, ids := range map[string][]objectids.SkillID{"zero": {0}, "negative": {-1}, "past int32": {1 << 31}, "repeat": {3, 3}} {
+	for name, ids := range map[string][]objectids.SkillID{"zero": {objectids.SkillID{}}, "repeat": {objectids.SkillIDFromTestNumber(3), objectids.SkillIDFromTestNumber(3)}} {
 		request := validCurrentAdhocStartRequest()
 		request.ProjectSkillIDs = ids
 		if err := request.Validate(); !errors.Is(err, ErrInvalidCurrentAgentStart) {

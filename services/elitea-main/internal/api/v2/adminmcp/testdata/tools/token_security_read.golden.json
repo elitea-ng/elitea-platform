@@ -145,8 +145,10 @@
               "type": "integer"
             },
             "project_id": {
-              "description": "One project's id.",
-              "type": "integer"
+              "description": "One project's GUID.",
+              "maxLength": 36,
+              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+              "type": "string"
             },
             "signal_id": {
               "description": "The signal id.",
@@ -256,7 +258,13 @@
                           "duration_ms": {
                             "type": "number"
                           },
+                          "entity_id": {
+                            "type": "string"
+                          },
                           "entity_name": {
+                            "type": "string"
+                          },
+                          "entity_type": {
                             "type": "string"
                           },
                           "event_type": {
@@ -287,7 +295,7 @@
                             "type": "string"
                           },
                           "project_id": {
-                            "type": "integer"
+                            "type": "string"
                           },
                           "span_id": {
                             "type": "string"
@@ -388,7 +396,7 @@
                             "type": "string"
                           },
                           "project_id": {
-                            "type": "integer"
+                            "type": "string"
                           },
                           "recorded_at": {
                             "type": "string"
@@ -488,7 +496,7 @@
                       "type": "string"
                     },
                     "project_id": {
-                      "type": "integer"
+                      "type": "string"
                     },
                     "recorded_at": {
                       "type": "string"
@@ -690,7 +698,7 @@
                       "items": {
                         "properties": {
                           "agent_id": {
-                            "type": "integer"
+                            "type": "string"
                           },
                           "count": {
                             "type": "integer"
@@ -707,7 +715,7 @@
                             "type": "integer"
                           },
                           "project_id": {
-                            "type": "integer"
+                            "type": "string"
                           }
                         },
                         "type": "object"

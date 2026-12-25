@@ -13,6 +13,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	app "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/egressaudit"
 )
 
@@ -156,12 +157,12 @@ WHERE execution_id = $1 AND replica = $2 AND audited_at IS NULL`, executionID, r
 // ExecutionProject answers the resource project of one claimed execution
 // generation, from the execution kernel, so a worker's report is filed under
 // the project Main admitted the run in, never one the worker names.
-func (s *EgressRunSummaries) ExecutionProject(ctx context.Context, executionID string, generation uint64) (int64, error) {
-	var project int64
+func (s *EgressRunSummaries) ExecutionProject(ctx context.Context, executionID string, generation uint64) (objectids.ProjectID, error) {
+	var project objectids.ProjectID
 	if err := s.pool.QueryRow(ctx, `
 SELECT resource_project_id FROM elitea_runtime.execution_jobs
 WHERE execution_id = $1 AND generation = $2`, executionID, int64(generation)).Scan(&project); err != nil {
-		return 0, fmt.Errorf("read the execution's project: %w", err)
+		return objectids.ProjectID{}, fmt.Errorf("read the execution's project: %w", err)
 	}
 	return project, nil
 }

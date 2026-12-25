@@ -66,7 +66,7 @@ const ALL_KEYS = [
 const VALID_TRIO = {
   vite_server_url: 'https://elitea.example',
   vite_base_uri: '/app/',
-  vite_public_project_id: '11',
+  vite_public_project_id: '00000011-0000-4000-8001-000000000000',
 } as const;
 
 /** VALID_TRIO plus the default-true 6th key every 'ok' config now carries. */
@@ -264,7 +264,7 @@ describe('sources 2 vs 4 — distinguished directly, by attribution', () => {
   const FAKE_PROCESS = { env: { VITE_SERVER_URL: 12345, VITE_BASE_URI: '/app/' } };
 
   it('import.meta.env wins: the key it defines is attributed to source 2', () => {
-    setWindowConfig({ vite_public_project_id: '1' });
+    setWindowConfig({ vite_public_project_id: '00000001-0000-4000-8001-000000000000' });
     // Present in the REAL captured env ⇒ the proxy's `in` trap reports it ⇒
     // source 2 legitimately defines the key. Its VALUE, per the aliasing
     // note above, is read back from the stubbed process.env below.
@@ -284,7 +284,7 @@ describe('sources 2 vs 4 — distinguished directly, by attribution', () => {
   });
 
   it('process.env is attributed only when import.meta.env does not define the key', () => {
-    setWindowConfig({ vite_public_project_id: '1' });
+    setWindowConfig({ vite_public_project_id: '00000001-0000-4000-8001-000000000000' });
     // No vi.stubEnv here: VITE_SERVER_URL is absent from the real captured
     // env (beforeEach deleted it), so the proxy's `in` is false and source 2
     // legitimately skips — leaving the identical value to source 4.

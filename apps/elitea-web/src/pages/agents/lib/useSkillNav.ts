@@ -16,7 +16,7 @@ interface SkillNav {
 
 const NEW_SKILL_ID_PARAM = 'newSkillId';
 
-/** A skill id, or undefined. A route without a `text()` schema hands a numeric id over as a number. */
+/** A skill id, or undefined for text that is not a GUID. */
 function readSkillId(raw: unknown): SkillId | undefined {
   return parseObjectId(raw) ?? undefined;
 }

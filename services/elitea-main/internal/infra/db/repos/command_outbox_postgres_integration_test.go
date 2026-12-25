@@ -2,6 +2,7 @@ package repos
 
 import (
 	"context"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"testing"
 	"time"
 
@@ -77,7 +78,7 @@ SELECT traceparent, tracestate FROM elitea_runtime.command_outbox WHERE outbox_i
 			LimitsRevision:    "agent-limits-v1",
 			MaxOutstanding:    2,
 		}
-		repository, err := NewAgentExecutionJobsRepository(pool, policy, 1)
+		repository, err := NewAgentExecutionJobsRepository(pool, policy, objectids.ProjectIDFromTestNumber(1))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -203,12 +204,12 @@ func admitPostgresToolkitReadIn(ctx context.Context, t *testing.T, pool *pgxpool
 	}
 	outcome, err := service.Submit(ctx, toolkitexecutionapp.SubmitRequest{
 		Identity: executionapp.AdmissionIdentity{
-			TenantID: "1", ResourceProjectID: "1", ProjectionProjectID: "1", ActorID: "7",
+			TenantID: "1", ResourceProjectID: "00000000-0000-0000-0000-000000000001", ProjectionProjectID: "00000000-0000-0000-0000-000000000001", ActorID: "7",
 		},
 		IdempotencyKey: "toolkit-read-" + suffix,
 		Frozen: toolkitexecutionapp.FrozenCurrentReadTool{
 			ToolkitType: "openapi", ToolkitName: "echo", ToolName: "echo_marker",
-			ToolkitJSON:    []byte(`{"id":20,"type":"openapi","toolkit_name":"echo","settings":{"selected_tools":["echo_marker"]}}`),
+			ToolkitJSON:    []byte(`{"id":"00000000-0000-0000-0000-000000000020","type":"openapi","toolkit_name":"echo","settings":{"selected_tools":["echo_marker"]}}`),
 			ArgumentsJSON:  []byte(`{"marker":"trace"}`),
 			GuardrailsJSON: []byte(`{"blocked_toolkits":[],"blocked_tools":{},"sensitive_tools":{},"sensitive_action_company_name":"","sensitive_action_message_template":""}`),
 		},

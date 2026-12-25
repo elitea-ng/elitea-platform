@@ -63,17 +63,24 @@ func (wire Wire) CanonicalBytes() []byte {
 	return raw
 }
 
-// Same domain/framing as Main runtime_application_definition.go. Number tokens
-// inside definition bytes are opaque; there is no cross-language JSON equality.
-func FrozenDefinitionDigest(project int64, application, version uint64, raw []byte) string {
-	var frame [32]byte
-	binary.BigEndian.PutUint64(frame[0:8], uint64(project))
-	binary.BigEndian.PutUint64(frame[8:16], application)
-	binary.BigEndian.PutUint64(frame[16:24], version)
-	binary.BigEndian.PutUint64(frame[24:32], uint64(len(raw)))
+// FrozenDefinitionDigest is the one framing of a frozen definition's digest
+// (libs/proto/elitea/runtime/v1/runtime_application_version_v1.md): SHA-256
+// over the domain "elitea.runtime.application-definition.v2\x00", the 16 raw
+// bytes of the project, application and version GUIDs, the definition length
+// as 64-bit big endian, then the definition bytes. It is the framing the switch
+// command writes for the digests it computes again
+// (agentidentity.VersionDefinitionDigestGUID), so a digest of the old form can
+// never be read as this one. Number tokens inside the definition bytes are
+// opaque; there is no cross-language JSON equality.
+func FrozenDefinitionDigest(project objectids.ProjectID, application objectids.ApplicationID, version objectids.ApplicationVersionID, raw []byte) string {
+	var length [8]byte
+	binary.BigEndian.PutUint64(length[:], uint64(len(raw)))
 	hash := sha256.New()
-	_, _ = hash.Write([]byte("elitea.runtime.application-definition.v1\x00"))
-	_, _ = hash.Write(frame[:])
+	_, _ = hash.Write([]byte("elitea.runtime.application-definition.v2\x00"))
+	_, _ = hash.Write(project[:])
+	_, _ = hash.Write(application[:])
+	_, _ = hash.Write(version[:])
+	_, _ = hash.Write(length[:])
 	_, _ = hash.Write(raw)
 	return hex.EncodeToString(hash.Sum(nil))
 }
@@ -133,7 +140,7 @@ func DecodeWire(raw []byte) (Wire, error) {
 		if member.SourceReference == nil || member.SourceReference.Validate() != nil || member.SourceReference.ApplicationID != member.ApplicationID || member.SourceReference.VersionID != member.VersionID || member.SourceReference.YAMLSHA256 != member.YAMLSHA256 {
 			return Wire{}, ErrDenied
 		}
-		if member.ApplicationID == 0 || member.ApplicationID > 2147483647 || member.VersionID == 0 || member.VersionID > 2147483647 || !ValidDigest(member.YAMLSHA256) || i > 0 && wire.Members[i-1].MemberPath >= member.MemberPath {
+		if !member.ApplicationID.Valid() || !member.VersionID.Valid() || !ValidDigest(member.YAMLSHA256) || i > 0 && wire.Members[i-1].MemberPath >= member.MemberPath {
 			return Wire{}, ErrDenied
 		}
 		if len(member.AllowedNodeIDs) > 128 {
@@ -150,7 +157,7 @@ func DecodeWire(raw []byte) (Wire, error) {
 		}
 	}
 	registration := Registration{wire.SchemaVersion, wire.Parent, wire.Family, wire.Selected, wire.RequestedPurposes, requested}
-	if registration.Validate() != nil || !seenRoot || wire.Revision != 1 || !executionID(wire.ExecutionID) || wire.Generation == 0 || !bounded(wire.TenantID, 128) || wire.ResourceProjectID <= 0 || wire.ResourceProjectID > 2147483647 || wire.ProjectionProjectID <= 0 || wire.ActorID <= 0 || !ValidDigest(wire.RootInputSHA256) || wire.ScopeID != wire.OccurrenceID() {
+	if registration.Validate() != nil || !seenRoot || wire.Revision != 1 || !executionID(wire.ExecutionID) || wire.Generation == 0 || !bounded(wire.TenantID, 128) || !wire.ResourceProjectID.Valid() || !wire.ProjectionProjectID.Valid() || wire.ActorID <= 0 || !ValidDigest(wire.RootInputSHA256) || wire.ScopeID != wire.OccurrenceID() {
 		return Wire{}, ErrDenied
 	}
 	for i := 1; i < len(wire.Family.AdmittedThreads); i++ {
@@ -212,7 +219,7 @@ func (wire Wire) OwningDefinition(raw, definition []byte, thread string, ancesto
 		return OwningDefinition{}, ErrDenied
 	}
 	member, err := wire.Member(thread)
-	if err != nil || len(definition) == 0 || len(definition) > MaxDefinitionBytes || FrozenDefinitionDigest(wire.ResourceProjectID.Int64(), member.ApplicationID, member.VersionID, definition) != member.FrozenDefinitionSHA256 {
+	if err != nil || len(definition) == 0 || len(definition) > MaxDefinitionBytes || FrozenDefinitionDigest(wire.ResourceProjectID, member.ApplicationID, member.VersionID, definition) != member.FrozenDefinitionSHA256 {
 		return OwningDefinition{}, ErrDenied
 	}
 	var fields map[string]json.RawMessage

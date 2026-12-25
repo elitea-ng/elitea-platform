@@ -117,10 +117,10 @@ func (rw *InvokeRewriter) For(toolkitName, toolName string) material.Rewriter {
 // referenced toolkit built, and letting the caller re-point it at another
 // repository would answer from an index that was never generated.
 func (rw *InvokeRewriter) expandWikisToolkit(
-	ctx context.Context, project, reference int32,
+	ctx context.Context, project objectids.ProjectID, reference int32,
 	owner map[string]any, _ map[string]json.RawMessage,
 ) (any, error) {
-	resolved, err := rw.credentials.Resolve(ctx, objectids.ProjectIDFromInt64(int64(project)), objectids.ToolkitIDFromInt64(int64(reference)),
+	resolved, err := rw.credentials.Resolve(ctx, project, reference,
 		material.Text(owner["repository"]),
 		material.FirstText(owner, "active_branch", "branch", "base_branch"))
 	if err != nil {
@@ -135,10 +135,10 @@ func (rw *InvokeRewriter) expandWikisToolkit(
 // describeWikisToolkit is expandWikisToolkit for an index read (#4015): the
 // same row, repository and branch, with no credential (Describe).
 func (rw *InvokeRewriter) describeWikisToolkit(
-	ctx context.Context, project, reference int32,
+	ctx context.Context, project objectids.ProjectID, reference int32,
 	owner map[string]any, _ map[string]json.RawMessage,
 ) (any, error) {
-	described, err := rw.credentials.Describe(ctx, objectids.ProjectIDFromInt64(int64(project)), objectids.ToolkitIDFromInt64(int64(reference)),
+	described, err := rw.credentials.Describe(ctx, project, reference,
 		material.Text(owner["repository"]),
 		material.FirstText(owner, "active_branch", "branch", "base_branch"))
 	if err != nil {

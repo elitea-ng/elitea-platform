@@ -11,6 +11,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal/posture"
 )
@@ -97,7 +98,7 @@ func TestTheTrustedProxyCIDRsSwitchTheClientKeyedRules(t *testing.T) {
 // With the switch unset nothing changes.
 func TestTheStoreSwitchReachesIngestAndThePosture(t *testing.T) {
 	nonFloor := securitysignal.Input{
-		EventID: uuid.NewString(), Time: time.Now().UTC(), ProjectID: 7,
+		EventID: uuid.NewString(), Time: time.Now().UTC(), ProjectID: objectids.ProjectIDFromTestNumber(7),
 		Actor: securitysignal.InputActor{Type: "user", UserID: 11, Role: "affected"},
 		Type:  "access.authz_denied", Disposition: securitysignal.DispositionRejected,
 	}

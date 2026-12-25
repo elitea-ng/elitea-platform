@@ -24,14 +24,14 @@ type internalToolkitToolDefinition struct {
 }
 
 var internalToolkitToolDefinitions = []internalToolkitToolDefinition{
-	{name: "get_elitea_core_toolkit_available_tools", description: "Discover available tools and argument schemas from one saved toolkit.", permission: "models.applications.tool.details", operation: internalAvailableTools, schema: objectSchema(map[string]any{"project_id": intProperty("Current project ID."), "toolkit_id": intProperty("Saved toolkit ID.")}, "project_id", "toolkit_id")},
+	{name: "get_elitea_core_toolkit_available_tools", description: "Discover available tools and argument schemas from one saved toolkit.", permission: "models.applications.tool.details", operation: internalAvailableTools, schema: objectSchema(map[string]any{"project_id": guidProperty("Current project ID."), "toolkit_id": guidProperty("Saved toolkit ID.")}, "project_id", "toolkit_id")},
 	{
 		name:        "get_elitea_core_toolkits",
 		description: "List available toolkit type names and metadata. Supply type to retrieve its complete settings schema before creating a toolkit.",
 		permission:  "models.applications.toolkits.details",
 		operation:   internalListToolkitTypes,
 		schema: objectSchema(map[string]any{
-			"project_id": intProperty("Current project ID. The server verifies this value."),
+			"project_id": guidProperty("Current project ID. The server verifies this value."),
 			"type":       boundedStringProperty("Exact toolkit type whose full schema is required. Omit to list names first.", 1, 256),
 		}, "project_id"),
 	},
@@ -41,7 +41,7 @@ var internalToolkitToolDefinitions = []internalToolkitToolDefinition{
 		permission:  "models.applications.tools.list",
 		operation:   internalListToolkits,
 		schema: objectSchema(map[string]any{
-			"project_id": intProperty("Current project ID. The server verifies this value."),
+			"project_id": guidProperty("Current project ID. The server verifies this value."),
 			"limit":      integerRangeProperty("Maximum results.", 1, 100),
 			"offset":     integerMinProperty("Pagination offset.", 0),
 		}, "project_id"),
@@ -54,7 +54,7 @@ var internalToolkitToolDefinitions = []internalToolkitToolDefinition{
 		permission: "models.applications.tools.create",
 		operation:  internalCreateToolkit,
 		schema: objectSchema(map[string]any{
-			"project_id":  intProperty("Current project ID. The server verifies this value."),
+			"project_id":  guidProperty("Current project ID. The server verifies this value."),
 			"type":        boundedStringProperty("Toolkit type from the current type catalogue.", 1, 256),
 			"name":        boundedStringProperty("Toolkit name.", 1, 768),
 			"description": boundedStringProperty("Optional toolkit description.", 0, entitylimits.MaxDescriptionLength),
@@ -70,8 +70,8 @@ var internalToolkitToolDefinitions = []internalToolkitToolDefinition{
 		permission: "models.applications.tool.update",
 		operation:  internalUpdateToolkit,
 		schema: objectSchema(map[string]any{
-			"project_id":  intProperty("Current project ID. The server verifies this value."),
-			"toolkit_id":  intProperty("Toolkit ID."),
+			"project_id":  guidProperty("Current project ID. The server verifies this value."),
+			"toolkit_id":  guidProperty("Toolkit ID."),
 			"type":        boundedStringProperty("Optional toolkit type.", 1, 256),
 			"name":        boundedStringProperty("Optional toolkit name.", 1, 768),
 			"description": boundedStringProperty("Optional toolkit description.", 0, entitylimits.MaxDescriptionLength),
@@ -85,10 +85,10 @@ var internalToolkitToolDefinitions = []internalToolkitToolDefinition{
 		permission:  "models.applications.tool.patch",
 		operation:   internalUpdateToolRelation,
 		schema: objectSchema(map[string]any{
-			"project_id":        intProperty("Current project ID. The server verifies this value."),
-			"toolkit_id":        intProperty("Toolkit ID."),
-			"entity_id":         intProperty("Owning agent application ID."),
-			"entity_version_id": intProperty("Owning agent version ID."),
+			"project_id":        guidProperty("Current project ID. The server verifies this value."),
+			"toolkit_id":        guidProperty("Toolkit ID."),
+			"entity_id":         guidProperty("Owning agent application ID."),
+			"entity_version_id": guidProperty("Owning agent version ID."),
 			"entity_type":       enumProperty("Relation entity type.", "agent"),
 			"has_relation":      map[string]any{"type": "boolean"},
 			"selected_tools": map[string]any{

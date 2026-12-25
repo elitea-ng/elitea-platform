@@ -24,6 +24,15 @@ services:
       # per-project vector database.
       ELITEA_INDEXING_RUNTIME: "rust"
 
+  # The self-check of the upgrade starts elitea-main against the copy and must
+  # read what elitea-main reads (scripts/ci/check-native-stack-parity.mjs holds
+  # the two together), so what this file adds to elitea-main it adds here too.
+  elitea-upgrade:
+    environment:
+      ELITEA_RUNTIME_INDEX_INGEST_DISPATCH_ENABLED: "true"
+      ELITEA_RUNTIME_INDEX_INGEST_COMMAND_STREAM: "ELITEA_RT_V1_AGENT"
+      ELITEA_INDEXING_RUNTIME: "rust"
+
   elitea-worker:
     image: ghcr.io/elitea-ng/elitea-worker-rust:standalone
     build:
@@ -125,6 +134,10 @@ services:
   # cap as configured (Config::memory_limit_for_caps); under 2 GiB it would
   # quietly lower the cap to ~44 MiB.
   elitea-doc-extractor:
+    # No network and no store: it writes nothing, so the upgrade leaves it up
+    # (elitea.upgrade.writer, deploy/docker-compose.standalone-full.yml).
+    labels:
+      elitea.upgrade.writer: "false"
     image: ghcr.io/elitea-ng/elitea-doc-extractor:standalone
     build:
       context: ..

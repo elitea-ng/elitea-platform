@@ -53,9 +53,9 @@ export const EvalRunStartRequest = zod
         "A suite of this project. Its limits are frozen into the run at start.",
       ),
     dataset_id: zod.string(),
-    application_id: zod.int().nullish(),
+    application_id: zod.uuid().nullish(),
     application_version_id: zod
-      .int()
+      .uuid()
       .describe(
         'Required. The version carries the instructions the agent turn is built from, and defaulting to "the latest" would make a run\'s meaning depend on when it was read.\n',
       ),

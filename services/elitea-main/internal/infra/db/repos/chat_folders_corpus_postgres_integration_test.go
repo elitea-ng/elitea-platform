@@ -69,7 +69,7 @@ import (
 
 // chatFoldersCorpusProject is the tenant the shared template migrates
 // (postgresIntegrationTenant), so its schema is p_1.
-const chatFoldersCorpusProject = "1"
+const chatFoldersCorpusProject = "00000000-0000-0000-0000-000000000001"
 
 func TestCorpusOnlySchemaSupportsFoldersAndSelectedConversations(t *testing.T) {
 	pool := newMigratedPostgresIntegrationPool(t)
@@ -159,7 +159,7 @@ func TestCorpusOnlySchemaSupportsFoldersAndSelectedConversations(t *testing.T) {
 		// The FK has no ON DELETE, so a bare DELETE of a folder that still
 		// holds a conversation is refused rather than taking the conversation
 		// (or silently orphaning it) with the folder.
-		_, err = pool.Exec(ctx, `DELETE FROM p_1.chat_conversation_folders WHERE id = $1::int`, folder.ID)
+		_, err = pool.Exec(ctx, `DELETE FROM p_00000000000000000000000000000001.chat_conversation_folders WHERE id = $1::int`, folder.ID)
 		var pgErr *pgconn.PgError
 		if !errors.As(err, &pgErr) || pgErr.Code != "23503" {
 			t.Fatalf("bare folder delete error = %v, want foreign_key_violation (23503)", err)
@@ -204,16 +204,16 @@ func TestCorpusOnlySchemaSupportsFoldersAndSelectedConversations(t *testing.T) {
 		}
 
 		var rows int
-		var selected int64
+		var selected string
 		if err := pool.QueryRow(ctx, `
-SELECT count(*), max(conversation_id) FROM p_1.chat_selected_conversations WHERE user_id = $1`, userID).
+SELECT count(*), max(conversation_id::text) FROM p_00000000000000000000000000000001.chat_selected_conversations WHERE user_id = $1`, userID).
 			Scan(&rows, &selected); err != nil {
 			t.Fatalf("read selected conversations: %v", err)
 		}
 		if rows != 1 {
 			t.Fatalf("user %s holds %d selections, want exactly 1", userID, rows)
 		}
-		if got := strconv.FormatInt(selected, 10); got != second.ID {
+		if got := selected; got != second.ID {
 			t.Fatalf("selected conversation = %s, want %s", got, second.ID)
 		}
 
@@ -221,7 +221,7 @@ SELECT count(*), max(conversation_id) FROM p_1.chat_selected_conversations WHERE
 			t.Fatalf("deselect conversation: %v", err)
 		}
 		if err := pool.QueryRow(ctx, `
-SELECT count(*) FROM p_1.chat_selected_conversations WHERE user_id = $1`, userID).Scan(&rows); err != nil {
+SELECT count(*) FROM p_00000000000000000000000000000001.chat_selected_conversations WHERE user_id = $1`, userID).Scan(&rows); err != nil {
 			t.Fatalf("re-read selected conversations: %v", err)
 		}
 		if rows != 0 {
@@ -237,7 +237,7 @@ SELECT count(*) FROM p_1.chat_selected_conversations WHERE user_id = $1`, userID
 			t.Fatalf("delete conversation: %v", err)
 		}
 		if err := pool.QueryRow(ctx, `
-SELECT count(*) FROM p_1.chat_selected_conversations WHERE user_id = $1`, userID).Scan(&rows); err != nil {
+SELECT count(*) FROM p_00000000000000000000000000000001.chat_selected_conversations WHERE user_id = $1`, userID).Scan(&rows); err != nil {
 			t.Fatalf("read selected conversations after cascade: %v", err)
 		}
 		if rows != 0 {
@@ -256,21 +256,21 @@ SELECT count(*) FROM p_1.chat_selected_conversations WHERE user_id = $1`, userID
 
 		var participantID int64
 		if err := pool.QueryRow(ctx, `
-INSERT INTO p_1.chat_participants (uuid, entity_name, entity_meta, meta)
+INSERT INTO p_00000000000000000000000000000001.chat_participants (uuid, entity_name, entity_meta, meta)
 VALUES (gen_random_uuid(), 'attachment-store', '{}'::jsonb, '{}'::json)
 RETURNING id`).Scan(&participantID); err != nil {
 			t.Fatalf("create participant: %v", err)
 		}
 
 		if _, err := pool.Exec(ctx, `
-UPDATE p_1.chat_conversations SET attachment_participant_id = $1 WHERE id::text = $2`,
+UPDATE p_00000000000000000000000000000001.chat_conversations SET attachment_participant_id = $1 WHERE id::text = $2`,
 			participantID, conv.ID); err != nil {
 			t.Fatalf("set attachment_participant_id: %v", err)
 		}
 
 		// The FK must be real: an id no participant carries has to be refused.
 		_, err = pool.Exec(ctx, `
-UPDATE p_1.chat_conversations SET attachment_participant_id = $1 WHERE id::text = $2`,
+UPDATE p_00000000000000000000000000000001.chat_conversations SET attachment_participant_id = $1 WHERE id::text = $2`,
 			participantID+9_000_000, conv.ID)
 		var pgErr *pgconn.PgError
 		if !errors.As(err, &pgErr) || pgErr.Code != "23503" {
@@ -292,14 +292,14 @@ func TestChatFolderDeleteUnfilesAndPinRoundTrips(t *testing.T) {
 	}
 	fileUnder := func(t *testing.T, conversationID, folderID string) {
 		t.Helper()
-		if _, err := pool.Exec(t.Context(), `UPDATE p_1.chat_conversations SET folder_id = $1::int WHERE id = $2::int`, folderID, conversationID); err != nil {
+		if _, err := pool.Exec(t.Context(), `UPDATE p_00000000000000000000000000000001.chat_conversations SET folder_id = $1::int WHERE id = $2::uuid`, folderID, conversationID); err != nil {
 			t.Fatal(err)
 		}
 	}
 	folderOf := func(t *testing.T, conversationID string) *int {
 		t.Helper()
 		var id *int
-		if err := pool.QueryRow(t.Context(), `SELECT folder_id FROM p_1.chat_conversations WHERE id = $1::int`, conversationID).Scan(&id); err != nil {
+		if err := pool.QueryRow(t.Context(), `SELECT folder_id FROM p_00000000000000000000000000000001.chat_conversations WHERE id = $1::uuid`, conversationID).Scan(&id); err != nil {
 			t.Fatal(err)
 		}
 		return id
@@ -397,7 +397,7 @@ func TestChatFolderDeleteUnfilesAndPinRoundTrips(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if _, err := pool.Exec(ctx, `UPDATE p_1.chat_conversation_folders SET meta = '{"colour":"teal"}' WHERE id = $1::int`, folder.ID); err != nil {
+		if _, err := pool.Exec(ctx, `UPDATE p_00000000000000000000000000000001.chat_conversation_folders SET meta = '{"colour":"teal"}' WHERE id = $1::int`, folder.ID); err != nil {
 			t.Fatal(err)
 		}
 		pinned := true
@@ -444,7 +444,7 @@ func TestChatFolderDeleteUnfilesAndPinRoundTrips(t *testing.T) {
 		// A meta that is not a JSON object reads as `{}` and takes a pin, and
 		// does not fail the listing of every other folder (review of #3729).
 		for _, odd := range []string{`[]`, `"x"`, `null`} {
-			if _, err := pool.Exec(ctx, `UPDATE p_1.chat_conversation_folders SET meta = $1::jsonb WHERE id = $2::int`, odd, folder.ID); err != nil {
+			if _, err := pool.Exec(ctx, `UPDATE p_00000000000000000000000000000001.chat_conversation_folders SET meta = $1::jsonb WHERE id = $2::int`, odd, folder.ID); err != nil {
 				t.Fatal(err)
 			}
 			if meta := listedMeta(); len(meta) != 0 {
@@ -475,11 +475,13 @@ func TestChatFolderDeleteUnfilesAndPinRoundTrips(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if _, err := pool.Exec(ctx, `CREATE TABLE p_1.test_folder_reference (folder_id integer REFERENCES p_1.chat_conversation_folders(id))`); err != nil {
+		if _, err := pool.Exec(ctx, `CREATE TABLE p_00000000000000000000000000000001.test_folder_reference (folder_id integer REFERENCES p_00000000000000000000000000000001.chat_conversation_folders(id))`); err != nil {
 			t.Fatal(err)
 		}
-		t.Cleanup(func() { _, _ = pool.Exec(context.Background(), `DROP TABLE IF EXISTS p_1.test_folder_reference`) })
-		if _, err := pool.Exec(ctx, `INSERT INTO p_1.test_folder_reference VALUES ($1::int)`, folder.ID); err != nil {
+		t.Cleanup(func() {
+			_, _ = pool.Exec(context.Background(), `DROP TABLE IF EXISTS p_00000000000000000000000000000001.test_folder_reference`)
+		})
+		if _, err := pool.Exec(ctx, `INSERT INTO p_00000000000000000000000000000001.test_folder_reference VALUES ($1::int)`, folder.ID); err != nil {
 			t.Fatal(err)
 		}
 		conv, err := conversationsRepo.Create(ctx, chatFoldersCorpusProject, conversations.Conversation{Name: "filed in referenced"})

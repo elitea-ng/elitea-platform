@@ -174,7 +174,7 @@ func (r Rule) PolicyWire() []byte {
 		"marker_table":     r.MarkerTable,
 		"mode":             r.Mode,
 		"name":             r.Name,
-		"project_id":       json.Number(strconv.FormatInt(r.ProjectID.Int64(), 10)),
+		"project_id":       r.ProjectID.String(),
 		"revision":         json.Number(strconv.FormatInt(r.Revision, 10)),
 		"schema_version":   RuleSchema,
 	}
@@ -207,7 +207,7 @@ func DecodePolicyWire(wire []byte) (Rule, error) {
 	}
 	rule := stored.Rule
 	rule.ID, rule.ProjectID, rule.Revision = stored.ID, stored.ProjectID, stored.Revision
-	if rule.ID <= 0 || rule.ProjectID <= 0 || rule.Revision <= 0 || rule.Validate() != nil || !bytes.Equal(rule.PolicyWire(), wire) {
+	if rule.ID <= 0 || !rule.ProjectID.Valid() || rule.Revision <= 0 || rule.Validate() != nil || !bytes.Equal(rule.PolicyWire(), wire) {
 		return Rule{}, ErrInvalid
 	}
 	return rule, nil

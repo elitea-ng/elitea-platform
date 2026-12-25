@@ -15,7 +15,6 @@ import (
 	"errors"
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
-	"strconv"
 	"time"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
@@ -132,18 +131,20 @@ func writeExternalError(w http.ResponseWriter, err error) {
 func (h *ExternalHandler) ListExternalIdentities(w http.ResponseWriter, r *http.Request) {
 	window, ok := parseListWindow(r)
 	state := domain.ExternalIdentityState(window.state)
-	var application int64
-	if raw := r.URL.Query().Get("application_id"); raw != "" {
-		parsed, err := strconv.ParseInt(raw, 10, 64)
-		ok = ok && err == nil && parsed > 0
-		application = parsed
+	application, applicationGiven, applicationOK := objectids.OptionalParam[objectids.ApplicationID](r.URL.Query().Get("application_id"))
+	if applicationGiven && !applicationOK {
+		window.noMatch = true
 	}
 	if !ok || (state != "" && !state.Valid()) {
 		writeError(w, http.StatusBadRequest, "invalid tenant_project_id, application_id, state, limit or offset")
 		return
 	}
+	if window.noMatch {
+		writeJSON(w, http.StatusOK, map[string]any{"rows": []externalView{}})
+		return
+	}
 	rows, err := h.service.List(r.Context(), domain.ExternalListFilter{
-		TenantProjectID: window.tenantProjectID, ApplicationID: objectids.ApplicationIDFromInt64(application), State: state,
+		TenantProjectID: window.tenantProjectID, ApplicationID: application, State: state,
 		Limit: window.limit, Offset: window.offset,
 	})
 	if err != nil {
@@ -259,12 +260,11 @@ func optionalTime(t time.Time) *string {
 	return &formatted
 }
 
-func optionalID[T ~int64](v int64) *T {
-	if v == 0 {
+func optionalID[T interface{ Valid() bool }](v T) *T {
+	if !v.Valid() {
 		return nil
 	}
-	id := T(v)
-	return &id
+	return &v
 }
 
 // ListDriftFindings serves GET /admin/external_agent_identities/drift: the
@@ -273,7 +273,7 @@ func optionalID[T ~int64](v int64) *T {
 func (h *ExternalHandler) ListDriftFindings(w http.ResponseWriter, r *http.Request) {
 	window, ok := parseListWindow(r)
 	provider := r.URL.Query().Get("provider")
-	if !ok || window.tenantProjectID != 0 || window.state != "" || (provider != "" && !domain.ValidProviderName(provider)) {
+	if !ok || window.tenantGiven || window.state != "" || (provider != "" && !domain.ValidProviderName(provider)) {
 		writeError(w, http.StatusBadRequest, "invalid provider, limit or offset")
 		return
 	}
@@ -289,7 +289,7 @@ func (h *ExternalHandler) ListDriftFindings(w http.ResponseWriter, r *http.Reque
 			findings = append(findings, driftFindingView{
 				ID: f.ID, Kind: string(f.Kind), Provider: f.Provider, ProviderTenant: f.ProviderTenant,
 				ExternalID: f.ExternalID, ExternalAgentIdentityID: optional(f.ExternalAgentIdentityID),
-				TenantProjectID: optionalID[objectids.ProjectID](f.TenantProjectID.Int64()), ApplicationID: optionalID[objectids.ApplicationID](f.ApplicationID.Int64()),
+				TenantProjectID: optionalID(f.TenantProjectID), ApplicationID: optionalID(f.ApplicationID),
 				RevocationEpoch: f.RevocationEpoch,
 				DetectedAt:      f.DetectedAt.UTC().Format(time.RFC3339Nano), LastSeenAt: f.LastSeenAt.UTC().Format(time.RFC3339Nano),
 			})

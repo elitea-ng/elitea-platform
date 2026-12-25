@@ -12,7 +12,7 @@ import type { ApplicationDetail, DelegationGrant, DelegationItem, DelegationPrev
 import { t } from '@/shared/i18n';
 
 import { edgeKindFor, toolkitNames } from '../lib/delegationReview';
-import { wireId, type AgentId, type VersionId, sameId } from '@elitea/client-core/ids';
+import { type AgentId, sameId, type VersionId } from '@elitea/client-core/ids';
 
 /**
  * The delegation grant calls of the attach review (ADR-0044 amendment 1,
@@ -58,12 +58,12 @@ interface FetchReviewParams {
  * read fails. `calleeVersionId` undefined reads the callee's default version.
  */
 export async function fetchDelegationReview({ queryClient, projectId, applicationId, calleeId, calleeName, calleeVersionId, edgeKind }: FetchReviewParams): Promise<DelegationReviewRequest | null> {
-  const detail = bodyOf<ApplicationDetail>(await queryClient.query(getGetApplicationQueryOptions(projectId, wireId(calleeId))));
+  const detail = bodyOf<ApplicationDetail>(await queryClient.query(getGetApplicationQueryOptions(projectId, calleeId)));
   const version = detail.version_details;
-  const versionId = calleeVersionId ?? (version?.id === undefined ? undefined : wireId(version.id));
+  const versionId = calleeVersionId ?? (version?.id === undefined ? undefined : version.id);
   if (versionId === undefined) return null;
   const preview = bodyOf<DelegationPreview>(
-    await previewDelegationGrant(projectId, wireId(applicationId), { callee_application_id: wireId(calleeId), callee_version_id: wireId(versionId), edge_kind: edgeKind }),
+    await previewDelegationGrant(projectId, applicationId, { callee_application_id: calleeId, callee_version_id: versionId, edge_kind: edgeKind }),
   );
   return {
     calleeId,
@@ -145,7 +145,7 @@ interface SettleParams {
  */
 export async function settleDelegation({ projectId, applicationId, calleeId, items }: SettleParams): Promise<SettleOutcome> {
   try {
-    const grants = bodyOf<{ grants?: readonly DelegationGrant[] }>(await listDelegationGrants(projectId, wireId(applicationId))).grants ?? [];
+    const grants = bodyOf<{ grants?: readonly DelegationGrant[] }>(await listDelegationGrants(projectId, applicationId)).grants ?? [];
     const grant = pendingGrantFor(grants, calleeId);
     if (grant === undefined) return { kind: 'approved' };
     // A governed pending grant is decided in its change request; a governed stale one
@@ -153,7 +153,7 @@ export async function settleDelegation({ projectId, applicationId, calleeId, ite
     if (grant.governed && grant.state === 'pending') return { kind: 'awaiting' };
     // The proposer of a grant that needs a second approver cannot approve it: it stays pending for someone else.
     if (grant.approve_blocked_reason !== undefined && grant.approve_blocked_reason !== '') return { kind: 'awaiting' };
-    await approveDelegationGrant(projectId, wireId(applicationId), grant.id, items === undefined ? undefined : { items: [...items] });
+    await approveDelegationGrant(projectId, applicationId, grant.id, items === undefined ? undefined : { items: [...items] });
     return { kind: 'approved' };
   } catch (error) {
     if (isGovernedRefusal(error)) return { kind: 'awaiting' };
@@ -168,7 +168,7 @@ export function useAgentDelegationGrants(
   enabled: boolean,
 ): { readonly grants: readonly DelegationGrant[]; readonly settled: boolean } {
   const reading = enabled && projectId !== undefined && applicationId !== undefined;
-  const query = useListDelegationGrants(projectId ?? '', wireId(applicationId ?? 0), undefined, { query: { enabled: reading, retry: false } });
+  const query = useListDelegationGrants(projectId ?? '', applicationId ?? '', undefined, { query: { enabled: reading, retry: false } });
   const grants = (query.data as { data?: { grants?: readonly DelegationGrant[] } } | undefined)?.data?.grants ?? [];
   // Settled once the grants were read; with nothing to read (no agent or pipeline tool) once the project is known.
   const known = projectId !== undefined && applicationId !== undefined;
@@ -176,5 +176,5 @@ export function useAgentDelegationGrants(
 }
 
 export function invalidateDelegationGrants(queryClient: QueryClient, projectId: string, applicationId: AgentId): Promise<void> {
-  return queryClient.invalidateQueries({ queryKey: getListDelegationGrantsQueryKey(projectId, wireId(applicationId)) });
+  return queryClient.invalidateQueries({ queryKey: getListDelegationGrantsQueryKey(projectId, applicationId) });
 }

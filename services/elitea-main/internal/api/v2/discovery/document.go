@@ -12,6 +12,8 @@ package discovery
 import (
 	"strconv"
 	"strings"
+
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/clientversion"
 )
 
 // Path is where the document is served. It is root-mounted, outside /api/v2,
@@ -20,7 +22,7 @@ const Path = "/.well-known/elitea-client"
 
 // ClientContract is the client contract version this server speaks
 // (ADR-0025 decision 6). WP5 adds the contract lock that pins it.
-const ClientContract = "1.153"
+const ClientContract = "2.0"
 
 // Deployment kinds (ADR-0025 decision 1). The value is process configuration
 // (ELITEA_DEPLOYMENT_KIND), not an admin setting: it states who operates the
@@ -152,12 +154,12 @@ type PublicClientTelemetry struct {
 }
 
 // DefaultPublicPolicy is the subset served without a policy source: no device
-// lock, offline allowed, no minimum, and the data-control defaults of
+// lock, offline allowed, the minimum of the client contract, and the data-control defaults of
 // platformconfig.DefaultNativeClientPolicy (TestDefaultPublicPolicyMatchesThePlatformDefault
 // in internal/api ties the two together).
 func DefaultPublicPolicy() PublicPolicy {
 	return PublicPolicy{
-		RequireDeviceLock: false, OfflineEnabled: true, MinClientVersion: "",
+		RequireDeviceLock: false, OfflineEnabled: true, MinClientVersion: clientversion.ContractMinimum,
 		AllowShareOut: true, AllowShareIn: true, AllowCloudSTT: false,
 		NotificationPreview: "none", AllowNotificationActions: true, AllowSystemSurfaces: false,
 		LocalWorkAllowed: false, SupportContact: "",

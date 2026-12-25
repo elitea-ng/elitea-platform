@@ -12,6 +12,7 @@
 use std::sync::Arc;
 use std::sync::atomic::{AtomicI64, Ordering};
 
+use elitea_object_ids::{ProjectId, ToolkitId};
 use elitea_vector_index::MemoryTarget;
 use elitea_vector_index::client::memory_namespace;
 use elitea_vector_index::memory::{
@@ -31,7 +32,13 @@ const TOKEN_A_ANON: &str = "elvc_project-a-no-user";
 const TOKEN_B: &str = "elvc_project-b-user-10";
 const SLUG: &str = "memory-model";
 /// The memory toolkit every tool here belongs to.
-const TOOLKIT: i64 = 41;
+fn toolkit(n: u128) -> ToolkitId {
+    ToolkitId::from_test_number(n)
+}
+
+fn project(n: u128) -> ProjectId {
+    ProjectId::from_test_number(n)
+}
 
 const DAY_MS: i64 = 86_400_000;
 /// 2026-01-01T00:00:00Z
@@ -72,11 +79,11 @@ impl MemoryEmbedder for TopicEmbedder {
 
 async fn connect() -> (VectorClient, FakeVector) {
     let fake = FakeVector::new(&[
-        (TOKEN_A, 1),
-        (TOKEN_A2, 1),
-        (TOKEN_A_SHARED, 1),
-        (TOKEN_A_ANON, 1),
-        (TOKEN_B, 2),
+        (TOKEN_A, project(1)),
+        (TOKEN_A2, project(1)),
+        (TOKEN_A_SHARED, project(1)),
+        (TOKEN_A_ANON, project(1)),
+        (TOKEN_B, project(2)),
     ])
     .with_users(&[
         (TOKEN_A, 10),
@@ -135,7 +142,7 @@ fn clocked<'a>(
     now: &Arc<AtomicI64>,
 ) -> MemoryTools<'a, VectorSession<'a>, TopicEmbedder> {
     let clock = Arc::clone(now);
-    MemoryTools::new(session, &TopicEmbedder, SLUG, scope, TOOLKIT, ns)
+    MemoryTools::new(session, &TopicEmbedder, SLUG, scope, toolkit(41), ns)
         .with_clock(Arc::new(move || clock.load(Ordering::SeqCst)))
 }
 
@@ -149,7 +156,7 @@ async fn put_search_get_delete_in_one_namespace() {
         &TopicEmbedder,
         SLUG,
         MemoryScope::Project,
-        TOOLKIT,
+        toolkit(41),
         "team-notes",
     );
 
@@ -229,7 +236,7 @@ async fn an_empty_namespace_answers_with_the_sdk_sentences() {
         &TopicEmbedder,
         SLUG,
         MemoryScope::Personal,
-        TOOLKIT,
+        toolkit(41),
         "fresh",
     );
     assert_eq!(
@@ -255,7 +262,7 @@ async fn a_key_is_generated_and_an_empty_one_too() {
         &TopicEmbedder,
         SLUG,
         MemoryScope::Project,
-        TOOLKIT,
+        toolkit(41),
         "n",
     );
     let stored = tools
@@ -284,10 +291,13 @@ async fn a_key_is_generated_and_an_empty_one_too() {
 
 #[tokio::test]
 async fn the_namespace_id_is_stable_canonical_and_distinct() {
-    let one = namespace_id(TOOLKIT, "a");
-    assert_eq!(one, namespace_id(TOOLKIT, "a"));
-    assert_ne!(one, namespace_id(TOOLKIT, "b"));
-    assert_ne!(namespace_id(TOOLKIT, ""), namespace_id(TOOLKIT, " "));
+    let one = namespace_id(toolkit(41), "a");
+    assert_eq!(one, namespace_id(toolkit(41), "a"));
+    assert_ne!(one, namespace_id(toolkit(41), "b"));
+    assert_ne!(
+        namespace_id(toolkit(41), ""),
+        namespace_id(toolkit(41), " ")
+    );
     assert_eq!(one.len(), 36);
     assert_eq!(one.chars().nth(14), Some('8'), "version 8: {one}");
     assert!(
@@ -297,18 +307,34 @@ async fn the_namespace_id_is_stable_canonical_and_distinct() {
     );
     // The service accepts it as a namespace.
     let target = MemoryTarget {
-        toolkit_id: TOOLKIT,
+        toolkit_id: toolkit(41),
         namespace_id: one,
     };
     let _ = memory_namespace(&target, pb::MemoryScope::Project, "");
 }
 
+/// The id is a digest of the toolkit's canonical GUID text, so Go and Rust
+/// agree on it; the value below was computed outside this crate.
+#[test]
+fn the_namespace_id_hashes_the_guid_text() {
+    assert_eq!(
+        namespace_id(toolkit(41), "notes"),
+        "5042e443-caa1-8915-bbac-207bbb197e50"
+    );
+}
+
 #[test]
 fn the_namespace_id_includes_the_toolkit() {
-    assert_ne!(namespace_id(1, "notes"), namespace_id(2, "notes"));
-    assert_ne!(namespace_id(1, "notes"), namespace_id(1, "other"));
+    assert_ne!(
+        namespace_id(toolkit(1), "notes"),
+        namespace_id(toolkit(2), "notes")
+    );
+    assert_ne!(
+        namespace_id(toolkit(1), "notes"),
+        namespace_id(toolkit(1), "other")
+    );
     // A toolkit id and a label cannot be confused with one another.
-    assert_ne!(namespace_id(1, "2"), namespace_id(12, ""));
+    assert_ne!(namespace_id(toolkit(1), "2"), namespace_id(toolkit(12), ""));
 }
 
 #[tokio::test]
@@ -321,7 +347,7 @@ async fn two_toolkits_with_the_same_namespace_label_never_share_memories() {
         &TopicEmbedder,
         SLUG,
         MemoryScope::Project,
-        TOOLKIT,
+        toolkit(41),
         "notes",
     );
     let two = MemoryTools::new(
@@ -329,7 +355,7 @@ async fn two_toolkits_with_the_same_namespace_label_never_share_memories() {
         &TopicEmbedder,
         SLUG,
         MemoryScope::Project,
-        TOOLKIT + 1,
+        toolkit(42),
         "notes",
     );
     one.manage_memory(&manage("pasta", Some("k"), None))
@@ -364,7 +390,7 @@ async fn personal_memory_belongs_to_one_user_and_project_memory_to_everyone() {
             &TopicEmbedder,
             SLUG,
             MemoryScope::Personal,
-            TOOLKIT,
+            toolkit(41),
             "notes",
         )
     };
@@ -374,7 +400,7 @@ async fn personal_memory_belongs_to_one_user_and_project_memory_to_everyone() {
             &TopicEmbedder,
             SLUG,
             MemoryScope::Project,
-            TOOLKIT,
+            toolkit(41),
             "notes",
         )
     };
@@ -462,7 +488,7 @@ async fn personal_memory_says_why_it_is_unavailable_and_project_memory_still_wor
             &TopicEmbedder,
             SLUG,
             MemoryScope::Personal,
-            TOOLKIT,
+            toolkit(41),
             "n",
         );
         let project = MemoryTools::new(
@@ -470,7 +496,7 @@ async fn personal_memory_says_why_it_is_unavailable_and_project_memory_still_wor
             &TopicEmbedder,
             SLUG,
             MemoryScope::Project,
-            TOOLKIT,
+            toolkit(41),
             "n",
         );
         for error in [
@@ -506,7 +532,7 @@ async fn the_limits_refuse_with_a_sentence() {
         &TopicEmbedder,
         SLUG,
         MemoryScope::Project,
-        TOOLKIT,
+        toolkit(41),
         "n",
     );
 
@@ -565,7 +591,7 @@ async fn a_search_limit_is_capped() {
         &TopicEmbedder,
         SLUG,
         MemoryScope::Project,
-        TOOLKIT,
+        toolkit(41),
         "n",
     );
     for index in 0..(elitea_vector_index::memory::MAX_SEARCH_LIMIT + 5) {
@@ -598,11 +624,11 @@ async fn a_full_namespace_refuses_a_new_key_but_not_a_rewrite_that_frees_room() 
         &TopicEmbedder,
         SLUG,
         MemoryScope::Project,
-        TOOLKIT,
+        toolkit(41),
         "full",
     );
     // Fill the namespace straight through the client, in batches.
-    let ns = namespace_id(TOOLKIT, "full");
+    let ns = namespace_id(toolkit(41), "full");
     let points: Vec<pb::Point> = (0..MAX_MEMORIES_PER_NAMESPACE)
         .map(|index| pb::Point {
             document_key: format!("seed{index}"),
@@ -624,7 +650,7 @@ async fn a_full_namespace_refuses_a_new_key_but_not_a_rewrite_that_frees_room() 
             },
             memory_namespace(
                 &MemoryTarget {
-                    toolkit_id: TOOLKIT,
+                    toolkit_id: toolkit(41),
                     namespace_id: ns,
                 },
                 pb::MemoryScope::Project,
@@ -670,7 +696,7 @@ async fn each_failure_cause_has_its_own_sentence() {
         &TopicEmbedder,
         SLUG,
         MemoryScope::Project,
-        TOOLKIT,
+        toolkit(41),
         "n",
     );
 
@@ -713,7 +739,7 @@ async fn each_failure_cause_has_its_own_sentence() {
         &TopicEmbedder,
         SLUG,
         MemoryScope::Project,
-        TOOLKIT,
+        toolkit(41),
         "n",
     );
     let error = tools
@@ -733,7 +759,7 @@ async fn every_call_carries_the_claim_token_only() {
         &TopicEmbedder,
         SLUG,
         MemoryScope::Personal,
-        TOOLKIT,
+        toolkit(41),
         "n",
     );
     tools
@@ -765,7 +791,7 @@ async fn no_call_lists_indexes_or_counts_the_project() {
         &TopicEmbedder,
         SLUG,
         MemoryScope::Personal,
-        TOOLKIT,
+        toolkit(41),
         "n",
     );
     tools
@@ -1204,7 +1230,7 @@ async fn a_run_reads_one_collection_once_it_has_embedded() {
         &TopicEmbedder,
         SLUG,
         MemoryScope::Project,
-        TOOLKIT,
+        toolkit(41),
         "n",
     )
     .with_space_cache(Arc::clone(&cache));

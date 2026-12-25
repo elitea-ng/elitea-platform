@@ -4,7 +4,7 @@ import type { AgentPipelineVersionOption } from './types';
 import { isDeleteVersionDisabled } from './versionDeletion';
 
 function version(overrides: Partial<AgentPipelineVersionOption> = {}): AgentPipelineVersionOption {
-  return { id: 2, name: 'v1', created_at: '2026-02-01T12:00:00Z', ...overrides };
+  return { id: '00000002-0000-4000-8001-000000000000', name: 'v1', created_at: '2026-02-01T12:00:00Z', ...overrides };
 }
 
 describe('isDeleteVersionDisabled', () => {
@@ -13,15 +13,15 @@ describe('isDeleteVersionDisabled', () => {
   });
 
   it('refuses the "base" version', () => {
-    expect(isDeleteVersionDisabled(version({ id: 1, name: 'base' }), undefined)).toBe(true);
+    expect(isDeleteVersionDisabled(version({ id: '00000001-0000-4000-8001-000000000000', name: 'base' }), undefined)).toBe(true);
   });
 
   it('refuses the version that is the application default', () => {
-    expect(isDeleteVersionDisabled(version({ id: 2 }), 2)).toBe(true);
+    expect(isDeleteVersionDisabled(version({ id: '00000002-0000-4000-8001-000000000000' }), '00000002-0000-4000-8001-000000000000')).toBe(true);
   });
 
   it('allows a version while a DIFFERENT one is the default', () => {
-    expect(isDeleteVersionDisabled(version({ id: 2 }), 7)).toBe(false);
+    expect(isDeleteVersionDisabled(version({ id: '00000002-0000-4000-8001-000000000000' }), '00000007-0000-4000-8001-000000000000')).toBe(false);
   });
 
   /*
@@ -35,7 +35,7 @@ describe('isDeleteVersionDisabled', () => {
   });
 
   it('refuses when there is no version to act on', () => {
-    expect(isDeleteVersionDisabled(undefined, 2)).toBe(true);
+    expect(isDeleteVersionDisabled(undefined, '00000002-0000-4000-8001-000000000000')).toBe(true);
   });
 
   /*

@@ -13,7 +13,7 @@ use adk_rust::tool::{BasicToolset, SimpleToolContext};
 use adk_rust::{ReadonlyContext, Tool, ToolContext, Toolset};
 use async_trait::async_trait;
 use elitea_agent_runtime::toolkits::governed::canonical_resource_uri;
-use elitea_object_ids::ProjectId;
+use elitea_object_ids::{ApplicationId, ApplicationVersionId, ProjectId, ToolkitId};
 use serde_json::{Map, Value, json};
 use tonic::{Request, Response, Status};
 
@@ -54,9 +54,9 @@ impl ContentFake for Arc<Broker> {
             .into_inner()
             .invocation
             .ok_or_else(|| Status::invalid_argument("no invocation"))?;
-        let (server, token) = match invocation.toolkit_id {
-            41 => (SERVER_A, "token-for-a"),
-            42 => (SERVER_B, "token-for-b"),
+        let (server, token) = match invocation.toolkit_id.as_str() {
+            "00000000-0000-0000-0000-000000000041" => (SERVER_A, "token-for-a"),
+            "00000000-0000-0000-0000-000000000042" => (SERVER_B, "token-for-b"),
             _ => return Err(Status::permission_denied("not frozen")),
         };
         self.redeemed.lock().expect("redeemed").push(invocation);
@@ -77,14 +77,17 @@ impl ContentFake for Arc<Broker> {
 }
 
 impl Broker {
-    fn operations(&self) -> Vec<(i64, String, String)> {
+    fn operations(&self) -> Vec<(ToolkitId, String, String)> {
         self.redeemed
             .lock()
             .expect("redeemed")
             .iter()
             .map(|invocation| {
                 (
-                    invocation.toolkit_id,
+                    invocation
+                        .toolkit_id
+                        .parse::<ToolkitId>()
+                        .expect("a GUID toolkit id"),
                     invocation.operation_id.clone(),
                     invocation.resource_ref.clone(),
                 )
@@ -162,13 +165,13 @@ impl Tool for Lookup {
     }
 }
 
-fn mcp_tool(id: Option<u64>, name: &str, url: &str) -> Value {
+fn mcp_tool(id: Option<u128>, name: &str, url: &str) -> Value {
     let mut tool = json!({"type": "mcp", "toolkit_name": name, "settings": {
         "url": url, "headers": null, "client_id": null, "client_secret": null,
         "timeout": 12, "selected_tools": [], "enable_caching": true, "cache_ttl": 300,
         "ssl_verify": true}});
     if let Some(id) = id {
-        tool["id"] = json!(id);
+        tool["id"] = json!(ToolkitId::from_test_number(id));
     }
     tool
 }
@@ -260,9 +263,17 @@ fn governed_paths(
 ) {
     let root = ApplicationMaterializationPath::new(ApplicationContinuation::Scoped)
         .with_governed(governed_client(platform, authority));
-    let nested_agent = root.enter_agent((7, 70)).expect("nested agent path");
+    let nested_agent = root
+        .enter_agent((
+            ApplicationId::from_test_number(7),
+            ApplicationVersionId::from_test_number(70),
+        ))
+        .expect("nested agent path");
     let saved_pipeline = nested_agent
-        .enter_pipeline((8, 80))
+        .enter_pipeline((
+            ApplicationId::from_test_number(8),
+            ApplicationVersionId::from_test_number(80),
+        ))
         .expect("saved pipeline path");
     (nested_agent, saved_pipeline)
 }
@@ -296,8 +307,16 @@ async fn governed_nested_agent_and_saved_pipeline_call_mcp_through_the_broker() 
         assert_eq!(
             broker.operations()[before..],
             [
-                (41, "mcp.tools.list".to_owned(), String::new()),
-                (41, "mcp.tool.call".to_owned(), "mcp:tool/lookup".to_owned()),
+                (
+                    ToolkitId::from_test_number(41),
+                    "mcp.tools.list".to_owned(),
+                    String::new()
+                ),
+                (
+                    ToolkitId::from_test_number(41),
+                    "mcp.tool.call".to_owned(),
+                    "mcp:tool/lookup".to_owned()
+                ),
             ]
         );
         let sessions = servers.sessions.lock().expect("sessions").clone();
@@ -618,7 +637,7 @@ async fn nested_artifact_toolkit_materializes_pinned_and_refuses_cross_bucket() 
     let pinned = crate::toolkits::ArtifactToolAuthority::new(writer.clone()).with_pinned_bucket();
     let version = json!({
         "tools": [{
-            "id": 50,
+            "id": "00000000-0000-0000-0000-000000000050",
             "type": "artifact",
             "toolkit_name": "docs_kit",
             "settings": {
@@ -692,7 +711,7 @@ async fn nested_memory_toolkit_materializes_when_lent_and_withholds_when_absent(
         .with_governed(governed_client(&platform, &authority));
     let version = json!({
         "tools": [{
-            "id": 51,
+            "id": "00000000-0000-0000-0000-000000000051",
             "type": "memory",
             "toolkit_name": "notes_mem",
             "settings": {
@@ -745,7 +764,7 @@ async fn nested_memory_toolkit_materializes_when_lent_and_withholds_when_absent(
     assert_eq!(res, json!("stored"));
     assert_eq!(
         *host.calls.lock().expect("calls"),
-        vec!["51:notes".to_owned()]
+        vec!["00000000-0000-0000-0000-000000000051:notes".to_owned()]
     );
 
     // Without a vector token, the nested memory toolkit is withheld cleanly.
@@ -794,7 +813,7 @@ async fn a_nested_provider_toolkit_runs_through_the_claims_bridge() {
         .with_provider_result(pb::ProviderToolResultV1 {
             ok: true,
             result: "Setup is in <wiki_page: overview#setup>.".to_owned(),
-            toolkit_id: "60".to_owned(),
+            toolkit_id: "00000000-0000-0000-0000-000000000060".to_owned(),
             toolkit_type: "wikis_query".to_owned(),
             invocation_id: "inv-1".to_owned(),
             ..pb::ProviderToolResultV1::default()
@@ -802,10 +821,10 @@ async fn a_nested_provider_toolkit_runs_through_the_claims_bridge() {
     let host = crate::toolkits::ProviderToolHost::new(
         InternalToolClient::new(serve(None, Some(fake.clone()))),
         Bearer::new("actor-of-the-claim").expect("bearer"),
-        ProjectId::from_i64(7),
+        ProjectId::from_test_number(7),
     );
     let version = json!({"tools": [{
-        "id": 60, "type": "wikis_query", "toolkit_name": "team_wiki", "settings": {}
+        "id": "00000000-0000-0000-0000-000000000060", "type": "wikis_query", "toolkit_name": "team_wiki", "settings": {}
     }]});
     let policy =
         Arc::new(ToolAdmissionPolicy::new(&[], &BTreeMap::new()).expect("tool admission policy"));
@@ -860,11 +879,11 @@ async fn a_nested_provider_toolkit_runs_through_the_claims_bridge() {
         .execute(context, json!({"query": "setup"}))
         .await
         .expect("answer");
-    assert_eq!(answer["toolkit_id"], "60");
+    assert_eq!(answer["toolkit_id"], "00000000-0000-0000-0000-000000000060");
     let invoke = fake.calls().pop().expect("invoke");
     assert_eq!(
         (invoke.bearer.as_str(), invoke.project_id),
-        ("actor-of-the-claim", ProjectId::from_i64(7))
+        ("actor-of-the-claim", ProjectId::from_test_number(7))
     );
 
     // Without a bridge (a worker with no platform channel) the toolkit is

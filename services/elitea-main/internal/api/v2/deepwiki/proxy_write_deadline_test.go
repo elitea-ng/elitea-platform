@@ -44,7 +44,7 @@ func TestTheHopClearsTheWriteDeadlineBeforeStreaming(t *testing.T) {
 	}
 
 	writer := &deadlineWriter{ResponseWriter: httptest.NewRecorder()}
-	request := httptest.NewRequest(http.MethodGet, "/api/v2/deepwiki/slots/1", nil)
+	request := httptest.NewRequest(http.MethodGet, "/api/v2/deepwiki/slots/00000000-0000-0000-0000-000000000001", nil)
 
 	proxy.Forward(writer, request, "/slots", "1", "7")
 

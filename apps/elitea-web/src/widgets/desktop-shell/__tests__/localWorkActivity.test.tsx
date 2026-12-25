@@ -26,13 +26,13 @@ import { localThreadActivity, useLocalThreadMarks } from '../model/localThreadAc
 import { DesktopFrame, useActivityFeed, useDesktopLayout } from '../index';
 
 const globals = globalThis as unknown as Record<string, unknown>;
-const APP: Workspace = { id: 'w1', path: '/Users/me/code/app', name: 'app', project_id: 42, is_git: true };
+const APP: Workspace = { id: 'w1', path: '/Users/me/code/app', name: 'app', project_id: '00000042-0000-4000-8001-000000000000', is_git: true };
 let registry: TestEventSourceRegistry;
 
 function mount(path: string) {
   const rootRoute = createRootRoute({
     component: () => (
-      <DesktopFrame permissions={new Set()} projects={[{ id: 42, name: 'Marketing', suspended: false }]} selectedProjectId="42" onSelectProject={() => undefined}>
+      <DesktopFrame permissions={new Set()} projects={[{ id: '00000042-0000-4000-8001-000000000000', name: 'Marketing', suspended: false }]} selectedProjectId={'00000042-0000-4000-8001-000000000000'} onSelectProject={() => undefined}>
         <Outlet />
       </DesktopFrame>
     ),
@@ -70,7 +70,7 @@ const glyphOf = (row: HTMLElement): string | null => within(row).queryByTestId('
 beforeEach(() => {
   registry = installTestEventSource();
   resetConfigForTests();
-  globals['elitea_ui_config'] = { vite_server_url: 'https://elitea.example', vite_base_uri: '/', vite_public_project_id: '1' };
+  globals['elitea_ui_config'] = { vite_server_url: 'https://elitea.example', vite_base_uri: '/', vite_public_project_id: '00000001-0000-4000-8001-000000000000' };
   configureGeneratedClient({ baseUrl: '/api/v2' });
   clearNamespace();
   useActivityFeed.getState().reset();
@@ -90,14 +90,14 @@ afterEach(() => {
 
 describe('Local work thread activity', () => {
   it('follows the host turn: running, then needs you (counted on the folder), then unread off screen, read when opened', async () => {
-    recordThread('w1', { id: '77', title: 'fix the build', updatedAt: 1 });
-    recordThread('w1', { id: '78', title: 'quick overview', updatedAt: 2 });
+    recordThread('w1', { id: '00000077-0000-4000-8001-000000000000', title: 'fix the build', updatedAt: 1 });
+    recordThread('w1', { id: '00000078-0000-4000-8001-000000000000', title: 'quick overview', updatedAt: 2 });
     const user = userEvent.setup();
-    const { ipc, router } = mount('/workspaces/w1?conversation=78');
+    const { ipc, router } = mount('/workspaces/w1?conversation=00000078-0000-4000-8001-000000000000');
     await threadRow('fix the build');
     await waitFor(() => expect(ipc.subscriberCount()).toBeGreaterThan(0));
 
-    useActivityFeed.getState().registerTurn('t1', { workspaceId: 'w1', workspaceName: 'app', conversationId: '77' });
+    useActivityFeed.getState().registerTurn('t1', { workspaceId: 'w1', workspaceName: 'app', conversationId: '00000077-0000-4000-8001-000000000000' });
     act(() => ipc.emit({ turn_id: 't1', seq: 1, kind: 'status', payload: { phase: 'running' } }));
     await waitFor(async () => expect(glyphOf(await threadRow('fix the build'))).toBe('running'));
     expect(within(await threadRow('fix the build')).getByTestId('conversation-activity-glyph')).toHaveTextContent('Running');
@@ -108,35 +108,35 @@ describe('Local work thread activity', () => {
     expect(within(folder).getByTestId('activity-needs-you')).toHaveTextContent('1 needs you');
 
     // The turn finishes while thread 78 is open: 77 is unread, with a bold title.
-    act(() => ipc.emit({ turn_id: 't1', seq: 3, kind: 'done', payload: { committed: true, conversation_id: '77', message_ids: [], changed_files: 0 } }));
+    act(() => ipc.emit({ turn_id: 't1', seq: 3, kind: 'done', payload: { committed: true, conversation_id: '00000077-0000-4000-8001-000000000000', message_ids: [], changed_files: 0 } }));
     await waitFor(async () => expect(glyphOf(await threadRow('fix the build'))).toBe('unread'));
     expect(within(folder).queryByTestId('activity-needs-you')).toBeNull();
     expect(within(await threadRow('fix the build')).getByText('fix the build')).toHaveAttribute('data-unread', 'true');
 
     // A turn of the open thread finishes on screen: read at once.
-    useActivityFeed.getState().registerTurn('t2', { workspaceId: 'w1', workspaceName: 'app', conversationId: '78' });
+    useActivityFeed.getState().registerTurn('t2', { workspaceId: 'w1', workspaceName: 'app', conversationId: '00000078-0000-4000-8001-000000000000' });
     act(() => {
       ipc.emit({ turn_id: 't2', seq: 1, kind: 'status', payload: { phase: 'running' } });
-      ipc.emit({ turn_id: 't2', seq: 2, kind: 'done', payload: { committed: true, conversation_id: '78', message_ids: [], changed_files: 0 } });
+      ipc.emit({ turn_id: 't2', seq: 2, kind: 'done', payload: { committed: true, conversation_id: '00000078-0000-4000-8001-000000000000', message_ids: [], changed_files: 0 } });
     });
     await waitFor(async () => expect(glyphOf(await threadRow('quick overview'))).toBe('done'));
 
     // Opening 77 reads it.
     await user.click(within(await threadRow('fix the build')).getAllByRole('button')[0] as HTMLElement);
-    await waitFor(() => expect(router.state.location.search).toEqual({ conversation: '77' }));
+    await waitFor(() => expect(router.state.location.search).toEqual({ conversation: '00000077-0000-4000-8001-000000000000' }));
     await waitFor(async () => expect(glyphOf(await threadRow('fix the build'))).toBe('done'));
-    expect(useLocalThreadMarks.getState().marks['77']?.unread).toBe(false);
+    expect(useLocalThreadMarks.getState().marks['00000077-0000-4000-8001-000000000000']?.unread).toBe(false);
   });
 
   it('shows the server state of a thread copied to the cloud, from the project stream', async () => {
-    recordThread('w1', { id: '79', title: 'in the cloud', updatedAt: 3 });
-    rememberThreadUuid('w1', '79', 'u-79');
+    recordThread('w1', { id: '00000079-0000-4000-8001-000000000000', title: 'in the cloud', updatedAt: 3 });
+    rememberThreadUuid('w1', '00000079-0000-4000-8001-000000000000', 'u-79');
     mount('/workspaces');
     await threadRow('in the cloud');
-    await waitFor(() => expect(registry.getOpen().filter((source) => source.url === 'https://elitea.example/events/prompt_lib/42')).toHaveLength(1));
+    await waitFor(() => expect(registry.getOpen().filter((source) => source.url === 'https://elitea.example/events/prompt_lib/00000042-0000-4000-8001-000000000000')).toHaveLength(1));
     const at = new Date().toISOString();
     act(() => {
-      registry.emit('conversation_activity', JSON.stringify({ conversation_id: 900, conversation_uuid: 'u-79', state: 'needs_you', since: at, last_activity_at: at }));
+      registry.emit('conversation_activity', JSON.stringify({ conversation_id: '00000900-0000-4000-8001-000000000000', conversation_uuid: 'u-79', state: 'needs_you', since: at, last_activity_at: at }));
     });
     await waitFor(async () => expect(glyphOf(await threadRow('in the cloud'))).toBe('needs_you'));
   });
@@ -144,7 +144,7 @@ describe('Local work thread activity', () => {
 
 describe('the folder count and the marks', () => {
   it('counts a collapsed folder\'s threads that need the person from the feed, without its thread list', async () => {
-    recordThread('w1', { id: '77', title: 'fix the build', updatedAt: 1 });
+    recordThread('w1', { id: '00000077-0000-4000-8001-000000000000', title: 'fix the build', updatedAt: 1 });
     const user = userEvent.setup();
     const { ipc } = mount('/workspaces');
     await threadRow('fix the build');
@@ -154,7 +154,7 @@ describe('the folder count and the marks', () => {
     await user.click(within(folder).getAllByRole('button')[0] as HTMLElement);
     await waitFor(() => expect(screen.queryAllByTestId('shell-thread')).toHaveLength(0));
 
-    useActivityFeed.getState().registerTurn('t1', { workspaceId: 'w1', workspaceName: 'app', conversationId: '77' });
+    useActivityFeed.getState().registerTurn('t1', { workspaceId: 'w1', workspaceName: 'app', conversationId: '00000077-0000-4000-8001-000000000000' });
     act(() => {
       ipc.emit({ turn_id: 't1', seq: 1, kind: 'status', payload: { phase: 'running' } });
       ipc.emit({ turn_id: 't1', seq: 2, kind: 'approval_request', payload: { request_id: 'r1', tool: 'run_command', title: 'Run it', detail: '', reason: '', can_remember: false } });
@@ -178,12 +178,12 @@ describe('the folder count and the marks', () => {
 });
 
 describe('localThreadActivity', () => {
-  const turn: TrackedTurn = { turnId: 't', workspaceId: 'w1', workspaceName: 'app', conversationId: '5', phase: 'running', startedAt: 1, tool: null, steps: 0, approvals: [], commit: 'none', finished: false, changedFiles: 0 };
+  const turn: TrackedTurn = { turnId: 't', workspaceId: 'w1', workspaceName: 'app', conversationId: '00000005-0000-4000-8001-000000000000', phase: 'running', startedAt: 1, tool: null, steps: 0, approvals: [], commit: 'none', finished: false, changedFiles: 0 };
 
   it('reads running, needs you, and the unread mark', () => {
-    expect(localThreadActivity('5', undefined, { t: turn }, {}, undefined).state).toBe('running');
-    expect(localThreadActivity('5', undefined, { t: { ...turn, approvals: [{ requestId: 'r', tool: 'x', title: 'x' }] } }, {}, undefined).state).toBe('needs_you');
-    const done = localThreadActivity('5', undefined, { t: { ...turn, finished: true } }, {}, { finishedAt: 10, unread: true });
+    expect(localThreadActivity('00000005-0000-4000-8001-000000000000', undefined, { t: turn }, {}, undefined).state).toBe('running');
+    expect(localThreadActivity('00000005-0000-4000-8001-000000000000', undefined, { t: { ...turn, approvals: [{ requestId: 'r', tool: 'x', title: 'x' }] } }, {}, undefined).state).toBe('needs_you');
+    const done = localThreadActivity('00000005-0000-4000-8001-000000000000', undefined, { t: { ...turn, finished: true } }, {}, { finishedAt: 10, unread: true });
     expect(done).toMatchObject({ state: 'idle', unread: true, lastActivityAt: new Date(10).toISOString() });
     expect(localThreadActivity('6', undefined, { t: turn }, {}, undefined)).toMatchObject({ state: 'idle', unread: false });
   });

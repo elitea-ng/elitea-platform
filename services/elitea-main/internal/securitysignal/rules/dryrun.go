@@ -32,7 +32,6 @@ package rules
 import (
 	"cmp"
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"slices"
@@ -41,6 +40,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal"
 )
 
@@ -391,11 +391,22 @@ func scanType(ctx context.Context, tx pgx.Tx, typ string, since, until time.Time
 	return "", nil
 }
 
-// replayEntryOf is the entry the evaluator saw, from the stored chained
-// form. A row that does not decode is left out.
+// replayEntryOf is the entry the evaluator saw, from the stored chained form.
+// A row that does not decode is left out. So is a project's row from before the
+// switch to GUIDs: it names the project by a number, and counted without a
+// project it would add to the platform's keys. A dry run whose window reaches
+// back before the switch therefore reads only the platform's rows there.
 func replayEntryOf(eventID string, canonical []byte) (securitysignal.Entry, bool) {
-	var c securitysignal.Canonical
-	if err := json.Unmarshal(canonical, &c); err != nil {
+	c, err := securitysignal.DecodeCanonical(canonical)
+	if err != nil {
+		return securitysignal.Entry{}, false
+	}
+	var project objectids.ProjectID
+	if c.Legacy() {
+		if c.ProjectNumber != 0 {
+			return securitysignal.Entry{}, false
+		}
+	} else if project, err = objectids.ParseProjectID(c.ProjectGUID); err != nil {
 		return securitysignal.Entry{}, false
 	}
 	at, err := time.Parse(time.RFC3339Nano, c.Time)
@@ -403,7 +414,7 @@ func replayEntryOf(eventID string, canonical []byte) (securitysignal.Entry, bool
 		return securitysignal.Entry{}, false
 	}
 	return securitysignal.Entry{
-		EventID: eventID, Time: at, ProjectID: c.ProjectID, Actor: c.Actor, Target: c.Target,
+		EventID: eventID, Time: at, ProjectID: project, Actor: c.Actor, Target: c.Target,
 		Correlation: c.Correlation, ClientKeyDigest: c.ClientKeyDigest, Signal: c.Signal,
 	}, true
 }

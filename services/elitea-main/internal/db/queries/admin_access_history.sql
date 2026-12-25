@@ -88,6 +88,9 @@ WHERE (sqlc.narg(user_id)::bigint IS NULL OR elevation.user_id = sqlc.narg(user_
 -- The audit rows of the central override (R0.6), served by the partial index
 -- of shared 0292. The person filter is the writer. The reason TEXT is not
 -- selected: the history shows the reason code only.
+-- The project is the GUID of a row written after the switch (shared 0432). A row
+-- from before it holds only the old number, which names no GUID here, so it is
+-- listed without a project.
 -- name: ListAccessHistoryCentralOverrides :many
 SELECT event.id,
        event.timestamp,
@@ -101,7 +104,7 @@ SELECT event.id,
        event.http_method,
        event.http_route,
        event.status_code,
-       event.project_id,
+       event.project_guid,
        event.elevation_id,
        event.reason_code
 FROM centry.audit_events AS event

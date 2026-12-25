@@ -6,7 +6,7 @@ import { markGrantsTurnedOff } from '@/features/unattended';
 
 import type { StreamStartOutcome } from './useChatBoxHandlers.helpers';
 import { addressedField, type ResolvedTarget } from './useChatBoxSend.floor';
-import { wireId, wireIdOrNone, type ProjectId } from '@elitea/client-core/ids';
+import { hasId, parseObjectId, type ProjectId, type SkillId } from '@elitea/client-core/ids';
 
 // Derive these types through the public entity API; avoid a cross-slice deep import.
 type UploadAttachments = ReturnType<typeof useUploadAttachments>['uploadAttachments'];
@@ -15,7 +15,7 @@ export type UploadAttachmentsOutcome = Awaited<ReturnType<UploadAttachments>>;
 
 /** The conversation-lifecycle and attachment-upload slices `useChatBoxSend` adapts. */
 export interface SendDeps {
-  readonly createConversation: (input: { name: string; isPrivate: boolean; participants?: readonly unknown[]; meta?: Readonly<Record<string, unknown>> }) => Promise<{ readonly id?: string | number; readonly uuid?: string } | undefined>;
+  readonly createConversation: (input: { name: string; isPrivate: boolean; participants?: readonly unknown[]; meta?: Readonly<Record<string, unknown>> }) => Promise<{ readonly id?: string; readonly uuid?: string } | undefined>;
   readonly uploadAttachments: (input: UploadAttachmentsParams) => Promise<UploadAttachmentsOutcome>;
 }
 
@@ -104,7 +104,7 @@ function fallbackRetiredSendSettings(settings: Readonly<Record<string, unknown>>
   const cleaned = stripIncompatibleModelParams(settings, model?.supportsReasoning);
   if (model?.name === undefined) return cleaned;
   const { model_project_id: _staleProject, integration_uid: _uid, ...rest } = cleaned ?? {};
-  return withModelProject({ ...rest, model_name: model.name }, wireId(model.projectId));
+  return withModelProject({ ...rest, model_name: model.name }, model.projectId);
 }
 
 function resolveConfiguredSendLlmSettings(settings: Readonly<Record<string, unknown>>, configuredName: string, model: SendSelectedModel | null | undefined, configuredModelProjectId: ProjectId | undefined, availableModels: readonly SendModelCandidate[]): Readonly<Record<string, unknown>> | undefined {
@@ -117,7 +117,7 @@ function resolveConfiguredSendLlmSettings(settings: Readonly<Record<string, unkn
     return hasCrossProjectModel(availableModels, configuredName, configuredProject) ? settings : fallbackRetiredSendSettings(settings, model);
   }
   const cleaned = stripIncompatibleModelParams(settings, matched.supports_reasoning);
-  return cleaned?.['model_project_id'] == null ? withModelProject(cleaned, configuredModelProjectId ?? wireId(matched.project_id)) : cleaned;
+  return cleaned?.['model_project_id'] == null ? withModelProject(cleaned, configuredModelProjectId ?? matched.project_id) : cleaned;
 }
 
 export function resolveSendLlmSettings(settings: Readonly<Record<string, unknown>> | undefined, model: SendSelectedModel | null | undefined, configuredModelProjectId?: ProjectId, availableModels?: readonly SendModelCandidate[]): Readonly<Record<string, unknown>> | undefined {
@@ -127,7 +127,7 @@ export function resolveSendLlmSettings(settings: Readonly<Record<string, unknown
     return settings['model_project_id'] == null ? withModelProject(settings, configuredModelProjectId) : settings;
   }
   const cleaned = stripIncompatibleModelParams(settings, model?.supportsReasoning);
-  return model?.name === undefined ? cleaned : withModelProject(cleaned, wireId(model.projectId));
+  return model?.name === undefined ? cleaned : withModelProject(cleaned, model.projectId);
 }
 
 /** `settings` naming `projectId` as the model's project, when it is set. */
@@ -135,8 +135,7 @@ function withModelProject(
   settings: Readonly<Record<string, unknown>> | undefined,
   projectId: ProjectId | undefined,
 ): Readonly<Record<string, unknown>> | undefined {
-  // The server still reads a number here: text that is not a whole number above zero never goes out.
-  const id = wireIdOrNone(projectId);
+  const id = projectId;
   if (id === undefined) return settings;
   return { ...settings, model_project_id: id };
 }
@@ -207,15 +206,18 @@ function positiveIntegerList(raw: unknown): number[] {
 function mentionedUserIDs(raw: unknown): number[] { return positiveIntegerList(raw); }
 
 /**
- * The project skill ids as NUMBERS, each once. Anything that is not a
- * positive integer is dropped: it cannot name a skill. A list past the five a
+ * The project skill ids as GUIDs, each once. Anything that is not a GUID
+ * (an old number included) is dropped: it cannot name a skill. A list past the five a
  * turn may use is NOT cut here: the start route answers 400 and the person
  * sees the refusal, rather than a message that silently ran without a skill.
  */
-function projectSkillIDs(raw: unknown): number[] { return positiveIntegerList(raw); }
+function projectSkillIDs(raw: unknown): SkillId[] {
+  const parsed = Array.isArray(raw) ? (raw as unknown[]).map((value) => parseObjectId(value)) : [];
+  return [...new Set(parsed.filter((id): id is SkillId => id !== null))];
+}
 
 /** Project skill picks by id: an agent turn and, since skills epic 2169 (ADR-0050 amendment 1, A1.4), a model chat. */
-function projectSkillsField(ids: readonly number[]): { skills?: { source: 'project'; id: number }[] } {
+function projectSkillsField(ids: readonly SkillId[]): { skills?: { source: 'project'; id: SkillId }[] } {
   return ids.length > 0 ? { skills: ids.map((id) => ({ source: 'project' as const, id })) } : {};
 }
 
@@ -260,7 +262,7 @@ export function buildStartBody(params: StartBodyBaseParams & {
 function startBodyBase(params: StartBodyBaseParams): Record<string, unknown> {
   const { payload } = params;
   const question = typeof payload['question'] === 'string' ? payload['question'] : '';
-  const numericProjectID = wireId(params.projectId);
+  const numericProjectID = params.projectId;
   // THE @MENTIONS, which used to stop here.
   //
   // The composer resolves an `@` into `isSendingToUser`/`userIds` and puts
@@ -311,8 +313,8 @@ export function buildRegenerateBody(params: { readonly mcpTokens?: Readonly<Reco
   const edited = editedQuestionText(params.updatedItems);
   const userInput = edited ?? params.question;
   if (userInput === '' || params.questionId === '' || params.responseMessageId === '') return undefined;
-  const numericProjectID = wireIdOrNone(params.projectId);
-  if (numericProjectID === undefined) return undefined;
+  const numericProjectID = params.projectId;
+  if (!hasId(params.projectId)) return undefined;
   return {
     payload: {
       user_input: userInput,

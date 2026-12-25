@@ -45,6 +45,7 @@
 //! [`KEPT_SCREENSHOTS`] screenshots stay in the model's context
 //! ([`ScreenshotRetention`], decision 9).
 
+use elitea_object_ids::ProjectId;
 use std::collections::{HashMap, VecDeque};
 use std::fmt::Write as _;
 use std::sync::{Arc, Mutex};
@@ -71,7 +72,6 @@ use elitea_local_tools::policy::LocalWorkPolicy;
 use elitea_local_tools::session::{
     BY_PERSON, DECIDED_BY, LocalSession, declined_details, feedback_of,
 };
-use elitea_object_ids::ProjectId;
 use serde_json::{Value, json};
 
 use crate::computer_control::{ComputerControl as SessionControl, Gate};

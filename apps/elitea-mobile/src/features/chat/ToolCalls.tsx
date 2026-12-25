@@ -14,8 +14,11 @@ import { Icon, pressedOverlay, ripple, Text, uiPlatform, type IconName, type Tex
  * status as a symbol AND a word (never colour alone) and opens the call's input and output.
  */
 
-/** The tool name a parent calls a saved child agent or pipeline by. */
-const SAVED_CHILD_TOOL_NAME = /^elitea_agent_\d+_v_\d+$/;
+/**
+ * The tool name a parent calls a saved child agent or pipeline by: a digest of the two GUIDs
+ * (`SavedApplicationCallName` in elitea-main), or two numbers in a chat from before the GUIDs.
+ */
+const SAVED_CHILD_TOOL_NAME = /^elitea_agent_(?:[0-9a-f]{24}|\d+_v_\d+)$/;
 
 /**
  * "<toolkit> · <tool>". The frames' `metadata.display_name` is the TOOLKIT's
@@ -29,7 +32,7 @@ export function toolLabel(step: Pick<ToolStep, 'name' | 'displayName' | 'toolkit
   if (notFound !== null) return notFound;
   const toolkit = step.displayName ?? step.toolkit;
   // #4019: a saved child agent is called by its selector
-  // (`elitea_agent_<application>_v_<version>`), an internal id: name the agent.
+  // (`elitea_agent_<24 hex digits>`), an internal id: name the agent.
   if (SAVED_CHILD_TOOL_NAME.test(step.name)) return `Agent: ${toolkit ?? 'saved agent'}`;
   return toolkit ? `${toolkit} · ${step.name}` : step.name;
 }

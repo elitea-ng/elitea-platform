@@ -78,8 +78,8 @@ func runIdentityConditions(schema string, identity *runIdentity, args *argList) 
   AND job.capability_id=binding.capability_id AND job.input_bundle_id=binding.input_bundle_id
  JOIN %[6]s.chat_conversations conversation ON conversation.id=message_group.conversation_id
  WHERE binding.execution_id=%[1]s AND binding.client_execution_generation=%[2]s
-  AND binding.client_message_id=%[3]s AND binding.client_stream_id=conversation.uuid::text
+  AND binding.client_message_id=%[3]s AND binding.client_stream_id=conversation.id::text
   AND job.actor_id=%[4]s AND job.tenant_id=%[5]s
-  AND job.resource_project_id=%[5]s::integer AND job.projection_project_id=%[5]s::integer
+  AND job.resource_project_id=%[5]s::uuid AND job.projection_project_id=%[5]s::uuid
   AND job.capability_id IN ('agent.execute.application.v1','agent.execute.adhoc.v1'))`, executionID, generation, responseID, actorID, projectID, schema)
 }

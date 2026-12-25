@@ -7,10 +7,10 @@ import (
 	"encoding/binary"
 	"errors"
 	"regexp"
-	"strconv"
 	"strings"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	runtimev1 "github.com/elitea-ng/elitea-platform/libs/proto/gen/go/elitea/runtime/v1"
 	runtimedomain "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/runtime"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/runtimesignal"
@@ -105,8 +105,8 @@ func (s *Server) AuthorizeSandboxJob(ctx context.Context, request *runtimev1.Aut
 	if command.GetCommandType() != runtimev1.WorkerCommandTypeV1_WORKER_COMMAND_TYPE_V1_AGENT_EXECUTE_APPLICATION && command.GetCommandType() != runtimev1.WorkerCommandTypeV1_WORKER_COMMAND_TYPE_V1_AGENT_EXECUTE_ADHOC {
 		return nil, status.Error(codes.PermissionDenied, "The execution capability does not permit sandbox work.")
 	}
-	project, err := strconv.ParseInt(command.GetResourceProjectId(), 10, 32)
-	if err != nil || project <= 0 || !sandboxIdentity(command.GetTenantId()) || !sandboxIdentity(fence.ExecutionID) {
+	project, projectOK := objectids.Param[objectids.ProjectID](command.GetResourceProjectId())
+	if !projectOK || !sandboxIdentity(command.GetTenantId()) || !sandboxIdentity(fence.ExecutionID) {
 		return nil, status.Error(codes.PermissionDenied, "The sandbox execution scope is invalid.")
 	}
 	revision := uint32(1)
@@ -118,7 +118,7 @@ func (s *Server) AuthorizeSandboxJob(ctx context.Context, request *runtimev1.Aut
 	}
 	now := issuer.now().UTC()
 	claims := &runtimev1.SandboxJobGrantClaimsV1{
-		Revision: revision, CancelOnly: request.GetCancelOnly(), TenantId: command.GetTenantId(), ProjectId: int32(project), ExecutionId: fence.ExecutionID,
+		Revision: revision, CancelOnly: request.GetCancelOnly(), TenantId: command.GetTenantId(), ProjectId: project.String(), ExecutionId: fence.ExecutionID,
 		ActivationId: request.GetActivationId(), RequestDigest: append([]byte(nil), request.GetRequestDigest()...),
 		SubmitterWorkloadIdentity: peer, Audience: request.GetAudience(), IssuedAtUnixMillis: now.UnixMilli(),
 		ExpiresAtUnixMillis: now.Add(30 * time.Second).UnixMilli(), Generation: fence.Generation,
@@ -148,7 +148,7 @@ func validateAndDigestSkillScriptSpec(spec *runtimev1.SkillScriptSpecV1, cancelO
 	if cancelOnly || bundleContentOnly || hasUnknownFields(spec.ProtoReflect()) {
 		return nil, status.Error(codes.InvalidArgument, "The skill script specification is incompatible with this grant type.")
 	}
-	if spec.GetSkillVersionId() <= 0 || !isLowerHexSHA256(spec.GetManifestSha256()) ||
+	if _, ok := objectids.Param[objectids.SkillVersionID](spec.GetSkillVersionId()); !ok || !isLowerHexSHA256(spec.GetManifestSha256()) ||
 		!spec.GetEnvEmpty() || !spec.GetNetworkNone() {
 		return nil, status.Error(codes.InvalidArgument, "The skill script specification failed air-gap or manifest invariants.")
 	}

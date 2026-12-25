@@ -36,7 +36,7 @@ function applicationRow(id: string, agentsType: string | null) {
 beforeEach(() => {
   configureGeneratedClient({ baseUrl: BASE });
   server.use(
-    http.get(`${BASE}/elitea_core/applications/prompt_lib/7`, ({ request }) => {
+    http.get(`${BASE}/elitea_core/applications/prompt_lib/00000007-0000-4000-8001-000000000000`, ({ request }) => {
       const agentsType = new URL(request.url).searchParams.get('agents_type');
       return HttpResponse.json({ rows: [applicationRow(agentsType === 'pipeline' ? 'p1' : 'a1', agentsType)], total: 1 });
     }),
@@ -48,7 +48,7 @@ beforeEach(() => {
         total: 1,
       }),
     ),
-    http.get(`${BASE}/elitea_core/tools/prompt_lib/7`, () =>
+    http.get(`${BASE}/elitea_core/tools/prompt_lib/00000007-0000-4000-8001-000000000000`, () =>
       HttpResponse.json({
         rows: [
           { id: 'tk-1', type: 'github', name: 'Github', description: '', settings: {}, meta: {}, created_at: 't', author_id: 1 },
@@ -57,7 +57,7 @@ beforeEach(() => {
         total: 2,
       }),
     ),
-    http.get(`${BASE}/elitea_core/tools/prompt_lib/1`, () => HttpResponse.json({ rows: [], total: 0 })),
+    http.get(`${BASE}/elitea_core/tools/prompt_lib/00000001-0000-4000-8001-000000000000`, () => HttpResponse.json({ rows: [], total: 0 })),
   );
 });
 
@@ -69,7 +69,7 @@ describe('useChatEntityBrowser', () => {
   it('splits applications into agents/pipelines buckets by participantType', async () => {
     const { wrapper } = createWrapper();
     const { result } = renderHook(
-      () => useChatEntityBrowser({ projectId: '7', publicProjectId: '1', canListPublicAgents: false }),
+      () => useChatEntityBrowser({ projectId: '00000007-0000-4000-8001-000000000000', publicProjectId: '00000001-0000-4000-8001-000000000000', canListPublicAgents: false }),
       { wrapper },
     );
 
@@ -83,7 +83,7 @@ describe('useChatEntityBrowser', () => {
   it('splits toolkits into toolkits/mcps buckets by the mcp type predicate', async () => {
     const { wrapper } = createWrapper();
     const { result } = renderHook(
-      () => useChatEntityBrowser({ projectId: '7', publicProjectId: '1', canListPublicAgents: false }),
+      () => useChatEntityBrowser({ projectId: '00000007-0000-4000-8001-000000000000', publicProjectId: '00000001-0000-4000-8001-000000000000', canListPublicAgents: false }),
       { wrapper },
     );
 
@@ -97,7 +97,7 @@ describe('useChatEntityBrowser', () => {
   it('excludes public/marketplace pipelines from the pipelines bucket, matching the baseline (private-only submenu source)', async () => {
     const { wrapper } = createWrapper();
     const { result } = renderHook(
-      () => useChatEntityBrowser({ projectId: '7', publicProjectId: '1', canListPublicAgents: false }),
+      () => useChatEntityBrowser({ projectId: '00000007-0000-4000-8001-000000000000', publicProjectId: '00000001-0000-4000-8001-000000000000', canListPublicAgents: false }),
       { wrapper },
     );
 
@@ -110,7 +110,7 @@ describe('useChatEntityBrowser', () => {
   it('skip disables every fetch', () => {
     const { wrapper } = createWrapper();
     const { result } = renderHook(
-      () => useChatEntityBrowser({ projectId: '7', publicProjectId: '1', canListPublicAgents: false, skip: true }),
+      () => useChatEntityBrowser({ projectId: '00000007-0000-4000-8001-000000000000', publicProjectId: '00000001-0000-4000-8001-000000000000', canListPublicAgents: false, skip: true }),
       { wrapper },
     );
 

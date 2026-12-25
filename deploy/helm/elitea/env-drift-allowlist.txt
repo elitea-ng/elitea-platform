@@ -231,3 +231,11 @@ ELITEA_AUDIT_EXPORT_BACKFILL_MAX_AGE
 # --- templates/main/configmap.yaml, not from the env map; an explicit
 # --- main.env entry still wins.
 ELITEA_AUDIT_EXPORT_ADMIN_SINKS_ENABLED
+
+# --- The agent-state database (ADR-0068): read by elitea-migrate only, in the
+# --- migration and upgrade Jobs, which take it from a Secret
+# --- (deploy/helm/tests/render-upgrade.sh checks it). Main does not read it.
+AGENTSTATE_DATABASE_URL
+
+# --- Test helper of internal/infra/db/dbtest: PostgreSQL tests in CI only.
+ELITEA_TEST_USE_SERVICE_DATABASE_URL

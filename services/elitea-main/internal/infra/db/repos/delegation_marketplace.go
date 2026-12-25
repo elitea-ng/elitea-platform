@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"log/slog"
 	"slices"
-	"strconv"
 
 	"github.com/jackc/pgx/v5"
 
@@ -52,18 +51,19 @@ type CompositionApproval struct {
 const maxCompositionDepth = 5
 
 type compositionEdge struct {
-	caller, callee, calleeVersion int64
-	pipeline                      bool
+	caller, callee objectids.ApplicationID
+	calleeVersion  objectids.ApplicationVersionID
+	pipeline       bool
 }
 
 // ReconcileCompositionTx brings the grants of an installed agent's composition
 // in line with what the Marketplace change wrote. It does nothing when the
 // store has no callee reader or approver access resolver composed.
 func (s *DelegationGrants) ReconcileCompositionTx(ctx context.Context, tx pgx.Tx, in CompositionApproval) error {
-	if s == nil || s.callees == nil || s.access == nil || in.RootApplicationID <= 0 || len(in.ApproverIDs) == 0 {
+	if s == nil || s.callees == nil || s.access == nil || !in.RootApplicationID.Valid() || len(in.ApproverIDs) == 0 {
 		return nil
 	}
-	schema, err := tenantSchema(strconv.FormatInt(in.ProjectID.Int64(), 10))
+	schema, err := tenantSchema(in.ProjectID.String())
 	if err != nil {
 		return err
 	}
@@ -80,7 +80,7 @@ func (s *DelegationGrants) ReconcileCompositionTx(ctx context.Context, tx pgx.Tx
 	} else if err := orphans.Commit(ctx); err != nil {
 		return err
 	}
-	edges, err := compositionEdges(ctx, tx, schema, in.RootApplicationID.Int64())
+	edges, err := compositionEdges(ctx, tx, schema, in.RootApplicationID)
 	if err != nil {
 		return err
 	}
@@ -120,7 +120,7 @@ func (s *DelegationGrants) ReconcileCompositionTx(ctx context.Context, tx pgx.Tx
 }
 
 func (s *DelegationGrants) reconcileEdgeTx(ctx context.Context, tx pgx.Tx, schema string, in CompositionApproval, edge compositionEdge, access dg.Access, governed bool) error {
-	callee, err := s.callees.Snapshot(ctx, in.ProjectID, objectids.ApplicationIDFromInt64(edge.callee), objectids.ApplicationVersionIDFromInt64(edge.calleeVersion))
+	callee, err := s.callees.Snapshot(ctx, in.ProjectID, edge.callee, edge.calleeVersion)
 	if errors.Is(err, dg.ErrCalleeNotFound) {
 		return nil
 	}
@@ -147,7 +147,7 @@ func (s *DelegationGrants) reconcileEdgeTx(ctx context.Context, tx pgx.Tx, schem
 	switch {
 	case !found:
 		grant, err := s.ProposeTx(ctx, tx, ProposeInput{
-			ProjectID: in.ProjectID, Edge: dgEdge, CalleeVersionID: objectids.ApplicationVersionIDFromInt64(edge.calleeVersion), Requested: callee.Set,
+			ProjectID: in.ProjectID, Edge: dgEdge, CalleeVersionID: edge.calleeVersion, Requested: callee.Set,
 			Origin: in.Origin, Governed: governed, ProposedBy: proposer, NoChangeRequest: true,
 		})
 		if err != nil {
@@ -160,7 +160,7 @@ func (s *DelegationGrants) reconcileEdgeTx(ctx context.Context, tx pgx.Tx, schem
 		// The callee holds more than the grant recorded: approving the change
 		// request re-approves the edge.
 		_, err := s.reapproveTx(ctx, tx, schema, ReapproveInput{
-			ProjectID: in.ProjectID, GrantID: existing.ID, CalleeVersionID: objectids.ApplicationVersionIDFromInt64(edge.calleeVersion), Requested: callee.Set,
+			ProjectID: in.ProjectID, GrantID: existing.ID, CalleeVersionID: edge.calleeVersion, Requested: callee.Set,
 			Access: access, Origin: in.Origin, Governed: existing.Governed || governed, ProposedBy: proposer, ApprovedBy: approver,
 		})
 		return ignoreNothingToApprove2(err)
@@ -215,25 +215,25 @@ WHERE state IN ('pending', 'approved', 'stale')
 // compositionEdges lists the agent-as-tool edges below the root, breadth first
 // to maxCompositionDepth, each agent once: the `application` toolkit rows of
 // every version of the caller.
-func compositionEdges(ctx context.Context, tx pgx.Tx, schema string, root int64) ([]compositionEdge, error) {
+func compositionEdges(ctx context.Context, tx pgx.Tx, schema string, root objectids.ApplicationID) ([]compositionEdge, error) {
 	var out []compositionEdge
-	seen := map[int64]bool{root: true}
-	frontier := []int64{root}
+	seen := map[objectids.ApplicationID]bool{root: true}
+	frontier := []objectids.ApplicationID{root}
 	for depth := 0; depth < maxCompositionDepth && len(frontier) > 0; depth++ {
-		var next []int64
+		var next []objectids.ApplicationID
 		for _, caller := range frontier {
 			var pipeline bool
 			if err := tx.QueryRow(ctx, fmt.Sprintf(`
-SELECT COALESCE((SELECT agent_type = 'pipeline' FROM %s.application_versions WHERE application_id = $1 ORDER BY id LIMIT 1), false)`, schema), caller).Scan(&pipeline); err != nil {
+SELECT COALESCE((SELECT agent_type = 'pipeline' FROM %s.application_versions WHERE application_id = $1 ORDER BY created_at, id LIMIT 1), false)`, schema), caller).Scan(&pipeline); err != nil {
 				return nil, fmt.Errorf("delegation grants: read the caller type: %w", err)
 			}
 			rows, err := tx.Query(ctx, fmt.Sprintf(`
-SELECT DISTINCT (tool.settings ->> 'application_id')::bigint, (%[1]s)::bigint
+SELECT DISTINCT (tool.settings ->> 'application_id')::uuid, (%[1]s)::uuid
 FROM %[2]s.entity_tool_mapping AS mapping
 JOIN %[2]s.elitea_tools AS tool ON tool.id = mapping.tool_id
 JOIN %[2]s.application_versions AS caller_version ON caller_version.id = mapping.entity_version_id
 WHERE mapping.entity_type = 'agent' AND tool.type = 'application' AND caller_version.application_id = $1
-  AND tool.settings ->> 'application_id' ~ '^[0-9]+$' AND (%[1]s) ~ '^[0-9]+$'
+  AND tool.settings ->> 'application_id' ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' AND (%[1]s) ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
 ORDER BY 1, 2`, ApplicationToolSettingsVersionSQL, schema), caller)
 			if err != nil {
 				return nil, fmt.Errorf("delegation grants: read the composition edges: %w", err)

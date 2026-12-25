@@ -189,10 +189,10 @@ func (r *OrchestratorCapabilitiesRepository) ListActorVisibleCapabilities(
 	projectID objectids.ProjectID,
 	actorUserID int64,
 ) ([]agentexecutionapp.CapabilityEntry, error) {
-	if projectID <= 0 || actorUserID <= 0 {
+	if !projectID.Valid() || actorUserID <= 0 {
 		return nil, foldervisibility.ErrIdentity
 	}
-	schema, err := tenantSchema(strconv.FormatInt(projectID.Int64(), 10))
+	schema, err := tenantSchema(projectID.String())
 	if err != nil {
 		return nil, err
 	}
@@ -254,7 +254,7 @@ func (r *OrchestratorCapabilitiesRepository) DescribeCapability(
 	ctx context.Context,
 	req agentexecutionapp.DescribeCapabilityRequest,
 ) (agentexecutionapp.DescribeCapabilityOutcome, error) {
-	schema, err := tenantSchema(strconv.FormatInt(req.ProjectID.Int64(), 10))
+	schema, err := tenantSchema(req.ProjectID.String())
 	if err != nil {
 		return agentexecutionapp.DescribeCapabilityOutcome{}, agentexecutionapp.ErrCapabilityNotFound
 	}
@@ -301,7 +301,7 @@ func (r *OrchestratorCapabilitiesRepository) AdmitDelegatedLaunch(
 	ctx context.Context,
 	req agentexecutionapp.AdmitDelegatedLaunchRequest,
 ) (agentexecutionapp.AdmitDelegatedLaunchOutcome, error) {
-	schema, err := tenantSchema(strconv.FormatInt(req.ProjectID.Int64(), 10))
+	schema, err := tenantSchema(req.ProjectID.String())
 	if err != nil {
 		return agentexecutionapp.AdmitDelegatedLaunchOutcome{}, agentexecutionapp.ErrCapabilityNotFound
 	}
@@ -336,7 +336,7 @@ FROM %[1]s.applications AS a
 JOIN %[1]s.application_versions AS av ON av.application_id = a.id
 WHERE a.id = $1
   AND COALESCE(a.meta->>'system', '') = ''
-  AND ($2::bigint = 0 OR av.id = $2::bigint)`, schema)
+  AND ($2::uuid = '00000000-0000-0000-0000-000000000000'::uuid OR av.id = $2::uuid)`, schema)
 			args := []any{req.ID, req.VersionID}
 			if access.FolderRestrictions {
 				args = append(args, access.ActorID)
@@ -351,7 +351,7 @@ WHERE a.id = $1
         AND access.access_level = 'no_access'
   )`, schema)
 			}
-			query += " ORDER BY (CASE WHEN av.name = 'latest' THEN 0 ELSE 1 END), av.id DESC LIMIT 1"
+			query += " ORDER BY (CASE WHEN av.name = 'latest' THEN 0 ELSE 1 END), av.created_at DESC, av.id DESC LIMIT 1"
 			if err := tx.QueryRow(ctx, query, args...).Scan(&appID, &versionID, &name, &agentType, &metaJSON); err != nil {
 				if errors.Is(err, pgx.ErrNoRows) {
 					return agentexecutionapp.ErrCapabilityNotFound
@@ -376,7 +376,7 @@ WHERE a.id = $1
 			// Check retired state in elitea_lifecycle.agent_registry (fail closed on DB errors).
 			retired, retErr := r.checkRetired(ctx, req.ProjectID, []objectids.ApplicationID{appID})
 			if retErr != nil {
-				return fmt.Errorf("check retired status for capability %d: %w", appID, retErr)
+				return fmt.Errorf("check retired status for capability %s: %w", appID, retErr)
 			}
 			if retired[appID] {
 				outcome = agentexecutionapp.AdmitDelegatedLaunchOutcome{
@@ -410,8 +410,8 @@ WHERE a.id = $1
 				return errors.New("current application version details query is unavailable")
 			}
 			detailsRow, err := detailsQueries.ResolveCurrentApplicationVersionDetails(ctx, sqlcgen.ResolveCurrentApplicationVersionDetailsParams{
-				ApplicationVersionID: int32(versionID),
-				ApplicationID:        int32(appID),
+				ApplicationVersionID: versionID,
+				ApplicationID:        appID,
 			})
 			if err != nil {
 				if errors.Is(err, pgx.ErrNoRows) {
@@ -433,7 +433,7 @@ WHERE a.id = $1
 				if tool.Type != "" && tool.Type != "application" {
 					toolkitTypeSet[guardrails.CanonicalKey(tool.Type)] = struct{}{}
 				}
-				if tool.ID > 0 && tool.Type != "application" {
+				if tool.ID.Valid() && tool.Type != "application" {
 					toolkitIDs = append(toolkitIDs, tool.ID)
 				}
 			}
@@ -444,9 +444,9 @@ SELECT COUNT(*)
 FROM %[1]s.social_folder_items AS item
 JOIN %[1]s.folder_access_overrides AS access ON access.folder_id = item.folder_id
 WHERE item.entity IN ('toolkit', 'mcp')
-  AND item.entity_id = ANY($1::bigint[])
+  AND item.entity_id = ANY($1::uuid[])
   AND access.user_id = $2
-  AND access.access_level = 'no_access'`, schema), rawIDs(toolkitIDs), access.ActorID).Scan(&hiddenCount)
+  AND access.access_level = 'no_access'`, schema), toolkitIDs, access.ActorID).Scan(&hiddenCount)
 				if err != nil {
 					return err
 				}
@@ -633,7 +633,7 @@ LIMIT 64`, schema), projectID, calleeID)
 		if undefinedTable(err) {
 			return nil, nil
 		}
-		return nil, fmt.Errorf("load delegation grants for capability %d: %w", calleeID, err)
+		return nil, fmt.Errorf("load delegation grants for capability %s: %w", calleeID, err)
 	}
 	defer rows.Close()
 	type grantRecord struct {
@@ -707,8 +707,8 @@ LEFT JOIN %[1]s.tags AS t ON t.id = avta.tag_id`, schema)
   )`, schema)
 	}
 	query += where + `
-GROUP BY a.id, av.id, av.agent_type, a.name, a.description, a.shared_owner_id, av.name
-ORDER BY a.id, (CASE WHEN av.name = 'latest' THEN 0 ELSE 1 END), av.id DESC`
+GROUP BY a.id, av.id, av.agent_type, a.name, a.description, a.shared_owner_id, av.name, av.created_at
+ORDER BY a.id, (CASE WHEN av.name = 'latest' THEN 0 ELSE 1 END), av.created_at DESC, av.id DESC`
 	rows, err := tx.Query(ctx, query, args...)
 	if err != nil {
 		return nil, fmt.Errorf("list visible application capabilities: %w", err)
@@ -732,7 +732,7 @@ ORDER BY a.id, (CASE WHEN av.name = 'latest' THEN 0 ELSE 1 END), av.id DESC`
 			trust = "untrusted"
 		}
 		out = append(out, agentexecutionapp.CapabilityEntry{
-			ID: id.Int64(), VersionID: versionID.Int64(), Kind: kind, Name: name, Tags: tags, Summary: summary, Trust: trust,
+			ID: objectids.ObjectID(id), VersionID: objectids.ObjectID(versionID), Kind: kind, Name: name, Tags: tags, Summary: summary, Trust: trust,
 		})
 	}
 	return out, rows.Err()
@@ -802,12 +802,12 @@ WHERE LOWER(COALESCE(sv.meta ->> 'disable_model_invocation', sv.meta ->> 'disabl
   )`, schema, len(args))
 	}
 	query += `
-GROUP BY s.id, sv.id, s.name, s.description, sv.meta, sv.instructions`
+GROUP BY s.id, sv.id, s.name, s.description, sv.meta, sv.instructions, sv.created_at`
 	if hasTrust {
 		query += `, st.id`
 	}
 	query += `
-ORDER BY s.id, (CASE WHEN sv.name = 'base' THEN 0 ELSE 1 END), sv.id DESC`
+ORDER BY s.id, (CASE WHEN sv.name = 'base' THEN 0 ELSE 1 END), sv.created_at DESC, sv.id DESC`
 	rows, err := tx.Query(ctx, query, args...)
 	if err != nil {
 		return nil, fmt.Errorf("list visible skill capabilities: %w", err)
@@ -825,7 +825,7 @@ ORDER BY s.id, (CASE WHEN sv.name = 'base' THEN 0 ELSE 1 END), sv.id DESC`
 			return nil, err
 		}
 		out = append(out, agentexecutionapp.CapabilityEntry{
-			ID: id.Int64(), VersionID: versionID.Int64(), Kind: "skill", Name: name, Tags: tags, Summary: summary, Trust: tr,
+			ID: objectids.ObjectID(id), VersionID: objectids.ObjectID(versionID), Kind: "skill", Name: name, Tags: tags, Summary: summary, Trust: tr,
 		})
 	}
 	return out, rows.Err()
@@ -855,7 +855,7 @@ WHERE tool.type <> 'application'`, schema)
         AND access.access_level = 'no_access'
   )`, schema)
 	}
-	query += " ORDER BY tool.id"
+	query += " ORDER BY tool.created_at, tool.id"
 	rows, err := tx.Query(ctx, query, args...)
 	if err != nil {
 		return nil, fmt.Errorf("list visible toolkit capabilities: %w", err)
@@ -869,7 +869,7 @@ WHERE tool.type <> 'application'`, schema)
 			return nil, err
 		}
 		out = append(out, agentexecutionapp.CapabilityEntry{
-			ID: id.Int64(), Kind: "toolkit", Name: name, Tags: []string{tkType}, Summary: desc, Trust: "not_required",
+			ID: objectids.ObjectID(id), Kind: "toolkit", Name: name, Tags: []string{tkType}, Summary: desc, Trust: "not_required",
 		})
 	}
 	return out, rows.Err()
@@ -890,7 +890,7 @@ FROM %[1]s.applications AS a
 JOIN %[1]s.application_versions AS av ON av.application_id = a.id
 WHERE a.id = $1
   AND COALESCE(a.meta->>'system', '') = ''
-  AND ($2::bigint = 0 OR av.id = $2::bigint)`, schema)
+  AND ($2::uuid = '00000000-0000-0000-0000-000000000000'::uuid OR av.id = $2::uuid)`, schema)
 	args := []any{req.ID, req.VersionID, req.ProjectID}
 	if access.FolderRestrictions {
 		args = append(args, access.ActorID)
@@ -905,7 +905,7 @@ WHERE a.id = $1
         AND access.access_level = 'no_access'
   )`, schema)
 	}
-	query += " ORDER BY (CASE WHEN av.name = 'latest' THEN 0 ELSE 1 END), av.id DESC LIMIT 1"
+	query += " ORDER BY (CASE WHEN av.name = 'latest' THEN 0 ELSE 1 END), av.created_at DESC, av.id DESC LIMIT 1"
 	var (
 		appID                 objectids.ApplicationID
 		versionID             objectids.ApplicationVersionID
@@ -931,7 +931,7 @@ SELECT t.name, t.type
 FROM %[1]s.entity_tool_mapping AS m
 JOIN %[1]s.elitea_tools AS t ON t.id = m.tool_id
 WHERE m.entity_type = 'agent' AND m.entity_version_id = $1
-ORDER BY t.id`, schema), versionID)
+ORDER BY t.created_at, t.id`, schema), versionID)
 	if err == nil {
 		defer tkRows.Close()
 		for tkRows.Next() {
@@ -966,8 +966,8 @@ ORDER BY id`, schema), versionID)
 	}
 	_ = json.Unmarshal(metaJSON, &meta)
 	spec := map[string]any{
-		"id":          appID.Int64(),
-		"version_id":  versionID.Int64(),
+		"id":          appID,
+		"version_id":  versionID,
 		"kind":        kind,
 		"name":        name,
 		"description": desc,
@@ -1026,7 +1026,7 @@ ORDER BY id`, schema), versionID)
 		trust = "untrusted"
 	}
 	return agentexecutionapp.DescribeCapabilityOutcome{
-		ID: appID.Int64(), VersionID: versionID.Int64(), Kind: kind, Name: name, Trust: trust, SpecJSON: specJSON,
+		ID: objectids.ObjectID(appID), VersionID: objectids.ObjectID(versionID), Kind: kind, Name: name, Trust: trust, SpecJSON: specJSON,
 	}, nil
 }
 
@@ -1042,7 +1042,7 @@ SELECT s.id, sv.id, s.name, COALESCE(s.description, ''), COALESCE(sv.instruction
 FROM %[1]s.skills AS s
 JOIN %[1]s.skill_versions AS sv ON sv.skill_id = s.id
 WHERE s.id = $1
-  AND ($2::bigint = 0 OR sv.id = $2::bigint)`, schema)
+  AND ($2::uuid = '00000000-0000-0000-0000-000000000000'::uuid OR sv.id = $2::uuid)`, schema)
 	frozenFilter, err := frozenSkillVersionFilter(ctx, tx, schema, "sv")
 	if err != nil {
 		return agentexecutionapp.DescribeCapabilityOutcome{}, err
@@ -1062,7 +1062,7 @@ WHERE s.id = $1
         AND access.access_level = 'no_access'
   )`, schema)
 	}
-	query += " ORDER BY (CASE WHEN sv.name = 'base' THEN 0 ELSE 1 END), sv.id DESC LIMIT 1"
+	query += " ORDER BY (CASE WHEN sv.name = 'base' THEN 0 ELSE 1 END), sv.created_at DESC, sv.id DESC LIMIT 1"
 	var (
 		skillID                  objectids.SkillID
 		versionID                objectids.SkillVersionID
@@ -1075,7 +1075,7 @@ WHERE s.id = $1
 	var meta map[string]any
 	_ = json.Unmarshal(metaJSON, &meta)
 	trust := "trusted"
-	if parentProj, ok := meta["parent_project_id"]; ok && parentProj != nil && fmt.Sprint(parentProj) != "" && fmt.Sprint(parentProj) != strconv.FormatInt(req.ProjectID.Int64(), 10) {
+	if parentProj, ok := meta["parent_project_id"]; ok && parentProj != nil && fmt.Sprint(parentProj) != "" && fmt.Sprint(parentProj) != req.ProjectID.String() {
 		var hasTrust bool
 		if err := tx.QueryRow(ctx, `SELECT to_regclass($1) IS NOT NULL`, schema+".skill_trust").Scan(&hasTrust); err != nil {
 			return agentexecutionapp.DescribeCapabilityOutcome{}, err
@@ -1095,8 +1095,8 @@ SELECT COUNT(*) FROM %s.skill_trust WHERE skill_id = $1 AND revision = $2 AND re
 		}
 	}
 	spec := map[string]any{
-		"id":            skillID.Int64(),
-		"version_id":    versionID.Int64(),
+		"id":            skillID,
+		"version_id":    versionID,
 		"kind":          "skill",
 		"name":          name,
 		"description":   desc,
@@ -1112,7 +1112,7 @@ SELECT COUNT(*) FROM %s.skill_trust WHERE skill_id = $1 AND revision = $2 AND re
 		return agentexecutionapp.DescribeCapabilityOutcome{}, err
 	}
 	return agentexecutionapp.DescribeCapabilityOutcome{
-		ID: skillID.Int64(), VersionID: versionID.Int64(), Kind: "skill", Name: name, Trust: trust, SpecJSON: specJSON,
+		ID: objectids.ObjectID(skillID), VersionID: objectids.ObjectID(versionID), Kind: "skill", Name: name, Trust: trust, SpecJSON: specJSON,
 	}, nil
 }
 
@@ -1159,7 +1159,7 @@ WHERE tool.id = $1 AND tool.type <> 'application'`, schema)
 		selected = append(selected, map[string]any{"name": tName})
 	}
 	specJSON, err := json.Marshal(map[string]any{
-		"id":             id.Int64(),
+		"id":             id,
 		"kind":           "toolkit",
 		"name":           name,
 		"toolkit_type":   tkType,
@@ -1170,7 +1170,7 @@ WHERE tool.id = $1 AND tool.type <> 'application'`, schema)
 		return agentexecutionapp.DescribeCapabilityOutcome{}, err
 	}
 	return agentexecutionapp.DescribeCapabilityOutcome{
-		ID: id.Int64(), Kind: "toolkit", Name: name, Trust: "not_required", SpecJSON: specJSON,
+		ID: objectids.ObjectID(id), Kind: "toolkit", Name: name, Trust: "not_required", SpecJSON: specJSON,
 	}, nil
 }
 

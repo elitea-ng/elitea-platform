@@ -52,7 +52,7 @@ type storedRunSteps struct {
 }
 
 func (s *storedRunSteps) RunContext(_ context.Context, executionID string, _ uint64) (runevidence.RunContext, error) {
-	return runevidence.RunContext{RunID: executionID, ProjectID: 1}, nil
+	return runevidence.RunContext{RunID: executionID, ProjectID: objectids.ProjectIDFromTestNumber(1)}, nil
 }
 
 func (s *storedRunSteps) StoredStepIDs(context.Context, string, []string) (map[string]bool, error) {
@@ -107,9 +107,9 @@ type oneCaseRun struct {
 }
 
 func (r *oneCaseRun) run() evaluation.Run {
-	application, version, author := 4, 9, 7
+	author := 7
 	return evaluation.Run{
-		ID: "8", DatasetID: "5", ApplicationID: new(objectids.ApplicationIDFromInt64(int64(application))), ApplicationVersionID: new(objectids.ApplicationVersionIDFromInt64(int64(version))), CreatedBy: &author,
+		ID: "8", DatasetID: "5", ApplicationID: new(objectids.ApplicationIDFromTestNumber(4)), ApplicationVersionID: new(objectids.ApplicationVersionIDFromTestNumber(9)), CreatedBy: &author,
 		Status: evaluation.RunStatusRunning, ExecutionMode: evaluation.ExecutionModeRuntimePlane,
 		Progress: evaluation.RunProgress{Total: 1},
 		Snapshot: evaluation.RunSnapshot{
@@ -141,7 +141,7 @@ func (r *oneCaseRun) FinishRun(context.Context, string, string, string, *float64
 }
 
 func (r *oneCaseRun) AgentVersion(context.Context, string, objectids.ApplicationVersionID) (evaluation.AgentVersion, error) {
-	return evaluation.AgentVersion{ID: 9}, nil
+	return evaluation.AgentVersion{ID: objectids.ApplicationVersionIDFromTestNumber(9)}, nil
 }
 
 func (r *oneCaseRun) DatasetCases(context.Context, string, string) ([]evaluation.DatasetCase, error) {
@@ -183,7 +183,7 @@ func TestTheWorkersRunStepsReachTheStoredCaseResult(t *testing.T) {
 	repo := &oneCaseRun{}
 	evaluation.NewOrchestrator(repo, fixedJudge{}, nil, nil).
 		WithAgentRunner(runtimeplane.New(completedTurn{}, completedTurn{}, nil, store, nil, nil)).
-		Execute(context.Background(), evaluation.RunRef{ProjectID: "1", RunID: "8"})
+		Execute(context.Background(), evaluation.RunRef{ProjectID: "00000000-0000-0000-0000-000000000001", RunID: "8"})
 	if len(repo.results) != 1 {
 		t.Fatalf("stored results: %+v", repo.results)
 	}

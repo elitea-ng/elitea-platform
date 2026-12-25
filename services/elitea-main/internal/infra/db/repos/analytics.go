@@ -127,6 +127,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/analytics"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/tenantschema"
 )
@@ -276,17 +277,12 @@ func missingRelation(err error) bool {
 	}
 }
 
-// projectID parses the path segment once, so a malformed id fails as a bad
-// REQUEST rather than as a database error — the API layer maps ErrBadProject to
-// 400. It was a plain fmt.Errorf first, which reached writeRepoFailure, matched
-// no branch there and answered `500 {"code":"query_failed"}`: the server taking
-// the blame for a value the caller sent, and inviting a retry that cannot
-// succeed. /analytics_costs answers 400 for the same input.
-func projectID(params analytics.QueryParams) (int64, error) {
-	id, err := strconv.ParseInt(params.ProjectID, 10, 64)
-	if err != nil || id < 1 {
-		return 0, analytics.BadProjectError(params.ProjectID)
-	}
+// projectID parses the path segment once. Text that is not a project GUID (a
+// number, upper case, empty) reads as the nil GUID, which no project holds, so
+// the answer is the one for an unknown project and never a separate 400
+// (ADR-0068). The error stays in the signature for the callers.
+func projectID(params analytics.QueryParams) (objectids.ProjectID, error) {
+	id, _ := objectids.Param[objectids.ProjectID](params.ProjectID)
 	return id, nil
 }
 
@@ -555,7 +551,7 @@ func (r *AnalyticsRepo) GetAgentAnalytics(ctx context.Context, params analytics.
 // project's llm_calls tile and never will be — most /llm traffic is not made
 // from a runtime execution — so publishing only the attributed side would leave
 // an operator reconciling a breakdown against a total it was never part of.
-func agentAttribution(ctx context.Context, q analyticsQuerier, id int64, params analytics.QueryParams) (attributed, unattributed int64, err error) {
+func agentAttribution(ctx context.Context, q analyticsQuerier, id objectids.ProjectID, params analytics.QueryParams) (attributed, unattributed int64, err error) {
 	query := `
 SELECT count(*) FILTER (WHERE l.execution_id IS NOT NULL AND EXISTS (
            SELECT 1 FROM elitea_runtime.execution_jobs AS j
@@ -602,8 +598,8 @@ WHERE l.project_id = $1
 // actor, when not zero, keeps only the calls that person made (the Users tab's
 // detail); zero reads every caller, as the Agents tab does. human is
 // humanCallFilter's fragment for the detail, "" for the Agents tab.
-func agentUsage(ctx context.Context, q analyticsQuerier, id int64, params analytics.QueryParams, actor int64, human string) ([]analytics.AgentAnalytics, bool, error) {
-	schema := tenantschema.QuoteIntOrInvalid(id)
+func agentUsage(ctx context.Context, q analyticsQuerier, id objectids.ProjectID, params analytics.QueryParams, actor int64, human string) ([]analytics.AgentAnalytics, bool, error) {
+	schema := tenantschema.QuoteOrInvalid(id.String())
 
 	// The chat projection is REQUIRED — without it there is no execution-to-agent
 	// mapping at all. chat_message_group and chat_participants are created by
@@ -670,7 +666,7 @@ WITH attributed AS (
       ON author.id = g.author_participant_id
      AND author.entity_name = 'application'
     WHERE g.task_id IN (SELECT execution_id FROM attributed)
-      AND author.entity_meta ->> 'id' ~ '^[1-9][0-9]*$'
+      AND author.entity_meta ->> 'id' ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
     ORDER BY g.task_id, g.id
 )
 SELECT agent.application_id,
@@ -686,7 +682,7 @@ SELECT agent.application_id,
 FROM agent
 JOIN attributed ON attributed.execution_id = agent.execution_id
 LEFT JOIN ` + schema + `.applications AS app
-       ON app.id = agent.application_id::integer
+       ON app.id = agent.application_id::uuid
 GROUP BY agent.application_id, coalesce(app.name, '')
 ORDER BY sum(attributed.requests) DESC, agent.application_id ASC
 LIMIT $4`
@@ -857,7 +853,7 @@ WHERE target_kind = 'shared' AND version = $1`, toolCallRecordsMigration).Scan(&
 //
 // actor, when not zero, keeps only the calls run for that person
 // (actor_user_id); zero reads every call, as the Tools tab does.
-func toolUsage(ctx context.Context, q analyticsQuerier, id int64, params analytics.QueryParams, actor int64) ([]analytics.ToolAnalytics, bool, error) {
+func toolUsage(ctx context.Context, q analyticsQuerier, id objectids.ProjectID, params analytics.QueryParams, actor int64) ([]analytics.ToolAnalytics, bool, error) {
 	rows, err := q.Query(ctx, `
 SELECT coalesce(r.toolkit_id::text, ''),
        coalesce(r.toolkit_name, ''),
@@ -924,7 +920,7 @@ type analyticsQuerier interface {
 // rather than of the project — shares adding to 100% over a subset, beside a
 // `llm_calls` tile carrying the true total, with nothing on screen explaining
 // the disagreement.
-func modelUsage(ctx context.Context, q analyticsQuerier, id int64, params analytics.QueryParams) ([]analytics.ModelUsage, bool, error) {
+func modelUsage(ctx context.Context, q analyticsQuerier, id objectids.ProjectID, params analytics.QueryParams) ([]analytics.ModelUsage, bool, error) {
 	const query = `
 SELECT model,
        provider,
@@ -969,7 +965,7 @@ LIMIT $4`
 //
 // The day's active users drop the calls of unattended runs (human); its
 // calls and tokens keep them, like the window totals.
-func dailyActivity(ctx context.Context, q analyticsQuerier, id int64, params analytics.QueryParams, human string) ([]analytics.DailyPoint, error) {
+func dailyActivity(ctx context.Context, q analyticsQuerier, id objectids.ProjectID, params analytics.QueryParams, human string) ([]analytics.DailyPoint, error) {
 	query := `
 SELECT to_char(date_trunc('day', occurred_at AT TIME ZONE 'UTC'), 'YYYY-MM-DD'),
        count(*)::bigint,
@@ -1006,7 +1002,7 @@ ORDER BY 1`
 // appears here — and on the Overview leaderboard — for calls a cron job made.
 // Their figures here are the calls they made themselves; the unattended calls
 // are reported under UsageSummary.Automated.
-func userActivity(ctx context.Context, q analyticsQuerier, id int64, params analytics.QueryParams, limit int, human string) ([]analytics.UserActivity, error) {
+func userActivity(ctx context.Context, q analyticsQuerier, id objectids.ProjectID, params analytics.QueryParams, limit int, human string) ([]analytics.UserActivity, error) {
 	query := `
 SELECT user_id,
        count(*)::bigint,
@@ -1247,7 +1243,7 @@ WHERE u.id = ANY($1)`
 // a different corpus. When it is absent the caller omits total_project_users
 // and adoption_rate entirely rather than reporting a rate over a denominator it
 // invented.
-func projectAdoption(ctx context.Context, q analyticsQuerier, id int64, params analytics.QueryParams, human string) (members, active int64, ok bool, err error) {
+func projectAdoption(ctx context.Context, q analyticsQuerier, id objectids.ProjectID, params analytics.QueryParams, human string) (members, active int64, ok bool, err error) {
 	// The two variants differ only in the SYSTEM-USER filter.
 	//
 	// Every project provisions a system account of its own and grants it a
@@ -1363,7 +1359,7 @@ func checkRelations(ctx context.Context, q analyticsQuerier, names ...string) (b
 // 6879 is for the call figures, and this tab is not a call figure. A client
 // that sends every request to a wrong path, or whose /llm/v1/models or
 // count_tokens calls fail, has a real fault, and this is the only view of it.
-func projectHealth(ctx context.Context, q analyticsQuerier, id int64, params analytics.QueryParams) (*analytics.Health, error) {
+func projectHealth(ctx context.Context, q analyticsQuerier, id objectids.ProjectID, params analytics.QueryParams) (*analytics.Health, error) {
 	health := &analytics.Health{
 		ByErrorCode: []analytics.ErrorCodeCount{},
 		ByModel:     []analytics.ModelHealth{},
@@ -1427,7 +1423,7 @@ func ratePercent(part, whole int64) float64 {
 // no listed classification with nothing saying why. One row over the cap is
 // requested so "there is more" is a fact rather than a guess from
 // `len(rows) == limit`.
-func healthByErrorCode(ctx context.Context, q analyticsQuerier, id int64, params analytics.QueryParams) ([]analytics.ErrorCodeCount, bool, error) {
+func healthByErrorCode(ctx context.Context, q analyticsQuerier, id objectids.ProjectID, params analytics.QueryParams) ([]analytics.ErrorCodeCount, bool, error) {
 	const query = `
 SELECT CASE WHEN error_code = '' THEN 'unclassified' ELSE error_code END,
        count(*)::bigint
@@ -1477,7 +1473,7 @@ LIMIT $4`
 // Rows with no resolved model are excluded for the reason modelUsage gives —
 // they are real traffic but not a model's, and a nameless row is not something
 // an operator can act on. The headline totals still count them.
-func healthByModel(ctx context.Context, q analyticsQuerier, id int64, params analytics.QueryParams) ([]analytics.ModelHealth, error) {
+func healthByModel(ctx context.Context, q analyticsQuerier, id objectids.ProjectID, params analytics.QueryParams) ([]analytics.ModelHealth, error) {
 	const query = `
 SELECT provider,
        model,
@@ -1522,7 +1518,7 @@ LIMIT $4`
 // bucket follows the connection's inherited TimeZone, and the same window
 // bucketed on a differently-configured server shifts the chart by a column with
 // nothing to show for it.
-func healthDaily(ctx context.Context, q analyticsQuerier, id int64, params analytics.QueryParams) ([]analytics.DailyHealth, error) {
+func healthDaily(ctx context.Context, q analyticsQuerier, id objectids.ProjectID, params analytics.QueryParams) ([]analytics.DailyHealth, error) {
 	const query = `
 SELECT to_char(date_trunc('day', occurred_at AT TIME ZONE 'UTC'), 'YYYY-MM-DD'),
        count(*)::bigint,

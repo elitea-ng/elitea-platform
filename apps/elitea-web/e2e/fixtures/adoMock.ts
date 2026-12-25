@@ -36,7 +36,7 @@ export const ADO_PROJECT = 'E2E';
 export const ADO_WIKI = 'e2ewiki';
 
 export const MOCK_MODEL = process.env['E2E_MOCK_MODEL'] ?? 'vllm/E2E-MOCK-MODEL';
-export const START_RE = /\/elitea_core\/messages\/prompt_lib\/(\d+)\/[0-9a-f-]+/;
+export const START_RE = /\/elitea_core\/messages\/prompt_lib\/([0-9a-f-]{36})\/[0-9a-f-]+/;
 
 /**
  * Why the ADO image cases are parked (`test.fixme`) since the Python worker
@@ -251,8 +251,8 @@ export async function createAdoAgent(page: Page, label: string, spec: AdoToolkit
       `${API_BASE}/elitea_core/tool/prompt_lib/${projectId}/${id}`,
       {
         data: {
-          entity_version_id: Number(agent.versionId),
-          entity_id: Number(agent.id),
+          entity_version_id: agent.versionId,
+          entity_id: agent.id,
           entity_type: 'agent',
           has_relation: true,
         },
@@ -293,7 +293,7 @@ export async function createAdoAgent(page: Page, label: string, spec: AdoToolkit
       data: [
         {
           entity_name: 'application',
-          entity_meta: { id: agent.id, project_id: Number(projectId), name: agentName },
+          entity_meta: { id: agent.id, project_id: projectId, name: agentName },
           entity_settings: { version_id: agent.versionId },
         },
         { entity_name: 'user', entity_meta: { id: Number(caller.id) } },

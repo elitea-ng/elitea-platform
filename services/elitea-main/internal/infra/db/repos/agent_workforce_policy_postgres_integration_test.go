@@ -29,7 +29,7 @@ func onPolicy(t *testing.T, store *AgentWorkforce, mutate func(*agentworkforce.P
 	t.Helper()
 	policy := agentworkforce.DefaultPolicy()
 	mutate(&policy)
-	saved, err := store.SetPolicy(context.Background(), objectids.ProjectID(wfProject), managerActor(wfManager), policy)
+	saved, err := store.SetPolicy(context.Background(), wfProject, managerActor(wfManager), policy)
 	if err != nil {
 		t.Fatalf("set the policy: %v", err)
 	}
@@ -55,8 +55,8 @@ func seedHireProposal(t *testing.T, pool *pgxpool.Pool, n int, tools []string, c
 	if err := pool.QueryRow(context.Background(), `
 INSERT INTO elitea_lifecycle.agent_proposals
     (project_id, proposer_application_id, proposed_for_user_id, execution_id, ephemeral_agent_id, spec_digest, rationale, draft)
-VALUES (1, $1, $2, $3, $4, $5, 'It works.', $6::jsonb) RETURNING id`,
-		policyProposer, wfOwner, fmt.Sprintf("exec-hire-%d", n), fmt.Sprintf("a_%08x", n), digest, draft).Scan(&id); err != nil {
+VALUES ('00000000-0000-4000-8000-000000000001', $1, $2, $3, $4, $5, 'It works.', $6::jsonb) RETURNING id`,
+		wfApp(policyProposer), wfOwner, fmt.Sprintf("exec-hire-%d", n), fmt.Sprintf("a_%08x", n), digest, draft).Scan(&id); err != nil {
 		t.Fatalf("seed the proposal: %v", err)
 	}
 	for i := range completed + failed {
@@ -68,21 +68,21 @@ VALUES (1, $1, $2, $3, $4, $5, 'It works.', $6::jsonb) RETURNING id`,
 INSERT INTO elitea_runtime.ephemeral_agents
     (execution_id, agent_id, command_id, generation, project_id, parent_application_id, parent_call_id, ordinal,
      profile_digest, status, started_at)
-VALUES ($1, $2, 'cmd', 1, 1, $3, 'call', 1, $4, $5, now())`,
-			fmt.Sprintf("exec-spawn-%d-%d", n, i), fmt.Sprintf("a_%08x", i), policyProposer, digest, status)
+VALUES ($1, $2, 'cmd', 1, '00000000-0000-4000-8000-000000000001', $3, 'call', 1, $4, $5, now())`,
+			fmt.Sprintf("exec-spawn-%d-%d", n, i), fmt.Sprintf("a_%08x", i), wfApp(policyProposer), digest, status)
 	}
 	return id
 }
 
 // seedHeartbeat seeds an enabled heartbeat row (#1618) for app and returns
 // a probe of it: the policy retires through the ladder, which stops it.
-func seedHeartbeat(t *testing.T, pool *pgxpool.Pool, app int64) func() bool {
+func seedHeartbeat(t *testing.T, pool *pgxpool.Pool, app objectids.ApplicationID) func() bool {
 	t.Helper()
-	wfExec(t, pool, `INSERT INTO p_1.agent_heartbeat_settings (application_id, enabled, owner_user_id) VALUES ($1, true, 4)`, app)
+	wfExec(t, pool, `INSERT INTO p_00000000000040008000000000000001.agent_heartbeat_settings (application_id, enabled, owner_user_id) VALUES ($1, true, 4)`, app)
 	return func() bool {
 		t.Helper()
 		var enabled bool
-		if err := pool.QueryRow(context.Background(), `SELECT enabled FROM p_1.agent_heartbeat_settings WHERE application_id = $1`, app).Scan(&enabled); err != nil {
+		if err := pool.QueryRow(context.Background(), `SELECT enabled FROM p_00000000000040008000000000000001.agent_heartbeat_settings WHERE application_id = $1`, app).Scan(&enabled); err != nil {
 			t.Fatal(err)
 		}
 		return enabled
@@ -91,36 +91,46 @@ func seedHeartbeat(t *testing.T, pool *pgxpool.Pool, app int64) func() bool {
 
 func actionsOf(t *testing.T, store *AgentWorkforce, filter ActionFilter) []AutomaticAction {
 	t.Helper()
-	rows, _, err := store.ListAutomaticActions(context.Background(), objectids.ProjectID(wfProject), filter)
+	rows, _, err := store.ListAutomaticActions(context.Background(), wfProject, filter)
 	if err != nil {
 		t.Fatal(err)
 	}
 	return rows
 }
 
+// wfMember makes the person a member of the workforce project (the user, the
+// project's viewer role, and the membership). An agent whose owners are not
+// members is an orphan; the converted catalogue has the membership tables.
+func wfMember(t *testing.T, pool *pgxpool.Pool, user int64) {
+	t.Helper()
+	wfExec(t, pool, `INSERT INTO public.auth_core__user (id, email, name) VALUES ($1, $2, 'Member')
+ON CONFLICT (id) DO NOTHING`, user, fmt.Sprintf("wf-member-%d@example.test", user))
+	wfExec(t, pool, `INSERT INTO public.auth_core__project_role (project_id, name) VALUES ($1, 'viewer') ON CONFLICT DO NOTHING`, wfProject)
+	wfExec(t, pool, `INSERT INTO public.auth_core__project_user_role (project_id, user_id, role_id)
+SELECT $1, $2, id FROM public.auth_core__project_role WHERE project_id = $1 AND name = 'viewer'`, wfProject, user)
+}
+
 func seedPolicyBase(t *testing.T, pool *pgxpool.Pool) {
 	t.Helper()
-	seedCurrentAgentContinuationSchema(t, pool)
-	wfExec(t, pool, `ALTER TABLE p_1.applications ADD COLUMN IF NOT EXISTS icon varchar,
+	seedCurrentAgentContinuationSchemaIn(t, pool, auditedProject)
+	wfExec(t, pool, `ALTER TABLE p_00000000000040008000000000000001.applications ADD COLUMN IF NOT EXISTS icon varchar,
     ADD COLUMN IF NOT EXISTS meta jsonb NOT NULL DEFAULT '{}'::jsonb,
     ADD COLUMN IF NOT EXISTS created_at timestamp NOT NULL DEFAULT (now() AT TIME ZONE 'UTC'),
-    ADD COLUMN IF NOT EXISTS updated_at timestamp,
-    ADD COLUMN IF NOT EXISTS uuid uuid DEFAULT gen_random_uuid()`)
+    ADD COLUMN IF NOT EXISTS updated_at timestamp`)
 	// The hire writes through the create route's path (#1877), which writes
 	// the avatar pack column too.
-	wfExec(t, pool, `ALTER TABLE p_1.application_versions ADD COLUMN IF NOT EXISTS soul jsonb,
+	wfExec(t, pool, `ALTER TABLE p_00000000000040008000000000000001.application_versions ADD COLUMN IF NOT EXISTS soul jsonb,
     ADD COLUMN IF NOT EXISTS avatar_pack jsonb`)
-	wfExec(t, pool, `ALTER TABLE p_1.application_versions ALTER COLUMN uuid SET DEFAULT gen_random_uuid()`)
 }
 
 func TestWorkforcePolicyIsOffByDefaultAndOnlyAManagerSetsIt(t *testing.T) {
-	pool := newMigratedPostgresIntegrationPool(t)
+	pool := newAuditedPool(t)
 	seedPolicyBase(t, pool)
 	now := time.Now().UTC()
 	store := workforceStore(t, pool, &now)
 	ctx := context.Background()
 
-	policy, err := store.Policy(ctx, objectids.ProjectID(wfProject))
+	policy, err := store.Policy(ctx, wfProject)
 	if err != nil || policy.Saved || policy.AutoHireEnabled || policy.AutoDismissEnabled || len(policy.DefaultRules) != 4 {
 		t.Fatalf("default: %+v %v", policy, err)
 	}
@@ -130,7 +140,7 @@ func TestWorkforcePolicyIsOffByDefaultAndOnlyAManagerSetsIt(t *testing.T) {
 	seedHireProposal(t, pool, 1, []string{"github/read_file"}, 5, 0)
 	const app int64 = 991751
 	seedWorkforceAgent(t, pool, app, "low", `{}`)
-	wfExec(t, pool, `INSERT INTO elitea_lifecycle.agent_scorecards (project_id, application_id, day, breaker_trips_7d) VALUES (1, $1, current_date, 9)`, app)
+	wfExec(t, pool, `INSERT INTO elitea_lifecycle.agent_scorecards (project_id, application_id, day, breaker_trips_7d) VALUES ('00000000-0000-4000-8000-000000000001', $1, current_date, 9)`, wfApp(app))
 	summary, err := store.WorkforcePolicyPass(ctx)
 	if err != nil || summary.Projects != 0 || summary.Hired != 0 || summary.Applied != 0 {
 		t.Fatalf("pass with no policy: %+v %v", summary, err)
@@ -142,18 +152,18 @@ func TestWorkforcePolicyIsOffByDefaultAndOnlyAManagerSetsIt(t *testing.T) {
 		t.Fatalf("something automatic happened: proposals=%d actions=%d", proposals, actions)
 	}
 
-	if _, err := store.SetPolicy(ctx, objectids.ProjectID(wfProject), WorkforceActor{UserID: wfOwner}, agentworkforce.DefaultPolicy()); refusalCode(err) != agentworkforce.ForbiddenCode {
+	if _, err := store.SetPolicy(ctx, wfProject, WorkforceActor{UserID: wfOwner}, agentworkforce.DefaultPolicy()); refusalCode(err) != agentworkforce.ForbiddenCode {
 		t.Fatalf("a non-manager set the policy: %v", err)
 	}
 	bad := agentworkforce.DefaultPolicy()
 	bad.Rules = []agentworkforce.Rule{{ID: "x", Conditions: []agentworkforce.Condition{{Metric: "runs_30d", Op: ">=", Value: 1}}, Stage: agentworkforce.StageDelete}}
-	if _, err := store.SetPolicy(ctx, objectids.ProjectID(wfProject), managerActor(wfManager), bad); refusalCode(err) != agentworkforce.PolicyInvalidCode {
+	if _, err := store.SetPolicy(ctx, wfProject, managerActor(wfManager), bad); refusalCode(err) != agentworkforce.PolicyInvalidCode {
 		t.Fatalf("a delete rule: %v", err)
 	}
 	// The table itself refuses a policy proposal of demote or delete.
 	if _, err := pool.Exec(ctx, `
 INSERT INTO elitea_lifecycle.agent_workforce_proposals (project_id, application_id, kind, stage, source, policy_rule, rationale, evidence_digest)
-VALUES (1, $1, 'demote', 'demote', 'policy', 'x', 'r', repeat('a', 64))`, app); err == nil {
+VALUES ('00000000-0000-4000-8000-000000000001', $1, 'demote', 'demote', 'policy', 'x', 'r', repeat('a', 64))`, wfApp(app)); err == nil {
 		t.Fatal("the database stored a policy demotion")
 	}
 	saved := onPolicy(t, store, func(p *agentworkforce.Policy) { p.AutoHireEnabled = true })
@@ -163,7 +173,7 @@ VALUES (1, $1, 'demote', 'demote', 'policy', 'x', 'r', repeat('a', 64))`, app); 
 }
 
 func TestWorkforceAutoHireInvariantsProbationUndoAndMax(t *testing.T) {
-	pool := newMigratedPostgresIntegrationPool(t)
+	pool := newAuditedPool(t)
 	seedPolicyBase(t, pool)
 	now := time.Now().UTC()
 	store := workforceStore(t, pool, &now)
@@ -184,13 +194,17 @@ func TestWorkforceAutoHireInvariantsProbationUndoAndMax(t *testing.T) {
 		t.Fatalf("pass: %+v %v", summary, err)
 	}
 	statuses := map[int64]string{}
-	created := map[int64]int64{}
-	rows, _ := pool.Query(ctx, `SELECT id, status, COALESCE(created_application_id, 0) FROM elitea_lifecycle.agent_proposals`)
+	created := map[int64]objectids.ApplicationID{}
+	rows, _ := pool.Query(ctx, `SELECT id, status, created_application_id FROM elitea_lifecycle.agent_proposals`)
 	for rows.Next() {
-		var id, app int64
+		var id int64
+		var app *objectids.ApplicationID
 		var status string
 		_ = rows.Scan(&id, &status, &app)
-		statuses[id], created[id] = status, app
+		statuses[id] = status
+		if app != nil {
+			created[id] = *app
+		}
 	}
 	rows.Close()
 	for _, id := range []int64{writer, wildcard, few, capped} {
@@ -203,7 +217,7 @@ func TestWorkforceAutoHireInvariantsProbationUndoAndMax(t *testing.T) {
 	}
 
 	hired := created[eligible]
-	agent, err := store.Agent(ctx, objectids.ProjectID(wfProject), objectids.ApplicationID(hired))
+	agent, err := store.Agent(ctx, wfProject, hired)
 	if err != nil || agent.Tier != "low" || agent.AutoHiredAt == nil || agent.ProbationUntil == nil || !agent.OnProbation() ||
 		agent.BusinessOwnerID != wfOwner || agent.State != agentworkforce.StateActive {
 		t.Fatalf("the hire: %+v %v", agent, err)
@@ -215,12 +229,12 @@ func TestWorkforceAutoHireInvariantsProbationUndoAndMax(t *testing.T) {
 	var memoryWrite, soulName, avatarStill string
 	_ = pool.QueryRow(ctx, `SELECT count(*) FILTER (WHERE status <> 'draft'), count(*), max(meta->'memory'->>'write'), max(soul->>'display_name'),
        coalesce(max(avatar_pack->'slots'->'still'->>'url'), '')
-FROM p_1.application_versions WHERE application_id = $1`, hired).Scan(&published, &versions, &memoryWrite, &soulName, &avatarStill)
+FROM p_00000000000040008000000000000001.application_versions WHERE application_id = $1`, hired).Scan(&published, &versions, &memoryWrite, &soulName, &avatarStill)
 	// #1949: the proposal's runtime avatar key is the hire's avatar pack.
 	if avatarStill != "default:fox" {
 		t.Fatalf("the hire's avatar pack still = %q, want default:fox", avatarStill)
 	}
-	_ = pool.QueryRow(ctx, `SELECT count(*) FROM p_1.entity_tool_mapping m JOIN p_1.application_versions v ON v.id = m.entity_version_id WHERE v.application_id = $1`, hired).Scan(&tools)
+	_ = pool.QueryRow(ctx, `SELECT count(*) FROM p_00000000000040008000000000000001.entity_tool_mapping m JOIN p_00000000000040008000000000000001.application_versions v ON v.id = m.entity_version_id WHERE v.application_id = $1`, hired).Scan(&tools)
 	if published != 0 || versions != 1 || tools != 0 || memoryWrite != "review" || soulName != "Ada" {
 		t.Fatalf("unpublished, no tools, memory review, soul: published=%d versions=%d tools=%d memory=%q soul=%q",
 			published, versions, tools, memoryWrite, soulName)
@@ -240,7 +254,7 @@ WHERE event->'data'->>'action' IN ('agent.workforce.auto_hired', 'agent.proposal
 	}
 	var hireAction, secondAction AutomaticAction
 	for _, a := range hires {
-		if a.ApplicationID.Int64() == hired {
+		if a.ApplicationID == hired {
 			hireAction = a
 		} else {
 			secondAction = a
@@ -249,27 +263,27 @@ WHERE event->'data'->>'action' IN ('agent.workforce.auto_hired', 'agent.proposal
 
 	// Undo: only a manager; the agent is retired by the ladder (still
 	// reinstatable), the slot frees and the third proposal is hired next.
-	if _, err := store.UndoAutoHire(ctx, objectids.ProjectID(wfProject), hireAction.ID, WorkforceActor{UserID: wfOwner}, "", false); refusalCode(err) != agentworkforce.ForbiddenCode {
+	if _, err := store.UndoAutoHire(ctx, wfProject, hireAction.ID, WorkforceActor{UserID: wfOwner}, "", false); refusalCode(err) != agentworkforce.ForbiddenCode {
 		t.Fatalf("the owner undid: %v", err)
 	}
 	hiredHeartbeat := seedHeartbeat(t, pool, hired)
-	undone, err := store.UndoAutoHire(ctx, objectids.ProjectID(wfProject), hireAction.ID, managerActor(wfManager), "Not needed.", false)
+	undone, err := store.UndoAutoHire(ctx, wfProject, hireAction.ID, managerActor(wfManager), "Not needed.", false)
 	if err != nil || undone.Status != agentworkforce.ActionUndone || undone.CanUndo {
 		t.Fatalf("undo: %+v %v", undone, err)
 	}
-	agent, _ = store.Agent(ctx, objectids.ProjectID(wfProject), objectids.ApplicationID(hired))
+	agent, _ = store.Agent(ctx, wfProject, hired)
 	if agent.State != agentworkforce.StateRetired || agent.ReinstateUntil == nil || agent.OnProbation() {
 		t.Fatalf("undone agent: %+v", agent)
 	}
 	if hiredHeartbeat() {
 		t.Fatal("the undone hire's heartbeat still runs")
 	}
-	if _, err := store.UndoAutoHire(ctx, objectids.ProjectID(wfProject), hireAction.ID, managerActor(wfManager), "", false); refusalCode(err) != agentworkforce.ActionClosedCode {
+	if _, err := store.UndoAutoHire(ctx, wfProject, hireAction.ID, managerActor(wfManager), "", false); refusalCode(err) != agentworkforce.ActionClosedCode {
 		t.Fatalf("undo twice: %v", err)
 	}
 
 	// Keep ends the second hire's probation; then the undo window is moot.
-	kept, err := store.KeepAutoHire(ctx, objectids.ProjectID(wfProject), secondAction.ID, managerActor(wfManager), "")
+	kept, err := store.KeepAutoHire(ctx, wfProject, secondAction.ID, managerActor(wfManager), "")
 	if err != nil || kept.Status != agentworkforce.ActionKept {
 		t.Fatalf("keep: %+v %v", kept, err)
 	}
@@ -286,14 +300,16 @@ WHERE event->'data'->>'action' IN ('agent.workforce.auto_hired', 'agent.proposal
 		t.Fatalf("one open hire: %+v", open)
 	}
 	now = now.Add(agentworkforce.ProbationWindow + time.Hour)
-	if _, err := store.UndoAutoHire(ctx, objectids.ProjectID(wfProject), open[0].ID, managerActor(wfManager), "", false); refusalCode(err) != agentworkforce.ActionClosedCode {
+	if _, err := store.UndoAutoHire(ctx, wfProject, open[0].ID, managerActor(wfManager), "", false); refusalCode(err) != agentworkforce.ActionClosedCode {
 		t.Fatalf("undo after 14 days: %v", err)
 	}
 }
 
 func TestWorkforceAutoDismissStagesGraceObjectionAndExemptions(t *testing.T) {
-	pool := newMigratedPostgresIntegrationPool(t)
+	pool := newAuditedPool(t)
 	seedPolicyBase(t, pool)
+	// The owners are members, or the agents are orphans and the unused rule never reads them.
+	wfMember(t, pool, wfOwner)
 	now := time.Now().UTC()
 	store := workforceStore(t, pool, &now)
 	ctx := context.Background()
@@ -311,10 +327,10 @@ func TestWorkforceAutoDismissStagesGraceObjectionAndExemptions(t *testing.T) {
 		seedWorkforceAgent(t, pool, app, "medium", `{}`)
 	}
 	seedWorkforceAgent(t, pool, critical, "critical", `{}`)
-	wfExec(t, pool, `INSERT INTO elitea_runtime.legal_holds (scope, project_id, agent_id, reason, created_by) VALUES ('agent', 1, $1, 'litigation', 1)`, held)
+	wfExec(t, pool, `INSERT INTO elitea_runtime.legal_holds (scope, project_guid, agent_guid, reason, created_by) VALUES ('agent', '00000000-0000-4000-8000-000000000001', $1, 'litigation', 1)`, wfApp(held))
 	card := func(app int64, set string) {
-		wfExec(t, pool, `INSERT INTO elitea_lifecycle.agent_scorecards (project_id, application_id, day, last_used_at) VALUES (1, $1, current_date, now())`, app)
-		wfExec(t, pool, `UPDATE elitea_lifecycle.agent_scorecards SET `+set+` WHERE application_id = $1`, app)
+		wfExec(t, pool, `INSERT INTO elitea_lifecycle.agent_scorecards (project_id, application_id, day, last_used_at) VALUES ('00000000-0000-4000-8000-000000000001', $1, current_date, now())`, wfApp(app))
+		wfExec(t, pool, `UPDATE elitea_lifecycle.agent_scorecards SET `+set+` WHERE application_id = $1`, wfApp(app))
 	}
 	card(tripping, "breaker_trips_7d = 3")
 	card(failing, "runs_30d = 25, failed_30d = 20")
@@ -322,22 +338,22 @@ func TestWorkforceAutoDismissStagesGraceObjectionAndExemptions(t *testing.T) {
 	card(objected, "last_used_at = now() - interval '120 days'")
 	card(critical, "breaker_trips_7d = 9, last_used_at = now() - interval '120 days'")
 	card(held, "breaker_trips_7d = 9")
-	unusedHeartbeat := seedHeartbeat(t, pool, unused)
+	unusedHeartbeat := seedHeartbeat(t, pool, wfApp(unused))
 
 	summary, err := store.WorkforcePolicyPass(ctx)
 	if err != nil || summary.Applied != 2 || summary.Noticed != 2 {
 		t.Fatalf("first pass: %+v %v", summary, err)
 	}
-	a, _ := store.Agent(ctx, objectids.ProjectID(wfProject), objectids.ApplicationID(tripping))
+	a, _ := store.Agent(ctx, wfProject, wfApp(tripping))
 	if a.SuspensionID == 0 || a.SuspensionSource != "dismissal" {
 		t.Fatalf("suspended: %+v", a)
 	}
-	a, _ = store.Agent(ctx, objectids.ProjectID(wfProject), objectids.ApplicationID(failing))
+	a, _ = store.Agent(ctx, wfProject, wfApp(failing))
 	if !a.UnderReview || a.SuspensionID != 0 {
 		t.Fatalf("watched: %+v", a)
 	}
 	for _, app := range []int64{unused, objected} {
-		a, _ = store.Agent(ctx, objectids.ProjectID(wfProject), objectids.ApplicationID(app))
+		a, _ = store.Agent(ctx, wfProject, wfApp(app))
 		if a.State != agentworkforce.StateActive {
 			t.Fatalf("retired before the grace period: %+v", a)
 		}
@@ -346,11 +362,11 @@ func TestWorkforceAutoDismissStagesGraceObjectionAndExemptions(t *testing.T) {
 		t.Fatal("a retire notice stopped the heartbeat before the grace period ended")
 	}
 	for _, app := range []int64{critical, held} {
-		a, _ = store.Agent(ctx, objectids.ProjectID(wfProject), objectids.ApplicationID(app))
+		a, _ = store.Agent(ctx, wfProject, wfApp(app))
 		if a.SuspensionID != 0 || a.State != agentworkforce.StateActive {
 			t.Fatalf("an exempt agent was touched: %+v", a)
 		}
-		if rows := actionsOf(t, store, ActionFilter{ApplicationID: objectids.ApplicationID(app)}); len(rows) != 0 {
+		if rows := actionsOf(t, store, ActionFilter{ApplicationID: wfApp(app)}); len(rows) != 0 {
 			t.Fatalf("an exempt agent has actions: %+v", rows)
 		}
 	}
@@ -365,16 +381,16 @@ WHERE source <> 'policy' OR stage NOT IN ('watch', 'suspend', 'retire') OR decid
 
 	// The owner objects to one notice; a stranger cannot.
 	var notice AutomaticAction
-	for _, row := range actionsOf(t, store, ActionFilter{ApplicationID: objectids.ApplicationID(objected)}) {
+	for _, row := range actionsOf(t, store, ActionFilter{ApplicationID: wfApp(objected)}) {
 		notice = row
 	}
 	if !notice.CanObject || notice.DueAt == nil || notice.DueAt.Sub(now).Round(time.Hour) != 7*24*time.Hour {
 		t.Fatalf("notice: %+v", notice)
 	}
-	if _, err := store.ObjectToAction(ctx, objectids.ProjectID(wfProject), notice.ID, WorkforceActor{UserID: 99}, ""); refusalCode(err) != agentworkforce.ForbiddenCode {
+	if _, err := store.ObjectToAction(ctx, wfProject, notice.ID, WorkforceActor{UserID: 99}, ""); refusalCode(err) != agentworkforce.ForbiddenCode {
 		t.Fatalf("a stranger objected: %v", err)
 	}
-	if obj, err := store.ObjectToAction(ctx, objectids.ProjectID(wfProject), notice.ID, WorkforceActor{UserID: wfOwner}, "Seasonal agent."); err != nil || obj.Status != agentworkforce.ActionObjected {
+	if obj, err := store.ObjectToAction(ctx, wfProject, notice.ID, WorkforceActor{UserID: wfOwner}, "Seasonal agent."); err != nil || obj.Status != agentworkforce.ActionObjected {
 		t.Fatalf("object: %+v %v", obj, err)
 	}
 
@@ -390,7 +406,7 @@ WHERE source <> 'policy' OR stage NOT IN ('watch', 'suspend', 'retire') OR decid
 	if err != nil || summary.Retired != 1 || summary.Noticed != 0 {
 		t.Fatalf("after the grace period: %+v %v", summary, err)
 	}
-	a, _ = store.Agent(ctx, objectids.ProjectID(wfProject), objectids.ApplicationID(unused))
+	a, _ = store.Agent(ctx, wfProject, wfApp(unused))
 	if a.State != agentworkforce.StateRetired || a.ReinstateUntil == nil {
 		t.Fatalf("retired after notice: %+v", a)
 	}
@@ -401,7 +417,7 @@ WHERE source <> 'policy' OR stage NOT IN ('watch', 'suspend', 'retire') OR decid
 	// writes (runs cancelled, heartbeat stopped, reinstate window).
 	var applied map[string]any
 	if err := pool.QueryRow(ctx, `SELECT applied FROM elitea_lifecycle.agent_workforce_proposals
-WHERE application_id = $1 AND stage = 'retire' AND source = 'policy' AND status = 'approved'`, unused).Scan(&applied); err != nil {
+WHERE application_id = $1 AND stage = 'retire' AND source = 'policy' AND status = 'approved'`, wfApp(unused)).Scan(&applied); err != nil {
 		t.Fatal(err)
 	}
 	for _, key := range []string{"cancelled_runs", "heartbeat_stopped", "reinstate_until", "retired_at"} {
@@ -409,7 +425,7 @@ WHERE application_id = $1 AND stage = 'retire' AND source = 'policy' AND status 
 			t.Fatalf("the automatic retire skipped the ladder (%s missing): %v", key, applied)
 		}
 	}
-	a, _ = store.Agent(ctx, objectids.ProjectID(wfProject), objectids.ApplicationID(objected))
+	a, _ = store.Agent(ctx, wfProject, wfApp(objected))
 	if a.State != agentworkforce.StateActive {
 		t.Fatalf("the objected agent was retired: %+v", a)
 	}
@@ -421,9 +437,9 @@ WHERE application_id = $1 AND stage = 'retire' AND source = 'policy' AND status 
 	if _, err := store.WorkforcePolicyPass(ctx); err != nil {
 		t.Fatal(err)
 	}
-	a, _ = store.Agent(ctx, objectids.ProjectID(wfProject), objectids.ApplicationID(unused))
+	a, _ = store.Agent(ctx, wfProject, wfApp(unused))
 	var versions int
-	_ = pool.QueryRow(ctx, `SELECT count(*) FROM p_1.application_versions WHERE application_id = $1`, unused).Scan(&versions)
+	_ = pool.QueryRow(ctx, `SELECT count(*) FROM p_00000000000040008000000000000001.application_versions WHERE application_id = $1`, wfApp(unused)).Scan(&versions)
 	if a.State != agentworkforce.StateRetired || versions == 0 {
 		t.Fatalf("past retire: %+v versions=%d", a, versions)
 	}
@@ -445,7 +461,7 @@ WHERE event_type = $1 AND event->'data'->>'action' = 'agent.workforce.policy_app
 	// Turning the policy off cancels the open notices.
 	const late int64 = 991766
 	seedWorkforceAgent(t, pool, late, "medium", `{}`)
-	wfExec(t, pool, `INSERT INTO elitea_lifecycle.agent_scorecards (project_id, application_id, day, last_used_at) VALUES (1, $1, $2::date, now() - interval '200 days')`, late, now)
+	wfExec(t, pool, `INSERT INTO elitea_lifecycle.agent_scorecards (project_id, application_id, day, last_used_at) VALUES ('00000000-0000-4000-8000-000000000001', $1, $2::date, now() - interval '200 days')`, wfApp(late), now)
 	if summary, err := store.WorkforcePolicyPass(ctx); err != nil || summary.Noticed != 1 {
 		t.Fatalf("late notice: %+v %v", summary, err)
 	}
@@ -456,7 +472,7 @@ WHERE event_type = $1 AND event->'data'->>'action' = 'agent.workforce.policy_app
 }
 
 func TestWorkforceAutoHiredProbationFailureRetiresAndReinstateRestartsProbation(t *testing.T) {
-	pool := newMigratedPostgresIntegrationPool(t)
+	pool := newAuditedPool(t)
 	seedPolicyBase(t, pool)
 	now := time.Now().UTC()
 	store := workforceStore(t, pool, &now)
@@ -467,9 +483,9 @@ func TestWorkforceAutoHiredProbationFailureRetiresAndReinstateRestartsProbation(
 	if summary, err := store.WorkforcePolicyPass(ctx); err != nil || summary.Hired != 1 {
 		t.Fatalf("hire: %+v %v", summary, err)
 	}
-	var hired int64
+	var hired objectids.ApplicationID
 	_ = pool.QueryRow(ctx, `SELECT created_application_id FROM elitea_lifecycle.agent_proposals WHERE id = $1`, proposal).Scan(&hired)
-	wfExec(t, pool, `INSERT INTO elitea_lifecycle.agent_scorecards (project_id, application_id, day, guardrail_hits_30d, last_used_at) VALUES (1, $1, current_date, 3, now())`, hired)
+	wfExec(t, pool, `INSERT INTO elitea_lifecycle.agent_scorecards (project_id, application_id, day, guardrail_hits_30d, last_used_at) VALUES ('00000000-0000-4000-8000-000000000001', $1, current_date, 3, now())`, hired)
 	if summary, err := store.WorkforcePolicyPass(ctx); err != nil || summary.Noticed != 1 {
 		t.Fatalf("probation failed notice: %+v %v", summary, err)
 	}
@@ -478,10 +494,10 @@ func TestWorkforceAutoHiredProbationFailureRetiresAndReinstateRestartsProbation(
 	if summary, err := store.WorkforcePolicyPass(ctx); err != nil || summary.Retired != 1 {
 		t.Fatalf("retire after grace: %+v %v", summary, err)
 	}
-	if _, err := store.Reinstate(ctx, objectids.ProjectID(wfProject), objectids.ApplicationID(hired), managerActor(wfManager), ""); err != nil {
+	if _, err := store.Reinstate(ctx, wfProject, hired, managerActor(wfManager), ""); err != nil {
 		t.Fatal(err)
 	}
-	agent, _ := store.Agent(ctx, objectids.ProjectID(wfProject), objectids.ApplicationID(hired))
+	agent, _ := store.Agent(ctx, wfProject, hired)
 	if agent.State != agentworkforce.StateActive || !agent.OnProbation() || agent.ProbationUntil == nil ||
 		agent.ProbationUntil.Before(now.Add(agentworkforce.ProbationWindow-time.Minute)) {
 		t.Fatalf("reinstated without a fresh probation: %+v", agent)
@@ -497,14 +513,14 @@ WHERE application_id = $1 AND kind = 'auto_hire' AND status = 'applied'`, hired)
 	// notice's (which ON CONFLICT would have dropped).
 	var told int
 	_ = pool.QueryRow(ctx, `SELECT count(DISTINCT meta->>'event') FROM centry.notifications
-WHERE (meta->>'application_id')::bigint = $1 AND meta->>'kind' = 'auto_dismiss'`, hired).Scan(&told)
+WHERE meta->>'application_id' = $1::uuid::text AND meta->>'kind' = 'auto_dismiss'`, hired).Scan(&told)
 	if told != 2 {
 		t.Fatalf("retire notice and retirement notifications: %d distinct events", told)
 	}
 }
 
 func TestWorkforceOrphanIsFlaggedThenWatchedNeverRetired(t *testing.T) {
-	pool := newMigratedPostgresIntegrationPool(t)
+	pool := newAuditedPool(t)
 	seedPolicyBase(t, pool)
 	now := time.Now().UTC()
 	store := workforceStore(t, pool, &now)
@@ -517,19 +533,14 @@ func TestWorkforceOrphanIsFlaggedThenWatchedNeverRetired(t *testing.T) {
 	seedWorkforceAgent(t, pool, orphan, "medium", `{}`)
 	seedWorkforceAgent(t, pool, owned, "medium", `{}`)
 	// Person 4 owns both; only 991771's owner is a member: give it owner 5.
-	wfExec(t, pool, `
-CREATE TABLE IF NOT EXISTS public.auth_core__project_role (id SERIAL PRIMARY KEY, project_id INTEGER NOT NULL, name TEXT NOT NULL);
-CREATE TABLE IF NOT EXISTS public.auth_core__project_user_role (project_id INTEGER NOT NULL, user_id INTEGER NOT NULL, role_id INTEGER NOT NULL)`)
-	wfExec(t, pool, `INSERT INTO public.auth_core__project_role (project_id, name) VALUES (1, 'viewer')`)
-	wfExec(t, pool, `INSERT INTO public.auth_core__project_user_role (project_id, user_id, role_id)
-SELECT 1, 5, id FROM public.auth_core__project_role WHERE project_id = 1 AND name = 'viewer'`)
-	wfExec(t, pool, `UPDATE elitea_lifecycle.agent_registry SET business_owner_id = 5, technical_owner_id = 5 WHERE application_id = $1`, owned)
+	wfMember(t, pool, 5)
+	wfExec(t, pool, `UPDATE elitea_lifecycle.agent_registry SET business_owner_id = 5, technical_owner_id = 5 WHERE application_id = $1`, wfApp(owned))
 
 	summary, err := store.WorkforcePolicyPass(ctx)
 	if err != nil || summary.Orphans != 1 {
 		t.Fatalf("flag: %+v %v", summary, err)
 	}
-	a, _ := store.Agent(ctx, objectids.ProjectID(wfProject), objectids.ApplicationID(orphan))
+	a, _ := store.Agent(ctx, wfProject, wfApp(orphan))
 	if a.OrphanedSince == nil || a.UnderReview {
 		t.Fatalf("flagged only: %+v", a)
 	}
@@ -540,7 +551,7 @@ SELECT 1, 5, id FROM public.auth_core__project_role WHERE project_id = 1 AND nam
 	if summary, err := store.WorkforcePolicyPass(ctx); err != nil || summary.Applied != 1 {
 		t.Fatalf("watch after 30 days: %+v %v", summary, err)
 	}
-	a, _ = store.Agent(ctx, objectids.ProjectID(wfProject), objectids.ApplicationID(orphan))
+	a, _ = store.Agent(ctx, wfProject, wfApp(orphan))
 	if !a.UnderReview || a.State != agentworkforce.StateActive || a.SuspensionID != 0 {
 		t.Fatalf("watched, not retired: %+v", a)
 	}
@@ -548,7 +559,7 @@ SELECT 1, 5, id FROM public.auth_core__project_role WHERE project_id = 1 AND nam
 	if _, err := store.WorkforcePolicyPass(ctx); err != nil {
 		t.Fatal(err)
 	}
-	if a, _ = store.Agent(ctx, objectids.ProjectID(wfProject), objectids.ApplicationID(orphan)); a.State != agentworkforce.StateActive {
+	if a, _ = store.Agent(ctx, wfProject, wfApp(orphan)); a.State != agentworkforce.StateActive {
 		t.Fatalf("an orphan was retired: %+v", a)
 	}
 
@@ -560,7 +571,7 @@ SELECT 1, 5, id FROM public.auth_core__project_role WHERE project_id = 1 AND nam
 		t.Fatalf("flag the second: %+v %v", summary, err)
 	}
 	onPolicy(t, store, func(p *agentworkforce.Policy) { p.AutoDismissEnabled = false })
-	if a, _ = store.Agent(ctx, objectids.ProjectID(wfProject), objectids.ApplicationID(second)); a.OrphanedSince != nil {
+	if a, _ = store.Agent(ctx, wfProject, wfApp(second)); a.OrphanedSince != nil {
 		t.Fatalf("turned off, still flagged: %+v", a)
 	}
 	onPolicy(t, store, func(p *agentworkforce.Policy) { p.AutoDismissEnabled = true; p.Rules = []agentworkforce.Rule{} })
@@ -570,19 +581,21 @@ SELECT 1, 5, id FROM public.auth_core__project_role WHERE project_id = 1 AND nam
 }
 
 func TestWorkforceHeldNoticeFollowsTheInboxAndASuppressedRuleGivesWay(t *testing.T) {
-	pool := newMigratedPostgresIntegrationPool(t)
+	pool := newAuditedPool(t)
 	seedPolicyBase(t, pool)
+	// The owners are members, or the agents are orphans and the unused rule never reads them.
+	wfMember(t, pool, wfOwner)
 	now := time.Now().UTC()
 	store := workforceStore(t, pool, &now)
 	ctx := context.Background()
 	onPolicy(t, store, func(p *agentworkforce.Policy) { p.AutoDismissEnabled = true; p.GraceDays = 1 })
 	const agent int64 = 991780
 	seedWorkforceAgent(t, pool, agent, "medium", `{}`)
-	wfExec(t, pool, `INSERT INTO elitea_lifecycle.agent_scorecards (project_id, application_id, day, last_used_at) VALUES (1, $1, current_date, now() - interval '120 days')`, agent)
+	wfExec(t, pool, `INSERT INTO elitea_lifecycle.agent_scorecards (project_id, application_id, day, last_used_at) VALUES ('00000000-0000-4000-8000-000000000001', $1, current_date, now() - interval '120 days')`, wfApp(agent))
 	if summary, err := store.WorkforcePolicyPass(ctx); err != nil || summary.Noticed != 1 {
 		t.Fatalf("notice: %+v %v", summary, err)
 	}
-	notice := actionsOf(t, store, ActionFilter{ApplicationID: objectids.ApplicationID(agent)})[0]
+	notice := actionsOf(t, store, ActionFilter{ApplicationID: wfApp(agent)})[0]
 	// Held (as when other agents nest it): the pass leaves it to a person.
 	wfExec(t, pool, `UPDATE elitea_lifecycle.agent_automatic_actions SET status = 'held' WHERE id = $1`, notice.ID)
 	now = now.Add(48 * time.Hour)
@@ -598,7 +611,7 @@ func TestWorkforceHeldNoticeFollowsTheInboxAndASuppressedRuleGivesWay(t *testing
 	if _, err := store.WorkforcePolicyPass(ctx); err != nil {
 		t.Fatal(err)
 	}
-	if got, _ := store.GetAutomaticAction(ctx, objectids.ProjectID(wfProject), notice.ID); got.Status != agentworkforce.ActionObjected {
+	if got, _ := store.GetAutomaticAction(ctx, wfProject, notice.ID); got.Status != agentworkforce.ActionObjected {
 		t.Fatalf("held notice after the inbox rejected it: %+v", got)
 	}
 	// The retire rule is now suppressed (objected); a weaker suspend rule
@@ -607,7 +620,7 @@ func TestWorkforceHeldNoticeFollowsTheInboxAndASuppressedRuleGivesWay(t *testing
 	if summary, err := store.WorkforcePolicyPass(ctx); err != nil || summary.Applied != 1 {
 		t.Fatalf("suspend under a suppressed retire: %+v %v", summary, err)
 	}
-	if a, _ := store.Agent(ctx, objectids.ProjectID(wfProject), objectids.ApplicationID(agent)); a.SuspensionID == 0 || a.State != agentworkforce.StateActive {
+	if a, _ := store.Agent(ctx, wfProject, wfApp(agent)); a.SuspensionID == 0 || a.State != agentworkforce.StateActive {
 		t.Fatalf("suspended, not retired: %+v", a)
 	}
 }

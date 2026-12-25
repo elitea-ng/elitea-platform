@@ -15,10 +15,8 @@ package conversations_test
 import (
 	"bytes"
 	"context"
-	"fmt"
 	"net/http"
 	"net/http/httptest"
-	"os"
 	"strconv"
 	"strings"
 	"sync"
@@ -27,88 +25,33 @@ import (
 
 	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
-	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/accesssignal"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/conversations"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/dbtest"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/repos"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal/signaltest"
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/testpg"
-	platformmigrations "github.com/elitea-ng/elitea-platform/services/elitea-main/migrations"
+)
+
+var (
+	e2eProjectA = objectids.ProjectIDFromTestNumber(1) // the bootstrap project, with its tenant history
+	e2eProjectB = objectids.ProjectIDFromTestNumber(2) // another project: only the record of its runs is read
 )
 
 const (
-	e2eProjectA = 1    // the bootstrap project, with its tenant history
-	e2eProjectB = 2    // another project: only the record of its runs is read
-	e2eProber   = 9101 // a member of project A only: asks for both
-	e2eFetcher  = 9103 // a member of project A only: asks for the attachment
-	e2eBMember  = 9102 // a member of project B
+	e2eProber  = 9101 // a member of project A only: asks for both
+	e2eFetcher = 9103 // a member of project A only: asks for the attachment
+	e2eBMember = 9102 // a member of project B
 )
 
-const e2eBootstrapSchema = "../../../infra/db/migrations/001_initial.sql"
-
-var (
-	e2eTemplateOnce sync.Once
-	e2eTemplate     string
-	e2eTemplateErr  error
-)
-
-// newCorpusPool is a database built from the bootstrap schema, the shared
-// migrations and project 1's tenant history.
+// newCorpusPool is a converted database: project A is the default project, with
+// its tenant history.
 func newCorpusPool(t *testing.T) *pgxpool.Pool {
 	t.Helper()
-	databaseURL := testpg.DSN(os.Getenv("ELITEA_TEST_DATABASE_URL"))
-	if databaseURL == "" {
-		t.Skip("set ELITEA_TEST_DATABASE_URL to run the cross-tenant end-to-end test")
-	}
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
-	defer cancel()
-	adminConfig, err := pgxpool.ParseConfig(databaseURL)
-	if err != nil {
-		t.Fatal(err)
-	}
-	adminConfig.MaxConns = 2
-	adminPool, err := pgxpool.NewWithConfig(ctx, adminConfig)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(adminPool.Close)
-	e2eTemplateOnce.Do(func() {
-		bootstrap, readErr := os.ReadFile(e2eBootstrapSchema)
-		if readErr != nil {
-			e2eTemplateErr = readErr
-			return
-		}
-		buildCtx, buildCancel := dbtest.BuildContext(context.Background())
-		defer buildCancel()
-		e2eTemplate, e2eTemplateErr = dbtest.EnsureTemplate(buildCtx, adminPool, dbtest.Spec{
-			Files: platformmigrations.Files, Seed: string(bootstrap), Tenants: []int64{e2eProjectA},
-		})
-	})
-	if e2eTemplateErr != nil {
-		t.Fatalf("build the template: %v", e2eTemplateErr)
-	}
-	name := fmt.Sprintf("elitea_cross_tenant_e2e_%d_%d", os.Getpid(), time.Now().UnixNano())
-	if err := dbtest.CreateFromTemplate(ctx, adminPool, e2eTemplate, name); err != nil {
-		t.Fatal(err)
-	}
-	config := adminConfig.Copy()
-	config.ConnConfig.Database = name
-	config.MaxConns = 6
-	pool, err := pgxpool.NewWithConfig(ctx, config)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() {
-		pool.Close()
-		dropCtx, dropCancel := context.WithTimeout(context.Background(), 2*time.Minute)
-		defer dropCancel()
-		_, _ = adminPool.Exec(dropCtx, "DROP DATABASE "+pgx.Identifier{name}.Sanitize()+" WITH (FORCE)")
-	})
-	return pool
+	return dbtest.New(t).Pool
 }
 
 // seedTwoProjects makes both callers members of A and strangers to B, and
@@ -116,11 +59,11 @@ func newCorpusPool(t *testing.T) *pgxpool.Pool {
 // of the audit trail, one per project.
 func seedTwoProjects(t *testing.T, pool *pgxpool.Pool, conversationOfB, attachmentConversationOfB string) {
 	t.Helper()
+	dbtest.On(pool).CreateProject(t, e2eProjectB, "B")
 	for _, q := range []struct {
 		sql  string
 		args []any
 	}{
-		{sql: `INSERT INTO centry.project (id, name, owner_id, create_success) VALUES ($1, 'B', 1, true)`, args: []any{e2eProjectB}},
 		{sql: `INSERT INTO auth_core__user (id, email) VALUES ($1, 'prober@example.test'), ($2, 'fetcher@example.test'), ($3, 'b-member@example.test')`,
 			args: []any{e2eProber, e2eFetcher, e2eBMember}},
 		{sql: `INSERT INTO auth_core__project_role (id, project_id, name) VALUES (9101, $1, 'e2e-member'), (9102, $2, 'e2e-member')`,
@@ -130,7 +73,7 @@ func seedTwoProjects(t *testing.T, pool *pgxpool.Pool, conversationOfB, attachme
 		{sql: `INSERT INTO elitea_runtime.run_step_heads (run_id, project_id, conversation_uuid) VALUES
   ('e2e-b-conversation', $1, $2::uuid), ('e2e-b-attachment', $1, $3::uuid)`,
 			args: []any{e2eProjectB, conversationOfB, attachmentConversationOfB}},
-		{sql: `INSERT INTO centry.audit_events (user_id, project_id, event_type, action, http_method, http_route, status_code)
+		{sql: `INSERT INTO centry.audit_events (user_id, project_guid, event_type, action, http_method, http_route, status_code)
 VALUES ($1, $2, 'api', 'PUT /api/v2/x', 'PUT', '/api/v2/x', 200), ($3, $4, 'api', 'DELETE /api/v2/y', 'DELETE', '/api/v2/y', 204)`,
 			args: []any{e2eProber, e2eProjectA, e2eBMember, e2eProjectB}},
 	} {
@@ -213,8 +156,15 @@ func TestACrossTenantProbeLandsInTheReachedProjectAndLeavesTheAuditTrailAlone(t 
 	conversationOfB, attachmentConversationOfB := uuid.NewString(), uuid.NewString()
 	seedTwoProjects(t, pool, conversationOfB, attachmentConversationOfB)
 	trailCount, trailRows := auditTrail(t, pool)
-	if trailCount != 2 {
-		t.Fatalf("the seeded audit trail holds %d rows, want 2", trailCount)
+	// The converted database holds rows of its own (the project records it was
+	// built with); the two this test seeded are the `api` events of its routes.
+	var seeded int
+	if err := pool.QueryRow(context.Background(), `
+SELECT count(*) FROM centry.audit_events WHERE event_type = 'api' AND http_route IN ('/api/v2/x', '/api/v2/y')`).Scan(&seeded); err != nil {
+		t.Fatal(err)
+	}
+	if seeded != 2 {
+		t.Fatalf("the seeded audit trail holds %d of the test's rows, want 2 (%d rows in all)", seeded, trailCount)
 	}
 
 	// The handler's queries are recorded on a pool of their own: the
@@ -261,7 +211,9 @@ func TestACrossTenantProbeLandsInTheReachedProjectAndLeavesTheAuditTrailAlone(t 
 		served.ServeHTTP(response, request)
 		return response, recorder.take()
 	}
-	attachmentOf := func(conversation string) string { return "/1/attachments/" + conversation + "/report.pdf" }
+	attachmentOf := func(conversation string) string {
+		return "/" + e2eProjectA.String() + "/attachments/" + conversation + "/report.pdf"
+	}
 	for _, probe := range []struct {
 		name           string
 		caller         int64
@@ -269,8 +221,8 @@ func TestACrossTenantProbeLandsInTheReachedProjectAndLeavesTheAuditTrailAlone(t 
 		entity         string
 		unknown        string
 	}{
-		{"B's conversation", e2eProber, "/1/conversations/" + conversationOfB, e2eConversationRoute,
-			conversationOfB, "/1/conversations/" + uuid.NewString()},
+		{"B's conversation", e2eProber, "/" + e2eProjectA.String() + "/conversations/" + conversationOfB, e2eConversationRoute,
+			conversationOfB, "/" + e2eProjectA.String() + "/conversations/" + uuid.NewString()},
 		{"an attachment of B, by the same caller", e2eProber, attachmentOf(attachmentConversationOfB), e2eAttachmentRoute,
 			attachmentConversationOfB, attachmentOf(uuid.NewString())},
 		{"an attachment of B, by another caller", e2eFetcher, attachmentOf(attachmentConversationOfB), e2eAttachmentRoute,
@@ -340,7 +292,7 @@ func TestACrossTenantProbeLandsInTheReachedProjectAndLeavesTheAuditTrailAlone(t 
 		t.Fatal(err)
 	}
 	prober, fetcher := surrogateOf(t, pool, e2eProber), surrogateOf(t, pool, e2eFetcher)
-	partitionB := strconv.Itoa(e2eProjectB)
+	partitionB := e2eProjectB.String()
 	// Two foreign items of one caller inside one window are two rows
 	// (taxonomy 1.18.0: the entity is in the dedup key); the same item twice
 	// is one row with the repeat counted on it.

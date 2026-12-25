@@ -14,14 +14,14 @@ import { resetAgentMediaForTests } from '../../lib/agentMediaSrc';
 import { AgentAvatar } from './AgentAvatar';
 
 const globals = globalThis as unknown as Record<string, unknown>;
-const media = (sha: string, ext: string) => `/api/v2/agent_media/1/${sha.repeat(32)}.${ext}`;
+const media = (sha: string, ext: string) => `/api/v2/agent_media/00000001-0000-4000-8001-000000000000/${sha.repeat(32)}.${ext}`;
 const STILL = media('ab', 'png');
 const LOOP = media('cd', 'mp4');
 const pack = { schema: 'elitea.avatar_pack/v1', slots: { still: { url: STILL }, working: { url: LOOP, poster_url: STILL } } };
 
 function serve(origin: string): void {
   resetConfigForTests();
-  globals['elitea_ui_config'] = { vite_server_url: `${origin}/api/v2`, vite_base_uri: '/', vite_public_project_id: '1' };
+  globals['elitea_ui_config'] = { vite_server_url: `${origin}/api/v2`, vite_base_uri: '/', vite_public_project_id: '00000001-0000-4000-8001-000000000000' };
 }
 
 beforeEach(() => {

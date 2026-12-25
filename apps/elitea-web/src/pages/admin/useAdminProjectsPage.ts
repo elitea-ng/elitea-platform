@@ -34,7 +34,7 @@ import {
   useAdminProjectProvisioning,
   type AdminProjectProvisioningState,
 } from './useAdminProjectProvisioning';
-import { wireId } from '@elitea/client-core/ids';
+
 
 /** Tab index → the `project_type` the server filters on. */
 const PROJECT_TYPES: readonly ProjectType[] = ['team', 'personal'];
@@ -56,7 +56,7 @@ export interface AdminProjectsPageState {
   readonly isFetching: boolean;
   readonly isError: boolean;
   readonly isExporting: boolean;
-  readonly pendingIds: ReadonlySet<number>;
+  readonly pendingIds: ReadonlySet<string>;
 
   /** The project whose member dialog is open, or `null`. */
   readonly memberProject: AdminProjectRow | null;
@@ -152,9 +152,9 @@ export function useAdminProjectsPage(): AdminProjectsPageState {
    * in-flight input) rather than tracked separately, so it cannot drift.
    */
   const pendingIds = useMemo(() => {
-    const pending = new Set<number>();
+    const pending = new Set<string>();
     if (suspendProject.isPending && suspendProject.variables) {
-      pending.add(wireId(suspendProject.variables.projectId));
+      pending.add(suspendProject.variables.projectId);
     }
     return pending;
   }, [suspendProject.isPending, suspendProject.variables]);

@@ -45,7 +45,7 @@ func get(h http.HandlerFunc, target string, hostile ...string) *httptest.Respons
 	return response
 }
 
-const projectPRM = "/.well-known/oauth-protected-resource/app/7/mcp"
+const projectPRM = "/.well-known/oauth-protected-resource/app/00000000-0000-0000-0000-000000000007/mcp"
 
 func TestProjectMetadataNamesMainAndItsScopesWhenServed(t *testing.T) {
 	h := handler(codingmeta.Config{Served: served(nativeauth.ResourceProjectMCP)})
@@ -57,7 +57,7 @@ func TestProjectMetadataNamesMainAndItsScopesWhenServed(t *testing.T) {
 	if err := json.Unmarshal(response.Body.Bytes(), &document); err != nil {
 		t.Fatal(err)
 	}
-	if document["resource"] != origin+"/app/7/mcp" {
+	if document["resource"] != origin+"/app/00000000-0000-0000-0000-000000000007/mcp" {
 		t.Errorf("resource %v", document["resource"])
 	}
 	if servers := document["authorization_servers"].([]any); len(servers) != 1 || servers[0] != origin {
@@ -134,8 +134,8 @@ func TestPathsThatNameNoResourceAreNotFound(t *testing.T) {
 		"/.well-known/oauth-protected-resource/app/01/mcp",
 		"/.well-known/oauth-protected-resource/app/-1/mcp",
 		"/.well-known/oauth-protected-resource/app/x/mcp",
-		"/.well-known/oauth-protected-resource/app/7/mcp/tools",
-		"/.well-known/oauth-protected-resource/app/7/mcp/",
+		"/.well-known/oauth-protected-resource/app/00000000-0000-0000-0000-000000000007/mcp/tools",
+		"/.well-known/oauth-protected-resource/app/00000000-0000-0000-0000-000000000007/mcp/",
 		"/.well-known/oauth-protected-resource/app/%37/mcp",
 		"/.well-known/oauth-protected-resource/app/99999999999/mcp",
 		"/.well-known/oauth-protected-resource/app/" + strings.Repeat("9", 5000) + "/mcp",
@@ -222,8 +222,8 @@ func challengeOf(h *codingmeta.Handler, kind nativeauth.ResourceKind, target, ow
 
 func TestA401CarriesTheMetadataURLAndTheScopeOnceServed(t *testing.T) {
 	h := handler(codingmeta.Config{Served: served(nativeauth.ResourceProjectMCP, nativeauth.ResourceModel)})
-	if got, want := challengeOf(h, nativeauth.ResourceProjectMCP, "/app/7/mcp/tools", ""),
-		`Bearer resource_metadata="`+origin+`/.well-known/oauth-protected-resource/app/7/mcp", scope="project.mcp.tools project.mcp.agents"`; got != want {
+	if got, want := challengeOf(h, nativeauth.ResourceProjectMCP, "/app/00000000-0000-0000-0000-000000000007/mcp/tools", ""),
+		`Bearer resource_metadata="`+origin+`/.well-known/oauth-protected-resource/app/00000000-0000-0000-0000-000000000007/mcp", scope="project.mcp.tools project.mcp.agents"`; got != want {
 		t.Errorf("project: %q", got)
 	}
 	if got, want := challengeOf(h, nativeauth.ResourceModel, "/llm/v1/models", ""),
@@ -238,7 +238,7 @@ func TestA401CarriesTheMetadataURLAndTheScopeOnceServed(t *testing.T) {
 func TestA401KeepsTodaysHeaderWhileTheResourceIsNotServed(t *testing.T) {
 	h := handler(codingmeta.Config{Served: served(nativeauth.ResourceAdminMCP)})
 	for _, kind := range []nativeauth.ResourceKind{nativeauth.ResourceProjectMCP, nativeauth.ResourceModel} {
-		if got := challengeOf(h, kind, "/app/7/mcp", ""); got != "" {
+		if got := challengeOf(h, kind, "/app/00000000-0000-0000-0000-000000000007/mcp", ""); got != "" {
 			t.Errorf("%s: %q", kind, got)
 		}
 	}

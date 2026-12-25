@@ -4,9 +4,9 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"math"
 	"strings"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	indexscheduleapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/indexschedule"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/db/sqlcgen"
 	"github.com/jackc/pgx/v5"
@@ -14,7 +14,7 @@ import (
 )
 
 type currentIndexScheduleDeleteQueries interface {
-	LockCurrentIndexScheduleToolkitMeta(context.Context, int32) ([]byte, error)
+	LockCurrentIndexScheduleToolkitMeta(context.Context, objectids.ToolkitID) ([]byte, error)
 	UpdateCurrentIndexScheduleToolkitMeta(
 		context.Context,
 		sqlcgen.UpdateCurrentIndexScheduleToolkitMetaParams,
@@ -73,8 +73,8 @@ func (repository *CurrentIndexScheduleDeleteRepository) Delete(
 	mutation indexscheduleapp.DeleteMutation,
 ) (indexscheduleapp.DeleteResult, error) {
 	if repository == nil || repository.projects == nil || ctx == nil ||
-		mutation.ProjectID <= 0 || mutation.ProjectID > math.MaxInt32 ||
-		mutation.ToolkitID <= 0 || mutation.ToolkitID > math.MaxInt32 ||
+		!mutation.ProjectID.Valid() ||
+		!mutation.ToolkitID.Valid() ||
 		mutation.IndexMetaID == "" || mutation.TargetKey == "" ||
 		len(mutation.TargetKey) > 64 ||
 		strings.ContainsAny(mutation.TargetKey, "\x00\r\n") {
@@ -96,7 +96,7 @@ func (repository *CurrentIndexScheduleDeleteRepository) Delete(
 			}
 			metaRaw, err := queries.LockCurrentIndexScheduleToolkitMeta(
 				ctx,
-				int32(mutation.ToolkitID),
+				mutation.ToolkitID,
 			)
 			if errors.Is(err, pgx.ErrNoRows) {
 				return indexscheduleapp.ErrToolkitNotFound
@@ -143,7 +143,7 @@ func (repository *CurrentIndexScheduleDeleteRepository) Delete(
 				ctx,
 				sqlcgen.UpdateCurrentIndexScheduleToolkitMetaParams{
 					Meta:      encoded,
-					ToolkitID: int32(mutation.ToolkitID),
+					ToolkitID: mutation.ToolkitID,
 				},
 			)
 			if err != nil || updated != 1 {

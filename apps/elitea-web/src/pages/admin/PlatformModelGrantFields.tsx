@@ -165,7 +165,7 @@ function GrantedProjectsPicker({ form, onChange }: PlatformModelGrantFieldsProps
  * the same control elsewhere: an option list that decided the value silently
  * removes every grant the operator cannot currently see.
  */
-function placeholderProject(id: number): AdminProjectRow {
+function placeholderProject(id: string): AdminProjectRow {
   return {
     id,
     name: t('pages.admin.platformModels.field.projectById', 'Project {{id}}', { id }),

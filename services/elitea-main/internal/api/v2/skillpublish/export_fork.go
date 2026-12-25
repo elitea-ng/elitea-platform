@@ -13,9 +13,9 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
-	"strconv"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
 )
@@ -30,8 +30,9 @@ func (h *Handler) ExportFork(w http.ResponseWriter, r *http.Request) {
 	}
 	skillID := chi.URLParam(r, "skillID")
 	versionID := chi.URLParam(r, "versionID")
-	if !isPositiveInt(skillID) || (versionID != "" && !isPositiveInt(versionID)) {
-		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "invalid skill or version id"})
+	if !isGUID(skillID) || (versionID != "" && !isGUID(versionID)) {
+		// The answer for a GUID nobody has.
+		writeJSON(w, http.StatusNotFound, map[string]any{"error": fmt.Sprintf("Skill %s not found", skillID)})
 		return
 	}
 	ctx := r.Context()
@@ -62,14 +63,14 @@ func (h *Handler) ExportFork(w http.ResponseWriter, r *http.Request) {
 		tags = append(tags, map[string]any{"name": name, "data": map[string]any{}})
 	}
 
-	numericSkillID, _ := strconv.Atoi(skillID)
-	numericProjectID, _ := strconv.Atoi(projectID)
+	skill, _ := objectids.Param[objectids.SkillID](skillID)
+	project, _ := objectids.Param[objectids.ProjectID](projectID)
 	payload := map[string]any{
-		"id":          numericSkillID,
+		"id":          skill,
 		"name":        skillName,
 		"description": skillDescription,
-		"owner_id":    numericProjectID,
-		"project_id":  numericProjectID,
+		"owner_id":    project,
+		"project_id":  project,
 		"user_id":     authorID,
 		"entity":      "skills",
 		"created_at":  createdAt,
@@ -78,7 +79,7 @@ func (h *Handler) ExportFork(w http.ResponseWriter, r *http.Request) {
 		// skill is idempotent on the import side rather than producing a second
 		// copy each time.
 		"import_uuid": uuid.NewSHA1(uuid.NameSpaceOID,
-			[]byte(fmt.Sprintf("skill_fork:%d:%d:%s", numericProjectID, numericSkillID, skillName))).String(),
+			[]byte(fmt.Sprintf("skill_fork:%s:%s:%s", project, skill, skillName))).String(),
 		"versions": []map[string]any{{
 			"id":           source.VersionID,
 			"name":         defaultVersionName,
@@ -98,12 +99,12 @@ func (h *Handler) resolveExportVersion(ctx context.Context, schema, skillID, ver
 	if versionID != "" {
 		return h.readSkillVersion(ctx, schema, skillID, versionID)
 	}
-	if defaultID := metaInt(skillMeta, "default_version_id"); defaultID > 0 {
-		if row, ok := h.readSkillVersion(ctx, schema, skillID, strconv.Itoa(defaultID)); ok {
+	if defaultID, ok := metaGUID(skillMeta, "default_version_id"); ok {
+		if row, ok := h.readSkillVersion(ctx, schema, skillID, defaultID); ok {
 			return row, true
 		}
 	}
-	var resolvedID int
+	var resolvedID objectids.SkillVersionID
 	if err := h.pool.QueryRow(ctx, fmt.Sprintf(`
 		SELECT id FROM %s.skill_versions
 		WHERE skill_id = $1 AND status <> 'embedded'
@@ -111,5 +112,5 @@ func (h *Handler) resolveExportVersion(ctx context.Context, schema, skillID, ver
 		LIMIT 1`, schema), skillID, defaultVersionName).Scan(&resolvedID); err != nil {
 		return skillVersionRow{}, false
 	}
-	return h.readSkillVersion(ctx, schema, skillID, strconv.Itoa(resolvedID))
+	return h.readSkillVersion(ctx, schema, skillID, resolvedID.String())
 }

@@ -10,6 +10,7 @@ import { forgetLocalReport, getLocalReport, keepLocalReport } from '@/telemetry/
 import { SendReportControl } from '@/telemetry/SendReportControl';
 import { SendReportSheet } from '@/telemetry/SendReportSheet';
 import { TEST_WORKSPACE, wsKey, type FakeSecureStore } from '@/test/fakeSecureStore';
+import { gid } from '@/test/ids';
 
 jest.mock('expo-secure-store', () => require('@/test/fakeSecureStore').fakeSecureStoreModule());
 jest.mock('@/theme/brandStore', () => ({ useBrandTheme: () => null }));
@@ -41,7 +42,7 @@ function stubClient(status = 202) {
 beforeEach(async () => {
   fake.values.clear();
   __resetSessionForTests();
-  setSession({ hydrated: true, serverOrigin: ORIGIN, workspaceId: TEST_WORKSPACE, projectId: 1 });
+  setSession({ hydrated: true, serverOrigin: ORIGIN, workspaceId: TEST_WORKSPACE, projectId: gid(1) });
   setCredential({ kind: 'oauth', token: 'access-token-value' });
   bindWorkspace(TEST_WORKSPACE);
   forgetLocalReport();

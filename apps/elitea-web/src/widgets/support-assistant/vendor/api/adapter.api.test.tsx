@@ -72,14 +72,14 @@ describe('createSupportApi', () => {
     server.use(
       http.post(`${BASE}/support_assistant/predict/:id`, async ({ request }) => {
         capturedBody = await request.json();
-        return HttpResponse.json({ events_url: '/api/v2/executions/1/e1/events' });
+        return HttpResponse.json({ events_url: '/api/v2/executions/00000001-0000-4000-8001-000000000000/e1/events' });
       }),
     );
 
     const api = createSupportApi();
     const started = await api.startTurn('c1', { content: 'Hello', question_id: 'q1' });
 
-    expect(started).toEqual({ events_url: '/api/v2/executions/1/e1/events' });
+    expect(started).toEqual({ events_url: '/api/v2/executions/00000001-0000-4000-8001-000000000000/e1/events' });
     expect(capturedBody).toEqual({ content: 'Hello', question_id: 'q1' });
   });
 

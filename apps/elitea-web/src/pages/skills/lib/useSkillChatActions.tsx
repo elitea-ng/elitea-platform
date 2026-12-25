@@ -10,7 +10,7 @@ import { SkillToChatDialog, type SkillRecord } from '@/features/skills';
 import { t } from '@/shared/i18n';
 import { ErrorToast } from '@/shared/ui/ErrorToast';
 import { useTrySkill } from '@/pages/marketplace/useTrySkill';
-import { wireId, parseObjectId } from '@elitea/client-core/ids';
+import { parseObjectId } from '@elitea/client-core/ids';
 
 export interface SkillChatActions {
   readonly onTry: ((skill: SkillRecord) => void) | undefined;
@@ -18,9 +18,8 @@ export interface SkillChatActions {
   readonly dialog: ReactNode;
 }
 
-function skillIdOf(skill: SkillRecord): number | undefined {
-  const id = parseObjectId(skill.id);
-  return id === null ? undefined : wireId(id);
+function skillIdOf(skill: SkillRecord): string | undefined {
+  return parseObjectId(skill.id) ?? undefined;
 }
 
 export function useSkillChatActions(projectId: string | undefined): SkillChatActions {
@@ -43,7 +42,10 @@ export function useSkillChatActions(projectId: string | undefined): SkillChatAct
           skillName={using?.name ?? ''}
           title={t('skills.use.title', 'Use in a chat')}
           confirmText={t('skills.use.confirm', 'Use')}
-          resolvePin={() => Promise.resolve({ skill_id: using === undefined ? 0 : (skillIdOf(using) ?? 0) })}
+          resolvePin={() => {
+            const id = using === undefined ? undefined : skillIdOf(using);
+            return Promise.resolve(id === undefined ? {} : { skill_id: id });
+          }}
           onNewChat={(pin) => start?.({ name: using?.name ?? '', pin, kind: 'use' })}
           onClose={() => setUsing(undefined)}
         />

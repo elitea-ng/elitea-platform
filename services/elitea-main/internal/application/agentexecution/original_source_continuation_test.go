@@ -6,6 +6,8 @@ import (
 	"encoding/json"
 	"errors"
 	"testing"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 type continuationActualFreezer struct {
@@ -21,19 +23,19 @@ func (f *continuationActualFreezer) FreezeCurrentApplicationVersion(ctx context.
 func continuationSourceTools(t *testing.T) (CurrentApplicationTarget, json.RawMessage) {
 	t.Helper()
 	tool := map[string]any{
-		"id": 44, "type": "application", "name": "nested-agent", "description": nil,
+		"id": "00000000-0000-0000-0000-000000000044", "type": "application", "name": "nested-agent", "description": nil,
 		"author_id": 11, "toolkit_name": "nested-agent", "agent_type": "agent", "created_at": "2026-08-07T10:00:00Z",
-		"settings": map[string]any{"application_id": 3, "application_version_id": 4},
+		"settings": map[string]any{"application_id": "00000000-0000-0000-0000-000000000003", "application_version_id": "00000000-0000-0000-0000-000000000004"},
 		"meta":     map[string]any{}, "variables": []any{}, "is_pinned": false, "author": nil, "online": nil, "icon_meta": nil, "indexes_count": nil,
 	}
-	version := map[string]any{"id": 41, "application_id": 31, "agent_type": "agent", "instructions": "Original source instructions", "meta": map[string]any{}, "llm_settings": map[string]any{"model_name": "model"}, "skills": []any{},
-		"tools": []any{tool, map[string]any{"id": 52, "type": "mcp", "name": "documentation", "settings": map[string]any{"url": "https://example.invalid/events", "selected_tools": []any{"read"}}}},
+	version := map[string]any{"id": "00000000-0000-0000-0000-000000000041", "application_id": "00000000-0000-0000-0000-000000000031", "agent_type": "agent", "instructions": "Original source instructions", "meta": map[string]any{}, "llm_settings": map[string]any{"model_name": "model"}, "skills": []any{},
+		"tools": []any{tool, map[string]any{"id": "00000000-0000-0000-0000-000000000052", "type": "mcp", "name": "documentation", "settings": map[string]any{"url": "https://example.invalid/events", "selected_tools": []any{"read"}}}},
 	}
 	raw, err := json.Marshal(version)
 	if err != nil {
 		t.Fatal(err)
 	}
-	tool[currentNestedSkillRegistryField] = []any{map[string]any{"application_id": 3, "application_version_id": 4, "application_name": "nested-agent", "skills": []any{map[string]any{"skill_id": 7, "name": "Original skill", "icon_meta": nil}}}}
+	tool[currentNestedSkillRegistryField] = []any{map[string]any{"application_id": "00000000-0000-0000-0000-000000000003", "application_version_id": "00000000-0000-0000-0000-000000000004", "application_name": "nested-agent", "skills": []any{map[string]any{"skill_id": "00000000-0000-0000-0000-000000000007", "name": "Original skill", "icon_meta": nil}}}}
 	runtime, err := json.Marshal(version)
 	if err != nil {
 		t.Fatal(err)
@@ -55,7 +57,7 @@ func TestOriginalSourceContinueRunsActualFreezerWithOriginalRegistryAndFreshSett
 	owner := &originalSourceOwnerFixture{applicationTools: handles}
 	settings := &currentAgentSettingsResolverStub{result: map[string]any{"url": "https://current.example.invalid/events", "selected_tools": []any{"read"}, "credential_reference": "current-authorized-reference"}}
 	names := &currentAgentNameResolverStub{result: "documentation"}
-	actual, err := NewCurrentApplicationToolSnapshotService(settings, names, currentAgentModelCatalogForTest(false), &currentAgentGuardrailStub{}, &currentProjectContextStub{}, 1)
+	actual, err := NewCurrentApplicationToolSnapshotService(settings, names, currentAgentModelCatalogForTest(false), &currentAgentGuardrailStub{}, &currentProjectContextStub{}, objectids.ProjectIDFromTestNumber(1))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -67,7 +69,7 @@ func TestOriginalSourceContinueRunsActualFreezerWithOriginalRegistryAndFreshSett
 	original := owner.source
 	// The companion owner returns only application handles from original input.
 	// A later resolver edit and formerly redeemed toolkit settings cannot win.
-	resolver.target.VersionDetails = bytes.Replace(target.VersionDetails, []byte(`"application_version_id":4`), []byte(`"application_version_id":99`), 1)
+	resolver.target.VersionDetails = bytes.Replace(target.VersionDetails, []byte(`"application_version_id":"00000000-0000-0000-0000-000000000004"`), []byte(`"application_version_id":"00000000-0000-0000-0000-000000000099"`), 1)
 	resolver.target.SourceVersionDetails = bytes.Replace(target.SourceVersionDetails, []byte("Original source instructions"), []byte("Edited current source"), 1)
 	settings.result = map[string]any{"url": "https://current.example.invalid/events", "selected_tools": []any{"read"}, "credential_reference": "new-current-authorized-reference"}
 	if _, err := service.ContinueCurrentAgent(t.Context(), request); err != nil {
@@ -80,7 +82,7 @@ func TestOriginalSourceContinueRunsActualFreezerWithOriginalRegistryAndFreshSett
 	}
 	tools := version["tools"].([]any)
 	app := tools[0].(map[string]any)
-	if ref != original.Reference || len(owner.captures) != 1 || app["settings"].(map[string]any)["application_version_id"] != json.Number("4") || !bytes.Contains(application["version_details"], []byte("Original skill")) || bytes.Contains(application["version_details"], []byte("Edited current source")) {
+	if ref != original.Reference || len(owner.captures) != 1 || app["settings"].(map[string]any)["application_version_id"] != objectids.ApplicationVersionIDFromTestNumber(4).String() || !bytes.Contains(application["version_details"], []byte("Original skill")) || bytes.Contains(application["version_details"], []byte("Edited current source")) {
 		t.Fatal("continuation lost or retargeted its original admitted handles")
 	}
 	if len(settings.requests) != 2 || len(names.requests) != 2 || !bytes.Contains(application["version_details"], []byte("new-current-authorized-reference")) || bytes.Contains(original.PreRedemptionVersion, []byte("credential_reference")) || bytes.Contains(original.PreRedemptionVersion, []byte(currentNestedSkillRegistryField)) {
@@ -103,7 +105,7 @@ func TestADelegatedChildsContinuationIsFrozenWithoutProjectContext(t *testing.T)
 		settings := &currentAgentSettingsResolverStub{result: map[string]any{"url": "https://current.example.invalid/events", "selected_tools": []any{"read"}}}
 		names := &currentAgentNameResolverStub{result: "documentation"}
 		contexts := &currentProjectContextStub{source: CurrentAgentProjectContext{ID: 9, Enabled: true, Content: "Project rules"}}
-		actual, err := NewCurrentApplicationToolSnapshotService(settings, names, currentAgentModelCatalogForTest(false), &currentAgentGuardrailStub{}, contexts, 1)
+		actual, err := NewCurrentApplicationToolSnapshotService(settings, names, currentAgentModelCatalogForTest(false), &currentAgentGuardrailStub{}, contexts, objectids.ProjectIDFromTestNumber(1))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -132,7 +134,7 @@ func TestOriginalSourceContinuationRefusesDriftedOriginalHandlesBeforeFreezer(t 
 			target, handles := continuationSourceTools(t)
 			resolver.target = target
 			owner := &originalSourceOwnerFixture{}
-			if _, err := owner.CaptureOriginalRootSource(t.Context(), RootSourceCaptureRequest{7, 11, 31, 41, target.SourceVersionDetails}); err != nil {
+			if _, err := owner.CaptureOriginalRootSource(t.Context(), RootSourceCaptureRequest{objectids.ProjectIDFromTestNumber(7), 11, objectids.ApplicationIDFromTestNumber(31), objectids.ApplicationVersionIDFromTestNumber(41), target.SourceVersionDetails}); err != nil {
 				t.Fatal(err)
 			}
 			var entries []map[string]any
@@ -156,7 +158,7 @@ func TestOriginalSourceContinuationRefusesDriftedOriginalHandlesBeforeFreezer(t 
 				entries[0]["name"] = "different"
 				entries[0]["toolkit_name"] = "different"
 			case "invalid registry":
-				entries[0][currentNestedSkillRegistryField] = []any{map[string]any{"application_id": 3}}
+				entries[0][currentNestedSkillRegistryField] = []any{map[string]any{"application_id": "00000000-0000-0000-0000-000000000003"}}
 			case "duplicate":
 				entries = append(entries, entries[0])
 			}

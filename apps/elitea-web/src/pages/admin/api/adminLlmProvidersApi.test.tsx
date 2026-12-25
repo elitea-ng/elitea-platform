@@ -50,7 +50,7 @@ function serveGrowingCredentialNames(): void {
       HttpResponse.json({
         items: [],
         total: 0,
-        public_project_id: 1,
+        public_project_id: '00000001-0000-4000-8001-000000000000',
         model_types: ['llm_model'],
         credential_names: names,
       }),

@@ -40,7 +40,6 @@ import (
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"log/slog"
 	"net/http"
-	"strconv"
 	"time"
 	"unicode/utf8"
 
@@ -119,10 +118,10 @@ func SignalView(central, project auth.PermissionResolver) SignalViewCheck {
 		if ok, err := holdsCentral(r, ""); err != nil || ok {
 			return ok, err
 		}
-		if projectID <= 0 {
+		if !projectID.Valid() {
 			return false, nil
 		}
-		return holdsProject(r, strconv.FormatInt(projectID.Int64(), 10))
+		return holdsProject(r, projectID.String())
 	}
 }
 
@@ -185,9 +184,10 @@ func (h *ReferenceHandler) ResolveProject(w http.ResponseWriter, r *http.Request
 		apierr.WriteStatus(w, http.StatusServiceUnavailable, "database unavailable")
 		return
 	}
-	projectID, err := strconv.ParseInt(chi.URLParam(r, "projectID"), 10, 32)
-	if err != nil || projectID <= 0 {
-		apierr.WriteStatus(w, http.StatusBadRequest, "the path's projectID is not a valid id")
+	projectID, ok := objectids.Param[objectids.ProjectID](chi.URLParam(r, "projectID"))
+	if !ok {
+		// Text that is not a GUID answers like a project the signal is not in.
+		apierr.WriteStatus(w, http.StatusNotFound, referenceRefused)
 		return
 	}
 	body, ok := readReferenceRequest(w, r)
@@ -202,7 +202,7 @@ func (h *ReferenceHandler) ResolveProject(w http.ResponseWriter, r *http.Request
 	if !ok {
 		return
 	}
-	if signal.ProjectID != objectids.ProjectIDFromInt64(projectID) {
+	if signal.ProjectID != projectID {
 		apierr.WriteStatus(w, http.StatusNotFound, referenceRefused)
 		return
 	}

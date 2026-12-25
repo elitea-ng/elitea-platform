@@ -1645,7 +1645,7 @@ mod tests {
     fn v2_document(content: &str) -> Value {
         json!({
             "schema_version": "elitea.runtime.attachment-object.v2",
-            "project_id": 17,
+            "project_id": "00000000-0000-0000-0000-000000000017",
             "bucket": "chat-attachments",
             "name": "conv/report.pdf",
             "media_type": "application/pdf",
@@ -1751,7 +1751,7 @@ mod tests {
         let (platform, _) = platform_with(vec![document(
             &json!({
                 "schema_version": "elitea.runtime.attachment-object.v1",
-                "project_id": 17,
+                "project_id": "00000000-0000-0000-0000-000000000017",
                 "bucket": "chat-attachments",
                 "name": "conv/report.txt",
                 "media_type": "text/plain",
@@ -1840,7 +1840,7 @@ mod tests {
                 Some(document(
                     &json!({
                         "schema_version": "elitea.runtime.attachment-object.v1",
-                        "project_id": 999,
+                        "project_id": "00000000-0000-0000-0000-000000000999",
                         "bucket": "chat-attachments",
                         "name": "conv/report.txt",
                         "media_type": "text/plain",
@@ -1856,7 +1856,7 @@ mod tests {
                 Some(document(
                     &json!({
                         "schema_version": "elitea.runtime.attachment-object.v1",
-                        "project_id": 17,
+                        "project_id": "00000000-0000-0000-0000-000000000017",
                         "bucket": "chat-attachments",
                         "name": "other-conversation/secret.txt",
                         "media_type": "text/plain",

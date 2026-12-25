@@ -24,12 +24,12 @@ func NewCurrentAgentProjectContextRepository(pool *pgxpool.Pool) *CurrentAgentPr
 
 func (repository *CurrentAgentProjectContextRepository) ResolveCurrentAgentProjectContext(ctx context.Context, projectID objectids.ProjectID, actorID int32) (agentexecutionapp.CurrentAgentProjectContext, error) {
 	var result agentexecutionapp.CurrentAgentProjectContext
-	if repository == nil || repository.tenants == nil || ctx == nil || projectID <= 0 || actorID <= 0 {
+	if repository == nil || repository.tenants == nil || ctx == nil || !projectID.Valid() || actorID <= 0 {
 		return result, errors.New("project context admission identity is required")
 	}
 	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
-	err := repository.tenants.WithinTx(ctx, tenant.Project{ID: int64(projectID)}, pgx.TxOptions{AccessMode: pgx.ReadOnly}, func(ctx context.Context, tx pgx.Tx) error {
+	err := repository.tenants.WithinTx(ctx, tenant.Project{ID: projectID}, pgx.TxOptions{AccessMode: pgx.ReadOnly}, func(ctx context.Context, tx pgx.Tx) error {
 		var data []byte
 		err := tx.QueryRow(ctx, `SELECT id, data FROM configuration WHERE project_id=$1 AND type='project_context' ORDER BY id LIMIT 1`, projectID).Scan(&result.ID, &data)
 		if errors.Is(err, pgx.ErrNoRows) {

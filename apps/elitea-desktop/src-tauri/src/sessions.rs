@@ -55,7 +55,7 @@
 //!
 //! ```sql
 //! sessions (session_key TEXT PRIMARY KEY, deployment TEXT, user_id INTEGER,
-//!           project_id INTEGER, conversation_uuid TEXT, thread_nonce BLOB,
+//!           project_id TEXT /* GUID */, conversation_uuid TEXT, thread_nonce BLOB,
 //!           seeded_from_server INTEGER /* 0|1 */, server_cursor TEXT NULL,
 //!           created_at INTEGER, updated_at INTEGER, bytes INTEGER,
 //!           policy_fp TEXT /* sha256 of path_deny */)
@@ -77,6 +77,7 @@
 //! already reads carries it): a later turn that reads a different count
 //! (another device or the cloud wrote, or a message was deleted) re-seeds.
 
+use elitea_object_ids::ProjectId;
 use std::collections::HashMap;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -93,7 +94,6 @@ use adk_session::{
 use async_trait::async_trait;
 use chrono::{DateTime, TimeZone as _, Utc};
 use elitea_agent_runtime::host::StateStore;
-use elitea_object_ids::ProjectId;
 use rusqlite::{Connection, OpenFlags, OptionalExtension as _, Transaction, params};
 use serde::Serialize;
 use serde_json::Value;
@@ -105,7 +105,7 @@ use crate::history::{inspect_private, move_files_aside};
 
 pub const FILE_NAME: &str = "sessions.sqlite";
 /// `PRAGMA user_version` of the schema this build writes.
-pub const SCHEMA_VERSION: i64 = 2;
+pub const SCHEMA_VERSION: i64 = 3;
 /// What one session may hold in all (event JSON bytes).
 pub const MAX_SESSION_BYTES: i64 = 32 * 1024 * 1024;
 /// How long a store may be idle before it folds its WAL into the database
@@ -131,7 +131,7 @@ CREATE TABLE sessions (
     session_key TEXT PRIMARY KEY NOT NULL,
     deployment TEXT NOT NULL,
     user_id INTEGER NOT NULL,
-    project_id INTEGER NOT NULL,
+    project_id TEXT NOT NULL,
     conversation_uuid TEXT NOT NULL,
     thread_nonce BLOB NOT NULL,
     seeded_from_server INTEGER NOT NULL DEFAULT 0,
@@ -160,15 +160,15 @@ CREATE TABLE seed_skips (
 );
 ";
 
-/// Schema 1 to 2: the seed boundary of a partial take-back.
-const MIGRATE_1_TO_2: &str = "
+/// A store of schema 1 or 2 (before the ids were GUIDs, ADR-0068) is dropped and made new: its
+/// sessions are keyed by conversations whose ids are gone, and each holds the project as an old
+/// number. The server rebuilds a session from the conversation at the next turn (seeding), so
+/// nothing is lost but the local copy. The tables go in one step.
+const CLEAR_BEFORE_GUIDS: &str = "
 BEGIN;
-CREATE TABLE IF NOT EXISTS seed_skips (
-    session_key TEXT PRIMARY KEY NOT NULL,
-    group_ids TEXT NOT NULL
-);
-PRAGMA user_version = 2;
-COMMIT;
+DROP TABLE IF EXISTS seed_skips;
+DROP TABLE IF EXISTS events;
+DROP TABLE IF EXISTS sessions;
 ";
 
 fn read_skips(conn: &Connection, key: &str) -> rusqlite::Result<Vec<i64>> {
@@ -443,8 +443,10 @@ fn migrate(conn: &Connection) -> Result<(), HostError> {
                 "BEGIN; {SCHEMA} PRAGMA user_version = {SCHEMA_VERSION}; COMMIT;"
             ))
             .map_err(|e| storage("could not create the session store", &e)),
-        1 => conn
-            .execute_batch(MIGRATE_1_TO_2)
+        1 | 2 => conn
+            .execute_batch(&format!(
+                "{CLEAR_BEFORE_GUIDS} {SCHEMA} PRAGMA user_version = {SCHEMA_VERSION}; COMMIT;"
+            ))
             .map_err(|e| storage("could not upgrade the session store", &e)),
         SCHEMA_VERSION => Ok(()),
         newer => Err(HostError::Storage(format!(
@@ -962,7 +964,7 @@ impl SessionStore {
                         key,
                         identity.deployment,
                         identity.user_id,
-                        identity.project_id.as_i64(),
+                        identity.project_id.to_string(),
                         identity.conversation_uuid,
                         nonce.0.to_vec(),
                         now_ms(),

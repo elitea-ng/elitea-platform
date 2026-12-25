@@ -33,7 +33,7 @@ import { server } from '../../test/setup';
 import { PersonalTokensPage } from './PersonalTokens';
 
 const BASE = '/api/v2';
-const PUBLIC_PROJECT_ID = '1';
+const PUBLIC_PROJECT_ID = '00000001-0000-4000-8001-000000000000';
 const TOKEN_PATH = `${BASE}/auth/token/`;
 const PROJECTS_PATH = `${BASE}/projects/project/default/${PUBLIC_PROJECT_ID}`;
 

@@ -146,7 +146,7 @@ func (s *splitSCIMClients) AccessTokenTTL() time.Duration       { return time.Ho
 type splitBindings struct{}
 
 func (splitBindings) ListGroups(context.Context, scimdirectory.Filter, int, int) ([]scimdirectory.Group, int, error) {
-	return []scimdirectory.Group{{ID: 1, DisplayName: "Team", ProjectID: 1, RoleName: "viewer"}}, 1, nil
+	return []scimdirectory.Group{{ID: 1, DisplayName: "Team", ProjectID: objectids.ProjectIDFromTestNumber(1), RoleName: "viewer"}}, 1, nil
 }
 
 func (splitBindings) ProjectRoleNames(context.Context, objectids.ProjectID) ([]string, error) {
@@ -476,7 +476,7 @@ func TestTheViewHalfReadsAndWritesNothing(t *testing.T) {
 		"/identity_providers/administration",
 		"/scim_clients/administration",
 		"/scim_group_bindings/administration",
-		"/scim_group_bindings/administration/project_roles/1",
+		"/scim_group_bindings/administration/project_roles/" + projectOf(1).String(),
 	} {
 		recorder := splitDo(router, http.MethodGet, target, "")
 		if recorder.Code != http.StatusOK {
@@ -498,8 +498,8 @@ func TestTheViewHalfReadsAndWritesNothing(t *testing.T) {
 		{http.MethodPost, "/scim_clients/administration/1/rotate", ""},
 		{http.MethodPost, "/scim_clients/administration/1/revoke", ""},
 		{http.MethodDelete, "/scim_clients/administration/1", ""},
-		{http.MethodPost, "/scim_group_bindings/administration", `{"display_name":"Team","project_id":1,"role_name":"viewer"}`},
-		{http.MethodPut, "/scim_group_bindings/administration/1", `{"display_name":"Team","project_id":1,"role_name":"viewer"}`},
+		{http.MethodPost, "/scim_group_bindings/administration", `{"display_name":"Team","project_id":"00000000-0000-0000-0000-000000000001","role_name":"viewer"}`},
+		{http.MethodPut, "/scim_group_bindings/administration/1", `{"display_name":"Team","project_id":"00000000-0000-0000-0000-000000000001","role_name":"viewer"}`},
 		{http.MethodDelete, "/scim_group_bindings/administration/1", ""},
 	} {
 		recorder := splitDo(router, call.method, call.target, call.body)
@@ -554,7 +554,7 @@ func TestTheSettingsHalfCannotBindARoleItDoesNotHold(t *testing.T) {
 	router := identityRoutes(handler, resolver, id)
 
 	recorder := splitDo(router, http.MethodPost, "/scim_group_bindings/administration",
-		fmt.Sprintf(`{"display_name":"Team viewer","project_id":%d,"role_name":"viewer"}`, publicProjectID))
+		fmt.Sprintf(`{"display_name":"Team viewer","project_id":"%s","role_name":"viewer"}`, publicProjectID))
 	expectRefusal(t, recorder, adminaccess.CodePermissionNotHeld)
 	var bindings int
 	if err := pool.QueryRow(ctx, `SELECT count(*) FROM elitea_auth.scim_group_bindings`).Scan(&bindings); err != nil {

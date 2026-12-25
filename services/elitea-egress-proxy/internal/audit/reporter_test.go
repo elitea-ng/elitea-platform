@@ -24,6 +24,7 @@ import (
 	"google.golang.org/grpc/peer"
 	"google.golang.org/protobuf/proto"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	runtimev1 "github.com/elitea-ng/elitea-platform/libs/proto/gen/go/elitea/runtime/v1"
 	"github.com/elitea-ng/elitea-platform/services/elitea-egress-proxy/internal/config"
 	"github.com/elitea-ng/elitea-platform/services/elitea-egress-proxy/internal/proxy"
@@ -69,7 +70,7 @@ func (f *fakeClient) count() int {
 }
 
 func summary() proxy.Summary {
-	return proxy.Summary{ExecutionID: "exec-1", ProjectID: 7, Final: true, TokenExpiresAt: time.Unix(1_800_000_000, 0),
+	return proxy.Summary{ExecutionID: "exec-1", ProjectID: objectids.ProjectIDFromTestNumber(7), Final: true, TokenExpiresAt: time.Unix(1_800_000_000, 0),
 		Connections: 1, HostsReached: []proxy.HostReached{{Host: "pypi.org", Port: 443, Connections: 1}},
 		HostsRefused: []proxy.HostRefused{{Host: "evil.example", Port: 443, Reason: "sni-mismatch", Count: 1}}}
 }

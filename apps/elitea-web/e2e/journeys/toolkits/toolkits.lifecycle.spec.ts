@@ -172,7 +172,7 @@ test('J17.2: the create page offers real, server-supplied toolkit types', async 
  *     serialisation/spacing change nor CodeMirror virtualising text out of the
  *     DOM — both of those require the editor to exist.
  *  2. The type DOES reach the draft. Saving issues
- *     `POST /api/v2/elitea_core/tools/prompt_lib/1` with body
+ *     `POST /api/v2/elitea_core/tools/prompt_lib/00000001-0000-4000-8001-000000000000` with body
  *     `{"type":"custom","name":...,"settings":{"selected_tools":[]}}` and the
  *     server answers **201** (#129's owner_id 500 is fixed).
  *  3. The real cause is component selection, and it is CORRECT behaviour:

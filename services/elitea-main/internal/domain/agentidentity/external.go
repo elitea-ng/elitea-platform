@@ -174,10 +174,10 @@ type ExternalIdentityRequest struct {
 // Validate checks the shape of a request.
 func (r ExternalIdentityRequest) Validate() error {
 	switch {
-	case r.TenantProjectID <= 0:
-		return fmt.Errorf("%w: tenant_project_id must be positive", ErrInvalidExternalIdentity)
-	case r.ApplicationID <= 0:
-		return fmt.Errorf("%w: application_id must be positive", ErrInvalidExternalIdentity)
+	case !r.TenantProjectID.Valid():
+		return fmt.Errorf("%w: tenant_project_id must be a GUID", ErrInvalidExternalIdentity)
+	case !r.ApplicationID.Valid():
+		return fmt.Errorf("%w: application_id must be a GUID", ErrInvalidExternalIdentity)
 	case !r.Mode.Valid():
 		return fmt.Errorf("%w: unknown identity mode", ErrInvalidExternalIdentity)
 	case !configKeyPattern.MatchString(r.ProviderConfigKey):

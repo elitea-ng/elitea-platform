@@ -63,7 +63,7 @@ test('L-conv-isolation: two conversations with the identical name stay isolated 
   try {
     await addConversationParticipant(page.request, original, {
       entity_name: 'application',
-      entity_meta: { id: agent.id, project_id: Number(projectId) },
+      entity_meta: { id: agent.id, project_id: projectId },
     }, projectId);
     await setConversationPrivacy(page.request, original, false, projectId);
 

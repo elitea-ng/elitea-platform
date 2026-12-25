@@ -6,6 +6,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -33,7 +34,7 @@ func (n *recordingNotifier) NotifyUsersAddedToProject(_ context.Context, rows []
 
 func addParticipantsAs(t *testing.T, h *conversations.Handler, actor string, body string) int {
 	t.Helper()
-	req := httptest.NewRequest(http.MethodPost, "/projects/7/conversations/conv-1/participants", bytes.NewBufferString(body))
+	req := httptest.NewRequest(http.MethodPost, "/projects/00000000-0000-0000-0000-000000000007/conversations/conv-1/participants", bytes.NewBufferString(body))
 	req = req.WithContext(auth.ContextWithUser(req.Context(), auth.User{ID: actor, UserID: actor}))
 	req.Header.Set("Content-Type", "application/json")
 	w := httptest.NewRecorder()
@@ -78,7 +79,7 @@ func TestAddParticipantTellsTheNewUsersOnly(t *testing.T) {
 	}
 	got := notifier.chat[0]
 	want := notifications.ChatUserAdded{
-		ProjectID: 7, RecipientUserID: 3, ActorUserID: 1, ConversationUUID: "conv-uuid", ConversationName: "Release plan",
+		ProjectID: objectids.ProjectIDFromTestNumber(7), RecipientUserID: 3, ActorUserID: 1, ConversationUUID: "conv-uuid", ConversationName: "Release plan",
 	}
 	if got != want {
 		t.Fatalf("row = %+v, want %+v", got, want)
@@ -138,7 +139,7 @@ func TestCreateTellsTheOtherUsersItWasCreatedWith(t *testing.T) {
 	h := conversations.NewHandler(repo).WithMembershipNotifier(notifier)
 	body := `{"name":"Kick-off","participants":[{"entity_name":"user","entity_meta":{"id":4}},` +
 		`{"entity_name":"user","entity_meta":{"id":1}}]}`
-	req := httptest.NewRequest(http.MethodPost, "/projects/7/conversations/", bytes.NewBufferString(body))
+	req := httptest.NewRequest(http.MethodPost, "/projects/00000000-0000-0000-0000-000000000007/conversations/", bytes.NewBufferString(body))
 	req = req.WithContext(auth.ContextWithUser(req.Context(), auth.User{ID: "1", UserID: "1"}))
 	req.Header.Set("Content-Type", "application/json")
 	w := httptest.NewRecorder()
@@ -147,7 +148,7 @@ func TestCreateTellsTheOtherUsersItWasCreatedWith(t *testing.T) {
 		t.Fatalf("status = %d: %s", w.Code, w.Body.String())
 	}
 	want := []notifications.ChatUserAdded{{
-		ProjectID: 7, RecipientUserID: 4, ActorUserID: 1, ConversationUUID: "new-uuid", ConversationName: "Kick-off",
+		ProjectID: objectids.ProjectIDFromTestNumber(7), RecipientUserID: 4, ActorUserID: 1, ConversationUUID: "new-uuid", ConversationName: "Kick-off",
 	}}
 	if len(notifier.chat) != 1 || notifier.chat[0] != want[0] {
 		t.Fatalf("rows = %+v, want %+v", notifier.chat, want)

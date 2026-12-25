@@ -51,10 +51,10 @@ type Store interface {
 	DeleteSuite(ctx context.Context, tenantProjectID objectids.ProjectID, applicationID objectids.ApplicationID, datasetID int64) (bool, error)
 	// DatasetApplication answers the agent a dataset belongs to (nil for a
 	// project-wide dataset), or ErrDatasetNotFound.
-	DatasetApplication(ctx context.Context, tenantProjectID objectids.ProjectID, datasetID int64) (*int64, error)
+	DatasetApplication(ctx context.Context, tenantProjectID objectids.ProjectID, datasetID int64) (*objectids.ApplicationID, error)
 	// VersionApplication answers the agent of a version, or
 	// ErrVersionNotFound.
-	VersionApplication(ctx context.Context, tenantProjectID objectids.ProjectID, versionID objectids.ApplicationVersionID) (int64, error)
+	VersionApplication(ctx context.Context, tenantProjectID objectids.ProjectID, versionID objectids.ApplicationVersionID) (objectids.ApplicationID, error)
 	// Release answers a release of the agent, or ErrReleaseNotFound.
 	Release(ctx context.Context, tenantProjectID objectids.ProjectID, applicationID objectids.ApplicationID, releaseID int64) (Release, error)
 	// CurrentRelease answers the agent's published release, or nil.
@@ -223,17 +223,17 @@ type startRequest struct {
 // answer is still the gate id. An error is answered only when nothing was
 // recorded and no run started.
 func (g *Gate) StartGate(ctx context.Context, tenantProjectID objectids.ProjectID, applicationID objectids.ApplicationID, candidateVersionID objectids.ApplicationVersionID, currentReleaseID *int64) (int64, error) {
-	if tenantProjectID <= 0 || applicationID <= 0 || candidateVersionID <= 0 {
+	if !tenantProjectID.Valid() || !applicationID.Valid() || !candidateVersionID.Valid() {
 		return 0, ErrVersionNotFound
 	}
 	owner, err := g.store.VersionApplication(ctx, tenantProjectID, candidateVersionID)
 	if err != nil {
 		return 0, err
 	}
-	if objectids.ApplicationIDFromInt64(owner) != applicationID {
+	if owner != applicationID {
 		return 0, ErrVersionNotFound
 	}
-	version, err := g.runs.AgentVersion(ctx, projectKey(tenantProjectID), objectids.ApplicationVersionIDFromInt64(int64(int(candidateVersionID))))
+	version, err := g.runs.AgentVersion(ctx, projectKey(tenantProjectID), candidateVersionID)
 	if err != nil {
 		if isStatus(err, http.StatusNotFound) {
 			return 0, ErrVersionNotFound
@@ -828,7 +828,7 @@ func (g *Gate) PutSuite(ctx context.Context, tenantProjectID objectids.ProjectID
 	if err != nil {
 		return SuiteConfig{}, err
 	}
-	if owner != nil && objectids.ApplicationIDFromInt64(*owner) != suite.ApplicationID {
+	if owner != nil && *owner != suite.ApplicationID {
 		return SuiteConfig{}, ErrDatasetNotFound
 	}
 	existing, err := g.store.ListSuites(ctx, tenantProjectID, suite.ApplicationID)
@@ -853,7 +853,7 @@ func (g *Gate) PutSuite(ctx context.Context, tenantProjectID objectids.ProjectID
 
 // projectKey is the project id as the evaluation repositories take it.
 func projectKey(tenantProjectID objectids.ProjectID) string {
-	return strconv.FormatInt(tenantProjectID.Int64(), 10)
+	return tenantProjectID.String()
 }
 
 // callerID is the user id of ctx's principal, or nil.

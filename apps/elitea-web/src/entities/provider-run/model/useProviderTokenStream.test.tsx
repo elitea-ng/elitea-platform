@@ -31,7 +31,7 @@ interface Props {
 describe('useProviderTokenStream (issue 3975)', () => {
   it('follows the project stream only while the run is active, and closes it when the run ends', async () => {
     const onToken = vi.fn();
-    const { rerender } = renderHook<void, Props>(({ active, id }: Props) => useProviderTokenStream(7, active, id, { onToken }), {
+    const { rerender } = renderHook<void, Props>(({ active, id }: Props) => useProviderTokenStream('00000007-0000-4000-8001-000000000000', active, id, { onToken }), {
       initialProps: { active: false, id: null },
     });
     expect(registry.getSources()).toHaveLength(0);
@@ -39,7 +39,7 @@ describe('useProviderTokenStream (issue 3975)', () => {
     await waitFor(() => {
       expect(registry.getOpen()).toHaveLength(1);
     });
-    expect(registry.getSources()[0]?.url).toBe('/api/v2/events/prompt_lib/7');
+    expect(registry.getSources()[0]?.url).toBe('/api/v2/events/prompt_lib/00000007-0000-4000-8001-000000000000');
     rerender({ active: false, id: null });
     await waitFor(() => {
       expect(registry.getOpen()).toHaveLength(0);

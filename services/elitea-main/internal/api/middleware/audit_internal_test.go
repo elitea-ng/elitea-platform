@@ -17,6 +17,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/audit"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 )
@@ -128,7 +129,7 @@ func TestAuditEventCarriesTheColumnsTheAuditTrailReads(t *testing.T) {
 
 	response := httptest.NewRecorder()
 	router.ServeHTTP(response,
-		authenticatedRequest(http.MethodPut, "/api/v2/admin/user_suspend/administration/42?project_id=8"))
+		authenticatedRequest(http.MethodPut, "/api/v2/admin/user_suspend/administration/42?project_id="+pid(8).String()))
 
 	events := recorder.all()
 	if len(events) != 1 {
@@ -171,8 +172,8 @@ func TestAuditEventCarriesTheColumnsTheAuditTrailReads(t *testing.T) {
 	if event.ActorLabel != "" {
 		t.Errorf("actor_label = %q, want none for a user", event.ActorLabel)
 	}
-	if event.ProjectID == nil || *event.ProjectID != 8 {
-		t.Errorf("project_id = %v, want 8 (from the query parameter)", event.ProjectID)
+	if event.ProjectID == nil || *event.ProjectID != pid(8) {
+		t.Errorf("project_id = %v, want %s (from the query parameter)", event.ProjectID, pid(8))
 	}
 	// The Traces view groups on trace_id IS NOT NULL. Empty here means that
 	// whole view renders empty while Spans shows rows.
@@ -221,14 +222,14 @@ func TestAuditEventTakesProjectIDFromTheRouteParameter(t *testing.T) {
 
 	response := httptest.NewRecorder()
 	router.ServeHTTP(response,
-		authenticatedRequest(http.MethodPost, "/api/v2/secrets/secret/default/314/api-key"))
+		authenticatedRequest(http.MethodPost, "/api/v2/secrets/secret/default/"+pid(314).String()+"/api-key"))
 
 	events := recorder.all()
 	if len(events) != 1 {
 		t.Fatalf("recorded %d events, want 1", len(events))
 	}
-	if events[0].ProjectID == nil || *events[0].ProjectID != 314 {
-		t.Fatalf("project_id = %v, want 314 from {projectID}", events[0].ProjectID)
+	if events[0].ProjectID == nil || *events[0].ProjectID != pid(314) {
+		t.Fatalf("project_id = %v, want %s from {projectID}", events[0].ProjectID, pid(314))
 	}
 	// The secret's NAME must not leak into the row. http_route is the pattern,
 	// and nothing here copies the raw target.
@@ -291,6 +292,19 @@ func TestAuditAnnotationAddsDomainMeaningToTheRow(t *testing.T) {
 	// The HTTP shape survives the annotation — the page shows both columns.
 	if event.HTTPMethod != http.MethodPut || event.HTTPRoute == "" {
 		t.Errorf("annotation erased the HTTP shape: %q %q", event.HTTPMethod, event.HTTPRoute)
+	}
+}
+
+// The GUID of an annotated object reaches the row (ADR-0068).
+func TestAuditAnnotationCarriesTheObjectGUID(t *testing.T) {
+	agent := objectids.ApplicationIDFromTestNumber(42)
+	event := audit.Event{}
+	ApplyAnnotation(&event, audit.Annotation{EntityType: "application", EntityGUID: audit.GUID(agent)}, http.StatusOK, true)
+	if event.EntityGUID == nil || event.EntityGUID.String() != agent.String() {
+		t.Errorf("entity_guid = %v, want %s", event.EntityGUID, agent)
+	}
+	if event.EntityID != nil {
+		t.Errorf("entity_id = %v, want none", *event.EntityID)
 	}
 }
 

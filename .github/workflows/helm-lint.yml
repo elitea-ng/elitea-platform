@@ -449,6 +449,18 @@ jobs:
           bash deploy/helm/tests/render-sandbox-images.sh
           bash deploy/tests/drain-workers-test.sh
 
+      # The upgrade to GUIDs (ADR-0068, Amendment 2): hook annotations in both
+      # dialects, the Role, the fence coverage rule, the sidecar, the render
+      # failures, the Argo CD retry limit, the order of a first install.
+      - name: The upgrade to GUIDs (hooks, rights, fence coverage, sidecar)
+        if: ${{ !cancelled() }}
+        run: |
+          python3 -c "import yaml" 2>/dev/null \
+            || python3 -m pip install --quiet --disable-pip-version-check pyyaml
+          bash deploy/helm/tests/render-upgrade.sh
+          # The Job that runs the self-check has the pod of the elitea-main Deployment.
+          bash deploy/helm/tests/render-upgrade-parity.sh
+
       # Observability (ADR-0058 §11): the collector's client-certificate
       # switch (#2440: off renders the goldens byte for byte, on renders the
       # tls block, the certificates and every exporter's mount and variables),

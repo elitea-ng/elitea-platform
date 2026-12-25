@@ -180,7 +180,7 @@ func (s *DelegationSigner) Sign(ctx context.Context, in DelegationRequest) (stri
 	switch {
 	case !validRef(in.Agent, 160):
 		return "", DelegationClaims{}, delegationInvalid("agent")
-	case in.TenantProjectID <= 0:
+	case !in.TenantProjectID.Valid():
 		return "", DelegationClaims{}, delegationInvalid("tenant project")
 	case !validRef(in.ExecutionID, 128) || in.Generation == 0:
 		return "", DelegationClaims{}, delegationInvalid("execution")
@@ -210,7 +210,7 @@ func (s *DelegationSigner) Sign(ctx context.Context, in DelegationRequest) (stri
 		IssuedAt: issued, NotBefore: issued, Expiry: issued + seconds, ID: jti,
 		SubjectProfile: "ai_agent", Purpose: DelegationPurpose,
 		AgentInstanceID: in.ExecutionID + ":" + strconv.FormatUint(in.Generation, 10),
-		Tenant:          s.tenant, Project: strconv.FormatInt(in.TenantProjectID.Int64(), 10),
+		Tenant:          s.tenant, Project: in.TenantProjectID.String(),
 		Run: in.ExecutionID, Mandate: in.MandateID, Scope: in.Scope,
 	}
 	if in.UserID != "" {

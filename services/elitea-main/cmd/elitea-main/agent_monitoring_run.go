@@ -51,7 +51,7 @@ func (j monitoringJudge) Complete(ctx context.Context, prompt string) (string, e
 	defer cancel()
 	temperature, maxTokens := 0.0, monitoringJudgeMaxTokens
 	out, err := j.completer.Complete(ctx, predictapi.CompletionRequest{
-		ProjectID:     strconv.FormatInt(billing.ProjectID.Int64(), 10),
+		ProjectID:     billing.ProjectID.String(),
 		UserID:        strconv.FormatInt(billing.Actor, 10),
 		Messages:      []predictapi.Message{{Role: "user", Content: prompt}},
 		Temperature:   &temperature,
@@ -94,7 +94,7 @@ func (p monitoringPlanner) Plan(ctx context.Context, projectID objectids.Project
 	if err != nil {
 		return agentmonitoring.Plan{}, err
 	}
-	all, err := p.dimensions.List(ctx, strconv.FormatInt(projectID.Int64(), 10), v2evaluation.ListFilter{IncludePlatform: true})
+	all, err := p.dimensions.List(ctx, projectID.String(), v2evaluation.ListFilter{IncludePlatform: true})
 	if err != nil {
 		return agentmonitoring.Plan{}, err
 	}
@@ -129,7 +129,7 @@ func (p monitoringPlanner) Plan(ctx context.Context, projectID objectids.Project
 	if len(dimensions) == 0 {
 		return agentmonitoring.Plan{}, agentmonitoring.ErrNoPlan
 	}
-	return agentmonitoring.Plan{VersionID: objectids.ApplicationVersionIDFromInt64(version.ID), Dimensions: dimensions}, nil
+	return agentmonitoring.Plan{VersionID: version.ID, Dimensions: dimensions}, nil
 }
 
 // normalizedTarget moves a dimension's default target from its own scale onto
@@ -173,7 +173,7 @@ func monitoringActorCheck(permissions auth.PermissionResolver) agentmonitoring.A
 		}
 		id := strconv.FormatInt(userID, 10)
 		resolution, err := permissions.ResolvePermissions(ctx, auth.User{ID: id, UserID: id},
-			auth.PermissionModeDefault, strconv.FormatInt(projectID.Int64(), 10))
+			auth.PermissionModeDefault, projectID.String())
 		if errors.Is(err, auth.ErrPermissionDenied) {
 			return false, nil
 		}

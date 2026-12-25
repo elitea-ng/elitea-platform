@@ -87,23 +87,37 @@ service VectorService {
   // it, in every collection. Only an administrator caller can use it: a toolkit
   // delete.
   rpc DeleteMemoryToolkit(DeleteMemoryToolkitRequest) returns (DeleteMemoryToolkitResponse);
-  // ListGuidKeyWork lists the groups of points of one project, every group
-  // that holds a point (ADR-0068, story 12), with the number of points of each
-  // that lack a GUID key or hold a wrong one. A group is the points of one
-  // source and namespace (memory: one toolkit). It reads only. Only an
-  // administrator caller can use it.
-  rpc ListGuidKeyWork(ListGuidKeyWorkRequest) returns (ListGuidKeyWorkResponse);
-  // StampGuidKeys writes the GUID keys onto the points of one group. It sets
-  // keys only: no vector, text or other payload key changes, and nothing is
-  // embedded again. The caller derives the GUIDs from its database; the points
-  // are chosen by the project number and the namespace (or memory toolkit) at
-  // the moment of the write. Only an administrator caller can use it.
-  rpc StampGuidKeys(StampGuidKeysRequest) returns (StampGuidKeysResponse);
-  // ListUnstampedProjects lists the project numbers that hold points without a
-  // `project_guid`, with the number of points each. The caller compares them
-  // with its projects: a number that is no project any more is a point that
-  // will never get a GUID. Only an administrator caller can use it.
-  rpc ListUnstampedProjects(ListUnstampedProjectsRequest) returns (ListUnstampedProjectsResponse);
+  // The five calls below belong to the one automatic upgrade to GUIDs (ADR-0068).
+  // Points that an earlier release wrote hold the project's NUMBER (payload key
+  // `project_id`), and for memory the toolkit's number (`toolkit_id`), and their
+  // namespace ids are hashes of numbers. The upgrade moves them to the GUID keys
+  // without a call to an embedding model: a point keeps its vector. A toolkit
+  // index keeps its namespace and gets `project_guid` on the same point. A
+  // DeepWiki, Inventory, memory or agent memory point is COPIED, with its vector
+  // and payload, under the new namespace and `project_guid`, so the old point
+  // stays and a return to the old platform finds it unchanged. The old points
+  // and the number keys go in the clean-up, after the keep time. Only an
+  // administrator caller can use them.
+  //
+  // ListOldKeyProjects lists the project numbers that hold points with number
+  // keys, with the number of points of each.
+  rpc ListOldKeyProjects(ListOldKeyProjectsRequest) returns (ListOldKeyProjectsResponse);
+  // ListOldKeyGroups lists the groups of points of one project number: one
+  // group per collection, source and namespace.
+  rpc ListOldKeyGroups(ListOldKeyGroupsRequest) returns (ListOldKeyGroupsResponse);
+  // RewriteKeys moves a page of one group to the GUID keys, or, with
+  // check_only, counts what is moved. It never changes a vector or a text.
+  // It is safe to repeat: the points it writes have fixed ids.
+  rpc RewriteKeys(RewriteKeysRequest) returns (RewriteKeysResponse);
+  // PurgeKeyCopies deletes the points of a project GUID that hold no number
+  // key: what an earlier attempt of the upgrade copied. A point that was
+  // deleted from the old platform in the meantime must not come back.
+  rpc PurgeKeyCopies(PurgeKeyCopiesRequest) returns (PurgeKeyCopiesResponse);
+  // DropOldKeys is the clean-up after the keep time. For a group of a source
+  // whose points were copied it deletes the old points. For a toolkit index it
+  // deletes the points that never got a project GUID (their project was gone)
+  // and removes the number keys from the others.
+  rpc DropOldKeys(DropOldKeysRequest) returns (DropOldKeysResponse);
 }
 
 // Source names the consumer that owns a namespace (payload key `source`).
@@ -170,14 +184,15 @@ message Namespace {
   string generation = 3;
   // memory_scope is required for SOURCE_MEMORY and refused otherwise.
   MemoryScope memory_scope = 4;
-  // toolkit_id is the memory toolkit the points belong to: required (positive)
+  // toolkit_id is the memory toolkit the points belong to: required (not empty)
   // for SOURCE_MEMORY and refused otherwise. The claim token binds a run, not a
   // toolkit, so the worker names it from the toolkit reference Main froze into
   // the claim; the service stamps it on every point and narrows every
   // operation by it, so two toolkits never share a store whatever their
   // namespace_id, and a toolkit delete removes exactly its own points. It is
   // not a filter key a caller can use.
-  int64 toolkit_id = 5;
+  string toolkit_id = 6;
+  reserved 5;
 }
 
 // Point is one chunk to write. project_id, source, namespace_id and
@@ -201,9 +216,10 @@ message Point {
 
 // UpsertHeader is the first message of an Upsert stream.
 message UpsertHeader {
-  int64 project_id = 1;
+  string project_id = 4;
   EmbeddingSpace space = 2;
   Namespace namespace = 3;
+  reserved 1;
 }
 
 // UpsertBatch is one group of points. A batch holds at most 512 points.
@@ -245,7 +261,7 @@ message GenerationsExcept {
 message WholeNamespace {}
 
 message DeleteRequest {
-  int64 project_id = 1;
+  string project_id = 8;
   // space is optional. Without it, the delete applies to every collection.
   EmbeddingSpace space = 2;
   // namespace.generation is ignored here; use the selector.
@@ -256,6 +272,7 @@ message DeleteRequest {
     Generations generations = 6;
     GenerationsExcept generations_except = 7;
   }
+  reserved 1;
 }
 
 message DeleteResponse {
@@ -264,7 +281,8 @@ message DeleteResponse {
 }
 
 message DropProjectRequest {
-  int64 project_id = 1;
+  string project_id = 2;
+  reserved 1;
 }
 
 message DropProjectResponse {
@@ -340,7 +358,7 @@ message ActiveGeneration {
 
 // Scope selects the namespaces a read works in.
 message Scope {
-  int64 project_id = 1;
+  string project_id = 8;
   Source source = 2;
   // namespace_ids holds 1 to 64 UUIDs.
   repeated string namespace_ids = 3;
@@ -355,14 +373,15 @@ message Scope {
   // memory_scope is required for SOURCE_MEMORY and refused otherwise.
   MemoryScope memory_scope = 6;
   // toolkit_id: as in Namespace.
-  int64 toolkit_id = 7;
+  string toolkit_id = 9;
+  reserved 1, 7;
 }
 
 message ScoredPoint {
   // id is the point's UUID.
   string id = 1;
   float score = 2;
-  int64 project_id = 3;
+  string project_id = 16;
   Source source = 4;
   string namespace_id = 5;
   string generation = 6;
@@ -378,6 +397,7 @@ message ScoredPoint {
   // Search it equals score; in HybridSearch score is the fused score and
   // this is the dense side's, for every returned point.
   optional float dense_score = 15;
+  reserved 3;
 }
 
 message SearchRequest {
@@ -446,9 +466,10 @@ message CountResponse {
 }
 
 message ListIndexesRequest {
-  int64 project_id = 1;
+  string project_id = 3;
   // source, when set, narrows the list to one source.
   Source source = 2;
+  reserved 1;
 }
 
 message IndexInfo {
@@ -464,7 +485,7 @@ message ListIndexesResponse {
 }
 
 message ListDocumentsRequest {
-  int64 project_id = 1;
+  string project_id = 5;
   // namespace names the points to list. Its generation, when set, narrows
   // the listing to one build; empty lists every generation of the
   // namespace.
@@ -478,6 +499,7 @@ message ListDocumentsRequest {
   // it to what one run can handle, so an index that outgrew the indexer costs
   // the store no more than that.
   uint64 max_documents = 4;
+  reserved 1;
 }
 
 // IndexedDocument is one (document_key, document_version) pair the store
@@ -532,16 +554,18 @@ message SetMemoryMetadataRequest {
 message SetMemoryMetadataResponse {}
 
 message DeleteMemoryUserRequest {
-  // project_id is the project to clean; 0 cleans every project (a deleted
-  // user), a positive id only that project (a user removed from it).
-  int64 project_id = 1;
+  // project_id is the project to clean; empty cleans every project (a deleted
+  // user), an id only that project (a user removed from it).
+  string project_id = 3;
   // user_id is the platform user whose personal memories go.
   int64 user_id = 2;
+  reserved 1;
 }
 
 message DeleteMemoryToolkitRequest {
-  int64 project_id = 1;
-  int64 toolkit_id = 2;
+  string project_id = 3;
+  string toolkit_id = 4;
+  reserved 1, 2;
 }
 
 message DeleteMemoryUserResponse {
@@ -554,71 +578,99 @@ message DeleteMemoryToolkitResponse {
   uint32 collections = 1;
 }
 
-// GuidKeyGroup is the points of one project, source and namespace (or, for
-// memory, one memory toolkit).
-message GuidKeyGroup {
-  Source source = 1;
-  // namespace_id is set for every source but memory.
-  string namespace_id = 2;
-  // toolkit_id is the memory toolkit's number, set for memory only.
-  int64 toolkit_id = 3;
-  // points counts all points of the group.
+// OldKeyGroup is the points of one project number in one collection that share
+// a source and a namespace.
+message OldKeyGroup {
+  EmbeddingSpace space = 1;
+  Source source = 2;
+  // namespace_id is the namespace the points hold now, the old one.
+  string namespace_id = 3;
+  // points counts the points of the group. A request ignores it.
   uint64 points = 4;
 }
 
-message ListGuidKeyWorkRequest {
-  int64 project_id = 1;
-  // project_guid is the project's GUID as the caller's database holds it.
-  string project_guid = 2;
+message ListOldKeyProjectsRequest {}
+
+message OldKeyProject {
+  // project_number is the decimal text of the number in `project_id`.
+  string project_number = 1;
+  uint64 points = 2;
 }
 
-message ListGuidKeyWorkResponse {
-  repeated GuidKeyGroup groups = 1;
+message ListOldKeyProjectsResponse {
+  repeated OldKeyProject projects = 1;
+  // truncated is true when the list stopped at the service's bound.
+  bool truncated = 2;
+}
+
+message ListOldKeyGroupsRequest {
+  string project_number = 1;
+}
+
+message ListOldKeyGroupsResponse {
+  repeated OldKeyGroup groups = 1;
   // truncated is true when the service stopped listing at its bound (10,000
   // groups per collection and source). The list is then not the whole project:
   // a caller must not treat it as complete.
   bool truncated = 2;
 }
 
-message StampGuidKeysRequest {
-  int64 project_id = 1;
+message RewriteKeysRequest {
+  string project_number = 1;
+  // project_guid is the project's GUID as the caller's database holds it.
   string project_guid = 2;
-  // group selects the points: source, and namespace_id or (memory) toolkit_id.
-  GuidKeyGroup group = 3;
-  // owner_guid is the GUID of the owner object of the group: the toolkit for
-  // toolkit_index, inventory and memory, the agent for agent_memory. It must be
-  // empty for deepwiki and when the owner no longer exists.
-  string owner_guid = 4;
-  // limit bounds the points one call changes; 0 means the service's default.
-  // The service lowers a larger value to its own bound.
-  uint32 limit = 5;
-  // check_only counts and writes nothing: the response holds only remaining and
-  // conflicts, so a caller can compare a group without changing it.
-  bool check_only = 6;
+  // group selects the points: the space, the source and the old namespace.
+  OldKeyGroup group = 3;
+  // new_namespace_id is the namespace the points get. It must be empty for a
+  // toolkit index, whose points keep their namespace, and set for every other
+  // source.
+  string new_namespace_id = 4;
+  // toolkit_number and toolkit_guid are set for memory only: the toolkit the
+  // points belong to, in the old and in the new form.
+  string toolkit_number = 5;
+  string toolkit_guid = 6;
+  // cursor is the next_cursor of the call before, empty for the first call.
+  string cursor = 7;
+  // limit bounds the points one call reads; 0 means the service's default. The
+  // service lowers a larger value to its own bound.
+  uint32 limit = 8;
+  // check_only counts and writes nothing: old_points and done_points only.
+  bool check_only = 9;
 }
 
-message StampGuidKeysResponse {
-  // stamped is the number of points the call selected and wrote.
-  uint64 stamped = 1;
-  // remaining is the number of points of the group that the call may write
-  // and that still lack a key or hold another owner GUID, after the call.
-  uint64 remaining = 2;
-  // conflicts is the number of points of the group that hold a project_guid
-  // other than the one sent. They are never overwritten: a number that was
-  // used by another project leaves such points, and they need a person.
-  uint64 conflicts = 3;
+message RewriteKeysResponse {
+  // written is the number of points the call wrote.
+  uint64 written = 1;
+  // next_cursor is empty when the group is done.
+  string next_cursor = 2;
+  // old_points is the number of points of the group with number keys.
+  uint64 old_points = 3;
+  // done_points is how many of them are moved: for a toolkit index the points
+  // that hold the project GUID, for any other source the points under the new
+  // namespace that hold the project GUID (and the toolkit GUID, for memory).
+  uint64 done_points = 4;
 }
 
-message ListUnstampedProjectsRequest {}
-
-message UnstampedProject {
-  int64 project_id = 1;
-  uint64 points = 2;
+message PurgeKeyCopiesRequest {
+  string project_guid = 1;
 }
 
-message ListUnstampedProjectsResponse {
-  repeated UnstampedProject projects = 1;
-  // truncated is true when the list stopped at the service's bound: a caller
-  // must then compare every project.
-  bool truncated = 2;
+message PurgeKeyCopiesResponse {
+  // collections is the number of collections the delete was applied to.
+  uint32 collections = 1;
+}
+
+message DropOldKeysRequest {
+  string project_number = 1;
+  OldKeyGroup group = 2;
+  // project_guid is the GUID the project's points were copied to. When it is
+  // set and the group's source was copied, the service deletes the old points
+  // only if the project has copies in that source, and refuses with
+  // FAILED_PRECONDITION otherwise. It is empty for a project that is gone.
+  string project_guid = 3;
+}
+
+message DropOldKeysResponse {
+  // collections is the number of collections the call was applied to.
+  uint32 collections = 1;
 }

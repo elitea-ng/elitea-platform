@@ -31,7 +31,7 @@ import type { PlusChatButtonInvite } from '@/widgets/chat';
 import type { ChatId, ProjectId } from '@elitea/client-core/ids';
 
 type PickedUser = Readonly<Record<string, unknown>>;
-type CreatedConversation = { readonly id?: string | number; readonly uuid?: string };
+type CreatedConversation = { readonly id?: string; readonly uuid?: string };
 
 /** One participant row, the id ALONE: the server resolves the display name, a name sent from here would show on everyone's screen. */
 function toUserParticipant(id: string | number): { entity_name: string; entity_meta: Record<string, unknown>; entity_settings: Record<string, unknown> } {
@@ -132,7 +132,7 @@ function useInviteEligibility(projectId: ProjectId | undefined): { readonly elig
   return { eligible: isTeamProject(project, author?.personal_project_id) && granted, selfId: idOf(author) };
 }
 
-function isTeamProject(project: string | undefined, personal: string | undefined): boolean {
+function isTeamProject(project: string | undefined, personal: string | null | undefined): boolean {
   return project !== undefined && project !== '' && personal !== undefined && personal !== project;
 }
 

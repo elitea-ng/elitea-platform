@@ -44,7 +44,6 @@ import (
 	"errors"
 	"fmt"
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
-	"strconv"
 
 	"github.com/jackc/pgx/v5"
 
@@ -106,19 +105,19 @@ func (r *pgRepo) DeleteToolkitRowFirst(ctx context.Context, projectID, toolkitID
 	case err != nil:
 		return err
 	}
-	project, projectErr := strconv.ParseInt(projectID, 10, 64)
-	toolkit, toolkitErr := strconv.ParseInt(toolkitID, 10, 64)
-	if projectErr != nil || toolkitErr != nil {
+	project, projectOK := objectids.Param[objectids.ProjectID](projectID)
+	toolkit, toolkitOK := objectids.Param[objectids.ToolkitID](toolkitID)
+	if !projectOK || !toolkitOK {
 		// The tenant schema name and the DELETE already accepted both as
-		// integers; this cannot happen, and a journal or a registry keyed by
+		// GUIDs; this cannot happen, and a journal or a registry keyed by
 		// them must not be guessed.
-		return fmt.Errorf("toolkit %q of project %q: ids are not integers", toolkitID, projectID)
+		return fmt.Errorf("toolkit %q of project %q: ids are not GUIDs", toolkitID, projectID)
 	}
-	if err := tombstoneToolkitIndexes(ctx, tx, objectids.ProjectIDFromInt64(project), objectids.ToolkitIDFromInt64(toolkit)); err != nil {
+	if err := tombstoneToolkitIndexes(ctx, tx, project, toolkit); err != nil {
 		return err
 	}
 	if journal != nil {
-		if _, err := journal.Enqueue(ctx, tx, objectids.ProjectIDFromInt64(project), objectids.ToolkitIDFromInt64(toolkit), toolkitType); err != nil {
+		if _, err := journal.Enqueue(ctx, tx, project, toolkit, toolkitType); err != nil {
 			return err
 		}
 		// A memory toolkit's memories are in the vector store, stamped with
@@ -126,7 +125,7 @@ func (r *pgRepo) DeleteToolkitRowFirst(ctx context.Context, projectID, toolkitID
 		// records them, so a rename or a changed namespace setting orphans
 		// nothing.
 		if memory, ok := journal.(MemoryCleanupJournal); ok && toolkitType == "memory" {
-			if _, err := memory.EnqueueMemory(ctx, tx, objectids.ProjectIDFromInt64(project), objectids.ToolkitIDFromInt64(toolkit)); err != nil {
+			if _, err := memory.EnqueueMemory(ctx, tx, project, toolkit); err != nil {
 				return err
 			}
 		}

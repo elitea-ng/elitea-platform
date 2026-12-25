@@ -10,7 +10,6 @@ import (
 
 	codeplatform "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/codeplatform"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/guardrails"
-	"strconv"
 )
 
 var ErrCodeToolkitRevisionConflict = errors.New("code toolkit revision changed")
@@ -57,7 +56,7 @@ func (s *RunService) CheckCodeTool(ctx context.Context, request RunRequest, revi
 func CodeToolkitRevision(inputs AuthoritativeInputs) [32]byte {
 	hash := sha256.New()
 	hash.Write([]byte("elitea.code.toolkit-revision.v1\x00"))
-	for _, field := range [][]byte{[]byte(strconv.FormatInt(inputs.ToolkitID.Int64(), 10)), []byte(inputs.ToolkitType), []byte(inputs.ToolkitVersion), inputs.Settings} {
+	for _, field := range [][]byte{[]byte(inputs.ToolkitID.String()), []byte(inputs.ToolkitType), []byte(inputs.ToolkitVersion), inputs.Settings} {
 		var length [8]byte
 		binary.BigEndian.PutUint64(length[:], uint64(len(field)))
 		hash.Write(length[:])

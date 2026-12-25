@@ -41,7 +41,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-const CONTEXT: CredentialFormContext = { projectId: '7', isTeamProject: true, canUpdate: true, canDelete: true };
+const CONTEXT: CredentialFormContext = { projectId: '00000007-0000-4000-8001-000000000000', isTeamProject: true, canUpdate: true, canDelete: true };
 
 /** The GitHub credential's App fields, as the catalogue ships them. */
 const GITHUB_TYPE = {
@@ -81,7 +81,7 @@ describe('CredentialForm — GitHub App private key (#3900)', () => {
     const user = userEvent.setup();
     let captured: { data?: Record<string, unknown> } | undefined;
     server.use(
-      http.post(`${BASE}/configurations/configurations/7`, async ({ request }) => {
+      http.post(`${BASE}/configurations/configurations/00000007-0000-4000-8001-000000000000`, async ({ request }) => {
         captured = (await request.json()) as { data?: Record<string, unknown> };
         return HttpResponse.json({ uid: 'new-gh', type: 'github' });
       }),
@@ -113,7 +113,7 @@ describe('CredentialForm — GitHub App private key (#3900)', () => {
 
   it('shows the multi-line field on edit too', async () => {
     server.use(
-      http.get(`${BASE}/configurations/configuration/7/gh`, () =>
+      http.get(`${BASE}/configurations/configuration/00000007-0000-4000-8001-000000000000/gh`, () =>
         HttpResponse.json({ uid: 'gh', type: 'github', elitea_title: 'existing-gh', data: { app_id: '42', app_private_key: PEM } }),
       ),
     );

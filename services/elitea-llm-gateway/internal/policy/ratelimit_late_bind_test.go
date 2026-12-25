@@ -6,6 +6,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 type togglingCounter struct {
@@ -50,7 +52,7 @@ func lateLimiter() *Limiter {
 func TestLimiter_BindLateStartsEnforcing(t *testing.T) {
 	l := lateLimiter()
 	def := RateLimitDef{Name: "r", RequestsPerMin: 1}
-	sub := Subject{ProjectID: 1}
+	sub := Subject{ProjectID: objectids.ProjectIDFromTestNumber(1)}
 	if l.Status() != RateStatusUnbound || l.Enabled() {
 		t.Fatalf("status = %s, want unbound", l.Status())
 	}
@@ -79,7 +81,7 @@ func TestLimiter_StatusFollowsProbeNotRequests(t *testing.T) {
 	l := lateLimiter()
 	l.Bind(c)
 	def := RateLimitDef{Name: "r", RequestsPerMin: 1}
-	sub := Subject{ProjectID: 1}
+	sub := Subject{ProjectID: objectids.ProjectIDFromTestNumber(1)}
 	c.setDown(true)
 	if !l.Admit(context.Background(), def, sub, true).Allowed {
 		t.Fatal("must fail open while the counter is down")

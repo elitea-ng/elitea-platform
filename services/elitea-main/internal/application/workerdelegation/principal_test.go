@@ -54,14 +54,14 @@ func boundedSettings() platformconfig.DelegationSettings {
 
 func boundedResolver(t *testing.T, settings platformconfig.DelegationSettings, stub *principalStub) *Resolver {
 	t.Helper()
-	r, _ := resolver(t, settings, agentInput(t, `{"id":5,"version_id":9,"version_details":{"tools":[
-		{"id":7,"type":"jira"},
-		{"id":55,"type":"application","settings":{"application_id":"6","application_version_id":"10"}}]}}`), nil)
+	r, _ := resolver(t, settings, agentInput(t, `{"id":`+aj(5)+`,"version_id":`+vj(9)+`,"version_details":{"tools":[
+		{"id":`+tj(7)+`,"type":"jira"},
+		{"id":`+tj(55)+`,"type":"application","settings":{"application_id":`+aj(6)+`,"application_version_id":`+vj(10)+`}}]}}`), nil)
 	return r.WithPrincipalBound(stub)
 }
 
-func toolkitIDs(bound *runtimev1.WorkerPrincipalBoundV1) []uint64 {
-	var ids []uint64
+func toolkitIDs(bound *runtimev1.WorkerPrincipalBoundV1) []string {
+	var ids []string
 	for _, toolkit := range bound.GetToolkits() {
 		ids = append(ids, toolkit.GetToolkitId())
 	}
@@ -72,18 +72,18 @@ func toolkitIDs(bound *runtimev1.WorkerPrincipalBoundV1) []uint64 {
 // in the bound, and the rest of the closure is, with every tool.
 func TestTheBoundHoldsWhatTheUserMayUseOfTheClosure(t *testing.T) {
 	t.Parallel()
-	stub := &principalStub{principal: Principal{UserID: 31}, reachable: []objectids.ToolkitID{9, 7, 8}, hidden: []objectids.ToolkitID{9}}
+	stub := &principalStub{principal: Principal{UserID: 31}, reachable: []objectids.ToolkitID{tid(9), tid(7), tid(8)}, hidden: []objectids.ToolkitID{tid(9)}}
 	policy, err := boundedResolver(t, boundedSettings(), stub).WorkerDelegationPolicy(context.Background(), agentCommand())
 	if err != nil {
 		t.Fatal(err)
 	}
 	bound := policy.GetPrincipalBound()
-	if !bound.GetBounded() || !slices.Equal(toolkitIDs(bound), []uint64{7, 8}) {
+	if !bound.GetBounded() || !slices.Equal(toolkitIDs(bound), tstrings(7, 8)) {
 		t.Fatalf("bound = %v", bound)
 	}
 	for _, toolkit := range bound.GetToolkits() {
 		if !toolkit.GetAllTools() {
-			t.Fatalf("toolkit %d is not all tools", toolkit.GetToolkitId())
+			t.Fatalf("toolkit %s is not all tools", toolkit.GetToolkitId())
 		}
 	}
 	if bound.GetCredentialsBounded() || len(bound.GetDataClasses()) != 0 {
@@ -102,10 +102,10 @@ func TestTheClosureStartsAtTheInputsRootAndAttachments(t *testing.T) {
 	if _, err := boundedResolver(t, boundedSettings(), stub).WorkerDelegationPolicy(context.Background(), agentCommand()); err != nil {
 		t.Fatal(err)
 	}
-	if !slices.Equal(stub.seeds.ToolkitIDs, []objectids.ToolkitID{7}) {
+	if !slices.Equal(stub.seeds.ToolkitIDs, []objectids.ToolkitID{tid(7)}) {
 		t.Fatalf("seed toolkits = %v", stub.seeds.ToolkitIDs)
 	}
-	want := []applicationcomposition.Identity{{ApplicationID: 5, VersionID: 9}, {ApplicationID: 6, VersionID: 10}}
+	want := []applicationcomposition.Identity{{ApplicationID: aid(5), VersionID: vid(9)}, {ApplicationID: aid(6), VersionID: vid(10)}}
 	if !slices.Equal(stub.seeds.Versions, want) {
 		t.Fatalf("seed versions = %v, want %v", stub.seeds.Versions, want)
 	}
@@ -115,21 +115,21 @@ func TestTheClosureStartsAtTheInputsRootAndAttachments(t *testing.T) {
 func TestAnAdHocConversationIsBoundedToo(t *testing.T) {
 	t.Parallel()
 	content, err := proto.Marshal(&runtimev1.AgentExecutionInputV1{
-		Tools: []byte(`[{"id":12,"type":"github"},{"id":"13","type":"jira"},{"type":"web_search"}]`),
+		Tools: []byte(`[{"id":` + tj(12) + `,"type":"github"},{"id":` + tj(13) + `,"type":"jira"},{"type":"web_search"}]`),
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
 	r, _ := resolver(t, boundedSettings(), content, nil)
-	stub := &principalStub{principal: Principal{UserID: 31}, reachable: []objectids.ToolkitID{12, 13}}
+	stub := &principalStub{principal: Principal{UserID: 31}, reachable: []objectids.ToolkitID{tid(12), tid(13)}}
 	policy, err := r.WithPrincipalBound(stub).WorkerDelegationPolicy(context.Background(), agentCommand())
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !slices.Equal(stub.seeds.ToolkitIDs, []objectids.ToolkitID{12, 13}) || len(stub.seeds.Versions) != 0 {
+	if !slices.Equal(stub.seeds.ToolkitIDs, []objectids.ToolkitID{tid(12), tid(13)}) || len(stub.seeds.Versions) != 0 {
 		t.Fatalf("seeds = %+v", stub.seeds)
 	}
-	if !policy.GetPrincipalBound().GetBounded() || !slices.Equal(toolkitIDs(policy.GetPrincipalBound()), []uint64{12, 13}) {
+	if !policy.GetPrincipalBound().GetBounded() || !slices.Equal(toolkitIDs(policy.GetPrincipalBound()), tstrings(12, 13)) {
 		t.Fatalf("bound = %v", policy.GetPrincipalBound())
 	}
 }
@@ -138,7 +138,7 @@ func TestAnAdHocConversationIsBoundedToo(t *testing.T) {
 // bound: absent would read as unbounded.
 func TestAnEmptyBoundIsStillBounded(t *testing.T) {
 	t.Parallel()
-	stub := &principalStub{principal: Principal{UserID: 31}, reachable: []objectids.ToolkitID{9}, hidden: []objectids.ToolkitID{9}}
+	stub := &principalStub{principal: Principal{UserID: 31}, reachable: []objectids.ToolkitID{tid(9)}, hidden: []objectids.ToolkitID{tid(9)}}
 	policy, err := boundedResolver(t, boundedSettings(), stub).WorkerDelegationPolicy(context.Background(), agentCommand())
 	if err != nil {
 		t.Fatal(err)
@@ -155,7 +155,7 @@ func TestAGovernedRunBoundsCredentialReferences(t *testing.T) {
 	t.Parallel()
 	stub := &principalStub{
 		principal: Principal{UserID: 44, MandateID: "mandate-1", Governed: true},
-		reachable: []objectids.ToolkitID{7}, credentials: []string{"ref-b", "ref-a", "ref-a"},
+		reachable: []objectids.ToolkitID{tid(7)}, credentials: []string{"ref-b", "ref-a", "ref-a"},
 	}
 	policy, err := boundedResolver(t, boundedSettings(), stub).WorkerDelegationPolicy(context.Background(), agentCommand())
 	if err != nil {
@@ -174,7 +174,7 @@ func TestAGovernedRunBoundsCredentialReferences(t *testing.T) {
 // all: a credential bound with an empty list, not an absent one.
 func TestAGovernedRunWithNoGrantsHasAnEmptyCredentialBound(t *testing.T) {
 	t.Parallel()
-	stub := &principalStub{principal: Principal{UserID: 44, Governed: true}, reachable: []objectids.ToolkitID{7}}
+	stub := &principalStub{principal: Principal{UserID: 44, Governed: true}, reachable: []objectids.ToolkitID{tid(7)}}
 	policy, err := boundedResolver(t, boundedSettings(), stub).WorkerDelegationPolicy(context.Background(), agentCommand())
 	if err != nil {
 		t.Fatal(err)
@@ -188,7 +188,7 @@ func TestAGovernedRunWithNoGrantsHasAnEmptyCredentialBound(t *testing.T) {
 // otherwise is bounded; a saved false turns it off and nothing is read or sent.
 func TestTheBoundIsOnByDefaultAndASavedFalseTurnsItOff(t *testing.T) {
 	t.Parallel()
-	stub := &principalStub{principal: Principal{UserID: 31}, reachable: []objectids.ToolkitID{9}, hidden: []objectids.ToolkitID{9}}
+	stub := &principalStub{principal: Principal{UserID: 31}, reachable: []objectids.ToolkitID{tid(9)}, hidden: []objectids.ToolkitID{tid(9)}}
 	policy, err := boundedResolver(t, savedDefaults(), stub).WorkerDelegationPolicy(context.Background(), agentCommand())
 	if err != nil || policy == nil || policy.GetPrincipalBound() == nil || stub.reads == 0 {
 		t.Fatalf("default: policy = %v, err = %v, reads = %d", policy, err, stub.reads)
@@ -196,7 +196,7 @@ func TestTheBoundIsOnByDefaultAndASavedFalseTurnsItOff(t *testing.T) {
 
 	off := savedDefaults()
 	off.PrincipalBound = false
-	stub = &principalStub{principal: Principal{UserID: 31}, reachable: []objectids.ToolkitID{9}, hidden: []objectids.ToolkitID{9}}
+	stub = &principalStub{principal: Principal{UserID: 31}, reachable: []objectids.ToolkitID{tid(9)}, hidden: []objectids.ToolkitID{tid(9)}}
 	policy, err = boundedResolver(t, off, stub).WorkerDelegationPolicy(context.Background(), agentCommand())
 	if err != nil || policy == nil {
 		t.Fatalf("policy = %v, err = %v", policy, err)
@@ -205,7 +205,7 @@ func TestTheBoundIsOnByDefaultAndASavedFalseTurnsItOff(t *testing.T) {
 		t.Fatalf("bound = %v, reads = %d; want none while the switch is off", policy.GetPrincipalBound(), stub.reads)
 	}
 	// And the saved defaults are byte for byte what they were.
-	plain, _ := resolver(t, off, agentInput(t, `{"id":5}`), nil)
+	plain, _ := resolver(t, off, agentInput(t, `{"id":`+aj(5)+`}`), nil)
 	want, err := plain.WorkerDelegationPolicy(context.Background(), agentCommand())
 	if err != nil {
 		t.Fatal(err)
@@ -219,9 +219,9 @@ func TestTheBoundIsOnByDefaultAndASavedFalseTurnsItOff(t *testing.T) {
 // carries the compiled-in defaults with the bound, and no data class is read.
 func TestAnUnsavedSectionIsBoundedByDefault(t *testing.T) {
 	t.Parallel()
-	stub := &principalStub{principal: Principal{UserID: 31}, reachable: []objectids.ToolkitID{7, 9}, hidden: []objectids.ToolkitID{9}}
-	r, classes := resolver(t, platformconfig.DefaultDelegationSettings(), agentInput(t, `{"id":5,"version_id":9,"version_details":{"tools":[
-		{"id":7,"type":"jira"}]}}`), map[[2]int64][]string{{17, 5}: {"pii"}})
+	stub := &principalStub{principal: Principal{UserID: 31}, reachable: []objectids.ToolkitID{tid(7), tid(9)}, hidden: []objectids.ToolkitID{tid(9)}}
+	r, classes := resolver(t, platformconfig.DefaultDelegationSettings(), agentInput(t, `{"id":`+aj(5)+`,"version_id":`+vj(9)+`,"version_details":{"tools":[
+		{"id":`+tj(7)+`,"type":"jira"}]}}`), map[classKey][]string{{pid(17), aid(5)}: {"pii"}})
 	policy, err := r.WithPrincipalBound(stub).WorkerDelegationPolicy(context.Background(), agentCommand())
 	if err != nil || policy == nil {
 		t.Fatalf("policy = %v, err = %v", policy, err)
@@ -229,7 +229,7 @@ func TestAnUnsavedSectionIsBoundedByDefault(t *testing.T) {
 	if policy.GetMode() != runtimev1.WorkerDelegationModeV1_WORKER_DELEGATION_MODE_V1_ENFORCE || policy.GetMaxDepth() != 4 {
 		t.Fatalf("defaults: %v", policy)
 	}
-	if got := toolkitIDs(policy.GetPrincipalBound()); len(got) != 1 || got[0] != 7 {
+	if got := toolkitIDs(policy.GetPrincipalBound()); len(got) != 1 || got[0] != tid(7).String() {
 		t.Fatalf("bound toolkits = %v, want [7]", got)
 	}
 	if classes.reads != 0 || len(policy.GetRootDataClasses()) != 0 {
@@ -243,7 +243,7 @@ func TestAnOversizeClosureIsRefusedNotTruncated(t *testing.T) {
 	t.Parallel()
 	ids := make([]objectids.ToolkitID, MaxPrincipalToolkits+1)
 	for i := range ids {
-		ids[i] = objectids.ToolkitIDFromInt64(int64(i + 1))
+		ids[i] = tid(uint64(i + 1))
 	}
 	stub := &principalStub{principal: Principal{UserID: 31}, reachable: ids}
 	_, err := boundedResolver(t, boundedSettings(), stub).WorkerDelegationPolicy(context.Background(), agentCommand())
@@ -258,41 +258,41 @@ func TestAnOversizeClosureIsRefusedNotTruncated(t *testing.T) {
 
 func TestPrincipalBoundIsSortedAndBounded(t *testing.T) {
 	t.Parallel()
-	bound, err := PrincipalBound([]objectids.ToolkitID{3, 1, 3, 2}, true, []string{"b", "a", "b"})
+	bound, err := PrincipalBound([]objectids.ToolkitID{tid(3), tid(1), tid(3), tid(2)}, true, []string{"b", "a", "b"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !slices.Equal(toolkitIDs(bound), []uint64{1, 2, 3}) || !slices.Equal(bound.GetCredentialReferenceIds(), []string{"a", "b"}) {
+	if !slices.Equal(toolkitIDs(bound), tstrings(1, 2, 3)) || !slices.Equal(bound.GetCredentialReferenceIds(), []string{"a", "b"}) {
 		t.Fatalf("bound = %v", bound)
 	}
 	if _, err := PrincipalBound(nil, true, []string{string(make([]byte, MaxCredentialIDBytes+1))}); !errors.Is(err, ErrPrincipalBoundTooLarge) {
 		t.Fatalf("a long reference: %v", err)
 	}
-	if _, err := PrincipalBound([]objectids.ToolkitID{3, 0}, false, nil); err == nil {
+	if _, err := PrincipalBound([]objectids.ToolkitID{tid(3), tid(0)}, false, nil); err == nil {
 		t.Fatal("an invalid toolkit id must fail the dispatch, not become a silent denial")
 	}
 }
 
-// Seeds tolerate the two spellings of an id; an input that cannot be decoded
+// Seeds read an id only as the quoted GUID text; a number or other text is no id; an input that cannot be decoded
 // is an error, never an empty set read as "nothing allowed".
-func TestSeedsFromInputToleratesStoredSpellings(t *testing.T) {
+func TestSeedsFromInputReadsOnlyGUIDText(t *testing.T) {
 	t.Parallel()
 	if _, err := SeedsFromInput([]byte("not a protobuf")); !errors.Is(err, ErrPrincipalInputUnreadable) {
 		t.Fatalf("err = %v", err)
 	}
-	if _, err := SeedsFromInput(agentInput(t, `{"id":5,"version_details":{"tools":{"not":"an array"}}}`)); !errors.Is(err, ErrPrincipalInputUnreadable) {
+	if _, err := SeedsFromInput(agentInput(t, `{"id":`+aj(5)+`,"version_details":{"tools":{"not":"an array"}}}`)); !errors.Is(err, ErrPrincipalInputUnreadable) {
 		t.Fatalf("a tools value that is no array: %v", err)
 	}
-	seeds, err := SeedsFromInput(agentInput(t, `{"id":"5","version_id":9,"version_details":{"tools":[
-		{"id":7,"type":"jira"},{"id":"x","type":"github"},
-		{"type":"application","settings":{"application_id":6,"version_id":"11"}}]}}`))
+	seeds, err := SeedsFromInput(agentInput(t, `{"id":`+aj(5)+`,"version_id":`+vj(9)+`,"version_details":{"tools":[
+		{"id":`+tj(7)+`,"type":"jira"},{"id":"x","type":"github"},{"id":8,"type":"github"},
+		{"type":"application","settings":{"application_id":`+aj(6)+`,"version_id":`+vj(11)+`}}]}}`))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !slices.Equal(seeds.ToolkitIDs, []objectids.ToolkitID{7}) {
+	if !slices.Equal(seeds.ToolkitIDs, []objectids.ToolkitID{tid(7)}) {
 		t.Fatalf("toolkits = %v", seeds.ToolkitIDs)
 	}
-	want := []applicationcomposition.Identity{{ApplicationID: 5, VersionID: 9}, {ApplicationID: 6, VersionID: 11}}
+	want := []applicationcomposition.Identity{{ApplicationID: aid(5), VersionID: vid(9)}, {ApplicationID: aid(6), VersionID: vid(11)}}
 	if !slices.Equal(seeds.Versions, want) {
 		t.Fatalf("versions = %v, want %v", seeds.Versions, want)
 	}
@@ -304,7 +304,7 @@ func TestARunThatCannotBeBoundedIsNotDispatched(t *testing.T) {
 	t.Parallel()
 	stub := &principalStub{principal: Principal{UserID: 31}}
 	command := agentCommand()
-	command.ResourceProjectId = "not-a-project"
+	command.ResourceProjectId = "7"
 	_, err := boundedResolver(t, boundedSettings(), stub).WorkerDelegationPolicy(context.Background(), command)
 	if !errors.Is(err, ErrPrincipalProjectUnknown) {
 		t.Fatalf("err = %v, want ErrPrincipalProjectUnknown", err)
@@ -315,7 +315,7 @@ func TestFrozenCredentialReferencesAreUsable(t *testing.T) {
 	t.Parallel()
 	stub := &principalStub{
 		principal: Principal{UserID: 44, Governed: true, FrozenCredentialReferences: []string{"ref-frozen"}},
-		reachable: []objectids.ToolkitID{7}, credentials: []string{"ref-granted"},
+		reachable: []objectids.ToolkitID{tid(7)}, credentials: []string{"ref-granted"},
 	}
 	policy, err := boundedResolver(t, boundedSettings(), stub).WorkerDelegationPolicy(context.Background(), agentCommand())
 	if err != nil {
@@ -324,4 +324,12 @@ func TestFrozenCredentialReferencesAreUsable(t *testing.T) {
 	if got := policy.GetPrincipalBound().GetCredentialReferenceIds(); !slices.Equal(got, []string{"ref-frozen", "ref-granted"}) {
 		t.Fatalf("references = %v", got)
 	}
+}
+
+func tstrings(numbers ...uint64) []string {
+	out := make([]string, 0, len(numbers))
+	for _, n := range numbers {
+		out = append(out, tid(n).String())
+	}
+	return out
 }

@@ -2,6 +2,7 @@ package repos
 
 import (
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"testing"
 
 	"github.com/jackc/pgx/v5"
@@ -29,7 +30,7 @@ func TestPostgresSubAgentLaneFoldsOntoTheAnswer(t *testing.T) {
 	seedCurrentAgentResponseGroup(t, pool, conversationID, responseID, clientGeneration, admitted.ExecutionID)
 	groupID := currentResponseGroupID(t, pool, responseID)
 	if _, err := pool.Exec(t.Context(), `
-UPDATE p_1.chat_message_group SET meta = COALESCE(meta, '{}'::jsonb) || '{"grounding":{"version":1}}'::jsonb WHERE id = $1`, groupID); err != nil {
+UPDATE p_00000000000000000000000000000001.chat_message_group SET meta = COALESCE(meta, '{}'::jsonb) || '{"grounding":{"version":1}}'::jsonb WHERE id = $1`, groupID); err != nil {
 		t.Fatal(err)
 	}
 
@@ -56,7 +57,7 @@ UPDATE p_1.chat_message_group SET meta = COALESCE(meta, '{}'::jsonb) || '{"groun
 				conversationID, responseID, clientGeneration, entry)),
 		}
 		if err := store.WithinTx(t.Context(), pgx.TxOptions{}, func(tx sqlExecutor) error {
-			return projectSubAgentLane(t.Context(), tx, 1, frame)
+			return projectSubAgentLane(t.Context(), tx, objectids.ProjectIDFromTestNumber(1), frame)
 		}); err != nil {
 			t.Fatalf("%s: %v", entry, err)
 		}
@@ -64,7 +65,7 @@ UPDATE p_1.chat_message_group SET meta = COALESCE(meta, '{}'::jsonb) || '{"groun
 
 	var grounding bool
 	if err := pool.QueryRow(t.Context(), `
-SELECT meta ? 'grounding' FROM p_1.chat_message_group WHERE id = $1`, groupID).Scan(&grounding); err != nil {
+SELECT meta ? 'grounding' FROM p_00000000000000000000000000000001.chat_message_group WHERE id = $1`, groupID).Scan(&grounding); err != nil {
 		t.Fatal(err)
 	}
 	if !grounding {
@@ -72,7 +73,7 @@ SELECT meta ? 'grounding' FROM p_1.chat_message_group WHERE id = $1`, groupID).S
 	}
 	var subagentsKey bool
 	if err := pool.QueryRow(t.Context(), `
-SELECT meta ? 'subagents_v1' FROM p_1.chat_message_group WHERE id = $1`, groupID).Scan(&subagentsKey); err != nil {
+SELECT meta ? 'subagents_v1' FROM p_00000000000000000000000000000001.chat_message_group WHERE id = $1`, groupID).Scan(&subagentsKey); err != nil {
 		t.Fatal(err)
 	}
 	if subagentsKey {
@@ -81,14 +82,14 @@ SELECT meta ? 'subagents_v1' FROM p_1.chat_message_group WHERE id = $1`, groupID
 	// Each child is its own row, not a growing array in one row.
 	var rowCount int
 	if err := pool.QueryRow(t.Context(), `
-SELECT count(*) FROM p_1.chat_message_subagent_lanes WHERE message_group_id = $1`, groupID).Scan(&rowCount); err != nil {
+SELECT count(*) FROM p_00000000000000000000000000000001.chat_message_subagent_lanes WHERE message_group_id = $1`, groupID).Scan(&rowCount); err != nil {
 		t.Fatal(err)
 	}
 	if rowCount != 2 {
 		t.Fatalf("rows = %d, want one per started child", rowCount)
 	}
 
-	lanesByGroup, err := subAgentLanesByGroup(t.Context(), pool, "p_1", []int{int(groupID)})
+	lanesByGroup, err := subAgentLanesByGroup(t.Context(), pool, "p_00000000000000000000000000000001", []int{int(groupID)})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -115,7 +116,7 @@ SELECT count(*) FROM p_1.chat_message_subagent_lanes WHERE message_group_id = $1
 			conversationID, clientGeneration)),
 	}
 	if err := store.WithinTx(t.Context(), pgx.TxOptions{}, func(tx sqlExecutor) error {
-		return projectSubAgentLane(t.Context(), tx, 1, stray)
+		return projectSubAgentLane(t.Context(), tx, objectids.ProjectIDFromTestNumber(1), stray)
 	}); err == nil {
 		t.Fatal("a lane frame of another answer was accepted")
 	}

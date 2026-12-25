@@ -5,7 +5,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"log/slog"
 	"strings"
 	"testing"
@@ -13,6 +12,7 @@ import (
 
 	"github.com/elitea-ng/elitea-platform/libs/go/faults"
 	"github.com/elitea-ng/elitea-platform/libs/go/faults/logx"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	executionapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/execution"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/identity/entra/delegationstore"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/identity/entra/obo"
@@ -58,7 +58,7 @@ func TestExecutionLifecycleFaultLoggingAndNoPromptLeakage(t *testing.T) {
 
 		ctx := faults.WithSupportRef(t.Context(), "sr-launch-00112233")
 		_, err = service.StartCurrentApplication(ctx, CurrentApplicationStartRequest{
-			ProjectID:           7,
+			ProjectID:           objectids.ProjectIDFromTestNumber(7),
 			ActorUserID:         11,
 			ConversationUUID:    "8bc66e50-46c4-4e2c-94ec-daec6c596ac0",
 			TargetParticipantID: 21,
@@ -97,7 +97,7 @@ func TestExecutionLifecycleFaultLoggingAndNoPromptLeakage(t *testing.T) {
 
 		ctx := faults.WithSupportRef(t.Context(), "sr-resume-00112233")
 		_, err = service.ContinueCurrentAgent(ctx, CurrentContinuationRequest{
-			ProjectID:         7,
+			ProjectID:         objectids.ProjectIDFromTestNumber(7),
 			ActorUserID:       11,
 			ConversationUUID:  "8bc66e50-46c4-4e2c-94ec-daec6c596ac0",
 			ResponseMessageID: "30e0913e-10d4-43db-b8d0-c7b79480935a",
@@ -162,7 +162,7 @@ func TestExecutionLifecycleFaultLoggingAndNoPromptLeakage(t *testing.T) {
 
 		ctx := faults.WithSupportRef(t.Context(), "sr-cancel-00112233")
 		_, err = service.Cancel(ctx, CurrentAgentCancelRequest{
-			ProjectID:         7,
+			ProjectID:         objectids.ProjectIDFromTestNumber(7),
 			ActorUserID:       11,
 			ResponseMessageID: "10000000-0000-4000-8000-000000000021",
 		})
@@ -192,10 +192,10 @@ func TestExecutionLifecycleNarrativeActionLogsAndNoSecretLeakage(t *testing.T) {
 	admittedAt := time.Date(2026, 12, 2, 12, 0, 0, 0, time.UTC)
 	resolver := &currentApplicationResolverStub{
 		target: CurrentApplicationTarget{
-			ApplicationID:        31,
-			ApplicationVersionID: 41,
+			ApplicationID:        objectids.ApplicationIDFromTestNumber(31),
+			ApplicationVersionID: objectids.ApplicationVersionIDFromTestNumber(41),
 			Variables:            json.RawMessage(`[]`),
-			VersionDetails:       json.RawMessage(`{"id":41,"application_id":31,"agent_type":"agent","instructions":"Be concise","llm_settings":{"model_name":"test"},"meta":{},"tools":[]}`),
+			VersionDetails:       json.RawMessage(`{"id":"00000000-0000-0000-0000-000000000041","application_id":"00000000-0000-0000-0000-000000000031","agent_type":"agent","instructions":"Be concise","llm_settings":{"model_name":"test"},"meta":{},"tools":[]}`),
 			ChatHistory:          json.RawMessage(`[]`),
 			InternalTools:        json.RawMessage(`[]`),
 		},
@@ -232,7 +232,7 @@ func TestExecutionLifecycleNarrativeActionLogsAndNoSecretLeakage(t *testing.T) {
 		t.Fatal(err)
 	}
 	if _, err := cancelSvc.Cancel(faults.WithSupportRef(t.Context(), "sr-cancel-narrative"), CurrentAgentCancelRequest{
-		ProjectID:         7,
+		ProjectID:         objectids.ProjectIDFromTestNumber(7),
 		ActorUserID:       11,
 		ResponseMessageID: "10000000-0000-4000-8000-000000000021",
 	}); err != nil {
@@ -256,8 +256,8 @@ func TestExecutionLifecycleNarrativeActionLogsAndNoSecretLeakage(t *testing.T) {
 	if startLine["msg"] != "Admitting application agent execution turn" ||
 		startLine["execution_id"] != "exec-narrative-001" ||
 		startLine["support_ref"] != "exec-narrative-001" ||
-		startLine["application_id"] != float64(31) ||
-		startLine["application_version_id"] != float64(41) {
+		startLine["application_id"] != objectids.ApplicationIDFromTestNumber(31).String() ||
+		startLine["application_version_id"] != objectids.ApplicationVersionIDFromTestNumber(41).String() {
 		t.Fatalf("unexpected start narrative log: %v", startLine)
 	}
 	if err := json.Unmarshal([]byte(lines[len(lines)-1]), &cancelLine); err != nil {

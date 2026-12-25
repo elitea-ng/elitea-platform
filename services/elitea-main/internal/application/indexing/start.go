@@ -47,7 +47,7 @@ type StartRequest struct {
 }
 
 func (r StartRequest) Validate() error {
-	if r.ProjectID <= 0 || r.ActorUserID <= 0 || r.ToolkitID <= 0 {
+	if !r.ProjectID.Valid() || r.ActorUserID <= 0 || !r.ToolkitID.Valid() {
 		return ErrInvalidIndexStart
 	}
 	if !validJSONObject(r.ToolParameters, MaxToolParametersBytes) ||
@@ -106,9 +106,9 @@ type ScheduledStartRequest struct {
 }
 
 func (request ScheduledStartRequest) Validate() error {
-	if request.ProjectID <= 0 ||
+	if !request.ProjectID.Valid() ||
 		request.AttributionActorUserID <= 0 ||
-		request.ToolkitID <= 0 ||
+		!request.ToolkitID.Valid() ||
 		request.IdempotencyKey == "" ||
 		len(request.IdempotencyKey) > 200 ||
 		request.CorrelationID == "" ||

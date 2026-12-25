@@ -184,7 +184,7 @@ func TestEveryAuthenticatedGroupCarriesTheSessionStore(t *testing.T) {
 	// MCP server routes and the artifact routes all take their own literal.
 	for _, path := range []string{
 		"/api/v2/auth/token/",
-		"/app/1/mcp",
+		"/app/00000000-0000-0000-0000-000000000001/mcp",
 	} {
 		t.Run(path, func(t *testing.T) {
 			if status := serveWithSessionCookie(t, router, path, value); status == http.StatusUnauthorized {

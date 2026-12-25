@@ -20,7 +20,7 @@ import { server } from '@/test/setup';
 import { ChatEditorColumn, type ChatEditorColumnProps } from './ChatEditorColumn';
 
 const theme = buildEliteaTheme(DEFAULT_BRAND_PACK);
-const PROJECT = '5';
+const PROJECT = '00000005-0000-4000-8001-000000000000';
 
 const schema = {
   title: 'mcp', type: 'object', metadata: { label: 'Remote MCP' },

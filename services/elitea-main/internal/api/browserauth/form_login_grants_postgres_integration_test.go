@@ -26,27 +26,22 @@ package browserauth
 import (
 	"context"
 	"fmt"
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/testpg"
-	"io/fs"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
-	"os"
 	"strings"
 	"testing"
 	"time"
 
-	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	browserapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/browserauth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/identity"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth/browserflow"
 	sessionstate "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth/session"
-	dbschema "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/db/schema"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/authsvc"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/dbtest"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/identityrepo"
-	platformmigrations "github.com/elitea-ng/elitea-platform/services/elitea-main/migrations"
 )
 
 // The whole of what a first Form login owes a fresh install.
@@ -337,82 +332,17 @@ FROM public.auth_core__token WHERE user_id = $1 ORDER BY id`, userID)
 // the administration roles a real deployment's migration seeds.
 func newFormGrantsPool(t *testing.T) *pgxpool.Pool {
 	t.Helper()
-
-	const environment = "ELITEA_TEST_DATABASE_URL"
-	databaseURL := testpg.DSN(os.Getenv(environment))
-	if databaseURL == "" {
-		t.Skipf("set %s to run the PostgreSQL integration test", environment)
-	}
-
+	// A private converted (GUID) database: the catalog of a fresh install, with
+	// the group, the central roles, the project binding and the security audit
+	// outbox that its migrations make. The test only adds the role it names.
+	pool := dbtest.New(t).Pool
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
-
-	adminConfig, err := pgxpool.ParseConfig(databaseURL)
-	if err != nil {
-		t.Fatal(err)
-	}
-	adminConfig.MaxConns = 2
-	adminPool, err := pgxpool.NewWithConfig(ctx, adminConfig)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := adminPool.Ping(ctx); err != nil {
-		t.Fatal(err)
-	}
-
-	databaseName := fmt.Sprintf("elitea_form_grants_it_%d_%d", os.Getpid(), time.Now().UnixNano())
-	quoted := pgx.Identifier{databaseName}.Sanitize()
-	if _, err := adminPool.Exec(ctx, "CREATE DATABASE "+quoted); err != nil {
-		t.Fatal(err)
-	}
-
-	testConfig := adminConfig.Copy()
-	testConfig.ConnConfig.Database = databaseName
-	testConfig.MaxConns = 4
-	pool, err := pgxpool.NewWithConfig(ctx, testConfig)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() {
-		pool.Close()
-		dropCtx, dropCancel := context.WithTimeout(context.Background(), 120*time.Second)
-		defer dropCancel()
-		if _, err := adminPool.Exec(dropCtx, "DROP DATABASE "+quoted+" WITH (FORCE)"); err != nil {
-			t.Errorf("drop isolated database: %v", err)
-		}
-		adminPool.Close()
-	})
-
-	if _, err := pool.Exec(ctx, dbschema.AuthCoreBaselineSQLCProjection); err != nil {
-		t.Fatal(err)
-	}
-	// The validator joins the project binding of shared 0071 and centry.project.
-	if _, err := pool.Exec(ctx, dbschema.CentryProjectsBaselineSQLCProjection); err != nil {
-		t.Fatal(err)
-	}
-	binding, err := fs.ReadFile(platformmigrations.Files, "shared/0071_token_project_binding.sql")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := pool.Exec(ctx, string(binding)); err != nil {
-		t.Fatal(err)
-	}
 	if _, err := pool.Exec(ctx, `
-INSERT INTO public.auth_core__group (id, name) VALUES (1, 'Root');
-INSERT INTO public.auth_core__role (name, mode) VALUES
-    ('super_admin', 'administration'),
-    ('admin', 'administration'),
-    ('user', 'administration'),
-    ('viewer', 'default');`); err != nil {
-		t.Fatal(err)
-	}
-	// The security audit outbox the bootstrap grant appends its
-	// admin.access.changed event to (ADR-0059 R1.5).
-	outbox, err := fs.ReadFile(platformmigrations.Files, "shared/0183_security_audit_outbox.sql")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := pool.Exec(ctx, string(outbox)); err != nil {
+INSERT INTO public.auth_core__role (name, mode)
+SELECT wanted.name, wanted.mode
+FROM (VALUES ('user', 'administration')) AS wanted(name, mode)
+WHERE NOT EXISTS (SELECT 1 FROM public.auth_core__role AS role WHERE role.name = wanted.name AND role.mode = wanted.mode)`); err != nil {
 		t.Fatal(err)
 	}
 	return pool

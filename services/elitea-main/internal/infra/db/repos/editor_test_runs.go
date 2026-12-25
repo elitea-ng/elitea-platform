@@ -70,12 +70,12 @@ func (r *ConversationsRepo) EditorTestRuns(ctx context.Context, projectID, conve
  JOIN %[1]s.chat_message_group response ON response.conversation_id=c.id
  JOIN %[1]s.chat_message_group question ON question.id=response.reply_to_id AND question.conversation_id=c.id
  JOIN elitea_runtime.agent_execution_jobs binding ON binding.client_message_id=response.uuid::text
-  AND binding.client_stream_id=c.uuid::text
+  AND binding.client_stream_id=c.id::text
  JOIN elitea_runtime.execution_jobs job ON job.execution_id=binding.execution_id AND job.generation=binding.generation
   AND job.capability_id=binding.capability_id AND job.input_bundle_id=binding.input_bundle_id
  JOIN elitea_runtime.input_bundle_entries entry ON entry.input_bundle_id=job.input_bundle_id AND entry.entry_id=binding.request_entry_id
  WHERE %[2]s AND c.source='editor_test' AND job.tenant_id=$2
-  AND job.resource_project_id=$2::integer AND job.projection_project_id=$2::integer
+  AND job.resource_project_id=$2::uuid AND job.projection_project_id=$2::uuid
   AND job.capability_id IN ('agent.execute.application.v1','agent.execute.adhoc.v1')
  ORDER BY job.admitted_at DESC,job.execution_id DESC,job.generation DESC,response.id DESC LIMIT $4 OFFSET $5`, s, predicate, responsepause.SQL(responsepause.Response))
 	rows, err := tx.Query(ctx, query, conversationID, projectID, strconv.FormatInt(access.ActorID, 10), limit+1, offset)

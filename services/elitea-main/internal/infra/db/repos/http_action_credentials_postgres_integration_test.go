@@ -41,7 +41,7 @@ func (m mapUnsecreter) Unsecret(_ context.Context, _ objectids.ProjectID, data m
 
 func (w *httpWorld) setConfiguration(data string) {
 	w.t.Helper()
-	w.exec(`UPDATE p_1.configuration SET data=$1::jsonb, updated_at=clock_timestamp() AT TIME ZONE 'UTC' WHERE id=$2`, data, httpWorldConfig)
+	w.exec(`UPDATE p_00000000000000000000000000000001.configuration SET data=$1::jsonb, updated_at=clock_timestamp() AT TIME ZONE 'UTC' WHERE id=$2`, data, httpWorldConfig)
 }
 
 func TestHTTPCredentialsAPIKeyModesPostgres(t *testing.T) {
@@ -92,9 +92,15 @@ func TestHTTPCredentialsLiveAuthorityPostgres(t *testing.T) {
 	for name, change := range map[string]func(*httpWorld){
 		"actor lost the permission": func(w *httpWorld) { w.exec(`DELETE FROM public.auth_core__project_user_role WHERE user_id=11`) },
 		"actor suspended":           func(w *httpWorld) { w.exec(`UPDATE public.auth_core__user SET suspended=TRUE WHERE id=11`) },
-		"private to another user":   func(w *httpWorld) { w.exec(`UPDATE p_1.configuration SET author_id=12 WHERE id=$1`, httpWorldConfig) },
-		"not an openapi type":       func(w *httpWorld) { w.exec(`UPDATE p_1.configuration SET type='github' WHERE id=$1`, httpWorldConfig) },
-		"missing configuration":     func(w *httpWorld) { w.exec(`DELETE FROM p_1.configuration WHERE id=$1`, httpWorldConfig) },
+		"private to another user": func(w *httpWorld) {
+			w.exec(`UPDATE p_00000000000000000000000000000001.configuration SET author_id=12 WHERE id=$1`, httpWorldConfig)
+		},
+		"not an openapi type": func(w *httpWorld) {
+			w.exec(`UPDATE p_00000000000000000000000000000001.configuration SET type='github' WHERE id=$1`, httpWorldConfig)
+		},
+		"missing configuration": func(w *httpWorld) {
+			w.exec(`DELETE FROM p_00000000000000000000000000000001.configuration WHERE id=$1`, httpWorldConfig)
+		},
 	} {
 		t.Run(name, func(t *testing.T) {
 			w := newHTTPWorld(t, "GET")
@@ -118,7 +124,7 @@ func TestHTTPCredentialsLiveAuthorityPostgres(t *testing.T) {
 	// with every write so Begin refuses a credential changed after resolve.
 	w := newHTTPWorld(t, "GET")
 	credentials, _ := NewHTTPActionCredentials(w.pool, mapUnsecreter{"k": "v"}, http.DefaultTransport)
-	w.exec(`UPDATE p_1.configuration SET author_id=12, shared=TRUE WHERE id=$1`, httpWorldConfig)
+	w.exec(`UPDATE p_00000000000000000000000000000001.configuration SET author_id=12, shared=TRUE WHERE id=$1`, httpWorldConfig)
 	first, err := credentials.Resolve(t.Context(), w.admission(httpWorldClaim, 1), httpWorldConfig)
 	if err != nil {
 		t.Fatal(err)

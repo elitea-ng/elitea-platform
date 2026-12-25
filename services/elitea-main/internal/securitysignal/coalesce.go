@@ -58,6 +58,7 @@ import (
 	"errors"
 	"fmt"
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -356,7 +357,7 @@ func (i *Ingester) coalesceOne(ctx context.Context, tx pgx.Tx, p prepared, e Ent
 	if err := i.observe(ctx, tx, p, e, q); err != nil {
 		return windowDecision{}, err
 	}
-	if err := i.flushDerived(ctx, tx, q, []int64{e.ProjectID.Int64()}); err != nil {
+	if err := i.flushDerived(ctx, tx, q, []objectids.ProjectID{e.ProjectID}); err != nil {
 		return windowDecision{}, err
 	}
 	if p.in.Summary != nil {
@@ -415,13 +416,13 @@ func (i *Ingester) coalesceBatch(ctx context.Context, tx pgx.Tx, ps []prepared, 
 			return nil, err
 		}
 	}
-	projects := make([]int64, 0, len(entries))
+	projects := make([]objectids.ProjectID, 0, len(entries))
 	specs := make([]windowSpec, len(entries))
 	var order []int
 	for k, e := range entries {
 		// Every partition of the batch, a summary's too, is locked before
 		// any window row.
-		projects = append(projects, e.ProjectID.Int64())
+		projects = append(projects, e.ProjectID)
 		if ps[k].in.Summary != nil {
 			decisions[k] = windowDecision{first: true}
 			continue
@@ -444,12 +445,12 @@ func (i *Ingester) coalesceBatch(ctx context.Context, tx pgx.Tx, ps []prepared, 
 			return nil, err
 		}
 	}
-	sort.Slice(projects, func(a, b int) bool { return projects[a] < projects[b] })
+	slices.SortFunc(projects, objectids.ProjectID.Compare)
 	for n, project := range projects {
 		if n > 0 && projects[n-1] == project {
 			continue
 		}
-		if err := i.appender.lockPartitionHead(ctx, tx, PartitionFor(objectids.ProjectIDFromInt64(project))); err != nil {
+		if err := i.appender.lockPartitionHead(ctx, tx, PartitionFor(project)); err != nil {
 			return nil, err
 		}
 	}

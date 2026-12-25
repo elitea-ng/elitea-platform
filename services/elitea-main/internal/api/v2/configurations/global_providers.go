@@ -285,7 +285,7 @@ func (h *Handler) admitGlobalProviderRow(r *http.Request) error {
 // project 1 would publish a credential into a schema this deployment's gateway
 // may never read, and the operator would be shown a success.
 func (h *Handler) pinPublicProject(w http.ResponseWriter, r *http.Request) (*http.Request, bool) {
-	if h.publicProjectID <= 0 {
+	if !h.publicProjectID.Valid() {
 		apierr.WriteStatus(w, http.StatusServiceUnavailable,
 			"this deployment names no public project, so a platform-wide provider has nowhere to be "+
 				"published. Set ELITEA_AI_PROJECT_ID to the shared project's id — the same variable "+
@@ -302,7 +302,7 @@ func (h *Handler) pinPublicProject(w http.ResponseWriter, r *http.Request) (*htt
 		apierr.WriteStatus(w, http.StatusInternalServerError, "internal server error")
 		return nil, false
 	}
-	routeCtx.URLParams.Add("projectID", fmt.Sprintf("%d", h.publicProjectID))
+	routeCtx.URLParams.Add("projectID", h.publicProjectID.String())
 	return r, true
 }
 
@@ -413,7 +413,7 @@ func (h *Handler) ListGlobalProviders(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ctx := r.Context()
-	schema := tenantschema.QuoteIntOrInvalid(int64(h.publicProjectID))
+	schema := tenantschema.QuoteOrInvalid(h.publicProjectID.String())
 
 	rows, err := h.pool.Query(ctx, fmt.Sprintf(listGlobalProvidersSQL, schema))
 	if err != nil {
@@ -736,7 +736,7 @@ func (h *Handler) readStoredGlobalProvider(w http.ResponseWriter, r *http.Reques
 		return storedGlobalProvider{}, true
 	}
 	configID := chi.URLParam(r, "configID")
-	schema := tenantschema.QuoteIntOrInvalid(int64(h.publicProjectID))
+	schema := tenantschema.QuoteOrInvalid(h.publicProjectID.String())
 	var raw []byte
 	stored := storedGlobalProvider{found: true}
 	err := h.pool.QueryRow(r.Context(), fmt.Sprintf(
@@ -1112,7 +1112,7 @@ func (h *Handler) requireGlobalRowSection(
 // the fence's QUERY exists once: a second copy would be where a later edit
 // makes one surface's scoping disagree with another's.
 func (h *Handler) globalRowSection(ctx context.Context, configID string) (string, bool, error) {
-	schema := tenantschema.QuoteIntOrInvalid(int64(h.publicProjectID))
+	schema := tenantschema.QuoteOrInvalid(h.publicProjectID.String())
 
 	var section string
 	err := h.pool.QueryRow(ctx, fmt.Sprintf(

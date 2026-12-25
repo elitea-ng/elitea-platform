@@ -28,7 +28,7 @@ function handing(emit: (event: AgentEvent) => void, first: string): void {
 
 function handed(emit: (event: AgentEvent) => void, first: string, next: string): void {
   const a = (seq: number) => ({ turn_id: first, seq });
-  const settled = { committed: true, conversation_id: '77', message_ids: [], changed_files: 0 };
+  const settled = { committed: true, conversation_id: '00000077-0000-4000-8001-000000000000', message_ids: [], changed_files: 0 };
   emit({ ...a(5), kind: 'done', payload: { ...settled, continuing: true, floor_next: { participant_id: 77, agent_name: 'Coder', hand_id: HAND_ID } } });
   emit({ ...a(6), kind: 'status', payload: { phase: 'done' } });
   emit({ ...a(7), kind: 'turn_continued', payload: { next_turn_id: next, execution_id: 'exec-hand', continuation_index: 1, kind: 'hand', participant_id: 77, agent_name: 'Coder', executor: 'local', hand_id: HAND_ID } });
@@ -46,7 +46,7 @@ function done(emit: (event: AgentEvent) => void, next: string): void {
   emit({ ...b(4), kind: 'consult_finished', payload: { caller: 77, callee: 88, callee_name: 'Reviewer', reply_excerpt: 'Yes, tests included.', ok: true, local: true } });
   emit({ ...b(5), kind: 'agent_state', payload: { participant_id: 77, state: 'working', activity: { tool: 'run_command', tool_kind: 'code_execution', program: 'npm' } } });
   emit({ ...b(6), kind: 'text_delta', payload: { text: 'Fixed the import order in lint-web; the job is green.' } });
-  emit({ ...b(7), kind: 'done', payload: { committed: true, conversation_id: '77', message_ids: [], changed_files: 1 } });
+  emit({ ...b(7), kind: 'done', payload: { committed: true, conversation_id: '00000077-0000-4000-8001-000000000000', message_ids: [], changed_files: 1 } });
   emit({ ...b(8), kind: 'status', payload: { phase: 'done' } });
 }
 

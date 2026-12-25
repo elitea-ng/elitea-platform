@@ -168,7 +168,7 @@ done <<'EXPECTED'
 ELITEA_CONFIGURATIONS_ENABLED true
 ELITEA_PROJECT_INFO_ENABLED true
 ELITEA_CONFIGURATIONS_MUTATION_ENABLED false
-ELITEA_AI_PROJECT_ID 1
+ELITEA_AI_PROJECT_ID 00000000-0000-4000-8000-000000000001
 ELITEA_APPLICATION_SKILLS_ENABLED true
 ELITEA_INDEX_TYPES_ENABLED true
 LLM_GATEWAY_URL https://elitea-llm-gateway-grpc:8443
@@ -220,7 +220,7 @@ done
 # install that authenticates without the Form document.
 helm template --api-versions cert-manager.io/v1 ${GATEWAY_RENDER_POSTURE} ${ONLY_MAIN} test-release "$CHART" \
   --set-string main.env.OIDC_ISSUER_URL=https://sso.render-only.example.invalid \
-  --set-string main.env.ELITEA_AI_PROJECT_ID=1 \
+  --set-string main.env.ELITEA_AI_PROJECT_ID=00000000-0000-4000-8000-000000000001 \
   --set-string main.env.DEPLOYMENT_URL=https://render-only.example.invalid \
   >"$WORK/oidc-only.yaml"
 pass "the chart renders an OIDC-only install with no authentication document"
@@ -252,7 +252,7 @@ done
 for key in ELITEA_INDEX_TYPES_ENABLED ELITEA_APPLICATION_SKILLS_ENABLED; do
   helm template --api-versions cert-manager.io/v1 ${GATEWAY_RENDER_POSTURE} ${ONLY_MAIN} test-release "$CHART" \
     --set-string main.env.OIDC_ISSUER_URL=https://sso.render-only.example.invalid \
-    --set-string main.env.ELITEA_AI_PROJECT_ID=1 \
+    --set-string main.env.ELITEA_AI_PROJECT_ID=00000000-0000-4000-8000-000000000001 \
     --set-string main.env.DEPLOYMENT_URL=https://render-only.example.invalid \
     --set-string "main.env.$key=false" \
     >"$WORK/oidc-capability-off.yaml"
@@ -268,7 +268,7 @@ done
 # directions. Without this, "derived" would quietly mean "not configurable".
 stated_off="$(helm template --api-versions cert-manager.io/v1 ${GATEWAY_RENDER_POSTURE} ${ONLY_MAIN} test-release "$CHART" \
   --set-string main.env.OIDC_ISSUER_URL=https://sso.render-only.example.invalid \
-  --set-string main.env.ELITEA_AI_PROJECT_ID=1 \
+  --set-string main.env.ELITEA_AI_PROJECT_ID=00000000-0000-4000-8000-000000000001 \
   --set-string main.env.ELITEA_CONFIGURATIONS_ENABLED=false \
   >"$WORK/oidc-stated-off.yaml" && data ELITEA_CONFIGURATIONS_ENABLED "$WORK/oidc-stated-off.yaml")"
 if [ "$stated_off" = "false" ]; then
@@ -875,6 +875,15 @@ if [ -z "$(yq eval-all 'select(.kind == "Job") | select(.metadata.name | test("a
 else
   fail "a default install renders an agentstate migration Job without an agentstate credential"
 fi
+# The agent-state history is applied by the upgrade Job (ADR-0068 Amendment 2);
+# a Job of its own no longer exists, and without the credential the upgrade
+# Job carries none of it.
+if [ -z "$(yq eval-all 'select(.kind == "Job") | select(.metadata.name == "elitea-main-upgrade") | .spec.template.spec.containers[0].env[] | select(.name == "AGENTSTATE_DATABASE_URL") | .name' "$WORK/default.yaml")" ] \
+  && ! grep -q "agentstate" <<<"$(yq eval-all 'select(.kind == "Job") | select(.metadata.name == "elitea-main-upgrade") | .spec.template.spec.containers[0].env[] | select(.name == "ELITEA_UPGRADE_COMPONENTS") | .value' "$WORK/default.yaml")"; then
+  pass "a default install's upgrade Job carries no agent-state credential"
+else
+  fail "a default install's upgrade Job carries an agent-state credential or component"
+fi
 
 cat >"$WORK/agentstate-migration.yaml" <<'YAML'
 agentStateMigrations:
@@ -886,11 +895,16 @@ YAML
 helm template --api-versions cert-manager.io/v1 ${GATEWAY_RENDER_POSTURE} ${ONLY_MAIN} test-release "$CHART" \
   -f "$CHART/values-standalone.yaml" \
   -f "$WORK/agentstate-migration.yaml" >"$WORK/agentstate-migration-render.yaml"
-agentstate_job='select(.kind == "Job") | select(.metadata.name | test("agentstate-migrate$"))'
-if [ "$(yq eval-all "$agentstate_job | .spec.template.spec.containers[0].args[0]" "$WORK/agentstate-migration-render.yaml")" = "-agentstate" ]; then
-  pass "the agentstate migration Job selects the independent native history"
+agentstate_job='select(.kind == "Job") | select(.metadata.name == "elitea-main-upgrade")'
+if [ -z "$(yq eval-all 'select(.kind == "Job") | select(.metadata.name | test("agentstate-migrate$")) | .metadata.name' "$WORK/agentstate-migration-render.yaml")" ]; then
+  pass "no Job of its own migrates the agent-state history any more"
 else
-  fail "the agentstate migration Job does not run /elitea-migrate -agentstate"
+  fail "a Job of its own still migrates the agent-state history"
+fi
+if yq eval-all "$agentstate_job | .spec.template.spec.containers[0].env[] | select(.name == \"ELITEA_UPGRADE_COMPONENTS\") | .value" "$WORK/agentstate-migration-render.yaml" | grep -q "agentstate"; then
+  pass "the upgrade Job names the agent-state history as a component"
+else
+  fail "the upgrade Job does not name the agent-state history as a component"
 fi
 if [ "$(yq eval-all "$agentstate_job | .spec.template.spec.containers[0].env[] | select(.name == \"AGENTSTATE_DATABASE_URL\") | .valueFrom.secretKeyRef.name" "$WORK/agentstate-migration-render.yaml")" = "elitea-agentstate-database" ]; then
   pass "the agentstate migration Job reads its separate database Secret"
@@ -1023,13 +1037,8 @@ refuses "the Configurations plane without ANY authentication" \
   "needs an authenticated deployment" \
   --set-string main.env.ELITEA_CONFIGURATIONS_ENABLED=true
 
-# The plane's OTHER prerequisite. cmd/elitea-main reads ELITEA_AI_PROJECT_ID
-# only on the enabled path and refuses to start without it, so the pair is a
-# CrashLoopBackOff whose cause is one log line. The chart states it instead.
-refuses "the Configurations plane without a public project id" \
-  "needs a public project id" \
-  --set-string main.env.OIDC_ISSUER_URL=https://sso.example.invalid \
-  --set-string main.env.ELITEA_CONFIGURATIONS_ENABLED=true
+# The plane needs no public project id in the chart: an empty id means the first
+# project, and the upgrade job stores its GUID in the database.
 
 refuses "index ingest without the Configurations plane" \
   "ELITEA_CONFIGURATIONS_ENABLED" \

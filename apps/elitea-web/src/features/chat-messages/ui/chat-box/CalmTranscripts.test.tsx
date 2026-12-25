@@ -248,7 +248,7 @@ describe('v3 Calm Transcripts & Subagents UX', () => {
       <ChatMessageList
         chatHistory={[message]}
         isStreaming
-        projectId="2"
+        projectId={'00000002-0000-4000-8001-000000000000'}
       />,
     );
 
@@ -368,7 +368,7 @@ describe('v3 Calm Transcripts & Subagents UX', () => {
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     renderWithTheme(
       <QueryClientProvider client={queryClient}>
-        <ChatMessageList chatHistory={[cloudMsg]} projectId="2" />
+        <ChatMessageList chatHistory={[cloudMsg]} projectId={'00000002-0000-4000-8001-000000000000'} />
       </QueryClientProvider>,
     );
     await user.click(screen.getByRole('button', { name: 'Hawk' }));
@@ -426,7 +426,7 @@ describe('v3 Calm Transcripts & Subagents UX', () => {
 
     const posted: Array<{ content: string; target_call_id?: string }> = [];
     server.use(
-      http.post('*/elitea_core/task/prompt_lib/2/00000000-0000-4000-8000-000000000123/steering', async ({ request }) => {
+      http.post('*/elitea_core/task/prompt_lib/00000002-0000-4000-8001-000000000000/00000000-0000-4000-8000-000000000123/steering', async ({ request }) => {
         const body = (await request.json()) as { content: string; target_call_id?: string };
         posted.push(body);
         return HttpResponse.json(
@@ -441,7 +441,7 @@ describe('v3 Calm Transcripts & Subagents UX', () => {
           { status: 202 },
         );
       }),
-      http.get('*/elitea_core/task/prompt_lib/2/00000000-0000-4000-8000-000000000123/steering', () =>
+      http.get('*/elitea_core/task/prompt_lib/00000002-0000-4000-8001-000000000000/00000000-0000-4000-8000-000000000123/steering', () =>
         HttpResponse.json({ items: [] }),
       ),
     );
@@ -471,7 +471,7 @@ describe('v3 Calm Transcripts & Subagents UX', () => {
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     renderWithTheme(
       <QueryClientProvider client={queryClient}>
-        <ChatMessageList chatHistory={[message]} isStreaming projectId="2" steering />
+        <ChatMessageList chatHistory={[message]} isStreaming projectId={'00000002-0000-4000-8001-000000000000'} steering />
       </QueryClientProvider>,
     );
 
@@ -497,11 +497,11 @@ describe('v3 Calm Transcripts & Subagents UX', () => {
 
     const posted: Array<{ content: string }> = [];
     server.use(
-      http.post('*/elitea_core/task/prompt_lib/2/00000000-0000-4000-8000-000000000456/steering', async ({ request }) => {
+      http.post('*/elitea_core/task/prompt_lib/00000002-0000-4000-8001-000000000000/00000000-0000-4000-8000-000000000456/steering', async ({ request }) => {
         posted.push((await request.json()) as { content: string });
         return HttpResponse.json({ error: 'turn_not_running' }, { status: 409 });
       }),
-      http.get('*/elitea_core/task/prompt_lib/2/00000000-0000-4000-8000-000000000456/steering', () =>
+      http.get('*/elitea_core/task/prompt_lib/00000002-0000-4000-8001-000000000000/00000000-0000-4000-8000-000000000456/steering', () =>
         HttpResponse.json([]),
       ),
     );
@@ -531,7 +531,7 @@ describe('v3 Calm Transcripts & Subagents UX', () => {
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     renderWithTheme(
       <QueryClientProvider client={queryClient}>
-        <ChatMessageList chatHistory={[message]} isStreaming projectId="2" steering />
+        <ChatMessageList chatHistory={[message]} isStreaming projectId={'00000002-0000-4000-8001-000000000000'} steering />
       </QueryClientProvider>,
     );
 
@@ -651,7 +651,7 @@ describe('v3 Calm Transcripts & Subagents UX', () => {
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     renderWithTheme(
       <QueryClientProvider client={queryClient}>
-        <ChatMessageList chatHistory={[reloadedMsg]} projectId="2" />
+        <ChatMessageList chatHistory={[reloadedMsg]} projectId={'00000002-0000-4000-8001-000000000000'} />
       </QueryClientProvider>,
     );
 
@@ -674,7 +674,7 @@ describe('v3 Calm Transcripts & Subagents UX', () => {
 
     const requestedGroupIds: string[] = [];
     server.use(
-      http.get('*/elitea_core/message_trace/prompt_lib/1/103', ({ request }) => {
+      http.get('*/elitea_core/message_trace/prompt_lib/00000001-0000-4000-8001-000000000000/103', ({ request }) => {
         const url = new URL(request.url);
         requestedGroupIds.push(url.searchParams.get('message_group_id') ?? '');
         return HttpResponse.json({
@@ -790,7 +790,7 @@ describe('v3 Calm Transcripts & Subagents UX', () => {
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     renderWithTheme(
       <QueryClientProvider client={queryClient}>
-        <ChatMessageList chatHistory={[message]} projectId="1" />
+        <ChatMessageList chatHistory={[message]} projectId={'00000001-0000-4000-8001-000000000000'} />
       </QueryClientProvider>,
     );
 
@@ -852,7 +852,7 @@ describe('v3 Calm Transcripts & Subagents UX', () => {
     const user = userEvent.setup();
     renderWithTheme(
       <QueryClientProvider client={queryClient}>
-        <ChatMessageList chatHistory={[message]} projectId="1" />
+        <ChatMessageList chatHistory={[message]} projectId={'00000001-0000-4000-8001-000000000000'} />
       </QueryClientProvider>,
     );
 
@@ -914,14 +914,14 @@ describe('v3 Calm Transcripts & Subagents UX', () => {
 
     const { rerender } = renderWithTheme(
       <QueryClientProvider client={queryClient}>
-        <ChatMessageList chatHistory={[]} projectId="1" steering={{ enabled: true, centered: true, footer: footerNode }} />
+        <ChatMessageList chatHistory={[]} projectId={'00000001-0000-4000-8001-000000000000'} steering={{ enabled: true, centered: true, footer: footerNode }} />
       </QueryClientProvider>,
     );
     const initialInput = screen.getByTestId('stable-composer-probe');
 
     rerender(
       <QueryClientProvider client={queryClient}>
-        <ChatMessageList chatHistory={[]} projectId="1" steering={{ enabled: true, centered: false, footer: footerNode }} />
+        <ChatMessageList chatHistory={[]} projectId={'00000001-0000-4000-8001-000000000000'} steering={{ enabled: true, centered: false, footer: footerNode }} />
       </QueryClientProvider>,
     );
     expect(screen.getByTestId('stable-composer-probe')).toBe(initialInput);
@@ -930,7 +930,7 @@ describe('v3 Calm Transcripts & Subagents UX', () => {
       <QueryClientProvider client={queryClient}>
         <ChatMessageList
           chatHistory={[{ id: 'm1', role: 'user', name: 'User', content: 'Hi', createdAt: '2026-12-04T10:00:00Z' }]}
-          projectId="1"
+          projectId={'00000001-0000-4000-8001-000000000000'}
           steering={{ enabled: true, centered: false, footer: footerNode }}
         />
       </QueryClientProvider>,
@@ -1350,7 +1350,7 @@ describe('v3 Calm Transcripts & Subagents UX', () => {
     const posted: Array<{ content: string; target_call_id?: string }> = [];
     const respId = '00000000-0000-4000-8000-000000000789';
     server.use(
-      http.post(`*/elitea_core/task/prompt_lib/2/${respId}/steering`, async ({ request }) => {
+      http.post(`*/elitea_core/task/prompt_lib/00000002-0000-4000-8001-000000000000/${respId}/steering`, async ({ request }) => {
         const body = (await request.json()) as { content: string; target_call_id?: string };
         posted.push(body);
         return HttpResponse.json(
@@ -1365,7 +1365,7 @@ describe('v3 Calm Transcripts & Subagents UX', () => {
           { status: 202 },
         );
       }),
-      http.get(`*/elitea_core/task/prompt_lib/2/${respId}/steering`, ({ request }) => {
+      http.get(`*/elitea_core/task/prompt_lib/00000002-0000-4000-8001-000000000000/${respId}/steering`, ({ request }) => {
         const callId = new URL(request.url).searchParams.get('target_call_id');
         return HttpResponse.json({
           items: callId === 'a_lane_1'
@@ -1444,7 +1444,7 @@ describe('v3 Calm Transcripts & Subagents UX', () => {
         <ChatMessageList
           chatHistory={[rootMessage]}
           isStreaming
-          projectId="2"
+          projectId={'00000002-0000-4000-8001-000000000000'}
           assistant={{ name: 'Coordinator', conversationUuid: 'conv-1' }}
           steering
         />
@@ -1486,7 +1486,7 @@ describe('v3 Calm Transcripts & Subagents UX', () => {
     };
     const { unmount: unmountReload } = renderWithTheme(
       <QueryClientProvider client={queryClient}>
-        <ChatMessageList chatHistory={[settledMessage]} isStreaming={false} projectId="2" steering />
+        <ChatMessageList chatHistory={[settledMessage]} isStreaming={false} projectId={'00000002-0000-4000-8001-000000000000'} steering />
       </QueryClientProvider>,
     );
     fireEvent.click(screen.getByTestId('chat-runs-toggle-btn'));
@@ -1509,7 +1509,7 @@ describe('v3 Calm Transcripts & Subagents UX', () => {
     };
     const rootPosted: Array<Record<string, unknown>> = [];
     server.use(
-      http.post(`*/elitea_core/task/prompt_lib/2/${respId}/steering`, async ({ request }) => {
+      http.post(`*/elitea_core/task/prompt_lib/00000002-0000-4000-8001-000000000000/${respId}/steering`, async ({ request }) => {
         const body = (await request.json()) as Record<string, unknown>;
         rootPosted.push(body);
         return HttpResponse.json(
@@ -1548,11 +1548,11 @@ describe('v3 Calm Transcripts & Subagents UX', () => {
     ];
     const onSteerSpy = vi.fn(async (_runId: string, text: string) => {
       const { queueSteering, newSteeringKey } = await import('@/entities/conversation/api/steeringApi');
-      const r = await queueSteering({ projectId: '2', responseMessageId: respId }, text, newSteeringKey());
+      const r = await queueSteering({ projectId: '00000002-0000-4000-8001-000000000000', responseMessageId: respId }, text, newSteeringKey());
       expect(r.ok).toBe(true);
     });
     renderWithTheme(
-      <TranscriptWorkbenchShell runs={rootRuns} projectId="2" onSteerRun={onSteerSpy}>
+      <TranscriptWorkbenchShell runs={rootRuns} projectId={'00000002-0000-4000-8001-000000000000'} onSteerRun={onSteerSpy}>
         <button type="button" onClick={() => {}}>anchor</button>
       </TranscriptWorkbenchShell>,
     );

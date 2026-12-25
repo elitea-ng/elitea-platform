@@ -32,8 +32,8 @@ import { testTimeout } from '@/test/timeouts';
 const detailRequests: string[] = [];
 
 const BASE = '/api/v2';
-const PROJECT = '77';
-const CONVERSATION = '5';
+const PROJECT = '00000077-0000-4000-8001-000000000000';
+const CONVERSATION = '00000005-0000-4000-8001-000000000000';
 
 describe('findActiveParticipantById', () => {
   const participants = [
@@ -70,16 +70,16 @@ function handlers() {
     http.get(`${BASE}/social/author`, () => HttpResponse.json({ id: 'u1', name: 'Ada', avatar: '', personal_project_id: PROJECT })),
     http.get(`${BASE}/elitea_core/conversation/prompt_lib/${PROJECT}/${CONVERSATION}`, ({ request }) => {
       detailRequests.push(request.url);
-      return HttpResponse.json({ id: CONVERSATION, uuid: 'conversation-uuid-5', name: 'A conversation', participants: [] });
+      return HttpResponse.json({ id: CONVERSATION, uuid: CONVERSATION, name: 'A conversation', participants: [] });
     }),
     http.get(`${BASE}/elitea_core/messages/prompt_lib/${PROJECT}/${CONVERSATION}`, () =>
       HttpResponse.json({ items: [], total: 0, page: 0, page_size: 50, total_pages: 1 }),
     ),
     // The same chat by its GUID, as the address names it once the chat is created.
-    http.get(`${BASE}/elitea_core/conversation/prompt_lib/${PROJECT}/conversation-uuid-5`, () =>
-      HttpResponse.json({ id: CONVERSATION, uuid: 'conversation-uuid-5', name: 'A conversation', participants: [] }),
+    http.get(`${BASE}/elitea_core/conversation/prompt_lib/${PROJECT}/${CONVERSATION}`, () =>
+      HttpResponse.json({ id: CONVERSATION, uuid: CONVERSATION, name: 'A conversation', participants: [] }),
     ),
-    http.get(`${BASE}/elitea_core/messages/prompt_lib/${PROJECT}/conversation-uuid-5`, () =>
+    http.get(`${BASE}/elitea_core/messages/prompt_lib/${PROJECT}/${CONVERSATION}`, () =>
       HttpResponse.json({ items: [], total: 0, page: 0, page_size: 50, total_pages: 1 }),
     ),
     // `ChatBox` reads the model catalogue on mount; answered so the run is
@@ -176,15 +176,15 @@ describe('ChatPage MCP participant visibility', () => {
       http.get(`${BASE}/elitea_core/conversation/prompt_lib/${PROJECT}/${CONVERSATION}`, () =>
         HttpResponse.json({
           id: CONVERSATION,
-          uuid: 'conversation-uuid-5',
+          uuid: CONVERSATION,
           name: 'MCP conversation',
           participants: [{
             id: '28', entity_name: 'toolkit',
-            entity_meta: { id: '28', name: 'Test MCP', project_id: PROJECT },
+            entity_meta: { id: '00000028-0000-4000-8001-000000000000', name: 'Test MCP', project_id: PROJECT },
             entity_settings: { toolkit_type: 'mcp', mcp_server_url: 'https://mcp.example.test' },
           }, {
             id: '29', entity_name: 'toolkit',
-            entity_meta: { id: '29', name: 'Baseline toolkit', project_id: PROJECT },
+            entity_meta: { id: '00000029-0000-4000-8001-000000000000', name: 'Baseline toolkit', project_id: PROJECT },
             entity_settings: { toolkit_type: 'github' },
           }],
         }),
@@ -252,7 +252,7 @@ describe('ChatPage new-conversation promotion', () => {
       http.post(`${BASE}/elitea_core/conversations/prompt_lib/${PROJECT}`, ({ request }) => {
         conversationCreates.push(request.url);
         return HttpResponse.json(
-          { id: CONVERSATION, uuid: 'conversation-uuid-5', project_id: PROJECT, name: 'First turn', participants: [] },
+          { id: CONVERSATION, uuid: CONVERSATION, project_id: PROJECT, name: 'First turn', participants: [] },
           { status: 201 },
         );
       }),
@@ -277,11 +277,11 @@ describe('ChatPage new-conversation promotion', () => {
       const input = await screen.findByPlaceholderText('Type your message...');
 
       await user.type(input, 'First turn{Enter}');
-      await waitFor(() => expect(router.state.location.pathname).toBe(`/${PROJECT}/chat/conversation-uuid-5`), { timeout: 5000 });
+      await waitFor(() => expect(router.state.location.pathname).toBe(`/${PROJECT}/chat/${CONVERSATION}`), { timeout: 5000 });
       await waitFor(() => expect(eventSources.getOpen()).toHaveLength(1));
 
       expect(conversationCreates).toHaveLength(1);
-      expect(executionConversationIds).toEqual(['conversation-uuid-5']);
+      expect(executionConversationIds).toEqual([CONVERSATION]);
     } finally {
       if (originalScrollIntoView) Object.defineProperty(Element.prototype, 'scrollIntoView', originalScrollIntoView);
       else Reflect.deleteProperty(Element.prototype, 'scrollIntoView');
@@ -332,7 +332,7 @@ describe('ChatPage conversation rail refresh', () => {
       }),
       http.post(`${BASE}/elitea_core/conversations/prompt_lib/${PROJECT}`, () =>
         HttpResponse.json(
-          { id: CONVERSATION, uuid: 'conversation-uuid-5', project_id: PROJECT, name: 'First turn', participants: [] },
+          { id: CONVERSATION, uuid: CONVERSATION, project_id: PROJECT, name: 'First turn', participants: [] },
           { status: 201 },
         ),
       ),
@@ -418,7 +418,7 @@ describe('ChatPage participant removal', () => {
     const toolkitParticipant = {
       id: '25',
       entity_name: 'toolkit',
-      entity_meta: { id: '20', name: 'rust_openapi_echo', project_id: PROJECT },
+      entity_meta: { id: '00000020-0000-4000-8001-000000000000', name: 'rust_openapi_echo', project_id: PROJECT },
       entity_settings: { toolkit_type: 'openapi' },
     };
 
@@ -427,7 +427,7 @@ describe('ChatPage participant removal', () => {
         detailRequests.push(request.url);
         return HttpResponse.json({
           id: CONVERSATION,
-          uuid: 'conversation-uuid-5',
+          uuid: CONVERSATION,
           name: 'A conversation',
           participants: toolkitAttached ? [toolkitParticipant] : [],
         });
@@ -464,12 +464,12 @@ describe('ChatPage participant removal', () => {
     const participant = {
       id: '25',
       entity_name: 'toolkit',
-      entity_meta: { id: '20', name: 'rust_openapi_echo', project_id: PROJECT },
+      entity_meta: { id: '00000020-0000-4000-8001-000000000000', name: 'rust_openapi_echo', project_id: PROJECT },
       entity_settings: { toolkit_type: 'openapi' },
     };
     server.use(
       http.get(`${BASE}/elitea_core/conversation/prompt_lib/${PROJECT}/${CONVERSATION}`, () =>
-        HttpResponse.json({ id: CONVERSATION, uuid: 'conversation-uuid-5', name: 'A conversation', participants: [participant] }),
+        HttpResponse.json({ id: CONVERSATION, uuid: CONVERSATION, name: 'A conversation', participants: [participant] }),
       ),
       http.delete(`${BASE}/elitea_core/participant/prompt_lib/${PROJECT}/${CONVERSATION}/:participantId`, () =>
         HttpResponse.json({ error: 'Cannot delete author of the conversation' }, { status: 400 }),
@@ -522,7 +522,7 @@ describe('ChatPage MCP authorization continuation', () => {
     server.use(
       http.post(`${BASE}/elitea_core/conversations/prompt_lib/${PROJECT}`, () =>
         HttpResponse.json(
-          { id: CONVERSATION, uuid: 'conversation-uuid-5', project_id: PROJECT, name: 'First turn', participants: [] },
+          { id: CONVERSATION, uuid: CONVERSATION, project_id: PROJECT, name: 'First turn', participants: [] },
           { status: 201 },
         ),
       ),
@@ -601,8 +601,8 @@ describe('ChatPage MCP authorization continuation', () => {
       await waitFor(() => expect(continuations).toHaveLength(1), { timeout: 5000 });
       expect(continuations[0]?.contract).toBe('agent.continue.authorization.v1');
       expect(continuations[0]?.body).toMatchObject({
-        project_id: Number(PROJECT),
-        conversation_uuid: 'conversation-uuid-5',
+        project_id: PROJECT,
+        conversation_uuid: CONVERSATION,
         message_id: AUTH_MESSAGE_ID,
         authorization_request_id: 'mcp_auth_sharepoint-1',
         authorization_action: 'skip',
@@ -694,7 +694,7 @@ describe('ChatPage clear history', () => {
 
     // Addressed by the conversation's UUID, which is what the delete-all route
     // takes — the serial id names a different row family and would 404.
-    await waitFor(() => expect(cleared).toEqual(['conversation-uuid-5']), { timeout: 5000 });
+    await waitFor(() => expect(cleared).toEqual([CONVERSATION]), { timeout: 5000 });
     await waitFor(() => expect(screen.queryByText('autotest_first question')).toBeNull(), { timeout: 5000 });
   });
 
@@ -765,13 +765,13 @@ describe('ChatPage add participant', () => {
        * makes the two the same id.
        */
       http.get(`${BASE}/social/author`, () =>
-        HttpResponse.json({ id: 'u1', name: 'Ada', avatar: '', personal_project_id: '99' }),
+        HttpResponse.json({ id: 'u1', name: 'Ada', avatar: '', personal_project_id: '00000099-0000-4000-8001-000000000000' }),
       ),
       http.get(`${BASE}/elitea_core/conversation/prompt_lib/${PROJECT}/${CONVERSATION}`, ({ request }) => {
         detailRequests.push(request.url);
         return HttpResponse.json({
           id: CONVERSATION,
-          uuid: 'conversation-uuid-5',
+          uuid: CONVERSATION,
           name: 'A conversation',
           participants: attached ? [userParticipant] : [],
         });
@@ -871,21 +871,21 @@ describe('ChatPage fresh-chat participant reload', () => {
     Object.defineProperty(HTMLElement.prototype, 'offsetWidth', { configurable: true, value: 800 });
     useSelectedProjectStore.setState({ project: { id: PROJECT, name: 'Reload test' } });
     localStorage.removeItem(key);
-    const savedPipeline = { id: '147', project_id: PROJECT, name: 'Reload Pipeline', agent_type: 'pipeline', participantType: 'pipeline', meta: {} };
-    const participant = { id: 135, entity_name: 'application', entity_meta: { id: '147', project_id: PROJECT, name: 'Reload Pipeline' }, entity_settings: { agent_type: 'pipeline', version_id: '170' } };
+    const savedPipeline = { id: '00000147-0000-4000-8001-000000000000', project_id: PROJECT, name: 'Reload Pipeline', agent_type: 'pipeline', participantType: 'pipeline', meta: {} };
+    const participant = { id: 135, entity_name: 'application', entity_meta: { id: '00000147-0000-4000-8001-000000000000', project_id: PROJECT, name: 'Reload Pipeline' }, entity_settings: { agent_type: 'pipeline', version_id: '00000170-0000-4000-8001-000000000000' } };
     const creates: string[] = [];
     let attached = false;
     server.use(
-      http.get(`${BASE}/elitea_core/application/prompt_lib/${PROJECT}/147`, () => HttpResponse.json({ ...savedPipeline, version_details: { id: '170', name: 'base' }, versions: [{ id: '170', name: 'base' }] })),
+      http.get(`${BASE}/elitea_core/application/prompt_lib/${PROJECT}/00000147-0000-4000-8001-000000000000`, () => HttpResponse.json({ ...savedPipeline, version_details: { id: '00000170-0000-4000-8001-000000000000', name: 'base' }, versions: [{ id: '00000170-0000-4000-8001-000000000000', name: 'base' }] })),
       http.post(`${BASE}/elitea_core/conversations/prompt_lib/${PROJECT}`, ({ request }) => {
         creates.push(request.url);
-        return HttpResponse.json({ id: Number(CONVERSATION), uuid: 'conversation-uuid-5', participants: [] }, { status: 201 });
+        return HttpResponse.json({ id: CONVERSATION, uuid: CONVERSATION, participants: [] }, { status: 201 });
       }),
       http.post(`${BASE}/elitea_core/participants/prompt_lib/${PROJECT}/${CONVERSATION}`, () => {
         attached = true;
         return HttpResponse.json([participant]);
       }),
-      http.get(`${BASE}/elitea_core/conversation/prompt_lib/${PROJECT}/:conversationId`, () => HttpResponse.json({ id: Number(CONVERSATION), uuid: 'conversation-uuid-5', name: 'New Chat', participants: attached ? [participant] : [] })),
+      http.get(`${BASE}/elitea_core/conversation/prompt_lib/${PROJECT}/:conversationId`, () => HttpResponse.json({ id: CONVERSATION, uuid: CONVERSATION, name: 'New Chat', participants: attached ? [participant] : [] })),
       http.get(`${BASE}/elitea_core/message_traces/prompt_lib/${PROJECT}/${CONVERSATION}`, () => HttpResponse.json({ items: [], total: 0 })),
       http.get(`${BASE}/configurations/tts_voices/${PROJECT}`, () => HttpResponse.json({ items: [] })),
       http.get(`${BASE}/elitea_core/context_analytics/prompt_lib/${PROJECT}/${CONVERSATION}`, () => HttpResponse.json({ current_tokens: 0, max_tokens: 0, message_groups_in_context: 0 })),
@@ -897,13 +897,13 @@ describe('ChatPage fresh-chat participant reload', () => {
       await user.click(await screen.findByTestId('plus-menu-button'));
       await user.click(screen.getByTestId('plus-menu-pipelines'));
       await user.click(await screen.findByRole('menuitem', { name: 'Reload Pipeline' }));
-      await waitFor(() => expect(router.state.location.pathname).toBe(`/${PROJECT}/chat/conversation-uuid-5`), { timeout: 5000 });
+      await waitFor(() => expect(router.state.location.pathname).toBe(`/${PROJECT}/chat/${CONVERSATION}`), { timeout: 5000 });
       const stored = JSON.parse(localStorage.getItem(key) ?? '{}') as Record<string, { cid: string; pid: string }[]>;
-      expect(stored[PROJECT]).toContainEqual({ cid: 'conversation-uuid-5', pid: '135' });
+      expect(stored[PROJECT]).toContainEqual({ cid: CONVERSATION, pid: '135' });
       expect(creates).toHaveLength(1);
       // Unmount the page and its React fallback. Keep only the durable local selection.
       cleanup();
-      renderAt(`/${PROJECT}/chat/conversation-uuid-5`, page);
+      renderAt(`/${PROJECT}/chat/${CONVERSATION}`, page);
       await waitFor(() => expect(screen.getByLabelText('Model Selector Menu')).toHaveTextContent('Reload Pipeline'), { timeout: 5000 });
       expect(creates).toHaveLength(1);
 
@@ -911,12 +911,12 @@ describe('ChatPage fresh-chat participant reload', () => {
       await user.click(await screen.findByRole('button', { name: 'Switch to model' }));
       await waitFor(() => {
         const afterUnselect = JSON.parse(localStorage.getItem(key) ?? '{}') as Record<string, { cid: string; pid: string }[]>;
-        expect(afterUnselect[PROJECT]).toContainEqual({ cid: 'conversation-uuid-5', pid: '__model__' });
+        expect(afterUnselect[PROJECT]).toContainEqual({ cid: CONVERSATION, pid: '__model__' });
       }, { timeout: 5000 });
       expect(await screen.findByTestId('chat-orchestrator-toggle')).toBeInTheDocument();
 
       cleanup();
-      renderAt(`/${PROJECT}/chat/conversation-uuid-5`, page);
+      renderAt(`/${PROJECT}/chat/${CONVERSATION}`, page);
       // The model stays selected from the first render to the loaded conversation: the toggle is never replaced.
       const toggle = await screen.findByTestId('chat-orchestrator-toggle');
       expect(await screen.findByTestId('participants-section-Pipelines')).toHaveTextContent('Reload Pipeline');
@@ -940,17 +940,17 @@ describe('ChatPage fresh-chat participant reload', () => {
     Object.defineProperty(HTMLElement.prototype, 'offsetWidth', { configurable: true, value: 800 });
     useSelectedProjectStore.setState({ project: { id: PROJECT, name: 'SPA scope test' } });
     localStorage.setItem(key, JSON.stringify({ [PROJECT]: [{ cid: CONVERSATION, pid: '135' }] }));
-    const CONV_B = '777002';
-    const participantA = { id: 135, entity_name: 'application', entity_meta: { id: '147', project_id: PROJECT, name: 'Conv A Pipeline' }, entity_settings: { agent_type: 'pipeline', version_id: '170' } };
-    const participantB = { id: 235, entity_name: 'application', entity_meta: { id: '247', project_id: PROJECT, name: 'Conv B Agent' }, entity_settings: { agent_type: 'react', version_id: '270' } };
+    const CONV_B = '00777002-0000-4000-8001-000000000000';
+    const participantA = { id: 135, entity_name: 'application', entity_meta: { id: '00000147-0000-4000-8001-000000000000', project_id: PROJECT, name: 'Conv A Pipeline' }, entity_settings: { agent_type: 'pipeline', version_id: '00000170-0000-4000-8001-000000000000' } };
+    const participantB = { id: 235, entity_name: 'application', entity_meta: { id: '00000247-0000-4000-8001-000000000000', project_id: PROJECT, name: 'Conv B Agent' }, entity_settings: { agent_type: 'react', version_id: '00000270-0000-4000-8001-000000000000' } };
     server.use(
-      http.get(`${BASE}/elitea_core/application/prompt_lib/${PROJECT}/147`, () => HttpResponse.json({ id: '147', project_id: PROJECT, name: 'Conv A Pipeline', agent_type: 'pipeline', version_details: { id: '170', name: 'base' }, versions: [{ id: '170', name: 'base' }] })),
-      http.get(`${BASE}/elitea_core/application/prompt_lib/${PROJECT}/247`, () => HttpResponse.json({ id: '247', project_id: PROJECT, name: 'Conv B Agent', agent_type: 'react', version_details: { id: '270', name: 'base' }, versions: [{ id: '270', name: 'base' }] })),
+      http.get(`${BASE}/elitea_core/application/prompt_lib/${PROJECT}/00000147-0000-4000-8001-000000000000`, () => HttpResponse.json({ id: '00000147-0000-4000-8001-000000000000', project_id: PROJECT, name: 'Conv A Pipeline', agent_type: 'pipeline', version_details: { id: '00000170-0000-4000-8001-000000000000', name: 'base' }, versions: [{ id: '00000170-0000-4000-8001-000000000000', name: 'base' }] })),
+      http.get(`${BASE}/elitea_core/application/prompt_lib/${PROJECT}/00000247-0000-4000-8001-000000000000`, () => HttpResponse.json({ id: '00000247-0000-4000-8001-000000000000', project_id: PROJECT, name: 'Conv B Agent', agent_type: 'react', version_details: { id: '00000270-0000-4000-8001-000000000000', name: 'base' }, versions: [{ id: '00000270-0000-4000-8001-000000000000', name: 'base' }] })),
       http.get(`${BASE}/elitea_core/conversation/prompt_lib/${PROJECT}/${CONVERSATION}`, () =>
-        HttpResponse.json({ id: Number(CONVERSATION), uuid: 'conversation-uuid-5', name: 'Conv A', participants: [participantA] }),
+        HttpResponse.json({ id: CONVERSATION, uuid: CONVERSATION, name: 'Conv A', participants: [participantA] }),
       ),
       http.get(`${BASE}/elitea_core/conversation/prompt_lib/${PROJECT}/${CONV_B}`, () =>
-        HttpResponse.json({ id: Number(CONV_B), uuid: 'conversation-uuid-6', name: 'Conv B', participants: [participantB] }),
+        HttpResponse.json({ id: CONV_B, uuid: CONV_B, name: 'Conv B', participants: [participantB] }),
       ),
       http.get(`${BASE}/elitea_core/messages/prompt_lib/${PROJECT}/${CONV_B}`, () =>
         HttpResponse.json({ items: [], total: 0, page: 0, page_size: 50, total_pages: 1 }),
@@ -1016,7 +1016,7 @@ describe('ChatPage Local work thread', () => {
         HttpResponse.json({ current_tokens: 0, max_tokens: 0, message_groups_in_context: 0 }),
       ),
       http.get(`${BASE}/elitea_core/conversation/prompt_lib/${PROJECT}/${CONVERSATION}`, () =>
-        HttpResponse.json({ id: CONVERSATION, uuid: 'conversation-uuid-5', name: 'A thread', participants: [], ...extra }),
+        HttpResponse.json({ id: CONVERSATION, uuid: CONVERSATION, name: 'A thread', participants: [], ...extra }),
       ),
       http.get(`${BASE}/elitea_core/messages/prompt_lib/${PROJECT}/${CONVERSATION}`, () =>
         HttpResponse.json({ items: rows, total: 2, page: 0, page_size: 50, total_pages: 1 }),
@@ -1061,14 +1061,14 @@ describe('ChatPage model settings error surface', () => {
       http.get(`${BASE}/elitea_core/conversation/prompt_lib/${PROJECT}/${CONVERSATION}`, () =>
         HttpResponse.json({
           id: CONVERSATION,
-          uuid: 'conversation-uuid-5',
+          uuid: CONVERSATION,
           name: 'A thread',
           participants: [
             {
               id: '10',
               entity_name: 'user',
               entity_meta: { id: 'u1' },
-              entity_settings: { llm_settings: { model_name: 'gpt-4o', model_project_id: 1, temperature: 0.6 } },
+              entity_settings: { llm_settings: { model_name: 'gpt-4o', model_project_id: '00000001-0000-4000-8001-000000000000', temperature: 0.6 } },
             },
             { id: '11', entity_name: 'dummy', entity_meta: {}, entity_settings: {} },
           ],

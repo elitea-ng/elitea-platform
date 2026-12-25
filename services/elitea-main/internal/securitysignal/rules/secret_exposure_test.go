@@ -14,18 +14,19 @@ import (
 	"time"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/guardrailoutcome"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal/rules"
 )
 
 // secretAgent is the agent (application) of the secret tests.
-const secretAgent int64 = 41
+var secretAgent = objectids.ApplicationIDFromTestNumber(41)
 
 // secretFinding is a content.secret of the gateway's secrets detector in
 // run of agent, on stage, as the gateway publishes it. class is the
 // detector class: DetectorSecretValidated (a vendor prefix with a valid
 // checksum, high) or DetectorSecretPattern (an unvalidated pattern, low).
-func secretFinding(t *testing.T, c *clock, run string, agent int64, stage, class string) securitysignal.Input {
+func secretFinding(t *testing.T, c *clock, run string, agent objectids.ApplicationID, stage, class string) securitysignal.Input {
 	t.Helper()
 	s := gatewayBase(c, run, 0, guardrailoutcome.SignalSecret)
 	s.Disposition = guardrailoutcome.DispositionMasked
@@ -81,7 +82,7 @@ func TestInputSecretsAndAnotherAgentsRunsAreNotCounted(t *testing.T) {
 	for n := 1; n <= 2; n++ {
 		c.Set(contentEgressStart.Add(time.Duration(10+n) * time.Minute))
 		ingest(t, pool, r, secretFinding(t, c, fmt.Sprintf("a-%d", n), secretAgent, "output", validated))
-		ingest(t, pool, r, secretFinding(t, c, fmt.Sprintf("b-%d", n), secretAgent+1, "output", validated))
+		ingest(t, pool, r, secretFinding(t, c, fmt.Sprintf("b-%d", n), objectids.ApplicationIDFromTestNumber(42), "output", validated))
 	}
 	if got := derivedSignals(t, pool, securitysignal.TypeSecretExposure); len(got) != 0 {
 		t.Fatalf("input findings and two agents of 2 runs each fired %d", len(got))
@@ -105,7 +106,7 @@ func TestAnUnvalidatedSecretPatternIsUnderTheDefaultFloor(t *testing.T) {
 func TestSecretExposureGroupsByAgentOnTheOutputStage(t *testing.T) {
 	r := rules.SecretExposure()
 	e := securitysignal.Entry{
-		ProjectID:   7,
+		ProjectID:   objectids.ProjectIDFromTestNumber(7),
 		Actor:       securitysignal.Actor{Type: "user", ID: "5e0d3c1a-9f2b-4c7e-a1d8-3b6f2e9c0a47", Role: "subject"},
 		Target:      &securitysignal.Target{Type: "application", ID: "41"},
 		Correlation: &securitysignal.Correlation{CorrelationID: "run-1"},

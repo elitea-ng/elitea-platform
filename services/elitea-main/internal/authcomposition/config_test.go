@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	browserapi "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/browserauth"
 	forwardapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/edgeauth"
 )
@@ -87,7 +88,11 @@ func TestParseRejectsAmbiguousOrExecutableYAML(t *testing.T) {
 		"empty":              "",
 		"multiple documents": validConfigYAML + "\n---\n{}\n",
 		"duplicate field":    validConfigYAML + "\nschema_version: elitea.auth.form.v2\n",
-		"unknown field":      strings.Replace(validConfigYAML, "public_origin:", "unknown_field: value\npublic_origin:", 1),
+		// A project is a GUID: an old number, upper case and the nil GUID are refused.
+		"project by number":     strings.Replace(validConfigYAML, "project_id: 00000000-0000-0000-0000-000000000001", "project_id: 1", 1),
+		"project in upper case": strings.Replace(validConfigYAML, "project_id: 00000000-0000-0000-0000-000000000001", "project_id: 0B7C6F9E-2A4D-4D38-9A51-6F1D3C2B7E10", 1),
+		"project nil GUID":      strings.Replace(validConfigYAML, "project_id: 00000000-0000-0000-0000-000000000001", "project_id: 00000000-0000-0000-0000-000000000000", 1),
+		"unknown field":         strings.Replace(validConfigYAML, "public_origin:", "unknown_field: value\npublic_origin:", 1),
 		"dormant provider": strings.Replace(
 			validConfigYAML,
 			"  form:\n    users_json_file: /run/secrets/auth/form-users.json",
@@ -270,7 +275,7 @@ func TestConfigValidateRejectsUnsafeOrIncompleteValues(t *testing.T) {
 		},
 		"implicit admins": func(config *Config) { config.Identity.InitialGlobalAdmins = nil },
 		"duplicate admin": func(config *Config) { config.Identity.InitialGlobalAdmins = []string{"admin", "admin"} },
-		"project ID":      func(config *Config) { config.Identity.ProjectEnrollment.ProjectID = 0 },
+		"project ID":      func(config *Config) { config.Identity.ProjectEnrollment.ProjectID = objectids.ProjectID{} },
 		"allowed domains": func(config *Config) { config.Identity.ProjectEnrollment.AllowedDomains = "example.com,,internal" },
 		"implicit roles":  func(config *Config) { config.Identity.ProjectEnrollment.AdditionalProjectRolesForGlobalAdmins = nil },
 		"duplicate role": func(config *Config) {
@@ -410,7 +415,7 @@ identity:
   initial_global_admins:
     - admin
   project_enrollment:
-    project_id: 1
+    project_id: 00000000-0000-0000-0000-000000000001
     allowed_domains: centry.user
     additional_project_roles_for_global_admins:
       - system

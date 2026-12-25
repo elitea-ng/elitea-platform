@@ -21,7 +21,7 @@
  *    (`src/shared/api/socket/client.ts`) — `emit`/`on` are no-ops and the
  *    connection state is permanently 'disconnected'. Measured: sending a
  *    message opens ZERO websockets and issues exactly one request
- *    (`POST …/conversations/prompt_lib/1` → 201). No assistant message ever
+ *    (`POST …/conversations/prompt_lib/00000001-0000-4000-8001-000000000000` → 201). No assistant message ever
  *    arrives, therefore no stop button and no assistant-side regenerate
  *    button can ever render. Asserting on them would either hang or —
  *    as before — be skipped by a soft `if`. Both are documented here and
@@ -95,9 +95,9 @@ async function sendFirstMessage(
   expect(response.status(), 'POST conversations must create the conversation').toBe(201);
 
   const body = (await response.json()) as { id?: string; uuid?: string; name?: string; message_count?: number };
-  // Backend-derived values a stub page cannot fabricate: a serial id, a real
+  // Backend-derived values a stub page cannot fabricate: a GUID id, a real
   // uuid, and the name the SERVER stored for the question we typed.
-  expect(body.id).toMatch(/^\d+$/);
+  expect(body.id).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/);
   expect(body.uuid).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/);
   expect(body.name, 'the conversation is named after the question that opened it').toBe(text);
   expect(body.message_count).toBe(0);

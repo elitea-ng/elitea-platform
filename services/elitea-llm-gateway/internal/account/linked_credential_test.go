@@ -455,7 +455,7 @@ func TestEveryMappedProviderIsSupported(t *testing.T) {
 // The value goes into a log line an operator reads, so it must carry an
 // identifier and a label only.
 func TestLinkedCredentialStringCarriesNoSecret(t *testing.T) {
-	link := LinkedCredential{ProjectID: "7", ConfigID: "cred-b", Title: "personal-openai"}
+	link := LinkedCredential{ProjectID: "00000000-0000-0000-0000-000000000007", ConfigID: "cred-b", Title: "personal-openai"}
 	got := link.String()
 	if !strings.Contains(got, "cred-b") || !strings.Contains(got, "7") {
 		t.Fatalf("String() = %q, want it to name the credential and its project", got)

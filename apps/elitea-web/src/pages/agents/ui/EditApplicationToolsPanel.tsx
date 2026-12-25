@@ -9,7 +9,7 @@ import type { ApplicationVersionDetail } from '@/shared/api/generated/model';
 import { ViewMode } from '@/shared/lib/enums';
 
 import type { EditApplicationVersionFieldsState } from '../lib/useEditApplicationVersionFields';
-import { wireId, type AgentId } from '@elitea/client-core/ids';
+import { type AgentId } from '@elitea/client-core/ids';
 
 /**
  * The agent edit page's half of the Tools panel wiring (#307's last piece).
@@ -57,7 +57,7 @@ export function EditApplicationToolsPanel({
 
   const onToolsChanged = useCallback(() => {
     if (projectId === undefined || applicationId === undefined) return;
-    void queryClient.invalidateQueries({ queryKey: getGetApplicationQueryKey(projectId, wireId(applicationId)) });
+    void queryClient.invalidateQueries({ queryKey: getGetApplicationQueryKey(projectId, applicationId) });
   }, [queryClient, projectId, applicationId]);
 
   const onInternalToolsChange = useCallback(
@@ -73,9 +73,9 @@ export function EditApplicationToolsPanel({
   const entity = useMemo(
     () => ({
       applicationId,
-      versionId: activeVersion === undefined ? undefined : wireId(activeVersion.id),
+      versionId: activeVersion === undefined ? undefined : activeVersion.id,
       versionStatus: activeVersion?.status,
-      ...(typeof attachmentToolkitId === 'number' || typeof attachmentToolkitId === 'string'
+      ...(typeof attachmentToolkitId === 'string'
         ? { attachmentToolkitId }
         : {}),
     }),

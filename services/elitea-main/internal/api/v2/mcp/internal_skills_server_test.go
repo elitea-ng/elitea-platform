@@ -15,7 +15,7 @@ import (
 )
 
 type recordingInternalSkillExecutor struct {
-	projectID int64
+	projectID objectids.ProjectID
 	actorID   int64
 	operation internalSkillOperation
 	arguments map[string]any
@@ -32,7 +32,7 @@ func (executor *recordingInternalSkillExecutor) Execute(
 	arguments map[string]any,
 ) (internalApplicationExecution, error) {
 	executor.calls++
-	executor.projectID = projectID.Int64()
+	executor.projectID = projectID
 	executor.actorID = actorID
 	executor.operation = operation
 	executor.arguments = arguments
@@ -73,7 +73,7 @@ func internalSkillTool(operation internalSkillOperation, permission string) Tool
 
 func TestInternalSkillsCategoryPublishesOnlyMainOwnedCurrentOperations(t *testing.T) {
 	tools, err := (postgresToolSource{}).tools(
-		context.Background(), `"p_7"`, scope{kind: scopeCategory, category: internalSkillsCategory},
+		context.Background(), `"p_00000000000000000000000000000007"`, scope{kind: scopeCategory, category: internalSkillsCategory},
 	)
 	if err != nil {
 		t.Fatalf("list internal skill tools: %v", err)
@@ -145,16 +145,16 @@ func TestInternalSkillCallUsesExactPermissionAndEndpointProject(t *testing.T) {
 		resolution: auth.PermissionResolution{UserID: 41, Permissions: []string{permission}},
 	}
 	router := internalSkillRouter(t, internalSkillTool(internalGetSkill, permission), executor, permissions)
-	result := resultOf(t, post(t, router, "/app/7/mcp/elitea_core/skills",
+	result := resultOf(t, post(t, router, "/app/00000000-0000-0000-0000-000000000007/mcp/elitea_core/skills",
 		`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"internal_skill_test","arguments":{}}}`))
 
-	if executor.calls != 1 || executor.projectID != 7 || executor.actorID != 41 {
-		t.Fatalf("executor = calls:%d project:%d actor:%d", executor.calls, executor.projectID, executor.actorID)
+	if executor.calls != 1 || executor.projectID != objectids.ProjectIDFromTestNumber(7) || executor.actorID != 41 {
+		t.Fatalf("executor = calls:%d project:%s actor:%d", executor.calls, executor.projectID, executor.actorID)
 	}
-	if got := scalarArgument(executor.arguments["project_id"]); got != "7" {
+	if got := scalarArgument(executor.arguments["project_id"]); got != guidText(7) {
 		t.Fatalf("injected project_id = %q, want 7", got)
 	}
-	if permissions.mode != auth.PermissionModeDefault || permissions.projectID != "7" {
+	if permissions.mode != auth.PermissionModeDefault || permissions.projectID != guidText(7) {
 		t.Fatalf("permission request = mode:%q project:%q", permissions.mode, permissions.projectID)
 	}
 	if text := textOf(t, result); text != `{"ok":true}` {
@@ -169,8 +169,8 @@ func TestInternalSkillCallRefusesForeignProjectBeforeAuthorization(t *testing.T)
 		resolution: auth.PermissionResolution{UserID: 41, Permissions: []string{permission}},
 	}
 	router := internalSkillRouter(t, internalSkillTool(internalListSkills, permission), executor, permissions)
-	result := resultOf(t, post(t, router, "/app/7/mcp/elitea_core/skills",
-		`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"internal_skill_test","arguments":{"project_id":8}}}`))
+	result := resultOf(t, post(t, router, "/app/00000000-0000-0000-0000-000000000007/mcp/elitea_core/skills",
+		`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"internal_skill_test","arguments":{"project_id":"00000000-0000-0000-0000-000000000008"}}}`))
 
 	if result["isError"] != true || executor.calls != 0 || permissions.calls != 0 {
 		t.Fatalf("result=%v executor calls=%d permission calls=%d", result, executor.calls, permissions.calls)
@@ -184,7 +184,7 @@ func TestInternalSkillInfrastructureFailureIsRedacted(t *testing.T) {
 		resolution: auth.PermissionResolution{UserID: 41, Permissions: []string{permission}},
 	}
 	router := internalSkillRouter(t, internalSkillTool(internalGetSkill, permission), executor, permissions)
-	result := resultOf(t, post(t, router, "/app/7/mcp/elitea_core/skills",
+	result := resultOf(t, post(t, router, "/app/00000000-0000-0000-0000-000000000007/mcp/elitea_core/skills",
 		`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"internal_skill_test","arguments":{}}}`))
 
 	text := textOf(t, result)

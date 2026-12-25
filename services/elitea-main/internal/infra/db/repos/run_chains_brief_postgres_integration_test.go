@@ -5,6 +5,7 @@ package repos
 // without it.
 
 import (
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"strings"
 	"testing"
 	"time"
@@ -28,7 +29,7 @@ func startBriefChain(t *testing.T, pool *pgxpool.Pool, service *localturn.Servic
 ) localturn.StartOutcome {
 	t.Helper()
 	outcome, err := service.Start(t.Context(), localturn.StartRequest{
-		ProjectID: 1, ActorUserID: user, TokenID: "91", ConversationUUID: conversation,
+		ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: user, TokenID: "91", ConversationUUID: conversation,
 		QuestionID: question, UserInput: "Make the login test pass.",
 		Unattended: &unattended.Request{
 			GrantID: briefGrantID, ChainRootExecutionID: root, ContinueStepLimit: true, GoalCheck: true, Kind: kind,
@@ -135,7 +136,7 @@ func TestPostgresRunBriefCallsCountAgainstTheChainSpend(t *testing.T) {
 		if _, err := pool.Exec(ctx, `
 INSERT INTO gateway.llm_request_logs
     (occurred_at, project_id, user_id, route, method, status, duration_ms, provider, model, execution_id, operation, cost_usd)
-VALUES (now(), 1, $3, '/tools', 'POST', 200, 10, 'firecrawl', 'scrape', $1, 'tool', $2)`, row.id, row.usd, user); err != nil {
+VALUES (now(), '00000000-0000-0000-0000-000000000001', $3, '/tools', 'POST', 200, 10, 'firecrawl', 'scrape', $1, 'tool', $2)`, row.id, row.usd, user); err != nil {
 			t.Fatalf("seed %s: %v", row.id, err)
 		}
 	}
@@ -154,7 +155,7 @@ func TestPostgresRunBriefStateFollowsTheGrant(t *testing.T) {
 	conversation := seedLocalTurnConversation(t, pool, user)
 	service := newUnattendedLocalTurnService(t, pool, "b3")
 	outcome, err := service.Start(t.Context(), localturn.StartRequest{
-		ProjectID: 1, ActorUserID: user, TokenID: "91", ConversationUUID: conversation,
+		ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: user, TokenID: "91", ConversationUUID: conversation,
 		QuestionID: "51111111-2222-4333-8444-555555555551", UserInput: "hi",
 		Unattended: &unattended.Request{GrantID: "5c1d2e3f-5a6b-4c7d-8e9f-0a1b2c3d4e5f", ContinueStepLimit: true},
 	})
@@ -176,20 +177,20 @@ func TestPostgresRunBriefReplayedAdmissionKeepsTheSettledMeta(t *testing.T) {
 	const user int64 = 4704
 	conversation := seedLocalTurnConversation(t, pool, user)
 	var response string
-	if err := pool.QueryRow(ctx, `
-INSERT INTO p_1.chat_message_group (uuid, author_participant_id, conversation_id, meta, created_at)
+	if err := pool.QueryRow(ctx, tq(`
+INSERT INTO p_00000000000000000000000000000001.chat_message_group (uuid, author_participant_id, conversation_id, meta, created_at)
 SELECT gen_random_uuid(), m.participant_id, c.id, '{}'::jsonb, now() AT TIME ZONE 'UTC'
-FROM p_1.chat_conversations AS c
-JOIN p_1.chat_participant_mapping AS m ON m.conversation_id = c.id
-WHERE c.uuid = $1::uuid LIMIT 1
-RETURNING uuid::text`, conversation).Scan(&response); err != nil {
+FROM p_00000000000000000000000000000001.chat_conversations AS c
+JOIN p_00000000000000000000000000000001.chat_participant_mapping AS m ON m.conversation_id = c.id
+WHERE c.id = $1::uuid LIMIT 1
+RETURNING uuid::text`), conversation).Scan(&response); err != nil {
 		t.Fatal(err)
 	}
 	root := strings.Repeat("e", 32)
 	admission := agentexecutionapp.Admission{
 		Record: executiondomain.Admission{Job: executiondomain.Job{ID: root}},
 		Unattended: &agentexecutionapp.UnattendedAdmission{Start: &unattended.ChainStart{
-			ProjectID: 1, OwnerUserID: user, ConversationUUID: conversation, Origin: unattended.OriginCloud,
+			ProjectID: objectids.ProjectIDFromTestNumber(1), OwnerUserID: user, ConversationUUID: conversation, Origin: unattended.OriginCloud,
 			Grant:             unattended.Grant{GrantID: "7c1d2e3f-5a6b-4c7d-8e9f-0a1b2c3d4e5f", GoalCheck: true},
 			Limits:            unattended.Limits{MaxContinuations: 3, Deadline: time.Hour},
 			BriefState:        unattended.BriefPending,
@@ -199,7 +200,7 @@ RETURNING uuid::text`, conversation).Scan(&response); err != nil {
 	admit := func() {
 		t.Helper()
 		if err := pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
-			return admitAgentChain(ctx, tx, admission, 1)
+			return admitAgentChain(ctx, tx, admission, objectids.ProjectIDFromTestNumber(1))
 		}); err != nil {
 			t.Fatal(err)
 		}
@@ -207,8 +208,8 @@ RETURNING uuid::text`, conversation).Scan(&response); err != nil {
 	state := func() string {
 		t.Helper()
 		var value string
-		if err := pool.QueryRow(ctx, `
-SELECT COALESCE(meta->'run_brief'->>'state', '') FROM p_1.chat_message_group WHERE uuid = $1::uuid`,
+		if err := pool.QueryRow(ctx, tq(`
+SELECT COALESCE(meta->'run_brief'->>'state', '') FROM p_00000000000000000000000000000001.chat_message_group WHERE uuid = $1::uuid`),
 			response).Scan(&value); err != nil {
 			t.Fatal(err)
 		}
@@ -250,36 +251,36 @@ func TestPostgresRunBriefTranscriptCarriesRedactedToolArguments(t *testing.T) {
 			id   int
 			uuid string
 		)
-		if err := pool.QueryRow(ctx, `
-INSERT INTO p_1.chat_message_group (uuid, author_participant_id, conversation_id, reply_to_id, is_streaming, created_at)
+		if err := pool.QueryRow(ctx, tq(`
+INSERT INTO p_00000000000000000000000000000001.chat_message_group (uuid, author_participant_id, conversation_id, reply_to_id, is_streaming, created_at)
 SELECT gen_random_uuid(), m.participant_id, c.id, $2, FALSE, now() AT TIME ZONE 'UTC'
-FROM p_1.chat_conversations AS c JOIN p_1.chat_participant_mapping AS m ON m.conversation_id = c.id
-WHERE c.uuid = $1::uuid LIMIT 1
-RETURNING id, uuid::text`, conversation, reply).Scan(&id, &uuid); err != nil {
+FROM p_00000000000000000000000000000001.chat_conversations AS c JOIN p_00000000000000000000000000000001.chat_participant_mapping AS m ON m.conversation_id = c.id
+WHERE c.id = $1::uuid LIMIT 1
+RETURNING id, uuid::text`), conversation, reply).Scan(&id, &uuid); err != nil {
 			t.Fatal(err)
 		}
 		var item int
-		if err := pool.QueryRow(ctx, `
-INSERT INTO p_1.chat_message_items (uuid, item_type, order_index, meta, message_group_id, created_at)
-VALUES (gen_random_uuid(), 'text_message', 0, '{}'::jsonb, $1, now() AT TIME ZONE 'UTC') RETURNING id`, id).
+		if err := pool.QueryRow(ctx, tq(`
+INSERT INTO p_00000000000000000000000000000001.chat_message_items (uuid, item_type, order_index, meta, message_group_id, created_at)
+VALUES (gen_random_uuid(), 'text_message', 0, '{}'::jsonb, $1, now() AT TIME ZONE 'UTC') RETURNING id`), id).
 			Scan(&item); err != nil {
 			t.Fatal(err)
 		}
-		exec(`INSERT INTO p_1.chat_messages_text (id, content) VALUES ($1, $2)`, item, text)
+		exec(tq(`INSERT INTO p_00000000000000000000000000000001.chat_messages_text (id, content) VALUES ($1, $2)`), item, text)
 		return id, uuid
 	}
 	question, _ := group(nil, "Create a skill called qa5-chlog-1.")
 	answer, answerUUID := group(&question, "Created the skill qa5-chlog-1.")
 	instructions := strings.Repeat("Group commits into Added, Changed and Fixed. ", 400)
-	exec(`INSERT INTO p_1.chat_message_trace_step (message_group_id, kind, tool_name, tool_inputs, tool_output)
+	exec(tq(`INSERT INTO p_00000000000000000000000000000001.chat_message_trace_step (message_group_id, kind, tool_name, tool_inputs, tool_output)
 VALUES ($1, 'tool', 'create_or_update_skill', jsonb_build_object('name', 'qa5-chlog-1',
         'description', 'Turns git commit messages into a changelog.', 'instructions', $2::text,
         'api_token', 'plain-value'), 'Created Skill: [qa5-chlog-1](/app/skills/all/58).'),
-       ($1, 'tool', 'list_files', NULL, 'a.txt')`, answer, instructions)
+       ($1, 'tool', 'list_files', NULL, 'a.txt')`), answer, instructions)
 	exec(`
 INSERT INTO elitea_runtime.run_chains (root_execution_id, project_id, owner_user_id, conversation_uuid, origin,
   grant_id, grant_json, max_continuations, deadline, last_execution_id)
-VALUES ($1, 1, $2, $3::uuid, 'cloud', gen_random_uuid(), '{}', 1, now() + interval '1 hour', $1)`,
+VALUES ($1, '00000000-0000-0000-0000-000000000001', $2, $3::uuid, 'cloud', gen_random_uuid(), '{}', 1, now() + interval '1 hour', $1)`,
 		root, user, conversation)
 	exec(`
 INSERT INTO elitea_runtime.run_chain_links (execution_id, root_execution_id, continuation_index, kind, response_message_id)

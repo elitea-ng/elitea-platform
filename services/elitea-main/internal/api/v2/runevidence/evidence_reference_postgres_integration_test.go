@@ -11,6 +11,7 @@ package runevidence
 import (
 	"context"
 	"crypto/sha256"
+	"fmt"
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"net/http/httptest"
@@ -49,20 +50,41 @@ type referenceWorld struct {
 	stepABody string
 }
 
+// referenceProject is the project of test number n in the shape of a stored
+// project, a version 4 GUID: the audit event of a read refuses any other
+// project (securityaudit validates project_guid), as it does in production.
+func referenceProject(n int64) objectids.ProjectID {
+	id, err := objectids.ParseProjectID(fmt.Sprintf("00000000-0000-4000-8000-%012d", n))
+	if err != nil {
+		panic(err)
+	}
+	return id
+}
+
+// referenceProjectTarget is the project route of project 3 in that shape.
+const referenceProjectTarget = "/evidence_references/prompt_lib/00000000-0000-4000-8000-000000000003/resolve"
+
 func seedReferenceStep(t *testing.T, pool *pgxpool.Pool, content fakeContent, project int64, run string, seq int, body string) uuid.UUID {
 	t.Helper()
 	step := uuid.New()
 	key := "runs/" + run + "/" + step.String() + "/inputs"
 	digest := sha256.Sum256([]byte(body))
 	if _, err := pool.Exec(t.Context(), `
-INSERT INTO elitea_runtime.run_steps (run_id, seq, step_id, generation, project_id, kind, actor, started_at, ended_at,
+INSERT INTO elitea_runtime.run_steps (run_id, seq, step_id, generation, project_guid, kind, actor, started_at, ended_at,
                                       inputs_digest, inputs_size, inputs_original_size, inputs_truncated, inputs_filtered,
                                       inputs_media_type, inputs_object_key, prev_hash, hash)
 VALUES ($1, $2, $3, 1, $4, 'tool_call', 'user:7', clock_timestamp(), clock_timestamp(),
         $5, $6, $6, false, false, 'application/json', $7,
         decode(repeat('00', 32), 'hex'), decode(repeat('11', 32), 'hex'))`,
-		run, seq, step, project, digest[:], len(body), key); err != nil {
+		run, seq, step, referenceProject(project), digest[:], len(body), key); err != nil {
 		t.Fatalf("seed a step: %v", err)
+	}
+	// The status read and the resolver find a run through its head, which names
+	// the project (a run has one head, whatever its number of steps).
+	if _, err := pool.Exec(t.Context(), `
+INSERT INTO elitea_runtime.run_step_heads (run_id, project_id) VALUES ($1, $2)
+ON CONFLICT DO NOTHING`, run, referenceProject(project)); err != nil {
+		t.Fatalf("seed a run head: %v", err)
 	}
 	content[key] = []byte(body)
 	return step
@@ -74,7 +96,7 @@ func appendStepSignal(t *testing.T, pool *pgxpool.Pool, project int64, run strin
 	t.Helper()
 	part, start, end := 0, 0, 4
 	e := securitysignal.Entry{
-		EventID: uuid.NewString(), Time: time.Now().UTC(), ProjectID: objectids.ProjectIDFromInt64(project),
+		EventID: uuid.NewString(), Time: time.Now().UTC(), ProjectID: referenceProject(project),
 		Actor:       securitysignal.Actor{Type: "system", ID: "elitea-main", Role: "subject"},
 		Correlation: &securitysignal.Correlation{CorrelationID: run},
 		Signal: securitysignal.Signal{Type: "content.prompt_injection", TaxonomyVersion: securitysignal.TaxonomyVersion, Category: "content",
@@ -255,7 +277,7 @@ func TestProjectRouteKeepsToItsProject(t *testing.T) {
 	router := chi.NewRouter()
 	router.Post(ProjectReferencePath, h.ResolveProject)
 	serveProject := func(token string) *httptest.ResponseRecorder {
-		request := httptest.NewRequest(http.MethodPost, projectTarget, strings.NewReader(requestBody(t, token, "")))
+		request := httptest.NewRequest(http.MethodPost, referenceProjectTarget, strings.NewReader(requestBody(t, token, "")))
 		request = request.WithContext(auth.ContextWithUser(request.Context(), auth.User{ID: "7", UserID: "7"}))
 		recorder := httptest.NewRecorder()
 		router.ServeHTTP(recorder, request)
@@ -274,7 +296,7 @@ func TestProjectRouteKeepsToItsProject(t *testing.T) {
 		t.Fatalf("a project read wrote %d central evidence read events", n)
 	}
 	// A reason stated on the project route is kept in its access row.
-	request := httptest.NewRequest(http.MethodPost, projectTarget, strings.NewReader(requestBody(t, w.mint(t, w.signalA, "exec-ref", w.stepA, securitysignal.SideInputs, time.Now()), ReasonLegalRequest)))
+	request := httptest.NewRequest(http.MethodPost, referenceProjectTarget, strings.NewReader(requestBody(t, w.mint(t, w.signalA, "exec-ref", w.stepA, securitysignal.SideInputs, time.Now()), ReasonLegalRequest)))
 	request = request.WithContext(auth.ContextWithUser(request.Context(), auth.User{ID: "7", UserID: "7"}))
 	recorder := httptest.NewRecorder()
 	router.ServeHTTP(recorder, request)

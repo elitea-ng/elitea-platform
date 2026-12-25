@@ -51,7 +51,7 @@ func newCurrentConfigurationDTO(configuration configurationapp.CurrentConfigurat
 	return CurrentConfigurationDTO{
 		ID:          configuration.ID,
 		UUID:        configuration.UUID,
-		ProjectID:   objectids.ProjectIDFromInt64(int64(configuration.ProjectID)),
+		ProjectID:   configuration.ProjectID,
 		EliteaTitle: configuration.EliteaTitle,
 		Label:       configuration.Label,
 		Type:        configuration.Type,

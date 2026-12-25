@@ -35,9 +35,9 @@ export interface ChatBoxConversationProp {
   readonly active?: ChatBoxActiveConversation;
   readonly isLoading?: boolean;
   /** The id the page is opening (its URL's), known before `active` has loaded: the composer's draft belongs to it from the first keystroke. */
-  readonly pendingId?: string | number | undefined;
+  readonly pendingId?: string | undefined;
   /** Promote a newly persisted conversation into the page route and state. */
-  readonly onCreated?: ((conversation: { readonly id?: string | number; readonly uuid?: string; readonly activeParticipantId?: string }) => void) | undefined;
+  readonly onCreated?: ((conversation: { readonly id?: string; readonly uuid?: string; readonly activeParticipantId?: string }) => void) | undefined;
   /** A turn opened (`sent`) or closed (`settled`) in this conversation (`hooks/useTurnActivity.ts`). */
   readonly onTurn?: ChatBoxTurnSink | undefined;
 }

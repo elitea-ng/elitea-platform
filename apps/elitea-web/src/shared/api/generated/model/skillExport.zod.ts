@@ -51,7 +51,7 @@ export const SkillExport = zod
         'Always the literal "skills". The export stamps the key so that a document sent to the import route unchanged names its own entities (internal/api/v2/eliteacore/export_import.go:526-531).\n',
       ),
     id: zod
-      .string()
+      .uuid()
       .describe(
         "The source `skills.id`. The import ignores it, because that id belongs to the project the file came from.\n",
       ),
@@ -67,7 +67,7 @@ export const SkillExport = zod
         "The import writes the name into the column when this value is empty, because `skills.description` is NOT NULL (internal/api/v2/eliteacore/import_skills.go:143-148).\n",
       ),
     owner_id: zod
-      .string()
+      .uuid()
       .describe(
         "The SOURCE project id, and not a user id. The import ignores it and writes the destination project (internal/api/v2/eliteacore/import_skills.go:213-217).\n",
       ),

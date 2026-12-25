@@ -34,8 +34,8 @@ const LIST_ROUTE = `${BASE}/artifacts/objects/:projectId/:bucket`;
 const OBJECT_ROUTE = `${BASE}/artifacts/objects/:projectId/:bucket/*`;
 const theme = buildEliteaTheme(DEFAULT_BRAND_PACK);
 
-const PROJECT_ID = '7';
-const TOOLKIT_ID = '42';
+const PROJECT_ID = '00000007-0000-4000-8001-000000000000';
+const TOOLKIT_ID = '00000042-0000-4000-8001-000000000000';
 const IDENTITY: RepositoryIdentity = { repository: 'acme/notes-service', branch: null };
 const SETTINGS: ToolkitSettings = { repository: 'acme/notes-service', branch: 'main' };
 const TOOLKIT = { id: 42, name: 'Notes wiki', type: 'wikis', settings: SETTINGS };

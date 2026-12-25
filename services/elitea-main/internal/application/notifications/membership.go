@@ -61,14 +61,20 @@ type MembershipNotifier interface {
 	NotifyUsersAddedToProject(ctx context.Context, rows []UserAddedToProject) error
 }
 
+// audienceKey is one project and one recipient: the repeat test of an audience.
+type audienceKey struct {
+	project objectids.ProjectID
+	user    int64
+}
+
 // ChatAudience drops the actor, ids that name nobody and repeats, keeping
 // the order. The membership gate is the writer's.
 func ChatAudience(rows []ChatUserAdded) []ChatUserAdded {
 	kept := make([]ChatUserAdded, 0, len(rows))
-	seen := map[[2]int64]bool{}
+	seen := map[audienceKey]bool{}
 	for _, row := range rows {
-		key := [2]int64{row.ProjectID.Int64(), row.RecipientUserID}
-		if row.RecipientUserID <= 0 || row.ProjectID <= 0 || row.RecipientUserID == row.ActorUserID || seen[key] {
+		key := audienceKey{project: row.ProjectID, user: row.RecipientUserID}
+		if row.RecipientUserID <= 0 || !row.ProjectID.Valid() || row.RecipientUserID == row.ActorUserID || seen[key] {
 			continue
 		}
 		seen[key] = true
@@ -80,10 +86,10 @@ func ChatAudience(rows []ChatUserAdded) []ChatUserAdded {
 // ProjectAudience is ChatAudience for project rows.
 func ProjectAudience(rows []UserAddedToProject) []UserAddedToProject {
 	kept := make([]UserAddedToProject, 0, len(rows))
-	seen := map[[2]int64]bool{}
+	seen := map[audienceKey]bool{}
 	for _, row := range rows {
-		key := [2]int64{row.ProjectID.Int64(), row.RecipientUserID}
-		if row.RecipientUserID <= 0 || row.ProjectID <= 0 || row.RecipientUserID == row.ActorUserID || seen[key] {
+		key := audienceKey{project: row.ProjectID, user: row.RecipientUserID}
+		if row.RecipientUserID <= 0 || !row.ProjectID.Valid() || row.RecipientUserID == row.ActorUserID || seen[key] {
 			continue
 		}
 		seen[key] = true

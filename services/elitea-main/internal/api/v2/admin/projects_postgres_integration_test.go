@@ -37,7 +37,6 @@ import (
 	"net/http"
 	"net/url"
 	"os"
-	"path/filepath"
 	"testing"
 	"time"
 
@@ -45,26 +44,28 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	apimw "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/admin"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
+	dbschema "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/db/schema"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/dbtest"
 )
 
 /* ── harness ───────────────────────────────────────────────────────────── */
 
 type adminProjectRow struct {
-	ID            int      `json:"id"`
-	Name          string   `json:"name"`
-	ProjectName   string   `json:"project_name"`
-	OwnerID       int      `json:"owner_id"`
-	OwnerName     string   `json:"owner_name"`
-	AdminName     string   `json:"admin_name"`
-	AdminNames    []string `json:"admin_names"`
-	Status        string   `json:"status"`
-	Suspended     bool     `json:"suspended"`
-	CreateSuccess bool     `json:"create_success"`
-	IsPersonal    bool     `json:"is_personal"`
+	ID            objectids.ProjectID `json:"id"`
+	Name          string              `json:"name"`
+	ProjectName   string              `json:"project_name"`
+	OwnerID       int                 `json:"owner_id"`
+	OwnerName     string              `json:"owner_name"`
+	AdminName     string              `json:"admin_name"`
+	AdminNames    []string            `json:"admin_names"`
+	Status        string              `json:"status"`
+	Suspended     bool                `json:"suspended"`
+	CreateSuccess bool                `json:"create_success"`
+	IsPersonal    bool                `json:"is_personal"`
 	// A pointer, so a listing that omits the field fails the test.
 	WorkspaceBytes *int64 `json:"workspace_bytes"`
 }
@@ -134,9 +135,9 @@ func requireProject(t *testing.T, listing adminProjectListing, name string) admi
 	return row
 }
 
-func projectID(t *testing.T, pool *pgxpool.Pool, name string) int {
+func projectID(t *testing.T, pool *pgxpool.Pool, name string) objectids.ProjectID {
 	t.Helper()
-	var id int
+	var id objectids.ProjectID
 	if err := pool.QueryRow(context.Background(),
 		`SELECT id FROM centry.project WHERE name = $1`, name).Scan(&id); err != nil {
 		t.Fatalf("look up project %s: %v", name, err)
@@ -144,12 +145,12 @@ func projectID(t *testing.T, pool *pgxpool.Pool, name string) int {
 	return id
 }
 
-func suspendedSQL(t *testing.T, pool *pgxpool.Pool, id int) bool {
+func suspendedSQL(t *testing.T, pool *pgxpool.Pool, id objectids.ProjectID) bool {
 	t.Helper()
 	var suspended bool
 	if err := pool.QueryRow(context.Background(),
 		`SELECT suspended FROM centry.project WHERE id = $1`, id).Scan(&suspended); err != nil {
-		t.Fatalf("read suspended for project %d: %v", id, err)
+		t.Fatalf("read suspended for project %s: %v", id, err)
 	}
 	return suspended
 }
@@ -184,26 +185,26 @@ INSERT INTO auth_core__user (id, email, name, suspended) VALUES
     (9009, 'a14-team-editor@autotest.local',  'Team Editor',   false);
 
 INSERT INTO centry.project (id, name, owner_id, keycloak_groups, create_success, suspended) VALUES
-    (9101, 'a14-team-alpha',    9001, '{}', true,  false),
-    (9102, 'a14-team-beta',     9006, '{}', true,  true),
-    (9103, 'a14-team-gamma',    9008, '{}', false, false),
-    (9104, 'project_user_9001', 9001, '{}', true,  false);
+    ('00000000-0000-0000-0000-000000009101', 'a14-team-alpha',    9001, '{}', true,  false),
+    ('00000000-0000-0000-0000-000000009102', 'a14-team-beta',     9006, '{}', true,  true),
+    ('00000000-0000-0000-0000-000000009103', 'a14-team-gamma',    9008, '{}', false, false),
+    ('00000000-0000-0000-0000-000000009104', 'project_user_9001', 9001, '{}', true,  false);
 
 INSERT INTO auth_core__project_role (id, project_id, name) VALUES
-    (9201, 9101, 'admin'),
-    (9202, 9101, 'viewer'),
-    (9205, 9101, 'editor'),
-    (9203, 9104, 'editor'),
-    (9204, 9104, 'admin');
+    (9201, '00000000-0000-0000-0000-000000009101', 'admin'),
+    (9202, '00000000-0000-0000-0000-000000009101', 'viewer'),
+    (9205, '00000000-0000-0000-0000-000000009101', 'editor'),
+    (9203, '00000000-0000-0000-0000-000000009104', 'editor'),
+    (9204, '00000000-0000-0000-0000-000000009104', 'admin');
 
 INSERT INTO auth_core__project_user_role (project_id, user_id, role_id) VALUES
-    (9101, 9002, 9201),
-    (9101, 9003, 9201),
-    (9101, 9004, 9202),
-    (9101, 9005, 9201),
-    (9101, 9009, 9205),
-    (9101, 9001, 9201),
-    (9104, 9007, 9203);
+    ('00000000-0000-0000-0000-000000009101', 9002, 9201),
+    ('00000000-0000-0000-0000-000000009101', 9003, 9201),
+    ('00000000-0000-0000-0000-000000009101', 9004, 9202),
+    ('00000000-0000-0000-0000-000000009101', 9005, 9201),
+    ('00000000-0000-0000-0000-000000009101', 9009, 9205),
+    ('00000000-0000-0000-0000-000000009101', 9001, 9201),
+    ('00000000-0000-0000-0000-000000009104', 9007, 9203);
 `
 
 func prepareProjectsFixture(t *testing.T, pool *pgxpool.Pool) {
@@ -450,14 +451,14 @@ func TestProjectsPaginationDoesNotRepeatOrDropRowsOnTiedNames(t *testing.T) {
 	if _, err := pool.Exec(context.Background(), `
 INSERT INTO auth_core__user (id, email, name, suspended)
 VALUES (9500, 'a14-tie@autotest.local', 'Tie Owner', false);
-INSERT INTO centry.project (id, name, owner_id, keycloak_groups, create_success, suspended)
-SELECT generated, 'a14-tied-name', 9500, '{}', true, false
-FROM generate_series(9601, 9610) AS generated;`); err != nil {
+INSERT INTO centry.project (name, owner_id, keycloak_groups, create_success, suspended)
+SELECT 'a14-tied-name', 9500, '{}', true, false
+FROM generate_series(1, 10);`); err != nil {
 		t.Fatalf("seed tied-name projects: %v", err)
 	}
 	router := adminProjectsRouter(admin.NewHandler(pool))
 
-	seen := map[int]int{}
+	seen := map[objectids.ProjectID]int{}
 	for offset := 0; offset < 10; offset += 3 {
 		recorder := adminDo(t, router, http.MethodGet,
 			fmt.Sprintf("/admin/projects/administration?limit=3&offset=%d&sort_by=name", offset), nil)
@@ -477,7 +478,7 @@ FROM generate_series(9601, 9610) AS generated;`); err != nil {
 	}
 	for id, count := range seen {
 		if count != 1 {
-			t.Errorf("project %d appeared %d times across the pages", id, count)
+			t.Errorf("project %s appeared %d times across the pages", id, count)
 		}
 	}
 }
@@ -543,7 +544,7 @@ func TestProjectSuspendWritesAndTheListingReportsIt(t *testing.T) {
 	}
 
 	recorder := adminDo(t, router, http.MethodPut,
-		fmt.Sprintf("/admin/project_suspend/administration/%d", id),
+		fmt.Sprintf("/admin/project_suspend/administration/%s", id),
 		map[string]any{"suspended": true})
 	if recorder.Code != http.StatusOK {
 		t.Fatalf("PUT suspend status = %d, want 200 (body %s)", recorder.Code, recorder.Body.String())
@@ -574,7 +575,7 @@ func TestProjectSuspendUnsuspends(t *testing.T) {
 	}
 
 	recorder := adminDo(t, router, http.MethodPut,
-		fmt.Sprintf("/admin/project_suspend/administration/%d", id),
+		fmt.Sprintf("/admin/project_suspend/administration/%s", id),
 		map[string]any{"suspended": false})
 	if recorder.Code != http.StatusOK {
 		t.Fatalf("PUT unsuspend status = %d, want 200 (body %s)", recorder.Code, recorder.Body.String())
@@ -599,7 +600,7 @@ func TestProjectSuspendRequiresTheSuspendedField(t *testing.T) {
 
 	id := projectID(t, pool, "a14-team-beta")
 	recorder := adminDo(t, router, http.MethodPut,
-		fmt.Sprintf("/admin/project_suspend/administration/%d", id), map[string]any{})
+		fmt.Sprintf("/admin/project_suspend/administration/%s", id), map[string]any{})
 	if recorder.Code != http.StatusBadRequest {
 		t.Fatalf("PUT without `suspended` status = %d, want 400", recorder.Code)
 	}
@@ -616,7 +617,7 @@ func TestProjectSuspendAnswers404ForAnUnknownProject(t *testing.T) {
 	router := adminProjectsRouter(admin.NewHandler(pool))
 
 	recorder := adminDo(t, router, http.MethodPut,
-		"/admin/project_suspend/administration/987654", map[string]any{"suspended": true})
+		"/admin/project_suspend/administration/"+projectOf(987654).String(), map[string]any{"suspended": true})
 	if recorder.Code != http.StatusNotFound {
 		t.Fatalf("PUT for an unknown project status = %d, want 404 (body %s)",
 			recorder.Code, recorder.Body.String())
@@ -628,12 +629,20 @@ func TestProjectSuspendRejectsABadProjectID(t *testing.T) {
 	prepareProjectsFixture(t, pool)
 	router := adminProjectsRouter(admin.NewHandler(pool))
 
-	for _, id := range []string{"0", "-1", "abc"} {
+	// A project id that is no GUID names no project: it answers 404 like a GUID
+	// that exists nowhere (ADR-0068, decision 14.4), not a 400, and a number is
+	// not an id any more. Nothing is written for any of them.
+	beta := projectID(t, pool, "a14-team-beta")
+	for _, id := range []string{"0", "-1", "abc", "9102", "00000000-0000-0000-0000-000000000000",
+		"00000000-0000-0000-0000-00000000910A"} {
 		recorder := adminDo(t, router, http.MethodPut,
-			"/admin/project_suspend/administration/"+id, map[string]any{"suspended": true})
-		if recorder.Code != http.StatusBadRequest {
-			t.Errorf("PUT with project id %q status = %d, want 400", id, recorder.Code)
+			"/admin/project_suspend/administration/"+id, map[string]any{"suspended": false})
+		if recorder.Code != http.StatusNotFound {
+			t.Errorf("PUT with project id %q status = %d, want 404", id, recorder.Code)
 		}
+	}
+	if !suspendedSQL(t, pool, beta) {
+		t.Error("a request with a bad project id unsuspended a project")
 	}
 }
 
@@ -646,7 +655,7 @@ func TestProjectSuspendRejectsANonAdministrationMode(t *testing.T) {
 
 	id := projectID(t, pool, "a14-team-alpha")
 	recorder := adminDo(t, router, http.MethodPut,
-		fmt.Sprintf("/admin/project_suspend/default/%d", id), map[string]any{"suspended": true})
+		fmt.Sprintf("/admin/project_suspend/default/%s", id), map[string]any{"suspended": true})
 	if recorder.Code != http.StatusNotFound {
 		t.Fatalf("PUT in default mode status = %d, want 404", recorder.Code)
 	}
@@ -695,7 +704,7 @@ func TestProjectSuspendIsRefusedWithoutTheEditPermission(t *testing.T) {
 	gated := gatedProjectsRouter(handler, grantingResolver("projects.projects.projects.view"), principal)
 
 	recorder := adminDo(t, gated, http.MethodPut,
-		fmt.Sprintf("/admin/project_suspend/administration/%d", id),
+		fmt.Sprintf("/admin/project_suspend/administration/%s", id),
 		map[string]any{"suspended": true})
 	if recorder.Code != http.StatusForbidden {
 		t.Fatalf("PUT suspend without the edit permission status = %d, want 403", recorder.Code)
@@ -709,7 +718,7 @@ func TestProjectSuspendIsRefusedWithoutTheEditPermission(t *testing.T) {
 	allowed := gatedProjectsRouter(handler,
 		grantingResolver("projects.projects.projects.view", "projects.projects.projects.edit"), principal)
 	if recorder := adminDo(t, allowed, http.MethodPut,
-		fmt.Sprintf("/admin/project_suspend/administration/%d", id),
+		fmt.Sprintf("/admin/project_suspend/administration/%s", id),
 		map[string]any{"suspended": true}); recorder.Code != http.StatusOK {
 		t.Fatalf("PUT suspend WITH the edit permission status = %d, want 200 (body %s)",
 			recorder.Code, recorder.Body.String())
@@ -772,8 +781,8 @@ func assertSameOrder(t *testing.T, label string, got, want []string) {
 	}
 }
 
-// newProjectsPool creates an isolated database and applies the REAL bootstrap
-// migration — the same 001_initial.sql a fresh deployment gets — so the
+// newProjectsPool creates an isolated database and applies the baseline
+// projections of the schema after the switch to GUIDs (ADR-0068), so the
 // centry.project and auth_core__* DDL the tests read through is the shipped one
 // rather than a second copy that could drift from it.
 func newProjectsPool(t *testing.T) *pgxpool.Pool {
@@ -832,28 +841,23 @@ func newProjectsPool(t *testing.T) *pgxpool.Pool {
 		adminPool.Close()
 	})
 
-	initial, err := os.ReadFile(filepath.Join("..", "..", "..", "infra", "db", "migrations", "001_initial.sql"))
-	if err != nil {
-		t.Fatalf("read 001_initial.sql: %v", err)
+	for _, projection := range []string{
+		dbschema.AuthCoreBaselineSQLCProjection,
+		dbschema.CentryProjectsBaselineSQLCProjection,
+	} {
+		if _, err := pool.Exec(ctx, projection); err != nil {
+			t.Fatalf("apply baseline projection: %v", err)
+		}
 	}
-	if _, err := pool.Exec(ctx, string(initial)); err != nil {
-		t.Fatalf("apply 001_initial.sql: %v", err)
-	}
-	// 001_initial.sql seeds one bootstrap project ("Default Project") and its
-	// owner. Every assertion below is about which rows the HANDLER returns for
-	// the rows a test seeded, so the bootstrap ones are cleared: leaving them
-	// would make each expected count carry a silent "+1 for the fixture" that
-	// drifts the moment the bootstrap seed changes.
-	if _, err := pool.Exec(ctx, `DELETE FROM centry.project`); err != nil {
-		t.Fatalf("clear bootstrap projects: %v", err)
-	}
+	// The projections seed nothing, so every row the handler returns is a row a
+	// test seeded: no expected count carries a silent "+1 for the fixture".
 	// The listing reads the workspace store's segments (shared 0168), which a
-	// deployment always has. This database carries only 001_initial.sql, so
+	// deployment always has. This database carries only the baseline projections, so
 	// the columns the listing reads are created here.
 	if _, err := pool.Exec(ctx, `
 CREATE SCHEMA IF NOT EXISTS elitea_runtime;
 CREATE TABLE IF NOT EXISTS elitea_runtime.workspace_segments (
-    project_id integer NOT NULL, conversation_uuid uuid NOT NULL, byte_length bigint NOT NULL,
+    project_id uuid NOT NULL, conversation_uuid uuid NOT NULL, byte_length bigint NOT NULL,
     superseded_at timestamptz)`); err != nil {
 		t.Fatalf("create the workspace segments: %v", err)
 	}
@@ -880,7 +884,7 @@ INSERT INTO elitea_runtime.workspace_segments (project_id, conversation_uuid, by
     ($1, gen_random_uuid(), 3000, NULL),
     ($1, gen_random_uuid(), 500, NULL),
     ($1, gen_random_uuid(), 9999, clock_timestamp()),
-    ($2, gen_random_uuid(), 7, NULL)`, alpha, alpha+100000); err != nil {
+    ($2, gen_random_uuid(), 7, NULL)`, alpha, projectOf(987654)); err != nil {
 		t.Fatal(err)
 	}
 	listing := readProjects(t, router, "sort_by=workspace_bytes&sort_order=desc")

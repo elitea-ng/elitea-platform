@@ -58,7 +58,7 @@ describe('release gate form', () => {
   it('reads a stored suite back into the form', () => {
     expect(
       draftFromSuite({
-        application_id: 7,
+        application_id: '00000007-0000-4000-8001-000000000000',
         dataset_id: 3,
         release_gate: true,
         regression: true,

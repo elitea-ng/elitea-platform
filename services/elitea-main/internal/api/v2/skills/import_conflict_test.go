@@ -14,6 +14,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	handler "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/skills"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/audit"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
@@ -105,8 +106,8 @@ func (h *conflictHarness) check(body string) *httptest.ResponseRecorder {
 
 func oneSkillResult(outcome, savedVersion string) handler.ImportChoiceResult {
 	return handler.ImportChoiceResult{
-		Skills:   []handler.Skill{{ID: "42", Name: "Code Review", Type: "skill"}},
-		Outcomes: []handler.ImportOutcome{{SkillID: "42", Name: "Code Review", Outcome: outcome, SavedVersionName: savedVersion}},
+		Skills:   []handler.Skill{{ID: "00000000-0000-0000-0000-000000000042", Name: "Code Review", Type: "skill"}},
+		Outcomes: []handler.ImportOutcome{{SkillID: "00000000-0000-0000-0000-000000000042", Name: "Code Review", Outcome: outcome, SavedVersionName: savedVersion}},
 	}
 }
 
@@ -172,7 +173,7 @@ func TestSkillImport_AskAnswers409WithTheMatchesAndWritesNothing(t *testing.T) {
 	h := newConflictHarness(t, true)
 	h.repo.importErr = &handler.ImportConflictError{
 		Code: handler.CodeSkillNameExists, Message: `A skill named "code-reviewer" already exists`,
-		Matches:        []handler.NameMatch{{Name: "code-reviewer", ID: "42", ExistingName: "code-reviewer", Exact: true, CanReplace: true}},
+		Matches:        []handler.NameMatch{{Name: "code-reviewer", ID: "00000000-0000-0000-0000-000000000042", ExistingName: "code-reviewer", Exact: true, CanReplace: true}},
 		SuggestedNames: []handler.SuggestedName{{Name: "code-reviewer", SuggestedName: "code-reviewer-2"}},
 	}
 	rec := h.importFile(t, "reviewer.md", validSkillMD, map[string]string{"on_conflict": "ask"})
@@ -181,7 +182,7 @@ func TestSkillImport_AskAnswers409WithTheMatchesAndWritesNothing(t *testing.T) {
 	}
 	var body handler.ImportConflictError
 	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil || body.Code != "skill_name_exists" ||
-		len(body.Matches) != 1 || body.Matches[0].ID != "42" || body.SuggestedNames[0].SuggestedName != "code-reviewer-2" {
+		len(body.Matches) != 1 || body.Matches[0].ID != "00000000-0000-0000-0000-000000000042" || body.SuggestedNames[0].SuggestedName != "code-reviewer-2" {
 		t.Fatalf("body = %s (%v)", rec.Body.String(), err)
 	}
 	if got := h.repo.imports[0]; got.Mode != handler.OnConflictAsk || len(got.Packages) != 1 || got.Packages[0].Name != "code-reviewer" {
@@ -201,7 +202,7 @@ func TestSkillImport_ReplaceNeedsATargetAndTheUpdatePermission(t *testing.T) {
 		t.Fatalf("bad target_id: %d", rec.Code)
 	}
 	denied := newConflictHarness(t, false)
-	rec := denied.importFile(t, "reviewer.md", validSkillMD, map[string]string{"on_conflict": "replace", "target_id": "42", "expected_base": "abc"})
+	rec := denied.importFile(t, "reviewer.md", validSkillMD, map[string]string{"on_conflict": "replace", "target_id": "00000000-0000-0000-0000-000000000042", "expected_base": "abc"})
 	if rec.Code != http.StatusForbidden || len(denied.repo.imports) != 0 {
 		t.Fatalf("no update permission: %d, repository called %d times", rec.Code, len(denied.repo.imports))
 	}
@@ -225,21 +226,21 @@ func TestSkillImport_ReplaceNeedsATargetAndTheUpdatePermission(t *testing.T) {
 func TestSkillImport_ReplaceAnswers200WithTheSavedVersionAndAnnotatesTheAuditRow(t *testing.T) {
 	h := newConflictHarness(t, true)
 	h.repo.importResult = oneSkillResult("replaced", "before-import-20261223-093000")
-	rec := h.importFile(t, "reviewer.md", validSkillMD, map[string]string{"on_conflict": "replace", "target_id": "42", "expected_base": "abc"})
+	rec := h.importFile(t, "reviewer.md", validSkillMD, map[string]string{"on_conflict": "replace", "target_id": "00000000-0000-0000-0000-000000000042", "expected_base": "abc"})
 	if rec.Code != http.StatusOK {
 		t.Fatalf("%d %s", rec.Code, rec.Body.String())
 	}
 	var body map[string]any
 	_ = json.Unmarshal(rec.Body.Bytes(), &body)
-	if body["id"] != "42" || body["outcome"] != "replaced" || body["saved_version_name"] != "before-import-20261223-093000" {
+	if body["id"] != "00000000-0000-0000-0000-000000000042" || body["outcome"] != "replaced" || body["saved_version_name"] != "before-import-20261223-093000" {
 		t.Fatalf("body = %v", body)
 	}
 	got := h.repo.imports[0]
-	if got.Mode != handler.OnConflictReplace || got.TargetID != "42" || got.ExpectedBase != "abc" || !got.CanUpdate {
+	if got.Mode != handler.OnConflictReplace || got.TargetID != "00000000-0000-0000-0000-000000000042" || got.ExpectedBase != "abc" || !got.CanUpdate {
 		t.Fatalf("choice = %+v", got)
 	}
 	annotation, present := h.slot.Read()
-	if !present || annotation.EntityType != "skill" || annotation.EntityID == nil || *annotation.EntityID != 42 ||
+	if !present || annotation.EntityType != "skill" || annotation.EntityGUID == nil || *annotation.EntityGUID != objectids.ObjectID(objectids.SkillIDFromTestNumber(42)) ||
 		!strings.Contains(annotation.Action, "Replaced skill") || !strings.Contains(annotation.Action, "before-import-20261223-093000") {
 		t.Fatalf("audit annotation = %+v present=%v", annotation, present)
 	}
@@ -300,8 +301,8 @@ func TestSkillImport_ArchiveCarriesResultsForEachSkill(t *testing.T) {
 func TestSkillImport_ReplaceWithoutExpectedBaseIs400AndWritesNothing(t *testing.T) {
 	h := newConflictHarness(t, true)
 	for name, fields := range map[string]map[string]string{
-		"absent": {"on_conflict": "replace", "target_id": "42"},
-		"blank":  {"on_conflict": "replace", "target_id": "42", "expected_base": "  "},
+		"absent": {"on_conflict": "replace", "target_id": "00000000-0000-0000-0000-000000000042"},
+		"blank":  {"on_conflict": "replace", "target_id": "00000000-0000-0000-0000-000000000042", "expected_base": "  "},
 	} {
 		rec := h.importFile(t, "reviewer.md", validSkillMD, fields)
 		if rec.Code != http.StatusBadRequest || !strings.Contains(rec.Body.String(), "expected_base is required") {
@@ -319,13 +320,13 @@ func TestSkillImport_ExpectedBasesReachTheRepositoryFromFormAndJSON(t *testing.T
 	h := newConflictHarness(t, true)
 	h.repo.importResult = oneSkillResult("replaced", "before-import-20261223-093000")
 	rec := h.importFile(t, "reviewer.md", validSkillMD, map[string]string{
-		"on_conflict": "replace", "target_id": "42", "expected_base": "a", "expected_bases": `{"43":"b"}`,
+		"on_conflict": "replace", "target_id": "00000000-0000-0000-0000-000000000042", "expected_base": "a", "expected_bases": `{"00000000-0000-0000-0000-000000000043":"b"}`,
 	})
-	if rec.Code != http.StatusOK || h.repo.imports[0].ExpectedBases["43"] != "b" {
+	if rec.Code != http.StatusOK || h.repo.imports[0].ExpectedBases["00000000-0000-0000-0000-000000000043"] != "b" {
 		t.Fatalf("form: %d %s %+v", rec.Code, rec.Body.String(), h.repo.imports)
 	}
 	payload, _ := json.Marshal(map[string]any{
-		"content": validSkillMD, "filename": "reviewer.md", "on_conflict": "replace", "target_id": "42",
+		"content": validSkillMD, "filename": "reviewer.md", "on_conflict": "replace", "target_id": "00000000-0000-0000-0000-000000000042",
 		"expected_base": "a", "expected_bases": map[string]string{"44": "c"},
 	})
 	req := httptest.NewRequest(http.MethodPost, "/import/7", bytes.NewReader(payload))
@@ -336,7 +337,7 @@ func TestSkillImport_ExpectedBasesReachTheRepositoryFromFormAndJSON(t *testing.T
 		t.Fatalf("json: %d %s %+v", rec.Code, rec.Body.String(), h.repo.imports)
 	}
 	bad := h.importFile(t, "reviewer.md", validSkillMD, map[string]string{
-		"on_conflict": "replace", "target_id": "42", "expected_base": "a", "expected_bases": `[1]`,
+		"on_conflict": "replace", "target_id": "00000000-0000-0000-0000-000000000042", "expected_base": "a", "expected_bases": `[1]`,
 	})
 	if bad.Code != http.StatusBadRequest || len(h.repo.imports) != 2 {
 		t.Fatalf("bad expected_bases: %d", bad.Code)
@@ -350,19 +351,19 @@ func TestSkillImport_ConflictToACallerWhoMayNotListNamesNoSkill(t *testing.T) {
 		h := newConflictHarnessListing(t, true, false)
 		h.repo.importErr = &handler.ImportConflictError{
 			Code: code, Message: `A skill named "code-reviewer" already exists`,
-			Matches:        []handler.NameMatch{{Name: "code-reviewer", ID: "42", ExistingName: "code-reviewer", BaseState: "secret-state", CanReplace: true}},
+			Matches:        []handler.NameMatch{{Name: "code-reviewer", ID: "00000000-0000-0000-0000-000000000042", ExistingName: "code-reviewer", BaseState: "secret-state", CanReplace: true}},
 			SuggestedNames: []handler.SuggestedName{{Name: "code-reviewer", SuggestedName: "code-reviewer-2"}},
 		}
 		fields := map[string]string{"on_conflict": "ask"}
 		if code == handler.CodeSkillTargetChanged {
-			fields = map[string]string{"on_conflict": "replace", "target_id": "42", "expected_base": "x"}
+			fields = map[string]string{"on_conflict": "replace", "target_id": "00000000-0000-0000-0000-000000000042", "expected_base": "x"}
 		}
 		rec := h.importFile(t, "reviewer.md", validSkillMD, fields)
 		body := rec.Body.String()
 		if rec.Code != http.StatusConflict || !strings.Contains(body, code) {
 			t.Fatalf("%s: %d %s", code, rec.Code, body)
 		}
-		for _, leak := range []string{"42", "secret-state", "created_at", "code-reviewer-2", "matches", "suggested_names"} {
+		for _, leak := range []string{"00000000-0000-0000-0000-000000000042", "secret-state", "created_at", "code-reviewer-2", "matches", "suggested_names"} {
 			if strings.Contains(body, leak) {
 				t.Fatalf("%s: the answer to a caller who may not list skills holds %q: %s", code, leak, body)
 			}

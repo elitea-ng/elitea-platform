@@ -258,11 +258,13 @@ type ListRequest struct {
 	FolderID  string `json:"folder_id,omitempty"`
 	// Pinned narrows the list to what the CALLER pinned (the personal Pinned
 	// group, tenant/0249).
-	Pinned     bool     `json:"pinned,omitempty"`
-	AgentsType string   `json:"-"`
-	IDs        []int32  `json:"ids,omitempty"`
-	AuthorID   int64    `json:"author_id,omitempty"`
-	Statuses   []string `json:"statuses,omitempty"`
+	Pinned     bool   `json:"pinned,omitempty"`
+	AgentsType string `json:"-"`
+	// IDs narrows the list to these agents. An entry that is not a GUID is the
+	// nil GUID, which no agent has: it matches nothing, like an unknown GUID.
+	IDs      []objectids.ApplicationID `json:"ids,omitempty"`
+	AuthorID int64                     `json:"author_id,omitempty"`
+	Statuses []string                  `json:"statuses,omitempty"`
 	// Status narrows the list to agents in ONE publish state, `draft` or
 	// `published`, the state the row itself reports (`Application.Status`).
 	Status string `json:"status,omitempty"`

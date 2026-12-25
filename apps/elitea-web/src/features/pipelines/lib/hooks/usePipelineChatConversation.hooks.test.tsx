@@ -7,9 +7,9 @@ import type { ChatConversation } from './pipelineChat.types';
 
 function baseParams(overrides: Partial<UsePipelineChatConversationParams> = {}): UsePipelineChatConversationParams {
   return {
-    pipelineId: '1',
+    pipelineId: '00000001-0000-4000-8001-000000000000',
     pipelineName: 'My Pipeline',
-    pipelineVersionDetails: { id: 5, welcome_message: 'Hi there' },
+    pipelineVersionDetails: { id: '00000005-0000-4000-8001-000000000000', welcome_message: 'Hi there' },
     projectId: 'p1',
     source: 'pipeline',
     restoredConversationID: null,
@@ -49,7 +49,7 @@ describe('usePipelineChatConversation', () => {
       isNew: true,
       isPipelineChat: true,
     });
-    expect(result.current.activeParticipant).toMatchObject({ id: '1', entityName: 'application' });
+    expect(result.current.activeParticipant).toMatchObject({ id: '00000001-0000-4000-8001-000000000000', entityName: 'application' });
   });
 
   it('seeds chat_history with the welcome message once the conversation exists', async () => {
@@ -63,7 +63,7 @@ describe('usePipelineChatConversation', () => {
   });
 
   it('does not create a conversation while a restoredConversationID is pending', () => {
-    const { result } = renderConversation(baseParams({ restoredConversationID: '42' }));
+    const { result } = renderConversation(baseParams({ restoredConversationID: '00000042-0000-4000-8001-000000000000' }));
     expect(result.current.activeConversation).toBeNull();
   });
 
@@ -72,9 +72,9 @@ describe('usePipelineChatConversation', () => {
     const onRestoreConversationComplete = vi.fn();
     const { result } = renderConversation(
       baseParams({
-        restoredConversationID: '42',
+        restoredConversationID: '00000042-0000-4000-8001-000000000000',
         restoredConversationData: {
-          id: 42,
+          id: '00000042-0000-4000-8001-000000000000',
           uuid: 'uuid-42',
           chat_history: [{ id: 'm1', role: 'user' }],
           participants: [{ id: '9', entityName: 'application', entityMeta: {}, entitySettings: {} }],
@@ -84,7 +84,7 @@ describe('usePipelineChatConversation', () => {
       }),
     );
 
-    await waitFor(() => expect(result.current.activeConversation?.id).toBe(42));
+    await waitFor(() => expect(result.current.activeConversation?.id).toBe('00000042-0000-4000-8001-000000000000'));
     expect(result.current.activeParticipant).toMatchObject({ id: '9' });
     expect(onInfo).toHaveBeenCalledWith('Chat restored successfully');
     expect(onRestoreConversationComplete).toHaveBeenCalled();
@@ -113,19 +113,19 @@ describe('usePipelineChatConversation', () => {
    */
   it('keeps the restored conversation id/uuid intact across a later render/effect flush (no mount-clobber)', async () => {
     const restoredConversationData: ChatConversation = {
-      id: 42,
+      id: '00000042-0000-4000-8001-000000000000',
       uuid: 'uuid-42',
       chat_history: [{ id: 'm1', role: 'user' }],
       participants: [{ id: '9', entityName: 'application', entityMeta: {}, entitySettings: {} }],
     };
     const { result, rerender } = renderConversation(
-      baseParams({ restoredConversationID: '42', restoredConversationData }),
+      baseParams({ restoredConversationID: '00000042-0000-4000-8001-000000000000', restoredConversationData }),
     );
 
-    await waitFor(() => expect(result.current.activeConversation?.id).toBe(42));
+    await waitFor(() => expect(result.current.activeConversation?.id).toBe('00000042-0000-4000-8001-000000000000'));
 
-    rerender(baseParams({ restoredConversationID: '42', restoredConversationData }));
-    await waitFor(() => expect(result.current.activeConversation?.id).toBe(42));
+    rerender(baseParams({ restoredConversationID: '00000042-0000-4000-8001-000000000000', restoredConversationData }));
+    await waitFor(() => expect(result.current.activeConversation?.id).toBe('00000042-0000-4000-8001-000000000000'));
     expect(result.current.activeConversation?.uuid).toBe('uuid-42');
   });
 
@@ -133,8 +133,8 @@ describe('usePipelineChatConversation', () => {
     const onError = vi.fn();
     renderConversation(
       baseParams({
-        restoredConversationID: '42',
-        restoredConversationData: { id: 42, uuid: 'uuid-42', chat_history: [], participants: [] },
+        restoredConversationID: '00000042-0000-4000-8001-000000000000',
+        restoredConversationData: { id: '00000042-0000-4000-8001-000000000000', uuid: 'uuid-42', chat_history: [], participants: [] },
         onError,
       }),
     );
@@ -144,13 +144,13 @@ describe('usePipelineChatConversation', () => {
 
   it('surfaces onError when restoring fails', async () => {
     const onError = vi.fn();
-    renderConversation(baseParams({ restoredConversationID: '42', isErrorRestoredConversation: true, onError }));
+    renderConversation(baseParams({ restoredConversationID: '00000042-0000-4000-8001-000000000000', isErrorRestoredConversation: true, onError }));
 
     await waitFor(() => expect(onError).toHaveBeenCalledWith('Failed to restore conversation'));
   });
 
   it('reports disableAttachments true when the version has no "attachments" internal tool', async () => {
-    const { result } = renderConversation(baseParams({ pipelineVersionDetails: { id: 5, meta: { internal_tools: [] } } }));
+    const { result } = renderConversation(baseParams({ pipelineVersionDetails: { id: '00000005-0000-4000-8001-000000000000', meta: { internal_tools: [] } } }));
     await waitFor(() => expect(result.current.activeConversation).not.toBeNull());
     expect(result.current.disableAttachments).toBe(true);
   });

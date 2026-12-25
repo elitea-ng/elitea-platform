@@ -73,7 +73,7 @@ afterEach(() => {
 describe('RunHistoryPanel rows and detail (#1981)', () => {
   it('shows the first user message and a local timestamp instead of the title and raw ISO', async () => {
     install([]);
-    renderPanel(<RunHistoryPanel projectId="1" entityName="application" entityId="9" onClose={vi.fn()} />);
+    renderPanel(<RunHistoryPanel projectId={'00000001-0000-4000-8001-000000000000'} entityName="application" entityId="9" onClose={vi.fn()} />);
 
     const rows = await screen.findAllByTestId('run-history-row');
     await waitFor(() => expect(within(rows[0]!).getByTestId('run-history-preview')).toHaveTextContent('Translate this to French'));
@@ -87,7 +87,7 @@ describe('RunHistoryPanel rows and detail (#1981)', () => {
   it('keeps the title while the message is unknown', async () => {
     install([]);
     server.use(http.get('*/elitea_core/conversation/prompt_lib/:projectId/:id', () => HttpResponse.json({ error: 'nope' }, { status: 500 })));
-    renderPanel(<RunHistoryPanel projectId="1" entityName="application" entityId="9" onClose={vi.fn()} />);
+    renderPanel(<RunHistoryPanel projectId={'00000001-0000-4000-8001-000000000000'} entityName="application" entityId="9" onClose={vi.fn()} />);
 
     const rows = await screen.findAllByTestId('run-history-row');
     expect(within(rows[0]!).getByTestId('run-history-preview')).toHaveTextContent('text generator');
@@ -96,7 +96,7 @@ describe('RunHistoryPanel rows and detail (#1981)', () => {
   it("lists the agent page's hidden editor_test conversations beside the ordinary ones", async () => {
     const calls: URLSearchParams[] = [];
     install(calls);
-    renderPanel(<RunHistoryPanel projectId="1" entityName="application" entityId="9" onClose={vi.fn()} />);
+    renderPanel(<RunHistoryPanel projectId={'00000001-0000-4000-8001-000000000000'} entityName="application" entityId="9" onClose={vi.fn()} />);
 
     expect(await screen.findAllByTestId('run-history-row')).toHaveLength(2);
     const hidden = calls.find((query) => query.get('hidden') === 'only');
@@ -108,7 +108,7 @@ describe('RunHistoryPanel rows and detail (#1981)', () => {
   it('does not look for test chats on a toolkit', async () => {
     const calls: URLSearchParams[] = [];
     install(calls);
-    renderPanel(<RunHistoryPanel projectId="1" entityName="toolkit" entityId="9" onClose={vi.fn()} />);
+    renderPanel(<RunHistoryPanel projectId={'00000001-0000-4000-8001-000000000000'} entityName="toolkit" entityId="9" onClose={vi.fn()} />);
 
     await screen.findAllByTestId('run-history-row');
     expect(calls.some((query) => query.get('hidden') === 'only')).toBe(false);
@@ -117,7 +117,7 @@ describe('RunHistoryPanel rows and detail (#1981)', () => {
   it('shows the whole exchange, user message included, when a run is opened', async () => {
     const user = userEvent.setup();
     install([]);
-    renderPanel(<RunHistoryPanel projectId="1" entityName="application" entityId="9" onClose={vi.fn()} />);
+    renderPanel(<RunHistoryPanel projectId={'00000001-0000-4000-8001-000000000000'} entityName="application" entityId="9" onClose={vi.fn()} />);
 
     await user.click((await screen.findAllByTestId('run-history-row'))[1]!);
 

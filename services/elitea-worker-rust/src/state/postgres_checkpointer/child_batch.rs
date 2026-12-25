@@ -82,8 +82,8 @@ FOR SHARE
             ",
         )
         .bind(&parent.tenant_id)
-        .bind(parent.resource_project_id)
-        .bind(parent.projection_project_id)
+        .bind(parent.resource_project_id.as_uuid())
+        .bind(parent.projection_project_id.as_uuid())
         .bind(parent.capability_id)
         .bind(CHECKPOINT_FAMILY)
         .bind(parent.definition_digest.as_slice())
@@ -124,8 +124,8 @@ RETURNING thread_id
             ",
         )
         .bind(&parent.tenant_id)
-        .bind(parent.resource_project_id)
-        .bind(parent.projection_project_id)
+        .bind(parent.resource_project_id.as_uuid())
+        .bind(parent.projection_project_id.as_uuid())
         .bind(parent.capability_id)
         .bind(CHECKPOINT_FAMILY)
         .bind(parent.definition_digest.as_slice())
@@ -223,8 +223,8 @@ FOR SHARE OF writer
             ",
         )
         .bind(&parent.tenant_id)
-        .bind(parent.resource_project_id)
-        .bind(parent.projection_project_id)
+        .bind(parent.resource_project_id.as_uuid())
+        .bind(parent.projection_project_id.as_uuid())
         .bind(parent.capability_id)
         .bind(CHECKPOINT_FAMILY)
         .bind(parent.definition_digest.as_slice())
@@ -259,8 +259,8 @@ ORDER BY thread_id, save_ordinal DESC
             ",
         )
         .bind(&parent.tenant_id)
-        .bind(parent.resource_project_id)
-        .bind(parent.projection_project_id)
+        .bind(parent.resource_project_id.as_uuid())
+        .bind(parent.projection_project_id.as_uuid())
         .bind(parent.capability_id)
         .bind(CHECKPOINT_FAMILY)
         .bind(parent.definition_digest.as_slice())

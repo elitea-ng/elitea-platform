@@ -36,14 +36,14 @@ import type { AgentId, VersionId } from '@elitea/client-core/ids';
  * consumer target for Wave-2 unit C6; exported from `../index.ts`.
  */
 interface VersionReplacementOption {
-  readonly id: number | string;
+  readonly id: string;
   readonly name: string;
   readonly created_at?: string | undefined;
 }
 
 interface VersionReplacementParent {
-  readonly application_id: AgentId | string;
-  readonly version_id: VersionId | string;
+  readonly application_id: AgentId;
+  readonly version_id: VersionId;
   readonly application_name: string;
   readonly version_name: string;
 }
@@ -54,9 +54,9 @@ export interface VersionReplacementModalProps {
   readonly versionName: string;
   readonly referencingParents: readonly VersionReplacementParent[] | undefined;
   readonly replacementVersions: readonly VersionReplacementOption[] | undefined;
-  readonly onReplace: (versionId: VersionId | string) => void;
+  readonly onReplace: (versionId: VersionId) => void;
   readonly isReplacing?: boolean | undefined;
-  readonly defaultVersionId?: VersionId | string | undefined;
+  readonly defaultVersionId?: VersionId | undefined;
 }
 
 function formatVersionName(version: VersionReplacementOption): string {
@@ -72,7 +72,7 @@ function formatVersionName(version: VersionReplacementOption): string {
 
 function sortReplacementVersions(
   versions: readonly VersionReplacementOption[],
-  defaultVersionId: VersionId | string | undefined,
+  defaultVersionId: VersionId | undefined,
 ): VersionReplacementOption[] {
   return [...versions].sort((a, b) => {
     if (a.id === defaultVersionId) return -1;
@@ -93,7 +93,7 @@ export function VersionReplacementModal({
   isReplacing = false,
   defaultVersionId,
 }: VersionReplacementModalProps): ReactNode {
-  const [selectedVersionId, setSelectedVersionId] = useState<VersionId | string>('');
+  const [selectedVersionId, setSelectedVersionId] = useState<VersionId>('');
 
   const sortedVersions = useMemo(
     () => (replacementVersions ? sortReplacementVersions(replacementVersions, defaultVersionId) : []),

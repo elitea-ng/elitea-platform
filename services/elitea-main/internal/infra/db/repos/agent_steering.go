@@ -27,7 +27,7 @@ type SteeringRepository struct {
 }
 
 func NewSteeringRepository(pool *pgxpool.Pool) (*SteeringRepository, error) {
-	return NewSteeringRepositoryWithCatalogue(pool, 0)
+	return NewSteeringRepositoryWithCatalogue(pool, objectids.ProjectID{})
 }
 
 func NewSteeringRepositoryWithCatalogue(pool *pgxpool.Pool, catalogueProjectID objectids.ProjectID) (*SteeringRepository, error) {
@@ -69,12 +69,12 @@ SELECT response.id,
         AND job.state IN ('PENDING', 'DISPATCHED', 'CLAIMED', 'RUNNING')
         AND response.is_streaming) AS running,
        COALESCE(target_participant.entity_name, '') AS target_entity_name,
-       CASE WHEN target_participant.entity_meta ->> 'project_id' ~ '^[0-9]+$'
-            THEN (target_participant.entity_meta ->> 'project_id')::bigint
-            ELSE 0 END AS target_project_id,
-       CASE WHEN target_mapping.entity_settings ->> 'version_id' ~ '^[1-9][0-9]{0,8}$'
-            THEN (target_mapping.entity_settings ->> 'version_id')::integer
-            ELSE 0 END AS target_version_id,
+       CASE WHEN target_participant.entity_meta ->> 'project_id' ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+            THEN (target_participant.entity_meta ->> 'project_id')::uuid
+            ELSE '00000000-0000-0000-0000-000000000000'::uuid END AS target_project_id,
+       CASE WHEN target_mapping.entity_settings ->> 'version_id' ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+            THEN (target_mapping.entity_settings ->> 'version_id')::uuid
+            ELSE '00000000-0000-0000-0000-000000000000'::uuid END AS target_version_id,
        COALESCE(target_version.agent_type, target_participant.entity_meta ->> 'agent_type', '') AS agent_type
 FROM chat_message_group AS response
 JOIN chat_conversations AS conversation
@@ -97,16 +97,17 @@ LEFT JOIN chat_participants AS target_participant
   ON target_participant.id = target_mapping.participant_id
 LEFT JOIN application_versions AS target_version
   ON target_participant.entity_name = 'application'
- AND (
-     NOT (target_participant.entity_meta ->> 'project_id' ~ '^[0-9]+$')
-     OR (target_participant.entity_meta ->> 'project_id')::bigint = $2::bigint
- )
- AND target_mapping.entity_settings ->> 'version_id' ~ '^[1-9][0-9]{0,8}$'
- AND target_version.id = (target_mapping.entity_settings ->> 'version_id')::integer
+ AND CASE
+         WHEN target_participant.entity_meta ->> 'project_id' ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+         THEN (target_participant.entity_meta ->> 'project_id')::uuid = $2::uuid
+         ELSE TRUE
+     END
+ AND target_mapping.entity_settings ->> 'version_id' ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+ AND target_version.id = (target_mapping.entity_settings ->> 'version_id')::uuid
 WHERE response.uuid = $1::uuid
-  AND job.tenant_id = $2::bigint::text
-  AND job.resource_project_id = $2::bigint
-  AND job.projection_project_id = $2::bigint
+  AND job.tenant_id = $2::uuid::text
+  AND job.resource_project_id = $2::uuid
+  AND job.projection_project_id = $2::uuid
   AND job.capability_id IN ('agent.execute.application.v1', 'agent.execute.adhoc.v1')
   AND EXISTS (
       SELECT 1
@@ -204,12 +205,12 @@ type steeringCatalogueVersionCheck struct {
 var errSteeringCatalogueLookup = errors.New("steering cross-project catalogue lookup")
 
 func (r *SteeringRepository) lookupCatalogueAgentType(ctx context.Context, versionID objectids.ApplicationVersionID) (string, error) {
-	if r.catalogueProjectID <= 0 || versionID <= 0 {
+	if !r.catalogueProjectID.Valid() || !versionID.Valid() {
 		return "", agentexecutionapp.ErrSteeringNotSupported
 	}
 	var agentType string
 	readTx := pgx.TxOptions{IsoLevel: pgx.ReadCommitted, AccessMode: pgx.ReadOnly}
-	err := r.projects.WithinProjectTx(ctx, objectids.ProjectIDFromInt64(int64(r.catalogueProjectID)), readTx, func(tx sqlExecutor) error {
+	err := r.projects.WithinProjectTx(ctx, r.catalogueProjectID, readTx, func(tx sqlExecutor) error {
 		rowErr := tx.QueryRow(ctx, `
 SELECT COALESCE(agent_type, '')
 FROM application_versions
@@ -261,8 +262,8 @@ WHERE message.project_id = $1 AND message.response_message_id = $2::uuid
 			if target.agentType == "pipeline" {
 				return agentexecutionapp.ErrSteeringNotSupported
 			}
-			if target.targetEntityName == "application" && target.targetProjectID != 0 && target.targetProjectID != request.ProjectID {
-				if r.catalogueProjectID <= 0 || target.targetProjectID != objectids.ProjectIDFromInt64(int64(r.catalogueProjectID)) || target.targetVersionID <= 0 {
+			if target.targetEntityName == "application" && !target.targetProjectID.IsZero() && target.targetProjectID != request.ProjectID {
+				if !r.catalogueProjectID.Valid() || target.targetProjectID != r.catalogueProjectID || !target.targetVersionID.Valid() {
 					return agentexecutionapp.ErrSteeringNotSupported
 				}
 				if verifiedCatalogue != nil && verifiedCatalogue.projectID == target.targetProjectID && verifiedCatalogue.versionID == target.targetVersionID {
@@ -589,7 +590,7 @@ WHERE execution_id = $1 AND generation = $2`, fence.ExecutionID, int64(fence.Gen
 	var claimed []agentexecutionapp.ClaimedSteeringMessage
 	var effects []agentexecutionapp.SteeringEffect
 	err = r.projects.WithinProjectTx(ctx, projectID, steeringWriteTx, func(tx sqlExecutor) error {
-		var lockedProject int64
+		var lockedProject objectids.ProjectID
 		// The first read takes the locks; the second re-checks the lease and
 		// the terminal output with the locks held (a READ COMMITTED statement
 		// that waited does not re-read its joined rows).
@@ -603,7 +604,7 @@ WHERE execution_id = $1 AND generation = $2`, fence.ExecutionID, int64(fence.Gen
 				return fmt.Errorf("lock steering claim: %w", err)
 			}
 		}
-		if objectids.ProjectIDFromInt64(lockedProject) != projectID {
+		if lockedProject != projectID {
 			return runtimedomain.ErrStaleFence
 		}
 		var err error

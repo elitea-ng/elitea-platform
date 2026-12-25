@@ -63,16 +63,22 @@ type ActorCheck func(ctx context.Context, projectID objectids.ProjectID, userID 
 // rest of the platform). One call answers for every agent of the project, so a
 // pass asks once per project and person, not once per agent. A project with no
 // folder access projection hides nothing.
-type HiddenAgents func(ctx context.Context, projectID objectids.ProjectID, userID int64) (map[int64]bool, error)
+type HiddenAgents func(ctx context.Context, projectID objectids.ProjectID, userID int64) (map[objectids.ApplicationID]bool, error)
+
+// folderKey is one person in one project.
+type folderKey struct {
+	project objectids.ProjectID
+	user    int64
+}
 
 // folderAccess remembers the answers of one pass or one Run now.
 type folderAccess struct {
 	hidden HiddenAgents
-	seen   map[[2]int64]map[int64]bool
+	seen   map[folderKey]map[objectids.ApplicationID]bool
 }
 
 func (f *folderAccess) canOpen(ctx context.Context, projectID objectids.ProjectID, userID int64, applicationID objectids.ApplicationID) (bool, error) {
-	key := [2]int64{projectID.Int64(), userID}
+	key := folderKey{project: projectID, user: userID}
 	set, ok := f.seen[key]
 	if !ok {
 		var err error
@@ -81,7 +87,7 @@ func (f *folderAccess) canOpen(ctx context.Context, projectID objectids.ProjectI
 		}
 		f.seen[key] = set
 	}
-	return !set[applicationID.Int64()], nil
+	return !set[applicationID], nil
 }
 
 // PassResult is what a pass did, in counts.
@@ -154,11 +160,11 @@ func (s *Scheduler) Pass(ctx context.Context) (PassResult, error) {
 	if err != nil {
 		return result, err
 	}
-	settled := map[int64]bool{}
+	settled := map[objectids.ProjectID]bool{}
 	folders := s.newFolderAccess()
 	for _, target := range targets {
-		if !settled[target.ProjectID.Int64()] {
-			settled[target.ProjectID.Int64()] = true
+		if !settled[target.ProjectID] {
+			settled[target.ProjectID] = true
 			s.settleProject(ctx, target.ProjectID)
 		}
 		// The switch is read for every target, not once per pass: turning it
@@ -251,7 +257,7 @@ func (s *Scheduler) start(ctx context.Context, folders *folderAccess, target Tar
 }
 
 func (s *Scheduler) newFolderAccess() *folderAccess {
-	return &folderAccess{hidden: s.hidden, seen: map[[2]int64]map[int64]bool{}}
+	return &folderAccess{hidden: s.hidden, seen: map[folderKey]map[objectids.ApplicationID]bool{}}
 }
 
 // eligibleActor is the person a run starting now acts for: the target's actor

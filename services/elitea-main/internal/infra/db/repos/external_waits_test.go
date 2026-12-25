@@ -2,6 +2,7 @@ package repos
 
 import (
 	"encoding/json"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"testing"
 
 	domain "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/executioninterrupt"
@@ -12,8 +13,8 @@ import (
 // has none; a broken hierarchy is refused.
 func TestNestedConditionPauseRaisesAHierarchyCard(t *testing.T) {
 	const wait = "0b7c3b8e-1f2a-4c3d-9e4f-5a6b7c8d9e0f"
-	root := `[{"wait_id":"` + wait + `","interrupt_id":"hitl_e1:a","tool_call_id":"call-1","guardrail_type":"external_condition","toolkit_id":5}]`
-	nested := `[{"wait_id":"` + wait + `","interrupt_id":"hitl_e1:b","tool_call_id":"call-2","guardrail_type":"external_condition","toolkit_id":5,
+	root := `[{"wait_id":"` + wait + `","interrupt_id":"hitl_e1:a","tool_call_id":"call-1","guardrail_type":"external_condition","toolkit_id":"00000000-0000-0000-0000-000000000005"}]`
+	nested := `[{"wait_id":"` + wait + `","interrupt_id":"hitl_e1:b","tool_call_id":"call-2","guardrail_type":"external_condition","toolkit_id":"00000000-0000-0000-0000-000000000005",
 "parent_agent_name":"Factory Reviewer","parent_agent_call_id":"call-p","parent_agent_path":[{"name":"Factory Reviewer","call_id":"call-p"}]}]`
 	broken := `[{"wait_id":"` + wait + `","interrupt_id":"hitl_e1:c","tool_call_id":"call-3","guardrail_type":"external_condition",
 "parent_agent_name":"X","parent_agent_call_id":"other","parent_agent_path":[{"name":"X","call_id":"call-p"}]}]`
@@ -30,7 +31,7 @@ func TestNestedConditionPauseRaisesAHierarchyCard(t *testing.T) {
 		if !ok {
 			continue
 		}
-		raw, _, err := externalConditionCard(pause, 5)
+		raw, _, err := externalConditionCard(pause, objectids.ToolkitIDFromTestNumber(5))
 		if err != nil {
 			t.Fatalf("%s: card %v", name, err)
 		}

@@ -52,7 +52,7 @@ export interface CreateProjectResult {
   readonly steps: readonly ProvisioningStep[];
   readonly rollback_steps: readonly ProvisioningStep[];
   /** Present only on 201 — the server omits it when nothing survived. */
-  readonly id?: number;
+  readonly id?: string;
 }
 
 export interface CreateProjectInput {

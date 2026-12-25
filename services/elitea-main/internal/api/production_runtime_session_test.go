@@ -52,7 +52,7 @@ func TestProductionRuntimeRoutesAcceptBrowserSession(t *testing.T) {
 		}
 		router := NewRouter(RouterConfig{ProductionRuntime: routes})
 
-		request := httptest.NewRequest(http.MethodGet, "/api/v2/executions/42/execution-1/events", nil)
+		request := httptest.NewRequest(http.MethodGet, "/api/v2/executions/00000000-0000-0000-0000-000000000042/execution-1/events", nil)
 		request.AddCookie(&http.Cookie{Name: "elitea_session", Value: sessionToken(secret, "7")})
 		response := httptest.NewRecorder()
 		router.ServeHTTP(response, request)
@@ -74,7 +74,7 @@ func TestProductionRuntimeRoutesAcceptBrowserSession(t *testing.T) {
 		}
 		router := NewRouter(RouterConfig{ProductionRuntime: routes})
 
-		request := httptest.NewRequest(http.MethodGet, "/api/v2/executions/42/execution-1/events", nil)
+		request := httptest.NewRequest(http.MethodGet, "/api/v2/executions/00000000-0000-0000-0000-000000000042/execution-1/events", nil)
 		request.AddCookie(&http.Cookie{Name: "elitea_session", Value: sessionToken(secret, "7")})
 		response := httptest.NewRecorder()
 		router.ServeHTTP(response, request)
@@ -91,7 +91,7 @@ func TestProductionRuntimeRoutesAcceptBrowserSession(t *testing.T) {
 		}
 		router := NewRouter(RouterConfig{ProductionRuntime: routes})
 
-		request := httptest.NewRequest(http.MethodGet, "/api/v2/executions/42/execution-1/events", nil)
+		request := httptest.NewRequest(http.MethodGet, "/api/v2/executions/00000000-0000-0000-0000-000000000042/execution-1/events", nil)
 		request.AddCookie(&http.Cookie{Name: "elitea_session", Value: sessionToken("a-different-secret", "7")})
 		response := httptest.NewRecorder()
 		router.ServeHTTP(response, request)
@@ -181,7 +181,7 @@ func TestProductionRuntimeRoutesAcceptAServerSideSession(t *testing.T) {
 		t.Fatalf("Create: %v", err)
 	}
 
-	const eventsPath = "/api/v2/executions/42/execution-1/events"
+	const eventsPath = "/api/v2/executions/00000000-0000-0000-0000-000000000042/execution-1/events"
 	if status := serveWithSessionCookie(t, router, eventsPath, value); status != http.StatusNoContent {
 		t.Fatalf("status = %d, want %d — the events route refused a live server-side "+
 			"session, so its AuthConfig does not carry SessionStore. An EventSource has "+

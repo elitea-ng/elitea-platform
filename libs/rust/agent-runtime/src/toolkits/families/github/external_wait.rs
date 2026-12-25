@@ -27,6 +27,7 @@ use std::sync::{Arc, Mutex, MutexGuard};
 
 use adk_core::{AdkError, ErrorCategory, ErrorComponent, Tool, ToolContext};
 use async_trait::async_trait;
+use elitea_object_ids::ToolkitId;
 use serde_json::{Map, Value, json};
 
 use crate::host::{
@@ -60,7 +61,7 @@ pub struct AdmittedWait {
     /// The toolkit the tool belongs to.
     pub toolkit_name: String,
     /// The toolkit configuration whose credential polls.
-    pub toolkit_id: u64,
+    pub toolkit_id: ToolkitId,
     /// The call's arguments exactly as the model gave them, which the paused
     /// session event carries.
     pub arguments: Value,
@@ -124,7 +125,7 @@ impl std::fmt::Debug for ExternalWaitAuthority {
 /// The `wait_for_ci` tool of one GitHub toolkit.
 pub(super) struct WaitForCiTool {
     toolkit_name: String,
-    toolkit_id: u64,
+    toolkit_id: ToolkitId,
     description: Box<str>,
     authority: ExternalWaitAuthority,
 }
@@ -133,7 +134,7 @@ impl WaitForCiTool {
     pub(super) fn new(
         toolkit_name: &str,
         repository: &str,
-        toolkit_id: u64,
+        toolkit_id: ToolkitId,
         authority: ExternalWaitAuthority,
     ) -> Self {
         Self {

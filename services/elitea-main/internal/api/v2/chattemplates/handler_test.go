@@ -18,6 +18,23 @@ import (
 	domain "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/chattemplates"
 )
 
+var (
+	publicProject = objectids.ProjectIDFromTestNumber(99)
+	ownProject    = objectids.ProjectIDFromTestNumber(5)
+	otherProject  = objectids.ProjectIDFromTestNumber(6)
+)
+
+// templatesPath is the route of the own project's templates.
+var templatesPath = "/chat_templates/prompt_lib/" + ownProject.String() + "/templates"
+
+// object is the JSON text of the id of a catalogue object (an agent or a skill).
+func object(n uint64) string {
+	return `"` + objectids.ObjectIDFromTestNumber(n).String() + `"`
+}
+
+// project is the JSON text of a project id.
+func project(id objectids.ProjectID) string { return `"` + id.String() + `"` }
+
 // fakeStore records what the handler hands it and answers a chosen error.
 type fakeStore struct {
 	saved []domain.Template
@@ -38,7 +55,7 @@ func (s *fakeStore) Update(_ context.Context, _ objectids.ProjectID, _ int64, te
 func (s *fakeStore) Delete(context.Context, objectids.ProjectID, int64) error { return s.err }
 
 func serve(store *fakeStore, method, path, body string) *httptest.ResponseRecorder {
-	handler := chattemplates.NewHandler(store, 99)
+	handler := chattemplates.NewHandler(store, publicProject)
 	router := chi.NewRouter()
 	router.Post(chattemplates.TemplatesPath, handler.Create)
 	router.Put(chattemplates.TemplatePath, handler.Update)
@@ -61,7 +78,7 @@ func code(t *testing.T, recorder *httptest.ResponseRecorder) string {
 }
 
 func TestWritesAnswerTheirRefusalsWithACode(t *testing.T) {
-	const path = "/chat_templates/prompt_lib/5/templates"
+	path := templatesPath
 	for name, tc := range map[string]struct {
 		err    error
 		status int
@@ -85,20 +102,20 @@ func TestWritesAnswerTheirRefusalsWithACode(t *testing.T) {
 func twentyOneParticipants() string {
 	items := make([]string, 0, 21)
 	for id := 1; id <= 21; id++ {
-		items = append(items, fmt.Sprintf(`{"kind":"skill","id":%d}`, id))
+		items = append(items, fmt.Sprintf(`{"kind":"skill","id":%s}`, object(uint64(id))))
 	}
 	return `{"name":"A","participants":[` + strings.Join(items, ",") + `]}`
 }
 
 func TestASaveIsCheckedBeforeTheStoreSeesIt(t *testing.T) {
-	const path = "/chat_templates/prompt_lib/5/templates"
+	path := templatesPath
 	for name, body := range map[string]string{
 		"no name":                  `{"name":"  ","participants":[]}`,
-		"an unknown kind":          `{"name":"A","participants":[{"kind":"model","id":1}]}`,
-		"a listed twice":           `{"name":"A","participants":[{"kind":"agent","id":1},{"kind":"agent","id":1}]}`,
-		"another project's skill":  `{"name":"A","participants":[{"kind":"skill","id":1,"project_id":6}]}`,
-		"the public project skill": `{"name":"A","participants":[{"kind":"skill","id":1,"project_id":99}]}`,
-		"another project's agent":  `{"name":"A","participants":[{"kind":"agent","id":1,"project_id":6}]}`,
+		"an unknown kind":          `{"name":"A","participants":[{"kind":"model","id":` + object(1) + `}]}`,
+		"a listed twice":           `{"name":"A","participants":[{"kind":"agent","id":` + object(1) + `},{"kind":"agent","id":` + object(1) + `}]}`,
+		"another project's skill":  `{"name":"A","participants":[{"kind":"skill","id":` + object(1) + `,"project_id":` + project(otherProject) + `}]}`,
+		"the public project skill": `{"name":"A","participants":[{"kind":"skill","id":` + object(1) + `,"project_id":` + project(publicProject) + `}]}`,
+		"another project's agent":  `{"name":"A","participants":[{"kind":"agent","id":` + object(1) + `,"project_id":` + project(otherProject) + `}]}`,
 		"twenty-one participants":  twentyOneParticipants(),
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -116,12 +133,39 @@ func TestASaveIsCheckedBeforeTheStoreSeesIt(t *testing.T) {
 
 func TestAnAgentOfThePublicCatalogueAndTheReadShapeAreAccepted(t *testing.T) {
 	store := &fakeStore{}
-	body := `{"name":" Shared ","is_default":true,"participants":[{"kind":"agent","id":4,"project_id":99,"name":"ignored"},{"kind":"skill","id":2}]}`
-	if recorder := serve(store, http.MethodPost, "/chat_templates/prompt_lib/5/templates", body); recorder.Code != http.StatusCreated {
+	body := `{"name":" Shared ","is_default":true,"participants":[{"kind":"agent","id":` + object(4) + `,"project_id":` + project(publicProject) + `,"name":"ignored"},{"kind":"skill","id":` + object(2) + `}]}`
+	if recorder := serve(store, http.MethodPost, templatesPath, body); recorder.Code != http.StatusCreated {
 		t.Fatalf("status = %d: %s", recorder.Code, recorder.Body.String())
 	}
 	saved := store.saved[0]
-	if saved.Name != "Shared" || !saved.Default || saved.Participants[0].ProjectID != 99 || saved.Participants[1].ProjectID != 5 {
+	if saved.Name != "Shared" || !saved.Default || saved.Participants[0].ProjectID != publicProject || saved.Participants[1].ProjectID != ownProject {
 		t.Fatalf("saved = %+v: the name is trimmed, a catalogue agent keeps the public project and a participant with none gets the template's", saved)
+	}
+}
+
+// A project that is not a GUID (a number, upper case, the nil GUID) answers
+// exactly like a GUID nobody has (ADR-0068): 404 with the not-found code.
+func TestAProjectThatIsNotAGUIDAnswersLikeAnUnknownOne(t *testing.T) {
+	letters := "0000000a-0000-4000-8000-00000000000b"
+	var want string
+	for _, project := range []string{"0000000a-0000-4000-8000-00000000000c", "5", "0", strings.ToUpper(letters), "00000000-0000-0000-0000-000000000000"} {
+		store := &fakeStore{}
+		path := "/chat_templates/prompt_lib/" + project + "/templates"
+		recorder := serve(store, http.MethodPost, path, `{"name":"A","participants":[]}`)
+		if project == "0000000a-0000-4000-8000-00000000000c" {
+			// a well-formed GUID reaches the store, which owns the answer for an unknown project
+			if recorder.Code != http.StatusCreated {
+				t.Fatalf("a GUID: status = %d", recorder.Code)
+			}
+			continue
+		}
+		if recorder.Code != http.StatusNotFound || code(t, recorder) != chattemplates.CodeNotFound || len(store.saved) != 0 {
+			t.Fatalf("project %q: status = %d code = %q stored %d", project, recorder.Code, code(t, recorder), len(store.saved))
+		}
+		if want == "" {
+			want = recorder.Body.String()
+		} else if recorder.Body.String() != want {
+			t.Fatalf("project %q answered %s, the others %s", project, recorder.Body.String(), want)
+		}
 	}
 }

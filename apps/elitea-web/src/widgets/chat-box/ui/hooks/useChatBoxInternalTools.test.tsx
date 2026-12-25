@@ -22,7 +22,7 @@ async function mount(params: Parameters<typeof useChatBoxInternalTools>[0]) {
   return { result: result as { current: ReturnType<typeof useChatBoxInternalTools> }, unmount: rendered.unmount, client };
 }
 
-const existing = { conversationId: 17, projectId: 7, conversationMeta: { other: true, internal_tools: [] }, isAgentsPage: false };
+const existing = { conversationId: '00000017-0000-4000-8001-000000000000', projectId: '00000007-0000-4000-8001-000000000000', conversationMeta: { other: true, internal_tools: [] }, isAgentsPage: false };
 function deferred() {
   let resolve = () => undefined as void;
   let reject = (_error: Error) => undefined as void;
@@ -34,7 +34,7 @@ beforeEach(() => {
   configureGeneratedClient({ baseUrl: '/api/v2' });
   edit.mockReset().mockResolvedValue(undefined);
   server.use(http.get('/api/v2/elitea_core/platform_settings/prompt_lib', () => HttpResponse.json({ mcp_enabled: true, mcp_in_menu_enabled: true })));
-  server.use(http.put('/api/v2/elitea_core/conversation/prompt_lib/7/17', async ({ request }) => {
+  server.use(http.put('/api/v2/elitea_core/conversation/prompt_lib/00000007-0000-4000-8001-000000000000/00000017-0000-4000-8001-000000000000', async ({ request }) => {
     const body = await request.json() as Record<string, unknown>;
     try { await edit(body); } catch { return HttpResponse.json({ error: 'save failed' }, { status: 500 }); }
     return HttpResponse.json({ id: 17, ...body });
@@ -137,7 +137,7 @@ describe('a new chat inherits the Default Modules for chats (#3717)', () => {
   });
   const enabled = (result: { current: ReturnType<typeof useChatBoxInternalTools> }, key: string) =>
     result.current.internalToolsButtonTools.find((tool) => tool.key === key)?.enabled;
-  const newChat = { conversationId: undefined, projectId: 7, conversationMeta: undefined, isAgentsPage: false };
+  const newChat = { conversationId: undefined, projectId: '00000007-0000-4000-8001-000000000000', conversationMeta: undefined, isAgentsPage: false };
 
   it('starts with Ask User on and sends it with the first message', async () => {
     const { result } = await mount(newChat);

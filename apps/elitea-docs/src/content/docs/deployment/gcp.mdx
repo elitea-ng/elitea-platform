@@ -55,6 +55,13 @@ gcloud iam service-accounts add-iam-policy-binding \
   "elitea-llm@$PROJECT_ID.iam.gserviceaccount.com" \
   --role roles/iam.workloadIdentityUser \
   --member "serviceAccount:$PROJECT_ID.svc.id.goog[elitea/elitea-llm-gateway]"
+
+# Only for an upgrade of an older deployment to GUIDs: the upgrade Job opens the
+# bucket as elitea-main does, through its own KSA (<release>-main-upgrade).
+gcloud iam service-accounts add-iam-policy-binding \
+  "elitea-main@$PROJECT_ID.iam.gserviceaccount.com" \
+  --role roles/iam.workloadIdentityUser \
+  --member "serviceAccount:$PROJECT_ID.svc.id.goog[elitea/elitea-main-upgrade]"
 ```
 
 Use linked GSAs rather than granting roles to the KSA principal directly. AI DIAL authentication needs a Google-signed **ID token**, and GKE's metadata server issues one only for a linked GSA.
@@ -67,7 +74,7 @@ Create a **PostgreSQL 16 or newer** instance with a **private IP** in the cluste
 - **TLS.** Turn on "Allow only SSL connections" and use `sslmode=require` in both DSNs. The chart has no mount for a server CA, so `verify-full` is not available.
 - **No Cloud SQL Auth Proxy.** The chart renders no sidecars. Connect over private IP. If your policy requires the proxy, run it as its own Deployment and Service, and point the DSNs at that Service.
 
-Cloud SQL has no superuser, so use the **DBA tab** of the from-scratch Step 2 (`dbInit.enabled: false`, `dbInit.externallyManaged: true`). Create the login role with `gcloud`, then run the few statements below once, connected as `postgres`. This is the only SQL in the install. After it, the migration Job builds everything else.
+Cloud SQL has no superuser, so use the **DBA tab** of the from-scratch Step 2 (`dbInit.enabled: false`, `dbInit.externallyManaged: true`). Create the login role with `gcloud`, then run the few statements below once, connected as `postgres`. This is the only SQL in the install. After it, the migration Job builds everything else. An upgrade of an older deployment to GUIDs also needs an administrator DSN with `CREATEDB` and membership in `elitea_v2`: give it as `upgrade.database.adminExistingSecret` and `upgrade.database.adminKey` (the `postgres` user of Cloud SQL has `CREATEDB`; grant the membership as below). See [What the GUID upgrade does](/deployment/guid-upgrade#what-the-job-needs).
 
 ```bash
 gcloud sql users create elitea_v2 --instance <instance> \

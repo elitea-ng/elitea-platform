@@ -45,8 +45,8 @@ afterEach(() => {
 
 function makeVersionDetail(overrides: Partial<ApplicationVersionDetail> = {}): ApplicationVersionDetail {
   return {
-    id: '7',
-    application_id: '3',
+    id: '00000007-0000-4000-8001-000000000000',
+    application_id: '00000003-0000-4000-8001-000000000000',
     name: 'v1',
     status: 'draft',
     ...overrides,
@@ -63,8 +63,8 @@ describe('usePipelineVersionQuery', () => {
     const { result } = renderHookWithProviders(() =>
       usePipelineVersionQuery({
         projectId: 'p1',
-        pipelineId: 3,
-        versionId: 7,
+        pipelineId: '00000003-0000-4000-8001-000000000000',
+        versionId: '00000007-0000-4000-8001-000000000000',
         isVisible: false,
         isCreateMode: false,
         isPublishedPipeline: false,
@@ -74,12 +74,12 @@ describe('usePipelineVersionQuery', () => {
   });
 
   it('fetches the private endpoint when visible, not create mode, and not published', async () => {
-    server.use(getGetApplicationVersionDetailMockHandler(makeVersionDetail({ id: '7', name: 'private-version' })));
+    server.use(getGetApplicationVersionDetailMockHandler(makeVersionDetail({ id: '00000007-0000-4000-8001-000000000000', name: 'private-version' })));
     const { result } = renderHookWithProviders(() =>
       usePipelineVersionQuery({
         projectId: 'p1',
-        pipelineId: 3,
-        versionId: 7,
+        pipelineId: '00000003-0000-4000-8001-000000000000',
+        versionId: '00000007-0000-4000-8001-000000000000',
         isVisible: true,
         isCreateMode: false,
         isPublishedPipeline: false,
@@ -91,14 +91,14 @@ describe('usePipelineVersionQuery', () => {
   it('fetches the public endpoint (and unwraps version_details) when isPublishedPipeline is true', async () => {
     server.use(
       http.get(`${BASE}/elitea_core/public_application/prompt_lib/:applicationId`, () =>
-        HttpResponse.json({ id: '3', name: 'public app', description: 'd', version_details: makeVersionDetail({ id: '9', name: 'public-version' }) }),
+        HttpResponse.json({ id: '00000003-0000-4000-8001-000000000000', name: 'public app', description: 'd', version_details: makeVersionDetail({ id: '00000009-0000-4000-8001-000000000000', name: 'public-version' }) }),
       ),
     );
     const { result } = renderHookWithProviders(() =>
       usePipelineVersionQuery({
         projectId: 'p1',
-        pipelineId: 3,
-        versionId: 9,
+        pipelineId: '00000003-0000-4000-8001-000000000000',
+        versionId: '00000009-0000-4000-8001-000000000000',
         isVisible: true,
         isCreateMode: false,
         isPublishedPipeline: true,
@@ -116,14 +116,14 @@ describe('usePipelineVersionQuery', () => {
       }),
       http.get(`${BASE}/elitea_core/public_application/prompt_lib/:applicationId`, () => {
         calls += 1;
-        return HttpResponse.json({ id: '3', name: 'x', description: '', version_details: makeVersionDetail() });
+        return HttpResponse.json({ id: '00000003-0000-4000-8001-000000000000', name: 'x', description: '', version_details: makeVersionDetail() });
       }),
     );
     renderHookWithProviders(() =>
       usePipelineVersionQuery({
         projectId: 'p1',
-        pipelineId: 3,
-        versionId: 7,
+        pipelineId: '00000003-0000-4000-8001-000000000000',
+        versionId: '00000007-0000-4000-8001-000000000000',
         isVisible: true,
         isCreateMode: true,
         isPublishedPipeline: false,
@@ -138,8 +138,8 @@ describe('usePipelineVersionQuery', () => {
     const { result } = renderHookWithProviders(() =>
       usePipelineVersionQuery({
         projectId: 'p1',
-        pipelineId: 3,
-        versionId: 7,
+        pipelineId: '00000003-0000-4000-8001-000000000000',
+        versionId: '00000007-0000-4000-8001-000000000000',
         isVisible: true,
         isCreateMode: false,
         isPublishedPipeline: true,
@@ -153,8 +153,8 @@ describe('usePipelineVersionQuery', () => {
     const { result } = renderHookWithProviders(() =>
       usePipelineVersionQuery({
         projectId: 'p1',
-        pipelineId: 3,
-        versionId: 7,
+        pipelineId: '00000003-0000-4000-8001-000000000000',
+        versionId: '00000007-0000-4000-8001-000000000000',
         isVisible: true,
         isCreateMode: false,
         isPublishedPipeline: false,
@@ -174,8 +174,8 @@ describe('usePipelineVersionQuery', () => {
     const { result } = renderHookWithProviders(() =>
       usePipelineVersionQuery({
         projectId: 'p1',
-        pipelineId: 3,
-        versionId: 7,
+        pipelineId: '00000003-0000-4000-8001-000000000000',
+        versionId: '00000007-0000-4000-8001-000000000000',
         isVisible: true,
         isCreateMode: false,
         isPublishedPipeline: false,
@@ -192,17 +192,17 @@ describe('usePipelineIdentityReset', () => {
     usePipelineEditorStore.setState({ nodes: [{ id: 'n1', type: 'agent', position: { x: 0, y: 0 }, data: {} }], edges: [] });
     const onReset = vi.fn();
 
-    const { rerender } = renderHookWithProviders(({ id }: { id: string | number | undefined }) =>
+    const { rerender } = renderHookWithProviders(({ id }: { id: string | undefined }) =>
       usePipelineIdentityReset({ isCreateMode: false, pipelineEntityId: id, onReset }),
       undefined,
-      { initialProps: { id: 1 } },
+      { initialProps: { id: '00000001-0000-4000-8001-000000000000' } },
     );
 
     expect(onReset).toHaveBeenCalledTimes(1);
     expect(usePipelineEditorStore.getState().nodes).toEqual([]);
 
     usePipelineEditorStore.setState({ nodes: [{ id: 'n2', type: 'agent', position: { x: 0, y: 0 }, data: {} }], edges: [] });
-    rerender({ id: 2 });
+    rerender({ id: '00000002-0000-4000-8001-000000000000' });
 
     expect(onReset).toHaveBeenCalledTimes(2);
     expect(usePipelineEditorStore.getState().nodes).toEqual([]);
@@ -210,13 +210,13 @@ describe('usePipelineIdentityReset', () => {
 
   it('does not re-run the reset effect when isCreateMode/pipelineEntityId are unchanged across a rerender', () => {
     const onReset = vi.fn();
-    const { rerender } = renderHookWithProviders(({ id }: { id: string | number | undefined }) =>
+    const { rerender } = renderHookWithProviders(({ id }: { id: string | undefined }) =>
       usePipelineIdentityReset({ isCreateMode: false, pipelineEntityId: id, onReset }),
       undefined,
-      { initialProps: { id: 1 } },
+      { initialProps: { id: '00000001-0000-4000-8001-000000000000' } },
     );
     expect(onReset).toHaveBeenCalledTimes(1);
-    rerender({ id: 1 });
+    rerender({ id: '00000001-0000-4000-8001-000000000000' });
     expect(onReset).toHaveBeenCalledTimes(1);
   });
 });
@@ -224,14 +224,14 @@ describe('usePipelineIdentityReset', () => {
 describe('usePipelineVersionSync', () => {
   it('does nothing in create mode', () => {
     renderHookWithProviders(() =>
-      usePipelineVersionSync({ isCreateMode: true, versionDetails: makeVersionDetail({ instructions: 'nodes: []' }), versionId: 7 }),
+      usePipelineVersionSync({ isCreateMode: true, versionDetails: makeVersionDetail({ instructions: 'nodes: []' }), versionId: '00000007-0000-4000-8001-000000000000' }),
     );
     expect(usePipelineYamlStore.getState().yamlCode).toBe('');
   });
 
   it('does nothing when the version id does not match the current versionId', () => {
     renderHookWithProviders(() =>
-      usePipelineVersionSync({ isCreateMode: false, versionDetails: makeVersionDetail({ id: '7', instructions: 'nodes: []' }), versionId: 999 }),
+      usePipelineVersionSync({ isCreateMode: false, versionDetails: makeVersionDetail({ id: '00000007-0000-4000-8001-000000000000', instructions: 'nodes: []' }), versionId: '00000999-0000-4000-8001-000000000000' }),
     );
     expect(usePipelineYamlStore.getState().yamlCode).toBe('');
   });
@@ -239,7 +239,7 @@ describe('usePipelineVersionSync', () => {
   it('parses valid YAML instructions, lays out the graph, and initializes both stores', () => {
     const instructions = 'nodes:\n  - id: entry_point\n    type: entry_point\n';
     renderHookWithProviders(() =>
-      usePipelineVersionSync({ isCreateMode: false, versionDetails: makeVersionDetail({ id: '7', instructions }), versionId: 7 }),
+      usePipelineVersionSync({ isCreateMode: false, versionDetails: makeVersionDetail({ id: '00000007-0000-4000-8001-000000000000', instructions }), versionId: '00000007-0000-4000-8001-000000000000' }),
     );
 
     expect(usePipelineYamlStore.getState().yamlCode).toBe(instructions);
@@ -248,7 +248,7 @@ describe('usePipelineVersionSync', () => {
 
   it('silently no-ops on invalid (unparsable) YAML', () => {
     renderHookWithProviders(() =>
-      usePipelineVersionSync({ isCreateMode: false, versionDetails: makeVersionDetail({ id: '7', instructions: '{{{not: valid: yaml' }), versionId: 7 }),
+      usePipelineVersionSync({ isCreateMode: false, versionDetails: makeVersionDetail({ id: '00000007-0000-4000-8001-000000000000', instructions: '{{{not: valid: yaml' }), versionId: '00000007-0000-4000-8001-000000000000' }),
     );
     expect(usePipelineYamlStore.getState().yamlCode).toBe('');
   });
@@ -259,11 +259,11 @@ describe('usePipelineVersionSync', () => {
       usePipelineVersionSync({
         isCreateMode: false,
         versionDetails: makeVersionDetail({
-          id: '7',
+          id: '00000007-0000-4000-8001-000000000000',
           instructions,
           pipeline_settings: { nodes: [{ id: 'entry_point', position: { x: 42, y: 99 } }] },
         }),
-        versionId: 7,
+        versionId: '00000007-0000-4000-8001-000000000000',
       }),
     );
     expect(usePipelineYamlStore.getState().yamlCode).toBe(instructions);
@@ -274,8 +274,8 @@ describe('usePipelineVersionSync', () => {
     renderHookWithProviders(() =>
       usePipelineVersionSync({
         isCreateMode: false,
-        versionDetails: makeVersionDetail({ id: '7', instructions, pipeline_settings: { nodes: 'not-an-array' as unknown as never } }),
-        versionId: 7,
+        versionDetails: makeVersionDetail({ id: '00000007-0000-4000-8001-000000000000', instructions, pipeline_settings: { nodes: 'not-an-array' as unknown as never } }),
+        versionId: '00000007-0000-4000-8001-000000000000',
       }),
     );
     expect(usePipelineYamlStore.getState().yamlCode).toBe(instructions);
@@ -283,10 +283,10 @@ describe('usePipelineVersionSync', () => {
 
   it('does not re-initialize when versionDetails.instructions is unchanged on rerender', () => {
     const instructions = 'nodes:\n  - id: entry_point\n    type: entry_point\n';
-    const versionDetails = makeVersionDetail({ id: '7', instructions });
+    const versionDetails = makeVersionDetail({ id: '00000007-0000-4000-8001-000000000000', instructions });
 
     const { rerender } = renderHookWithProviders(
-      ({ vd }: { vd: ApplicationVersionDetail }) => usePipelineVersionSync({ isCreateMode: false, versionDetails: vd, versionId: 7 }),
+      ({ vd }: { vd: ApplicationVersionDetail }) => usePipelineVersionSync({ isCreateMode: false, versionDetails: vd, versionId: '00000007-0000-4000-8001-000000000000' }),
       undefined,
       { initialProps: { vd: versionDetails } },
     );
@@ -302,7 +302,7 @@ describe('usePipelineVersionSync', () => {
 
   it('treats a missing versionDetails.id as a no-op', () => {
     renderHookWithProviders(() =>
-      usePipelineVersionSync({ isCreateMode: false, versionDetails: undefined, versionId: 7 }),
+      usePipelineVersionSync({ isCreateMode: false, versionDetails: undefined, versionId: '00000007-0000-4000-8001-000000000000' }),
     );
     expect(usePipelineYamlStore.getState().yamlCode).toBe('');
   });
@@ -312,8 +312,8 @@ describe('usePipelineVersionSync', () => {
     renderHookWithProviders(() =>
       usePipelineVersionSync({
         isCreateMode: false,
-        versionDetails: makeVersionDetail({ id: '7', instructions, pipeline_settings: { layout_version: '1.0' } }),
-        versionId: 7,
+        versionDetails: makeVersionDetail({ id: '00000007-0000-4000-8001-000000000000', instructions, pipeline_settings: { layout_version: '1.0' } }),
+        versionId: '00000007-0000-4000-8001-000000000000',
       }),
     );
     expect(usePipelineYamlStore.getState().layoutVersion).toBe('1.0');
@@ -324,8 +324,8 @@ describe('usePipelineVersionSync', () => {
     renderHookWithProviders(() =>
       usePipelineVersionSync({
         isCreateMode: false,
-        versionDetails: makeVersionDetail({ id: '7', instructions, pipeline_settings: { layout_version: 42 as unknown as never } }),
-        versionId: 7,
+        versionDetails: makeVersionDetail({ id: '00000007-0000-4000-8001-000000000000', instructions, pipeline_settings: { layout_version: 42 as unknown as never } }),
+        versionId: '00000007-0000-4000-8001-000000000000',
       }),
     );
     expect(usePipelineYamlStore.getState().layoutVersion).toBe('');
@@ -334,12 +334,12 @@ describe('usePipelineVersionSync', () => {
   it("regression: a stale second pipeline opened after an up-to-date one does not inherit the FIRST pipeline's layoutVersion (the session-global-leak bug)", () => {
     const upToDateInstructions = 'nodes:\n  - id: entry_point\n    type: entry_point\n';
     const { rerender } = renderHookWithProviders(
-      ({ vd, versionId }: { vd: ApplicationVersionDetail; versionId: number }) => usePipelineVersionSync({ isCreateMode: false, versionDetails: vd, versionId }),
+      ({ vd, versionId }: { vd: ApplicationVersionDetail; versionId: string }) => usePipelineVersionSync({ isCreateMode: false, versionDetails: vd, versionId }),
       undefined,
       {
         initialProps: {
-          vd: makeVersionDetail({ id: '7', instructions: upToDateInstructions, pipeline_settings: { layout_version: '1.0' } }),
-          versionId: 7,
+          vd: makeVersionDetail({ id: '00000007-0000-4000-8001-000000000000', instructions: upToDateInstructions, pipeline_settings: { layout_version: '1.0' } }),
+          versionId: '00000007-0000-4000-8001-000000000000',
         },
       },
     );
@@ -347,7 +347,7 @@ describe('usePipelineVersionSync', () => {
 
     // A DIFFERENT (stale, no saved layout_version) pipeline loads next, in the same session/store.
     const staleInstructions = 'nodes:\n  - id: entry_point\n    type: entry_point\n    extra: true\n';
-    rerender({ vd: makeVersionDetail({ id: '8', instructions: staleInstructions }), versionId: 8 });
+    rerender({ vd: makeVersionDetail({ id: '00000008-0000-4000-8001-000000000000', instructions: staleInstructions }), versionId: '00000008-0000-4000-8001-000000000000' });
 
     // Must reflect the NEW pipeline's own (missing) layout_version, not the previous pipeline's '1.0'.
     expect(usePipelineYamlStore.getState().layoutVersion).toBe('');
@@ -355,10 +355,10 @@ describe('usePipelineVersionSync', () => {
 
   it('does not re-run (and so does not touch layoutVersion) when versionDetails.instructions is unchanged on rerender', () => {
     const instructions = 'nodes:\n  - id: entry_point\n    type: entry_point\n';
-    const versionDetails = makeVersionDetail({ id: '7', instructions, pipeline_settings: { layout_version: '1.0' } });
+    const versionDetails = makeVersionDetail({ id: '00000007-0000-4000-8001-000000000000', instructions, pipeline_settings: { layout_version: '1.0' } });
 
     const { rerender } = renderHookWithProviders(
-      ({ vd }: { vd: ApplicationVersionDetail }) => usePipelineVersionSync({ isCreateMode: false, versionDetails: vd, versionId: 7 }),
+      ({ vd }: { vd: ApplicationVersionDetail }) => usePipelineVersionSync({ isCreateMode: false, versionDetails: vd, versionId: '00000007-0000-4000-8001-000000000000' }),
       undefined,
       { initialProps: { vd: versionDetails } },
     );
@@ -388,15 +388,15 @@ describe('usePipelineEditorHandle', () => {
     const editorPanelRef = makeRef();
     const { result, rerender } = renderHookWithProviders(
       ({ activeParticipantId }: { activeParticipantId: string | number | undefined }) =>
-        usePipelineEditorHandle({ editorPanelRef, pipelineId: 5, activeParticipantId, stopRunOnNodeStop: vi.fn() }),
+        usePipelineEditorHandle({ editorPanelRef, pipelineId: '00000005-0000-4000-8001-000000000000', activeParticipantId, stopRunOnNodeStop: vi.fn() }),
       undefined,
-      { initialProps: { activeParticipantId: 9 } },
+      { initialProps: { activeParticipantId: '00000009-0000-4000-8001-000000000000' } },
     );
 
     result.current.onRcvAgentEvent({ type: 'x' });
     expect(editorPanelRef.current.onRcvAgentEvent).not.toHaveBeenCalled();
 
-    rerender({ activeParticipantId: 5 });
+    rerender({ activeParticipantId: '00000005-0000-4000-8001-000000000000' });
     result.current.onRcvAgentEvent({ type: 'x' });
     expect(editorPanelRef.current.onRcvAgentEvent).toHaveBeenCalledWith({ type: 'x' });
   });
@@ -404,7 +404,7 @@ describe('usePipelineEditorHandle', () => {
   it('deleteAllRunNodes forwards to the ref', () => {
     const editorPanelRef = makeRef();
     const { result } = renderHookWithProviders(() =>
-      usePipelineEditorHandle({ editorPanelRef, pipelineId: 5, activeParticipantId: 5, stopRunOnNodeStop: vi.fn() }),
+      usePipelineEditorHandle({ editorPanelRef, pipelineId: '00000005-0000-4000-8001-000000000000', activeParticipantId: 5, stopRunOnNodeStop: vi.fn() }),
     );
     result.current.deleteAllRunNodes();
     expect(editorPanelRef.current.deleteAllRunNodes).toHaveBeenCalledTimes(1);
@@ -414,7 +414,7 @@ describe('usePipelineEditorHandle', () => {
     const editorPanelRef = makeRef();
     const stopRunOnNodeStop = vi.fn();
     const { result } = renderHookWithProviders(() =>
-      usePipelineEditorHandle({ editorPanelRef, pipelineId: 5, activeParticipantId: 5, stopRunOnNodeStop }),
+      usePipelineEditorHandle({ editorPanelRef, pipelineId: '00000005-0000-4000-8001-000000000000', activeParticipantId: 5, stopRunOnNodeStop }),
     );
     result.current.onStopRun(true);
     expect(editorPanelRef.current.onStopRun).toHaveBeenCalledTimes(1);
@@ -425,7 +425,7 @@ describe('usePipelineEditorHandle', () => {
     const editorPanelRef = makeRef();
     const stopRunOnNodeStop = vi.fn();
     const { result } = renderHookWithProviders(() =>
-      usePipelineEditorHandle({ editorPanelRef, pipelineId: 5, activeParticipantId: 5, stopRunOnNodeStop }),
+      usePipelineEditorHandle({ editorPanelRef, pipelineId: '00000005-0000-4000-8001-000000000000', activeParticipantId: 5, stopRunOnNodeStop }),
     );
     result.current.onStopRun(false);
     expect(editorPanelRef.current.onStopRun).not.toHaveBeenCalled();
@@ -435,7 +435,7 @@ describe('usePipelineEditorHandle', () => {
   it('onStopRun(false) does not throw when stopRunOnNodeStop is undefined', () => {
     const editorPanelRef = makeRef();
     const { result } = renderHookWithProviders(() =>
-      usePipelineEditorHandle({ editorPanelRef, pipelineId: 5, activeParticipantId: 5, stopRunOnNodeStop: undefined }),
+      usePipelineEditorHandle({ editorPanelRef, pipelineId: '00000005-0000-4000-8001-000000000000', activeParticipantId: 5, stopRunOnNodeStop: undefined }),
     );
     expect(() => result.current.onStopRun(false)).not.toThrow();
   });
@@ -455,7 +455,7 @@ function makeCreate(overrides: Partial<ReturnType<typeof usePipelineEditorCreate
 describe('usePipelineEditorActions', () => {
   it('handleCreateSubmit calls onPipelineCreated with the participantType tag when create.submit() resolves a result', async () => {
     const created: ApplicationCreatedResponse = {
-      id: '1',
+      id: '00000001-0000-4000-8001-000000000000',
       name: 'n',
       description: 'd',
       type: 'interface',
@@ -480,7 +480,7 @@ describe('usePipelineEditorActions', () => {
     );
 
     await result.current.handleCreateSubmit();
-    expect(onPipelineCreated).toHaveBeenCalledWith(expect.objectContaining({ id: '1', participantType: 'pipeline' }));
+    expect(onPipelineCreated).toHaveBeenCalledWith(expect.objectContaining({ id: '00000001-0000-4000-8001-000000000000', participantType: 'pipeline' }));
   });
 
   it('handleCreateSubmit does not call onPipelineCreated when create.submit() resolves undefined', async () => {
@@ -511,7 +511,7 @@ describe('usePipelineEditorActions', () => {
     const { result } = renderHookWithProviders(() =>
       usePipelineEditorActions({
         isCreateMode: false,
-        pipelineEntityId: 1,
+        pipelineEntityId: '00000001-0000-4000-8001-000000000000',
         create: makeCreate(),
         onPipelineCreated: undefined,
         onPipelineSaved: undefined,
@@ -536,7 +536,7 @@ describe('usePipelineEditorActions', () => {
     const { result } = renderHookWithProviders(() =>
       usePipelineEditorActions({
         isCreateMode: false,
-        pipelineEntityId: 5,
+        pipelineEntityId: '00000005-0000-4000-8001-000000000000',
         create: makeCreate(),
         onPipelineCreated: undefined,
         onPipelineSaved,
@@ -550,7 +550,7 @@ describe('usePipelineEditorActions', () => {
     result.current.handleSaveSuccess({ some: 'data' });
     expect(setIsDirty).toHaveBeenCalledWith(false);
     expect(setIsYamlDirty).toHaveBeenCalledWith(false);
-    expect(onAttachmentToolChange).toHaveBeenCalledWith(5);
+    expect(onAttachmentToolChange).toHaveBeenCalledWith('00000005-0000-4000-8001-000000000000');
     expect(onPipelineSaved).toHaveBeenCalledWith({ some: 'data' });
   });
 
@@ -558,7 +558,7 @@ describe('usePipelineEditorActions', () => {
     const { result } = renderHookWithProviders(() =>
       usePipelineEditorActions({
         isCreateMode: false,
-        pipelineEntityId: 5,
+        pipelineEntityId: '00000005-0000-4000-8001-000000000000',
         create: makeCreate(),
         onPipelineCreated: undefined,
         onPipelineSaved: undefined,
@@ -577,7 +577,7 @@ describe('usePipelineEditorActions', () => {
     const { result } = renderHookWithProviders(() =>
       usePipelineEditorActions({
         isCreateMode: false,
-        pipelineEntityId: 5,
+        pipelineEntityId: '00000005-0000-4000-8001-000000000000',
         create: makeCreate(),
         onPipelineCreated: undefined,
         onPipelineSaved: undefined,
@@ -588,7 +588,7 @@ describe('usePipelineEditorActions', () => {
       }),
     );
     result.current.handleAttachmentToolChange();
-    expect(onAttachmentToolChange).toHaveBeenCalledWith(5);
+    expect(onAttachmentToolChange).toHaveBeenCalledWith('00000005-0000-4000-8001-000000000000');
     expect(refetchPrivate).toHaveBeenCalledTimes(1);
   });
 

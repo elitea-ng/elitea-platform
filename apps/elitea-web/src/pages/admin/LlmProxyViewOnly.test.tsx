@@ -54,13 +54,13 @@ beforeEach(() => {
   configureGeneratedClient({ baseUrl: 'https://elitea.example' });
   server.use(
     http.get('*/admin/gateway/providers', () =>
-      HttpResponse.json({ items: [PROVIDER], total: 1, public_project_id: 1, provider_types: ['open_ai'] }),
+      HttpResponse.json({ items: [PROVIDER], total: 1, public_project_id: '00000001-0000-4000-8001-000000000000', provider_types: ['open_ai'] }),
     ),
     http.get('*/admin/gateway/platform_models', () =>
       HttpResponse.json({
         items: [MODEL],
         total: 1,
-        public_project_id: 1,
+        public_project_id: '00000001-0000-4000-8001-000000000000',
         model_types: ['llm_model'],
         credential_names: ['platform-openai'],
       }),
@@ -68,7 +68,7 @@ beforeEach(() => {
     http.get('*/admin/gateway/default_model', () =>
       HttpResponse.json({
         model_name: 'gpt-4o',
-        model_project_id: 1,
+        model_project_id: '00000001-0000-4000-8001-000000000000',
         available: true,
         candidates: [{ name: 'gpt-4o', display_name: 'gpt-4o' }],
       }),

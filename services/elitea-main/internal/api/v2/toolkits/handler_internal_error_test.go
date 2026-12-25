@@ -48,10 +48,10 @@ func TestToolkitWriteFailuresHideTheDatabaseError(t *testing.T) {
 		target string
 		body   string
 	}{
-		{"create", http.MethodPost, "/tools/prompt_lib/1", `{"name":"t","type":"custom","settings":{}}`},
-		{"update", http.MethodPut, "/tool/prompt_lib/1/7", `{"name":"t"}`},
-		{"delete", http.MethodDelete, "/tool/prompt_lib/1/7", ""},
-		{"fork", http.MethodPost, "/fork_toolkit/prompt_lib/1", `{"source_id":"7"}`},
+		{"create", http.MethodPost, "/tools/prompt_lib/00000000-0000-0000-0000-000000000001", `{"name":"t","type":"custom","settings":{}}`},
+		{"update", http.MethodPut, "/tool/prompt_lib/00000000-0000-0000-0000-000000000001/00000000-0000-0000-0000-000000000007", `{"name":"t"}`},
+		{"delete", http.MethodDelete, "/tool/prompt_lib/00000000-0000-0000-0000-000000000001/00000000-0000-0000-0000-000000000007", ""},
+		{"fork", http.MethodPost, "/fork_toolkit/prompt_lib/00000000-0000-0000-0000-000000000001", `{"source_id":"7"}`},
 	}
 
 	for _, testCase := range cases {
@@ -91,7 +91,7 @@ func TestASettingsUpdateReportsTheStoredReadFailure(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			router := toolkitWriteRouter(&mockRepo{err: testCase.err})
-			request := httptest.NewRequest(http.MethodPut, "/tool/prompt_lib/1/7",
+			request := httptest.NewRequest(http.MethodPut, "/tool/prompt_lib/00000000-0000-0000-0000-000000000001/00000000-0000-0000-0000-000000000007",
 				strings.NewReader(`{"settings":{"repository":"o/r"}}`))
 			request.Header.Set("Content-Type", "application/json")
 			recorder := httptest.NewRecorder()

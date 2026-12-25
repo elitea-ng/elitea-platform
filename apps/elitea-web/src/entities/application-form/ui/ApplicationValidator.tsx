@@ -2,7 +2,7 @@ import type { ReactNode } from 'react';
 import { memo, useMemo } from 'react';
 
 import { subApplicationTools, type SubApplicationToolRef } from '../model/validationStatus';
-import { wireId, type AgentId, type VersionId } from '@elitea/client-core/ids';
+import { type AgentId, type VersionId } from '@elitea/client-core/ids';
 
 /**
  * `ApplicationValidator` — ported from
@@ -128,8 +128,8 @@ export function ApplicationValidator({
         <SubApplicationValidator
           key={`${String(tool.settings?.application_id)}-${String(tool.settings?.application_version_id)}`}
           projectId={projectId}
-          applicationId={wireId(tool.settings?.application_id)}
-          versionId={wireId(tool.settings?.application_version_id)}
+          applicationId={tool.settings?.application_id}
+          versionId={tool.settings?.application_version_id}
           useValidate={useValidate}
           onValidationError={onValidationError}
         />

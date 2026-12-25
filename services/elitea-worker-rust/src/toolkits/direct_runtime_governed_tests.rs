@@ -51,7 +51,7 @@ impl ContentFake for Arc<Broker> {
             .lock()
             .expect("redeemed")
             .push(invocation.clone());
-        if invocation.toolkit_id != 41 {
+        if invocation.toolkit_id != "00000000-0000-0000-0000-000000000041" {
             return Err(Status::permission_denied("not frozen"));
         }
         Ok(Response::new(pb::RedeemCredentialResponseV1 {
@@ -154,11 +154,18 @@ fn platform(broker: &Arc<Broker>) -> Arc<PlatformClient> {
 
 fn mcp_call(settings: &Value) -> DirectToolkitRequest {
     let config = serde_json::to_vec(
-        &json!({"id": 41, "type": "mcp", "toolkit_name": "records", "settings": settings}),
+        &json!({"id": "00000000-0000-0000-0000-000000000041", "type": "mcp", "toolkit_name": "records", "settings": settings}),
     )
     .expect("config");
-    DirectToolkitRequest::parse_call("mcp", "41", "lookup", &config, b"{}", CONTEXT)
-        .expect("request")
+    DirectToolkitRequest::parse_call(
+        "mcp",
+        "00000000-0000-0000-0000-000000000041",
+        "lookup",
+        &config,
+        b"{}",
+        CONTEXT,
+    )
+    .expect("request")
 }
 
 fn mcp_settings() -> Value {
@@ -246,7 +253,7 @@ async fn a_self_credentialed_direct_mcp_call_is_unsupported_when_governed() {
 async fn a_credentialed_toolkit_no_adapter_governs_is_unsupported_when_governed() {
     let server = Arc::new(Server::default());
     let (runtime, broker) = governed_runtime(&server);
-    let config = serde_json::to_vec(&json!({"id": 7, "type": "openapi", "toolkit_name": "saved",
+    let config = serde_json::to_vec(&json!({"id": "00000000-0000-0000-0000-000000000007", "type": "openapi", "toolkit_name": "saved",
         "settings": {
             "openapi_configuration": {"api_key": "claim-time-secret"},
             "spec": {"openapi": "3.0.3", "servers": [{"url": "https://example.invalid"}],
@@ -254,8 +261,15 @@ async fn a_credentialed_toolkit_no_adapter_governs_is_unsupported_when_governed(
                     "responses": {"200": {"description": "ok"}}}}}},
             "selected_tools": ["read"]}}))
     .expect("config");
-    let request = DirectToolkitRequest::parse_call("openapi", "7", "read", &config, b"{}", CONTEXT)
-        .expect("request");
+    let request = DirectToolkitRequest::parse_call(
+        "openapi",
+        "00000000-0000-0000-0000-000000000007",
+        "read",
+        &config,
+        b"{}",
+        CONTEXT,
+    )
+    .expect("request");
     let error = call(&runtime, &request).await.expect_err("not governable");
     assert_eq!(
         error.code(),

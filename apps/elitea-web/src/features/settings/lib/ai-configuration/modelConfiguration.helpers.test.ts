@@ -26,30 +26,30 @@ import {
 const CURRENT_PLATFORM_MODEL = {
   name: 'gpt-4o',
   display_name: 'GPT-4o',
-  project_id: '7',
+  project_id: '00000007-0000-4000-8001-000000000000',
   supports_reasoning: true,
   supports_vision: true,
 };
 
 /** One row in the legacy shape, which carries an id and a capability map. */
 const LEGACY_CAPABILITY_MAP_MODEL = {
-  id: '7_gpt-4o',
+  id: '00000007-0000-4000-8001-000000000000_gpt-4o',
   name: 'gpt-4o',
-  project_id: '7',
+  project_id: '00000007-0000-4000-8001-000000000000',
   capabilities: { chat_completion: true, function_calling: true, embedding: false },
 };
 
 describe('getConfigurationOptions', () => {
   it('groups by owning project and keeps the project as the group id', () => {
     const options = getConfigurationOptions([CURRENT_PLATFORM_MODEL]);
-    expect(Object.keys(options)).toEqual(['Project 7']);
-    expect(options['Project 7']?.[0]?.group).toBe('7');
-    expect(options['Project 7']?.[0]?.value).toBe('gpt-4o');
+    expect(Object.keys(options)).toEqual(['Project 00000007-0000-4000-8001-000000000000']);
+    expect(options['Project 00000007-0000-4000-8001-000000000000']?.[0]?.group).toBe('00000007-0000-4000-8001-000000000000');
+    expect(options['Project 00000007-0000-4000-8001-000000000000']?.[0]?.value).toBe('gpt-4o');
   });
 
   it('drops a repeated model instead of offering it twice', () => {
     const options = getConfigurationOptions([CURRENT_PLATFORM_MODEL, CURRENT_PLATFORM_MODEL]);
-    expect(options['Project 7']).toHaveLength(1);
+    expect(options['Project 00000007-0000-4000-8001-000000000000']).toHaveLength(1);
   });
 });
 
@@ -60,33 +60,33 @@ describe('getModelCapabilities', () => {
        group at all; matching on the group id finds it. */
     const options = getConfigurationOptions([
       CURRENT_PLATFORM_MODEL,
-      { name: 'o3-mini', project_id: '7', supports_reasoning: true },
+      { name: 'o3-mini', project_id: '00000007-0000-4000-8001-000000000000', supports_reasoning: true },
     ]);
-    expect(getModelCapabilities(options, '7', 'o3-mini')).toEqual(['Reasoning']);
+    expect(getModelCapabilities(options, '00000007-0000-4000-8001-000000000000', 'o3-mini')).toEqual(['Reasoning']);
   });
 
   it('reads the capability booleans elitea-main sends', () => {
     const options = getConfigurationOptions([CURRENT_PLATFORM_MODEL]);
-    expect(getModelCapabilities(options, '7', 'gpt-4o')).toEqual(['Reasoning', 'Vision']);
+    expect(getModelCapabilities(options, '00000007-0000-4000-8001-000000000000', 'gpt-4o')).toEqual(['Reasoning', 'Vision']);
   });
 
   it('still reads a legacy capability map, and maps the known keys to labels', () => {
     const options = getConfigurationOptions([LEGACY_CAPABILITY_MAP_MODEL]);
-    expect(getModelCapabilities(options, '7', 'gpt-4o')).toEqual(['Chat', 'Function Calling']);
+    expect(getModelCapabilities(options, '00000007-0000-4000-8001-000000000000', 'gpt-4o')).toEqual(['Chat', 'Function Calling']);
   });
 
   it('compares the two project ids as text, because elitea-main sends a number', () => {
-    const options = getConfigurationOptions([{ ...CURRENT_PLATFORM_MODEL, project_id: 7 as unknown as string }]);
-    expect(getModelCapabilities(options, 7 as unknown as string, 'gpt-4o')).toEqual(['Reasoning', 'Vision']);
+    const options = getConfigurationOptions([{ ...CURRENT_PLATFORM_MODEL, project_id: '00000007-0000-4000-8001-000000000000' }]);
+    expect(getModelCapabilities(options, '00000007-0000-4000-8001-000000000000', 'gpt-4o')).toEqual(['Reasoning', 'Vision']);
   });
 
   it('reports nothing for a model with no capability set, so the section stays hidden', () => {
-    const options = getConfigurationOptions([{ name: 'plain', project_id: '7' }]);
-    expect(getModelCapabilities(options, '7', 'plain')).toEqual([]);
+    const options = getConfigurationOptions([{ name: 'plain', project_id: '00000007-0000-4000-8001-000000000000' }]);
+    expect(getModelCapabilities(options, '00000007-0000-4000-8001-000000000000', 'plain')).toEqual([]);
   });
 
   it('reports nothing while no model is selected', () => {
-    expect(getModelCapabilities(getConfigurationOptions([CURRENT_PLATFORM_MODEL]), '7', '')).toEqual([]);
+    expect(getModelCapabilities(getConfigurationOptions([CURRENT_PLATFORM_MODEL]), '00000007-0000-4000-8001-000000000000', '')).toEqual([]);
   });
 });
 
@@ -94,8 +94,8 @@ describe('buildConfigurationData', () => {
   it('reports the capability keys of the selected model in the copied payload', () => {
     const payload = buildConfigurationData({
       userApiUrl: 'https://elitea.example.test/api/v2',
-      projectId: '7',
-      model: { model_name: 'gpt-4o', configuration_uid: '7', configuration_name: 'Project 7' },
+      projectId: '00000007-0000-4000-8001-000000000000',
+      model: { model_name: 'gpt-4o', configuration_uid: '00000007-0000-4000-8001-000000000000', configuration_name: 'Project 00000007-0000-4000-8001-000000000000' },
       configurationsBySections: { llm: [{ id: 1, type: 'openai', data: { name: 'gpt-4o' } }] },
       uniqueConfigurations: [CURRENT_PLATFORM_MODEL],
     });
@@ -105,7 +105,7 @@ describe('buildConfigurationData', () => {
   it('carries the absolute server and OpenAI base URLs', () => {
     const payload = buildConfigurationData({
       userApiUrl: 'https://elitea.example.test/api/v2',
-      projectId: '7',
+      projectId: '00000007-0000-4000-8001-000000000000',
       model: {},
       configurationsBySections: {},
       uniqueConfigurations: [],
@@ -113,7 +113,7 @@ describe('buildConfigurationData', () => {
     expect(payload['project_configuration']).toEqual({
       server_url: 'https://elitea.example.test/api/v2',
       base_url: 'https://elitea.example.test/llm/v1',
-      project_id: '7',
+      project_id: '00000007-0000-4000-8001-000000000000',
     });
   });
 });

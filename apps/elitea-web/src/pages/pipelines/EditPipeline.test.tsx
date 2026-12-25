@@ -85,7 +85,7 @@ function detail(
   } = {},
 ) {
   return {
-    id: '42',
+    id: '00000042-0000-4000-8001-000000000000',
     name: 'My Pipeline',
     description: 'A helpful pipeline',
     icon: '',
@@ -93,7 +93,7 @@ function detail(
     created_at: '2026-01-01T00:00:00Z',
     versions: overrides.versions ?? [
       {
-        id: '1',
+        id: '00000001-0000-4000-8001-000000000000',
         name: 'base',
         status: 'draft',
         agent_type: 'pipeline',
@@ -101,8 +101,8 @@ function detail(
       },
     ],
     version_details: {
-      id: '1',
-      application_id: '42',
+      id: '00000001-0000-4000-8001-000000000000',
+      application_id: '00000042-0000-4000-8001-000000000000',
       name: 'base',
       status: 'draft',
       agent_type: 'pipeline',
@@ -130,8 +130,8 @@ function detail(
  */
 const CATALOGUE = {
   items: [
-    { name: 'gpt-4o', display_name: 'GPT-4o', project_id: '9', default: true },
-    { name: 'qwen3.5', display_name: 'Qwen 3.5', project_id: '9' },
+    { name: 'gpt-4o', display_name: 'GPT-4o', project_id: '00000009-0000-4000-8001-000000000000', default: true },
+    { name: 'qwen3.5', display_name: 'Qwen 3.5', project_id: '00000009-0000-4000-8001-000000000000' },
   ],
   default_model_name: 'gpt-4o',
 };
@@ -227,8 +227,8 @@ describe('EditPipeline', () => {
     };
     server.use(getGetApplicationMockHandler(withGraph));
 
-    renderPipelinesRoute(withShell(<EditPipeline />), '/pipelines/all/42', {
-      projectId: '9',
+    renderPipelinesRoute(withShell(<EditPipeline />), '/pipelines/all/00000042-0000-4000-8001-000000000000', {
+      projectId: '00000009-0000-4000-8001-000000000000',
     });
 
     await waitFor(() => expect(usePipelineYamlStore.getState().yamlCode).toBe(graphYaml));
@@ -246,7 +246,7 @@ describe('EditPipeline', () => {
    */
   it('mounts the Triggers & schedules section in the real pipeline edit route', async () => {
     server.use(getGetApplicationMockHandler(detail()));
-    renderPipelinesRoute(withShell(<EditPipeline />), '/pipelines/all/42', { projectId: '9' });
+    renderPipelinesRoute(withShell(<EditPipeline />), '/pipelines/all/00000042-0000-4000-8001-000000000000', { projectId: '00000009-0000-4000-8001-000000000000' });
 
     const panel = within(await screen.findByTestId('edit-pipeline-configuration-panel'));
     expect(await panel.findByTestId('edit-pipeline-triggers-panel')).toBeInTheDocument();
@@ -258,8 +258,8 @@ describe('EditPipeline', () => {
 
   it('names the page after the pipeline in the shell title row once it loads', async () => {
     server.use(getGetApplicationMockHandler(detail()));
-    renderPipelinesRoute(withShell(<EditPipeline />), '/pipelines/all/42', {
-      projectId: '9',
+    renderPipelinesRoute(withShell(<EditPipeline />), '/pipelines/all/00000042-0000-4000-8001-000000000000', {
+      projectId: '00000009-0000-4000-8001-000000000000',
     });
 
     await waitFor(() => expect(screen.getByTestId('crumbs')).toHaveTextContent('My Pipeline'));
@@ -268,8 +268,8 @@ describe('EditPipeline', () => {
 
   it('mounts the real ConfigurationTab (GeneralFormPanel + a live EditorPanel/flow editor), not an empty placeholder', async () => {
     server.use(getGetApplicationMockHandler(detail()));
-    renderPipelinesRoute(withShell(<EditPipeline />), '/pipelines/all/42', {
-      projectId: '9',
+    renderPipelinesRoute(withShell(<EditPipeline />), '/pipelines/all/00000042-0000-4000-8001-000000000000', {
+      projectId: '00000009-0000-4000-8001-000000000000',
     });
 
     // `GeneralFormPanel`'s own `data-testid` (`features/pipelines/ui/GeneralFormPanel.tsx`) —
@@ -308,8 +308,8 @@ describe('EditPipeline', () => {
      * on its first render.
      */
     server.use(getGetApplicationMockHandler(detail()));
-    renderPipelinesRouteWithoutSocket(withShell(<EditPipeline />), '/pipelines/all/42', {
-      projectId: '9',
+    renderPipelinesRouteWithoutSocket(withShell(<EditPipeline />), '/pipelines/all/00000042-0000-4000-8001-000000000000', {
+      projectId: '00000009-0000-4000-8001-000000000000',
     });
 
     expect(await screen.findByTestId('edit-pipeline-configuration-tab-error')).toBeInTheDocument();
@@ -321,8 +321,8 @@ describe('EditPipeline', () => {
 
   it('shows the not-found state when the URL version is not in the versions list', async () => {
     server.use(getGetApplicationMockHandler(detail()));
-    renderPipelinesRoute(withShell(<EditPipeline />), '/pipelines/all/42/999', {
-      projectId: '9',
+    renderPipelinesRoute(withShell(<EditPipeline />), '/pipelines/all/00000042-0000-4000-8001-000000000000/00000999-0000-4000-8001-000000000000', {
+      projectId: '00000009-0000-4000-8001-000000000000',
     });
 
     // Same settle budget as the isFromCreation test below: on a loaded shard (the 4-CPU eng-runner pool took
@@ -332,14 +332,14 @@ describe('EditPipeline', () => {
 
   it('skips the not-found check when isFromCreation=true', async () => {
     server.use(getGetApplicationMockHandler(detail()));
-    const { router } = renderPipelinesRoute(withShell(<EditPipeline />), '/pipelines/all/42/999', { projectId: '9' });
+    const { router } = renderPipelinesRoute(withShell(<EditPipeline />), '/pipelines/all/00000042-0000-4000-8001-000000000000/00000999-0000-4000-8001-000000000000', { projectId: '00000009-0000-4000-8001-000000000000' });
     // A loaded CI shard took over the default 1 s to settle the first route
     // (EditPipeline flake on PR #1029); the outcome, not the speed, is the point.
     expect(await screen.findByText('Version not found', {}, { timeout: 10_000 })).toBeInTheDocument();
 
     await router.navigate({
       to: '/pipelines/$tab/$agentId/$version',
-      params: { tab: 'all', agentId: '42', version: '999' },
+      params: { tab: 'all', agentId: '00000042-0000-4000-8001-000000000000', version: '00000999-0000-4000-8001-000000000000' },
       search: { isFromCreation: 'true' },
       replace: true,
     });
@@ -350,8 +350,8 @@ describe('EditPipeline', () => {
 
   it('renders the Save/Discard bar once loaded', async () => {
     server.use(getGetApplicationMockHandler(detail()));
-    renderPipelinesRoute(withShell(<EditPipeline />), '/pipelines/all/42', {
-      projectId: '9',
+    renderPipelinesRoute(withShell(<EditPipeline />), '/pipelines/all/00000042-0000-4000-8001-000000000000', {
+      projectId: '00000009-0000-4000-8001-000000000000',
     });
 
     expect(await screen.findByTestId('pipeline-save-button')).toBeInTheDocument();
@@ -362,8 +362,8 @@ describe('EditPipeline', () => {
   it('issue 3396: Discard stays disabled until something changes, and the page stays mounted', async () => {
     server.use(getGetApplicationMockHandler(detail()));
     const user = userEvent.setup();
-    renderPipelinesRoute(withShell(<EditPipeline />), '/pipelines/all/42', {
-      projectId: '9',
+    renderPipelinesRoute(withShell(<EditPipeline />), '/pipelines/all/00000042-0000-4000-8001-000000000000', {
+      projectId: '00000009-0000-4000-8001-000000000000',
     });
 
     expect(await screen.findByTestId('discard-button')).toBeDisabled();
@@ -374,10 +374,10 @@ describe('EditPipeline', () => {
   });
 
   it('hides the Save/Discard bar for a read-only viewer of a public pipeline (viewing under the public project)', async () => {
-    setPublicProjectId('42');
+    setPublicProjectId('00000042-0000-4000-8001-000000000000');
     server.use(getGetApplicationMockHandler(detail()));
-    renderPipelinesRoute(withShell(<EditPipeline />), '/pipelines/latest/42', {
-      projectId: '42',
+    renderPipelinesRoute(withShell(<EditPipeline />), '/pipelines/latest/00000042-0000-4000-8001-000000000000', {
+      projectId: '00000042-0000-4000-8001-000000000000',
     });
 
     await screen.findByText('My Pipeline');
@@ -386,10 +386,10 @@ describe('EditPipeline', () => {
   });
 
   it('still renders the Save/Discard bar for the same pipeline when the selected project is NOT the public project', async () => {
-    setPublicProjectId('42');
+    setPublicProjectId('00000042-0000-4000-8001-000000000000');
     server.use(getGetApplicationMockHandler(detail()));
-    renderPipelinesRoute(withShell(<EditPipeline />), '/pipelines/all/42', {
-      projectId: '9',
+    renderPipelinesRoute(withShell(<EditPipeline />), '/pipelines/all/00000042-0000-4000-8001-000000000000', {
+      projectId: '00000009-0000-4000-8001-000000000000',
     });
 
     expect(await screen.findByTestId('pipeline-save-button')).toBeInTheDocument();
@@ -402,8 +402,8 @@ describe('EditPipeline', () => {
         HttpResponse.json({ error: 'not found' }, { status: 404 }),
       ),
     );
-    renderPipelinesRoute(withShell(<EditPipeline />), '/pipelines/all/999', {
-      projectId: '9',
+    renderPipelinesRoute(withShell(<EditPipeline />), '/pipelines/all/00000999-0000-4000-8001-000000000000', {
+      projectId: '00000009-0000-4000-8001-000000000000',
     });
 
     expect(await screen.findByText('Pipeline not found')).toBeInTheDocument();
@@ -413,8 +413,8 @@ describe('EditPipeline', () => {
 
   it('shows a save-error banner (instead of nothing) when a save attempt fails', async () => {
     server.use(getGetApplicationMockHandler(detail()));
-    renderPipelinesRoute(withShell(<EditPipeline />), '/pipelines/all/42', {
-      projectId: '9',
+    renderPipelinesRoute(withShell(<EditPipeline />), '/pipelines/all/00000042-0000-4000-8001-000000000000', {
+      projectId: '00000009-0000-4000-8001-000000000000',
     });
     const user = userEvent.setup();
 
@@ -431,8 +431,8 @@ describe('EditPipeline', () => {
 
   it('shows the server\'s own readable refusal when a pipeline save is refused for exceeding the size or node limits', async () => {
     server.use(getGetApplicationMockHandler(detail()));
-    renderPipelinesRoute(withShell(<EditPipeline />), '/pipelines/all/42', {
-      projectId: '9',
+    renderPipelinesRoute(withShell(<EditPipeline />), '/pipelines/all/00000042-0000-4000-8001-000000000000', {
+      projectId: '00000009-0000-4000-8001-000000000000',
     });
     const user = userEvent.setup();
 
@@ -456,8 +456,8 @@ describe('EditPipeline', () => {
    */
   it('mounts the model picker inside the configuration panel, showing the project default', async () => {
     server.use(getGetApplicationMockHandler(detail()));
-    renderPipelinesRoute(withShell(<EditPipeline />), '/pipelines/all/42', {
-      projectId: '9',
+    renderPipelinesRoute(withShell(<EditPipeline />), '/pipelines/all/00000042-0000-4000-8001-000000000000', {
+      projectId: '00000009-0000-4000-8001-000000000000',
     });
 
     await screen.findByTestId('edit-pipeline-configuration-panel');
@@ -474,11 +474,11 @@ describe('EditPipeline', () => {
     server.use(
       http.put('*/elitea_core/version/prompt_lib/:projectId/:applicationId/:versionId', async ({ request }) => {
         bodies.push((await request.json()) as Record<string, unknown>);
-        return HttpResponse.json({ id: '1', application_id: '42', name: 'base', status: 'draft' }, { status: 201 });
+        return HttpResponse.json({ id: '00000001-0000-4000-8001-000000000000', application_id: '00000042-0000-4000-8001-000000000000', name: 'base', status: 'draft' }, { status: 201 });
       }),
     );
-    renderPipelinesRoute(withShell(<EditPipeline />), '/pipelines/all/42', {
-      projectId: '9',
+    renderPipelinesRoute(withShell(<EditPipeline />), '/pipelines/all/00000042-0000-4000-8001-000000000000', {
+      projectId: '00000009-0000-4000-8001-000000000000',
     });
     const user = userEvent.setup();
 
@@ -504,32 +504,32 @@ describe('EditPipeline', () => {
           ...base.version_details,
           llm_settings: {
             model_name: 'qwen3.5',
-            model_project_id: 9,
+            model_project_id: '00000009-0000-4000-8001-000000000000',
             max_tokens: -1,
             temperature: 0.6,
           },
         },
       }),
     );
-    renderPipelinesRoute(withShell(<EditPipeline />), '/pipelines/all/42', {
-      projectId: '9',
+    renderPipelinesRoute(withShell(<EditPipeline />), '/pipelines/all/00000042-0000-4000-8001-000000000000', {
+      projectId: '00000009-0000-4000-8001-000000000000',
     });
 
     await screen.findByTestId('edit-pipeline-configuration-panel');
     expect(await configPanel().findByText('Qwen 3.5')).toBeVisible();
   });
 
-  it('sends a newly picked model in the version PUT body, with a NUMERIC model_project_id', async () => {
+  it('sends a newly picked model in the version PUT body, with the GUID as model_project_id', async () => {
     server.use(getGetApplicationMockHandler(detail()));
     const bodies: Record<string, unknown>[] = [];
     server.use(
       http.put('*/elitea_core/version/prompt_lib/:projectId/:applicationId/:versionId', async ({ request }) => {
         bodies.push((await request.json()) as Record<string, unknown>);
-        return HttpResponse.json({ id: '1', application_id: '42', name: 'base', status: 'draft' }, { status: 201 });
+        return HttpResponse.json({ id: '00000001-0000-4000-8001-000000000000', application_id: '00000042-0000-4000-8001-000000000000', name: 'base', status: 'draft' }, { status: 201 });
       }),
     );
-    renderPipelinesRoute(withShell(<EditPipeline />), '/pipelines/all/42', {
-      projectId: '9',
+    renderPipelinesRoute(withShell(<EditPipeline />), '/pipelines/all/00000042-0000-4000-8001-000000000000', {
+      projectId: '00000009-0000-4000-8001-000000000000',
     });
     const user = userEvent.setup();
 
@@ -541,8 +541,8 @@ describe('EditPipeline', () => {
     await waitFor(() => expect(bodies).toHaveLength(1));
     const settings = bodies[0]?.['llm_settings'] as Record<string, unknown> | undefined;
     expect(settings?.['model_name']).toBe('qwen3.5');
-    expect(settings?.['model_project_id']).toBe(9);
-    expect(typeof settings?.['model_project_id']).toBe('number');
+    expect(settings?.['model_project_id']).toBe('00000009-0000-4000-8001-000000000000');
+    expect(typeof settings?.['model_project_id']).toBe('string');
   }, testTimeout(20_000));
 
   it('leaves llm_settings off the PUT body for a version that names no model and was not re-pointed', async () => {
@@ -551,11 +551,11 @@ describe('EditPipeline', () => {
     server.use(
       http.put('*/elitea_core/version/prompt_lib/:projectId/:applicationId/:versionId', async ({ request }) => {
         bodies.push((await request.json()) as Record<string, unknown>);
-        return HttpResponse.json({ id: '1', application_id: '42', name: 'base', status: 'draft' }, { status: 201 });
+        return HttpResponse.json({ id: '00000001-0000-4000-8001-000000000000', application_id: '00000042-0000-4000-8001-000000000000', name: 'base', status: 'draft' }, { status: 201 });
       }),
     );
-    renderPipelinesRoute(withShell(<EditPipeline />), '/pipelines/all/42', {
-      projectId: '9',
+    renderPipelinesRoute(withShell(<EditPipeline />), '/pipelines/all/00000042-0000-4000-8001-000000000000', {
+      projectId: '00000009-0000-4000-8001-000000000000',
     });
     const user = userEvent.setup();
 
@@ -571,8 +571,8 @@ describe('EditPipeline', () => {
 
   it('arms the unsaved-changes guard when only the model is changed (#133)', async () => {
     server.use(getGetApplicationMockHandler(detail()));
-    renderPipelinesRoute(withShell(<EditPipeline />), '/pipelines/all/42', {
-      projectId: '9',
+    renderPipelinesRoute(withShell(<EditPipeline />), '/pipelines/all/00000042-0000-4000-8001-000000000000', {
+      projectId: '00000009-0000-4000-8001-000000000000',
     });
     const user = userEvent.setup();
 
@@ -607,7 +607,7 @@ describe('leaving the editor', () => {
       }),
     );
     const user = userEvent.setup();
-    const { router } = renderPipelinesRoute(withShell(<EditPipeline />), '/pipelines/all/42', { projectId: '9' });
+    const { router } = renderPipelinesRoute(withShell(<EditPipeline />), '/pipelines/all/00000042-0000-4000-8001-000000000000', { projectId: '00000009-0000-4000-8001-000000000000' });
 
     // Wait for the version seed, then simulate a canvas/YAML edit the way the
     // editor writes one — straight into the store the save path reads.
@@ -642,7 +642,7 @@ describe('leaving the editor', () => {
   it('dismissing the discard dialog stays on the edit page', async () => {
     server.use(getGetApplicationMockHandler(detail()));
     const user = userEvent.setup();
-    const { router } = renderPipelinesRoute(withShell(<EditPipeline />), '/pipelines/all/42', { projectId: '9' });
+    const { router } = renderPipelinesRoute(withShell(<EditPipeline />), '/pipelines/all/00000042-0000-4000-8001-000000000000', { projectId: '00000009-0000-4000-8001-000000000000' });
 
     // Discard is enabled only once something changed (issue 3396).
     await user.type(await screen.findByTestId('agent-name-input'), ' edited');
@@ -652,7 +652,7 @@ describe('leaving the editor', () => {
     const dialog = question.closest('[role="dialog"]') as HTMLElement;
     await user.click(within(dialog).getByRole('button', { name: 'Cancel' }));
 
-    expect(router.state.location.pathname).toBe('/pipelines/all/42');
+    expect(router.state.location.pathname).toBe('/pipelines/all/00000042-0000-4000-8001-000000000000');
   }, testTimeout(15_000));
 });
 
@@ -679,7 +679,7 @@ describe('talking to the pipeline', () => {
       // mock that pre-wraps lands DOUBLE-wrapped and the client reads
       // `conversation.id === undefined` — the #132 shape, from the other side.
       http.post('*/elitea_core/conversations/prompt_lib/:projectId', () =>
-        HttpResponse.json({ id: '7', name: 'My Pipeline' }, { status: 201 }),
+        HttpResponse.json({ id: '00000007-0000-4000-8001-000000000000', name: 'My Pipeline' }, { status: 201 }),
       ),
       http.post('*/elitea_core/participants/prompt_lib/:projectId/:conversationId', async ({ request, params }) => {
         participantBodies.push({
@@ -690,7 +690,7 @@ describe('talking to the pipeline', () => {
       }),
     );
     const user = userEvent.setup();
-    const { router } = renderPipelinesRoute(withShell(<EditPipeline />), '/pipelines/all/42', { projectId: '9' });
+    const { router } = renderPipelinesRoute(withShell(<EditPipeline />), '/pipelines/all/00000042-0000-4000-8001-000000000000', { projectId: '00000009-0000-4000-8001-000000000000' });
 
     await user.click(await screen.findByTestId('chat-with-pipeline-button', {}, { timeout: 5_000 }));
 
@@ -698,13 +698,13 @@ describe('talking to the pipeline', () => {
       expect(participantBodies).toHaveLength(1);
     });
     await waitFor(() => {
-      expect(router.state.location.pathname).toBe('/9/chat/7');
+      expect(router.state.location.pathname).toBe('/00000009-0000-4000-8001-000000000000/chat/00000007-0000-4000-8001-000000000000');
     });
     const captured = participantBodies[0] as {
       conversationId: string;
       body: readonly Record<string, unknown>[];
     };
-    expect(captured.conversationId).toBe('7');
+    expect(captured.conversationId).toBe('00000007-0000-4000-8001-000000000000');
     // TWO entries, user first: nothing server-side creates the user mapping
     // on the REST path, and the resolver's author join refuses a conversation
     // without it — the same pair the adhoc send posts. The id rides as a
@@ -716,8 +716,8 @@ describe('talking to the pipeline', () => {
     });
     expect(captured.body[1]).toMatchObject({
       entity_name: 'application',
-      entity_meta: { id: '42', project_id: '9' },
-      entity_settings: { version_id: '1', agent_type: 'pipeline' },
+      entity_meta: { id: '00000042-0000-4000-8001-000000000000', project_id: '00000009-0000-4000-8001-000000000000' },
+      entity_settings: { version_id: '00000001-0000-4000-8001-000000000000', agent_type: 'pipeline' },
     });
   }, testTimeout(15_000));
 
@@ -727,12 +727,12 @@ describe('talking to the pipeline', () => {
       http.post('*/elitea_core/conversations/prompt_lib/:projectId', () => HttpResponse.json({}, { status: 500 })),
     );
     const user = userEvent.setup();
-    const { router } = renderPipelinesRoute(withShell(<EditPipeline />), '/pipelines/all/42', { projectId: '9' });
+    const { router } = renderPipelinesRoute(withShell(<EditPipeline />), '/pipelines/all/00000042-0000-4000-8001-000000000000', { projectId: '00000009-0000-4000-8001-000000000000' });
 
     await user.click(await screen.findByTestId('chat-with-pipeline-button', {}, { timeout: 5_000 }));
 
     expect(await screen.findByText('Failed to open a chat with this pipeline.')).toBeInTheDocument();
-    expect(router.state.location.pathname).toBe('/pipelines/all/42');
+    expect(router.state.location.pathname).toBe('/pipelines/all/00000042-0000-4000-8001-000000000000');
   }, testTimeout(15_000));
 
   /**
@@ -757,7 +757,7 @@ describe('talking to the pipeline', () => {
     server.use(
       getGetApplicationMockHandler(detail()),
       http.post('*/elitea_core/conversations/prompt_lib/:projectId', () =>
-        HttpResponse.json({ id: '7', name: 'My Pipeline' }, { status: 201 }),
+        HttpResponse.json({ id: '00000007-0000-4000-8001-000000000000', name: 'My Pipeline' }, { status: 201 }),
       ),
       http.post('*/elitea_core/participants/prompt_lib/:projectId/:conversationId', () => HttpResponse.json([], { status: 200 })),
     );
@@ -771,8 +771,8 @@ describe('talking to the pipeline', () => {
         <EditPipeline />
         <NavBlockerDialog />
       </>,
-      '/pipelines/all/42',
-      { projectId: '9' },
+      '/pipelines/all/00000042-0000-4000-8001-000000000000',
+      { projectId: '00000009-0000-4000-8001-000000000000' },
     );
 
     await screen.findByTestId('edit-pipeline-configuration-panel');
@@ -789,7 +789,7 @@ describe('talking to the pipeline', () => {
     await waitFor(() => expect(screen.queryByTestId('nav-blocker-dialog')).not.toBeInTheDocument());
 
     // Still on the edit page — the guard did its job.
-    expect(router.state.location.pathname).toBe('/pipelines/all/42');
+    expect(router.state.location.pathname).toBe('/pipelines/all/00000042-0000-4000-8001-000000000000');
     // The button must recover rather than stay wedged on "Opening chat…"
     // forever. A short window is enough: nothing further is ever scheduled
     // to resolve the old code's stuck state, so if this hasn't flipped by
@@ -816,14 +816,14 @@ describe('talking to the pipeline', () => {
 describe('pipeline versioning', () => {
   const twoVersions = [
     {
-      id: '1',
+      id: '00000001-0000-4000-8001-000000000000',
       name: 'base',
       status: 'draft',
       agent_type: 'pipeline',
       created_at: '2026-01-01T00:00:00Z',
     },
     {
-      id: '2',
+      id: '00000002-0000-4000-8001-000000000000',
       name: 'v1',
       status: 'draft',
       agent_type: 'pipeline',
@@ -839,8 +839,8 @@ describe('pipeline versioning', () => {
 
   it('mounts the version bar on the editor page', async () => {
     server.use(getGetApplicationMockHandler(detail({ versions: twoVersions })));
-    renderPipelinesRoute(withShell(<EditPipeline />), '/pipelines/all/42', {
-      projectId: '9',
+    renderPipelinesRoute(withShell(<EditPipeline />), '/pipelines/all/00000042-0000-4000-8001-000000000000', {
+      projectId: '00000009-0000-4000-8001-000000000000',
     });
 
     // The dropdown shows the open version, and the write affordance is there.
@@ -880,10 +880,10 @@ describe('pipeline versioning', () => {
         ...base,
         version_details: { ...base.version_details, instructions: baseYaml },
       }),
-      http.get('*/elitea_core/version/prompt_lib/:projectId/:applicationId/2', () =>
+      http.get('*/elitea_core/version/prompt_lib/:projectId/:applicationId/00000002-0000-4000-8001-000000000000', () =>
         HttpResponse.json({
-          id: '2',
-          application_id: '42',
+          id: '00000002-0000-4000-8001-000000000000',
+          application_id: '00000042-0000-4000-8001-000000000000',
           name: 'v1',
           status: 'draft',
           agent_type: 'pipeline',
@@ -891,7 +891,7 @@ describe('pipeline versioning', () => {
         }),
       ),
     );
-    const { router } = renderPipelinesRoute(withShell(<EditPipeline />), '/pipelines/all/42', { projectId: '9' });
+    const { router } = renderPipelinesRoute(withShell(<EditPipeline />), '/pipelines/all/00000042-0000-4000-8001-000000000000', { projectId: '00000009-0000-4000-8001-000000000000' });
     const user = userEvent.setup();
 
     await screen.findByTestId('version-selector-trigger');
@@ -899,7 +899,7 @@ describe('pipeline versioning', () => {
 
     await pickVersion(user, /v1/);
 
-    await waitFor(() => expect(router.state.location.pathname).toBe('/pipelines/all/42/2'));
+    await waitFor(() => expect(router.state.location.pathname).toBe('/pipelines/all/00000042-0000-4000-8001-000000000000/00000002-0000-4000-8001-000000000000'));
     await waitFor(() => expect(usePipelineYamlStore.getState().yamlCode).toContain('Printer_2'));
     expect(usePipelineYamlStore.getState().yamlCode).not.toContain('Printer_1');
   }, testTimeout(20_000));
@@ -927,7 +927,7 @@ describe('pipeline versioning', () => {
       }),
       http.post('*/elitea_core/versions/prompt_lib/:projectId/:applicationId', async ({ request }) => {
         posts.push((await request.json()) as Record<string, unknown>);
-        return HttpResponse.json({ id: '3', application_id: '42', name: 'v2', status: 'draft' }, { status: 201 });
+        return HttpResponse.json({ id: '00000003-0000-4000-8001-000000000000', application_id: '00000042-0000-4000-8001-000000000000', name: 'v2', status: 'draft' }, { status: 201 });
       }),
       http.put('*/elitea_core/version/prompt_lib/:projectId/:applicationId/:versionId', async ({ request }) => {
         puts.push({
@@ -935,16 +935,16 @@ describe('pipeline versioning', () => {
           body: (await request.json()) as Record<string, unknown>,
         });
         return HttpResponse.json({
-          id: '3',
-          application_id: '42',
+          id: '00000003-0000-4000-8001-000000000000',
+          application_id: '00000042-0000-4000-8001-000000000000',
           name: 'v2',
           status: 'draft',
         });
       }),
-      http.get('*/elitea_core/version/prompt_lib/:projectId/:applicationId/3', () =>
+      http.get('*/elitea_core/version/prompt_lib/:projectId/:applicationId/00000003-0000-4000-8001-000000000000', () =>
         HttpResponse.json({
-          id: '3',
-          application_id: '42',
+          id: '00000003-0000-4000-8001-000000000000',
+          application_id: '00000042-0000-4000-8001-000000000000',
           name: 'v2',
           status: 'draft',
           agent_type: 'pipeline',
@@ -952,8 +952,8 @@ describe('pipeline versioning', () => {
         }),
       ),
     );
-    renderPipelinesRoute(withShell(<EditPipeline />), '/pipelines/all/42', {
-      projectId: '9',
+    renderPipelinesRoute(withShell(<EditPipeline />), '/pipelines/all/00000042-0000-4000-8001-000000000000', {
+      projectId: '00000009-0000-4000-8001-000000000000',
     });
     const user = userEvent.setup();
 
@@ -974,7 +974,7 @@ describe('pipeline versioning', () => {
     expect(posts[0]?.['meta']).toEqual({ step_limit: 25, internal_tools: [], notes: '' });
 
     await waitFor(() => expect(puts).toHaveLength(1));
-    expect(puts[0]?.url).toContain('/version/prompt_lib/9/42/3');
+    expect(puts[0]?.url).toContain('/version/prompt_lib/00000009-0000-4000-8001-000000000000/00000042-0000-4000-8001-000000000000/00000003-0000-4000-8001-000000000000');
     // The node id, not the seed string byte-for-byte — the editor re-dumps the
     // document it holds, and the claim under test is that the LIVE document
     // travelled, not that its formatting survived.
@@ -1002,10 +1002,10 @@ describe('pipeline versioning', () => {
         patched.push(request.url);
         return HttpResponse.json({ ok: true });
       }),
-      http.get('*/elitea_core/version/prompt_lib/:projectId/:applicationId/2', () =>
+      http.get('*/elitea_core/version/prompt_lib/:projectId/:applicationId/00000002-0000-4000-8001-000000000000', () =>
         HttpResponse.json({
-          id: '2',
-          application_id: '42',
+          id: '00000002-0000-4000-8001-000000000000',
+          application_id: '00000042-0000-4000-8001-000000000000',
           name: 'v1',
           status: 'draft',
           agent_type: 'pipeline',
@@ -1016,8 +1016,8 @@ describe('pipeline versioning', () => {
     // Opened on `v1`, not on `base`: `isSetDefaultDisabled` deliberately
     // refuses to pin `base` while no default is recorded, because `base` IS
     // the fallback in that state (`entities/version/model/selectors.ts:60`).
-    renderPipelinesRoute(withShell(<EditPipeline />), '/pipelines/all/42/2', {
-      projectId: '9',
+    renderPipelinesRoute(withShell(<EditPipeline />), '/pipelines/all/00000042-0000-4000-8001-000000000000/00000002-0000-4000-8001-000000000000', {
+      projectId: '00000009-0000-4000-8001-000000000000',
     });
     const user = userEvent.setup();
 
@@ -1026,7 +1026,7 @@ describe('pipeline versioning', () => {
     await user.click(await screen.findByRole('button', { name: 'Set as a default' }));
 
     await waitFor(() => expect(patched).toHaveLength(1));
-    expect(patched[0]).toContain('/default_version/prompt_lib/9/42/2');
+    expect(patched[0]).toContain('/default_version/prompt_lib/00000009-0000-4000-8001-000000000000/00000042-0000-4000-8001-000000000000/00000002-0000-4000-8001-000000000000');
 
     // The marker lives on the dropdown's own row, so the menu has to be
     // reopened to see it. It is REMEMBERED, not fetched: no response this app
@@ -1059,11 +1059,11 @@ describe('pipeline versioning', () => {
     const puts: Record<string, unknown>[] = [];
     server.use(
       getGetApplicationMockHandler(detail({ versions: twoVersions })),
-      http.get('*/elitea_core/version/prompt_lib/:projectId/:applicationId/2', ({ request }) => {
+      http.get('*/elitea_core/version/prompt_lib/:projectId/:applicationId/00000002-0000-4000-8001-000000000000', ({ request }) => {
         versionGets.push(request.url);
         return HttpResponse.json({
-          id: '2',
-          application_id: '42',
+          id: '00000002-0000-4000-8001-000000000000',
+          application_id: '00000042-0000-4000-8001-000000000000',
           name: 'v1',
           status: 'draft',
           agent_type: 'pipeline',
@@ -1084,15 +1084,15 @@ describe('pipeline versioning', () => {
         puts.push((await request.json()) as Record<string, unknown>);
         await delay(30);
         return HttpResponse.json({
-          id: '2',
-          application_id: '42',
+          id: '00000002-0000-4000-8001-000000000000',
+          application_id: '00000042-0000-4000-8001-000000000000',
           name: 'v1',
           status: 'draft',
         });
       }),
     );
-    renderPipelinesRoute(withShell(<EditPipeline />), '/pipelines/all/42/2', {
-      projectId: '9',
+    renderPipelinesRoute(withShell(<EditPipeline />), '/pipelines/all/00000042-0000-4000-8001-000000000000/00000002-0000-4000-8001-000000000000', {
+      projectId: '00000009-0000-4000-8001-000000000000',
     });
     const user = userEvent.setup();
 
@@ -1114,10 +1114,10 @@ describe('pipeline versioning', () => {
    * `canSaveNewVersion` is what makes the second half true.
    */
   it('keeps the selector but withholds Save As Version from a public-project viewer', async () => {
-    setPublicProjectId('9');
+    setPublicProjectId('00000009-0000-4000-8001-000000000000');
     server.use(getGetApplicationMockHandler(detail({ versions: twoVersions })));
-    renderPipelinesRoute(withShell(<EditPipeline />), '/pipelines/all/42', {
-      projectId: '9',
+    renderPipelinesRoute(withShell(<EditPipeline />), '/pipelines/all/00000042-0000-4000-8001-000000000000', {
+      projectId: '00000009-0000-4000-8001-000000000000',
     });
 
     expect(await screen.findByTestId('version-selector-trigger')).toBeVisible();
@@ -1147,7 +1147,7 @@ describe('pipeline versioning', () => {
         // `useRefetchPipelineAfterSave` watches for the true->false edge of
         // `isSaving`, and an instantly-answered PUT never produces one.
         await delay(60);
-        return HttpResponse.json({ id: '1', application_id: '42', name: 'base', status: 'draft' }, { status: 201 });
+        return HttpResponse.json({ id: '00000001-0000-4000-8001-000000000000', application_id: '00000042-0000-4000-8001-000000000000', name: 'base', status: 'draft' }, { status: 201 });
       }),
       http.get('*/elitea_core/application/prompt_lib/:projectId/:applicationId', async () => {
         refetches += 1;
@@ -1157,7 +1157,7 @@ describe('pipeline versioning', () => {
         return HttpResponse.json(detail());
       }),
     );
-    renderPipelinesRoute(withShell(<EditPipeline />), '/pipelines/all/42', { projectId: '9' });
+    renderPipelinesRoute(withShell(<EditPipeline />), '/pipelines/all/00000042-0000-4000-8001-000000000000', { projectId: '00000009-0000-4000-8001-000000000000' });
     const user = userEvent.setup();
 
     await screen.findByTestId('edit-pipeline-configuration-panel');
@@ -1204,12 +1204,12 @@ describe('the pipeline configuration form', () => {
     server.use(
       http.put('*/elitea_core/version/prompt_lib/:projectId/:applicationId/:versionId', async ({ request }) => {
         version.push((await request.json()) as Record<string, unknown>);
-        return HttpResponse.json({ id: '1', application_id: '42', name: 'base', status: 'draft' }, { status: 201 });
+        return HttpResponse.json({ id: '00000001-0000-4000-8001-000000000000', application_id: '00000042-0000-4000-8001-000000000000', name: 'base', status: 'draft' }, { status: 201 });
       }),
       http.put('*/elitea_core/application/prompt_lib/:projectId/:applicationId', async ({ request }) => {
         application.push((await request.json()) as Record<string, unknown>);
         return HttpResponse.json({
-          id: '42',
+          id: '00000042-0000-4000-8001-000000000000',
           name: 'My Pipeline',
           description: 'A helpful pipeline',
           icon: '',
@@ -1223,7 +1223,7 @@ describe('the pipeline configuration form', () => {
 
   it('renders the reference form sections — General, Welcome message, Tags, Information', async () => {
     server.use(getGetApplicationMockHandler(detail()));
-    renderPipelinesRoute(withShell(<EditPipeline />), '/pipelines/all/42', { projectId: '9' });
+    renderPipelinesRoute(withShell(<EditPipeline />), '/pipelines/all/00000042-0000-4000-8001-000000000000', { projectId: '00000009-0000-4000-8001-000000000000' });
 
     const panel = within(await screen.findByTestId('edit-pipeline-configuration-panel'));
     expect(await panel.findByTestId('agent-name-input')).toHaveValue('My Pipeline');
@@ -1253,7 +1253,7 @@ describe('the pipeline configuration form', () => {
   it('sends a renamed pipeline to the APPLICATION endpoint, not only the version one', async () => {
     server.use(getGetApplicationMockHandler(detail()));
     const bodies = captureSaveBodies();
-    renderPipelinesRoute(withShell(<EditPipeline />), '/pipelines/all/42', { projectId: '9' });
+    renderPipelinesRoute(withShell(<EditPipeline />), '/pipelines/all/00000042-0000-4000-8001-000000000000', { projectId: '00000009-0000-4000-8001-000000000000' });
     const user = userEvent.setup();
 
     const panel = within(await screen.findByTestId('edit-pipeline-configuration-panel'));
@@ -1278,7 +1278,7 @@ describe('the pipeline configuration form', () => {
   it('sends a typed welcome message in the version PUT body', async () => {
     server.use(getGetApplicationMockHandler(detail()));
     const bodies = captureSaveBodies();
-    renderPipelinesRoute(withShell(<EditPipeline />), '/pipelines/all/42', { projectId: '9' });
+    renderPipelinesRoute(withShell(<EditPipeline />), '/pipelines/all/00000042-0000-4000-8001-000000000000', { projectId: '00000009-0000-4000-8001-000000000000' });
     const user = userEvent.setup();
 
     const panel = within(await screen.findByTestId('edit-pipeline-configuration-panel'));
@@ -1302,7 +1302,7 @@ describe('the pipeline configuration form', () => {
     (pipeline.version_details as Record<string, unknown>)['tags'] = [{ name: 'operations' }];
     server.use(getGetApplicationMockHandler(pipeline));
     const bodies = captureSaveBodies();
-    renderPipelinesRoute(withShell(<EditPipeline />), '/pipelines/all/42', { projectId: '9' });
+    renderPipelinesRoute(withShell(<EditPipeline />), '/pipelines/all/00000042-0000-4000-8001-000000000000', { projectId: '00000009-0000-4000-8001-000000000000' });
     const user = userEvent.setup();
 
     const panel = within(await screen.findByTestId('edit-pipeline-configuration-panel'));
@@ -1316,7 +1316,7 @@ describe('the pipeline configuration form', () => {
   it('sends a newly typed tag by name, with no placeholder id', async () => {
     server.use(getGetApplicationMockHandler(detail()));
     const bodies = captureSaveBodies();
-    renderPipelinesRoute(withShell(<EditPipeline />), '/pipelines/all/42', { projectId: '9' });
+    renderPipelinesRoute(withShell(<EditPipeline />), '/pipelines/all/00000042-0000-4000-8001-000000000000', { projectId: '00000009-0000-4000-8001-000000000000' });
     const user = userEvent.setup();
 
     const panel = within(await screen.findByTestId('edit-pipeline-configuration-panel'));
@@ -1341,7 +1341,7 @@ describe('the pipeline configuration form', () => {
     versionDetails['meta'] = { step_limit: 40, internal_tools: ['attachments'], icon_meta: { id: 9 } };
     server.use(getGetApplicationMockHandler(withMeta));
     const bodies = captureSaveBodies();
-    renderPipelinesRoute(withShell(<EditPipeline />), '/pipelines/all/42', { projectId: '9' });
+    renderPipelinesRoute(withShell(<EditPipeline />), '/pipelines/all/00000042-0000-4000-8001-000000000000', { projectId: '00000009-0000-4000-8001-000000000000' });
     const user = userEvent.setup();
 
     await screen.findByTestId('edit-pipeline-configuration-panel');
@@ -1363,7 +1363,7 @@ describe('the pipeline configuration form', () => {
   it('never sends tools, and sends the editor notes at the top level', async () => {
     server.use(getGetApplicationMockHandler(detail()));
     const bodies = captureSaveBodies();
-    renderPipelinesRoute(withShell(<EditPipeline />), '/pipelines/all/42', { projectId: '9' });
+    renderPipelinesRoute(withShell(<EditPipeline />), '/pipelines/all/00000042-0000-4000-8001-000000000000', { projectId: '00000009-0000-4000-8001-000000000000' });
     const user = userEvent.setup();
 
     await screen.findByTestId('edit-pipeline-configuration-panel');
@@ -1377,7 +1377,7 @@ describe('the pipeline configuration form', () => {
 
   it('orders header controls as VersionBar -> SaveBar -> Actions', async () => {
     server.use(getGetApplicationMockHandler(detail()));
-    renderPipelinesRoute(withShell(<EditPipeline />), '/pipelines/all/42', { projectId: '9' });
+    renderPipelinesRoute(withShell(<EditPipeline />), '/pipelines/all/00000042-0000-4000-8001-000000000000', { projectId: '00000009-0000-4000-8001-000000000000' });
 
     const saveAsVersion = await screen.findByRole('button', { name: /save as version/i });
     const saveButton = await screen.findByTestId('pipeline-save-button');
@@ -1396,7 +1396,7 @@ describe('the pipeline configuration form', () => {
         { name: 'models.applications.fork.post', enabled: true },
       ]),
     );
-    renderPipelinesRoute(withShell(<EditPipeline />), '/pipelines/all/42', { projectId: '9' });
+    renderPipelinesRoute(withShell(<EditPipeline />), '/pipelines/all/00000042-0000-4000-8001-000000000000', { projectId: '00000009-0000-4000-8001-000000000000' });
 
     expect(await screen.findByTestId('pipeline-lifecycle-menu-button')).toBeInTheDocument();
     expect(await screen.findByRole('button', { name: 'Add node' })).toBeDisabled();
@@ -1405,9 +1405,9 @@ describe('the pipeline configuration form', () => {
   });
 
   it('disables Add node and withholds Test Pipeline / TestPanel for a public-project read-only viewer', async () => {
-    setPublicProjectId('9');
+    setPublicProjectId('00000009-0000-4000-8001-000000000000');
     server.use(getGetApplicationMockHandler(detail()));
-    renderPipelinesRoute(withShell(<EditPipeline />), '/pipelines/all/42', { projectId: '9' });
+    renderPipelinesRoute(withShell(<EditPipeline />), '/pipelines/all/00000042-0000-4000-8001-000000000000', { projectId: '00000009-0000-4000-8001-000000000000' });
 
     expect(await screen.findByRole('button', { name: 'Add node' })).toBeDisabled();
     expect(screen.queryByTestId('pipeline-test-button')).not.toBeInTheDocument();

@@ -4,6 +4,15 @@ package elitea.runtime.v1;
 
 option go_package = "github.com/elitea-ng/elitea-platform/libs/proto/gen/go/elitea/runtime/v1;runtimev1";
 
+// Object ids. The ids of projects, conversations, applications (agents and
+// pipelines), application versions, toolkits, skills, skill versions and agent
+// teams are GUIDs, and every field that holds one is a string in canonical
+// text form: 36 characters, lower case, dashes in place. Any other spelling,
+// a number, and the all-zero GUID are refused like an unknown id. "No object"
+// is the empty string, never 0 or the all-zero GUID. A digest, a signature or
+// a cache key that covers an id covers this text. The ids of users, messages,
+// message items, participants, buckets and notifications stay numbers.
+
 // DigestAlgorithmV1 is deliberately closed to SHA-256 for runtime protocol v1.
 enum DigestAlgorithmV1 {
   DIGEST_ALGORITHM_V1_UNSPECIFIED = 0;

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"testing"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/workspacechanges"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/workspacehandoff"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/workspaceruntime"
@@ -32,7 +33,7 @@ func TestRecordChangesOnlyForThePublishedTip(t *testing.T) {
 	snapshot := "5555555555555555555555555555555555555555"
 	tip := cloudSHA
 	handoffs := &fakeHandoffs{running: map[string]workspacehandoff.Handoff{
-		"exec": {ProjectID: 7, ConversationUUID: conversation, State: workspacestore.StateCloudRunning, Epoch: 2,
+		"exec": {ProjectID: objectids.ProjectIDFromTestNumber(7), ConversationUUID: conversation, State: workspacestore.StateCloudRunning, Epoch: 2,
 			RunningExecutionID: "exec", CloudSHA: &tip, HandoffSHA: &snapshot, LastSeq: 9},
 	}}
 	ref := workspaceruntime.ClaimRef{ExecutionID: "exec", ThreadUUID: conversation, Epoch: 2}

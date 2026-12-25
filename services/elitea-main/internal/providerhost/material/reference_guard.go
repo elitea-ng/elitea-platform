@@ -66,7 +66,7 @@ func (g ReferenceGuard) Wrap(next http.HandlerFunc) http.HandlerFunc {
 			return
 		}
 		r.Body = io.NopCloser(bytes.NewReader(data))
-		if code, refused := g.refusal(r, int32(project.Int64()), data); refused {
+		if code, refused := g.refusal(r, project, data); refused {
 			WriteError(w, http.StatusConflict, code.String()+": "+code.Sentence()+" "+code.Action())
 			return
 		}
@@ -74,20 +74,23 @@ func (g ReferenceGuard) Wrap(next http.HandlerFunc) http.HandlerFunc {
 	}
 }
 
+// nilToolkitText is the stored text of "no toolkit chosen yet".
+var nilToolkitText = objectids.ToolkitID{}.String()
+
 // refusal answers the registered refusal for a body whose invoking toolkit is
 // one of the guarded family without a usable reference.
-func (g ReferenceGuard) refusal(r *http.Request, project int32, data []byte) (faults.Code, bool) {
+func (g ReferenceGuard) refusal(r *http.Request, project objectids.ProjectID, data []byte) (faults.Code, bool) {
 	var envelope map[string]any
 	decoder := json.NewDecoder(bytes.NewReader(data))
 	decoder.UseNumber()
 	if decoder.Decode(&envelope) != nil {
 		return "", false
 	}
-	id, ok := RowIDOf(ObjectOf(envelope["configuration"])["application_id"])
+	id, ok := RowIDOf[objectids.ToolkitID](ObjectOf(envelope["configuration"])["application_id"])
 	if !ok {
 		return "", false
 	}
-	row, err := g.Toolkits.Get(r.Context(), objectids.ProjectIDFromInt64(int64(project)), objectids.ToolkitIDFromInt64(int64(id)))
+	row, err := g.Toolkits.Get(r.Context(), project, id)
 	if err != nil || !strings.EqualFold(row.Type, g.Family) {
 		return "", false
 	}
@@ -99,7 +102,7 @@ func (g ReferenceGuard) refusal(r *http.Request, project int32, data []byte) (fa
 	case nil:
 		return g.NotConfigured, true
 	case string:
-		if strings.TrimSpace(typed) == "" || strings.TrimSpace(typed) == "0" {
+		if strings.TrimSpace(typed) == "" || strings.TrimSpace(typed) == "0" || strings.TrimSpace(typed) == nilToolkitText {
 			return g.NotConfigured, true
 		}
 	case float64:
@@ -111,11 +114,11 @@ func (g ReferenceGuard) refusal(r *http.Request, project int32, data []byte) (fa
 			return g.NotConfigured, true
 		}
 	}
-	referenced, ok := RowIDOf(value)
+	referenced, ok := RowIDOf[objectids.ToolkitID](value)
 	if !ok {
 		return g.Unavailable, true
 	}
-	target, err := g.Toolkits.Get(r.Context(), objectids.ProjectIDFromInt64(int64(project)), objectids.ToolkitIDFromInt64(int64(referenced)))
+	target, err := g.Toolkits.Get(r.Context(), project, referenced)
 	if err != nil || !strings.EqualFold(target.Type, g.Target) {
 		// Gone, or another type: the same answer, and no word on whether a
 		// toolkit the caller cannot read exists.

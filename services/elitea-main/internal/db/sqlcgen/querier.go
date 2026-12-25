@@ -7,6 +7,7 @@ package sqlcgen
 import (
 	"context"
 
+	objectids "github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
@@ -96,13 +97,13 @@ type Querier interface {
 	// agents that is a silent misroute: the person wrote to "the agents" and a
 	// plain model answered. The start path reads this count and refuses such a
 	// start with `agent_target_required` instead of guessing.
-	CountConversationAgentParticipants(ctx context.Context, conversationUuid pgtype.UUID) (int32, error)
+	CountConversationAgentParticipants(ctx context.Context, conversationID objectids.ConversationID) (int32, error)
 	CountCurrentConfigurations(ctx context.Context, arg CountCurrentConfigurationsParams) (int64, error)
 	CountCurrentNotifications(ctx context.Context, arg CountCurrentNotificationsParams) (int64, error)
 	CountCurrentSharedConfigurations(ctx context.Context, arg CountCurrentSharedConfigurationsParams) (int64, error)
 	// Counts the rows ListProjectBucketsForTeardown lists: what project deletion
 	// still has to purge.
-	CountProjectBucketsForTeardown(ctx context.Context, projectID int64) (int64, error)
+	CountProjectBucketsForTeardown(ctx context.Context, projectID objectids.ProjectID) (int64, error)
 	CreateArtifactBucket(ctx context.Context, arg CreateArtifactBucketParams) (EliteaStorageBucket, error)
 	// id::text/RETURNING id::text: transfer_grants.id is a native uuid column;
 	// casting to text on both sides keeps the Go-side type a plain string,
@@ -154,7 +155,7 @@ type Querier interface {
 	// narrowing): a superset only ever costs a bounded wait that then falls through
 	// to the same answer, whereas restating those sub-clauses would put a third
 	// copy of the gate in the tree for them to drift apart.
-	CurrentConversationResponseSettling(ctx context.Context, conversationUuid pgtype.UUID) (bool, error)
+	CurrentConversationResponseSettling(ctx context.Context, conversationID objectids.ConversationID) (bool, error)
 	// The social access feature is optional. Return 0 when its override table is
 	// absent, including the older organization-only folder schema. Return 1 when
 	// the complete access projection exists. Return -1 when overrides exist
@@ -240,7 +241,7 @@ type Querier interface {
 	// system user of an active project, with its project role. Nothing here
 	// reads a token: authsvc.PurposeTokenMinter mints a new short-lived token
 	// for the identity it answers, so no stored row is signed again.
-	GetActiveProjectSystemIdentity(ctx context.Context, projectID int32) (GetActiveProjectSystemIdentityRow, error)
+	GetActiveProjectSystemIdentity(ctx context.Context, projectID objectids.ProjectID) (GetActiveProjectSystemIdentityRow, error)
 	GetActiveUserPrincipalByID(ctx context.Context, userID int32) (GetActiveUserPrincipalByIDRow, error)
 	GetAgentExecutionAdmissionByIdempotency(ctx context.Context, arg GetAgentExecutionAdmissionByIdempotencyParams) (GetAgentExecutionAdmissionByIdempotencyRow, error)
 	GetAgentExecutionTerminalNodeEvent(ctx context.Context, arg GetAgentExecutionTerminalNodeEventParams) (GetAgentExecutionTerminalNodeEventRow, error)
@@ -256,8 +257,8 @@ type Querier interface {
 	// notification recipient via centry.project.owner_id instead, the only
 	// existing project->user mapping that needs no new schema. See
 	// docs/plans/storage-migration-plan.md S14's note on this open question.
-	GetArtifactBucketOwningProjectUserID(ctx context.Context, id int32) (int32, error)
-	GetArtifactProjectStoragePolicy(ctx context.Context, projectID int64) (EliteaStorageProjectStoragePolicy, error)
+	GetArtifactBucketOwningProjectUserID(ctx context.Context, id objectids.ProjectID) (int32, error)
+	GetArtifactProjectStoragePolicy(ctx context.Context, projectID objectids.ProjectID) (EliteaStorageProjectStoragePolicy, error)
 	// Scoped by project_id, not just id: grant IDs are unguessable UUIDs, but
 	// every other artifact route requires a matching {projectID}, and this one
 	// should not be the exception that lets a caller commit a grant belonging
@@ -302,7 +303,7 @@ type Querier interface {
 	GetCurrentTenantSchema(ctx context.Context) (string, error)
 	// The unqualified table name is intentional. This query runs only inside an
 	// authorized project transaction whose local search_path is p_<project_id>.
-	GetCurrentToolkit(ctx context.Context, toolkitID int32) (EliteaTool, error)
+	GetCurrentToolkit(ctx context.Context, toolkitID objectids.ToolkitID) (EliteaTool, error)
 	GetDurableIndexResultArtifact(ctx context.Context, arg GetDurableIndexResultArtifactParams) (GetDurableIndexResultArtifactRow, error)
 	GetExpectedAgentExecutionHeader(ctx context.Context, arg GetExpectedAgentExecutionHeaderParams) (GetExpectedAgentExecutionHeaderRow, error)
 	GetExpectedIndexIngestHeader(ctx context.Context, arg GetExpectedIndexIngestHeaderParams) (GetExpectedIndexIngestHeaderRow, error)
@@ -452,6 +453,9 @@ type Querier interface {
 	// The audit rows of the central override (R0.6), served by the partial index
 	// of shared 0292. The person filter is the writer. The reason TEXT is not
 	// selected: the history shows the reason code only.
+	// The project is the GUID of a row written after the switch (shared 0432). A row
+	// from before it holds only the old number, which names no GUID here, so it is
+	// listed without a project.
 	ListAccessHistoryCentralOverrides(ctx context.Context, arg ListAccessHistoryCentralOverridesParams) ([]ListAccessHistoryCentralOverridesRow, error)
 	// One entry per elevation, at the time it was requested: that time never
 	// changes, so a page position stays valid while the elevation starts, ends and
@@ -467,12 +471,12 @@ type Querier interface {
 	// bound the period (from inclusive, to exclusive; -infinity and infinity when
 	// open). Each count takes the same filters without the position.
 	ListAccessHistoryRoleGrants(ctx context.Context, arg ListAccessHistoryRoleGrantsParams) ([]ListAccessHistoryRoleGrantsRow, error)
-	ListActiveCurrentProjectIDs(ctx context.Context, limitRows int32) ([]int32, error)
+	ListActiveCurrentProjectIDs(ctx context.Context, limitRows int32) ([]objectids.ProjectID, error)
 	ListActiveIndexIngestTarget(ctx context.Context, arg ListActiveIndexIngestTargetParams) ([]string, error)
 	// The hidden workspace bucket (ADR-0034 decision 3, shared/0168) is never
 	// listed, read or resolved by an artifact query: every artifact path answers
 	// it as absent.
-	ListArtifactBuckets(ctx context.Context, projectID int64) ([]EliteaStorageBucket, error)
+	ListArtifactBuckets(ctx context.Context, projectID objectids.ProjectID) ([]EliteaStorageBucket, error)
 	ListArtifactBucketsNeedingExpiryNotice(ctx context.Context, arg ListArtifactBucketsNeedingExpiryNoticeParams) ([]EliteaStorageBucket, error)
 	ListArtifactObjects(ctx context.Context, arg ListArtifactObjectsParams) ([]EliteaStorageObject, error)
 	// Required by S18's per-project byte-usage gauge: the retention sweeper
@@ -481,7 +485,7 @@ type Querier interface {
 	// service owns no "projects" table of its own (see elitea_storage.buckets'
 	// own project_id column, a bare BIGINT with no local FK) — the set of
 	// known projects is defined operationally as "has at least one bucket."
-	ListArtifactProjectIDsWithBuckets(ctx context.Context) ([]int64, error)
+	ListArtifactProjectIDsWithBuckets(ctx context.Context) ([]objectids.ProjectID, error)
 	// Read by the merge step once CountAttachmentChunks reaches total_chunks —
 	// ORDER BY chunk_index reconstructs the original byte stream regardless of
 	// arrival order, matching the legacy runtime's merge_chunks reading 0..total_chunks-1.
@@ -499,7 +503,7 @@ type Querier interface {
 	// The unqualified toolkit table is intentional. These queries execute only
 	// inside an authorized project transaction whose local search_path is the
 	// exact p_<project_id> tenant schema.
-	ListCurrentIndexScheduleProjects(ctx context.Context, arg ListCurrentIndexScheduleProjectsParams) ([]int32, error)
+	ListCurrentIndexScheduleProjects(ctx context.Context, arg ListCurrentIndexScheduleProjectsParams) ([]objectids.ProjectID, error)
 	ListCurrentIndexScheduleToolkits(ctx context.Context, arg ListCurrentIndexScheduleToolkitsParams) ([]ListCurrentIndexScheduleToolkitsRow, error)
 	ListCurrentModelConfigurations(ctx context.Context, arg ListCurrentModelConfigurationsParams) ([]ListCurrentModelConfigurationsRow, error)
 	// The caller's notifications whose sync_at stamp (shared 0144) is after the
@@ -509,7 +513,7 @@ type Querier interface {
 	// The caller's notification deletions after the cursor position.
 	ListCurrentNotificationTombstones(ctx context.Context, arg ListCurrentNotificationTombstonesParams) ([]ListCurrentNotificationTombstonesRow, error)
 	ListCurrentNotifications(ctx context.Context, arg ListCurrentNotificationsParams) ([]ListCurrentNotificationsRow, error)
-	ListCurrentProjectAuthors(ctx context.Context, projectID int32) ([]ListCurrentProjectAuthorsRow, error)
+	ListCurrentProjectAuthors(ctx context.Context, projectID objectids.ProjectID) ([]ListCurrentProjectAuthorsRow, error)
 	ListCurrentSharedConfigurations(ctx context.Context, arg ListCurrentSharedConfigurationsParams) ([]ListCurrentSharedConfigurationsRow, error)
 	// The unqualified table name is intentional. This query runs only inside an
 	// authorized project transaction whose local search_path is p_<project_id>.
@@ -550,7 +554,7 @@ type Querier interface {
 	// above hides the workspace bucket; deletion must not, or its objects leak and
 	// the step that counts what is left never reaches zero (#3530).
 	// CountProjectBucketsForTeardown below counts exactly this set.
-	ListProjectBucketsForTeardown(ctx context.Context, projectID int64) ([]EliteaStorageBucket, error)
+	ListProjectBucketsForTeardown(ctx context.Context, projectID objectids.ProjectID) ([]EliteaStorageBucket, error)
 	LoadIndexMetaInitializationWork(ctx context.Context, arg LoadIndexMetaInitializationWorkParams) (LoadIndexMetaInitializationWorkRow, error)
 	LoadMCPOAuthClient(ctx context.Context, arg LoadMCPOAuthClientParams) ([]byte, error)
 	LoadRuntimeAdmissionTiming(ctx context.Context, deadlineTtlMillis int64) (LoadRuntimeAdmissionTimingRow, error)
@@ -558,14 +562,14 @@ type Querier interface {
 	LockAgentExecutionPublication(ctx context.Context, arg LockAgentExecutionPublicationParams) (LockAgentExecutionPublicationRow, error)
 	LockCancelledNoAuthorityAgentExecutions(ctx context.Context, arg LockCancelledNoAuthorityAgentExecutionsParams) ([]LockCancelledNoAuthorityAgentExecutionsRow, error)
 	LockCancelledNoAuthorityToolkitExecuteReads(ctx context.Context, arg LockCancelledNoAuthorityToolkitExecuteReadsParams) ([]LockCancelledNoAuthorityToolkitExecuteReadsRow, error)
-	LockCurrentAgentConversation(ctx context.Context, conversationUuid pgtype.UUID) (int32, error)
+	LockCurrentAgentConversation(ctx context.Context, conversationID objectids.ConversationID) (objectids.ConversationID, error)
 	LockCurrentAgentResponseForTerminal(ctx context.Context, arg LockCurrentAgentResponseForTerminalParams) (int32, error)
 	// The unqualified configuration relation is intentional. These queries run
 	// only inside a tenant transaction whose local search_path was derived from an
 	// already authorized positive project identity.
 	LockCurrentConfigurationForMutation(ctx context.Context, arg LockCurrentConfigurationForMutationParams) (LockCurrentConfigurationForMutationRow, error)
-	LockCurrentIndexScheduleToolkit(ctx context.Context, toolkitID int32) (LockCurrentIndexScheduleToolkitRow, error)
-	LockCurrentIndexScheduleToolkitMeta(ctx context.Context, toolkitID int32) ([]byte, error)
+	LockCurrentIndexScheduleToolkit(ctx context.Context, toolkitID objectids.ToolkitID) (LockCurrentIndexScheduleToolkitRow, error)
+	LockCurrentIndexScheduleToolkitMeta(ctx context.Context, toolkitID objectids.ToolkitID) ([]byte, error)
 	LockExpiredNoAuthorityAgentExecutions(ctx context.Context, arg LockExpiredNoAuthorityAgentExecutionsParams) ([]LockExpiredNoAuthorityAgentExecutionsRow, error)
 	LockExpiredNoAuthorityToolkitAvailableToolsExecutions(ctx context.Context, arg LockExpiredNoAuthorityToolkitAvailableToolsExecutionsParams) ([]LockExpiredNoAuthorityToolkitAvailableToolsExecutionsRow, error)
 	// LockExpiredNoAuthorityToolkitCallToolExecutions reclaims the capacity a run
@@ -686,7 +690,7 @@ type Querier interface {
 	// contract, and silently reshaping stored content here would make the
 	// projection disagree with what the transcript renders.
 	ResolveCurrentAdhocTurn(ctx context.Context, arg ResolveCurrentAdhocTurnParams) (ResolveCurrentAdhocTurnRow, error)
-	ResolveCurrentApplicationNestingNode(ctx context.Context, applicationVersionID int32) (ResolveCurrentApplicationNestingNodeRow, error)
+	ResolveCurrentApplicationNestingNode(ctx context.Context, applicationVersionID objectids.ApplicationVersionID) (ResolveCurrentApplicationNestingNodeRow, error)
 	// A LEFT JOIN, and the WHERE below is what keeps it an inner one for every
 	// turn addressed at an agent in the conversation's OWN project.
 	//
@@ -801,7 +805,7 @@ type Querier interface {
 	// a named personal project wins only when the user has any project-role
 	// assignment; the system-user email fallback is considered only when that
 	// named project does not exist.
-	ResolveCurrentPersonalProjectID(ctx context.Context, userID int32) (int32, error)
+	ResolveCurrentPersonalProjectID(ctx context.Context, userID int32) (pgtype.UUID, error)
 	ResolveCurrentRegeneration(ctx context.Context, arg ResolveCurrentRegenerationParams) (ResolveCurrentRegenerationRow, error)
 	// Static pauses use the original command input and exact persisted response.
 	// Checkpoint state stays in the worker; this query carries only its public proof.
@@ -859,7 +863,7 @@ type Querier interface {
 	SumArtifactBucketBytes(ctx context.Context, bucketID int64) (int64, error)
 	// The workspace bucket does not count against the artifact quota (ADR-0034
 	// decision 3): its size is bounded by max_project_workspace_gb instead.
-	SumArtifactProjectBytes(ctx context.Context, projectID int64) (int64, error)
+	SumArtifactProjectBytes(ctx context.Context, projectID objectids.ProjectID) (int64, error)
 	SupersedePendingScheduledJobOccurrences(ctx context.Context, arg SupersedePendingScheduledJobOccurrencesParams) error
 	SupersedeScheduledJobRevision(ctx context.Context, arg SupersedeScheduledJobRevisionParams) error
 	TouchProvisionedAuthUser(ctx context.Context, arg TouchProvisionedAuthUserParams) (AuthCoreUser, error)

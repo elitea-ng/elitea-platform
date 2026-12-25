@@ -32,10 +32,10 @@ afterEach(() => {
 function baseInput(overrides: Partial<PipelineChatSwitchVersionInput> = {}): PipelineChatSwitchVersionInput {
   return {
     projectId: 'p1',
-    conversationId: 5,
+    conversationId: '00000005-0000-4000-8001-000000000000',
     participantId: 9,
     activeEntitySettings: { foo: 'bar' },
-    versionId: 42,
+    versionId: '00000042-0000-4000-8001-000000000000',
     variables: [{ name: 'x', value: '1' }],
     llmSettings: { model_name: 'gpt' },
     iconMeta: { url: 'icon.png' },
@@ -55,7 +55,7 @@ describe('usePipelineChatSwitchVersion', () => {
 
     expect(returned).toEqual({
       foo: 'bar',
-      version_id: 42,
+      version_id: '00000042-0000-4000-8001-000000000000',
       variables: [{ name: 'x', value: '1' }],
       llm_settings: { model_name: 'gpt' },
       icon_meta: { url: 'icon.png' },
@@ -74,7 +74,7 @@ describe('usePipelineChatSwitchVersion', () => {
       );
     });
 
-    expect(returned).toEqual({ version_id: 42, variables: [], llm_settings: {}, icon_meta: {} });
+    expect(returned).toEqual({ version_id: '00000042-0000-4000-8001-000000000000', variables: [], llm_settings: {}, icon_meta: {} });
   });
 
   it('sets error/errorMessage and returns undefined on failure', async () => {
@@ -107,8 +107,8 @@ describe('useAutoSwitchPipelineChatVersion', () => {
     );
     const onSwitched = () => {};
     renderHook(
-      (props: { versionId: number }) => useAutoSwitchPipelineChatVersion(baseInput({ versionId: props.versionId }), onSwitched),
-      { wrapper: createWrapper(), initialProps: { versionId: 42 } },
+      (props: { versionId: string }) => useAutoSwitchPipelineChatVersion(baseInput({ versionId: props.versionId }), onSwitched),
+      { wrapper: createWrapper(), initialProps: { versionId: '00000042-0000-4000-8001-000000000000' } },
     );
     await waitFor(() => expect(calls).toBe(0));
   });
@@ -123,12 +123,12 @@ describe('useAutoSwitchPipelineChatVersion', () => {
     );
     let switchedWith: unknown;
     const { rerender } = renderHook(
-      (props: { versionId: number }) =>
+      (props: { versionId: string }) =>
         useAutoSwitchPipelineChatVersion(baseInput({ versionId: props.versionId }), (settings) => (switchedWith = settings)),
-      { wrapper: createWrapper(), initialProps: { versionId: 42 } },
+      { wrapper: createWrapper(), initialProps: { versionId: '00000042-0000-4000-8001-000000000000' } },
     );
 
-    rerender({ versionId: 43 });
+    rerender({ versionId: '00000043-0000-4000-8001-000000000000' });
 
     await waitFor(() => expect(calls).toBe(1));
     await waitFor(() => expect(switchedWith).toBeDefined());
@@ -146,19 +146,19 @@ describe('useAutoSwitchPipelineChatVersion', () => {
       calls += 1;
     };
     const { rerender } = renderHook(
-      (props: { versionId: number }) =>
+      (props: { versionId: string }) =>
         useAutoSwitchPipelineChatVersion(
           baseInput({ versionId: props.versionId }),
           (settings) => (switchedWith = settings),
           onError,
         ),
-      { wrapper: createWrapper(), initialProps: { versionId: 42 } },
+      { wrapper: createWrapper(), initialProps: { versionId: '00000042-0000-4000-8001-000000000000' } },
     );
 
-    rerender({ versionId: 43 });
+    rerender({ versionId: '00000043-0000-4000-8001-000000000000' });
 
     // The failed PUT must NOT leave entitySettings stuck on the old version's values.
-    await waitFor(() => expect(switchedWith).toMatchObject({ version_id: 43 }));
+    await waitFor(() => expect(switchedWith).toMatchObject({ version_id: '00000043-0000-4000-8001-000000000000' }));
     await waitFor(() => expect(calls).toBe(1));
   });
 
@@ -172,9 +172,9 @@ describe('useAutoSwitchPipelineChatVersion', () => {
     );
     let switchedWith: unknown;
     let errorCalls = 0;
-    const initialProps: { versionId: number | undefined } = { versionId: 42 };
+    const initialProps: { versionId: string | undefined } = { versionId: '00000042-0000-4000-8001-000000000000' };
     const { rerender } = renderHook(
-      (props: { versionId: number | undefined }) =>
+      (props: { versionId: string | undefined }) =>
         useAutoSwitchPipelineChatVersion(
           baseInput({ versionId: props.versionId }),
           (settings) => (switchedWith = settings),
@@ -197,14 +197,14 @@ describe('useAutoSwitchPipelineChatVersion', () => {
 
     // Once the conversation reset settles and the real version id resolves again, this must be
     // treated like the very first mount -- no switch fired for the version already active.
-    rerender({ versionId: 43 });
+    rerender({ versionId: '00000043-0000-4000-8001-000000000000' });
     await new Promise((resolve) => setTimeout(resolve, 20));
     expect(calls).toBe(0);
     expect(switchedWith).toBeUndefined();
 
     // A genuine subsequent switch still works correctly after all this.
-    rerender({ versionId: 44 });
+    rerender({ versionId: '00000044-0000-4000-8001-000000000000' });
     await waitFor(() => expect(calls).toBe(1));
-    await waitFor(() => expect(switchedWith).toMatchObject({ version_id: 44 }));
+    await waitFor(() => expect(switchedWith).toMatchObject({ version_id: '00000044-0000-4000-8001-000000000000' }));
   });
 });

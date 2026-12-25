@@ -344,7 +344,7 @@ export function useAIContentGenerationStreaming(
         setIsGenerating(true);
         armSafetyTimeout(streamId);
 
-        const result = await generateContentStreaming(projectId as string | number, socketClient.socket.id as string, {
+        const result = await generateContentStreaming(projectId as string, socketClient.socket.id as string, {
           message_id: crypto.randomUUID(),
           stream_id: streamId,
           user_input: fullPrompt,

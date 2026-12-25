@@ -7,13 +7,11 @@ import (
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
-// The snapshot carries int32 ids because id, project_id and author_id are
-// INTEGER columns. The project id reaches configurationAdmissionSnapshot from
-// the request path through strconv.Atoi, which accepts every value an `int`
-// holds, so a value above math.MaxInt32 truncates in the int32 conversion
-// (CodeQL go/incorrect-integer-conversion). snapshot.ProjectID is the
-// project_id the status write compares in its WHERE clause, so a truncated
-// value points that write at another project.
+// The snapshot carries int32 ids because id and author_id are INTEGER columns.
+// An id above math.MaxInt32 truncates in the int32 conversion (CodeQL
+// go/incorrect-integer-conversion); the project id is a GUID since ADR-0068
+// and cannot truncate, so only the nil project id is refused. The snapshot's
+// project_id is what the status write compares in its WHERE clause.
 func TestConfigurationAdmissionSnapshotRefusesAnIDNoRowCanHold(t *testing.T) {
 	t.Parallel()
 
@@ -22,8 +20,7 @@ func TestConfigurationAdmissionSnapshotRefusesAnIDNoRowCanHold(t *testing.T) {
 		id        int
 		projectID int
 	}{
-		{name: "a project id above the column", id: 7, projectID: math.MaxInt32 + 1},
-		{name: "a project id below the column", id: 7, projectID: 0},
+		{name: "the nil project id", id: 7, projectID: 0},
 		{name: "a row id above the column", id: math.MaxInt32 + 1, projectID: 3},
 		{name: "a row id below the column", id: 0, projectID: 3},
 	} {
@@ -31,10 +28,10 @@ func TestConfigurationAdmissionSnapshotRefusesAnIDNoRowCanHold(t *testing.T) {
 			t.Parallel()
 
 			snapshot, ok := configurationAdmissionSnapshot(
-				testCase.id, "u", objectids.ProjectIDFromInt64(int64(testCase.projectID)), "t", "open_ai", "ai_credentials", nil, nil,
+				testCase.id, "u", objectids.ProjectIDFromTestNumber(uint64(testCase.projectID)), "t", "open_ai", "ai_credentials", nil, nil,
 			)
 			if ok {
-				t.Fatalf("id %d project %d was admitted as id %d project %d",
+				t.Fatalf("id %d project %v was admitted as id %d project %v",
 					testCase.id, testCase.projectID, snapshot.ID, snapshot.ProjectID)
 			}
 		})
@@ -47,13 +44,13 @@ func TestConfigurationAdmissionSnapshotKeepsAnIDTheColumnHolds(t *testing.T) {
 
 	author := 11
 	snapshot, ok := configurationAdmissionSnapshot(
-		math.MaxInt32, "u", 3, "t", "open_ai", "ai_credentials", nil, &author,
+		math.MaxInt32, "u", objectids.ProjectIDFromTestNumber(3), "t", "open_ai", "ai_credentials", nil, &author,
 	)
 	if !ok {
 		t.Fatal("an id the column holds was refused")
 	}
-	if snapshot.ID != math.MaxInt32 || snapshot.ProjectID != 3 {
-		t.Errorf("snapshot = (id %d, project %d), want (id %d, project 3)",
+	if snapshot.ID != math.MaxInt32 || snapshot.ProjectID != objectids.ProjectIDFromTestNumber(3) {
+		t.Errorf("snapshot = (id %d, project %v), want (id %d, project 3)",
 			snapshot.ID, snapshot.ProjectID, int32(math.MaxInt32))
 	}
 	if snapshot.AuthorID == nil || *snapshot.AuthorID != 11 {
@@ -73,7 +70,7 @@ func TestConfigurationAdmissionSnapshotDropsAnAuthorTheColumnCannotHold(t *testi
 
 	for _, author := range []int{math.MaxInt32 + 1, 0, -1} {
 		snapshot, ok := configurationAdmissionSnapshot(
-			7, "u", 3, "t", "open_ai", "ai_credentials", nil, &author,
+			7, "u", objectids.ProjectIDFromTestNumber(3), "t", "open_ai", "ai_credentials", nil, &author,
 		)
 		if !ok {
 			t.Fatalf("author %d dropped the whole admission decision", author)

@@ -5,8 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"math"
-	"strconv"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -64,7 +62,7 @@ func (s *BrowserRuntimeSources) WorkerEgressProjectEntries(ctx context.Context, 
 // no row (or no tenant table) has the cloud browser off. An undecodable row
 // is an error, never "off" or "on".
 func (s *BrowserRuntimeSources) BrowserProjectSetting(ctx context.Context, projectID objectids.ProjectID) (browserruntime.ProjectSetting, error) {
-	schema, err := tenantSchema(strconv.FormatInt(projectID.Int64(), 10))
+	schema, err := tenantSchema(projectID.String())
 	if err != nil {
 		return browserruntime.ProjectSetting{}, err
 	}
@@ -98,8 +96,8 @@ SELECT data FROM %s.configuration WHERE type = $1 ORDER BY id LIMIT 1`, schema),
 // (project_id, occurred_at). A database without the ledger table has no
 // usage.
 func (s *BrowserRuntimeSources) BrowserSecondsSince(ctx context.Context, projectID objectids.ProjectID, since time.Time) (int64, error) {
-	if projectID <= 0 || projectID > math.MaxInt32 {
-		return 0, fmt.Errorf("browser: project %d is out of range", projectID)
+	if !projectID.Valid() {
+		return 0, fmt.Errorf("browser: project %s is out of range", projectID)
 	}
 	var used int64
 	err := s.pool.QueryRow(ctx, `
@@ -110,7 +108,7 @@ WHERE project_id = $1
   AND operation = 'tool'
   AND provider = 'browser'
   AND model = 'engine_seconds'
-  AND units > 0`, int32(projectID), since).Scan(&used)
+  AND units > 0`, projectID, since).Scan(&used)
 	if undefinedColumnOrTable(err) {
 		return 0, nil
 	}

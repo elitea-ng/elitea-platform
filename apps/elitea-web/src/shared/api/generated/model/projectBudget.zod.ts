@@ -45,7 +45,7 @@ import { BudgetState } from "./budgetState.zod";
 
 export const ProjectBudget = zod
   .object({
-    project_id: zod.int(),
+    project_id: zod.uuid(),
     budget_period: zod
       .enum(["monthly"])
       .describe(

@@ -18,8 +18,7 @@ import (
 	"encoding/json"
 	"encoding/pem"
 	"errors"
-
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
+	"github.com/google/uuid"
 	"io"
 	"math/big"
 	"net"
@@ -280,9 +279,9 @@ func TestCEFMappingMatchesTheSchemaReference(t *testing.T) {
 		}
 	}
 	ten := int64(10)
-	project := objectids.ProjectID(42)
+	project := uuid.MustParse("6f1d4a52-2c3b-4e8a-9d57-0a1b2c3d4e5f")
 	full := Event{Time: "2026-12-12T09:00:00Z", EventID: "e1", EventType: "security_signal.access.authn_failed", Source: SourceSecuritySignal,
-		Action: "signin", Outcome: OutcomeDeny, DeliverySeq: &ten, Tenant: Tenant{ProjectID: &project},
+		Action: "signin", Outcome: OutcomeDeny, DeliverySeq: &ten, Tenant: TenantOfGUID(project),
 		Actor:       Actor{Type: "user", ID: "user:7", Email: "a@acme.example"},
 		Target:      &Target{Type: "project", ID: "42"},
 		Signal:      &Signal{Type: "access.authn_failed", Category: "access", Severity: "high", Disposition: "refused", API: "/api/v2/x", ClientAddress: "203.0.113.0/24"},

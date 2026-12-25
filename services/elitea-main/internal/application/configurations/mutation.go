@@ -906,7 +906,7 @@ func normalizeCurrentConfigurationTitle(value string) (string, error) {
 }
 
 func validateCurrentMutationIdentity(ctx context.Context, projectID objectids.ProjectID, authorID int32) error {
-	if ctx == nil || projectID <= 0 || authorID <= 0 {
+	if ctx == nil || !projectID.Valid() || authorID <= 0 {
 		return currentMutationFieldError(CurrentConfigurationMutationInvalid, "identity")
 	}
 	return ctx.Err()

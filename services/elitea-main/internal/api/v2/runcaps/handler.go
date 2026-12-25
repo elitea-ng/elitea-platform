@@ -71,9 +71,9 @@ func (h *Handler) Grant(w http.ResponseWriter, r *http.Request) {
 		apierr.WriteStatus(w, http.StatusServiceUnavailable, "database unavailable")
 		return
 	}
-	projectID, err := objectids.ParseProjectID32(chi.URLParam(r, "projectID"))
-	if err != nil || !projectID.Valid() {
-		apierr.WriteStatus(w, http.StatusBadRequest, "invalid project id")
+	projectID, ok := objectids.Param[objectids.ProjectID](chi.URLParam(r, "projectID"))
+	if !ok {
+		apierr.WriteStatus(w, http.StatusNotFound, "project not found")
 		return
 	}
 	principal, _ := auth.UserFromContext(r.Context())

@@ -146,7 +146,7 @@ export type listMicrosoftAppOffersResponse =
   listMicrosoftAppOffersResponseSuccess | listMicrosoftAppOffersResponseError;
 
 export const getListMicrosoftAppOffersUrl = (
-  projectId: number,
+  projectId: string,
   params: ListMicrosoftAppOffersParams,
 ) => {
   const normalizedParams = new URLSearchParams();
@@ -169,7 +169,7 @@ export const getListMicrosoftAppOffersUrl = (
  * @summary List the Default apps a credential form may offer
  */
 export const listMicrosoftAppOffers = async (
-  projectId: number,
+  projectId: string,
   params: ListMicrosoftAppOffersParams,
   options?: Parameters<typeof eliteaFetch>[1],
 ): Promise<listMicrosoftAppOffersResponse> => {
@@ -183,7 +183,7 @@ export const listMicrosoftAppOffers = async (
 };
 
 export const getListMicrosoftAppOffersQueryKey = (
-  projectId: number,
+  projectId: string,
   params?: ListMicrosoftAppOffersParams,
 ) => {
   return [
@@ -196,7 +196,7 @@ export const getListMicrosoftAppOffersQueryOptions = <
   TData = Awaited<ReturnType<typeof listMicrosoftAppOffers>>,
   TError = MicrosoftAppError | N401Response | N403Response,
 >(
-  projectId: number,
+  projectId: string,
   params: ListMicrosoftAppOffersParams,
   options?: {
     query?: Partial<
@@ -242,7 +242,7 @@ export function useListMicrosoftAppOffers<
   TData = Awaited<ReturnType<typeof listMicrosoftAppOffers>>,
   TError = MicrosoftAppError | N401Response | N403Response,
 >(
-  projectId: number,
+  projectId: string,
   params: ListMicrosoftAppOffersParams,
   options: {
     query: Partial<
@@ -270,7 +270,7 @@ export function useListMicrosoftAppOffers<
   TData = Awaited<ReturnType<typeof listMicrosoftAppOffers>>,
   TError = MicrosoftAppError | N401Response | N403Response,
 >(
-  projectId: number,
+  projectId: string,
   params: ListMicrosoftAppOffersParams,
   options?: {
     query?: Partial<
@@ -298,7 +298,7 @@ export function useListMicrosoftAppOffers<
   TData = Awaited<ReturnType<typeof listMicrosoftAppOffers>>,
   TError = MicrosoftAppError | N401Response | N403Response,
 >(
-  projectId: number,
+  projectId: string,
   params: ListMicrosoftAppOffersParams,
   options?: {
     query?: Partial<
@@ -322,7 +322,7 @@ export function useListMicrosoftAppOffers<
   TData = Awaited<ReturnType<typeof listMicrosoftAppOffers>>,
   TError = MicrosoftAppError | N401Response | N403Response,
 >(
-  projectId: number,
+  projectId: string,
   params: ListMicrosoftAppOffersParams,
   options?: {
     query?: Partial<

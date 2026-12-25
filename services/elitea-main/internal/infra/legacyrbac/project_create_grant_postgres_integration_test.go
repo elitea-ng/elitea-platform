@@ -116,7 +116,7 @@ func TestProjectCreateGrantDoesNotLeakIntoProjectScope(t *testing.T) {
 	resolver := legacyrbac.NewPostgresResolver(pool)
 
 	resolution, err := resolver.ResolvePermissions(
-		context.Background(), auth.User{ID: "1", UserID: "1", CredentialKind: auth.CredentialKindSession}, auth.PermissionModeDefault, "1")
+		context.Background(), auth.User{ID: "1", UserID: "1", CredentialKind: auth.CredentialKindSession}, auth.PermissionModeDefault, "00000000-0000-0000-0000-000000000001")
 	if err != nil {
 		t.Fatal(err)
 	}

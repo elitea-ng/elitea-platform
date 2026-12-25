@@ -43,7 +43,7 @@ describe('PrivatePipelinesList', () => {
     server.use(
       getListApplicationsMockHandler(
         applications([
-          { id: '1', name: 'Draft Pipeline', status: 'draft' },
+          { id: '00000001-0000-4000-8001-000000000000', name: 'Draft Pipeline', status: 'draft' },
           { id: '2', name: 'Published Pipeline', status: 'published' },
         ]),
       ),
@@ -80,7 +80,7 @@ describe('PrivatePipelinesList', () => {
       getListApplicationsMockHandler((info) => {
         seenQueryValues.push(new URL(info.request.url).searchParams.get('query'));
         return applications([
-          { id: '1', name: 'Alpha Pipeline', status: 'draft' },
+          { id: '00000001-0000-4000-8001-000000000000', name: 'Alpha Pipeline', status: 'draft' },
           { id: '2', name: 'Beta Pipeline', status: 'draft' },
         ]);
       }),
@@ -99,7 +99,7 @@ describe('PrivatePipelinesList', () => {
   });
 
   it('navigates to the pipeline detail route when a row is clicked, using the current :tab param', async () => {
-    server.use(getListApplicationsMockHandler(applications([{ id: '7', name: 'My Pipeline', status: 'draft' }])));
+    server.use(getListApplicationsMockHandler(applications([{ id: '00000007-0000-4000-8001-000000000000', name: 'My Pipeline', status: 'draft' }])));
     const user = userEvent.setup();
     const { router } = renderPipelinesRoute(
       <PrivatePipelinesList cardContentType="all" />,
@@ -109,7 +109,7 @@ describe('PrivatePipelinesList', () => {
 
     await user.click(await screen.findByText('My Pipeline'));
 
-    await waitFor(() => expect(router.state.location.pathname).toBe('/pipelines/all/7'));
+    await waitFor(() => expect(router.state.location.pathname).toBe('/pipelines/all/00000007-0000-4000-8001-000000000000'));
   });
 
   /** The same server-side tag filter `pages/agents` sends (issue 841). */
@@ -118,7 +118,7 @@ describe('PrivatePipelinesList', () => {
     server.use(
       getListApplicationsMockHandler((info) => {
         seenTagValues.push(new URL(info.request.url).searchParams.get('tags'));
-        return applications([{ id: '1', name: 'Tagged Pipeline', status: 'draft', tags: ['finance'] }]);
+        return applications([{ id: '00000001-0000-4000-8001-000000000000', name: 'Tagged Pipeline', status: 'draft', tags: ['finance'] }]);
       }),
     );
     renderPipelinesRoute(

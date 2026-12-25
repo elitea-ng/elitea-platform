@@ -41,7 +41,7 @@ import type { SuggestedResource } from '../../lib/agentDraft';
 export interface SuggestionItemProps {
   readonly item: SuggestedResource;
   readonly checked: boolean;
-  readonly onToggle: (id: number | string) => void;
+  readonly onToggle: (id: string) => void;
   readonly entityType: 'toolkit' | 'mcp' | 'pipeline' | 'agent' | 'skill';
 }
 

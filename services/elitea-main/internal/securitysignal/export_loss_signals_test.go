@@ -4,6 +4,8 @@ import (
 	"slices"
 	"testing"
 	"time"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 // One loss row is one platform.export_degraded with a stable event id and
@@ -20,7 +22,7 @@ func TestDeriveExportLoss(t *testing.T) {
 		t.Fatal("two loss rows share an event id")
 	}
 	want := []string{"reason:expired_unexported", "sink:webhook", "stream:admin_audit", "rows:7"}
-	if in.Type != TypeExportDegraded || in.ProjectID != 0 || !slices.Equal(in.Labels, want) || in.Disposition != DispositionObserved {
+	if in.Type != TypeExportDegraded || in.ProjectID != objectids.ProjectIDFromTestNumber(uint64(0)) || !slices.Equal(in.Labels, want) || in.Disposition != DispositionObserved {
 		t.Fatalf("input %+v", in)
 	}
 	if _, ok := Builtin().Lookup(in.Type); !ok {

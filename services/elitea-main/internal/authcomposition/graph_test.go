@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	browserapi "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/browserauth"
@@ -103,7 +104,7 @@ func TestDerivedPoliciesPreserveTypedBaselineAndSecurityCorrections(t *testing.T
 	config := parsedValidConfig(t)
 	policy := provisioningPolicy(config.Identity)
 	if len(policy.InitialGlobalAdmins) != 1 || policy.InitialGlobalAdmins[0] != "admin" ||
-		policy.ProjectEnrollment.ProjectID != 1 || policy.ProjectEnrollment.AllowedDomains != "centry.user" ||
+		policy.ProjectEnrollment.ProjectID != objectids.ProjectIDFromTestNumber(1) || policy.ProjectEnrollment.AllowedDomains != "centry.user" ||
 		len(policy.ProjectEnrollment.AdditionalGlobalAdminRoles) != 7 {
 		t.Fatalf("unexpected provisioning policy: %+v", policy)
 	}
@@ -112,7 +113,7 @@ func TestDerivedPoliciesPreserveTypedBaselineAndSecurityCorrections(t *testing.T
 	if policy.InitialGlobalAdmins[0] != "admin" || policy.ProjectEnrollment.AdditionalGlobalAdminRoles[0] != "system" {
 		t.Fatalf("provisioning policy aliases config: %+v", policy)
 	}
-	if disabled := provisioningPolicy(IdentityConfig{InitialGlobalAdmins: []string{}}); disabled.ProjectEnrollment.ProjectID != 0 {
+	if disabled := provisioningPolicy(IdentityConfig{InitialGlobalAdmins: []string{}}); disabled.ProjectEnrollment.ProjectID.Valid() {
 		t.Fatalf("disabled enrollment became active: %+v", disabled)
 	}
 

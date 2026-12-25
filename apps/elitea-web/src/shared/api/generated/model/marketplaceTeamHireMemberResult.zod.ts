@@ -45,10 +45,8 @@ import * as zod from "zod";
 export const MarketplaceTeamHireMemberResult = zod
   .object({
     position: zod.int(),
-    application_id: zod.string(),
-    version_id: zod
-      .string()
-      .describe("The project agent version the team pins."),
+    application_id: zod.uuid(),
+    version_id: zod.uuid().describe("The project agent version the team pins."),
     reused: zod
       .boolean()
       .describe(

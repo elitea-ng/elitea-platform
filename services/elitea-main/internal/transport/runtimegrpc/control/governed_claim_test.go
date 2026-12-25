@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	runtimev1 "github.com/elitea-ng/elitea-platform/libs/proto/gen/go/elitea/runtime/v1"
 	"google.golang.org/protobuf/proto"
 
@@ -39,7 +40,7 @@ func governedClaimRequest(t *testing.T, contentID func(executionID string) strin
 	_, ref, err := securitycontext.Context{
 		PolicyRevisionID: "2026-10-r1",
 		PolicyDigest:     runtimedomain.SHA256([]byte("policy")),
-		TenantProjectID:  42,
+		TenantProjectID:  objectids.ProjectIDFromTestNumber(42),
 		IssuedAt:         time.UnixMilli(1_790_000_000_000).UTC(),
 	}.Marshal(command.GetExecutionId())
 	if err != nil {

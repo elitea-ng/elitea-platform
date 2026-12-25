@@ -52,10 +52,9 @@ interface RawPublicProject {
   readonly public_project_id?: unknown;
 }
 
-/** Accepts the number the server sends, a numeric string and a GUID, and nothing else. */
+/** Accepts a GUID and nothing else; an old number reads as no project. */
 function normalisePublicProjectId(raw: unknown): string {
-  const id = parseObjectId(raw);
-  return id === null ? '' : String(id);
+  return parseObjectId(raw) ?? '';
 }
 
 /** The build-time copy in `config.js`, or `''` when the config never resolved. */

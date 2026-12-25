@@ -4,12 +4,13 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"net/http/httptest"
 	"reflect"
 	"strings"
 	"testing"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 
 	apimw "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware/authtest"
@@ -31,7 +32,7 @@ type fakeModelPriceReader struct {
 func (fake *fakeModelPriceReader) ModelPrices(_ context.Context, projectID objectids.ProjectID, userID int64, names []string) (map[string]configurationapp.ModelPrice, error) {
 	fake.calls++
 	fake.names = append([]string(nil), names...)
-	if projectID != 7 {
+	if projectID != objectids.ProjectIDFromTestNumber(7) {
 		return nil, errors.New("unexpected project")
 	}
 	if fake.err != nil {
@@ -61,8 +62,8 @@ func pricedCatalogRoute(t *testing.T, prices handler.ModelPriceReader) *handler.
 			return configurationapp.CurrentModelCatalogResponse{
 				Total: 2,
 				Items: []configurationapp.CurrentModelCatalogItem{
-					{Name: "gpt-priced", ProjectID: 7},
-					{Name: "mystery-model", ProjectID: 7},
+					{Name: "gpt-priced", ProjectID: objectids.ProjectIDFromTestNumber(7)},
+					{Name: "mystery-model", ProjectID: objectids.ProjectIDFromTestNumber(7)},
 				},
 			}, nil
 		},
@@ -74,7 +75,7 @@ func pricedCatalogRoute(t *testing.T, prices handler.ModelPriceReader) *handler.
 	principal := currentReadPrincipalValidatorFunc(func(_ context.Context, user auth.User) (auth.User, error) { return user, nil })
 	route, err := handler.NewCurrentModelCatalogRoute(
 		reader,
-		1,
+		objectids.ProjectIDFromTestNumber(1),
 		apimw.AuthConfig{PrincipalValidator: principal, FormSessions: authtest.FormSessions{}},
 		permissions,
 		handler.WithModelPrices(prices),
@@ -87,7 +88,7 @@ func pricedCatalogRoute(t *testing.T, prices handler.ModelPriceReader) *handler.
 
 func getCatalog(t *testing.T, route http.Handler, caller, query string) (int, []map[string]any) {
 	t.Helper()
-	request := httptest.NewRequest(http.MethodGet, "/api/v2/configurations/models/7"+query, nil)
+	request := httptest.NewRequest(http.MethodGet, "/api/v2/configurations/models/00000000-0000-0000-0000-000000000007"+query, nil)
 	authtest.SignIn(request, caller)
 	request.RemoteAddr = "10.0.0.8:43120"
 	response := httptest.NewRecorder()
@@ -183,7 +184,7 @@ func TestCurrentModelCatalogRouteServesCatalogueWhenPriceReadFails(t *testing.T)
 
 func TestCurrentModelCatalogRouteWithoutPriceReaderKeepsShape(t *testing.T) {
 	route := pricedCatalogRoute(t, nil)
-	request := httptest.NewRequest(http.MethodGet, "/api/v2/configurations/models/7", nil)
+	request := httptest.NewRequest(http.MethodGet, "/api/v2/configurations/models/00000000-0000-0000-0000-000000000007", nil)
 	authtest.SignIn(request, adminCaller)
 	response := httptest.NewRecorder()
 	route.ServeHTTP(response, request)

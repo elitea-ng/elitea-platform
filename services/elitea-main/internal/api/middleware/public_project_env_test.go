@@ -15,35 +15,36 @@ import "testing"
 // this service into line, because the gateway is the one that can be switched
 // off and therefore the one an operator sets deliberately.
 func TestTheGatewaysVariableWins(t *testing.T) {
-	t.Setenv("ELITEA_AI_PROJECT_ID", "7")
-	t.Setenv("AI_PROJECT_ID", "3")
+	t.Setenv("ELITEA_AI_PROJECT_ID", pid(7).String())
+	t.Setenv("AI_PROJECT_ID", pid(3).String())
 
-	if got := PublicProjectID(); got != 7 {
-		t.Errorf("PublicProjectID() = %d, want the gateway's 7", got)
+	if got := PublicProjectID(); got != pid(7) {
+		t.Errorf("PublicProjectID() = %s, want the gateway's %s", got, pid(7))
 	}
 }
 
 // TestTheLegacyVariableStillWorks — no existing deployment changes.
 func TestTheLegacyVariableStillWorks(t *testing.T) {
 	t.Setenv("ELITEA_AI_PROJECT_ID", "")
-	t.Setenv("AI_PROJECT_ID", "3")
+	t.Setenv("AI_PROJECT_ID", pid(3).String())
 
-	if got := PublicProjectID(); got != 3 {
-		t.Errorf("PublicProjectID() = %d, want 3", got)
+	if got := PublicProjectID(); got != pid(3) {
+		t.Errorf("PublicProjectID() = %s, want %s", got, pid(3))
 	}
 }
 
 // TestAnUnparseableValueFallsThrough — a malformed gateway variable must not
-// shadow a usable legacy one, and must not resolve to zero.
+// shadow a usable legacy one, and with nothing usable there is no public
+// project (there is no default number).
 func TestAnUnparseableValueFallsThrough(t *testing.T) {
-	t.Setenv("ELITEA_AI_PROJECT_ID", "not-a-number")
-	t.Setenv("AI_PROJECT_ID", "3")
-	if got := PublicProjectID(); got != 3 {
-		t.Errorf("PublicProjectID() = %d, want the usable 3", got)
+	t.Setenv("ELITEA_AI_PROJECT_ID", "not-a-guid")
+	t.Setenv("AI_PROJECT_ID", pid(3).String())
+	if got := PublicProjectID(); got != pid(3) {
+		t.Errorf("PublicProjectID() = %s, want the usable %s", got, pid(3))
 	}
 
 	t.Setenv("AI_PROJECT_ID", "")
-	if got := PublicProjectID(); got != defaultPublicProjectID {
-		t.Errorf("PublicProjectID() = %d, want the default %d", got, defaultPublicProjectID)
+	if got := PublicProjectID(); got.Valid() {
+		t.Errorf("PublicProjectID() = %s, want none", got)
 	}
 }

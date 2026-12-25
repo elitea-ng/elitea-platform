@@ -48,7 +48,7 @@ export const EvalDatasetWriteRequest = zod
   .object({
     name: zod.string().max(evalDatasetWriteRequestNameMax),
     description: zod.string().optional(),
-    application_id: zod.int().nullish(),
+    application_id: zod.uuid().nullish(),
     is_shared: zod.boolean().optional(),
   })
   .describe(

@@ -178,7 +178,8 @@ func mapCurrentConfigurationLifecycleEvent(
 	leaseToken string,
 ) (configurationapp.CurrentConfigurationLifecycleEvent, currentConfigurationLifecycleIdentity, bool) {
 	operation := configurationapp.CurrentConfigurationLifecycleOperation(row.Operation)
-	if !validCurrentPersistenceUUID(row.EventID, true) || row.ResourceProjectID <= 0 ||
+	resourceProjectID, resourceProjectOK := objectids.FromPG[objectids.ProjectID](row.ResourceProjectID)
+	if !validCurrentPersistenceUUID(row.EventID, true) || !resourceProjectOK || !resourceProjectID.Valid() ||
 		!validCurrentPersistenceUUID(row.ConfigurationUuid, false) || row.Revision <= 0 ||
 		!validCurrentConfigurationLifecycleOperationForStore(operation) || row.ActorID <= 0 ||
 		len(row.SanitizedSnapshot) < 2 || len(row.SanitizedSnapshot) > maxCurrentLifecycleSnapshotBytes ||
@@ -192,7 +193,7 @@ func mapCurrentConfigurationLifecycleEvent(
 	copy(digest[:], row.SnapshotDigest)
 	return configurationapp.CurrentConfigurationLifecycleEvent{
 		EventID:           row.EventID,
-		ProjectID:         objectids.ProjectIDFromInt64(int64(row.ResourceProjectID)),
+		ProjectID:         resourceProjectID,
 		ConfigurationUUID: row.ConfigurationUuid,
 		Revision:          row.Revision,
 		Operation:         operation,
@@ -202,7 +203,7 @@ func mapCurrentConfigurationLifecycleEvent(
 		AttemptCount:      int(row.AttemptCount),
 		LeaseToken:        row.LeaseToken,
 	}, currentConfigurationLifecycleIdentity{
-		projectID: objectids.ProjectIDFromInt64(int64(row.ResourceProjectID)), configurationUUID: row.ConfigurationUuid,
+		projectID: pgID[objectids.ProjectID](row.ResourceProjectID), configurationUUID: row.ConfigurationUuid,
 	}, true
 }
 

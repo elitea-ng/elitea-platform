@@ -163,7 +163,7 @@ The platform needs one login role and **two databases**, both owned by that role
 
 | Database | Holds | Read by |
 |---|---|---|
-| `elitea_v2` (the platform database) | every platform schema (`centry`, `p_<id>` per project, `elitea_auth`, `elitea_runtime`, `gateway`, ...) | elitea-main, its migration Job, the scheduler, the LLM gateway, the workload-session Job |
+| `elitea_v2` (the platform database) | every platform schema (`centry`, `p_<GUID>` per project (the GUID of the project without dashes), `elitea_auth`, `elitea_runtime`, `gateway`, ...) | elitea-main, its migration Job, the scheduler, the LLM gateway, the workload-session Job |
 | `elitea_v2_agentstate` | agent sessions and graph checkpoints | the worker, the agent-state migration Job |
 
 The migration Job runs as the role and creates every schema itself, so the role needs **ownership** of the platform database and no superuser rights. Nothing is imported: the platform starts empty apart from what the migrations seed.
@@ -187,6 +187,8 @@ dbInit:
 ```
 
 Without `externallyManaged: true` the chart refuses to render. Otherwise the install would look healthy and then fail every agent turn with "The durable agent checkpoint store is unavailable".
+
+This install never runs the upgrade to GUIDs. A **later upgrade of an older deployment** does, and it needs an administrator DSN for the platform database whose role may `CREATEDB`, is a member of `elitea_v2` and may end other sessions. With `dbInit` off, give it as `upgrade.database.adminExistingSecret` and name its key in `upgrade.database.adminKey` (both are required together). The render fails without it, so you find out here and not in the window. See [What the GUID upgrade does](/deployment/guid-upgrade#what-the-job-needs).
 </Tab>
 <Tab title="The chart prepares the rest">
 Create the role and the platform database yourself as above. Then let the `dbInit` hook create the agent-state database before each install and upgrade. It needs an administrator DSN **for the platform database**, whose role has the `CREATEDB` attribute (or is a superuser) and is a member of the application role (`GRANT elitea_v2 TO postgres;`). Without `CREATEDB` the Job fails with "permission denied to create database":
@@ -598,7 +600,7 @@ The file states each URL-derived value in full, so you can see every one. A shor
 ```yaml
 # values-prod.yaml
 platform:
-  aiProjectId: "1"            # the seeded "Default Project"; see Step 8
+  aiProjectId: ""             # empty = the first project; or the GUID of another one (Step 8)
 
 postgresql:
   existingSecret: elitea-main-db
@@ -949,7 +951,7 @@ helm install elitea oci://ghcr.io/elitea-ng/charts/elitea \
 
 Do not add `--wait` to this first install: the NATS bootstrap is a post-install hook, so `--wait` would wait for workloads that wait for the streams the hook creates. With Helm 4, `--atomic` is spelled `--rollback-on-failure`.
 
-The hooks run in a fixed order: the database preparation (when on), then the platform and agent-state migrations, then the workload-session row. Then the Deployments and the NATS StatefulSet roll out, and the `elitea-nats-bootstrap` Job creates the streams. elitea-main can restart a few times while cert-manager issues its NATS and gateway certificates and until the bootstrap has run; that settles by itself. Watch it with:
+The hooks run in a fixed order: the database preparation (when on), then the upgrade job (the platform and agent-state migrations, which on a first install only create the schema), then the workload-session row, and after the manifests the `upgrade-open` job, which does nothing on a first install. Then the Deployments and the NATS StatefulSet roll out, and the `elitea-nats-bootstrap` Job creates the streams. elitea-main can restart a few times while cert-manager issues its NATS and gateway certificates and until the bootstrap has run; that settles by itself. Watch it with:
 
 ```bash
 kubectl -n elitea get pods,jobs,certificates -w
@@ -1036,7 +1038,7 @@ If the selector is wrong, the gateway gets connection timeouts from elitea-main 
    - `email:<address>` matches only when the identity provider marks the address verified (`email_verified: true`).
    - `oidc:<sub>` always matches. After a first sign-in, open **Settings › Profile** and copy the **Sign-in reference** row. Add it, and sign in again.
    - The list never demotes anybody. Remove administrators in the admin console instead.
-3. **Check the public project.** The first migration seeds project `1`, "Default Project", which `platform.aiProjectId: "1"` names. Its shared models are what every other project can use. Keep it, or name another existing project. The chart refuses a values file in which the copies of this id disagree.
+3. **Check the public project.** The first migration seeds the project "Default Project". It is the public project when `platform.aiProjectId` is empty: the upgrade job stores its GUID in the database, and nothing more is needed. Its shared models are what every other project can use. Keep it, or name another existing project: read its GUID with `SELECT id, name FROM centry.project ORDER BY name` and put it in `platform.aiProjectId`. The chart refuses a values file in which the copies of this id disagree.
 4. **Add a model provider.** In the admin console (`/admin/app`), go to **Admin › Models and spend › Providers and models**. Add a credential for OpenAI, Anthropic, Azure OpenAI, Vertex AI, Amazon Bedrock, EPAM AI DIAL or an OpenAI-compatible server (vLLM, Ollama). Then publish the models you want shared, and choose the platform default model on the same tab. [LLM Proxy](/admin/llm-proxy) has the details. A provider whose host is not in `GATEWAY_EGRESS_ALLOWLIST` is refused at request time. On GKE, Vertex AI and AI DIAL can authenticate as the gateway's Google service account instead of with a key; see [Platform models with a service account](/deployment/gcp#platform-models-with-a-service-account).
 5. **Optional: SAML and SCIM.** SAML providers are configured only in the admin console (**People and access › Identity providers**), so sign in through OIDC first. Because OIDC is configured in the values file, the sign-in routes already exist, and a SAML provider added later needs no restart. Give the identity provider the metadata URL `https://elitea.example.com/auth/saml/metadata`. SCIM accepts only a SCIM client credential created on **People and access › SCIM**; personal access tokens are refused there. Bind directory groups to a project and a role on the same page. [Authentication](/admin/authentication) describes every field.
 
@@ -1064,7 +1066,7 @@ curl -si https://elitea.example.com/.well-known/elitea-client \
 <Step title="The web app and the MCP endpoint come through elitea-main">
 ```bash
 curl -si https://elitea.example.com/ | grep -i '^location'   # /app/
-curl -si -X POST https://elitea.example.com/app/1/mcp | head -5
+curl -si -X POST https://elitea.example.com/app/6f1d4a52-2c3b-4e8a-9d57-0a1b2c3d4e5f/mcp | head -5
 # Expect a JSON 401 from elitea-main.
 # An HTML page means the edge sends /app to elitea-web; route / to elitea-main.
 ```

@@ -43,7 +43,7 @@
 import * as zod from "zod";
 
 export const DeleteApplicationVersionParams = zod.object({
-  replacement_version_id: zod.int().optional(),
+  replacement_version_id: zod.uuid().optional(),
 });
 
 export type DeleteApplicationVersionParams = zod.input<

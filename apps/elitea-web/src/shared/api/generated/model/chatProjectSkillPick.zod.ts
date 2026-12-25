@@ -46,8 +46,7 @@ export const ChatProjectSkillPick = zod
   .object({
     source: zod.enum(["project"]),
     id: zod
-      .int()
-      .min(1)
+      .uuid()
       .describe("The skill's id (`listSkills`), at most 2147483647."),
   })
   .describe("A project skill picked for one turn, by id.");

@@ -21,7 +21,9 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/libs/go/vaultkey"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/idforms"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/centrysecrets"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/migrate"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/storage"
@@ -82,6 +84,10 @@ func TestVaultRowsStoredBeforeTheKeyRingStillDecryptAfterTheUpgrade(t *testing.T
 		t.Fatalf("apply the shared corpus before 0367: %v", err)
 	}
 
+	// The rows of the vault are named by the GUID of the project.
+	vaultRow7 := idforms.ProjectVaultRowID(objectids.ProjectIDFromTestNumber(7).String())
+	vaultRow8 := idforms.ProjectVaultRowID(objectids.ProjectIDFromTestNumber(8).String())
+
 	// A row the legacy Python engine wrote, and a row in the handler's
 	// pre-ring shape: a project key wrapped under SECRETS_MASTER_KEY, no kid.
 	ring, err := vaultkey.Single(vaultkey.LegacyKeyID, []byte(fixture.MasterKey))
@@ -95,12 +101,12 @@ func TestVaultRowsStoredBeforeTheKeyRingStillDecryptAfterTheUpgrade(t *testing.T
 		t.Fatalf("write the handler-shape vault: %v", err)
 	}
 	if _, err := pool.Exec(ctx, `
-INSERT INTO centry.secrets_key (id, data) VALUES ('project-7', $1), ('project-8', $1);
-`, []byte(fixture.KeyRowWrapped)); err != nil {
+INSERT INTO centry.secrets_key (id, data) VALUES ($2, $1), ($3, $1);
+`, []byte(fixture.KeyRowWrapped), vaultRow7, vaultRow8); err != nil {
 		t.Fatalf("store the pre-upgrade key rows: %v", err)
 	}
-	if _, err := pool.Exec(ctx, `INSERT INTO centry.secrets_data (id, data) VALUES ('project-7', $1), ('project-8', $2)`,
-		[]byte(fixture.DataRow), reEncrypted); err != nil {
+	if _, err := pool.Exec(ctx, `INSERT INTO centry.secrets_data (id, data) VALUES ($3, $1), ($4, $2)`,
+		[]byte(fixture.DataRow), reEncrypted, vaultRow7, vaultRow8); err != nil {
 		t.Fatalf("store the pre-upgrade data rows: %v", err)
 	}
 
@@ -146,7 +152,7 @@ INSERT INTO centry.secrets_key (id, data) VALUES ('project-7', $1), ('project-8'
 				t.Fatal(err)
 			}
 			defer loader.Destroy()
-			python, err := loader.LoadProjectVault(ctx, 7)
+			python, err := loader.LoadProjectVault(ctx, objectids.ProjectIDFromTestNumber(7))
 			if err != nil {
 				t.Fatalf("the Python-written vault no longer opens: %v", err)
 			}
@@ -165,7 +171,7 @@ INSERT INTO centry.secrets_key (id, data) VALUES ('project-7', $1), ('project-8'
 					t.Fatalf("Python-written %s = %v; want the stored value", secretName, err)
 				}
 			}
-			goWritten, err := loader.LoadProjectVault(ctx, 8)
+			goWritten, err := loader.LoadProjectVault(ctx, objectids.ProjectIDFromTestNumber(8))
 			if err != nil {
 				t.Fatalf("the handler-shape vault no longer opens: %v", err)
 			}

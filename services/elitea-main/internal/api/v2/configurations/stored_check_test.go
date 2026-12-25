@@ -21,6 +21,8 @@ import (
 	"net/http"
 	"strings"
 	"testing"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 /* ── fakes ─────────────────────────────────────────────────────────────── */
@@ -108,7 +110,7 @@ func TestAStoredSealedCredentialIsCheckedWithTheRedeemedSecret(t *testing.T) {
 		WithConnectionChecker(checker),
 	)
 
-	result, status := handler.checkStoredRow(context.Background(), "7", sealedCredentialRow())
+	result, status := handler.checkStoredRow(context.Background(), "00000000-0000-0000-0000-000000000007", sealedCredentialRow())
 
 	if status != http.StatusOK || !result.Success {
 		t.Fatalf("status = %d success = %v, want %d and true", status, result.Success, http.StatusOK)
@@ -132,8 +134,8 @@ func TestAStoredSealedCredentialIsCheckedWithTheRedeemedSecret(t *testing.T) {
 		t.Fatalf("the resolver was called %d times, want 1", len(resolver.requests))
 	}
 	request := resolver.requests[0]
-	if request.ProjectID != 7 {
-		t.Fatalf("resolved against project %d, want 7 (the {projectID} the schema was built from)",
+	if request.ProjectID != objectids.ProjectIDFromTestNumber(7) {
+		t.Fatalf("resolved against project %v, want 7 (the {projectID} the schema was built from)",
 			request.ProjectID)
 	}
 	if request.AuthorID == nil || *request.AuthorID != 4964 {
@@ -155,7 +157,7 @@ func TestAStoredCheckThatCannotResolveRefusesWithoutCallingTheProvider(t *testin
 		WithConnectionChecker(checker),
 	)
 
-	result, status := handler.checkStoredRow(context.Background(), "7", sealedCredentialRow())
+	result, status := handler.checkStoredRow(context.Background(), "00000000-0000-0000-0000-000000000007", sealedCredentialRow())
 
 	if status != http.StatusBadRequest || result.Success {
 		t.Fatalf("status = %d success = %v, want %d and false", status, result.Success, http.StatusBadRequest)
@@ -200,7 +202,7 @@ func TestAStoredCheckOfAnUncheckableTypeAnswersTheUnsavedCheckMessage(t *testing
 
 	row := sealedCredentialRow()
 	row.configType = uncheckable
-	result, status := handler.checkStoredRow(context.Background(), "7", row)
+	result, status := handler.checkStoredRow(context.Background(), "00000000-0000-0000-0000-000000000007", row)
 
 	want := "Checking connection is not supported yet for configuration type " + uncheckable
 	if result.Message != want {
@@ -227,7 +229,7 @@ func TestAStoredCheckOfAnUnknownTypeIsNotFound(t *testing.T) {
 	row := sealedCredentialRow()
 	row.configType = "a_type_no_build_registers"
 
-	result, status := handler.checkStoredRow(context.Background(), "7", row)
+	result, status := handler.checkStoredRow(context.Background(), "00000000-0000-0000-0000-000000000007", row)
 
 	if status != http.StatusNotFound || result.Success {
 		t.Fatalf("status = %d success = %v, want %d and false", status, result.Success, http.StatusNotFound)
@@ -272,7 +274,7 @@ func TestAStoredCheckSurvivesATypedNilResolver(t *testing.T) {
 			t.Fatalf("the stored check panicked with %v on a typed-nil resolver", recovered)
 		}
 	}()
-	result, status := handler.checkStoredRow(context.Background(), "7", sealedCredentialRow())
+	result, status := handler.checkStoredRow(context.Background(), "00000000-0000-0000-0000-000000000007", sealedCredentialRow())
 	if result.Success || status != http.StatusBadRequest {
 		t.Fatalf("status = %d success = %v, want %d and false", status, result.Success, http.StatusBadRequest)
 	}
@@ -300,7 +302,7 @@ func TestAStoredCheckWithoutItsDependenciesRefusesAndDoesNotPanic(t *testing.T) 
 						"composition root must cost the caller the answer, not the process.", recovered)
 				}
 			}()
-			result, status := handler.checkStoredRow(context.Background(), "7", sealedCredentialRow())
+			result, status := handler.checkStoredRow(context.Background(), "00000000-0000-0000-0000-000000000007", sealedCredentialRow())
 			if result.Success {
 				t.Fatal("a stored check reported success with a dependency missing")
 			}

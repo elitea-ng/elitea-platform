@@ -92,7 +92,7 @@ beforeEach(() => configureGeneratedClient({ baseUrl: BASE }));
 afterEach(() => resetGeneratedClient());
 
 function renderView(): void {
-  renderWithEvaluationProviders(<EvaluationRunsView projectId="1" applicationId={42} applicationVersionId={9} />);
+  renderWithEvaluationProviders(<EvaluationRunsView projectId={'00000001-0000-4000-8001-000000000000'} applicationId={'00000042-0000-4000-8001-000000000000'} applicationVersionId={'00000009-0000-4000-8001-000000000000'} />);
 }
 
 describe('human scores on the scorecard', () => {

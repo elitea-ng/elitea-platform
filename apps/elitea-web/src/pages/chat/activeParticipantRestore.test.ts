@@ -2,8 +2,8 @@ import { describe, expect, it } from 'vitest';
 
 import { asWireParticipant, restoredActiveParticipant } from './activeParticipantRestore';
 
-const agentA = { id: 21, entity_name: 'application', entity_meta: { id: '5', project_id: '2' } };
-const created = { id: 22, entity_name: 'application', entity_meta: { id: '9', project_id: '2' } };
+const agentA = { id: 21, entity_name: 'application', entity_meta: { id: '00000005-0000-4000-8001-000000000000', project_id: '00000002-0000-4000-8001-000000000000' } };
+const created = { id: 22, entity_name: 'application', entity_meta: { id: '00000009-0000-4000-8001-000000000000', project_id: '00000002-0000-4000-8001-000000000000' } };
 
 // Issue 3537: after "+" > Create Agent in a chat where agent A answered, the page's restore ran on a participant list
 // that did not hold the new row yet and cleared the pick, so "To:" fell back to agent A.
@@ -36,7 +36,7 @@ describe('asWireParticipant', () => {
   });
 
   it('keeps a wire row as given, so a version switch keeps its new settings', () => {
-    const switched = { ...created, entity_settings: { version_id: '40' } };
+    const switched = { ...created, entity_settings: { version_id: '00000040-0000-4000-8001-000000000000' } };
     expect(asWireParticipant([agentA, created], switched)).toBe(switched);
   });
 

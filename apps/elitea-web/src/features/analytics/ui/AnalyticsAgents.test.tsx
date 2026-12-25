@@ -31,7 +31,7 @@ afterEach(() => {
 describe('AnalyticsAgents', () => {
   it('renders the table with agent rows once the list resolves', async () => {
     server.use(
-      http.get(`${BASE}/elitea_core/analytics_agents/prompt_lib/7`, () =>
+      http.get(`${BASE}/elitea_core/analytics_agents/prompt_lib/00000007-0000-4000-8001-000000000000`, () =>
         HttpResponse.json({
           items: [{ application_id: 'app1', name: 'My Agent', run_count: 12, avg_duration_ms: 300, total_tokens: 5, error_rate: 0 }],
         }),
@@ -39,7 +39,7 @@ describe('AnalyticsAgents', () => {
     );
     const { findByText, getByText } = renderScreen(
       <AnalyticsAgents
-        projectId="7"
+        projectId={'00000007-0000-4000-8001-000000000000'}
         dateFrom={RANGE.dateFrom}
         dateTo={RANGE.dateTo}
       />,
@@ -57,13 +57,13 @@ describe('AnalyticsAgents', () => {
   // markers must be asserted absent.
   it('shows the load error and NO table when the list query fails', async () => {
     server.use(
-      http.get(`${BASE}/elitea_core/analytics_agents/prompt_lib/7`, () =>
+      http.get(`${BASE}/elitea_core/analytics_agents/prompt_lib/00000007-0000-4000-8001-000000000000`, () =>
         HttpResponse.json({ detail: 'analytics: no data source' }, { status: 500 }),
       ),
     );
     const { findByText, queryByText } = renderScreen(
       <AnalyticsAgents
-        projectId="7"
+        projectId={'00000007-0000-4000-8001-000000000000'}
         dateFrom={RANGE.dateFrom}
         dateTo={RANGE.dateTo}
       />,
@@ -82,7 +82,7 @@ describe('AnalyticsAgents', () => {
   // would satisfy it. A successful query must still render the table.
   it('still renders the table with its headers and count when the list query succeeds', async () => {
     server.use(
-      http.get(`${BASE}/elitea_core/analytics_agents/prompt_lib/7`, () =>
+      http.get(`${BASE}/elitea_core/analytics_agents/prompt_lib/00000007-0000-4000-8001-000000000000`, () =>
         HttpResponse.json({
           items: [{ application_id: 'app1', name: 'My Agent', run_count: 12, avg_duration_ms: 300, total_tokens: 5, error_rate: 0 }],
         }),
@@ -90,7 +90,7 @@ describe('AnalyticsAgents', () => {
     );
     const { findByText, getByText, queryByText } = renderScreen(
       <AnalyticsAgents
-        projectId="7"
+        projectId={'00000007-0000-4000-8001-000000000000'}
         dateFrom={RANGE.dateFrom}
         dateTo={RANGE.dateTo}
       />,
@@ -105,7 +105,7 @@ describe('AnalyticsAgents', () => {
 
   it('renders a real error_rate fraction scaled ×100 as a percentage, not the raw fraction (the 100x display defect fix)', async () => {
     server.use(
-      http.get(`${BASE}/elitea_core/analytics_agents/prompt_lib/7`, () =>
+      http.get(`${BASE}/elitea_core/analytics_agents/prompt_lib/00000007-0000-4000-8001-000000000000`, () =>
         HttpResponse.json({
           items: [{ application_id: 'app1', name: 'My Agent', run_count: 12, avg_duration_ms: 300, total_tokens: 5, error_rate: 0.2 }],
         }),
@@ -113,7 +113,7 @@ describe('AnalyticsAgents', () => {
     );
     const { findByText, queryByText } = renderScreen(
       <AnalyticsAgents
-        projectId="7"
+        projectId={'00000007-0000-4000-8001-000000000000'}
         dateFrom={RANGE.dateFrom}
         dateTo={RANGE.dateTo}
       />,
@@ -124,11 +124,11 @@ describe('AnalyticsAgents', () => {
 
   it('renders no chart when there are no agents yet', async () => {
     server.use(
-      http.get(`${BASE}/elitea_core/analytics_agents/prompt_lib/7`, () => HttpResponse.json({ items: [] })),
+      http.get(`${BASE}/elitea_core/analytics_agents/prompt_lib/00000007-0000-4000-8001-000000000000`, () => HttpResponse.json({ items: [] })),
     );
     const { findByText, queryByText } = renderScreen(
       <AnalyticsAgents
-        projectId="7"
+        projectId={'00000007-0000-4000-8001-000000000000'}
         dateFrom={RANGE.dateFrom}
         dateTo={RANGE.dateTo}
       />,
@@ -139,12 +139,12 @@ describe('AnalyticsAgents', () => {
 
   it('drills into AnalyticsAgentDetailed when a row is clicked, sending application_id (the defect fix)', async () => {
     server.use(
-      http.get(`${BASE}/elitea_core/analytics_agents/prompt_lib/7`, () =>
+      http.get(`${BASE}/elitea_core/analytics_agents/prompt_lib/00000007-0000-4000-8001-000000000000`, () =>
         HttpResponse.json({
           items: [{ application_id: 'app1', name: 'My Agent', run_count: 12, avg_duration_ms: 300, total_tokens: 5, error_rate: 0 }],
         }),
       ),
-      http.get(`${BASE}/elitea_core/analytics_agent_detail/prompt_lib/7`, ({ request }) => {
+      http.get(`${BASE}/elitea_core/analytics_agent_detail/prompt_lib/00000007-0000-4000-8001-000000000000`, ({ request }) => {
         const url = new URL(request.url);
         expect(url.searchParams.get('application_id')).toBe('app1');
         expect(url.searchParams.has('entity_id')).toBe(false);
@@ -154,7 +154,7 @@ describe('AnalyticsAgents', () => {
     const user = userEvent.setup();
     const { findByText, findByRole, queryByText } = renderScreen(
       <AnalyticsAgents
-        projectId="7"
+        projectId={'00000007-0000-4000-8001-000000000000'}
         dateFrom={RANGE.dateFrom}
         dateTo={RANGE.dateTo}
       />,
@@ -168,12 +168,12 @@ describe('AnalyticsAgents', () => {
 
   it('threads the row\'s real name into AnalyticsAgentDetailed so the header is never blank against the real backend\'s empty entity_name (regression)', async () => {
     server.use(
-      http.get(`${BASE}/elitea_core/analytics_agents/prompt_lib/7`, () =>
+      http.get(`${BASE}/elitea_core/analytics_agents/prompt_lib/00000007-0000-4000-8001-000000000000`, () =>
         HttpResponse.json({
           items: [{ application_id: 'app1', name: 'My Agent', run_count: 12, avg_duration_ms: 300, total_tokens: 5, error_rate: 0 }],
         }),
       ),
-      http.get(`${BASE}/elitea_core/analytics_agent_detail/prompt_lib/7`, () =>
+      http.get(`${BASE}/elitea_core/analytics_agent_detail/prompt_lib/00000007-0000-4000-8001-000000000000`, () =>
         // The real backend hardcodes entity_name to "" — see AnalyticsAgentDetailed.tsx's NOTE(A10-fix) comment.
         HttpResponse.json({ entity_name: '', kpis: {}, users: [], tools: [], daily_usage: [] }),
       ),
@@ -181,7 +181,7 @@ describe('AnalyticsAgents', () => {
     const user = userEvent.setup();
     const { findByText, queryByText } = renderScreen(
       <AnalyticsAgents
-        projectId="7"
+        projectId={'00000007-0000-4000-8001-000000000000'}
         dateFrom={RANGE.dateFrom}
         dateTo={RANGE.dateTo}
       />,

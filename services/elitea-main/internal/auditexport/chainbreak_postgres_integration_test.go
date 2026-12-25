@@ -19,7 +19,6 @@ import (
 	"crypto/ed25519"
 	"errors"
 	"fmt"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"io"
 	"log/slog"
 	"strconv"
@@ -197,7 +196,7 @@ func twoInstances(t *testing.T, newRelayFn func() *AuditEventsRelay, one, two *f
 }
 
 func TestChainBreakAdminAuditRaisesOnceAndMarksTheRest(t *testing.T) {
-	pool := newExportPool(t)
+	pool := newPreSwitchExportPool(t)
 	ids := insertAudit(t, pool, 6, 0)
 	planted := chainSeqOf(t, pool, ids[3])
 	asReplica(t, pool, `UPDATE elitea_runtime.audit_events_chain SET prev_hash = $1 WHERE audit_id = $2`, wrongHash, ids[3])
@@ -247,7 +246,7 @@ SELECT c.last_chain_sequence, c.last_chain_hash FROM elitea_runtime.audit_export
 }
 
 func TestChainBreakSequenceGapIsABreak(t *testing.T) {
-	pool := newExportPool(t)
+	pool := newPreSwitchExportPool(t)
 	ids := insertAudit(t, pool, 5, 0)
 	missing := chainSeqOf(t, pool, ids[2])
 	asReplica(t, pool, `DELETE FROM elitea_runtime.audit_events_chain WHERE audit_id = $1`, ids[2])
@@ -264,7 +263,7 @@ func TestChainBreakSequenceGapIsABreak(t *testing.T) {
 }
 
 func TestChainBreakConcurrentWritersOutOfChainOrderAreNotABreak(t *testing.T) {
-	pool := newExportPool(t)
+	pool := newPreSwitchExportPool(t)
 	ctx := context.Background()
 	insertAudit(t, pool, 1, 0)
 	// T1 takes its transaction id first, so its row sorts first in the
@@ -306,7 +305,7 @@ func TestChainBreakConcurrentWritersOutOfChainOrderAreNotABreak(t *testing.T) {
 }
 
 func TestChainBreakPreChainAdminAuditPrefixIsNotABreak(t *testing.T) {
-	pool := newExportPool(t)
+	pool := newPreSwitchExportPool(t)
 	// Rows written before 0206 have no chain row (the chain trigger off
 	// stands for them), then chained rows follow.
 	for range 3 {
@@ -341,7 +340,7 @@ func (f filteringSink) Send(ctx context.Context, events []Event) error {
 }
 
 func TestChainBreakFilteredSinkStillReceivesTheStatus(t *testing.T) {
-	pool := newExportPool(t)
+	pool := newPreSwitchExportPool(t)
 	ids := insertAudit(t, pool, 6, 0)
 	planted := chainSeqOf(t, pool, ids[2])
 	asReplica(t, pool, `UPDATE elitea_runtime.audit_events_chain SET prev_hash = $1 WHERE audit_id = $2`, wrongHash, ids[2])
@@ -514,7 +513,7 @@ func appendEpochs(t *testing.T, pool *pgxpool.Pool, signer securitysignal.LinkSi
 		if err := pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
 			var err error
 			row, err = appender.Append(ctx, tx, securitysignal.Entry{
-				EventID: uuid.NewString(), Time: time.Now().UTC(), ProjectID: objectids.ProjectIDFromInt64(projectID),
+				EventID: uuid.NewString(), Time: time.Now().UTC(), ProjectID: testProject(projectID),
 				Actor: securitysignal.Actor{Type: "system", ID: "elitea-main", Role: "subject"},
 				Signal: securitysignal.Signal{
 					Type: "access.authz_denied", TaxonomyVersion: securitysignal.TaxonomyVersion, Category: "access",
@@ -530,7 +529,7 @@ func appendEpochs(t *testing.T, pool *pgxpool.Pool, signer securitysignal.LinkSi
 	first := appendAt(at)
 	appendAt(at)
 	appendAt(at)
-	boundary := securitysignal.EpochBoundary(securitysignal.PartitionFor(objectids.ProjectIDFromInt64(projectID)), first.RecordedAt)
+	boundary := securitysignal.EpochBoundary(securitysignal.PartitionFor(testProject(projectID)), first.RecordedAt)
 	if row := appendAt(boundary); row.Epoch != 2 || row.PartitionSeq != 2 {
 		t.Fatalf("the rotation put the signal at %d/%d", row.Epoch, row.PartitionSeq)
 	}
@@ -566,7 +565,7 @@ func signalStatuses(sink *flakySink) []string {
 func TestChainBreakSignalLedgerRaisesOnceAndMarksTheRest(t *testing.T) {
 	pool := newExportPool(t)
 	appendSignals(t, pool, 7, 5)
-	partition := securitysignal.PartitionFor(7)
+	partition := securitysignal.PartitionFor(testProject(7))
 	asReplica(t, pool, `UPDATE elitea_runtime.security_signals SET prev_hash = $1 WHERE partition = $2 AND epoch = 1 AND partition_seq = 3`, wrongHash, partition)
 	raises := &chainRaises{}
 	check := raises.check(t)
@@ -619,7 +618,7 @@ func TestChainBreakSignalEpochLinks(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			pool := newExportPool(t)
 			appendEpochs(t, pool, tc.signer, 9)
-			partition := securitysignal.PartitionFor(9)
+			partition := securitysignal.PartitionFor(testProject(9))
 			if tc.plant != nil {
 				tc.plant(t, pool, partition)
 			}
@@ -655,7 +654,7 @@ func newSignalLinkKeyOther() securitysignal.LinkKeySource {
 // unverifiable. A row whose predecessor is below the anchor cannot be
 // checked: it is marked unverifiable, on its own, and raises nothing.
 func TestChainBreakAdminAuditPruneAnchor(t *testing.T) {
-	pool := newExportPool(t)
+	pool := newPreSwitchExportPool(t)
 	ctx := context.Background()
 	ids := insertAudit(t, pool, 6, 0)
 	pruneThrough := func(auditID int64, anchorSeq int64) {
@@ -708,7 +707,7 @@ func TestChainBreakPendingSignalIsRaisedLater(t *testing.T) {
 		}},
 	} {
 		t.Run(name, func(t *testing.T) {
-			pool := newExportPool(t)
+			pool := newPreSwitchExportPool(t)
 			ids := insertAudit(t, pool, 4, 0)
 			planted := chainSeqOf(t, pool, ids[2])
 			asReplica(t, pool, `UPDATE elitea_runtime.audit_events_chain SET prev_hash = $1 WHERE audit_id = $2`, wrongHash, ids[2])

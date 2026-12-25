@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
-	"strconv"
 	"time"
 
 	schedulingapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/scheduling"
@@ -53,7 +52,7 @@ type artifactRetentionBucketsRepository interface {
 	GetBucketByID(ctx context.Context, id int64) (repos.BucketRow, error)
 	ListBucketsNeedingExpiryNotice(ctx context.Context, within time.Duration, limit int32) ([]repos.BucketRow, error)
 	MarkBucketNotified(ctx context.Context, bucketID int64) error
-	ListProjectIDsWithBuckets(ctx context.Context) ([]int64, error)
+	ListProjectIDsWithBuckets(ctx context.Context) ([]objectids.ProjectID, error)
 }
 
 // artifactRetentionNotifier is the S14 notification dependency —
@@ -252,7 +251,7 @@ func (s *artifactRetentionSweep) reclaimGrantBytes(
 		bucketCache[grant.BucketID] = bucket
 	}
 
-	ref, err := storage.NewObjectRef(strconv.FormatInt(grant.ProjectID.Int64(), 10), bucket.Name, grant.Key)
+	ref, err := storage.NewObjectRef(grant.ProjectID.String(), bucket.Name, grant.Key)
 	if err != nil {
 		return fmt.Errorf("build object ref for expired grant %s: %w", grant.ID, err)
 	}
@@ -275,7 +274,7 @@ func (s *artifactRetentionSweep) reclaimGrantBytes(
 		// A commit that failed after the copy, and was never retried, leaves
 		// that copy behind with no metadata row. The grant was never
 		// consumed, so nothing was committed there.
-		final, err := storage.NewObjectRef(strconv.FormatInt(grant.ProjectID.Int64(), 10), bucket.Name, grant.ID)
+		final, err := storage.NewObjectRef(grant.ProjectID.String(), bucket.Name, grant.ID)
 		if err != nil {
 			return fmt.Errorf("build object ref for expired grant %s: %w", grant.ID, err)
 		}
@@ -341,7 +340,7 @@ func (s *artifactRetentionSweep) reclaimGrantStaging(
 		}
 		bucketCache[grant.BucketID] = bucket
 	}
-	ref, err := storage.NewObjectRef(strconv.FormatInt(grant.ProjectID.Int64(), 10), bucket.Name, grant.Key)
+	ref, err := storage.NewObjectRef(grant.ProjectID.String(), bucket.Name, grant.Key)
 	if err != nil {
 		return fmt.Errorf("build object ref for grant staging %s: %w", grant.ID, err)
 	}
@@ -438,7 +437,7 @@ func (s *artifactRetentionSweep) deleteObjectRowsOnly(ctx context.Context, objs 
 }
 
 func (s *artifactRetentionSweep) deleteExpiredBucketGroup(ctx context.Context, bucket repos.BucketRow, objs []repos.ObjectRow) error {
-	bucketRef, err := storage.NewBucketRef(strconv.FormatInt(bucket.ProjectID.Int64(), 10), bucket.Name)
+	bucketRef, err := storage.NewBucketRef(bucket.ProjectID.String(), bucket.Name)
 	if err != nil {
 		return fmt.Errorf("build bucket ref for bucket %d: %w", bucket.ID, err)
 	}
@@ -491,14 +490,12 @@ func (s *artifactRetentionSweep) updateProjectByteUsageGauges(ctx context.Contex
 		return fmt.Errorf("list artifact project ids with buckets: %w", err)
 	}
 	for _, projectID := range projectIDs {
-		total, err := s.objects.SumProjectBytes(ctx, objectids.ProjectIDFromInt64(projectID))
+		total, err := s.objects.SumProjectBytes(ctx, projectID)
 		if err != nil {
-			return fmt.Errorf("sum artifact project bytes for project %d: %w", projectID, err)
+			return fmt.Errorf("sum artifact project bytes for project %s: %w", projectID, err)
 		}
-		// Argument order matters and the compiler cannot catch a swap here —
-		// both parameters are int64. See RecordProjectByteUsage's own
-		// signature: (ctx, projectID, totalBytes), in that order.
-		storage.RecordProjectByteUsage(ctx, objectids.ProjectIDFromInt64(projectID), total)
+		// See RecordProjectByteUsage's own signature: (ctx, projectID, totalBytes).
+		storage.RecordProjectByteUsage(ctx, projectID, total)
 	}
 	return nil
 }
@@ -524,7 +521,7 @@ func (s *artifactRetentionSweep) notifyExpiringBuckets(ctx context.Context) erro
 		}
 		ownerID, err := s.notifier.ProjectOwnerUserID(ctx, bucket.ProjectID)
 		if err != nil {
-			return fmt.Errorf("resolve owner for project %d: %w", bucket.ProjectID, err)
+			return fmt.Errorf("resolve owner for project %s: %w", bucket.ProjectID, err)
 		}
 		if err := s.notifier.NotifyBucketExpiring(ctx, bucket.ProjectID, ownerID, bucket.ID, *bucket.ExpiresAt); err != nil {
 			return fmt.Errorf("notify bucket %d expiring: %w", bucket.ID, err)

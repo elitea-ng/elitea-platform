@@ -205,7 +205,7 @@ func agentAdmission(t *testing.T, a *Agent, suffix string) agentexecutionapp.Adm
 	require.NoError(t, err)
 	bundle, binding, err := factory.Build(context.Background(), admissionInput("gen-"+suffix), "stream-"+suffix, "message-"+suffix, "chat_predict")
 	require.NoError(t, err)
-	tenant := strconv.FormatInt(a.TenantProjectID.Int64(), 10)
+	tenant := a.TenantProjectID.String()
 	actor := strconv.FormatInt(a.SubjectUserID, 10)
 	now := time.Now().UTC()
 	record := executiondomain.Admission{
@@ -237,13 +237,13 @@ func (m admitter) admit(ctx context.Context, a *Agent, admission agentexecutiona
 	if governed {
 		freeze := &agentexecutionapp.GovernedCredentialFreeze{AgentBindingID: a.BindingID}
 		for _, tk := range a.Toolkits {
-			resolution, err := m.resolver.Resolve(ctx, a.TenantProjectID, a.BindingID, objectids.ToolkitIDFromInt64(tk.ID), tk.Digest,
+			resolution, err := m.resolver.Resolve(ctx, a.TenantProjectID, a.BindingID, tk.ID, tk.Digest,
 				configurationapp.ToolkitCredentialRef{CredentialReferenceID: tk.CredentialReferenceID})
 			if err != nil {
 				return fmt.Errorf("resolve: %w", err)
 			}
 			freeze.References = append(freeze.References, agentexecutionapp.GovernedCredentialReference{
-				ToolkitID: objectids.ToolkitIDFromInt64(tk.ID), CredentialReferenceID: resolution.CredentialReferenceID,
+				ToolkitID: tk.ID, CredentialReferenceID: resolution.CredentialReferenceID,
 				TargetBindingID: resolution.TargetBindingID, Generation: resolution.Generation, ToolkitDigest: tk.Digest,
 			})
 		}
@@ -280,7 +280,7 @@ func measureAdmission(t *testing.T, config *pgxpool.Config, f *Fixture, report *
 		for i := range admitters {
 			pool := openPool(t, config, replicaPoolSize)
 			pools[i] = pool
-			repository, err := repos.NewAgentExecutionJobsRepository(pool, admissionPolicy(credential), 1)
+			repository, err := repos.NewAgentExecutionJobsRepository(pool, admissionPolicy(credential), objectids.ProjectIDFromTestNumber(1))
 			require.NoError(t, err)
 			grants := repos.NewCredentialGrants(pool, nil)
 			resolver, err := configurationapp.NewGovernedReferenceResolver(grants, grants, grants, nil)
@@ -518,13 +518,13 @@ func redeemLoad(t *testing.T, ctx context.Context, replicas []*replica, warmup, 
 // interleave orders runs so neighbours belong to different teams, as
 // independent teams' traffic arrives: round-robin over the teams.
 func interleave(runs []*run) []*run {
-	byTeam := map[int64][]*run{}
-	var teams []int64
+	byTeam := map[objectids.ProjectID][]*run{}
+	var teams []objectids.ProjectID
 	for _, r := range runs {
-		if _, ok := byTeam[r.agent.TenantProjectID.Int64()]; !ok {
-			teams = append(teams, r.agent.TenantProjectID.Int64())
+		if _, ok := byTeam[r.agent.TenantProjectID]; !ok {
+			teams = append(teams, r.agent.TenantProjectID)
 		}
-		byTeam[r.agent.TenantProjectID.Int64()] = append(byTeam[r.agent.TenantProjectID.Int64()], r)
+		byTeam[r.agent.TenantProjectID] = append(byTeam[r.agent.TenantProjectID], r)
 	}
 	out := make([]*run, 0, len(runs))
 	for len(out) < len(runs) {
@@ -541,12 +541,12 @@ func interleave(runs []*run) []*run {
 // teamAgents takes every agent of the highest-numbered team none of whose
 // agents is taken yet.
 func teamAgents(f *Fixture, taken map[int]bool) []*Agent {
-	byTeam := map[int64][]int{}
+	byTeam := map[objectids.ProjectID][]int{}
 	for i := range f.Agents {
-		byTeam[f.Agents[i].TenantProjectID.Int64()] = append(byTeam[f.Agents[i].TenantProjectID.Int64()], i)
+		byTeam[f.Agents[i].TenantProjectID] = append(byTeam[f.Agents[i].TenantProjectID], i)
 	}
-	for team := int64(f.Dimensions.Teams) + 1; team >= 1; team-- {
-		indexes := byTeam[team]
+	for team := f.Dimensions.Teams + 1; team >= 1; team-- {
+		indexes := byTeam[ProjectOfTeam(team)]
 		free := len(indexes) > 0
 		for _, i := range indexes {
 			free = free && !taken[i]
@@ -655,7 +655,7 @@ const scaleRedirect = "http://127.0.0.1:9/api/v2/credential_consent/jira:callbac
 func oauthToolkit(t *testing.T, ctx context.Context, pool *pgxpool.Pool, a *Agent) {
 	t.Helper()
 	tk := Toolkit{
-		ID: int64(1_000_000_000 + a.Index), TargetBindingID: newID(), CredentialReferenceID: newID(), GrantID: newID(), Generation: 1,
+		ID: objectids.V4FromTestNumber[objectids.ToolkitID](uint64(1_000_000_000 + a.Index)), TargetBindingID: newID(), CredentialReferenceID: newID(), GrantID: newID(), Generation: 1,
 		Settings: map[string]any{"jira_configuration": map[string]any{"elitea_title": "jira-oauth", "private": false}},
 	}
 	tk.Settings["jira_configuration"].(map[string]any)["credential_reference_id"] = tk.CredentialReferenceID
@@ -675,7 +675,7 @@ VALUES ($1::uuid, $2, 'oauth_delegated', 'pgvault', 'scale/oauth', 'jira', $3::u
 VALUES ($1::uuid, $2, $3, $4)`, a.BindingID, tk.ID, a.TenantProjectID, tk.Digest[:])
 	require.NoError(t, err)
 	_, err = repos.NewCredentialGrants(pool, mustAppender(t)).CreateGrant(ctx, credentialgrant.CredentialUseGrant{
-		ID: tk.GrantID, TenantProjectID: a.TenantProjectID, AgentBindingID: a.BindingID, ToolkitID: objectids.ToolkitIDFromInt64(tk.ID),
+		ID: tk.GrantID, TenantProjectID: a.TenantProjectID, AgentBindingID: a.BindingID, ToolkitID: tk.ID,
 		CredentialReferenceID: tk.CredentialReferenceID, TargetBindingID: tk.TargetBindingID,
 		Capabilities: []credentialgrant.Capability{credentialgrant.CapUse}, OperationScopes: []string{Operation},
 		Obligations: []string{credentialgrant.ObligationAuditSync}, State: credentialgrant.GrantActive,

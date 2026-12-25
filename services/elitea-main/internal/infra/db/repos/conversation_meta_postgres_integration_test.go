@@ -31,7 +31,7 @@ import (
 )
 
 // The tenant the shared template migrates (postgresIntegrationTenant).
-const conversationMetaProject = "1"
+const conversationMetaProject = "00000000-0000-0000-0000-000000000001"
 
 func TestConversationMetaRoundTrips(t *testing.T) {
 	pool := newMigratedPostgresIntegrationPool(t)

@@ -9,6 +9,7 @@ import (
 
 	"github.com/golang-jwt/jwt/v5"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
@@ -204,11 +205,11 @@ func patPrincipal(principal sqlcgen.GetActivePATPrincipalByUUIDRow, format strin
 	// The credential inventory's last use (ADR-0044 decision 5): an
 	// in-memory coalescer, flushed in batches off the request; no statement
 	// on this path (internal/credentialuse).
-	var boundProject int64
-	if principal.ProjectID != nil {
-		boundProject = int64(*principal.ProjectID)
+	var boundProject objectids.ProjectID
+	if bound := objectids.FromPGOpt[objectids.ProjectID](principal.ProjectID); bound != nil {
+		boundProject = *bound
 	}
-	credentialuse.Default().TouchID(credentialuse.KindPAT, int64(principal.TokenID), objectids.ProjectIDFromInt64(boundProject))
+	credentialuse.Default().TouchID(credentialuse.KindPAT, int64(principal.TokenID), boundProject)
 
 	return auth.User{
 		ID:             strconv.FormatInt(int64(principal.UserID), 10),
@@ -229,7 +230,7 @@ func patPrincipal(principal sqlcgen.GetActivePATPrincipalByUUIDRow, format strin
 // projectSystemEmail is the address of a project's system identity, exactly
 // as shared 0265 and GetActiveProjectSystemPAT match it. centry.user is a
 // reserved domain (internal/infra/identityrepo), so no person can hold it.
-var projectSystemEmail = regexp.MustCompile(`^system_user_[0-9]+@centry[.]user$`)
+var projectSystemEmail = regexp.MustCompile(`^system_user_[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}@centry[.]user$`)
 
 // patIssuer is the counter's issuer label of a validated token: platform
 // for a token the platform minted (a purpose, shared 0375, which only the
@@ -271,8 +272,8 @@ func patCredentialKind(ownerEmail string) auth.CredentialKind {
 // project's provider credentials and charging its budget. An UNBOUND caller
 // naming the same project was already refused, because that path runs
 // IsCurrentUserProjectMember, which requires suspended IS FALSE.
-func tokenProjectActive(stored *int32, active bool) *bool {
-	if stored == nil || *stored <= 0 {
+func tokenProjectActive(stored pgtype.UUID, active bool) *bool {
+	if objectids.FromPGOpt[objectids.ProjectID](stored) == nil {
 		return nil
 	}
 	value := active
@@ -285,13 +286,9 @@ func tokenProjectActive(stored *int32, active bool) *bool {
 // round trip (spec-llm-project-scope §3.2). Storage is the only source: no
 // header, no token name and no principal name may reach this value.
 //
-// A non-positive stored value cannot name a project, so it reads as unbound
-// rather than as project 0. That fails closed: the caller falls back to the
+// NULL and the nil GUID cannot name a project, so they read as unbound rather
+// than as the zero project. That fails closed: the caller falls back to the
 // personal project instead of binding to an identifier that names nothing.
-func tokenProjectID(stored *int32) *objectids.ProjectID {
-	if stored == nil || *stored <= 0 {
-		return nil
-	}
-	value := objectids.ProjectIDFromInt64(int64(*stored))
-	return &value
+func tokenProjectID(stored pgtype.UUID) *objectids.ProjectID {
+	return objectids.FromPGOpt[objectids.ProjectID](stored)
 }

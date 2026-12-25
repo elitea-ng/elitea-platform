@@ -24,6 +24,7 @@ import (
 	"time"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/workspaceruntime"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/storage"
 )
 
 // State is a thread's ownership state (ADR-0034 decision 7).
@@ -82,7 +83,7 @@ const (
 	MediaType = "application/x-git-bundle"
 
 	// GrantTTL is the lifetime of an upload grant and of a presigned URL.
-	GrantTTL = 15 * time.Minute
+	GrantTTL = storage.UploadGrantTTL
 	// MultipartThreshold: a segment above it is uploaded in parts on a backend
 	// with native multipart (the ADR-0016 S16 threshold).
 	MultipartThreshold = 64 << 20
@@ -205,7 +206,7 @@ func ValidUUID(value string) bool { return uuidPattern.MatchString(value) }
 func ValidRefName(value string) bool { return refNamePattern.MatchString(value) }
 
 func validThread(thread Thread) bool {
-	return thread.ProjectID > 0 && thread.ProjectID <= 2147483647 && ValidUUID(thread.ConversationUUID)
+	return thread.ProjectID.Valid() && ValidUUID(thread.ConversationUUID)
 }
 
 func validCaller(caller Caller) bool {

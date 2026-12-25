@@ -84,7 +84,7 @@ func (s *AgentWorkforce) ProposeDismissal(ctx context.Context, run storage.Propo
 		if err != nil {
 			return err
 		}
-		hired, err := hiredBy(ctx, tx, run.ProjectID, target.ApplicationID.Int64(), run.ApplicationID.Int64())
+		hired, err := hiredBy(ctx, tx, run.ProjectID, target.ApplicationID, run.ApplicationID)
 		if err != nil {
 			return err
 		}
@@ -106,12 +106,12 @@ func (s *AgentWorkforce) ProposeDismissal(ctx context.Context, run storage.Propo
 		if errors.As(guard, &refusal) {
 			outcome = storage.DismissalOutcome{Status: refusal.Code, Message: refusal.Message}
 			return s.append(ctx, tx, run.ProjectID, "agent.workforce.guard_refused",
-				"agent:"+strconv.FormatInt(run.ApplicationID.Int64(), 10), strconv.FormatInt(target.ApplicationID.Int64(), 10),
+				"agent:"+run.ApplicationID.String(), target.ApplicationID.String(),
 				run.ExecutionID, "stage:"+string(input.Stage), "outcome:"+refusal.Code)
 		}
 		proposal, err := s.insertProposal(ctx, tx, target, input, insertSource{
-			workforceManager: run.ApplicationID.Int64(), executionID: run.ExecutionID,
-			principalHint: "agent:" + strconv.FormatInt(run.ApplicationID.Int64(), 10),
+			workforceManager: run.ApplicationID, executionID: run.ExecutionID,
+			principalHint: "agent:" + run.ApplicationID.String(),
 		})
 		if errors.As(err, &refusal) && refusal.Code == agentworkforce.OpenProposalCode {
 			outcome = storage.DismissalOutcome{Status: agentworkforce.OutcomeAlreadyOpen, Message: refusal.Message}
@@ -143,7 +143,7 @@ var errOpenProposal = errors.New("agent workforce: an open proposal exists")
 
 // hiredBy reports whether target proposed (hired) the proposer: an
 // agent_proposals row of target that became the proposer.
-func hiredBy(ctx context.Context, tx pgx.Tx, projectID objectids.ProjectID, target, proposer int64) (bool, error) {
+func hiredBy(ctx context.Context, tx pgx.Tx, projectID objectids.ProjectID, target, proposer objectids.ApplicationID) (bool, error) {
 	exists, err := relationExists(ctx, tx, "elitea_lifecycle.agent_proposals")
 	if err != nil || !exists {
 		return false, err
@@ -186,12 +186,12 @@ func (s *AgentWorkforce) RetiredAgents(ctx context.Context, projectID objectids.
 
 func retiredAgents(ctx context.Context, q lifecycleQuerier, projectID objectids.ProjectID, applicationIDs []objectids.ApplicationID) (map[objectids.ApplicationID]bool, error) {
 	out := map[objectids.ApplicationID]bool{}
-	if projectID <= 0 || len(applicationIDs) == 0 {
+	if !projectID.Valid() || len(applicationIDs) == 0 {
 		return out, nil
 	}
 	rows, err := q.Query(ctx, `
 SELECT application_id FROM elitea_lifecycle.agent_registry
-WHERE tenant_project_id = $1 AND application_id = ANY($2::bigint[]) AND lifecycle_state <> 'active'`,
+WHERE tenant_project_id = $1 AND application_id = ANY($2) AND lifecycle_state <> 'active'`,
 		projectID, applicationIDs)
 	if err != nil {
 		return nil, fmt.Errorf("agent workforce: read the retired agents: %w", err)
@@ -210,7 +210,7 @@ WHERE tenant_project_id = $1 AND application_id = ANY($2::bigint[]) AND lifecycl
 // publishedVersionIsWorkforceManager reports whether a published version of the agent
 // sets capabilities.can_review_agents.
 func publishedVersionIsWorkforceManager(ctx context.Context, q lifecycleQuerier, projectID objectids.ProjectID, applicationID objectids.ApplicationID) (bool, error) {
-	schema, err := tenantschema.QuoteInt(projectID.Int64())
+	schema, err := tenantschema.Quote(projectID.String())
 	if err != nil {
 		return false, nil
 	}

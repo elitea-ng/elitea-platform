@@ -89,9 +89,9 @@ func (h *Handler) ListParticipantCandidates(w http.ResponseWriter, r *http.Reque
 		apierr.Write(w, apierr.NotImplemented("participant candidates are not available on this deployment"))
 		return
 	}
-	projectID, err := objectids.ParseProjectID(chi.URLParam(r, "projectID"))
-	if err != nil || projectID <= 0 {
-		apierr.Write(w, apierr.BadRequest("invalid project id"))
+	projectID, ok := objectids.Param[objectids.ProjectID](chi.URLParam(r, "projectID"))
+	if !ok {
+		apierr.Write(w, apierr.NotFound("chat resource not found"))
 		return
 	}
 	query := r.URL.Query()

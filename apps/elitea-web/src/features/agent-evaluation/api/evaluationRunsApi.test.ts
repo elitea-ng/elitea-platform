@@ -59,7 +59,7 @@ describe('evaluation dataset and run API', () => {
         HttpResponse.json({ rows: [dataset], total: 1 }),
       ),
     );
-    const datasets = await fetchEvalDatasets('1');
+    const datasets = await fetchEvalDatasets('00000001-0000-4000-8001-000000000000');
     expect(datasets).toHaveLength(1);
     expect(datasets[0]?.name).toBe('Support answers');
     expect(datasets[0]?.case_count).toBe(2);
@@ -74,11 +74,11 @@ describe('evaluation dataset and run API', () => {
       }),
     );
 
-    await fetchEvalDatasets('1');
+    await fetchEvalDatasets('00000001-0000-4000-8001-000000000000');
     expect(seen).toBeNull();
 
-    await fetchEvalDatasets('1', 42);
-    expect(seen).toBe('42');
+    await fetchEvalDatasets('00000001-0000-4000-8001-000000000000', '00000042-0000-4000-8001-000000000000');
+    expect(seen).toBe('00000042-0000-4000-8001-000000000000');
   });
 
   /*
@@ -97,7 +97,7 @@ describe('evaluation dataset and run API', () => {
         });
       }),
     );
-    const detail = await fetchEvalDataset('1', '5');
+    const detail = await fetchEvalDataset('00000001-0000-4000-8001-000000000000', '00000005-0000-4000-8001-000000000000');
     expect(limit).toBe('200');
     expect(detail.cases).toHaveLength(1);
     expect(detail.cases[0]?.expected_output).toBeNull();
@@ -112,7 +112,7 @@ describe('evaluation dataset and run API', () => {
         return HttpResponse.json({ ...dataset, name: body.name, case_count: 0 }, { status: 201 });
       }),
     );
-    const created = await createDataset('1', {
+    const created = await createDataset('00000001-0000-4000-8001-000000000000', {
       name: 'New',
       description: '',
       application_id: null,
@@ -130,7 +130,7 @@ describe('evaluation dataset and run API', () => {
         return HttpResponse.json({ ...dataset, name: 'Renamed' });
       }),
     );
-    const renamed = await renameDataset('1', '5', {
+    const renamed = await renameDataset('00000001-0000-4000-8001-000000000000', '00000005-0000-4000-8001-000000000000', {
       name: 'Renamed',
       description: '',
       application_id: null,
@@ -148,8 +148,8 @@ describe('evaluation dataset and run API', () => {
         return new HttpResponse(null, { status: 204 });
       }),
     );
-    await removeDataset('1', '5');
-    expect(path).toBe(`${BASE}/elitea_core/eval_dataset/prompt_lib/1/5`);
+    await removeDataset('00000001-0000-4000-8001-000000000000', '00000005-0000-4000-8001-000000000000');
+    expect(path).toBe(`${BASE}/elitea_core/eval_dataset/prompt_lib/00000001-0000-4000-8001-000000000000/00000005-0000-4000-8001-000000000000`);
   });
 
   /*
@@ -168,7 +168,7 @@ describe('evaluation dataset and run API', () => {
         );
       }),
     );
-    const added = await addCase('1', '5', { input: 'q', variables: {}, expected_output: null });
+    const added = await addCase('00000001-0000-4000-8001-000000000000', '00000005-0000-4000-8001-000000000000', { input: 'q', variables: {}, expected_output: null });
     expect(sent).toEqual({ input: 'q', variables: {}, expected_output: null });
     expect(added.expected_output).toBeNull();
   });
@@ -188,12 +188,12 @@ describe('evaluation dataset and run API', () => {
         return new HttpResponse(null, { status: 204 });
       }),
     );
-    const toggled = await setCaseExcluded('1', '5', '11', true);
-    await removeCase('1', '5', '11');
-    expect(editPath).toBe(`${BASE}/elitea_core/eval_dataset_case/prompt_lib/1/5/11`);
+    const toggled = await setCaseExcluded('00000001-0000-4000-8001-000000000000', '00000005-0000-4000-8001-000000000000', '00000011-0000-4000-8001-000000000000', true);
+    await removeCase('00000001-0000-4000-8001-000000000000', '00000005-0000-4000-8001-000000000000', '00000011-0000-4000-8001-000000000000');
+    expect(editPath).toBe(`${BASE}/elitea_core/eval_dataset_case/prompt_lib/00000001-0000-4000-8001-000000000000/00000005-0000-4000-8001-000000000000/00000011-0000-4000-8001-000000000000`);
     // The flag ALONE. Case text in this body would overwrite a newer edit.
     expect(editBody).toEqual({ excluded: true });
-    expect(deletePath).toBe(`${BASE}/elitea_core/eval_dataset_case/prompt_lib/1/5/11`);
+    expect(deletePath).toBe(`${BASE}/elitea_core/eval_dataset_case/prompt_lib/00000001-0000-4000-8001-000000000000/00000005-0000-4000-8001-000000000000/00000011-0000-4000-8001-000000000000`);
     expect(toggled.excluded).toBe(true);
   });
 
@@ -203,7 +203,7 @@ describe('evaluation dataset and run API', () => {
         HttpResponse.json({ rows: [run], total: 1 }),
       ),
     );
-    const runs = await fetchEvalRuns('1', 42);
+    const runs = await fetchEvalRuns('00000001-0000-4000-8001-000000000000', '00000042-0000-4000-8001-000000000000');
     expect(runs[0]?.status).toBe('finished');
     expect(runs[0]?.progress.done).toBe(2);
   });
@@ -216,14 +216,14 @@ describe('evaluation dataset and run API', () => {
         return HttpResponse.json({ ...run, status: 'created' }, { status: 201 });
       }),
     );
-    const started = await startRun('1', {
+    const started = await startRun('00000001-0000-4000-8001-000000000000', {
       dataset_id: '5',
-      application_id: 42,
-      application_version_id: 9,
+      application_id: '00000042-0000-4000-8001-000000000000',
+      application_version_id: '00000009-0000-4000-8001-000000000000',
       dimension_ids: ['3'],
       trigger_type: 'on_demand',
     });
-    expect(sent).toMatchObject({ dataset_id: '5', application_version_id: 9, dimension_ids: ['3'] });
+    expect(sent).toMatchObject({ dataset_id: '5', application_version_id: '00000009-0000-4000-8001-000000000000', dimension_ids: ['3'] });
     expect(started.status).toBe('created');
   });
 
@@ -236,8 +236,8 @@ describe('evaluation dataset and run API', () => {
         HttpResponse.json({ ...run, status: 'cancelled' }),
       ),
     );
-    expect((await fetchEvalRun('1', '9')).progress.done).toBe(1);
-    expect((await cancelRun('1', '9')).status).toBe('cancelled');
+    expect((await fetchEvalRun('00000001-0000-4000-8001-000000000000', '00000009-0000-4000-8001-000000000000')).progress.done).toBe(1);
+    expect((await cancelRun('00000001-0000-4000-8001-000000000000', '00000009-0000-4000-8001-000000000000')).status).toBe('cancelled');
   });
 
   /*
@@ -252,9 +252,9 @@ describe('evaluation dataset and run API', () => {
           run,
           results: [
             {
-              id: '1',
-              run_id: '9',
-              dataset_case_id: '11',
+              id: '00000001-0000-4000-8001-000000000000',
+              run_id: '00000009-0000-4000-8001-000000000000',
+              dataset_case_id: '00000011-0000-4000-8001-000000000000',
               dimension_id: '3',
               status: 'ok',
               native_score: 5,
@@ -271,7 +271,7 @@ describe('evaluation dataset and run API', () => {
         }),
       ),
     );
-    const scorecard = await fetchScorecard('1', '9');
+    const scorecard = await fetchScorecard('00000001-0000-4000-8001-000000000000', '00000009-0000-4000-8001-000000000000');
     expect(scorecard.total).toBe(1);
     expect(scorecard.unavailable[0]?.key).toBe('human_scores');
     expect((scorecard as unknown as Record<string, unknown>)['human_scores']).toBeUndefined();
@@ -289,7 +289,7 @@ describe('evaluation dataset and run API', () => {
       ),
     );
     await expect(
-      startRun('1', { dataset_id: '5', application_version_id: 9, dimension_ids: ['4'] }),
+      startRun('00000001-0000-4000-8001-000000000000', { dataset_id: '5', application_version_id: '00000009-0000-4000-8001-000000000000', dimension_ids: ['4'] }),
     ).rejects.toBeDefined();
   });
 });

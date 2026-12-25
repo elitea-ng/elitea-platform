@@ -103,7 +103,7 @@ func newProviderHubProjection(pool *pgxpool.Pool) *providerHubProjection {
 		posture = facade.AdmissionEnforce
 	}
 	return &providerHubProjection{
-		manifests: poolManifestSource{pool: pool, projectID: objectids.ProjectIDFromInt64(int64(publicproject.ID()))},
+		manifests: poolManifestSource{pool: pool, projectID: publicproject.ID()},
 		posture:   posture,
 	}
 }

@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
-	"strconv"
 
 	"github.com/jackc/pgx/v5"
 
@@ -212,7 +211,7 @@ func (c Caller) CentralSet(ctx context.Context, mode string) (Set, error) {
 // ProjectSet is the caller's set in one project, as the route gates resolve
 // it. A project the caller cannot act in (suspended, unknown) grants nothing.
 func (c Caller) ProjectSet(ctx context.Context, projectID objectids.ProjectID) (Set, error) {
-	resolution, err := c.resolver.ResolvePermissions(ctx, c.principal, ModeDefault, strconv.Itoa(int(projectID.Int64())))
+	resolution, err := c.resolver.ResolvePermissions(ctx, c.principal, ModeDefault, projectID.String())
 	if errors.Is(err, auth.ErrPermissionDenied) {
 		return Set{}, nil
 	}
@@ -339,7 +338,7 @@ ORDER BY 1`, projectID, userIDs)
 // final union, so a gain in one project is not hidden by a grant in another.
 // Run it on a write's transaction before and after the write to measure the
 // write's effect on the caller.
-func CallerProjectSets(ctx context.Context, q Querier, userID int64) (map[int64]Set, error) {
+func CallerProjectSets(ctx context.Context, q Querier, userID int64) (map[objectids.ProjectID]Set, error) {
 	rows, err := q.Query(ctx, `
 WITH assigned_roles AS (
     SELECT assignment.project_id, project_role.id, project_role.name
@@ -376,17 +375,17 @@ WHERE NOT EXISTS (
 		return nil, fmt.Errorf("read caller project permissions: %w", err)
 	}
 	defer rows.Close()
-	sets := map[int64]Set{}
+	sets := map[objectids.ProjectID]Set{}
 	for rows.Next() {
 		var projectID objectids.ProjectID
 		var permission string
 		if err := rows.Scan(&projectID, &permission); err != nil {
 			return nil, fmt.Errorf("scan caller project permission: %w", err)
 		}
-		if sets[projectID.Int64()] == nil {
-			sets[projectID.Int64()] = Set{}
+		if sets[projectID] == nil {
+			sets[projectID] = Set{}
 		}
-		sets[projectID.Int64()][permission] = true
+		sets[projectID][permission] = true
 	}
 	return sets, rows.Err()
 }
@@ -398,7 +397,7 @@ WHERE NOT EXISTS (
 // and call Check on the same transaction before the commit.
 type SelfGuard struct {
 	caller Caller
-	before map[int64]Set
+	before map[objectids.ProjectID]Set
 }
 
 // BeginSelfGuard snapshots the caller's per-project sets. A super_admin caller

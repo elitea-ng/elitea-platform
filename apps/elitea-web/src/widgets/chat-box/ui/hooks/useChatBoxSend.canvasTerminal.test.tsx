@@ -35,11 +35,11 @@ beforeEach(() => {
   configureGeneratedClient({ baseUrl: BASE });
   stopRequest.mockClear();
   server.use(
-    http.post(`${BASE}/elitea_core/messages/prompt_lib/7/${CONVERSATION}`, () => HttpResponse.json({
-      task_id: 'exec-1', events_url: '/api/v2/executions/7/exec-1/events',
+    http.post(`${BASE}/elitea_core/messages/prompt_lib/00000007-0000-4000-8001-000000000000/${CONVERSATION}`, () => HttpResponse.json({
+      task_id: 'exec-1', events_url: '/api/v2/executions/00000007-0000-4000-8001-000000000000/exec-1/events',
       response_message_id: RESPONSE, execution_generation: GENERATION,
     })),
-    http.delete(`${BASE}/elitea_core/task/prompt_lib/7/${RESPONSE}`, () => {
+    http.delete(`${BASE}/elitea_core/task/prompt_lib/00000007-0000-4000-8001-000000000000/${RESPONSE}`, () => {
       stopRequest();
       return new HttpResponse(null, { status: 204 });
     }),
@@ -64,7 +64,7 @@ it.each([
     const canvas = useRunEvent(setNodes, YAML);
     const send = useChatBoxSend({
       deps: { createConversation: () => Promise.resolve(undefined), uploadAttachments: () => Promise.resolve({ success: true, uploaded: [] }) },
-      setChatHistory: setHistory, conversationUuid: CONVERSATION, projectId: 7, projectIdString: '7',
+      setChatHistory: setHistory, conversationUuid: CONVERSATION, projectId: '00000007-0000-4000-8001-000000000000', projectIdString: '7',
       isAgentsPage: true, target: resolvedTarget(PARTICIPANT), participants: [PARTICIPANT],
       onAgentEvent: frame => canvas.onRcvAgentEvent(frame as unknown as RunSocketEvent),
     });

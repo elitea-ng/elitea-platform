@@ -32,6 +32,7 @@ use std::sync::Arc;
 
 use adk_core::{AdkError, ErrorCategory, ErrorComponent, Toolset};
 use async_trait::async_trait;
+use elitea_object_ids::ToolkitId;
 use serde_json::{Map, Value};
 use zeroize::Zeroizing;
 
@@ -290,7 +291,7 @@ pub enum RedeemOutcome {
 pub struct BoundToolInvocation {
     pub invocation_id: String,
     pub tool_call_id: String,
-    pub toolkit_id: i64,
+    pub toolkit_id: ToolkitId,
     pub operation_id: String,
     pub resource_ref: String,
     /// SHA-256 over the call's canonical JSON arguments.

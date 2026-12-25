@@ -76,7 +76,7 @@ function useStack(overrides: Partial<Stack> = {}): Stack {
   };
   server.use(
     http.get('*/admin/web-providers', () =>
-      HttpResponse.json({ items: stack.providers, total: stack.providers.length, public_project_id: 1 }),
+      HttpResponse.json({ items: stack.providers, total: stack.providers.length, public_project_id: '00000001-0000-4000-8001-000000000000' }),
     ),
     http.put('*/admin/web-providers/:type', async ({ request, params }) => {
       const body = (await request.json()) as Record<string, unknown>;

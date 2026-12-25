@@ -2,32 +2,16 @@ package gatewaygrant
 
 // scope.go — the scope token of a grant (issue #3501).
 //
-// WHY A SECOND VALUE. The grant's bytes are what elitea-main and the gateway
-// of the release before read: an old gateway parses exactly the version 1
-// shape to key its cache, and an old elitea-main verifies exactly that shape.
-// A grant of another shape fails both, and in a rolling upgrade some pods of
-// each service are old. So the grant stays as it is, and the binding travels
-// as its own token:
+// The token binds a grant to the scope of one call. It travels beside the
+// grant, and a grant that arrives without its scope token is refused (issue
+// #3558): a component that strips the token must not widen the call to the
+// project scope.
 //
-//   - new Main, old gateway: the old gateway forwards the grant only; Main
-//     resolves with the project scope, as before.
-//   - old Main, new gateway: the gateway gets no scope token and forwards
-//     none; Main resolves with the project scope.
-//   - a call minted by a new Main and resolved by an old Main replica: the
-//     old replica ignores the unknown request field; project scope.
-//   - new Main, new gateway: Main applies the scope.
-//
-// Issue #3558 closed that: every release since the one that introduced the
-// token carries it, so a model-route grant that arrives without its scope
-// token is refused (ErrScopeMissing), never widened to the project scope. The
-// notes above describe the rollout this change ended: a gateway or Main
-// replica of a release before the token can no longer be paired with this
-// Main.
-//
-// FORMAT. version (1), project (8), call id (16), scope (1), model length
-// (1), model, then HMAC-SHA256 under the grant key over scopeDomain and the
-// payload. The domain label keeps a scope token from ever verifying as a
-// grant, and a grant from ever verifying as a scope token.
+// FORMAT, version 2 (ADR-0068). version (1), project GUID (16 raw bytes), call
+// id (16), scope (1), model length (1), model, then HMAC-SHA256 under the
+// grant key over scopeDomain and the payload. Version 1 held the project as a
+// number and is refused. The domain label keeps a scope token from ever
+// verifying as a grant, and a grant from ever verifying as a scope token.
 
 import (
 	"bytes"
@@ -48,12 +32,12 @@ const (
 	// length byte holds. A longer model resolves nothing (BindingFor).
 	MaxModelBytes = 255
 	// MaxScopeEncodedBytes bounds a scope token before it is decoded. The
-	// longest one encodes to 419 bytes.
+	// longest one encodes to 430 bytes.
 	MaxScopeEncodedBytes = 512
 
-	scopeVersion  = 1
+	scopeVersion  = 2
 	scopeDomain   = "elitea/gateway-credential-scope/v1\x00"
-	scopeFixedLen = 1 + 8 + callIDLen + 1 + 1
+	scopeFixedLen = 1 + projectLen + callIDLen + 1 + 1
 )
 
 // Scope is what a grant lets Main resolve.
@@ -140,7 +124,7 @@ func (m *Minter) MintScope(grant string, binding Binding) (string, error) {
 	}
 	ref, ok := grantRef(grant)
 	if !ok {
-		return "", errors.New("credential grant: the scope token needs a version 1 grant")
+		return "", errors.New("credential grant: the scope token needs a version 2 grant")
 	}
 	if !binding.valid() {
 		return "", errors.New("credential grant: the binding is not valid")
@@ -194,7 +178,7 @@ func (v *Verifier) ApplyScope(claims Claims, grant, encoded string) (Claims, err
 	return claims, nil
 }
 
-// grantRef returns the project and call id bytes of an encoded version 1
+// grantRef returns the project and call id bytes of an encoded version 2
 // grant: what a scope token copies to name its grant. It does not verify the
 // grant; Verify does.
 func grantRef(encoded string) ([]byte, bool) {
@@ -205,9 +189,9 @@ func grantRef(encoded string) ([]byte, bool) {
 	if err != nil || len(grant) != grantLen || grant[0] != version {
 		return nil, false
 	}
-	ref := make([]byte, 0, 8+callIDLen)
-	ref = append(ref, grant[9:17]...)
-	return append(ref, grant[25:payloadLen]...), true
+	ref := make([]byte, 0, projectLen+callIDLen)
+	ref = append(ref, grant[projectOff:userOff]...)
+	return append(ref, grant[callIDOff:payloadLen]...), true
 }
 
 func signScope(key, payload []byte) []byte {

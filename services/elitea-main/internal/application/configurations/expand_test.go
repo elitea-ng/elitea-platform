@@ -26,9 +26,9 @@ func TestCurrentExpansionUsesOneProviderNeutralPath(t *testing.T) {
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
 			finder := &currentExpansionFinderStub{rows: map[currentExpansionLookup]CurrentExpansionConfiguration{
-				{projectID: 7, title: test.title}: {
+				{projectID: objectids.ProjectIDFromTestNumber(7), title: test.title}: {
 					UUID:      "33333333-3333-3333-3333-333333333333",
-					ProjectID: 7,
+					ProjectID: objectids.ProjectIDFromTestNumber(7),
 					Type:      test.typeName,
 					Data: map[string]any{
 						test.dataField: "provider-owned-shape",
@@ -45,18 +45,18 @@ func TestCurrentExpansionUsesOneProviderNeutralPath(t *testing.T) {
 			}
 
 			result, err := service.Expand(context.Background(), CurrentExpansionRequest{
-				Payload: payload, CurrentProjectID: 7,
+				Payload: payload, CurrentProjectID: objectids.ProjectIDFromTestNumber(7),
 			})
 			if err != nil {
 				t.Fatal(err)
 			}
 			if result[test.dataField] != "provider-owned-shape" ||
 				result["configuration_type"] != test.typeName ||
-				result["configuration_project_id"] != int32(7) ||
+				result["configuration_project_id"] != objectids.ProjectIDFromTestNumber(7).String() ||
 				result["input"] != "preserved" {
 				t.Fatalf("unexpected provider-neutral result: %#v", result)
 			}
-			if len(finder.calls) != 1 || finder.calls[0] != (currentExpansionLookup{projectID: 7, title: test.title}) {
+			if len(finder.calls) != 1 || finder.calls[0] != (currentExpansionLookup{projectID: objectids.ProjectIDFromTestNumber(7), title: test.title}) {
 				t.Fatalf("lookup path differed by provider: %#v", finder.calls)
 			}
 			if len(unsecreter.calls) != 0 {
@@ -64,7 +64,7 @@ func TestCurrentExpansionUsesOneProviderNeutralPath(t *testing.T) {
 			}
 
 			result["nested"].(map[string]any)["enabled"] = false
-			if finder.rows[currentExpansionLookup{projectID: 7, title: test.title}].Data["nested"].(map[string]any)["enabled"] != true {
+			if finder.rows[currentExpansionLookup{projectID: objectids.ProjectIDFromTestNumber(7), title: test.title}].Data["nested"].(map[string]any)["enabled"] != true {
 				t.Fatal("result aliases repository-owned provider data")
 			}
 			if !reflect.DeepEqual(payload, map[string]any{test.titleKey: test.title, "private": false, "input": "preserved"}) {
@@ -76,7 +76,7 @@ func TestCurrentExpansionUsesOneProviderNeutralPath(t *testing.T) {
 
 func TestCurrentExpansionPrefersEliteaTitleOverAlitaTitle(t *testing.T) {
 	finder := &currentExpansionFinderStub{rows: map[currentExpansionLookup]CurrentExpansionConfiguration{
-		{projectID: 7, title: "elitea"}: expansionConfiguration(7, "company_custom", "elitea"),
+		{projectID: objectids.ProjectIDFromTestNumber(7), title: "elitea"}: expansionConfiguration(objectids.ProjectIDFromTestNumber(7), "company_custom", "elitea"),
 	}}
 	service := newCurrentExpansionTestService(t, finder, &currentExpansionUnsecreterStub{})
 
@@ -85,7 +85,7 @@ func TestCurrentExpansionPrefersEliteaTitleOverAlitaTitle(t *testing.T) {
 			"elitea_title": "elitea",
 			"alita_title":  "alita",
 		},
-		CurrentProjectID: 7,
+		CurrentProjectID: objectids.ProjectIDFromTestNumber(7),
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -101,7 +101,7 @@ func TestCurrentExpansionPreservesProjectPrecedence(t *testing.T) {
 		name            string
 		payload         map[string]any
 		rows            map[currentExpansionLookup]CurrentExpansionConfiguration
-		wantProjectID   int32
+		wantProjectID   objectids.ProjectID
 		wantValue       string
 		wantCalls       []currentExpansionLookup
 		wantPersonalUse bool
@@ -110,49 +110,49 @@ func TestCurrentExpansionPreservesProjectPrecedence(t *testing.T) {
 			name:    "current project wins over public shared",
 			payload: map[string]any{"elitea_title": "credential"},
 			rows: map[currentExpansionLookup]CurrentExpansionConfiguration{
-				{projectID: 7, title: "credential"}:                   expansionConfiguration(7, "github", "current"),
-				{projectID: 1, title: "credential", sharedOnly: true}: expansionConfiguration(1, "github", "public"),
+				{projectID: objectids.ProjectIDFromTestNumber(7), title: "credential"}:                   expansionConfiguration(objectids.ProjectIDFromTestNumber(7), "github", "current"),
+				{projectID: objectids.ProjectIDFromTestNumber(1), title: "credential", sharedOnly: true}: expansionConfiguration(objectids.ProjectIDFromTestNumber(1), "github", "public"),
 			},
-			wantProjectID: 7,
+			wantProjectID: objectids.ProjectIDFromTestNumber(7),
 			wantValue:     "current",
-			wantCalls:     []currentExpansionLookup{{projectID: 7, title: "credential"}},
+			wantCalls:     []currentExpansionLookup{{projectID: objectids.ProjectIDFromTestNumber(7), title: "credential"}},
 		},
 		{
 			name:    "missing current project uses public shared only",
 			payload: map[string]any{"elitea_title": "credential"},
 			rows: map[currentExpansionLookup]CurrentExpansionConfiguration{
-				{projectID: 1, title: "credential", sharedOnly: true}: expansionConfiguration(1, "github", "public"),
+				{projectID: objectids.ProjectIDFromTestNumber(1), title: "credential", sharedOnly: true}: expansionConfiguration(objectids.ProjectIDFromTestNumber(1), "github", "public"),
 			},
-			wantProjectID: 1,
+			wantProjectID: objectids.ProjectIDFromTestNumber(1),
 			wantValue:     "public",
 			wantCalls: []currentExpansionLookup{
-				{projectID: 7, title: "credential"},
-				{projectID: 1, title: "credential", sharedOnly: true},
+				{projectID: objectids.ProjectIDFromTestNumber(7), title: "credential"},
+				{projectID: objectids.ProjectIDFromTestNumber(1), title: "credential", sharedOnly: true},
 			},
 		},
 		{
 			name:    "personal project wins over public shared",
 			payload: map[string]any{"elitea_title": "credential", "private": true},
 			rows: map[currentExpansionLookup]CurrentExpansionConfiguration{
-				{projectID: 99, title: "credential"}:                  expansionConfiguration(99, "github", "personal"),
-				{projectID: 1, title: "credential", sharedOnly: true}: expansionConfiguration(1, "github", "public"),
+				{projectID: objectids.ProjectIDFromTestNumber(99), title: "credential"}:                  expansionConfiguration(objectids.ProjectIDFromTestNumber(99), "github", "personal"),
+				{projectID: objectids.ProjectIDFromTestNumber(1), title: "credential", sharedOnly: true}: expansionConfiguration(objectids.ProjectIDFromTestNumber(1), "github", "public"),
 			},
-			wantProjectID:   99,
+			wantProjectID:   objectids.ProjectIDFromTestNumber(99),
 			wantValue:       "personal",
-			wantCalls:       []currentExpansionLookup{{projectID: 99, title: "credential"}},
+			wantCalls:       []currentExpansionLookup{{projectID: objectids.ProjectIDFromTestNumber(99), title: "credential"}},
 			wantPersonalUse: true,
 		},
 		{
 			name:    "missing personal project uses public shared only",
 			payload: map[string]any{"elitea_title": "credential", "private": true},
 			rows: map[currentExpansionLookup]CurrentExpansionConfiguration{
-				{projectID: 1, title: "credential", sharedOnly: true}: expansionConfiguration(1, "github", "public"),
+				{projectID: objectids.ProjectIDFromTestNumber(1), title: "credential", sharedOnly: true}: expansionConfiguration(objectids.ProjectIDFromTestNumber(1), "github", "public"),
 			},
-			wantProjectID: 1,
+			wantProjectID: objectids.ProjectIDFromTestNumber(1),
 			wantValue:     "public",
 			wantCalls: []currentExpansionLookup{
-				{projectID: 99, title: "credential"},
-				{projectID: 1, title: "credential", sharedOnly: true},
+				{projectID: objectids.ProjectIDFromTestNumber(99), title: "credential"},
+				{projectID: objectids.ProjectIDFromTestNumber(1), title: "credential", sharedOnly: true},
 			},
 			wantPersonalUse: true,
 		},
@@ -166,7 +166,7 @@ func TestCurrentExpansionPreservesProjectPrecedence(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			request := CurrentExpansionRequest{Payload: test.payload, CurrentProjectID: 7}
+			request := CurrentExpansionRequest{Payload: test.payload, CurrentProjectID: objectids.ProjectIDFromTestNumber(7)}
 			if test.wantPersonalUse {
 				request.UserID = &userID
 			}
@@ -175,7 +175,7 @@ func TestCurrentExpansionPreservesProjectPrecedence(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if result["configuration_project_id"] != test.wantProjectID || result["value"] != test.wantValue {
+			if result["configuration_project_id"] != test.wantProjectID.String() || result["value"] != test.wantValue {
 				t.Fatalf("result=%#v", result)
 			}
 			if !reflect.DeepEqual(finder.calls, test.wantCalls) {
@@ -199,13 +199,13 @@ func TestCurrentExpansionNeverExpandsTheRetiredPgvectorType(t *testing.T) {
 	}{
 		"own project": {
 			rows: map[currentExpansionLookup]CurrentExpansionConfiguration{
-				{projectID: 7, title: "project-vector"}: expansionConfiguration(7, "pgvector", "project"),
+				{projectID: objectids.ProjectIDFromTestNumber(7), title: "project-vector"}: expansionConfiguration(objectids.ProjectIDFromTestNumber(7), "pgvector", "project"),
 			},
 			payload: map[string]any{"elitea_title": "project-vector", "private": false},
 		},
 		"public shared": {
 			rows: map[currentExpansionLookup]CurrentExpansionConfiguration{
-				{projectID: 1, title: "public-vector", sharedOnly: true}: expansionConfiguration(1, "pgvector", "public"),
+				{projectID: objectids.ProjectIDFromTestNumber(1), title: "public-vector", sharedOnly: true}: expansionConfiguration(objectids.ProjectIDFromTestNumber(1), "pgvector", "public"),
 			},
 			payload: map[string]any{"elitea_title": "public-vector", "private": false},
 		},
@@ -215,7 +215,7 @@ func TestCurrentExpansionNeverExpandsTheRetiredPgvectorType(t *testing.T) {
 			service := newCurrentExpansionTestService(t, &currentExpansionFinderStub{rows: test.rows}, unsecreter)
 			result, err := service.Expand(context.Background(), CurrentExpansionRequest{
 				Payload:          test.payload,
-				CurrentProjectID: 7,
+				CurrentProjectID: objectids.ProjectIDFromTestNumber(7),
 				UserID:           &userID,
 				Unsecret:         true,
 			})
@@ -232,12 +232,12 @@ func TestCurrentExpansionNeverExpandsTheRetiredPgvectorType(t *testing.T) {
 
 func TestCurrentExpansionRecursesOnlyThroughDictionaryValues(t *testing.T) {
 	finder := &currentExpansionFinderStub{rows: map[currentExpansionLookup]CurrentExpansionConfiguration{
-		{projectID: 7, title: "github"}: {
-			UUID: "11111111-1111-1111-1111-111111111111", ProjectID: 7, Type: "github",
+		{projectID: objectids.ProjectIDFromTestNumber(7), title: "github"}: {
+			UUID: "11111111-1111-1111-1111-111111111111", ProjectID: objectids.ProjectIDFromTestNumber(7), Type: "github",
 			Data: map[string]any{"child": map[string]any{"alita_title": "openapi"}},
 		},
-		{projectID: 7, title: "openapi"}: expansionConfiguration(7, "openapi", "nested"),
-		{projectID: 7, title: "custom"}:  expansionConfiguration(7, "company_custom", "sibling"),
+		{projectID: objectids.ProjectIDFromTestNumber(7), title: "openapi"}: expansionConfiguration(objectids.ProjectIDFromTestNumber(7), "openapi", "nested"),
+		{projectID: objectids.ProjectIDFromTestNumber(7), title: "custom"}:  expansionConfiguration(objectids.ProjectIDFromTestNumber(7), "company_custom", "sibling"),
 	}}
 	service := newCurrentExpansionTestService(t, finder, &currentExpansionUnsecreterStub{})
 	payload := map[string]any{
@@ -248,7 +248,7 @@ func TestCurrentExpansionRecursesOnlyThroughDictionaryValues(t *testing.T) {
 		},
 	}
 
-	result, err := service.Expand(context.Background(), CurrentExpansionRequest{Payload: payload, CurrentProjectID: 7})
+	result, err := service.Expand(context.Background(), CurrentExpansionRequest{Payload: payload, CurrentProjectID: objectids.ProjectIDFromTestNumber(7)})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -272,7 +272,7 @@ func TestCurrentExpansionRecursesOnlyThroughDictionaryValues(t *testing.T) {
 
 func TestCurrentExpansionRejectsRepeatedTitleAcrossWholePayload(t *testing.T) {
 	finder := &currentExpansionFinderStub{rows: map[currentExpansionLookup]CurrentExpansionConfiguration{
-		{projectID: 7, title: "repeated-sensitive-title"}: expansionConfiguration(7, "github", "ok"),
+		{projectID: objectids.ProjectIDFromTestNumber(7), title: "repeated-sensitive-title"}: expansionConfiguration(objectids.ProjectIDFromTestNumber(7), "github", "ok"),
 	}}
 	service := newCurrentExpansionTestService(t, finder, &currentExpansionUnsecreterStub{})
 	payload := map[string]any{
@@ -281,7 +281,7 @@ func TestCurrentExpansionRejectsRepeatedTitleAcrossWholePayload(t *testing.T) {
 	}
 	expected := cloneCurrentJSONObject(payload)
 
-	result, err := service.Expand(context.Background(), CurrentExpansionRequest{Payload: payload, CurrentProjectID: 7})
+	result, err := service.Expand(context.Background(), CurrentExpansionRequest{Payload: payload, CurrentProjectID: objectids.ProjectIDFromTestNumber(7)})
 	if result != nil || !errors.Is(err, ErrCurrentExpansionRecursion) {
 		t.Fatalf("result=%#v err=%v", result, err)
 	}
@@ -303,12 +303,12 @@ func TestCurrentExpansionUnsecretsWithConfigurationOwner(t *testing.T) {
 		"nested": map[string]any{"endpoint": "https://provider.invalid"},
 	}
 	finder := &currentExpansionFinderStub{rows: map[currentExpansionLookup]CurrentExpansionConfiguration{
-		{projectID: 1, title: "shared", sharedOnly: true}: {
-			UUID: "22222222-2222-2222-2222-222222222222", ProjectID: 1, Type: "company_custom", Data: rowData,
+		{projectID: objectids.ProjectIDFromTestNumber(1), title: "shared", sharedOnly: true}: {
+			UUID: "22222222-2222-2222-2222-222222222222", ProjectID: objectids.ProjectIDFromTestNumber(1), Type: "company_custom", Data: rowData,
 		},
 	}}
 	unsecreter := &currentExpansionUnsecreterStub{fn: func(_ context.Context, projectID objectids.ProjectID, data map[string]any) (map[string]any, error) {
-		if projectID != 1 {
+		if projectID != objectids.ProjectIDFromTestNumber(1) {
 			t.Fatalf("unsecret project=%d, want configuration owner 1", projectID)
 		}
 		data["token"] = "redeemed-value"
@@ -319,15 +319,15 @@ func TestCurrentExpansionUnsecretsWithConfigurationOwner(t *testing.T) {
 	payload := map[string]any{"elitea_title": "shared", "private": false}
 
 	result, err := service.Expand(context.Background(), CurrentExpansionRequest{
-		Payload: payload, CurrentProjectID: 7, Unsecret: true,
+		Payload: payload, CurrentProjectID: objectids.ProjectIDFromTestNumber(7), Unsecret: true,
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if result["token"] != "redeemed-value" || result["configuration_project_id"] != int32(1) {
+	if result["token"] != "redeemed-value" || result["configuration_project_id"] != objectids.ProjectIDFromTestNumber(1).String() {
 		t.Fatalf("result=%#v", result)
 	}
-	if len(unsecreter.calls) != 1 || unsecreter.calls[0].projectID != 1 {
+	if len(unsecreter.calls) != 1 || unsecreter.calls[0].projectID != objectids.ProjectIDFromTestNumber(1) {
 		t.Fatalf("unsecret calls=%#v", unsecreter.calls)
 	}
 	if rowData["token"] != "{{secret.internal_token}}" || rowData["nested"].(map[string]any)["endpoint"] != "https://provider.invalid" {
@@ -341,8 +341,8 @@ func TestCurrentExpansionUnsecretsWithConfigurationOwner(t *testing.T) {
 func TestCurrentExpansionReturnsNoPartialValueOrSensitiveDependencyError(t *testing.T) {
 	dependencyFailure := errors.New("vault failed for sensitive-title with raw-secret-value in project 7")
 	finder := &currentExpansionFinderStub{rows: map[currentExpansionLookup]CurrentExpansionConfiguration{
-		{projectID: 7, title: "first"}:           expansionConfiguration(7, "github", "first"),
-		{projectID: 7, title: "sensitive-title"}: expansionConfiguration(7, "openapi", "raw-secret-value"),
+		{projectID: objectids.ProjectIDFromTestNumber(7), title: "first"}:           expansionConfiguration(objectids.ProjectIDFromTestNumber(7), "github", "first"),
+		{projectID: objectids.ProjectIDFromTestNumber(7), title: "sensitive-title"}: expansionConfiguration(objectids.ProjectIDFromTestNumber(7), "openapi", "raw-secret-value"),
 	}}
 	unsecreter := &currentExpansionUnsecreterStub{fn: func(_ context.Context, _ objectids.ProjectID, data map[string]any) (map[string]any, error) {
 		if data["value"] == "raw-secret-value" {
@@ -358,7 +358,7 @@ func TestCurrentExpansionReturnsNoPartialValueOrSensitiveDependencyError(t *test
 	expected := cloneCurrentJSONObject(payload)
 
 	result, err := service.Expand(context.Background(), CurrentExpansionRequest{
-		Payload: payload, CurrentProjectID: 7, Unsecret: true,
+		Payload: payload, CurrentProjectID: objectids.ProjectIDFromTestNumber(7), Unsecret: true,
 	})
 	if result != nil || !errors.Is(err, ErrCurrentExpansionDependency) {
 		t.Fatalf("result=%#v err=%v", result, err)
@@ -383,7 +383,7 @@ func TestCurrentExpansionBoundsValidationAndCancellation(t *testing.T) {
 			Payload: map[string]any{
 				"elitea_title": strings.Repeat("x", MaxCurrentExpansionIdentifierLength+1),
 			},
-			CurrentProjectID: 7,
+			CurrentProjectID: objectids.ProjectIDFromTestNumber(7),
 		})
 		if result != nil || !errors.Is(err, ErrInvalidCurrentExpansion) {
 			t.Fatalf("result=%#v err=%v", result, err)
@@ -397,7 +397,7 @@ func TestCurrentExpansionBoundsValidationAndCancellation(t *testing.T) {
 				"elitea_title": "private",
 				"private":      true,
 			},
-			CurrentProjectID: 7,
+			CurrentProjectID: objectids.ProjectIDFromTestNumber(7),
 			UserID:           &zero,
 		})
 		if result != nil || !errors.Is(err, ErrInvalidCurrentExpansion) {
@@ -408,7 +408,7 @@ func TestCurrentExpansionBoundsValidationAndCancellation(t *testing.T) {
 	t.Run("unused zero user identity does not change public behavior", func(t *testing.T) {
 		zero := int32(0)
 		publicFinder := &currentExpansionFinderStub{rows: map[currentExpansionLookup]CurrentExpansionConfiguration{
-			{projectID: 7, title: "public"}: expansionConfiguration(7, "github", "ok"),
+			{projectID: objectids.ProjectIDFromTestNumber(7), title: "public"}: expansionConfiguration(objectids.ProjectIDFromTestNumber(7), "github", "ok"),
 		}}
 		publicService := newCurrentExpansionTestService(t, publicFinder, &currentExpansionUnsecreterStub{})
 		result, err := publicService.Expand(context.Background(), CurrentExpansionRequest{
@@ -416,7 +416,7 @@ func TestCurrentExpansionBoundsValidationAndCancellation(t *testing.T) {
 				"elitea_title": "public",
 				"private":      false,
 			},
-			CurrentProjectID: 7,
+			CurrentProjectID: objectids.ProjectIDFromTestNumber(7),
 			UserID:           &zero,
 		})
 		if err != nil || result["value"] != "ok" {
@@ -432,7 +432,7 @@ func TestCurrentExpansionBoundsValidationAndCancellation(t *testing.T) {
 			cursor["nested"] = next
 			cursor = next
 		}
-		result, err := service.Expand(context.Background(), CurrentExpansionRequest{Payload: payload, CurrentProjectID: 7})
+		result, err := service.Expand(context.Background(), CurrentExpansionRequest{Payload: payload, CurrentProjectID: objectids.ProjectIDFromTestNumber(7)})
 		if result != nil || !errors.Is(err, ErrInvalidCurrentExpansion) {
 			t.Fatalf("result=%#v err=%v", result, err)
 		}
@@ -441,7 +441,7 @@ func TestCurrentExpansionBoundsValidationAndCancellation(t *testing.T) {
 	t.Run("node bound", func(t *testing.T) {
 		result, err := service.Expand(context.Background(), CurrentExpansionRequest{
 			Payload:          map[string]any{"values": make([]any, MaxCurrentExpansionNodes)},
-			CurrentProjectID: 7,
+			CurrentProjectID: objectids.ProjectIDFromTestNumber(7),
 		})
 		if result != nil || !errors.Is(err, ErrInvalidCurrentExpansion) {
 			t.Fatalf("result=%#v err=%v", result, err)
@@ -452,7 +452,7 @@ func TestCurrentExpansionBoundsValidationAndCancellation(t *testing.T) {
 		ctx, cancel := context.WithCancel(context.Background())
 		cancel()
 		result, err := service.Expand(ctx, CurrentExpansionRequest{
-			Payload: map[string]any{"elitea_title": "unused"}, CurrentProjectID: 7,
+			Payload: map[string]any{"elitea_title": "unused"}, CurrentProjectID: objectids.ProjectIDFromTestNumber(7),
 		})
 		if result != nil || !errors.Is(err, context.Canceled) {
 			t.Fatalf("result=%#v err=%v", result, err)
@@ -463,7 +463,7 @@ func TestCurrentExpansionBoundsValidationAndCancellation(t *testing.T) {
 		deadlineFinder := &currentExpansionFinderStub{err: context.DeadlineExceeded}
 		deadlineService := newCurrentExpansionTestService(t, deadlineFinder, &currentExpansionUnsecreterStub{})
 		result, err := deadlineService.Expand(context.Background(), CurrentExpansionRequest{
-			Payload: map[string]any{"elitea_title": "unused"}, CurrentProjectID: 7,
+			Payload: map[string]any{"elitea_title": "unused"}, CurrentProjectID: objectids.ProjectIDFromTestNumber(7),
 		})
 		if result != nil || !errors.Is(err, context.DeadlineExceeded) {
 			t.Fatalf("result=%#v err=%v", result, err)
@@ -488,12 +488,12 @@ type currentExpansionScopeStub struct {
 
 func (s *currentExpansionScopeStub) PublicProjectID(context.Context) (objectids.ProjectID, error) {
 	s.publicCalls++
-	return objectids.ProjectIDFromInt64(int64(s.publicID)), s.publicErr
+	return objectids.ProjectIDFromTestNumber(uint64(s.publicID)), s.publicErr
 }
 
 func (s *currentExpansionScopeStub) PersonalProjectID(context.Context, int32) (objectids.ProjectID, error) {
 	s.personalCalls++
-	return objectids.ProjectIDFromInt64(int64(s.personalID)), s.personalErr
+	return objectids.ProjectIDFromTestNumber(uint64(s.personalID)), s.personalErr
 }
 
 type currentExpansionFinderStub struct {
@@ -559,7 +559,7 @@ func newCurrentExpansionTestService(
 func expansionConfiguration(projectID objectids.ProjectID, configurationType, value string) CurrentExpansionConfiguration {
 	return CurrentExpansionConfiguration{
 		UUID:      "11111111-1111-1111-1111-111111111111",
-		ProjectID: objectids.ProjectIDFromInt64(int64(projectID)),
+		ProjectID: projectID,
 		Type:      configurationType,
 		Data:      map[string]any{"value": value},
 	}

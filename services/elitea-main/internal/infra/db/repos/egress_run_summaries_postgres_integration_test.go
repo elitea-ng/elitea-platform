@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	app "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/egressaudit"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/egressaudit/storetest"
 )
@@ -42,7 +43,7 @@ func TestEgressRunSummariesClaimIsExclusiveAcrossConcurrentSweeps(t *testing.T) 
 		for r := range replicas {
 			report := app.Report{
 				ReplicaID: string(rune('a' + r)), ExecutionID: "exec-" + string(rune('A'+i/26)) + string(rune('a'+i%26)),
-				ProjectID: 7, Final: true, TokenExpiresAt: now.Add(time.Minute),
+				ProjectID: objectids.ProjectIDFromTestNumber(7), Final: true, TokenExpiresAt: now.Add(time.Minute),
 				HostsReached: []app.HostReached{{Host: "pypi.org", Port: 443, Connections: 1}},
 			}
 			if err := store.Upsert(ctx, report, now); err != nil {
@@ -88,7 +89,7 @@ func TestEgressRunSummariesRoundTripEveryField(t *testing.T) {
 	ctx := context.Background()
 	now := time.Unix(1_800_000_000, 0).UTC()
 	in := app.Report{
-		ReplicaID: "proxy-a", ExecutionID: "exec-1", ProjectID: 42, Final: true, TokenExpiresAt: now.Add(time.Minute),
+		ReplicaID: "proxy-a", ExecutionID: "exec-1", ProjectID: objectids.ProjectIDFromTestNumber(42), Final: true, TokenExpiresAt: now.Add(time.Minute),
 		Connections: 5, BytesUp: 6, BytesDown: 7, OtherHosts: 2,
 		HostsReached: []app.HostReached{{Host: "pypi.org", Port: 443, Connections: 3, BytesUp: 1, BytesDown: 2}},
 		HostsRefused: []app.HostRefused{{Host: "evil.example", Port: 0, Reason: "host-not-allowed", Count: 4}},
@@ -101,7 +102,7 @@ func TestEgressRunSummariesRoundTripEveryField(t *testing.T) {
 		t.Fatalf("%v %v", rows, err)
 	}
 	got := rows[0]
-	if got.ProjectID != 42 || !got.Final || !got.TokenExpiresAt.Equal(in.TokenExpiresAt) || got.Connections != 5 ||
+	if got.ProjectID != objectids.ProjectIDFromTestNumber(42) || !got.Final || !got.TokenExpiresAt.Equal(in.TokenExpiresAt) || got.Connections != 5 ||
 		got.BytesUp != 6 || got.BytesDown != 7 || got.OtherHosts != 2 ||
 		len(got.HostsReached) != 1 || got.HostsReached[0] != in.HostsReached[0] ||
 		len(got.HostsRefused) != 1 || got.HostsRefused[0] != in.HostsRefused[0] ||
@@ -109,7 +110,7 @@ func TestEgressRunSummariesRoundTripEveryField(t *testing.T) {
 		t.Fatalf("round trip: %+v", got)
 	}
 	// A report with no hosts and no expiry is stored too (empty arrays, NULL).
-	if err := store.Upsert(ctx, app.Report{ReplicaID: "proxy-b", ExecutionID: "exec-2", ProjectID: 1}, now); err != nil {
+	if err := store.Upsert(ctx, app.Report{ReplicaID: "proxy-b", ExecutionID: "exec-2", ProjectID: objectids.ProjectIDFromTestNumber(1)}, now); err != nil {
 		t.Fatal(err)
 	}
 }

@@ -20,7 +20,7 @@ function renderDialog(patch: Partial<GovernanceDraft>) {
   render(
     <ThemeProvider theme={theme}>
       <GovernanceDialog
-        draft={{ ...EMPTY_DRAFT, type: 'rate_limit', name: 'cap', scopeProjectIds: '7', ...patch }}
+        draft={{ ...EMPTY_DRAFT, type: 'rate_limit', name: 'cap', scopeProjectIds: '0b7c6f9e-2a4d-4d38-9a51-6f1d3c2b7e10', ...patch }}
         isNew
         isSaving={false}
         saveError={undefined}
@@ -35,13 +35,13 @@ function renderDialog(patch: Partial<GovernanceDraft>) {
 
 describe('GovernanceDialog id lists', () => {
   it('disables Save and names the bad entry when a throttle list is mistyped', () => {
-    renderDialog({ scopeAgentIds: '3, 4.5, abc' });
+    renderDialog({ scopeAgentIds: '3d5e7f90-1a2b-4c3d-8e4f-5a6b7c8d9e01, 4.5, abc' });
     expect(screen.getByTestId('governance-save')).toBeDisabled();
     expect(screen.getByText(/Not valid: 4\.5, abc/)).toBeInTheDocument();
   });
 
-  it('enables Save when every entry is a positive integer', () => {
-    renderDialog({ scopeAgentIds: '3, 4', scopeUserIds: '11' });
+  it('enables Save when every entry is what its list holds', () => {
+    renderDialog({ scopeAgentIds: '3d5e7f90-1a2b-4c3d-8e4f-5a6b7c8d9e01, 5c3f1a2e-7b64-4e19-8a0d-2f6b9c4e1d73', scopeUserIds: '11' });
     expect(screen.getByTestId('governance-save')).toBeEnabled();
   });
 });

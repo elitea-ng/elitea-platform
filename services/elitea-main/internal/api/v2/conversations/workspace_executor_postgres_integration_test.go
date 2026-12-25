@@ -2,9 +2,9 @@ package conversations
 
 import (
 	"context"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/dbtest"
 	"testing"
-
-	platformmigrations "github.com/elitea-ng/elitea-platform/services/elitea-main/migrations"
 )
 
 // The conversation details' `workspace_executor` (ADR-0034): `local` on a
@@ -15,20 +15,18 @@ func TestPostgresConversationWorkspaceExecutor(t *testing.T) {
 	ctx := context.Background()
 	handler := (&Handler{}).WithPool(pool)
 	const conversation = "0b6f9a52-1c2d-4e5f-8a9b-0c1d2e3f4a5b"
-	if got := handler.workspaceExecutor(ctx, "1", conversation); got != WorkspaceExecutorLocal {
+	other := objectids.ProjectIDFromTestNumber(2).String()
+	// A database without the handoff table: the read never fails on it.
+	if _, err := pool.Exec(ctx, `ALTER TABLE elitea_runtime.workspace_handoffs RENAME TO workspace_handoffs_hidden`); err != nil {
+		t.Fatal(err)
+	}
+	if got := handler.workspaceExecutor(ctx, testProject, conversation); got != WorkspaceExecutorLocal {
 		t.Fatalf("without the handoff table = %q", got)
 	}
-	if _, err := pool.Exec(ctx, `CREATE SCHEMA IF NOT EXISTS elitea_runtime`); err != nil {
+	if _, err := pool.Exec(ctx, `ALTER TABLE elitea_runtime.workspace_handoffs_hidden RENAME TO workspace_handoffs`); err != nil {
 		t.Fatal(err)
 	}
-	sql, err := platformmigrations.Files.ReadFile("shared/0167_workspace_handoffs.sql")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := pool.Exec(ctx, string(sql)); err != nil {
-		t.Fatalf("apply 0167: %v", err)
-	}
-	if got := handler.workspaceExecutor(ctx, "1", conversation); got != WorkspaceExecutorLocal {
+	if got := handler.workspaceExecutor(ctx, testProject, conversation); got != WorkspaceExecutorLocal {
 		t.Fatalf("with no handoff row = %q", got)
 	}
 	for state, want := range map[string]string{
@@ -36,14 +34,14 @@ func TestPostgresConversationWorkspaceExecutor(t *testing.T) {
 	} {
 		if _, err := pool.Exec(ctx, `
 INSERT INTO elitea_runtime.workspace_handoffs (project_id, conversation_uuid, handoff_id, state, epoch, owner_user_id)
-VALUES (1, $1::uuid, gen_random_uuid(), $2, 1, 1)
-ON CONFLICT (project_id, conversation_uuid) DO UPDATE SET state = EXCLUDED.state`, conversation, state); err != nil {
+VALUES ($3, $1::uuid, gen_random_uuid(), $2, 1, 1)
+ON CONFLICT (project_id, conversation_uuid) DO UPDATE SET state = EXCLUDED.state`, conversation, state, dbtest.DefaultProject); err != nil {
 			t.Fatal(err)
 		}
-		if got := handler.workspaceExecutor(ctx, "1", conversation); got != want {
+		if got := handler.workspaceExecutor(ctx, testProject, conversation); got != want {
 			t.Fatalf("%s = %q, want %q", state, got, want)
 		}
-		if got := handler.workspaceExecutor(ctx, "2", conversation); got != WorkspaceExecutorLocal {
+		if got := handler.workspaceExecutor(ctx, other, conversation); got != WorkspaceExecutorLocal {
 			t.Fatalf("another project's row leaked: %q", got)
 		}
 	}

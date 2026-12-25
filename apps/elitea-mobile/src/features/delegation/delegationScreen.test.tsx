@@ -10,8 +10,9 @@ import { DelegationGrantsView, GOVERNED_NOTE, LEGACY_BANNER, REAPPROVAL_GOVERNED
 import { __resetSessionForTests, setCredential, setSession } from '@/state/session';
 import { __resetWorkspaceInfoForTests, setWorkspaceInfo } from '@/state/workspaceInfo';
 import { FAKE_ORIGIN, fakeServer, type FakeServer } from '@/test/fakeServer';
+import { gid } from '@/test/ids';
 
-let mockParams: Record<string, string> = { id: '41', name: 'Mira' };
+let mockParams: Record<string, string> = { id: gid(41), name: 'Mira' };
 let mockTitle: unknown = null;
 jest.mock('expo-router', () => ({
   useLocalSearchParams: () => mockParams,
@@ -27,15 +28,15 @@ jest.mock('react-native-safe-area-context', () => require('react-native-safe-are
 jest.mock('@/theme/brandStore', () => ({ useBrandTheme: () => null }));
 jest.mock('@/theme/brandFonts', () => ({ useBrandFontFamily: () => undefined }));
 
-const P = 7;
-const LIST = `/elitea_core/delegation_grants/prompt_lib/${P}/41`;
-const ONE = (id: number) => `/elitea_core/delegation_grant/prompt_lib/${P}/41/${id}`;
+const P = gid(7);
+const LIST = `/elitea_core/delegation_grants/prompt_lib/${P}/${gid(41)}`;
+const ONE = (id: number) => `/elitea_core/delegation_grant/prompt_lib/${P}/${gid(41)}/${id}`;
 const AGENTS = `/elitea_core/applications/prompt_lib/${P}`;
 
 const grant = (id: number, extra: Record<string, unknown> = {}) => ({
   id,
-  caller_application_id: 41,
-  callee_application_id: 50 + id,
+  caller_application_id: gid(41),
+  callee_application_id: gid(50 + id),
   edge_kind: 'agent_tool',
   state: 'pending',
   governed: false,
@@ -49,7 +50,7 @@ function install(contract = '1.59'): FakeServer {
   const server = fakeServer();
   globalThis.fetch = ((input: RequestInfo, init?: RequestInit) => server.fetch(new Request(input, init))) as typeof fetch;
   setWorkspaceInfo({ origin: FAKE_ORIGIN, discovery: DiscoveryDocumentSchema.parse(discoveryDocument13({ client_contract: contract })) });
-  server.on('GET', AGENTS, { status: 200, body: { rows: [{ id: 51, name: 'Git specialist' }], total: 1 } });
+  server.on('GET', AGENTS, { status: 200, body: { rows: [{ id: gid(51), name: 'Git specialist' }], total: 1 } });
   return server;
 }
 
@@ -60,7 +61,7 @@ const settle = () => act(() => new Promise<void>((resolve) => setImmediate(() =>
 beforeEach(() => {
   __resetSessionForTests();
   __resetWorkspaceInfoForTests();
-  mockParams = { id: '41', name: 'Mira' };
+  mockParams = { id: gid(41), name: 'Mira' };
   queries = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   setSession({ hydrated: true, serverOrigin: FAKE_ORIGIN, workspaceId: 'aaaaaaaaaaaa', projectId: P });
   setCredential({ kind: 'pat', token: 't' });
@@ -101,8 +102,8 @@ it('lists what each attached agent brings, with the state and the callee name', 
 it('lands on the edge a chat notice named: its grant is listed first and marked', async () => {
   const server = install();
   server.on('GET', LIST, { status: 200, body: { grants: [grant(1), grant(2), grant(3)] } });
-  // grant(3) calls agent 53.
-  mockParams = { id: '41', name: 'Mira', callee: '53' };
+  // grant(3) calls the agent gid(53).
+  mockParams = { id: gid(41), name: 'Mira', callee: gid(53) };
   await render(withQueries(<AgentDelegationsScreen />));
   await screen.findByTestId('delegation-grant-3');
   const rows = screen.getAllByTestId(/^delegation-grant-\d$/).map((row) => row.props.testID);
@@ -114,7 +115,7 @@ it('lands on the edge a chat notice named: its grant is listed first and marked'
 it('ignores a callee param that is not an id', async () => {
   const server = install();
   server.on('GET', LIST, { status: 200, body: { grants: [grant(1), grant(2)] } });
-  mockParams = { id: '41', name: 'Mira', callee: 'abc' };
+  mockParams = { id: gid(41), name: 'Mira', callee: 'abc' };
   await render(withQueries(<AgentDelegationsScreen />));
   await screen.findByTestId('delegation-grant-1');
   expect(screen.queryByText('Named in the chat notice')).toBeNull();
@@ -136,7 +137,7 @@ it('approves a pending grant only after the confirmation, then reads the list ag
   expect(post?.url.pathname).toBe(`/api/v2${ONE(1)}/approve`);
   // No body: the server approves everything the caller holds access to.
   expect(post?.body ?? '').toBe('');
-  await waitFor(() => expect(server.requests.filter((r) => r.method === 'GET' && r.url.pathname.endsWith('/41')).length).toBeGreaterThan(1));
+  await waitFor(() => expect(server.requests.filter((r) => r.method === 'GET' && r.url.pathname.endsWith(`/${gid(41)}`)).length).toBeGreaterThan(1));
 });
 
 it('shows what a stale grant now also holds and re-approves it after a confirmation', async () => {
@@ -144,15 +145,15 @@ it('shows what a stale grant now also holds and re-approves it after a confirmat
   const server = install('1.62');
   server.on('GET', LIST, {
     status: 200,
-    body: { grants: [grant(3, { state: 'stale', drift: { callee_version_id: 9, digest: 'd', added: [{ kind: 'tool', name: 'git_delete', toolkit: 'toolkit:7' }] } })] },
+    body: { grants: [grant(3, { state: 'stale', drift: { callee_version_id: gid(9), digest: 'd', added: [{ kind: 'tool', name: 'git_delete', toolkit: 'toolkit:7' }] } })] },
   });
   server.on('POST', `${ONE(3)}/approve`, { status: 200, body: grant(4, { state: 'approved' }) });
   await render(withQueries(<AgentDelegationsScreen />));
-  expect(await screen.findByText('Agent 53 now also holds, not approved yet')).toBeTruthy();
+  expect(await screen.findByText(`Agent ${gid(53)} now also holds, not approved yet`)).toBeTruthy();
   expect(screen.getByText('Tool git_delete (toolkit:7)')).toBeTruthy();
-  await fireEvent.press(screen.getByRole('button', { name: 'Re-approve delegation to Agent 53' }));
+  await fireEvent.press(screen.getByRole('button', { name: `Re-approve delegation to Agent ${gid(53)}` }));
   expect(server.requests.some((r) => r.method === 'POST')).toBe(false);
-  expect(alert.mock.calls[0][0]).toBe('Re-approve Agent 53?');
+  expect(alert.mock.calls[0][0]).toBe(`Re-approve Agent ${gid(53)}?`);
   await act(async () => alert.mock.calls[0][2]!.find((b) => b.text === 'Approve')!.onPress!());
   await settle();
   expect(server.requests.find((r) => r.method === 'POST')?.url.pathname).toBe(`/api/v2${ONE(3)}/approve`);
@@ -165,7 +166,7 @@ it('points a governed stale grant to its change request when re-approval is aske
   server.on('POST', `${ONE(3)}/approve`, { status: 409, body: { error: 'governed', code: 'DELEGATION_GOVERNED', change_request_id: 8 } });
   await render(withQueries(<AgentDelegationsScreen />));
   expect(await screen.findByText(REAPPROVAL_GOVERNED_NOTE)).toBeTruthy();
-  await fireEvent.press(screen.getByRole('button', { name: 'Re-approve delegation to Agent 53' }));
+  await fireEvent.press(screen.getByRole('button', { name: `Re-approve delegation to Agent ${gid(53)}` }));
   await act(async () => alert.mock.calls[0][2]!.find((b) => b.text === 'Approve')!.onPress!());
   await settle();
   expect(await screen.findByText('This delegation is decided in a change request. Open it on the web or desktop app to approve it.')).toBeTruthy();
@@ -196,7 +197,7 @@ it('revokes after a confirmation, and a failed revoke says so', async () => {
   server.on('GET', LIST, { status: 200, body: { grants: [grant(2, { state: 'approved' })] } });
   server.on('DELETE', ONE(2), { status: 500, body: {} });
   await render(withQueries(<AgentDelegationsScreen />));
-  await fireEvent.press(await screen.findByRole('button', { name: 'Revoke delegation to Agent 52' }));
+  await fireEvent.press(await screen.findByRole('button', { name: `Revoke delegation to Agent ${gid(52)}` }));
   expect(server.requests.some((r) => r.method === 'DELETE')).toBe(false);
   await act(async () => alert.mock.calls[0][2]!.find((b) => b.text === 'Revoke')!.onPress!());
   await settle();
@@ -221,7 +222,7 @@ describe('DelegationGrantsView', () => {
   const base = { agentName: 'Mira', names: {}, busy: null, banner: null, selectable: false, onApprove: () => {}, onRevoke: () => {}, onRetry: () => {} };
   const view = (id: number, extra: Record<string, unknown>) => ({
     id,
-    calleeApplicationId: 60 + id,
+    calleeApplicationId: gid(60 + id),
     edgeKind: 'sub_agent',
     state: 'pending',
     governed: false,
@@ -244,7 +245,7 @@ describe('DelegationGrantsView', () => {
   it('disables Approve for the proposer when a second approver is required, and says why', async () => {
     const onApprove = jest.fn();
     await render(<DelegationGrantsView {...base} onApprove={onApprove} status={{ kind: 'ready' }} grants={[view(1, { approveBlockedReason: 'second_approver_required' })]} />);
-    const approve = screen.getByRole('button', { name: 'Approve delegation to Agent 61' });
+    const approve = screen.getByRole('button', { name: `Approve delegation to Agent ${gid(61)}` });
     expect(approve).toBeDisabled();
     await fireEvent.press(approve);
     expect(onApprove).not.toHaveBeenCalled();
@@ -261,7 +262,7 @@ describe('DelegationGrantsView', () => {
     );
     expect(screen.getByText('Left out, because nobody who approved holds access to it')).toBeTruthy();
     expect(screen.getByText('Credential reference ref-1 (toolkit:7)')).toBeTruthy();
-    expect(screen.getByText('Agent 62 can use')).toBeTruthy();
+    expect(screen.getByText(`Agent ${gid(62)} can use`)).toBeTruthy();
   });
 
   it('draws loading, empty and error states', async () => {

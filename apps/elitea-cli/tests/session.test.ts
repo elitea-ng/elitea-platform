@@ -3,6 +3,7 @@ import { readFile, stat, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { test } from "node:test";
 import { run } from "./support/harness.ts";
+import { OTHER_PROJECT, PROJECT } from "./support/ids.ts";
 import { inWorld } from "./support/world.ts";
 
 test("token: prints the access token and nothing else on standard output, a newline after it", async () => {
@@ -133,11 +134,11 @@ test("whoami: names the deployment, the person and the project, and says where t
     assert.equal(result.code, 0, result.err);
     assert.ok(result.out.includes(`Deployment  ${w.deployment.origin}`), result.out);
     assert.match(result.out, /User        Example User <e@example\.test> \(id 42\)/);
-    assert.match(result.out, /Project     Personal \(#7\), your personal project/);
+    assert.match(result.out, new RegExp(`Project     Personal \\(#${PROJECT}\\), your personal project`));
     const asJson = JSON.parse((await run(w.setup(), "whoami", "--json")).out);
     assert.deepEqual(asJson, {
       origin: w.deployment.origin, user: { id: "42", name: "Example User", email: "e@example.test" },
-      project: { id: 7, name: "Personal", source: "personal" }, signed_in: true,
+      project: { id: PROJECT, name: "Personal", source: "personal" }, signed_in: true,
     });
   });
 });
@@ -165,17 +166,26 @@ test("whoami: --project and the repository's .elitea/project.json name the proje
     const repo = await mkdtemp(join(tmpdir(), "elitea-cli-repo-"));
     await mkdir(join(repo, ".git"));
     await mkdir(join(repo, ".elitea"));
-    await writeFile(join(repo, ".elitea", "project.json"), JSON.stringify({ version: 1, project_id: 7 }));
+    await writeFile(join(repo, ".elitea", "project.json"), JSON.stringify({ version: 1, project_id: PROJECT }));
     const bound = await run(w.setup({ cwd: repo }), "whoami", "--json");
-    assert.deepEqual(JSON.parse(bound.out).project, { id: 7, name: "Personal", source: "binding" });
+    assert.deepEqual(JSON.parse(bound.out).project, { id: PROJECT, name: "Personal", source: "binding" });
     // The flag wins over the file.
-    const flagged = await run(w.setup({ cwd: repo }), "whoami", "--json", "--project", "7");
+    const flagged = await run(w.setup({ cwd: repo }), "whoami", "--json", "--project", PROJECT);
     assert.equal(JSON.parse(flagged.out).project.source, "flag");
     // A project the person cannot use is reported, with the reason.
-    const wrong = await run(w.setup({ cwd: repo }), "whoami", "--project", "99");
+    const wrong = await run(w.setup({ cwd: repo }), "whoami", "--project", OTHER_PROJECT);
     assert.equal(wrong.code, 0);
-    assert.match(wrong.out, /no project: .*project 99, which is not one of your projects/);
+    assert.match(wrong.out, new RegExp(`no project: .*project ${OTHER_PROJECT}, which is not one of your projects`));
     assert.equal((await run(w.setup({ cwd: repo }), "whoami", "--project", "x")).code, 2);
+    // A project named by an old number is told how to choose again; no other project stands in for it.
+    const oldFlag = await run(w.setup({ cwd: repo }), "whoami", "--project", "7");
+    assert.equal(oldFlag.code, 2);
+    assert.match(oldFlag.err, /--project 7 is an old project number.*Choose the project again with its GUID/);
+    await writeFile(join(repo, ".elitea", "project.json"), JSON.stringify({ version: 1, project_id: 7 }));
+    const oldBinding = await run(w.setup({ cwd: repo }), "whoami");
+    assert.match(oldBinding.out, /no project: .*"project_id" is an old project number.*Choose the project again/);
+    await writeFile(join(w.dir, "projects.json"), JSON.stringify({ origin: w.deployment.origin, userId: "42", selectedProjectId: 7 }));
+    await writeFile(join(repo, ".elitea", "project.json"), "{ not json");
     await writeFile(join(repo, ".elitea", "project.json"), "{ not json");
     const broken = await run(w.setup({ cwd: repo }), "whoami");
     assert.match(broken.out, /not valid JSON/);

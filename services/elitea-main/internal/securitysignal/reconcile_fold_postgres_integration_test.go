@@ -13,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
@@ -59,11 +60,11 @@ func TestReconcileRebuildsALostFoldedMessageAsOneSignalWithItsCount(t *testing.T
 		}
 		return count, partition
 	}
-	if c, p := countOf(bucket); c != bucketRows || p != PartitionFor(120) {
-		t.Fatalf("the bucket's reconciled signal counts %d in partition %s, want %d in %s", c, p, bucketRows, PartitionFor(120))
+	if c, p := countOf(bucket); c != bucketRows || p != PartitionFor(objectids.ProjectIDFromTestNumber(uint64(120))) {
+		t.Fatalf("the bucket's reconciled signal counts %d in partition %s, want %d in %s", c, p, bucketRows, PartitionFor(objectids.ProjectIDFromTestNumber(uint64(120))))
 	}
-	if c, p := countOf(overflow); c != 3 || p != PartitionFor(0) {
-		t.Fatalf("the overflow bucket's reconciled signal counts %d in partition %s, want 3 in %s (no project)", c, p, PartitionFor(0))
+	if c, p := countOf(overflow); c != 3 || p != PartitionFor(objectids.ProjectIDFromTestNumber(uint64(0))) {
+		t.Fatalf("the overflow bucket's reconciled signal counts %d in partition %s, want 3 in %s (no project)", c, p, PartitionFor(objectids.ProjectIDFromTestNumber(uint64(0))))
 	}
 	if n := countSignals(t, pool, `signal_type = 'resource.rate_limited'`); n != 2 {
 		t.Fatalf("%d rate-limit ledger rows, want 2", n)
@@ -77,7 +78,7 @@ func insertTimedRefusal(t *testing.T, pool *pgxpool.Pool, project int, start, en
 	if _, err := pool.Exec(context.Background(), `INSERT INTO gateway.llm_request_logs
 		(occurred_at, duration_ms, project_id, user_id, route, method, status, error_code, event_id)
 		VALUES ($1, $2, $3, 7, '/llm/v1/chat/completions', 'POST', 429, 'rate_limit_error', $4::uuid)`,
-		start, end.Sub(start).Milliseconds(), project, eventID); err != nil {
+		start, end.Sub(start).Milliseconds(), testProjectOf(project), eventID); err != nil {
 		t.Fatal(err)
 	}
 }

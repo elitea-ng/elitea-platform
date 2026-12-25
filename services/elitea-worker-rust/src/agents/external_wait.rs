@@ -27,6 +27,7 @@
 //! `condition_resume` continuation answers the call with the decision's
 //! result (`direct_hitl`, `into_external_condition_replay`).
 
+use elitea_object_ids::ToolkitId;
 use std::collections::BTreeSet;
 use std::sync::Arc;
 
@@ -57,7 +58,7 @@ pub(crate) const EXTERNAL_CONDITION_EVENT_TEXT: &str = "Waiting for CI to finish
 pub(crate) struct ExternalWaitPause {
     pub(crate) wait_id: String,
     pub(crate) toolkit_name: String,
-    pub(crate) toolkit_id: u64,
+    pub(crate) toolkit_id: ToolkitId,
 }
 
 /// The event without the function response of `call_id`, or `None` when

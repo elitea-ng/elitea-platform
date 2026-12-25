@@ -40,7 +40,7 @@ func createWithPinnedCatalog(t *testing.T, body map[string]any) *httptest.Respon
 	raw, _ := json.Marshal(body)
 	request := httptest.NewRequest(http.MethodPost, "/", strings.NewReader(string(raw)))
 	routeContext := chi.NewRouteContext()
-	routeContext.URLParams.Add("projectID", "7")
+	routeContext.URLParams.Add("projectID", "00000000-0000-0000-0000-000000000007")
 	request = request.WithContext(context.WithValue(request.Context(), chi.RouteCtxKey, routeContext))
 	recorder := httptest.NewRecorder()
 	handler.Create(recorder, request)

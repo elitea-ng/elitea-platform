@@ -12,6 +12,7 @@ import (
 	"strconv"
 	"testing"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal/signaltest"
 )
@@ -55,7 +56,7 @@ func TestGlobalProviderRouteChangesDeriveOneSignalEach(t *testing.T) {
 		t.Fatalf("signals = %+v, want one per route change (create, base URL, delete)", signals)
 	}
 	for _, s := range signals {
-		if s.Type != securitysignal.TypeLLMRouteChanged || s.Severity != securitysignal.SeverityHigh || s.ProjectID != 0 {
+		if s.Type != securitysignal.TypeLLMRouteChanged || s.Severity != securitysignal.SeverityHigh || s.ProjectID != objectids.ProjectIDFromTestNumber(0) {
 			t.Errorf("signal %+v", s)
 		}
 		if s.Actor.Type != "user" || s.Actor.ID == "7" {

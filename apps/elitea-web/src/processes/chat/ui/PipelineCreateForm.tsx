@@ -73,12 +73,12 @@ export interface PipelineCreateFormSlotLikeProps {
      */
     readonly version_details?:
       | {
-          readonly id?: number | undefined;
+          readonly id?: string | undefined;
           readonly instructions?: string | undefined;
           readonly welcome_message?: string | undefined;
           readonly conversation_starters?: readonly string[] | undefined;
           readonly tags?: readonly string[] | undefined;
-          readonly variables?: readonly { readonly id?: string | number | undefined; readonly name: string; readonly value: string }[] | undefined;
+          readonly variables?: readonly { readonly id?: string | undefined; readonly name: string; readonly value: string }[] | undefined;
           readonly meta?: { readonly step_limit?: number | undefined } | undefined;
           readonly llm_settings?: AgentLlmSettings | undefined;
         }

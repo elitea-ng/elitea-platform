@@ -66,7 +66,7 @@ func TestCreateCanvasRefusesASelectionOutsideTheMessage(t *testing.T) {
 				}
 			}()
 
-			canvas, err := repo.CreateCanvas(ctx, "1", map[string]any{
+			canvas, err := repo.CreateCanvas(ctx, "00000000-0000-0000-0000-000000000001", map[string]any{
 				"message_group_id":         groupID,
 				"message_item_id":          itemID,
 				"name":                     "out of range",
@@ -91,7 +91,7 @@ func TestCreateCanvasRefusesASelectionOutsideTheMessage(t *testing.T) {
 	defer cancel()
 	var content string
 	if err := pool.QueryRow(ctx,
-		`SELECT content FROM p_1.chat_messages_text WHERE id = $1`, itemID).Scan(&content); err != nil {
+		`SELECT content FROM p_00000000000000000000000000000001.chat_messages_text WHERE id = $1`, itemID).Scan(&content); err != nil {
 		t.Fatalf("read the message back after the refusals: %v", err)
 	}
 	if content != seeded {
@@ -100,7 +100,7 @@ func TestCreateCanvasRefusesASelectionOutsideTheMessage(t *testing.T) {
 
 	// …and a selection that IS inside the message still works, so the guard
 	// refuses the range and not the route.
-	if _, err := repo.CreateCanvas(ctx, "1", map[string]any{
+	if _, err := repo.CreateCanvas(ctx, "00000000-0000-0000-0000-000000000001", map[string]any{
 		"message_group_id":         groupID,
 		"message_item_id":          itemID,
 		"name":                     "in range",
@@ -125,7 +125,7 @@ func TestCanvasWritesRefuseTextAboveTheCapWithoutChangingAnything(t *testing.T) 
 	groupID, itemID, _ := seedFreshInstallTextItem(t, pool, seeded)
 	repo := NewConversationsRepo(pool)
 
-	_, err := repo.CreateCanvas(ctx, "1", map[string]any{
+	_, err := repo.CreateCanvas(ctx, "00000000-0000-0000-0000-000000000001", map[string]any{
 		"message_group_id": groupID, "message_item_id": itemID,
 		"name": "too big", "canvas_type": "document", "code_language": "document",
 		"canvas_content_starts_at": 0, "canvas_content_ends_at": len(seeded),
@@ -135,7 +135,7 @@ func TestCanvasWritesRefuseTextAboveTheCapWithoutChangingAnything(t *testing.T) 
 		t.Fatalf("oversized create: err=%v, want a CanvasTooLargeError of %d bytes", err, len(seeded))
 	}
 	var content string
-	if err := pool.QueryRow(ctx, `SELECT content FROM p_1.chat_messages_text WHERE id = $1`, itemID).Scan(&content); err != nil {
+	if err := pool.QueryRow(ctx, `SELECT content FROM p_00000000000000000000000000000001.chat_messages_text WHERE id = $1`, itemID).Scan(&content); err != nil {
 		t.Fatalf("the refused create destroyed the answer: %v", err)
 	}
 	if content != seeded {
@@ -144,7 +144,7 @@ func TestCanvasWritesRefuseTextAboveTheCapWithoutChangingAnything(t *testing.T) 
 
 	// A selection at the cap is accepted, and an oversized EDIT of it is
 	// refused without a new version.
-	created, err := repo.CreateCanvas(ctx, "1", map[string]any{
+	created, err := repo.CreateCanvas(ctx, "00000000-0000-0000-0000-000000000001", map[string]any{
 		"message_group_id": groupID, "message_item_id": itemID,
 		"name": "at the cap", "canvas_type": "code",
 		"canvas_content_starts_at": 1, "canvas_content_ends_at": len(seeded),
@@ -153,7 +153,7 @@ func TestCanvasWritesRefuseTextAboveTheCapWithoutChangingAnything(t *testing.T) 
 		t.Fatalf("a canvas at the cap was refused: %v", err)
 	}
 	canvasUUID, _ := created["uuid"].(string)
-	err = repo.UpdateCanvas(ctx, "1", canvasUUID, map[string]any{
+	err = repo.UpdateCanvas(ctx, "00000000-0000-0000-0000-000000000001", canvasUUID, map[string]any{
 		"name": "renamed", "canvas_content": seeded,
 	})
 	if !errors.As(err, &tooLarge) {
@@ -162,9 +162,9 @@ func TestCanvasWritesRefuseTextAboveTheCapWithoutChangingAnything(t *testing.T) 
 	var versions int
 	var name string
 	if err := pool.QueryRow(ctx, `
-SELECT (SELECT count(*) FROM p_1.chat_canvas_versions WHERE canvas_item_id = canvas.id), canvas.name
-FROM p_1.chat_messages_canvas AS canvas
-JOIN p_1.chat_message_items AS item ON item.id = canvas.id
+SELECT (SELECT count(*) FROM p_00000000000000000000000000000001.chat_canvas_versions WHERE canvas_item_id = canvas.id), canvas.name
+FROM p_00000000000000000000000000000001.chat_messages_canvas AS canvas
+JOIN p_00000000000000000000000000000001.chat_message_items AS item ON item.id = canvas.id
 WHERE item.uuid::text = $1`, canvasUUID).Scan(&versions, &name); err != nil {
 		t.Fatal(err)
 	}

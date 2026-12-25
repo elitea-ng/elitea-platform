@@ -182,7 +182,7 @@ func (r *HTTPActionRulesRepo) Create(ctx context.Context, projectID objectids.Pr
 				return err
 			}
 		}
-		if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended('elitea.http_action_rules/' || $1::bigint::text, 0))`, projectID); err != nil {
+		if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended('elitea.http_action_rules/' || $1::uuid::text, 0))`, projectID); err != nil {
 			return err
 		}
 		var count int
@@ -259,17 +259,17 @@ RETURNING `+httpActionRuleColumns,
 }
 
 func checkHTTPActionRuleConfiguration(ctx context.Context, tx sqlExecutor, projectID objectids.ProjectID, actorID int64, configurationID int32) error {
-	if projectID <= 0 || projectID > 2147483647 || actorID <= 0 || configurationID <= 0 {
+	if !projectID.Valid() || actorID <= 0 || configurationID <= 0 {
 		return ErrHTTPActionRuleConfigurationInvalid
 	}
-	table := tenantschema.QuoteIntOrInvalid(projectID.Int64()) + ".configuration"
+	table := tenantschema.QuoteOrInvalid(projectID.String()) + ".configuration"
 	var (
 		kind   string
 		shared bool
 		author *int64
 	)
 	err := tx.QueryRow(ctx, `SELECT type, shared, author_id FROM `+table+` WHERE id = $1 AND project_id = $2 FOR SHARE`,
-		configurationID, int32(projectID)).Scan(&kind, &shared, &author)
+		configurationID, projectID).Scan(&kind, &shared, &author)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return ErrHTTPActionRuleConfigurationInvalid
 	}
@@ -288,7 +288,7 @@ func checkHTTPActionRuleConfiguration(ctx context.Context, tx sqlExecutor, proje
 }
 
 func checkHTTPActionRuleWrite(projectID objectids.ProjectID, actorID int64, rule *httpaction.Rule) error {
-	if projectID <= 0 || actorID <= 0 {
+	if !projectID.Valid() || actorID <= 0 {
 		return errors.New("http action rules: project and actor ids must be positive")
 	}
 	rule.Normalize()

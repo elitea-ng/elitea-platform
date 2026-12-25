@@ -21,7 +21,7 @@ type Selector struct {
 }
 
 func (s Selector) Valid() bool {
-	return s.ProjectID > 0 && s.ActorUserID > 0 && ValidResponseMessageID(s.ResponseMessageID)
+	return s.ProjectID.Valid() && s.ActorUserID > 0 && ValidResponseMessageID(s.ResponseMessageID)
 }
 
 // RaiseInput is one accepted agent_interrupt_pending card (Wave 2 caller:

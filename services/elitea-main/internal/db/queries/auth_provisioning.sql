@@ -64,10 +64,10 @@ SELECT EXISTS (
 -- name: AssignExistingProjectRoles :execrows
 INSERT INTO public.auth_core__project_user_role (project_id, user_id, role_id)
 SELECT
-    sqlc.arg(project_id)::integer,
+    role.project_id,
     sqlc.arg(user_id)::integer,
     role.id
 FROM public.auth_core__project_role AS role
-WHERE role.project_id = sqlc.arg(project_id)::integer
+WHERE role.project_id = sqlc.arg(project_id)
   AND role.name = ANY(sqlc.arg(role_names)::text[])
 ON CONFLICT (project_id, user_id, role_id) DO NOTHING;

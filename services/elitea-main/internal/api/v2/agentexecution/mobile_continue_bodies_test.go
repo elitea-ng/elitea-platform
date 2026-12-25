@@ -103,7 +103,7 @@ func continueWith(t *testing.T, contract, body string) (int, agentexecutionapp.C
 	}}
 	request := httptest.NewRequest(
 		http.MethodPost,
-		"/api/v2/elitea_core/continue_predict/prompt_lib/7/8bc66e50-46c4-4e2c-94ec-daec6c596ac0?execution_contract="+contract,
+		"/api/v2/elitea_core/continue_predict/prompt_lib/254d24d7-d582-43db-8eba-218657890e39/8bc66e50-46c4-4e2c-94ec-daec6c596ac0?execution_contract="+contract,
 		strings.NewReader(body),
 	)
 	request.Header.Set("Content-Type", "application/json")

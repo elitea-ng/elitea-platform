@@ -77,8 +77,8 @@ func TestPersonalProjectIDAsksForAPersonalProjectTheCallerDoesNotHave(t *testing
 		t.Fatalf("unexpected error: %v", err)
 	}
 	// The answer is still "none": provisioning happens off this call.
-	if id != 0 {
-		t.Fatalf("got project %d, want 0 while provisioning is still in flight", id)
+	if id.Valid() {
+		t.Fatalf("got project %s, want 0 while provisioning is still in flight", id)
 	}
 	if calls := ensurer.calls(); len(calls) != 1 || calls[0] != 5 {
 		t.Fatalf("ensurer asked for %v, want [5]", calls)
@@ -92,7 +92,7 @@ func TestPersonalProjectIDAsksForNothingWhenTheProjectResolves(t *testing.T) {
 	resolver := newResolver(func(sql string, _ ...any) pgx.Row {
 		switch {
 		case strings.Contains(sql, "FROM centry.project"):
-			return fakeRow{vals: []any{77}}
+			return fakeRow{vals: []any{pid(77)}}
 		case strings.Contains(sql, "project_user_role"):
 			return fakeRow{vals: []any{true}}
 		}
@@ -101,8 +101,8 @@ func TestPersonalProjectIDAsksForNothingWhenTheProjectResolves(t *testing.T) {
 	}).WithPersonalProjectEnsurer(ensurer)
 
 	id, err := resolver.PersonalProjectID(callerContext("5"), "5")
-	if err != nil || id != 77 {
-		t.Fatalf("got (%d,%v), want (77,nil)", id, err)
+	if err != nil || id != pid(77) {
+		t.Fatalf("got (%s,%v), want (77,nil)", id, err)
 	}
 	if calls := ensurer.calls(); len(calls) != 0 {
 		t.Fatalf("ensurer was asked for %v, want none", calls)
@@ -118,15 +118,15 @@ func TestPersonalProjectIDAsksForNothingForASystemUser(t *testing.T) {
 		case strings.Contains(sql, "FROM centry.project"):
 			return fakeRow{err: pgx.ErrNoRows}
 		case strings.Contains(sql, "FROM auth_core__user"):
-			return fakeRow{vals: []any{"system_user_9@centry.user"}}
+			return fakeRow{vals: []any{"system_user_" + pid(9).String() + "@centry.user"}}
 		}
 		t.Fatalf("unexpected query: %s", sql)
 		return nil
 	}).WithPersonalProjectEnsurer(ensurer)
 
 	id, err := resolver.PersonalProjectID(callerContext("5"), "5")
-	if err != nil || id != 9 {
-		t.Fatalf("got (%d,%v), want (9,nil)", id, err)
+	if err != nil || id != pid(9) {
+		t.Fatalf("got (%s,%v), want (9,nil)", id, err)
 	}
 	if calls := ensurer.calls(); len(calls) != 0 {
 		t.Fatalf("ensurer was asked for %v, want none", calls)
@@ -167,7 +167,7 @@ func TestPersonalProjectIDWithoutAnEnsurerStillResolves(t *testing.T) {
 	resolver := newResolver(noPersonalProject(t))
 
 	id, err := resolver.PersonalProjectID(callerContext("5"), "5")
-	if err != nil || id != 0 {
-		t.Fatalf("got (%d,%v), want (0,nil)", id, err)
+	if err != nil || id.Valid() {
+		t.Fatalf("got (%s,%v), want (0,nil)", id, err)
 	}
 }

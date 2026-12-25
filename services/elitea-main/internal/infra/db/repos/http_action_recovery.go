@@ -40,7 +40,7 @@ type httpRecoveryRecord struct {
 	request, receiptWire, input                                                         []byte
 	receiptSHA                                                                          *string
 	tenant                                                                              string
-	project, projection                                                                 int64
+	project, projection                                                                 objectids.ProjectID
 	actorID                                                                             int64
 	// Revision 2: the Worker's canonical inputs and the rule as read in Begin.
 	inputs, ruleWire []byte
@@ -120,7 +120,7 @@ func (p *HTTPActionRecoveryProofProvider) readCommitted(ctx context.Context, tx 
 			return httpRecoveryRecord{}, recovery.OwnerProof{}, app.ErrUnauthorized
 		}
 		ref := scope.Reference{ScopeID: *record.savedScopeID, Revision: uint64(*record.savedScopeRevision), DigestSHA256: *record.savedScopeDigest}
-		original := storage.HTTPActionInput{Payload: record.input, ProjectID: objectids.ProjectIDFromInt64(record.project), ActorID: record.actorID, TenantID: record.tenant, ProjectionProjectID: objectids.ProjectIDFromInt64(record.projection)}
+		original := storage.HTTPActionInput{Payload: record.input, ProjectID: record.project, ActorID: record.actorID, TenantID: record.tenant, ProjectionProjectID: record.projection}
 		owner, ownerErr := p.scopes.readRegisteredSavedChildUnderOriginalAccess(ctx, tx, executionID, generation, original, ref, scope.NestedHTTP, journal.GraphThread)
 		if ownerErr != nil || owner.Reference != ref || owner.ThreadID != journal.GraphThread || !owner.AllowsNode(journal.NodeID) {
 			return httpRecoveryRecord{}, recovery.OwnerProof{}, app.ErrUnauthorized
@@ -139,7 +139,7 @@ func (p *HTTPActionRecoveryProofProvider) readCommitted(ctx context.Context, tx 
 // request bytes, effect id and receipt: a recovered result is proven to
 // belong to exactly this request.
 func committedHTTPRecoveryProof(executionID string, generation uint64, journal recovery.Receipt, record httpRecoveryRecord, savedOwner *scope.OwningDefinition) (recovery.OwnerProof, error) {
-	if record.state != "completed" || record.receiptSHA == nil || !app.ValidDigest(*record.receiptSHA) || !app.ValidDigest(record.policyDigest) || len(record.receiptWire) == 0 || len(record.receiptWire) > 1024*1024 || app.Digest(record.receiptWire) != *record.receiptSHA || len(record.input) == 0 || len(record.input) > 8*1024*1024 || record.project <= 0 || record.inputsDigest == nil || len(record.ruleWire) == 0 || record.attempt < 0 || record.attempt >= app.MaxAttempts {
+	if record.state != "completed" || record.receiptSHA == nil || !app.ValidDigest(*record.receiptSHA) || !app.ValidDigest(record.policyDigest) || len(record.receiptWire) == 0 || len(record.receiptWire) > 1024*1024 || app.Digest(record.receiptWire) != *record.receiptSHA || len(record.input) == 0 || len(record.input) > 8*1024*1024 || !record.project.Valid() || record.inputsDigest == nil || len(record.ruleWire) == 0 || record.attempt < 0 || record.attempt >= app.MaxAttempts {
 		return recovery.OwnerProof{}, app.ErrUnauthorized
 	}
 	var input runtimev1.AgentExecutionInputV1
@@ -147,7 +147,7 @@ func committedHTTPRecoveryProof(executionID string, generation uint64, journal r
 		return recovery.OwnerProof{}, app.ErrUnauthorized
 	}
 	var application struct {
-		ID        int64                          `json:"id"`
+		ID        objectids.ApplicationID        `json:"id"`
 		VersionID objectids.ApplicationVersionID `json:"version_id"`
 		Version   struct {
 			Instructions string             `json:"instructions"`
@@ -193,15 +193,15 @@ func committedHTTPRecoveryProof(executionID string, generation uint64, journal r
 	}
 	var template app.NodeTemplate
 	if savedOwner == nil {
-		template, err = application.Version.Snapshot.Verify(objectids.ApplicationIDFromInt64(application.ID), application.VersionID, application.Version.Instructions, invocation)
+		template, err = application.Version.Snapshot.Verify(application.ID, application.VersionID, application.Version.Instructions, invocation)
 	} else {
-		template, err = storage.VerifySavedChildHTTPSnapshot(*savedOwner, objectids.ApplicationIDFromInt64(application.ID), application.VersionID, application.Version.Instructions, application.Version.Snapshot, invocation)
+		template, err = storage.VerifySavedChildHTTPSnapshot(*savedOwner, application.ID, application.VersionID, application.Version.Instructions, application.Version.Snapshot, invocation)
 	}
 	if err != nil {
 		return recovery.OwnerProof{}, app.ErrUnauthorized
 	}
 	rule, err := app.DecodePolicyWire(record.ruleWire)
-	if err != nil || rule.ProjectID != objectids.ProjectIDFromInt64(record.project) || app.Digest(record.ruleWire) != record.policyDigest || rule.OutputBucket != record.outputBucket {
+	if err != nil || rule.ProjectID != record.project || app.Digest(record.ruleWire) != record.policyDigest || rule.OutputBucket != record.outputBucket {
 		return recovery.OwnerProof{}, app.ErrUnauthorized
 	}
 	rendered, err := app.Render(rule, template, invocation.Inputs)

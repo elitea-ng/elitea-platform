@@ -52,7 +52,7 @@ describe('CredentialWarningBanner', () => {
     });
     const router = createRouter({
       routeTree: rootRoute,
-      history: createMemoryHistory({ initialEntries: ['/app/toolkits/all/7'] }),
+      history: createMemoryHistory({ initialEntries: ['/app/toolkits/all/00000007-0000-4000-8001-000000000000'] }),
       basepath: '/app',
     });
     renderWithTheme(<RouterProvider router={router as never} />);

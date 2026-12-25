@@ -74,11 +74,11 @@ interface FieldProps {
   readonly label: string;
   readonly testId: string;
   readonly helper?: string;
-  readonly numeric?: boolean;
+  readonly objectId?: boolean;
   readonly onChange: (value: string) => void;
 }
 
-function Field({ value, label, testId, helper, numeric = false, onChange }: FieldProps): ReactNode {
+function Field({ value, label, testId, helper, objectId = false, onChange }: FieldProps): ReactNode {
   return (
     <TextField
       size="small"
@@ -87,9 +87,9 @@ function Field({ value, label, testId, helper, numeric = false, onChange }: Fiel
       value={value}
       label={label}
       helperText={helper}
-      error={numeric && value.trim() !== '' && objectIdText(value) === undefined}
+      error={objectId && value.trim() !== '' && objectIdText(value) === undefined}
       onChange={(event) => onChange(event.target.value)}
-      slotProps={{ htmlInput: { inputMode: numeric ? 'numeric' : 'text', 'data-testid': testId } }}
+      slotProps={{ htmlInput: { inputMode: 'text', 'data-testid': testId } }}
     />
   );
 }
@@ -205,9 +205,9 @@ export function AgentIdentityCreateDialog({ projectId, busy, error, onClose, onC
       actions={{ confirmText: t('pages.admin.agentGovernance.propose', 'Send for approval'), confirming: busy, confirmDisabled: body === undefined }}
       content={
         <Stack spacing={2} sx={{ pt: 2 }}>
-          <Field numeric value={form.project} testId="agent-identity-project" label={t('pages.admin.agentGovernance.filter.project', 'Project id')} onChange={(project) => set({ project, external: '' })} />
-          <Field numeric value={form.agent} testId="agent-identity-agent" label={t('pages.admin.agentIdentities.field.agent', 'Agent id')} onChange={(agent) => set({ agent, external: '' })} />
-          <Field numeric value={form.version} testId="agent-identity-version" label={t('pages.admin.agentIdentities.field.version', 'Agent version id')} onChange={(version) => set({ version })} />
+          <Field objectId value={form.project} testId="agent-identity-project" label={t('pages.admin.agentGovernance.filter.project', 'Project id')} onChange={(project) => set({ project, external: '' })} />
+          <Field objectId value={form.agent} testId="agent-identity-agent" label={t('pages.admin.agentIdentities.field.agent', 'Agent id')} onChange={(agent) => set({ agent, external: '' })} />
+          <Field objectId value={form.version} testId="agent-identity-version" label={t('pages.admin.agentIdentities.field.version', 'Agent version id')} onChange={(version) => set({ version })} />
           <TextField
             select
             size="small"

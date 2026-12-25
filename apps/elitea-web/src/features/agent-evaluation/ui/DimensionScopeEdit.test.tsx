@@ -73,10 +73,10 @@ afterEach(() => resetGeneratedClient());
 describe('dimension scope on edit', () => {
   it('promotes an agent dimension to the project library', async () => {
     const puts: Record<string, unknown>[] = [];
-    mockLibrary(dimensionRow({ tier: EVAL_TIER.agentAdhoc, application_id: 42 }), (body) => puts.push(body));
+    mockLibrary(dimensionRow({ tier: EVAL_TIER.agentAdhoc, application_id: '00000042-0000-4000-8001-000000000000' }), (body) => puts.push(body));
     const user = userEvent.setup();
 
-    renderWithEvaluationProviders(<EvaluationLibraryView projectId="1" applicationId={42} />);
+    renderWithEvaluationProviders(<EvaluationLibraryView projectId={'00000001-0000-4000-8001-000000000000'} applicationId={'00000042-0000-4000-8001-000000000000'} />);
     await user.click(await screen.findByTestId('evaluation-dimension-edit-1'));
 
     const dialog = await screen.findByTestId('dimension-editor-dialog');
@@ -92,13 +92,13 @@ describe('dimension scope on edit', () => {
   // The server refuses a promotion without dimension.create (it adds a
   // library entry), so the option is disabled for an update-only author.
   it('does not offer the project library to an author who may update but not create', async () => {
-    mockLibrary(dimensionRow({ tier: EVAL_TIER.agentAdhoc, application_id: 42 }), () => {}, [
+    mockLibrary(dimensionRow({ tier: EVAL_TIER.agentAdhoc, application_id: '00000042-0000-4000-8001-000000000000' }), () => {}, [
       PERMISSIONS.evaluation.dimensionRead,
       PERMISSIONS.evaluation.dimensionUpdate,
     ]);
     const user = userEvent.setup();
 
-    renderWithEvaluationProviders(<EvaluationLibraryView projectId="1" applicationId={42} />);
+    renderWithEvaluationProviders(<EvaluationLibraryView projectId={'00000001-0000-4000-8001-000000000000'} applicationId={'00000042-0000-4000-8001-000000000000'} />);
     await user.click(await screen.findByTestId('evaluation-dimension-edit-1'));
 
     const dialog = await screen.findByTestId('dimension-editor-dialog');
@@ -111,7 +111,7 @@ describe('dimension scope on edit', () => {
     mockLibrary(dimensionRow(), () => {});
     const user = userEvent.setup();
 
-    renderWithEvaluationProviders(<EvaluationLibraryView projectId="1" applicationId={42} />);
+    renderWithEvaluationProviders(<EvaluationLibraryView projectId={'00000001-0000-4000-8001-000000000000'} applicationId={'00000042-0000-4000-8001-000000000000'} />);
     await user.click(await screen.findByTestId('evaluation-dimension-edit-1'));
 
     const dialog = await screen.findByTestId('dimension-editor-dialog');

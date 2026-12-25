@@ -79,7 +79,7 @@ func newCurrentIndexRuntime(
 	}
 	if pool == nil || configurations == nil || configurations.rows == nil || configurations.scope == nil ||
 		configurations.unsecreter == nil || configurations.expander == nil || configurations.models == nil || configurations.vaultLoader == nil ||
-		!config.IndexIngestDispatchEnabled || configurations.publicProjectID <= 0 ||
+		!config.IndexIngestDispatchEnabled || !configurations.publicProjectID.Valid() ||
 		reportInitializationFailure == nil {
 		return nil, errors.New("current index runtime dependencies are required")
 	}

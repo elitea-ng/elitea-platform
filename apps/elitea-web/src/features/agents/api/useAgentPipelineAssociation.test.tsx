@@ -16,7 +16,7 @@ const theme = buildEliteaTheme(DEFAULT_BRAND_PACK);
 
 function detail(overrides: Record<string, unknown> = {}) {
   return {
-    id: '42',
+    id: '00000042-0000-4000-8001-000000000000',
     name: 'Helper Bot',
     description: '',
     icon: '',
@@ -25,7 +25,7 @@ function detail(overrides: Record<string, unknown> = {}) {
     versions: [],
     version_details: {
       id: '100',
-      application_id: '42',
+      application_id: '00000042-0000-4000-8001-000000000000',
       name: 'base',
       status: 'draft',
       agent_type: undefined,
@@ -60,17 +60,17 @@ afterEach(() => {
 
 describe('useAgentPipelineAssociation', () => {
   it('reports a validation message and makes no request when ids are missing', async () => {
-    const { result } = renderHook(() => useAgentPipelineAssociation({ projectId: undefined, applicationId: 1, versionId: 2 }), { wrapper });
-    const outcome = await act(() => result.current.associateAgent({ id: 42, name: 'Helper Bot' }));
+    const { result } = renderHook(() => useAgentPipelineAssociation({ projectId: undefined, applicationId: '00000001-0000-4000-8001-000000000000', versionId: '00000002-0000-4000-8001-000000000000' }), { wrapper });
+    const outcome = await act(() => result.current.associateAgent({ id: '00000042-0000-4000-8001-000000000000', name: 'Helper Bot' }));
     expect(outcome).toEqual({ ok: false, message: 'Application ID and Version ID are required to associate agent' });
   });
 
   it('successfully associates a plain agent', async () => {
     server.use(getGetApplicationMockHandler(detail()));
-    server.use(getUpdateApplicationRelationMockHandler({ application_id: '1', version_id: '2', has_relation: true }));
+    server.use(getUpdateApplicationRelationMockHandler({ application_id: '00000001-0000-4000-8001-000000000000', version_id: '00000002-0000-4000-8001-000000000000', has_relation: true }));
 
-    const { result } = renderHook(() => useAgentPipelineAssociation({ projectId: 'proj-1', applicationId: 1, versionId: 2 }), { wrapper });
-    const outcome = await act(() => result.current.associateAgent({ id: 42, name: 'Helper Bot' }));
+    const { result } = renderHook(() => useAgentPipelineAssociation({ projectId: 'proj-1', applicationId: '00000001-0000-4000-8001-000000000000', versionId: '00000002-0000-4000-8001-000000000000' }), { wrapper });
+    const outcome = await act(() => result.current.associateAgent({ id: '00000042-0000-4000-8001-000000000000', name: 'Helper Bot' }));
 
     expect(outcome).toEqual({ ok: true, message: 'The "Helper Bot" agent is successfully added.' });
   });
@@ -81,7 +81,7 @@ describe('useAgentPipelineAssociation', () => {
         detail({
           version_details: {
             id: '100',
-            application_id: '42',
+            application_id: '00000042-0000-4000-8001-000000000000',
             name: 'base',
             status: 'draft',
             agent_type: undefined,
@@ -91,10 +91,10 @@ describe('useAgentPipelineAssociation', () => {
         }),
       ),
     );
-    server.use(getUpdateApplicationRelationMockHandler({ application_id: '1', version_id: '2', has_relation: true }));
+    server.use(getUpdateApplicationRelationMockHandler({ application_id: '00000001-0000-4000-8001-000000000000', version_id: '00000002-0000-4000-8001-000000000000', has_relation: true }));
 
-    const { result } = renderHook(() => useAgentPipelineAssociation({ projectId: 'proj-1', applicationId: 1, versionId: 2 }), { wrapper });
-    const outcome = await act(() => result.current.associateAgent({ id: 42, name: 'Research Lead' }));
+    const { result } = renderHook(() => useAgentPipelineAssociation({ projectId: 'proj-1', applicationId: '00000001-0000-4000-8001-000000000000', versionId: '00000002-0000-4000-8001-000000000000' }), { wrapper });
+    const outcome = await act(() => result.current.associateAgent({ id: '00000042-0000-4000-8001-000000000000', name: 'Research Lead' }));
 
     expect(outcome).toEqual({ ok: true, message: 'The "Research Lead" agent is successfully added.' });
   });
@@ -105,7 +105,7 @@ describe('useAgentPipelineAssociation', () => {
         detail({
           version_details: {
             id: '100',
-            application_id: '42',
+            application_id: '00000042-0000-4000-8001-000000000000',
             name: 'base',
             status: 'draft',
             agent_type: 'pipeline',
@@ -115,10 +115,10 @@ describe('useAgentPipelineAssociation', () => {
         }),
       ),
     );
-    server.use(getUpdateApplicationRelationMockHandler({ application_id: '1', version_id: '2', has_relation: true }));
+    server.use(getUpdateApplicationRelationMockHandler({ application_id: '00000001-0000-4000-8001-000000000000', version_id: '00000002-0000-4000-8001-000000000000', has_relation: true }));
 
-    const { result } = renderHook(() => useAgentPipelineAssociation({ projectId: 'proj-1', applicationId: 1, versionId: 2 }), { wrapper });
-    const outcome = await act(() => result.current.associateAgent({ id: 42, name: 'Flow' }, { isPipeline: true }));
+    const { result } = renderHook(() => useAgentPipelineAssociation({ projectId: 'proj-1', applicationId: '00000001-0000-4000-8001-000000000000', versionId: '00000002-0000-4000-8001-000000000000' }), { wrapper });
+    const outcome = await act(() => result.current.associateAgent({ id: '00000042-0000-4000-8001-000000000000', name: 'Flow' }, { isPipeline: true }));
 
     expect(outcome).toEqual({ ok: true, message: 'The "Flow" pipeline is successfully added.' });
   });
@@ -126,11 +126,11 @@ describe('useAgentPipelineAssociation', () => {
   it('rejects a duplicate association client-side without a network call', async () => {
     server.use(getGetApplicationMockHandler(detail()));
 
-    const { result } = renderHook(() => useAgentPipelineAssociation({ projectId: 'proj-1', applicationId: 1, versionId: 2 }), { wrapper });
+    const { result } = renderHook(() => useAgentPipelineAssociation({ projectId: 'proj-1', applicationId: '00000001-0000-4000-8001-000000000000', versionId: '00000002-0000-4000-8001-000000000000' }), { wrapper });
     const outcome = await act(() =>
       result.current.associateAgent(
-        { id: 42, name: 'Helper Bot' },
-        { currentTools: [{ type: 'application', settings: { application_id: '42' } }] },
+        { id: '00000042-0000-4000-8001-000000000000', name: 'Helper Bot' },
+        { currentTools: [{ type: 'application', settings: { application_id: '00000042-0000-4000-8001-000000000000' } }] },
       ),
     );
 
@@ -149,36 +149,36 @@ describe('useAgentPipelineAssociation', () => {
       ),
     );
 
-    const { result } = renderHook(() => useAgentPipelineAssociation({ projectId: 'proj-1', applicationId: 1, versionId: 2 }), { wrapper });
-    const outcome = await act(() => result.current.associateAgent({ id: 42, name: 'Helper Bot' }));
+    const { result } = renderHook(() => useAgentPipelineAssociation({ projectId: 'proj-1', applicationId: '00000001-0000-4000-8001-000000000000', versionId: '00000002-0000-4000-8001-000000000000' }), { wrapper });
+    const outcome = await act(() => result.current.associateAgent({ id: '00000042-0000-4000-8001-000000000000', name: 'Helper Bot' }));
     expect(outcome.ok).toBe(false);
     expect(outcome.message).toContain('circular agent reference');
   });
 
   it('isAssociating flips true then false around a call', async () => {
     server.use(getGetApplicationMockHandler(detail()));
-    server.use(getUpdateApplicationRelationMockHandler({ application_id: '1', version_id: '2', has_relation: true }));
+    server.use(getUpdateApplicationRelationMockHandler({ application_id: '00000001-0000-4000-8001-000000000000', version_id: '00000002-0000-4000-8001-000000000000', has_relation: true }));
 
-    const { result } = renderHook(() => useAgentPipelineAssociation({ projectId: 'proj-1', applicationId: 1, versionId: 2 }), { wrapper });
+    const { result } = renderHook(() => useAgentPipelineAssociation({ projectId: 'proj-1', applicationId: '00000001-0000-4000-8001-000000000000', versionId: '00000002-0000-4000-8001-000000000000' }), { wrapper });
     expect(result.current.isAssociating).toBe(false);
-    await act(() => result.current.associateAgent({ id: 42, name: 'Helper Bot' }));
+    await act(() => result.current.associateAgent({ id: '00000042-0000-4000-8001-000000000000', name: 'Helper Bot' }));
     expect(result.current.isAssociating).toBe(false);
   });
 });
 
 describe('useAgentPipelineAssociation getToolIcon', () => {
   it('returns an ApplicationsIcon element for "agent"', () => {
-    const { result } = renderHook(() => useAgentPipelineAssociation({ projectId: 'proj-1', applicationId: 1, versionId: 2 }), { wrapper });
+    const { result } = renderHook(() => useAgentPipelineAssociation({ projectId: 'proj-1', applicationId: '00000001-0000-4000-8001-000000000000', versionId: '00000002-0000-4000-8001-000000000000' }), { wrapper });
     expect(result.current.getToolIcon('agent')).not.toBeNull();
   });
 
   it('returns a FlowIcon element for "pipeline"', () => {
-    const { result } = renderHook(() => useAgentPipelineAssociation({ projectId: 'proj-1', applicationId: 1, versionId: 2 }), { wrapper });
+    const { result } = renderHook(() => useAgentPipelineAssociation({ projectId: 'proj-1', applicationId: '00000001-0000-4000-8001-000000000000', versionId: '00000002-0000-4000-8001-000000000000' }), { wrapper });
     expect(result.current.getToolIcon('pipeline')).not.toBeNull();
   });
 
   it('returns null for any other type', () => {
-    const { result } = renderHook(() => useAgentPipelineAssociation({ projectId: 'proj-1', applicationId: 1, versionId: 2 }), { wrapper });
+    const { result } = renderHook(() => useAgentPipelineAssociation({ projectId: 'proj-1', applicationId: '00000001-0000-4000-8001-000000000000', versionId: '00000002-0000-4000-8001-000000000000' }), { wrapper });
     expect(result.current.getToolIcon('github')).toBeNull();
     expect(result.current.getToolIcon(undefined)).toBeNull();
   });

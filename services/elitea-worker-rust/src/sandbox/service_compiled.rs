@@ -752,7 +752,7 @@ fn publication_log(
                 disposition = disposition.as_str(),
                 error_class,
                 sqlstate,
-                project_id = scope.project,
+                project_id = %scope.project,
                 job_key = job_key.as_str(),
                 compilation_export_lease_epoch = export_epoch,
                 duration_ms,

@@ -53,7 +53,7 @@ type Grant struct {
 	// (application) id for an agent ownership.
 	ScopeID   string
 	ScopeName string
-	// ProjectID is the project of a project or agent scope, 0 for platform.
+	// ProjectID is the project of a project or agent scope, the zero id for platform.
 	ProjectID objectids.ProjectID
 	// ScopeActive is false for a suspended project and its agents: the
 	// grant is dormant, not removed, and comes back on resume.
@@ -82,8 +82,8 @@ var CSVHeader = []string{
 // cell a spreadsheet would read as a formula is prefixed with a quote.
 func (g Grant) Record() []string {
 	project := ""
-	if g.ProjectID > 0 {
-		project = strconv.FormatInt(g.ProjectID.Int64(), 10)
+	if g.ProjectID.Valid() {
+		project = g.ProjectID.String()
 	}
 	return []string{
 		strconv.FormatInt(g.UserID, 10), formulaSafe(g.UserName), formulaSafe(g.DisplayName),

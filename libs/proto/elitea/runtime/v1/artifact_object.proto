@@ -83,7 +83,8 @@ message ArtifactRefusalV1 {
 }
 
 message ArtifactListBucketsRequestV1 {
-  int64 project_id = 1;
+  string project_id = 2;
+  reserved 1;
 }
 
 message ArtifactBucketV1 {
@@ -103,14 +104,15 @@ message ArtifactCreateBucketResponseV1 {
 }
 
 message ArtifactCreateBucketRequestV1 {
-  int64 project_id = 1;
+  string project_id = 4;
   // name follows the platform's rule, ^[a-z][a-z0-9-]{1,62}$.
   string name = 2;
   optional int32 retention_days = 3;
+  reserved 1;
 }
 
 message ArtifactListObjectsRequestV1 {
-  int64 project_id = 1;
+  string project_id = 9;
   string bucket = 2;
   string prefix = 3;
   string delimiter = 4;
@@ -121,6 +123,7 @@ message ArtifactListObjectsRequestV1 {
   // max_pages bounds the pages this call streams; 0 is one page.
   int32 max_pages = 7;
   ArtifactRuntimeClaimV1 claim = 8;
+  reserved 1;
 }
 
 message ArtifactObjectInfoV1 {
@@ -142,10 +145,11 @@ message ArtifactListObjectsResponseV1 {
 
 // ArtifactObjectRefV1 names one object of a project's bucket.
 message ArtifactObjectRefV1 {
-  int64 project_id = 1;
+  string project_id = 5;
   string bucket = 2;
   string key = 3;
   ArtifactRuntimeClaimV1 claim = 4;
+  reserved 1;
 }
 
 message ArtifactStatRequestV1 {
@@ -174,7 +178,7 @@ message ArtifactGetObjectResponseV1 {
 }
 
 message ArtifactPutObjectHeadV1 {
-  int64 project_id = 1;
+  string project_id = 7;
   string bucket = 2;
   string key = 3;
   // media_type empty derives the type from the key's extension, as the
@@ -183,6 +187,7 @@ message ArtifactPutObjectHeadV1 {
   // overwrite replaces an existing object; false refuses it (409).
   bool overwrite = 5;
   ArtifactRuntimeClaimV1 claim = 6;
+  reserved 1;
 }
 
 message ArtifactPutObjectRequestV1 {
@@ -199,10 +204,11 @@ message ArtifactPutObjectResponseV1 {
 message ArtifactDeleteResponseV1 {}
 
 message ArtifactDeleteBatchRequestV1 {
-  int64 project_id = 1;
+  string project_id = 5;
   string bucket = 2;
   repeated string keys = 3;
   ArtifactRuntimeClaimV1 claim = 4;
+  reserved 1;
 }
 
 // ArtifactDeleteFailureV1 is one key the batch could not remove.

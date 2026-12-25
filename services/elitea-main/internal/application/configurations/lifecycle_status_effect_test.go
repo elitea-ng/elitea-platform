@@ -3,6 +3,7 @@ package configurations
 import (
 	"context"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"strings"
 	"testing"
 )
@@ -19,7 +20,7 @@ func TestCurrentConfigurationLifecycleStatusEffectUsesExactFenceAndTreatsMissing
 		t.Fatalf("SetCurrentConfigurationLifecycleStatus() error = %v", err)
 	}
 	if repository.calls != 1 || repository.target != (CurrentConfigurationLifecycleStatusTarget{
-		ProjectID:         7,
+		ProjectID:         objectids.ProjectIDFromTestNumber(7),
 		ConfigurationID:   19,
 		ConfigurationUUID: "configuration-uuid",
 		StatusOK:          true,
@@ -74,7 +75,7 @@ func currentLifecycleStatusTestUpdate() CurrentConfigurationLifecycleStatusUpdat
 		EffectID:          "event-1:status:healthy",
 		EventID:           "event-1",
 		Revision:          4,
-		ProjectID:         7,
+		ProjectID:         objectids.ProjectIDFromTestNumber(7),
 		ConfigurationID:   19,
 		ConfigurationUUID: "configuration-uuid",
 		StatusOK:          true,

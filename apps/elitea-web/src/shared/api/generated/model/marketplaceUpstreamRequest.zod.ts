@@ -46,7 +46,7 @@ import { MarketplaceMergeResolution } from "./marketplaceMergeResolution.zod";
 export const MarketplaceUpstreamRequest = zod
   .object({
     version_id: zod
-      .string()
+      .uuid()
       .optional()
       .describe("The listing version to merge; the newest by default."),
     resolutions: zod

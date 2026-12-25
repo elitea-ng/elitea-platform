@@ -239,7 +239,7 @@ func (t roleTarget) describe() string {
 	if t.central() {
 		return "the central " + t.mode + " roles"
 	}
-	return fmt.Sprintf("the %s project (id %d)", t.scope, t.projectID)
+	return fmt.Sprintf("the %s project (id %s)", t.scope, t.projectID)
 }
 
 func (h *Handler) resolveRoleTarget(ctx context.Context, scope, mode string, use roleModeUse) (roleTarget, error) {
@@ -264,10 +264,10 @@ func (h *Handler) resolveRoleTarget(ctx context.Context, scope, mode string, use
 	if err != nil {
 		return roleTarget{}, err
 	}
-	if err := h.requireProject(ctx, objectids.ProjectIDFromInt64(int64(projectID)), scope); err != nil {
+	if err := h.requireProject(ctx, projectID, scope); err != nil {
 		return roleTarget{}, err
 	}
-	return roleTarget{scope: scope, projectID: objectids.ProjectIDFromInt64(int64(projectID))}, nil
+	return roleTarget{scope: scope, projectID: projectID}, nil
 }
 
 // validateRoleName is the one place a name is checked, so create and rename
@@ -500,8 +500,8 @@ func roleLifecycleChange(
 	}
 	if !target.central() {
 		change.SubjectType = "project_role"
-		change.SubjectID = strconv.Itoa(int(target.projectID.Int64())) + ":" + name
-		change.TenantProjectID = objectids.ProjectIDFromInt64(int64(target.projectID))
+		change.SubjectID = target.projectID.String() + ":" + name
+		change.TenantProjectID = target.projectID
 		change.Change.Mode = ""
 	}
 	return change

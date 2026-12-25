@@ -16,7 +16,6 @@ import (
 	"os"
 	"reflect"
 	"slices"
-	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -187,7 +186,7 @@ type RemoteResolverConfig struct {
 	// PublicProjectID is the platform's public project (ELITEA_AI_PROJECT_ID).
 	// A guardrail secret resolves from its vault, so a change event for its
 	// vault also drops the cached guardrail secrets (credential_change.go).
-	// 0 means unknown: a vault event then drops the guardrail secrets for
+	// The zero value means unknown: a vault event then drops the guardrail secrets for
 	// every project.
 	PublicProjectID objectids.ProjectID
 }
@@ -374,13 +373,13 @@ func (r *RemoteResolver) fetch(ctx context.Context, grant callCredentials, scope
 ) error {
 	request := &gatewayv1.ResolveProviderCredentialsRequest{Grant: grant.grant, GrantScope: grant.token}
 	for _, ref := range batch {
-		owner, err := strconv.ParseInt(ref.OwnerProjectID, 10, 64)
-		if err != nil || owner <= 0 {
+		owner, err := objectids.ParseProjectID(ref.OwnerProjectID)
+		if err != nil || !owner.Valid() {
 			// The account validated the id before it read the schema.
-			return fmt.Errorf("%w: a credential owner project id is not a number", ErrCredentialResolverUnavailable)
+			return fmt.Errorf("%w: a credential owner project id is not a canonical GUID", ErrCredentialResolverUnavailable)
 		}
 		request.Credentials = append(request.Credentials,
-			&gatewayv1.ProviderCredentialRef{OwnerProjectId: owner, ConfigurationId: ref.ConfigurationID})
+			&gatewayv1.ProviderCredentialRef{OwnerProjectId: owner.String(), ConfigurationId: ref.ConfigurationID})
 	}
 	if r.client == nil {
 		metrics.CredentialRefusals.Inc("unavailable")
@@ -402,7 +401,7 @@ func (r *RemoteResolver) fetch(ctx context.Context, grant callCredentials, scope
 	answered := map[CredentialRef]*gatewayv1.ResolvedProviderCredential{}
 	for _, entry := range response.GetCredentials() {
 		ref := CredentialRef{
-			OwnerProjectID:  strconv.FormatInt(entry.GetCredential().GetOwnerProjectId(), 10),
+			OwnerProjectID:  entry.GetCredential().GetOwnerProjectId(),
 			ConfigurationID: entry.GetCredential().GetConfigurationId(),
 		}
 		answered[ref] = entry

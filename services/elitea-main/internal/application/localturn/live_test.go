@@ -28,10 +28,10 @@ func TestLiveTurnsAppliesTheStartAndCommitChecks(t *testing.T) {
 		id     string
 		want   error
 	}{
-		"live": {commitFakePolicy{allowed: true}, &fakeBindingStore{binding: StoredBinding{ApplicationID: 4, VersionID: 5, Credential: credential}}, id, nil},
-		"another device": {commitFakePolicy{allowed: true}, &fakeBindingStore{binding: StoredBinding{ApplicationID: 4, VersionID: 5,
+		"live": {commitFakePolicy{allowed: true}, &fakeBindingStore{binding: StoredBinding{ApplicationID: objectids.ApplicationIDFromTestNumber(4), VersionID: objectids.ApplicationVersionIDFromTestNumber(5), Credential: credential}}, id, nil},
+		"another device": {commitFakePolicy{allowed: true}, &fakeBindingStore{binding: StoredBinding{ApplicationID: objectids.ApplicationIDFromTestNumber(4), VersionID: objectids.ApplicationVersionIDFromTestNumber(5),
 			Credential: Credential{TokenID: "71", NativeClientID: "ai.elitea.desktop"}}}, id, ErrNotFound},
-		"a PAT of the same user": {commitFakePolicy{allowed: true}, &fakeBindingStore{binding: StoredBinding{ApplicationID: 4, VersionID: 5,
+		"a PAT of the same user": {commitFakePolicy{allowed: true}, &fakeBindingStore{binding: StoredBinding{ApplicationID: objectids.ApplicationIDFromTestNumber(4), VersionID: objectids.ApplicationVersionIDFromTestNumber(5),
 			Credential: Credential{TokenID: "70"}}}, id, ErrNotFound},
 		"disabled":   {commitFakePolicy{allowed: false}, &fakeBindingStore{}, id, ErrLocalWorkDisabled},
 		"unreadable": {commitFakePolicy{allowed: true, err: errors.New("down")}, &fakeBindingStore{}, id, ErrUnavailable},
@@ -45,11 +45,11 @@ func TestLiveTurnsAppliesTheStartAndCommitChecks(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			turn, err := live.Live(context.Background(), 1, 2, credential, test.id)
+			turn, err := live.Live(context.Background(), objectids.ProjectIDFromTestNumber(1), 2, credential, test.id)
 			if !errors.Is(err, test.want) {
 				t.Fatalf("Live = %v, want %v", err, test.want)
 			}
-			if test.want == nil && (turn.ApplicationID != 4 || turn.VersionID != 5 || turn.ExecutionID != id) {
+			if test.want == nil && (turn.ApplicationID != objectids.ApplicationIDFromTestNumber(4) || turn.VersionID != objectids.ApplicationVersionIDFromTestNumber(5) || turn.ExecutionID != id) {
 				t.Fatalf("turn = %+v", turn)
 			}
 		})

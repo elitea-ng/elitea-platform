@@ -55,7 +55,7 @@ SELECT COALESCE((
                 ELSE COALESCE(skill_version.meta -> 'icon_meta', 'null'::jsonb)
             END,
             'instructions', COALESCE(skill_version.instructions, ''),
-            '` + cataloguePublishedSkillFlag + `', $3::bigint
+            '` + cataloguePublishedSkillFlag + `', $3::uuid
         )
         ORDER BY mapping.id
     )
@@ -74,7 +74,7 @@ WHERE version.id = $1 AND version.application_id = $2 AND version.status = 'publ
 // name the same project. No origin is all zeros (a version authored in the
 // catalogue project itself already carries its own skills).
 const cataloguePublisherSQL = `
-SELECT COALESCE(version.shared_owner_id, 0)::bigint, COALESCE(version.shared_id, 0)::bigint, COALESCE(application.shared_id, 0)::bigint
+SELECT COALESCE(version.shared_owner_id, '00000000-0000-0000-0000-000000000000'::uuid), COALESCE(version.shared_id, '00000000-0000-0000-0000-000000000000'::uuid), COALESCE(application.shared_id, '00000000-0000-0000-0000-000000000000'::uuid)
 FROM application_versions AS version
 JOIN applications AS application ON application.id = version.application_id
 WHERE version.id = $1 AND version.application_id = $2 AND application.shared_owner_id = version.shared_owner_id`
@@ -87,7 +87,7 @@ type cataloguePublisher struct {
 }
 
 func (publisher cataloguePublisher) known() bool {
-	return publisher.projectID > 0 && publisher.versionID > 0 && publisher.applicationID > 0
+	return publisher.projectID.Valid() && publisher.versionID.Valid() && publisher.applicationID.Valid()
 }
 
 // cataloguePublisherOf names the publisher's project, clone and application of a twin.

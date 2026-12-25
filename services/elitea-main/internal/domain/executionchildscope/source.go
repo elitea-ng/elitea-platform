@@ -18,9 +18,11 @@ type SourceReference struct {
 	DigestSHA256           string `json:"digest_sha256"`
 	SourceDefinitionSHA256 string `json:"source_definition_sha256"`
 	YAMLSHA256             string `json:"yaml_sha256"`
-	ApplicationID          uint64 `json:"application_id"`
-	VersionID              uint64 `json:"version_id"`
-	Kind                   string `json:"kind"`
+	// ApplicationID and VersionID are GUIDs; an ephemeral definition has
+	// neither, and the fields are then absent.
+	ApplicationID objectids.ApplicationID        `json:"application_id,omitzero"`
+	VersionID     objectids.ApplicationVersionID `json:"version_id,omitzero"`
+	Kind          string                         `json:"kind"`
 }
 
 func (ref SourceReference) Validate() error {
@@ -28,30 +30,30 @@ func (ref SourceReference) Validate() error {
 		return ErrDenied
 	}
 	if ref.Kind == "saved_application" {
-		if ref.ApplicationID == 0 || ref.ApplicationID > 2147483647 || ref.VersionID == 0 || ref.VersionID > 2147483647 {
+		if !ref.ApplicationID.Valid() || !ref.VersionID.Valid() {
 			return ErrDenied
 		}
-	} else if ref.Kind != "ephemeral_definition" || ref.ApplicationID != 0 || ref.VersionID != 0 {
+	} else if ref.Kind != "ephemeral_definition" || !ref.ApplicationID.IsZero() || !ref.VersionID.IsZero() {
 		return ErrDenied
 	}
 	return nil
 }
 
 type SourceWire struct {
-	SchemaVersion          string              `json:"schema_version"`
-	SourceID               string              `json:"source_id"`
-	Revision               uint64              `json:"revision"`
-	ResourceProjectID      objectids.ProjectID `json:"resource_project_id"`
-	ActorID                int64               `json:"actor_id"`
-	ApplicationID          uint64              `json:"application_id"`
-	VersionID              uint64              `json:"version_id"`
-	Kind                   string              `json:"kind"`
-	SourceDefinitionSHA256 string              `json:"source_definition_sha256"`
-	YAMLSHA256             string              `json:"yaml_sha256"`
+	SchemaVersion          string                         `json:"schema_version"`
+	SourceID               string                         `json:"source_id"`
+	Revision               uint64                         `json:"revision"`
+	ResourceProjectID      objectids.ProjectID            `json:"resource_project_id"`
+	ActorID                int64                          `json:"actor_id"`
+	ApplicationID          objectids.ApplicationID        `json:"application_id,omitzero"`
+	VersionID              objectids.ApplicationVersionID `json:"version_id,omitzero"`
+	Kind                   string                         `json:"kind"`
+	SourceDefinitionSHA256 string                         `json:"source_definition_sha256"`
+	YAMLSHA256             string                         `json:"yaml_sha256"`
 }
 
-func NewSourceWire(project, actor int64, app, version uint64, raw []byte) (SourceWire, error) {
-	if project <= 0 || project > 2147483647 || actor <= 0 || actor > 2147483647 || len(raw) == 0 || len(raw) > MaxDefinitionBytes {
+func NewSourceWire(project objectids.ProjectID, actor int64, app objectids.ApplicationID, version objectids.ApplicationVersionID, raw []byte) (SourceWire, error) {
+	if !project.Valid() || actor <= 0 || actor > 2147483647 || len(raw) == 0 || len(raw) > MaxDefinitionBytes {
 		return SourceWire{}, ErrDenied
 	}
 	var fields map[string]json.RawMessage
@@ -63,10 +65,10 @@ func NewSourceWire(project, actor int64, app, version uint64, raw []byte) (Sourc
 		return SourceWire{}, ErrDenied
 	}
 	kind := "saved_application"
-	if app == 0 && version == 0 {
+	if app.IsZero() && version.IsZero() {
 		kind = "ephemeral_definition"
 	}
-	wire := SourceWire{SchemaVersion: SourceSchema, Revision: 1, ResourceProjectID: objectids.ProjectIDFromInt64(project), ActorID: actor, ApplicationID: app, VersionID: version, Kind: kind, SourceDefinitionSHA256: FrozenDefinitionDigest(project, app, version, raw), YAMLSHA256: Digest([]byte(instructions))}
+	wire := SourceWire{SchemaVersion: SourceSchema, Revision: 1, ResourceProjectID: project, ActorID: actor, ApplicationID: app, VersionID: version, Kind: kind, SourceDefinitionSHA256: FrozenDefinitionDigest(project, app, version, raw), YAMLSHA256: Digest([]byte(instructions))}
 	selector, _ := json.Marshal(wire)
 	wire.SourceID = Digest(append([]byte("elitea.runtime.execution-source-selector.v1\x00"), selector...))
 	if wire.Reference().Validate() != nil {
@@ -78,7 +80,7 @@ func (wire SourceWire) CanonicalBytes() []byte { raw, _ := json.Marshal(wire); r
 func (wire SourceWire) Reference() SourceReference {
 	return SourceReference{wire.SchemaVersion, wire.SourceID, wire.Revision, Digest(wire.CanonicalBytes()), wire.SourceDefinitionSHA256, wire.YAMLSHA256, wire.ApplicationID, wire.VersionID, wire.Kind}
 }
-func DecodeSourceWire(raw, definition []byte, ref SourceReference, project, actor int64) (SourceDefinition, error) {
+func DecodeSourceWire(raw, definition []byte, ref SourceReference, project objectids.ProjectID, actor int64) (SourceDefinition, error) {
 	if ref.Validate() != nil || len(raw) == 0 || len(raw) > 8192 {
 		return SourceDefinition{}, ErrDenied
 	}
@@ -89,7 +91,7 @@ func DecodeSourceWire(raw, definition []byte, ref SourceReference, project, acto
 		return SourceDefinition{}, ErrDenied
 	}
 	expected, err := NewSourceWire(project, actor, ref.ApplicationID, ref.VersionID, definition)
-	if err != nil || expected.Reference() != ref || stored.Reference() != ref || stored.ResourceProjectID != objectids.ProjectIDFromInt64(project) || stored.ActorID != actor {
+	if err != nil || expected.Reference() != ref || stored.Reference() != ref || stored.ResourceProjectID != project || stored.ActorID != actor {
 		return SourceDefinition{}, ErrDenied
 	}
 	var fields map[string]json.RawMessage
@@ -97,7 +99,7 @@ func DecodeSourceWire(raw, definition []byte, ref SourceReference, project, acto
 	if json.Unmarshal(definition, &fields) != nil || json.Unmarshal(fields["instructions"], &instructions) != nil {
 		return SourceDefinition{}, ErrDenied
 	}
-	return SourceDefinition{ref, objectids.ProjectIDFromInt64(project), actor, instructions, bytes.Clone(definition), bytes.Clone(raw)}, nil
+	return SourceDefinition{ref, project, actor, instructions, bytes.Clone(definition), bytes.Clone(raw)}, nil
 }
 
 type SourceDefinition struct {

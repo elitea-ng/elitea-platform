@@ -7,6 +7,7 @@ import (
 	"encoding/base64"
 	"encoding/binary"
 	"encoding/json"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"strings"
 	"testing"
 
@@ -76,7 +77,7 @@ func codeGrantFixture(t *testing.T) (*CodeOwnerGrantSigner, ed25519.PublicKey, c
 	}
 	activation := strings.Repeat("1", 64)
 	effect := code.DispatchActivation(activation, 1)
-	c := code.GrantClaims{Schema: "elitea.sandbox.node-code-recovery-grant.v1", TenantID: "7", ProjectID: 7, ExecutionID: "0123456789abcdef0123456789abcdef", OriginalGeneration: 1, ClaimID: "23456789abcdef0123456789abcdef01", ClaimAttempt: 2, LeaseEpoch: 3, FenceSHA256: strings.Repeat("2", 64), ActivationID: activation, NodeID: "run", GraphThread: "root", Step: 1, Attempt: 1, ExpectedRevision: 2, ReceiptSHA256: strings.Repeat("3", 64), DispatchActivation: effect, JobKey: code.JobKey("0123456789abcdef0123456789abcdef", effect), RequestDigest: strings.Repeat("4", 64), BindingSHA256: strings.Repeat("5", 64), SupervisorAudience: "spiffe://elitea/supervisor/one", RequesterWorkloadIdentity: "spiffe://elitea/main", Operation: "read", IssuedAtMillis: 1000, ExpiresAtMillis: 21000}
+	c := code.GrantClaims{Schema: "elitea.sandbox.node-code-recovery-grant.v1", TenantID: "7", ProjectID: objectids.ProjectIDFromTestNumber(7), ExecutionID: "0123456789abcdef0123456789abcdef", OriginalGeneration: 1, ClaimID: "23456789abcdef0123456789abcdef01", ClaimAttempt: 2, LeaseEpoch: 3, FenceSHA256: strings.Repeat("2", 64), ActivationID: activation, NodeID: "run", GraphThread: "root", Step: 1, Attempt: 1, ExpectedRevision: 2, ReceiptSHA256: strings.Repeat("3", 64), DispatchActivation: effect, JobKey: code.JobKey("0123456789abcdef0123456789abcdef", effect), RequestDigest: strings.Repeat("4", 64), BindingSHA256: strings.Repeat("5", 64), SupervisorAudience: "spiffe://elitea/supervisor/one", RequesterWorkloadIdentity: "spiffe://elitea/main", Operation: "read", IssuedAtMillis: 1000, ExpiresAtMillis: 21000}
 	return signer, pub, c
 }
 func TestCodeOwnerGrantDomainAndBoundedLifetime(t *testing.T) {

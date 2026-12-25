@@ -88,7 +88,7 @@ func (r *TagsRepo) Delete(ctx context.Context, projectID, tagID string) error {
 	if err != nil {
 		return err
 	}
-	if !isNumericRowID(tagID) {
+	if !isTagRowID(tagID) {
 		return apierr.NotFound("tag not found")
 	}
 

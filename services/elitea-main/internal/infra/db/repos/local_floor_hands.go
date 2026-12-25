@@ -107,7 +107,7 @@ WHERE started_execution_id = $1 AND project_id = $2`, scope.ExecutionID, scope.P
 func (r *LocalTurnsRepo) HandLocalFloor(
 	ctx context.Context, scope localturn.HandScope, decide func(localturn.HandView) localturn.HandWrite,
 ) ([]string, error) {
-	schema, err := tenantSchema(strconv.FormatInt(scope.ProjectID.Int64(), 10))
+	schema, err := tenantSchema(scope.ProjectID.String())
 	if err != nil {
 		return nil, localturn.ErrInvalid
 	}
@@ -202,7 +202,7 @@ ORDER BY ord`, scope.ProjectID, turn.question)
 SELECT message.author_participant_id, COALESCE(message.addressed_to[1], 0)
 FROM %[1]s.chat_message_group AS message
 JOIN %[1]s.chat_conversations AS conversation ON conversation.id = message.conversation_id
-WHERE conversation.uuid = $1::uuid AND message.cause = 'delegation' AND message.reply_to_id IS NULL
+WHERE conversation.id = $1::uuid AND message.cause = 'delegation' AND message.reply_to_id IS NULL
   AND message.meta -> '%[2]s' ->> 'question_id' = $2
 ORDER BY message.id`, schema, localturn.ConsultMetaKey), turn.conversation, turn.question)
 	if err != nil {

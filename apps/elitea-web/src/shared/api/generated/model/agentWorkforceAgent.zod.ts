@@ -44,8 +44,8 @@ import * as zod from "zod";
 import { AgentScorecard } from "./agentScorecard.zod";
 
 export const AgentWorkforceAgent = zod.object({
-  project_id: zod.int(),
-  application_id: zod.int(),
+  project_id: zod.uuid(),
+  application_id: zod.uuid(),
   application_name: zod.string(),
   risk_tier: zod.string(),
   business_owner_id: zod.int(),

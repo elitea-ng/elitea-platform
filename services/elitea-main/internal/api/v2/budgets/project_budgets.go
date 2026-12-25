@@ -237,14 +237,14 @@ const globalWarningPctSQL = `(SELECT CASE
 const projectLimitJoin = `LEFT JOIN (
     SELECT project_id, hard_limit_usd, enabled, soft_alert_pct, is_unlimited
     FROM gateway.project_budget
-) AS limits ON limits.project_id = $5::integer`
+) AS limits ON limits.project_id = $5::uuid`
 
 // userBudgetScopeID is the accumulator scope_id a per-member figure would be
 // keyed by. Nothing publishes it today (see budgetScopeUser); the shape is
 // project-qualified because a user id alone would collide across projects, and
 // the accumulator's unique key is (scope, scope_id, period_start).
 func userBudgetScopeID(projectID objectids.ProjectID, userID int64) string {
-	return strconv.FormatInt(projectID.Int64(), 10) + ":" + strconv.FormatInt(userID, 10)
+	return projectID.String() + ":" + strconv.FormatInt(userID, 10)
 }
 
 /* ── GET the project's own budget ──────────────────────────────────────── */
@@ -258,9 +258,9 @@ func userBudgetScopeID(projectID objectids.ProjectID, userID int64) string {
 // other. The reference redacts on /usage only, which makes the control
 // decorative the moment both endpoints exist; the divergence is deliberate.
 func (h *Handler) GetProjectBudget(w http.ResponseWriter, r *http.Request) {
-	projectID, ok := pathID(r, "projectID")
+	projectID, ok := projectPath(r)
 	if !ok {
-		writeError(w, http.StatusBadRequest, "project id must be a positive integer")
+		writeError(w, http.StatusNotFound, "project not found")
 		return
 	}
 	caller, authenticated := callerID(r)
@@ -270,7 +270,7 @@ func (h *Handler) GetProjectBudget(w http.ResponseWriter, r *http.Request) {
 	}
 
 	ctx := r.Context()
-	state, err := h.projectBudget(ctx, objectids.ProjectIDFromInt64(projectID))
+	state, err := h.projectBudget(ctx, projectID)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "failed to read project budget")
 		return
@@ -280,7 +280,7 @@ func (h *Handler) GetProjectBudget(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "failed to read project budget")
 		return
 	}
-	visible, err := h.canSeeAmounts(ctx, objectids.ProjectIDFromInt64(projectID), caller)
+	visible, err := h.canSeeAmounts(ctx, projectID, caller)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "failed to resolve project role")
 		return
@@ -294,12 +294,12 @@ func (h *Handler) GetProjectBudget(w http.ResponseWriter, r *http.Request) {
 // the cost figures by definition, so it does not redact and carries no
 // can_see_amounts field.
 func (h *Handler) GetProjectBudgetAdmin(w http.ResponseWriter, r *http.Request) {
-	projectID, ok := pathID(r, "projectID")
+	projectID, ok := projectPath(r)
 	if !ok {
-		writeError(w, http.StatusBadRequest, "project id must be a positive integer")
+		writeError(w, http.StatusNotFound, "project not found")
 		return
 	}
-	state, err := h.projectBudget(r.Context(), objectids.ProjectIDFromInt64(projectID))
+	state, err := h.projectBudget(r.Context(), projectID)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "failed to read project budget")
 		return
@@ -326,7 +326,7 @@ WHERE project_id = $1`
 func (h *Handler) projectBudget(ctx context.Context, projectID objectids.ProjectID) (projectBudgetState, error) {
 	period := periodFor(h.clock())
 	state, err := h.readBudgetState(
-		ctx, projectLimitJoin, budgetScopeProject, strconv.FormatInt(projectID.Int64(), 10), period, projectID,
+		ctx, projectLimitJoin, budgetScopeProject, projectID.String(), period, projectID,
 	)
 	if err != nil {
 		return projectBudgetState{}, err
@@ -603,9 +603,9 @@ const projectBudgetDelete = `DELETE FROM gateway.project_budget WHERE project_id
 // unlimited, so `effective_limit` and `limit_source` are the fields worth
 // reading back.
 func (h *Handler) PutProjectBudget(w http.ResponseWriter, r *http.Request) {
-	projectID, ok := pathID(r, "projectID")
+	projectID, ok := projectPath(r)
 	if !ok {
-		writeError(w, http.StatusBadRequest, "project id must be a positive integer")
+		writeError(w, http.StatusNotFound, "project not found")
 		return
 	}
 	parsed, ok := decodeBudgetWrite(w, r)
@@ -614,12 +614,12 @@ func (h *Handler) PutProjectBudget(w http.ResponseWriter, r *http.Request) {
 	}
 
 	ctx := r.Context()
-	if err := h.saveProject(ctx, objectids.ProjectIDFromInt64(projectID), parsed); err != nil {
+	if err := h.saveProject(ctx, projectID, parsed); err != nil {
 		writeError(w, http.StatusInternalServerError, "failed to save project budget")
 		return
 	}
 
-	state, err := h.projectBudget(ctx, objectids.ProjectIDFromInt64(projectID))
+	state, err := h.projectBudget(ctx, projectID)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "failed to read project budget")
 		return
@@ -645,9 +645,9 @@ func (h *Handler) PutProjectBudget(w http.ResponseWriter, r *http.Request) {
 // already true; answering 404 would make a retry after a lost response look
 // like a failure.
 func (h *Handler) DeleteProjectBudget(w http.ResponseWriter, r *http.Request) {
-	projectID, ok := pathID(r, "projectID")
+	projectID, ok := projectPath(r)
 	if !ok {
-		writeError(w, http.StatusBadRequest, "project id must be a positive integer")
+		writeError(w, http.StatusNotFound, "project not found")
 		return
 	}
 
@@ -657,7 +657,7 @@ func (h *Handler) DeleteProjectBudget(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	state, err := h.projectBudget(ctx, objectids.ProjectIDFromInt64(projectID))
+	state, err := h.projectBudget(ctx, projectID)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "failed to read project budget")
 		return

@@ -41,11 +41,11 @@ import (
 
 // Service is what the handler needs (application/delegationgrants.Service).
 type Service interface {
-	List(ctx context.Context, projectID objectids.ProjectID, callerID int64, history bool) ([]appgrants.View, error)
-	Get(ctx context.Context, projectID objectids.ProjectID, callerID, grantID int64) (appgrants.View, error)
+	List(ctx context.Context, projectID objectids.ProjectID, callerID objectids.ApplicationID, history bool) ([]appgrants.View, error)
+	Get(ctx context.Context, projectID objectids.ProjectID, callerID objectids.ApplicationID, grantID int64) (appgrants.View, error)
 	Propose(ctx context.Context, req appgrants.ProposeRequest) (appgrants.View, error)
-	Approve(ctx context.Context, projectID objectids.ProjectID, callerID, grantID, approver int64, choose []dg.Item) (appgrants.View, error)
-	Revoke(ctx context.Context, projectID objectids.ProjectID, callerID, grantID, actor int64) (appgrants.View, error)
+	Approve(ctx context.Context, projectID objectids.ProjectID, callerID objectids.ApplicationID, grantID, approver int64, choose []dg.Item) (appgrants.View, error)
+	Revoke(ctx context.Context, projectID objectids.ProjectID, callerID objectids.ApplicationID, grantID, actor int64) (appgrants.View, error)
 	Preview(ctx context.Context, req appgrants.PreviewRequest) (appgrants.Preview, error)
 }
 
@@ -149,7 +149,7 @@ func items(in []dg.Item) []Item {
 func grant(v appgrants.View, viewer int64) Grant {
 	g := v.Grant
 	out := Grant{
-		ID: g.ID, CallerApplicationID: objectids.ApplicationIDFromInt64(g.Edge.CallerEntityID), CalleeApplicationID: objectids.ApplicationIDFromInt64(g.Edge.CalleeEntityID),
+		ID: g.ID, CallerApplicationID: g.Edge.CallerEntityID, CalleeApplicationID: g.Edge.CalleeEntityID,
 		EdgeKind: string(g.Edge.Kind), CalleeVersionID: g.CalleeVersionID, State: string(g.State),
 		Legacy: g.Legacy, Governed: g.Governed, Origin: string(g.Origin), Digest: g.Digest, RequestedDigest: g.RequestedDigest,
 		Items: items(v.Items), RequestedItems: items(v.RequestedItems), Omitted: items(g.Omitted),
@@ -171,16 +171,21 @@ func grant(v appgrants.View, viewer int64) Grant {
 	return out
 }
 
-func ids(r *http.Request) (projectID objectids.ProjectID, applicationID objectids.ApplicationID, err error) {
-	projectID, err = objectids.ParseProjectID(chi.URLParam(r, "projectID"))
-	if err != nil || projectID <= 0 {
-		return 0, 0, apierr.BadRequest("project id must be a positive integer")
+// ids reads the ids of the path. An application id that is not a GUID is the
+// zero id, which no agent has, so it answers as an agent that does not exist;
+// ok is false for a project id that is not a GUID, which no project has.
+func ids(r *http.Request) (projectID objectids.ProjectID, applicationID objectids.ApplicationID, ok bool) {
+	projectID, ok = objectids.Param[objectids.ProjectID](chi.URLParam(r, "projectID"))
+	if !ok {
+		return projectID, applicationID, false
 	}
-	applicationID, err = objectids.ParseApplicationID(chi.URLParam(r, "applicationID"))
-	if err != nil || applicationID <= 0 || applicationID > 1<<31-1 {
-		return 0, 0, apierr.BadRequest("application id must be a positive integer")
-	}
-	return projectID, applicationID, nil
+	applicationID, _ = objectids.Param[objectids.ApplicationID](chi.URLParam(r, "applicationID"))
+	return projectID, applicationID, true
+}
+
+// writeNotFound is the answer for something that does not exist.
+func writeNotFound(w http.ResponseWriter) {
+	apierr.Write(w, apierr.NotFound("delegation grant or agent not found"))
 }
 
 func grantID(r *http.Request) (int64, error) {
@@ -210,12 +215,12 @@ func actor(r *http.Request) (int64, error) {
 // List serves GET: the grants of the agent's edges. `history=true` adds the
 // superseded and revoked ones.
 func (h *Handler) List(w http.ResponseWriter, r *http.Request) {
-	projectID, applicationID, err := ids(r)
-	if err != nil {
-		apierr.Write(w, err)
+	projectID, applicationID, found := ids(r)
+	if !found {
+		writeNotFound(w)
 		return
 	}
-	views, err := h.service.List(r.Context(), projectID, applicationID.Int64(), r.URL.Query().Get("history") == "true")
+	views, err := h.service.List(r.Context(), projectID, applicationID, r.URL.Query().Get("history") == "true")
 	if err != nil {
 		writeError(w, r, err)
 		return
@@ -229,9 +234,9 @@ func (h *Handler) List(w http.ResponseWriter, r *http.Request) {
 
 // Get serves GET of one grant.
 func (h *Handler) Get(w http.ResponseWriter, r *http.Request) {
-	projectID, applicationID, err := ids(r)
-	if err != nil {
-		apierr.Write(w, err)
+	projectID, applicationID, found := ids(r)
+	if !found {
+		writeNotFound(w)
 		return
 	}
 	id, err := grantID(r)
@@ -239,7 +244,7 @@ func (h *Handler) Get(w http.ResponseWriter, r *http.Request) {
 		apierr.Write(w, err)
 		return
 	}
-	v, err := h.service.Get(r.Context(), projectID, applicationID.Int64(), id)
+	v, err := h.service.Get(r.Context(), projectID, applicationID, id)
 	if err != nil {
 		writeError(w, r, err)
 		return
@@ -258,9 +263,9 @@ type proposeBody struct {
 // again (for example after a detach and re-attach). Under the governed profile
 // it also records the grant's change request.
 func (h *Handler) Propose(w http.ResponseWriter, r *http.Request) {
-	projectID, applicationID, err := ids(r)
-	if err != nil {
-		apierr.Write(w, err)
+	projectID, applicationID, found := ids(r)
+	if !found {
+		writeNotFound(w)
 		return
 	}
 	user, err := actor(r)
@@ -273,12 +278,12 @@ func (h *Handler) Propose(w http.ResponseWriter, r *http.Request) {
 		apierr.Write(w, err)
 		return
 	}
-	if body.CalleeApplicationID <= 0 || body.CalleeVersionID <= 0 {
+	if !body.CalleeApplicationID.Valid() || !body.CalleeVersionID.Valid() {
 		apierr.Write(w, apierr.BadRequest("callee_application_id and callee_version_id are required"))
 		return
 	}
 	v, err := h.service.Propose(r.Context(), appgrants.ProposeRequest{
-		ProjectID: projectID, CallerID: applicationID.Int64(), CalleeID: body.CalleeApplicationID.Int64(),
+		ProjectID: projectID, CallerID: applicationID, CalleeID: body.CalleeApplicationID,
 		CalleeVersionID: body.CalleeVersionID, EdgeKind: dg.EdgeKind(body.EdgeKind), Origin: dg.OriginAttach, Actor: user,
 	})
 	if err != nil {
@@ -286,8 +291,8 @@ func (h *Handler) Propose(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	audit.Annotate(r.Context(), audit.Annotation{
-		Action:     "Proposed a delegation grant to agent " + strconv.FormatInt(body.CalleeApplicationID.Int64(), 10),
-		EntityType: "delegation_grant", EntityID: audit.ID(v.Grant.ID), ProjectID: audit.ID(projectID),
+		Action:     "Proposed a delegation grant to agent " + body.CalleeApplicationID.String(),
+		EntityType: "delegation_grant", EntityID: audit.ID(v.Grant.ID), ProjectID: &projectID,
 	})
 	writeJSON(w, http.StatusCreated, grant(v, viewerOf(r)))
 }
@@ -303,9 +308,9 @@ type approveBody struct {
 // access to; the rest is recorded as omitted and the callee runs without it.
 // A governed grant is approved through its change request: 409.
 func (h *Handler) Approve(w http.ResponseWriter, r *http.Request) {
-	projectID, applicationID, err := ids(r)
-	if err != nil {
-		apierr.Write(w, err)
+	projectID, applicationID, found := ids(r)
+	if !found {
+		writeNotFound(w)
 		return
 	}
 	id, err := grantID(r)
@@ -330,7 +335,7 @@ func (h *Handler) Approve(w http.ResponseWriter, r *http.Request) {
 			choose = append(choose, dg.Item{Kind: item.Kind, Name: item.Name, Toolkit: item.Toolkit})
 		}
 	}
-	v, err := h.service.Approve(r.Context(), projectID, applicationID.Int64(), id, user, choose)
+	v, err := h.service.Approve(r.Context(), projectID, applicationID, id, user, choose)
 	if err != nil {
 		if errors.Is(err, dg.ErrGoverned) {
 			h.writeGoverned(w, r, projectID, applicationID, id)
@@ -340,8 +345,8 @@ func (h *Handler) Approve(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	audit.Annotate(r.Context(), audit.Annotation{
-		Action:     "Approved a delegation grant to agent " + strconv.FormatInt(v.Grant.Edge.CalleeEntityID, 10),
-		EntityType: "delegation_grant", EntityID: audit.ID(id), ProjectID: audit.ID(projectID),
+		Action:     "Approved a delegation grant to agent " + v.Grant.Edge.CalleeEntityID.String(),
+		EntityType: "delegation_grant", EntityID: audit.ID(id), ProjectID: &projectID,
 	})
 	writeJSON(w, http.StatusOK, grant(v, viewerOf(r)))
 }
@@ -352,7 +357,7 @@ func (h *Handler) writeGoverned(w http.ResponseWriter, r *http.Request, projectI
 		"error": "this delegation is governed: approve it through its change request",
 		"code":  GovernedCode,
 	}
-	if v, err := h.service.Get(r.Context(), projectID, applicationID.Int64(), id); err == nil && v.ChangeRequestID > 0 {
+	if v, err := h.service.Get(r.Context(), projectID, applicationID, id); err == nil && v.ChangeRequestID > 0 {
 		body["change_request_id"] = v.ChangeRequestID
 	}
 	writeJSON(w, http.StatusConflict, body)
@@ -361,9 +366,9 @@ func (h *Handler) writeGoverned(w http.ResponseWriter, r *http.Request, projectI
 // Revoke serves DELETE: the grant ends. The callee runs with its own grants
 // again where the caller holds them, and is refused where it does not.
 func (h *Handler) Revoke(w http.ResponseWriter, r *http.Request) {
-	projectID, applicationID, err := ids(r)
-	if err != nil {
-		apierr.Write(w, err)
+	projectID, applicationID, found := ids(r)
+	if !found {
+		writeNotFound(w)
 		return
 	}
 	id, err := grantID(r)
@@ -376,14 +381,14 @@ func (h *Handler) Revoke(w http.ResponseWriter, r *http.Request) {
 		apierr.Write(w, err)
 		return
 	}
-	v, err := h.service.Revoke(r.Context(), projectID, applicationID.Int64(), id, user)
+	v, err := h.service.Revoke(r.Context(), projectID, applicationID, id, user)
 	if err != nil {
 		writeError(w, r, err)
 		return
 	}
 	audit.Annotate(r.Context(), audit.Annotation{
-		Action:     "Revoked a delegation grant to agent " + strconv.FormatInt(v.Grant.Edge.CalleeEntityID, 10),
-		EntityType: "delegation_grant", EntityID: audit.ID(id), ProjectID: audit.ID(projectID),
+		Action:     "Revoked a delegation grant to agent " + v.Grant.Edge.CalleeEntityID.String(),
+		EntityType: "delegation_grant", EntityID: audit.ID(id), ProjectID: &projectID,
 	})
 	writeJSON(w, http.StatusOK, grant(v, viewerOf(r)))
 }
@@ -391,9 +396,9 @@ func (h *Handler) Revoke(w http.ResponseWriter, r *http.Request) {
 // Preview serves GET: what an attach of the callee version would let it use,
 // what the caller of this route could approve of it, and the closure.
 func (h *Handler) Preview(w http.ResponseWriter, r *http.Request) {
-	projectID, applicationID, err := ids(r)
-	if err != nil {
-		apierr.Write(w, err)
+	projectID, applicationID, found := ids(r)
+	if !found {
+		writeNotFound(w)
 		return
 	}
 	user, err := actor(r)
@@ -402,14 +407,16 @@ func (h *Handler) Preview(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	query := r.URL.Query()
-	callee, err1 := strconv.ParseInt(query.Get("callee_application_id"), 10, 64)
-	version, err2 := strconv.ParseInt(query.Get("callee_version_id"), 10, 64)
-	if err1 != nil || err2 != nil || callee <= 0 || version <= 0 {
+	// A missing id is a bad request. An id that is not a GUID is the zero id,
+	// which no agent or version has: it answers as one that does not exist.
+	if query.Get("callee_application_id") == "" || query.Get("callee_version_id") == "" {
 		apierr.Write(w, apierr.BadRequest("callee_application_id and callee_version_id are required"))
 		return
 	}
+	callee, _ := objectids.Param[objectids.ApplicationID](query.Get("callee_application_id"))
+	version, _ := objectids.Param[objectids.ApplicationVersionID](query.Get("callee_version_id"))
 	p, err := h.service.Preview(r.Context(), appgrants.PreviewRequest{
-		ProjectID: projectID, CallerID: applicationID.Int64(), CalleeID: callee, CalleeVersionID: objectids.ApplicationVersionIDFromInt64(version),
+		ProjectID: projectID, CallerID: applicationID, CalleeID: callee, CalleeVersionID: version,
 		EdgeKind: dg.EdgeKind(query.Get("edge_kind")), Actor: user,
 	})
 	if err != nil {

@@ -12,11 +12,11 @@ const VERSION = {
   id: '7',
   name: 'base',
   instructions: 'Be helpful.',
-  llm_settings: { model_name: 'qwen3.5', model_project_id: 17, max_tokens: -1, temperature: 0.6 },
+  llm_settings: { model_name: 'qwen3.5', model_project_id: '00000017-0000-4000-8001-000000000000', max_tokens: -1, temperature: 0.6 },
   meta: { step_limit: 25, internal_tools: [] },
 } as unknown as ApplicationVersionDetail;
 
-const PICKED = { model_name: 'gpt-4o', model_project_id: 3, max_tokens: 4096, temperature: 0.2 };
+const PICKED = { model_name: 'gpt-4o', model_project_id: '00000003-0000-4000-8001-000000000000', max_tokens: 4096, temperature: 0.2 };
 
 /**
  * Mounts the two hooks the way `EditApplication.tsx` composes them, so the
@@ -37,7 +37,7 @@ describe('useEditApplicationEditorBridge — llm_settings', () => {
     const { result } = renderBridge(VERSION);
     expect(result.current.bridge.values.version_details.llm_settings).toEqual({
       model_name: 'qwen3.5',
-      model_project_id: 17,
+      model_project_id: '00000017-0000-4000-8001-000000000000',
       max_tokens: -1,
       temperature: 0.6,
     });

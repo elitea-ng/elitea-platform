@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -52,7 +53,7 @@ var _ agentmonitoring.ConsentSource = (*MonitoringWatch)(nil)
 
 func projectLock(ctx context.Context, tx pgx.Tx, table string, projectID objectids.ProjectID) error {
 	_, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended($1, 0))`,
-		"elitea_lifecycle."+table+":"+strconv.FormatInt(projectID.Int64(), 10))
+		"elitea_lifecycle."+table+":"+projectID.String())
 	return err
 }
 
@@ -111,7 +112,7 @@ const (
 // counts. Without that the project administrator would be shown a granted
 // consent that reads nothing and could not renew it.
 func (m *MonitoringWatch) AppendConsent(ctx context.Context, tenantProjectID objectids.ProjectID, state string, decidedBy int64, note string, since time.Time) (agentmonitoring.ConsentRecord, bool, error) {
-	if tenantProjectID <= 0 || decidedBy <= 0 || (state != "granted" && state != "revoked") {
+	if !tenantProjectID.Valid() || decidedBy <= 0 || (state != "granted" && state != "revoked") {
 		return agentmonitoring.ConsentRecord{}, false, errors.New("monitoring watch: the consent names no project, user or state")
 	}
 	tx, err := m.pool.Begin(ctx)
@@ -184,15 +185,14 @@ func consentEvent(consentID int64, state string, tenantProjectID objectids.Proje
 		action = ActionConsentRevoked
 	}
 	return securityaudit.SecurityEvent{
-		Type:            securityaudit.TypeConfigChanged,
-		Action:          action,
-		Effect:          securityaudit.EffectAllow,
-		Reasons:         []string{"state:" + state, "consent:" + strconv.FormatInt(consentID, 10)},
-		TenantProjectID: tenantProjectID,
-		PrincipalRef:    strconv.FormatInt(decidedBy, 10),
-		ResourceType:    "agent_monitoring_consent",
-		ResourceID:      "agent_monitoring_consent:" + strconv.FormatInt(tenantProjectID.Int64(), 10),
-	}
+		Type:         securityaudit.TypeConfigChanged,
+		Action:       action,
+		Effect:       securityaudit.EffectAllow,
+		Reasons:      []string{"state:" + state, "consent:" + strconv.FormatInt(consentID, 10)},
+		PrincipalRef: strconv.FormatInt(decidedBy, 10),
+		ResourceType: "agent_monitoring_consent",
+		ResourceID:   "agent_monitoring_consent:" + tenantProjectID.String(),
+	}.InProject(uuid.UUID(tenantProjectID))
 }
 
 // DrainConsentAudit writes the events of withdrawals whose event could not be
@@ -247,10 +247,10 @@ ORDER BY consent_id LIMIT 1 FOR UPDATE SKIP LOCKED`).Scan(&consentID, &project, 
 // for one the person saving may not see (a folder that denies them access): the
 // answer does not tell the two apart, and the name is never returned.
 func (m *MonitoringWatch) SaveAgent(ctx context.Context, tenantProjectID objectids.ProjectID, applicationID objectids.ApplicationID, mode string, by int64, limit int) (agentmonitoring.Watched, bool, error) {
-	if !agentmonitoring.ValidMode(mode) || applicationID <= 0 || by <= 0 || limit < 1 {
+	if !agentmonitoring.ValidMode(mode) || !applicationID.Valid() || by <= 0 || limit < 1 {
 		return agentmonitoring.Watched{}, false, errors.New("monitoring watch: the request names no agent, mode, user or limit")
 	}
-	schema, err := tenantschema.QuoteInt(tenantProjectID.Int64())
+	schema, err := tenantschema.Quote(tenantProjectID.String())
 	if err != nil {
 		return agentmonitoring.Watched{}, false, err
 	}
@@ -335,7 +335,7 @@ RETURNING mode, added_at, updated_at, not_evaluated_reason`,
 // An agent the person may not see (a folder that denies them access) is not
 // theirs to take off: the answer is the one for an agent that is not watched.
 func (m *MonitoringWatch) RemoveAgent(ctx context.Context, tenantProjectID objectids.ProjectID, applicationID objectids.ApplicationID, by int64) (bool, error) {
-	schema, err := tenantschema.QuoteInt(tenantProjectID.Int64())
+	schema, err := tenantschema.Quote(tenantProjectID.String())
 	if err != nil {
 		return false, err
 	}
@@ -411,7 +411,7 @@ func (m *MonitoringWatch) hiddenFrom(ctx context.Context, schema string, viewer 
 }
 
 func (m *MonitoringWatch) listWatched(ctx context.Context, tenantProjectID objectids.ProjectID, viewer int64) ([]agentmonitoring.Watched, error) {
-	schema, err := tenantschema.QuoteInt(tenantProjectID.Int64())
+	schema, err := tenantschema.Quote(tenantProjectID.String())
 	if err != nil {
 		return nil, err
 	}
@@ -474,17 +474,17 @@ ORDER BY tenant_project_id, updated_at DESC, application_id DESC`)
 	}
 	defer rows.Close()
 	// Rows come newest first within a project.
-	byProject := map[int64][]agentmonitoring.Target{}
-	var order []int64
+	byProject := map[objectids.ProjectID][]agentmonitoring.Target{}
+	var order []objectids.ProjectID
 	for rows.Next() {
 		var t agentmonitoring.Target
 		if err := rows.Scan(&t.ProjectID, &t.ApplicationID, &t.Mode, &t.Actor); err != nil {
 			return nil, err
 		}
-		if _, seen := byProject[t.ProjectID.Int64()]; !seen {
-			order = append(order, t.ProjectID.Int64())
+		if _, seen := byProject[t.ProjectID]; !seen {
+			order = append(order, t.ProjectID)
 		}
-		byProject[t.ProjectID.Int64()] = append(byProject[t.ProjectID.Int64()], t)
+		byProject[t.ProjectID] = append(byProject[t.ProjectID], t)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err
@@ -493,17 +493,17 @@ ORDER BY tenant_project_id, updated_at DESC, application_id DESC`)
 	var out []agentmonitoring.Target
 	for _, project := range order {
 		saved := byProject[project]
-		ids := make([]int64, 0, len(saved))
+		ids := make([]objectids.ApplicationID, 0, len(saved))
 		for _, t := range saved {
-			ids = append(ids, t.ApplicationID.Int64())
+			ids = append(ids, t.ApplicationID)
 		}
-		existing, err := m.existingApplications(ctx, objectids.ProjectIDFromInt64(project), ids)
+		existing, err := m.existingApplications(ctx, project, ids)
 		if err != nil {
 			return nil, err
 		}
 		var live []agentmonitoring.Target
 		for _, t := range saved {
-			if existing[t.ApplicationID.Int64()] {
+			if existing[t.ApplicationID] {
 				live = append(live, t)
 			}
 		}
@@ -526,7 +526,7 @@ ORDER BY tenant_project_id, updated_at DESC, application_id DESC`)
 			live[i].Actor = actor
 			live[i].Fallbacks = fallbacks
 		}
-		sort.Slice(live, func(i, j int) bool { return live[i].ApplicationID < live[j].ApplicationID })
+		sort.Slice(live, func(i, j int) bool { return live[i].ApplicationID.Compare(live[j].ApplicationID) < 0 })
 		out = append(out, live...)
 	}
 	return out, nil
@@ -536,8 +536,8 @@ ORDER BY tenant_project_id, updated_at DESC, application_id DESC`)
 // the person: the rule of ListWatchedFor and the rest of the platform
 // (foldervisibility), asked once for the whole project. A project with no
 // folder access projection, or without the tables, hides nothing.
-func (m *MonitoringWatch) HiddenAgents(ctx context.Context, projectID objectids.ProjectID, userID int64) (map[int64]bool, error) {
-	schema, err := tenantschema.QuoteInt(projectID.Int64())
+func (m *MonitoringWatch) HiddenAgents(ctx context.Context, projectID objectids.ProjectID, userID int64) (map[objectids.ApplicationID]bool, error) {
+	schema, err := tenantschema.Quote(projectID.String())
 	if err != nil {
 		return nil, err
 	}
@@ -545,11 +545,11 @@ func (m *MonitoringWatch) HiddenAgents(ctx context.Context, projectID objectids.
 	if err != nil {
 		return nil, fmt.Errorf("monitoring watch: folder access: %w", err)
 	}
-	hidden := map[int64]bool{}
+	hidden := map[objectids.ApplicationID]bool{}
 	if !access.FolderRestrictions {
 		return hidden, nil
 	}
-	rows, err := m.pool.Query(ctx, fmt.Sprintf(`SELECT a.id::bigint FROM %[1]s.applications AS a
+	rows, err := m.pool.Query(ctx, fmt.Sprintf(`SELECT a.id FROM %[1]s.applications AS a
 WHERE a.id IN (SELECT application_id FROM elitea_lifecycle.monitored_agents WHERE tenant_project_id = $1)
   AND NOT (%[2]s)`, schema, foldervisibility.ExclusionSQL(schema, "a.id", "$2", "$3")),
 		projectID, []string{"agent", "pipeline"}, userID)
@@ -558,7 +558,7 @@ WHERE a.id IN (SELECT application_id FROM elitea_lifecycle.monitored_agents WHER
 	}
 	defer rows.Close()
 	for rows.Next() {
-		var id int64
+		var id objectids.ApplicationID
 		if err := rows.Scan(&id); err != nil {
 			return nil, err
 		}
@@ -569,13 +569,13 @@ WHERE a.id IN (SELECT application_id FROM elitea_lifecycle.monitored_agents WHER
 
 // existingApplications answers which of the ids are applications of the project.
 // A project whose schema or table is gone has none.
-func (m *MonitoringWatch) existingApplications(ctx context.Context, projectID objectids.ProjectID, ids []int64) (map[int64]bool, error) {
-	schema, err := tenantschema.QuoteInt(projectID.Int64())
+func (m *MonitoringWatch) existingApplications(ctx context.Context, projectID objectids.ProjectID, ids []objectids.ApplicationID) (map[objectids.ApplicationID]bool, error) {
+	schema, err := tenantschema.Quote(projectID.String())
 	if err != nil {
 		return nil, err
 	}
-	found := map[int64]bool{}
-	rows, err := m.pool.Query(ctx, fmt.Sprintf(`SELECT id::bigint FROM %s.applications WHERE id = ANY($1::int[])`, schema), ids)
+	found := map[objectids.ApplicationID]bool{}
+	rows, err := m.pool.Query(ctx, fmt.Sprintf(`SELECT id FROM %s.applications WHERE id = ANY($1)`, schema), ids)
 	if err != nil {
 		var pgErr *pgconn.PgError
 		if undefinedTable(err) || (errors.As(err, &pgErr) && pgErr.Code == "3F000") {
@@ -585,7 +585,7 @@ func (m *MonitoringWatch) existingApplications(ctx context.Context, projectID ob
 	}
 	defer rows.Close()
 	for rows.Next() {
-		var id int64
+		var id objectids.ApplicationID
 		if err := rows.Scan(&id); err != nil {
 			return nil, err
 		}
@@ -599,12 +599,12 @@ var _ agentmonitoring.Roster = (*MonitoringWatch)(nil)
 // RecentRuns returns, per agent, its newest monitoring runs (at most limit),
 // newest first. Figures and codes only. A project without the monitoring
 // tables has no runs.
-func (m *MonitoringWatch) RecentRuns(ctx context.Context, tenantProjectID objectids.ProjectID, applicationIDs []objectids.ApplicationID, limit int) (map[int64][]agentmonitoring.RunSummary, error) {
-	out := map[int64][]agentmonitoring.RunSummary{}
+func (m *MonitoringWatch) RecentRuns(ctx context.Context, tenantProjectID objectids.ProjectID, applicationIDs []objectids.ApplicationID, limit int) (map[objectids.ApplicationID][]agentmonitoring.RunSummary, error) {
+	out := map[objectids.ApplicationID][]agentmonitoring.RunSummary{}
 	if len(applicationIDs) == 0 {
 		return out, nil
 	}
-	schema, err := tenantschema.QuoteInt(tenantProjectID.Int64())
+	schema, err := tenantschema.Quote(tenantProjectID.String())
 	if err != nil {
 		return nil, err
 	}
@@ -613,7 +613,7 @@ SELECT application_id, id, mode, trigger, status, outcome, headline_score, judge
        fallback, reason, error_code, finished_at, created_at
 FROM (SELECT r.*, row_number() OVER (PARTITION BY r.application_id ORDER BY r.id DESC) AS rn
       FROM %s.monitoring_runs AS r
-      WHERE r.application_id = ANY($1::int[])) AS ranked
+      WHERE r.application_id = ANY($1)) AS ranked
 WHERE rn <= $2
 ORDER BY application_id, id DESC`, schema), applicationIDs, limit)
 	if err != nil {
@@ -633,7 +633,7 @@ ORDER BY application_id, id DESC`, schema), applicationIDs, limit)
 		}
 		run.Outcome, run.Fallback = derefString(outcome), derefString(fallback)
 		run.Reason, run.ErrorCode = derefString(reason), derefString(errorCode)
-		out[applicationID.Int64()] = append(out[applicationID.Int64()], run)
+		out[applicationID] = append(out[applicationID], run)
 	}
 	return out, rows.Err()
 }
@@ -642,7 +642,7 @@ ORDER BY application_id, id DESC`, schema), applicationIDs, limit)
 // selects the rationale: the text has its own read (TurnText). A run of another
 // agent, or of another project, is not found.
 func (m *MonitoringWatch) RunDetail(ctx context.Context, tenantProjectID objectids.ProjectID, applicationID objectids.ApplicationID, runID int64) (agentmonitoring.RunDetail, error) {
-	schema, err := tenantschema.QuoteInt(tenantProjectID.Int64())
+	schema, err := tenantschema.Quote(tenantProjectID.String())
 	if err != nil {
 		return agentmonitoring.RunDetail{}, err
 	}
@@ -692,7 +692,7 @@ FROM %s.monitoring_turn_results WHERE run_id = $1 ORDER BY id`, schema), runID)
 // hold's erase (the hold keeps it, the read still stops with consent: the
 // handler checks that).
 func (m *MonitoringWatch) TurnText(ctx context.Context, tenantProjectID objectids.ProjectID, applicationID objectids.ApplicationID, runID, turnID, consentID int64) (agentmonitoring.TurnText, error) {
-	schema, err := tenantschema.QuoteInt(tenantProjectID.Int64())
+	schema, err := tenantschema.Quote(tenantProjectID.String())
 	if err != nil {
 		return agentmonitoring.TurnText{}, err
 	}
@@ -717,7 +717,7 @@ WHERE t.id = $1 AND t.run_id = $2 AND r.application_id = $3 AND r.consent_id = $
 // runs again under the project lock when the run is recorded, so two servers
 // that both pass here still make one run.
 func (m *MonitoringWatch) RunNowRefusal(ctx context.Context, projectID objectids.ProjectID, applicationID objectids.ApplicationID) error {
-	schema, err := tenantschema.QuoteInt(projectID.Int64())
+	schema, err := tenantschema.Quote(projectID.String())
 	if err != nil {
 		return err
 	}

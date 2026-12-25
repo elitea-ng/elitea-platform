@@ -12,13 +12,13 @@ beforeEach(() => configureGeneratedClient({ baseUrl: '/api/v2' }));
 afterEach(() => resetGeneratedClient());
 it('fetches heavy output only when its step opens and keeps the message identity', async () => {
   let requests = 0;
-  server.use(http.get('/api/v2/elitea_core/message_trace/prompt_lib/2/7279', ({ request }) => {
+  server.use(http.get('/api/v2/elitea_core/message_trace/prompt_lib/00000002-0000-4000-8001-000000000000/7279', ({ request }) => {
     requests++;
     expect(new URL(request.url).searchParams.get('message_group_id')).toBe('5820');
     return HttpResponse.json({ id: 7279, message_group_id: 5820, kind: 'tool_call', tool_output: 'persisted issue 11148', is_error: false });
   }));
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  renderWithTheme(<QueryClientProvider client={client}><PersistedMessageTrace value={{ projectId: '2', conversationId: '543', messageGroupId: 5820, failed: false, steps: [{ id: 7279, message_group_id: 5820, kind: 'tool_call', tool_name: 'get_issues', is_error: false }] }} /></QueryClientProvider>);
+  renderWithTheme(<QueryClientProvider client={client}><PersistedMessageTrace value={{ projectId: '00000002-0000-4000-8001-000000000000', conversationId: '00000543-0000-4000-8001-000000000000', messageGroupId: 5820, failed: false, steps: [{ id: 7279, message_group_id: 5820, kind: 'tool_call', tool_name: 'get_issues', is_error: false }] }} /></QueryClientProvider>);
   const user = userEvent.setup();
   expect(requests).toBe(0);
   // One step: opening "Execution details" shows it straight away, no second fold.
@@ -31,7 +31,7 @@ it('fetches heavy output only when its step opens and keeps the message identity
 it('preserves the incomplete generation label stored in trace display metadata', async () => {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   renderWithTheme(<QueryClientProvider client={client}><PersistedMessageTrace value={{
-    projectId: '2', conversationId: '543', messageGroupId: 5820, failed: false,
+    projectId: '00000002-0000-4000-8001-000000000000', conversationId: '00000543-0000-4000-8001-000000000000', messageGroupId: 5820, failed: false,
     steps: [{ id: 7280, message_group_id: 5820, kind: 'thinking_step', model_name: 'model',
       parent_agent_name: 'Child', is_error: false,
       attrs: { response_metadata: { tool_name: 'Incomplete response' } } }],
@@ -42,12 +42,12 @@ it('preserves the incomplete generation label stored in trace display metadata',
 
 it('folds each of several steps, fetching only the one opened', async () => {
   let requests = 0;
-  server.use(http.get('/api/v2/elitea_core/message_trace/prompt_lib/2/:id', ({ params }) => {
+  server.use(http.get('/api/v2/elitea_core/message_trace/prompt_lib/00000002-0000-4000-8001-000000000000/:id', ({ params }) => {
     requests++;
     return HttpResponse.json({ id: Number(params['id']), message_group_id: 5820, kind: 'tool_call', tool_output: `output ${String(params['id'])}`, is_error: false });
   }));
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  renderWithTheme(<QueryClientProvider client={client}><PersistedMessageTrace value={{ projectId: '2', conversationId: '543', messageGroupId: 5820, failed: false, steps: [
+  renderWithTheme(<QueryClientProvider client={client}><PersistedMessageTrace value={{ projectId: '00000002-0000-4000-8001-000000000000', conversationId: '00000543-0000-4000-8001-000000000000', messageGroupId: 5820, failed: false, steps: [
     { id: 1, message_group_id: 5820, kind: 'tool_call', tool_name: 'first', is_error: false },
     { id: 2, message_group_id: 5820, kind: 'tool_call', tool_name: 'second', is_error: false },
   ] }} /></QueryClientProvider>);
@@ -61,14 +61,14 @@ it('folds each of several steps, fetching only the one opened', async () => {
 
 it('shows a Retry button when loading a step fails and refetches on click', async () => {
   let requests = 0;
-  server.use(http.get('/api/v2/elitea_core/message_trace/prompt_lib/2/7281', () => {
+  server.use(http.get('/api/v2/elitea_core/message_trace/prompt_lib/00000002-0000-4000-8001-000000000000/7281', () => {
     requests++;
     if (requests === 1) return new HttpResponse(null, { status: 500 });
     return HttpResponse.json({ id: 7281, message_group_id: 5820, kind: 'tool_call', tool_output: 'recovered output', is_error: false });
   }));
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   renderWithTheme(<QueryClientProvider client={client}><PersistedMessageTrace value={{
-    projectId: '2', conversationId: '543', messageGroupId: 5820, failed: false,
+    projectId: '00000002-0000-4000-8001-000000000000', conversationId: '00000543-0000-4000-8001-000000000000', messageGroupId: 5820, failed: false,
     steps: [{ id: 7281, message_group_id: 5820, kind: 'tool_call', tool_name: 'retry_tool', is_error: false }],
   }} /></QueryClientProvider>);
   const user = userEvent.setup();

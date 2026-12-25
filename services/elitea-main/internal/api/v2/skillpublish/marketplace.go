@@ -15,9 +15,11 @@ type listingWrite struct {
 	schema string
 	// sourceProject and sourceSkill are where the skill was authored; for an
 	// in-place publish in the public project they are the public ones.
-	sourceProject, sourceSkill int64
+	sourceProject objectids.ProjectID
+	sourceSkill   objectids.SkillID
 	// twinSkill and publicVersion are the catalogue skill and version.
-	twinSkill, publicVersion  int64
+	twinSkill                 objectids.SkillID
+	publicVersion             objectids.SkillVersionID
 	versionName, releaseNotes string
 	publisher                 int64
 	activeCategories          []string
@@ -40,14 +42,14 @@ func categoryOf(active, tags []string) string {
 // its snapshot is its instructions and tags.
 func recordSkillListing(ctx context.Context, db queryExecer, w listingWrite) error {
 	snap, err := marketplace.BuildSkillSnapshot(ctx, db, marketplace.SkillSource{
-		Schema: w.schema, SkillID: objectids.SkillIDFromInt64(w.twinSkill), VersionID: objectids.SkillVersionIDFromInt64(w.publicVersion),
+		Schema: w.schema, SkillID: w.twinSkill, VersionID: w.publicVersion,
 	})
 	if err != nil {
 		return fmt.Errorf("snapshot the skill: %w", err)
 	}
 	_, err = marketplace.RecordPublish(ctx, db, marketplace.PublishRecord{
-		Snapshot: snap, SourceProjectID: objectids.ProjectIDFromInt64(w.sourceProject), SourceEntityID: w.sourceSkill,
-		EntityID: w.twinSkill, VersionID: w.publicVersion, VersionName: w.versionName,
+		Snapshot: snap, SourceProjectID: w.sourceProject, SourceEntityID: objectids.ObjectID(w.sourceSkill),
+		EntityID: objectids.ObjectID(w.twinSkill), VersionID: objectids.ObjectID(w.publicVersion), VersionName: w.versionName,
 		ReleaseNotes: w.releaseNotes, PublisherID: w.publisher, Category: categoryOf(w.activeCategories, snap.Tags),
 	})
 	return err

@@ -61,20 +61,20 @@ func TestCurrentModelCatalogServiceOrchestratesProjectPublicAndDefaults(t *testi
 		sharedOnly bool,
 	) ([]CurrentModelCatalogItem, error) {
 		if sharedOnly {
-			return []CurrentModelCatalogItem{{Name: "public", DisplayName: &publicDisplay, ProjectID: objectids.ProjectIDFromInt64(int64(projectID)), Shared: true}}, nil
+			return []CurrentModelCatalogItem{{Name: "public", DisplayName: &publicDisplay, ProjectID: projectID, Shared: true}}, nil
 		}
-		return []CurrentModelCatalogItem{{Name: "project", DisplayName: &projectDisplay, ProjectID: objectids.ProjectIDFromInt64(int64(projectID))}}, nil
+		return []CurrentModelCatalogItem{{Name: "project", DisplayName: &projectDisplay, ProjectID: projectID}}, nil
 	}}
 	defaults := &currentModelDefaultsLoaderStub{load: func(
 		_ context.Context,
 		projectID, publicProjectID objectids.ProjectID,
 		section CurrentModelSection,
 	) (CurrentModelCatalogDefaults, error) {
-		if projectID != 7 || publicProjectID != 1 || section != CurrentModelSectionEmbedding {
+		if projectID != objectids.ProjectIDFromTestNumber(7) || publicProjectID != objectids.ProjectIDFromTestNumber(1) || section != CurrentModelSectionEmbedding {
 			t.Fatalf("defaults request=(%d,%d,%q)", projectID, publicProjectID, section)
 		}
 		return CurrentModelCatalogDefaults{Model: CurrentModelDefaultSources{
-			Public: CurrentModelDefault{Name: "public", ProjectID: "1"},
+			Public: CurrentModelDefault{Name: "public", ProjectID: objectids.ProjectIDFromTestNumber(1).String()},
 		}}, nil
 	}}
 	service, err := NewCurrentModelCatalogService(repository, defaults)
@@ -83,20 +83,20 @@ func TestCurrentModelCatalogServiceOrchestratesProjectPublicAndDefaults(t *testi
 	}
 
 	response, err := service.Get(context.Background(), CurrentModelCatalogQuery{
-		Section: CurrentModelSectionEmbedding, ProjectID: 7, PublicProjectID: 1, IncludeShared: true,
+		Section: CurrentModelSectionEmbedding, ProjectID: objectids.ProjectIDFromTestNumber(7), PublicProjectID: objectids.ProjectIDFromTestNumber(1), IncludeShared: true,
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
 	wantCalls := []currentModelCandidateCall{
-		{projectID: 7, section: CurrentModelSectionEmbedding},
-		{projectID: 1, section: CurrentModelSectionEmbedding, sharedOnly: true},
+		{projectID: objectids.ProjectIDFromTestNumber(7), section: CurrentModelSectionEmbedding},
+		{projectID: objectids.ProjectIDFromTestNumber(1), section: CurrentModelSectionEmbedding, sharedOnly: true},
 	}
 	if !reflect.DeepEqual(repository.calls, wantCalls) || defaults.calls != 1 {
 		t.Fatalf("repository calls=%#v defaults=%d", repository.calls, defaults.calls)
 	}
 	if response.Total != 2 || response.DefaultModelName == nil || *response.DefaultModelName != "public" ||
-		response.DefaultModelProjectID == nil || *response.DefaultModelProjectID != 1 ||
+		response.DefaultModelProjectID == nil || *response.DefaultModelProjectID != objectids.ProjectIDFromTestNumber(1) ||
 		len(response.Items) != 2 || response.Items[0].Name != "public" || !response.Items[0].Default {
 		t.Fatalf("response=%#v", response)
 	}
@@ -120,7 +120,7 @@ func TestCurrentModelCatalogServiceSupportsAllCurrentSections(t *testing.T) {
 				t.Fatal(err)
 			}
 			response, err := service.Get(context.Background(), CurrentModelCatalogQuery{
-				Section: section, ProjectID: 7, PublicProjectID: 1,
+				Section: section, ProjectID: objectids.ProjectIDFromTestNumber(7), PublicProjectID: objectids.ProjectIDFromTestNumber(1),
 			})
 			if err != nil {
 				t.Fatal(err)
@@ -134,8 +134,8 @@ func TestCurrentModelCatalogServiceSupportsAllCurrentSections(t *testing.T) {
 
 func TestCurrentModelCatalogServiceDoesNotDuplicatePublicCandidateQuery(t *testing.T) {
 	tests := []CurrentModelCatalogQuery{
-		{Section: CurrentModelSectionLLM, ProjectID: 7, PublicProjectID: 1, IncludeShared: false},
-		{Section: CurrentModelSectionLLM, ProjectID: 1, PublicProjectID: 1, IncludeShared: true},
+		{Section: CurrentModelSectionLLM, ProjectID: objectids.ProjectIDFromTestNumber(7), PublicProjectID: objectids.ProjectIDFromTestNumber(1), IncludeShared: false},
+		{Section: CurrentModelSectionLLM, ProjectID: objectids.ProjectIDFromTestNumber(1), PublicProjectID: objectids.ProjectIDFromTestNumber(1), IncludeShared: true},
 	}
 	for _, query := range tests {
 		repository := &currentModelCandidateRepositoryStub{}
@@ -160,15 +160,15 @@ func TestCurrentModelCatalogServiceRejectsInvalidRequestsBeforeDependencies(t *t
 	if err != nil {
 		t.Fatal(err)
 	}
-	valid := CurrentModelCatalogQuery{Section: CurrentModelSectionLLM, ProjectID: 7, PublicProjectID: 1}
+	valid := CurrentModelCatalogQuery{Section: CurrentModelSectionLLM, ProjectID: objectids.ProjectIDFromTestNumber(7), PublicProjectID: objectids.ProjectIDFromTestNumber(1)}
 	tests := []struct {
 		ctx   context.Context
 		query CurrentModelCatalogQuery
 	}{
 		{ctx: nil, query: valid},
-		{ctx: context.Background(), query: CurrentModelCatalogQuery{Section: CurrentModelSectionLLM, ProjectID: 0, PublicProjectID: 1}},
-		{ctx: context.Background(), query: CurrentModelCatalogQuery{Section: CurrentModelSectionLLM, ProjectID: 7, PublicProjectID: 0}},
-		{ctx: context.Background(), query: CurrentModelCatalogQuery{Section: CurrentModelSection("github"), ProjectID: 7, PublicProjectID: 1}},
+		{ctx: context.Background(), query: CurrentModelCatalogQuery{Section: CurrentModelSectionLLM, ProjectID: objectids.ProjectIDFromTestNumber(0), PublicProjectID: objectids.ProjectIDFromTestNumber(1)}},
+		{ctx: context.Background(), query: CurrentModelCatalogQuery{Section: CurrentModelSectionLLM, ProjectID: objectids.ProjectIDFromTestNumber(7), PublicProjectID: objectids.ProjectIDFromTestNumber(0)}},
+		{ctx: context.Background(), query: CurrentModelCatalogQuery{Section: CurrentModelSection("github"), ProjectID: objectids.ProjectIDFromTestNumber(7), PublicProjectID: objectids.ProjectIDFromTestNumber(1)}},
 	}
 	for _, test := range tests {
 		_, err := service.Get(test.ctx, test.query)
@@ -201,7 +201,7 @@ func TestCurrentModelCatalogServicePreservesFailureAndCancellation(t *testing.T)
 		t.Fatal(err)
 	}
 	_, err = service.Get(context.Background(), CurrentModelCatalogQuery{
-		Section: CurrentModelSectionLLM, ProjectID: 7, PublicProjectID: 1,
+		Section: CurrentModelSectionLLM, ProjectID: objectids.ProjectIDFromTestNumber(7), PublicProjectID: objectids.ProjectIDFromTestNumber(1),
 	})
 	if !errors.Is(err, dependencyFailure) || defaults.calls != 0 {
 		t.Fatalf("dependency error=%v defaults=%d", err, defaults.calls)
@@ -211,7 +211,7 @@ func TestCurrentModelCatalogServicePreservesFailureAndCancellation(t *testing.T)
 	cancel()
 	repository.calls = nil
 	_, err = service.Get(canceled, CurrentModelCatalogQuery{
-		Section: CurrentModelSectionLLM, ProjectID: 7, PublicProjectID: 1,
+		Section: CurrentModelSectionLLM, ProjectID: objectids.ProjectIDFromTestNumber(7), PublicProjectID: objectids.ProjectIDFromTestNumber(1),
 	})
 	if !errors.Is(err, context.Canceled) || len(repository.calls) != 0 {
 		t.Fatalf("pre-canceled request error=%v calls=%#v", err, repository.calls)
@@ -220,11 +220,11 @@ func TestCurrentModelCatalogServicePreservesFailureAndCancellation(t *testing.T)
 	afterList, cancelAfterList := context.WithCancel(context.Background())
 	repository.list = func(context.Context, objectids.ProjectID, CurrentModelSection, bool) ([]CurrentModelCatalogItem, error) {
 		cancelAfterList()
-		return []CurrentModelCatalogItem{{Name: "must-not-be-returned", ProjectID: 7}}, nil
+		return []CurrentModelCatalogItem{{Name: "must-not-be-returned", ProjectID: objectids.ProjectIDFromTestNumber(7)}}, nil
 	}
 	repository.calls = nil
 	_, err = service.Get(afterList, CurrentModelCatalogQuery{
-		Section: CurrentModelSectionLLM, ProjectID: 7, PublicProjectID: 1,
+		Section: CurrentModelSectionLLM, ProjectID: objectids.ProjectIDFromTestNumber(7), PublicProjectID: objectids.ProjectIDFromTestNumber(1),
 	})
 	if !errors.Is(err, context.Canceled) || defaults.calls != 0 {
 		t.Fatalf("mid-flight cancellation error=%v defaults=%d", err, defaults.calls)
@@ -239,7 +239,7 @@ func TestCurrentModelCatalogServiceReturnsNoPartialResultAfterLaterDependencyFai
 		if sharedOnly {
 			return nil, publicFailure
 		}
-		return []CurrentModelCatalogItem{{Name: "project", ProjectID: objectids.ProjectIDFromInt64(int64(projectID))}}, nil
+		return []CurrentModelCatalogItem{{Name: "project", ProjectID: projectID}}, nil
 	}}
 	defaults := &currentModelDefaultsLoaderStub{}
 	service, err := NewCurrentModelCatalogService(repository, defaults)
@@ -247,7 +247,7 @@ func TestCurrentModelCatalogServiceReturnsNoPartialResultAfterLaterDependencyFai
 		t.Fatal(err)
 	}
 	response, err := service.Get(context.Background(), CurrentModelCatalogQuery{
-		Section: CurrentModelSectionEmbedding, ProjectID: 7, PublicProjectID: 1, IncludeShared: true,
+		Section: CurrentModelSectionEmbedding, ProjectID: objectids.ProjectIDFromTestNumber(7), PublicProjectID: objectids.ProjectIDFromTestNumber(1), IncludeShared: true,
 	})
 	if !errors.Is(err, publicFailure) || !reflect.DeepEqual(response, CurrentModelCatalogResponse{}) || defaults.calls != 0 {
 		t.Fatalf("public failure response=%#v error=%v defaults=%d", response, err, defaults.calls)
@@ -255,14 +255,14 @@ func TestCurrentModelCatalogServiceReturnsNoPartialResultAfterLaterDependencyFai
 
 	defaultsFailure := errors.New("model defaults unavailable")
 	repository.list = func(_ context.Context, projectID objectids.ProjectID, _ CurrentModelSection, _ bool) ([]CurrentModelCatalogItem, error) {
-		return []CurrentModelCatalogItem{{Name: "project", ProjectID: objectids.ProjectIDFromInt64(int64(projectID))}}, nil
+		return []CurrentModelCatalogItem{{Name: "project", ProjectID: projectID}}, nil
 	}
 	repository.calls = nil
 	defaults.load = func(context.Context, objectids.ProjectID, objectids.ProjectID, CurrentModelSection) (CurrentModelCatalogDefaults, error) {
 		return CurrentModelCatalogDefaults{}, defaultsFailure
 	}
 	response, err = service.Get(context.Background(), CurrentModelCatalogQuery{
-		Section: CurrentModelSectionEmbedding, ProjectID: 7, PublicProjectID: 1,
+		Section: CurrentModelSectionEmbedding, ProjectID: objectids.ProjectIDFromTestNumber(7), PublicProjectID: objectids.ProjectIDFromTestNumber(1),
 	})
 	if !errors.Is(err, defaultsFailure) || !reflect.DeepEqual(response, CurrentModelCatalogResponse{}) || defaults.calls != 1 {
 		t.Fatalf("defaults failure response=%#v error=%v defaults=%d", response, err, defaults.calls)

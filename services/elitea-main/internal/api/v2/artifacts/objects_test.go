@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"io"
 	"mime/multipart"
 	"net/http"
@@ -34,7 +35,7 @@ func newObjectTestHandler(t *testing.T) (*artifacts.Handler, *fakeRepo, *fakeSto
 	t.Helper()
 	repo := newFakeRepo()
 	if _, err := repo.CreateBucket(t.Context(), repos.NewBucketInput{
-		ProjectID: 1, Name: "reports", DisplayName: "reports", BucketType: "local",
+		ProjectID: objectids.ProjectIDFromTestNumber(1), Name: "reports", DisplayName: "reports", BucketType: "local",
 	}); err != nil {
 		t.Fatalf("seed CreateBucket: %v", err)
 	}
@@ -65,7 +66,7 @@ func TestListObjects_Empty(t *testing.T) {
 	h, _, _ := newObjectTestHandler(t)
 	r := newObjectTestRouter(h)
 
-	req := httptest.NewRequest(http.MethodGet, "/objects/1/reports", nil)
+	req := httptest.NewRequest(http.MethodGet, "/objects/00000000-0000-0000-0000-000000000001/reports", nil)
 	rr := httptest.NewRecorder()
 	r.ServeHTTP(rr, req)
 
@@ -89,7 +90,7 @@ func TestListObjects_BucketNotFound(t *testing.T) {
 	h, _, _ := newObjectTestHandler(t)
 	r := newObjectTestRouter(h)
 
-	req := httptest.NewRequest(http.MethodGet, "/objects/1/missing", nil)
+	req := httptest.NewRequest(http.MethodGet, "/objects/00000000-0000-0000-0000-000000000001/missing", nil)
 	rr := httptest.NewRecorder()
 	r.ServeHTTP(rr, req)
 
@@ -100,11 +101,11 @@ func TestListObjects_BucketNotFound(t *testing.T) {
 
 func TestListObjects_ReturnsSeededObjects(t *testing.T) {
 	h, _, store := newObjectTestHandler(t)
-	store.seed("1", "reports", "a.png", 10)
-	store.seed("1", "reports", "b.png", 20)
+	store.seed("00000000-0000-0000-0000-000000000001", "reports", "a.png", 10)
+	store.seed("00000000-0000-0000-0000-000000000001", "reports", "b.png", 20)
 	r := newObjectTestRouter(h)
 
-	req := httptest.NewRequest(http.MethodGet, "/objects/1/reports", nil)
+	req := httptest.NewRequest(http.MethodGet, "/objects/00000000-0000-0000-0000-000000000001/reports", nil)
 	rr := httptest.NewRecorder()
 	r.ServeHTTP(rr, req)
 
@@ -127,7 +128,7 @@ func TestUploadObject_ReturnsFullShape(t *testing.T) {
 	h, _, _ := newObjectTestHandler(t)
 	r := newObjectTestRouter(h)
 
-	req := newUploadRequest(t, "/objects/1/reports", "photo.png", []byte("hello world"))
+	req := newUploadRequest(t, "/objects/00000000-0000-0000-0000-000000000001/reports", "photo.png", []byte("hello world"))
 	rr := httptest.NewRecorder()
 	r.ServeHTTP(rr, req)
 
@@ -153,7 +154,7 @@ func TestUploadObject_BucketNotFound(t *testing.T) {
 	h, _, _ := newObjectTestHandler(t)
 	r := newObjectTestRouter(h)
 
-	req := newUploadRequest(t, "/objects/1/missing", "photo.png", []byte("x"))
+	req := newUploadRequest(t, "/objects/00000000-0000-0000-0000-000000000001/missing", "photo.png", []byte("x"))
 	rr := httptest.NewRecorder()
 	r.ServeHTTP(rr, req)
 
@@ -174,7 +175,7 @@ func TestUploadObject_MissingFileFieldRejected(t *testing.T) {
 	if err := mw.Close(); err != nil {
 		t.Fatalf("close: %v", err)
 	}
-	req := httptest.NewRequest(http.MethodPost, "/objects/1/reports", &buf)
+	req := httptest.NewRequest(http.MethodPost, "/objects/00000000-0000-0000-0000-000000000001/reports", &buf)
 	req.Header.Set("Content-Type", mw.FormDataContentType())
 	rr := httptest.NewRecorder()
 	r.ServeHTTP(rr, req)
@@ -188,14 +189,14 @@ func TestUploadObject_DuplicateWithoutOverwriteRejected(t *testing.T) {
 	h, _, _ := newObjectTestHandler(t)
 	r := newObjectTestRouter(h)
 
-	req := newUploadRequest(t, "/objects/1/reports", "photo.png", []byte("first"))
+	req := newUploadRequest(t, "/objects/00000000-0000-0000-0000-000000000001/reports", "photo.png", []byte("first"))
 	rr := httptest.NewRecorder()
 	r.ServeHTTP(rr, req)
 	if rr.Code != http.StatusCreated {
 		t.Fatalf("first upload: expected 201, got %d: %s", rr.Code, rr.Body.String())
 	}
 
-	req = newUploadRequest(t, "/objects/1/reports", "photo.png", []byte("second"))
+	req = newUploadRequest(t, "/objects/00000000-0000-0000-0000-000000000001/reports", "photo.png", []byte("second"))
 	rr = httptest.NewRecorder()
 	r.ServeHTTP(rr, req)
 	if rr.Code != http.StatusConflict {
@@ -216,14 +217,14 @@ func TestUploadObject_OverwriteTrueReplaces(t *testing.T) {
 	h, _, _ := newObjectTestHandler(t)
 	r := newObjectTestRouter(h)
 
-	req := newUploadRequest(t, "/objects/1/reports", "photo.png", []byte("first"))
+	req := newUploadRequest(t, "/objects/00000000-0000-0000-0000-000000000001/reports", "photo.png", []byte("first"))
 	rr := httptest.NewRecorder()
 	r.ServeHTTP(rr, req)
 	if rr.Code != http.StatusCreated {
 		t.Fatalf("first upload: expected 201, got %d: %s", rr.Code, rr.Body.String())
 	}
 
-	req = newUploadRequest(t, "/objects/1/reports?overwrite=true", "photo.png", []byte("second-longer"))
+	req = newUploadRequest(t, "/objects/00000000-0000-0000-0000-000000000001/reports?overwrite=true", "photo.png", []byte("second-longer"))
 	rr = httptest.NewRecorder()
 	r.ServeHTTP(rr, req)
 	if rr.Code != http.StatusCreated {
@@ -239,7 +240,7 @@ func TestUploadObject_DoesNotSpillToTempDir(t *testing.T) {
 	r := newObjectTestRouter(h)
 
 	content := bytes.Repeat([]byte("A"), 40<<20) // 40 MiB
-	req := newUploadRequest(t, "/objects/1/reports", "big.bin", content)
+	req := newUploadRequest(t, "/objects/00000000-0000-0000-0000-000000000001/reports", "big.bin", content)
 	rr := httptest.NewRecorder()
 	r.ServeHTTP(rr, req)
 
@@ -295,15 +296,23 @@ func TestUploadObject_StreamsWithoutBuffering(t *testing.T) {
 		_ = pw.Close()
 	}()
 
-	req := httptest.NewRequest(http.MethodPost, "/objects/1/reports", pr)
+	req := httptest.NewRequest(http.MethodPost, "/objects/00000000-0000-0000-0000-000000000001/reports", pr)
 	req.Header.Set("Content-Type", mw.FormDataContentType())
 	rr := httptest.NewRecorder()
 	r.ServeHTTP(rr, req)
-
-	writeTime := <-finalWriteAt
+	// The handler is done with the body. Closing the read side lets the writer
+	// goroutine end when the handler stopped early (an error answer): without
+	// it the writer blocks on the pipe and the wait below never ends.
+	_ = pr.Close()
 
 	if rr.Code != http.StatusCreated {
 		t.Fatalf("expected 201, got %d: %s", rr.Code, rr.Body.String())
+	}
+	var writeTime time.Time
+	select {
+	case writeTime = <-finalWriteAt:
+	case <-time.After(30 * time.Second):
+		t.Fatal("the client never wrote its final chunk: the handler stopped reading the body")
 	}
 	if store.firstPutReadAt.IsZero() {
 		t.Fatal("expected the fake store's Put to have read from the body")
@@ -319,7 +328,7 @@ func TestBatchDeleteObjects_EmptyKeysRejected(t *testing.T) {
 	r := newObjectTestRouter(h)
 
 	body := bytes.NewBufferString(`{"keys":[]}`)
-	req := httptest.NewRequest(http.MethodPost, "/objects/1/reports:batchDelete", body)
+	req := httptest.NewRequest(http.MethodPost, "/objects/00000000-0000-0000-0000-000000000001/reports:batchDelete", body)
 	rr := httptest.NewRecorder()
 	r.ServeHTTP(rr, req)
 
@@ -339,12 +348,12 @@ func TestBatchDeleteObjects_EmptyKeysRejected(t *testing.T) {
 
 func TestBatchDeleteObjects_DeletesAndReportsInvalidKeys(t *testing.T) {
 	h, _, store := newObjectTestHandler(t)
-	store.seed("1", "reports", "a.png", 10)
-	store.seed("1", "reports", "b.png", 20)
+	store.seed("00000000-0000-0000-0000-000000000001", "reports", "a.png", 10)
+	store.seed("00000000-0000-0000-0000-000000000001", "reports", "b.png", 20)
 	r := newObjectTestRouter(h)
 
 	body := bytes.NewBufferString(`{"keys":["a.png","b.png","../escape.png"]}`)
-	req := httptest.NewRequest(http.MethodPost, "/objects/1/reports:batchDelete", body)
+	req := httptest.NewRequest(http.MethodPost, "/objects/00000000-0000-0000-0000-000000000001/reports:batchDelete", body)
 	rr := httptest.NewRecorder()
 	r.ServeHTTP(rr, req)
 
@@ -374,14 +383,14 @@ func TestDownloadObject_FullAndRange(t *testing.T) {
 	h, _, _ := newObjectTestHandler(t)
 	r := newObjectTestRouter(h)
 
-	uploadReq := newUploadRequest(t, "/objects/1/reports", "hello.txt", []byte("0123456789"))
+	uploadReq := newUploadRequest(t, "/objects/00000000-0000-0000-0000-000000000001/reports", "hello.txt", []byte("0123456789"))
 	uploadRR := httptest.NewRecorder()
 	r.ServeHTTP(uploadRR, uploadReq)
 	if uploadRR.Code != http.StatusCreated {
 		t.Fatalf("seed upload: expected 201, got %d: %s", uploadRR.Code, uploadRR.Body.String())
 	}
 
-	fullReq := httptest.NewRequest(http.MethodGet, "/objects/1/reports/hello.txt", nil)
+	fullReq := httptest.NewRequest(http.MethodGet, "/objects/00000000-0000-0000-0000-000000000001/reports/hello.txt", nil)
 	fullRR := httptest.NewRecorder()
 	r.ServeHTTP(fullRR, fullReq)
 	if fullRR.Code != http.StatusOK {
@@ -406,7 +415,7 @@ func TestDownloadObject_FullAndRange(t *testing.T) {
 	// fake store ignored the range argument and returned the whole object,
 	// so this could not be seen: the body, the Content-Length and the status
 	// all looked right.
-	rangeReq := httptest.NewRequest(http.MethodGet, "/objects/1/reports/hello.txt", nil)
+	rangeReq := httptest.NewRequest(http.MethodGet, "/objects/00000000-0000-0000-0000-000000000001/reports/hello.txt", nil)
 	rangeReq.Header.Set("Range", "bytes=2-4")
 	rangeRR := httptest.NewRecorder()
 	r.ServeHTTP(rangeRR, rangeReq)
@@ -428,7 +437,7 @@ func TestDownloadObject_FullAndRange(t *testing.T) {
 	}
 
 	// An open-ended range reaches the end of the object.
-	openReq := httptest.NewRequest(http.MethodGet, "/objects/1/reports/hello.txt", nil)
+	openReq := httptest.NewRequest(http.MethodGet, "/objects/00000000-0000-0000-0000-000000000001/reports/hello.txt", nil)
 	openReq.Header.Set("Range", "bytes=7-")
 	openRR := httptest.NewRecorder()
 	r.ServeHTTP(openRR, openReq)
@@ -444,7 +453,7 @@ func TestDownloadObject_FullAndRange(t *testing.T) {
 
 	// A range that starts past the end is unsatisfiable. RFC 7233 answers
 	// 416 and states the current length.
-	pastReq := httptest.NewRequest(http.MethodGet, "/objects/1/reports/hello.txt", nil)
+	pastReq := httptest.NewRequest(http.MethodGet, "/objects/00000000-0000-0000-0000-000000000001/reports/hello.txt", nil)
 	pastReq.Header.Set("Range", "bytes=99-")
 	pastRR := httptest.NewRecorder()
 	r.ServeHTTP(pastRR, pastReq)
@@ -468,13 +477,13 @@ func TestDownloadObject_StatesItsOwnCacheControl(t *testing.T) {
 	r := newObjectTestRouter(h)
 
 	uploadRR := httptest.NewRecorder()
-	r.ServeHTTP(uploadRR, newUploadRequest(t, "/objects/1/reports", "cache.txt", []byte("0123456789")))
+	r.ServeHTTP(uploadRR, newUploadRequest(t, "/objects/00000000-0000-0000-0000-000000000001/reports", "cache.txt", []byte("0123456789")))
 	if uploadRR.Code != http.StatusCreated {
 		t.Fatalf("seed upload: expected 201, got %d: %s", uploadRR.Code, uploadRR.Body.String())
 	}
 
 	for _, rangeHeader := range []string{"", "bytes=2-5"} {
-		req := httptest.NewRequest(http.MethodGet, "/objects/1/reports/cache.txt", nil)
+		req := httptest.NewRequest(http.MethodGet, "/objects/00000000-0000-0000-0000-000000000001/reports/cache.txt", nil)
 		if rangeHeader != "" {
 			req.Header.Set("Range", rangeHeader)
 		}
@@ -493,7 +502,7 @@ func TestDownloadObject_NotFound(t *testing.T) {
 	h, _, _ := newObjectTestHandler(t)
 	r := newObjectTestRouter(h)
 
-	req := httptest.NewRequest(http.MethodGet, "/objects/1/reports/missing.txt", nil)
+	req := httptest.NewRequest(http.MethodGet, "/objects/00000000-0000-0000-0000-000000000001/reports/missing.txt", nil)
 	rr := httptest.NewRecorder()
 	r.ServeHTTP(rr, req)
 
@@ -506,7 +515,7 @@ func TestDownloadObject_DotDotKeyRejected(t *testing.T) {
 	h, _, _ := newObjectTestHandler(t)
 	r := newObjectTestRouter(h)
 
-	req := httptest.NewRequest(http.MethodGet, "/objects/1/reports/../escape.txt", nil)
+	req := httptest.NewRequest(http.MethodGet, "/objects/00000000-0000-0000-0000-000000000001/reports/../escape.txt", nil)
 	rr := httptest.NewRecorder()
 	r.ServeHTTP(rr, req)
 
@@ -528,14 +537,14 @@ func TestStatObject_HeadersNoBody(t *testing.T) {
 	h, _, _ := newObjectTestHandler(t)
 	r := newObjectTestRouter(h)
 
-	uploadReq := newUploadRequest(t, "/objects/1/reports", "hello.txt", []byte("0123456789"))
+	uploadReq := newUploadRequest(t, "/objects/00000000-0000-0000-0000-000000000001/reports", "hello.txt", []byte("0123456789"))
 	uploadRR := httptest.NewRecorder()
 	r.ServeHTTP(uploadRR, uploadReq)
 	if uploadRR.Code != http.StatusCreated {
 		t.Fatalf("seed upload: expected 201, got %d: %s", uploadRR.Code, uploadRR.Body.String())
 	}
 
-	req := httptest.NewRequest(http.MethodHead, "/objects/1/reports/hello.txt", nil)
+	req := httptest.NewRequest(http.MethodHead, "/objects/00000000-0000-0000-0000-000000000001/reports/hello.txt", nil)
 	rr := httptest.NewRecorder()
 	r.ServeHTTP(rr, req)
 
@@ -554,7 +563,7 @@ func TestStatObject_NotFound(t *testing.T) {
 	h, _, _ := newObjectTestHandler(t)
 	r := newObjectTestRouter(h)
 
-	req := httptest.NewRequest(http.MethodHead, "/objects/1/reports/missing.txt", nil)
+	req := httptest.NewRequest(http.MethodHead, "/objects/00000000-0000-0000-0000-000000000001/reports/missing.txt", nil)
 	rr := httptest.NewRecorder()
 	r.ServeHTTP(rr, req)
 
@@ -568,10 +577,10 @@ func TestStatObject_NotFound(t *testing.T) {
 
 func TestDeleteObject_NoContent(t *testing.T) {
 	h, _, store := newObjectTestHandler(t)
-	store.seed("1", "reports", "a.png", 10)
+	store.seed("00000000-0000-0000-0000-000000000001", "reports", "a.png", 10)
 	r := newObjectTestRouter(h)
 
-	req := httptest.NewRequest(http.MethodDelete, "/objects/1/reports/a.png", nil)
+	req := httptest.NewRequest(http.MethodDelete, "/objects/00000000-0000-0000-0000-000000000001/reports/a.png", nil)
 	rr := httptest.NewRecorder()
 	r.ServeHTTP(rr, req)
 
@@ -590,7 +599,7 @@ func TestDeleteObject_NotFound(t *testing.T) {
 	h, _, _ := newObjectTestHandler(t)
 	r := newObjectTestRouter(h)
 
-	req := httptest.NewRequest(http.MethodDelete, "/objects/1/reports/missing.png", nil)
+	req := httptest.NewRequest(http.MethodDelete, "/objects/00000000-0000-0000-0000-000000000001/reports/missing.png", nil)
 	rr := httptest.NewRecorder()
 	r.ServeHTTP(rr, req)
 
@@ -608,7 +617,7 @@ func TestObjectKeyWithSlash_RoundTripsThroughRealRouter(t *testing.T) {
 	h, _, _ := newObjectTestHandler(t)
 	r := newObjectTestRouter(h)
 
-	uploadReq := newUploadRequest(t, "/objects/1/reports", "a/b/c.png", []byte("nested"))
+	uploadReq := newUploadRequest(t, "/objects/00000000-0000-0000-0000-000000000001/reports", "a/b/c.png", []byte("nested"))
 	uploadRR := httptest.NewRecorder()
 	r.ServeHTTP(uploadRR, uploadReq)
 	if uploadRR.Code != http.StatusCreated {
@@ -622,7 +631,7 @@ func TestObjectKeyWithSlash_RoundTripsThroughRealRouter(t *testing.T) {
 		t.Fatalf("expected uploaded key %q, got %q", "a/b/c.png", uploadResp.Key)
 	}
 
-	getReq := httptest.NewRequest(http.MethodGet, "/objects/1/reports/a/b/c.png", nil)
+	getReq := httptest.NewRequest(http.MethodGet, "/objects/00000000-0000-0000-0000-000000000001/reports/a/b/c.png", nil)
 	getRR := httptest.NewRecorder()
 	r.ServeHTTP(getRR, getReq)
 	if getRR.Code != http.StatusOK {
@@ -632,21 +641,21 @@ func TestObjectKeyWithSlash_RoundTripsThroughRealRouter(t *testing.T) {
 		t.Errorf("expected body %q, got %q", "nested", getRR.Body.String())
 	}
 
-	headReq := httptest.NewRequest(http.MethodHead, "/objects/1/reports/a/b/c.png", nil)
+	headReq := httptest.NewRequest(http.MethodHead, "/objects/00000000-0000-0000-0000-000000000001/reports/a/b/c.png", nil)
 	headRR := httptest.NewRecorder()
 	r.ServeHTTP(headRR, headReq)
 	if headRR.Code != http.StatusOK {
 		t.Fatalf("HEAD: expected 200, got %d", headRR.Code)
 	}
 
-	deleteReq := httptest.NewRequest(http.MethodDelete, "/objects/1/reports/a/b/c.png", nil)
+	deleteReq := httptest.NewRequest(http.MethodDelete, "/objects/00000000-0000-0000-0000-000000000001/reports/a/b/c.png", nil)
 	deleteRR := httptest.NewRecorder()
 	r.ServeHTTP(deleteRR, deleteReq)
 	if deleteRR.Code != http.StatusNoContent {
 		t.Fatalf("DELETE: expected 204, got %d: %s", deleteRR.Code, deleteRR.Body.String())
 	}
 
-	confirmReq := httptest.NewRequest(http.MethodHead, "/objects/1/reports/a/b/c.png", nil)
+	confirmReq := httptest.NewRequest(http.MethodHead, "/objects/00000000-0000-0000-0000-000000000001/reports/a/b/c.png", nil)
 	confirmRR := httptest.NewRecorder()
 	r.ServeHTTP(confirmRR, confirmReq)
 	if confirmRR.Code != http.StatusNotFound {
@@ -667,7 +676,7 @@ func (s timelessObjectStore) Put(ctx context.Context, ref storage.ObjectRef, bod
 func uploadCreatedAt(t *testing.T, h *artifacts.Handler, query string) time.Time {
 	t.Helper()
 	rr := httptest.NewRecorder()
-	newObjectTestRouter(h).ServeHTTP(rr, newUploadRequest(t, "/objects/1/reports"+query, "a.txt", []byte("x")))
+	newObjectTestRouter(h).ServeHTTP(rr, newUploadRequest(t, "/objects/00000000-0000-0000-0000-000000000001/reports"+query, "a.txt", []byte("x")))
 	if rr.Code != http.StatusCreated {
 		t.Fatalf("status = %d; body=%s", rr.Code, rr.Body.String())
 	}
@@ -709,7 +718,7 @@ func TestUploadObject_OverwriteKeepsRowCreatedAt(t *testing.T) {
 func postUpload(t *testing.T, h *artifacts.Handler, query string, content []byte) *httptest.ResponseRecorder {
 	t.Helper()
 	rr := httptest.NewRecorder()
-	newObjectTestRouter(h).ServeHTTP(rr, newUploadRequest(t, "/objects/1/reports"+query, "a.txt", content))
+	newObjectTestRouter(h).ServeHTTP(rr, newUploadRequest(t, "/objects/00000000-0000-0000-0000-000000000001/reports"+query, "a.txt", content))
 	return rr
 }
 
@@ -718,7 +727,7 @@ func postUpload(t *testing.T, h *artifacts.Handler, query string, content []byte
 func TestUploadObject_OverQuotaOverwriteKeepsOriginal(t *testing.T) {
 	h, repo, store := newObjectTestHandler(t)
 	limit := int64(10)
-	repo.setPolicy(repos.ProjectStoragePolicy{ProjectID: 1, MaxTotalBytes: &limit})
+	repo.setPolicy(repos.ProjectStoragePolicy{ProjectID: objectids.ProjectIDFromTestNumber(1), MaxTotalBytes: &limit})
 
 	if rr := postUpload(t, h, "", []byte("origin")); rr.Code != http.StatusCreated {
 		t.Fatalf("seed upload = %d %s", rr.Code, rr.Body.String())
@@ -727,7 +736,7 @@ func TestUploadObject_OverQuotaOverwriteKeepsOriginal(t *testing.T) {
 	if rr.Code != http.StatusRequestEntityTooLarge {
 		t.Fatalf("over-quota overwrite = %d %s, want 413", rr.Code, rr.Body.String())
 	}
-	ref, _ := storage.NewObjectRef("1", "reports", "a.txt")
+	ref, _ := storage.NewObjectRef("00000000-0000-0000-0000-000000000001", "reports", "a.txt")
 	rc, info, err := store.Get(t.Context(), ref, nil)
 	if err != nil {
 		t.Fatalf("original object destroyed: %v", err)
@@ -736,7 +745,7 @@ func TestUploadObject_OverQuotaOverwriteKeepsOriginal(t *testing.T) {
 	if string(got) != "origin" || info.Size != 6 {
 		t.Fatalf("original bytes = %q (size %d), want origin", got, info.Size)
 	}
-	if total, _ := repo.SumProjectBytes(t.Context(), 1); total != 6 {
+	if total, _ := repo.SumProjectBytes(t.Context(), objectids.ProjectIDFromTestNumber(1)); total != 6 {
 		t.Fatalf("metadata row total = %d, want the original 6", total)
 	}
 }
@@ -745,12 +754,12 @@ func TestUploadObject_OverQuotaOverwriteKeepsOriginal(t *testing.T) {
 func TestUploadObject_OverwriteWithinQuotaSucceeds(t *testing.T) {
 	h, repo, _ := newObjectTestHandler(t)
 	limit := int64(10)
-	repo.setPolicy(repos.ProjectStoragePolicy{ProjectID: 1, MaxTotalBytes: &limit})
+	repo.setPolicy(repos.ProjectStoragePolicy{ProjectID: objectids.ProjectIDFromTestNumber(1), MaxTotalBytes: &limit})
 	postUpload(t, h, "", []byte("origin"))
 	if rr := postUpload(t, h, "?overwrite=true", []byte("0123456789")); rr.Code != http.StatusCreated {
 		t.Fatalf("fitting overwrite = %d %s", rr.Code, rr.Body.String())
 	}
-	if total, _ := repo.SumProjectBytes(t.Context(), 1); total != 10 {
+	if total, _ := repo.SumProjectBytes(t.Context(), objectids.ProjectIDFromTestNumber(1)); total != 10 {
 		t.Fatalf("total = %d, want 10", total)
 	}
 }
@@ -785,7 +794,7 @@ func TestDownloadObject_HardensActiveXSSContentTypesWithoutBreakingSafeObjects(t
 
 	seedWithType := func(key, mediaType string, body []byte) {
 		t.Helper()
-		store.seedContent("1", "reports", key, body, mediaType)
+		store.seedContent("00000000-0000-0000-0000-000000000001", "reports", key, body, mediaType)
 	}
 
 	seedWithType("evil.html", "text/html", []byte("<html><script>alert(1)</script></html>"))
@@ -797,7 +806,7 @@ func TestDownloadObject_HardensActiveXSSContentTypesWithoutBreakingSafeObjects(t
 	seedWithType("data.json", "application/json", []byte(`{"ok":true}`))
 
 	for _, activeKey := range []string{"evil.html", "polyglot.bin", "badge.svg", "feed.xml", "app.js"} {
-		req := httptest.NewRequest(http.MethodGet, "/objects/1/reports/"+activeKey, nil)
+		req := httptest.NewRequest(http.MethodGet, "/objects/00000000-0000-0000-0000-000000000001/reports/"+activeKey, nil)
 		rr := httptest.NewRecorder()
 		r.ServeHTTP(rr, req)
 		if rr.Code != http.StatusOK {
@@ -821,7 +830,7 @@ func TestDownloadObject_HardensActiveXSSContentTypesWithoutBreakingSafeObjects(t
 		"chart.png": "image/png",
 		"data.json": "application/json",
 	} {
-		req := httptest.NewRequest(http.MethodGet, "/objects/1/reports/"+key, nil)
+		req := httptest.NewRequest(http.MethodGet, "/objects/00000000-0000-0000-0000-000000000001/reports/"+key, nil)
 		rr := httptest.NewRecorder()
 		r.ServeHTTP(rr, req)
 		if rr.Code != http.StatusOK {

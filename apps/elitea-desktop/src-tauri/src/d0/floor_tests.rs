@@ -3,6 +3,8 @@
 //! cloud agent's turn as text only.
 
 use super::*;
+use crate::testutil::{guid, guid_text};
+use elitea_object_ids::{ApplicationId, ApplicationVersionId};
 
 const UUID: &str = "99999999-2222-4333-8444-555555555555";
 const FIRST_QUESTION: &str = "unset";
@@ -10,12 +12,12 @@ const FIRST_QUESTION: &str = "unset";
 /// The thread: the person (70), a local agent (77: application 5 on
 /// version 9) and a cloud agent (88: application 6 on version 10).
 fn two_agent_detail() -> Value {
-    json!({"id": 42, "message_count": 0, "uuid": UUID, "participants": [
+    json!({"id": CHAT, "message_count": 0, "uuid": UUID, "participants": [
         {"id": 70, "entity_name": "user", "entity_meta": {"id": 1}},
-        {"id": 77, "entity_name": "application", "entity_meta": {"id": 5, "project_id": 1, "name": "Coder"},
-         "entity_settings": {"version_id": 9}},
-        {"id": 88, "entity_name": "application", "entity_meta": {"id": 6, "project_id": 1, "name": "Reviewer"},
-         "entity_settings": {"version_id": 10, "executor": "cloud"}}
+        {"id": 77, "entity_name": "application", "entity_meta": {"id": guid_text(5), "project_id": guid_text(1), "name": "Coder"},
+         "entity_settings": {"version_id": guid_text(9)}},
+        {"id": 88, "entity_name": "application", "entity_meta": {"id": guid_text(6), "project_id": guid_text(1), "name": "Reviewer"},
+         "entity_settings": {"version_id": guid_text(10), "executor": "cloud"}}
     ]})
 }
 
@@ -28,10 +30,10 @@ fn floor_details() -> Value {
     })
 }
 
-fn resolved_for(application: i64, version: i64) -> Value {
+fn resolved_for(application_id: ApplicationId, version_id: ApplicationVersionId) -> Value {
     json!({
         "schema_version": "elitea.client.resolved-application-version.v1",
-        "project_id": 1, "application_id": application, "version_id": version,
+        "project_id": guid_text(1), "application_id": application_id, "version_id": version_id,
         "definition_sha256": "00", "withheld_secrets": [],
         "project_context_withheld": false,
         "version_details": floor_details(),
@@ -79,17 +81,21 @@ fn lead_platform(later: Later, lead: Option<i64>) -> impl Fn(&Req) -> Res {
         if path == "/api/v2/social/author" {
             return Res::json(200, &json!({"id": 1, "name": "Me"}));
         }
-        if path.starts_with("/api/v2/configurations/models/1?") {
+        if path.starts_with("/api/v2/configurations/models/00000000-0000-0000-0000-000000000001?") {
             return Res::json(200, &catalogue(200_000));
         }
-        if path == "/api/v2/elitea_core/resolved_version/prompt_lib/1/5/9" {
-            return Res::json(200, &resolved_for(5, 9));
+        if path
+            == "/api/v2/elitea_core/resolved_version/prompt_lib/00000000-0000-0000-0000-000000000001/00000000-0000-0000-0000-000000000005/00000000-0000-0000-0000-000000000009"
+        {
+            return Res::json(200, &resolved_for(guid(5), guid(9)));
         }
-        if path == "/api/v2/elitea_core/resolved_version/prompt_lib/1/6/10" {
-            return Res::json(200, &resolved_for(6, 10));
+        if path
+            == "/api/v2/elitea_core/resolved_version/prompt_lib/00000000-0000-0000-0000-000000000001/00000000-0000-0000-0000-000000000006/00000000-0000-0000-0000-000000000010"
+        {
+            return Res::json(200, &resolved_for(guid(6), guid(10)));
         }
         if path.starts_with(&format!(
-            "/api/v2/elitea_core/conversation/prompt_lib/1/{UUID}?messages_limit="
+            "/api/v2/elitea_core/conversation/prompt_lib/00000000-0000-0000-0000-000000000001/{UUID}?messages_limit="
         )) {
             let mut detail = two_agent_detail();
             detail["message_groups"] = json!([
@@ -98,12 +104,20 @@ fn lead_platform(later: Later, lead: Option<i64>) -> impl Fn(&Req) -> Res {
             ]);
             return Res::json(200, &detail);
         }
-        if path == "/api/v2/elitea_core/conversation/prompt_lib/1/42"
-            || path == format!("/api/v2/elitea_core/conversation/prompt_lib/1/{UUID}")
+        if path
+            == "/api/v2/elitea_core/conversation/prompt_lib/00000000-0000-0000-0000-000000000001/00000000-0000-0000-0000-000000000042"
+            || path
+                == format!(
+                    "/api/v2/elitea_core/conversation/prompt_lib/00000000-0000-0000-0000-000000000001/{UUID}"
+                )
         {
             return Res::json(200, &two_agent_detail());
         }
-        if path == format!("/api/v2/elitea_core/local_turn/prompt_lib/1/{UUID}") {
+        if path
+            == format!(
+                "/api/v2/elitea_core/local_turn/prompt_lib/00000000-0000-0000-0000-000000000001/{UUID}"
+            )
+        {
             let body: Value = serde_json::from_str(&req.body).unwrap_or_default();
             let question = body["question_id"].as_str().unwrap_or_default().to_owned();
             if body["participant_id"] == 77 {
@@ -146,7 +160,11 @@ fn lead_platform(later: Later, lead: Option<i64>) -> impl Fn(&Req) -> Res {
                 }),
             );
         }
-        if path == format!("/api/v2/elitea_core/local_child_turn/prompt_lib/1/{EXECUTION_2}") {
+        if path
+            == format!(
+                "/api/v2/elitea_core/local_child_turn/prompt_lib/00000000-0000-0000-0000-000000000001/{EXECUTION_2}"
+            )
+        {
             return Res::json(
                 202,
                 &json!({"child_execution_id": "child-1",
@@ -155,7 +173,9 @@ fn lead_platform(later: Later, lead: Option<i64>) -> impl Fn(&Req) -> Res {
             );
         }
         if path
-            == format!("/api/v2/elitea_core/local_child_turn/prompt_lib/1/{EXECUTION_2}/child-1")
+            == format!(
+                "/api/v2/elitea_core/local_child_turn/prompt_lib/00000000-0000-0000-0000-000000000001/{EXECUTION_2}/child-1"
+            )
         {
             return Res::json(
                 200,
@@ -166,7 +186,11 @@ fn lead_platform(later: Later, lead: Option<i64>) -> impl Fn(&Req) -> Res {
             return say("Local answer.");
         }
         for execution in [EXECUTION, EXECUTION_2] {
-            if path == format!("/api/v2/elitea_core/local_turn_commit/prompt_lib/1/{execution}") {
+            if path
+                == format!(
+                    "/api/v2/elitea_core/local_turn_commit/prompt_lib/00000000-0000-0000-0000-000000000001/{execution}"
+                )
+            {
                 return Res::json(
                     200,
                     &json!({"execution_id": execution, "created": true,
@@ -240,7 +264,9 @@ async fn a_local_then_a_cloud_agent_answer_one_message_in_turn() {
     // The starts: the person's address, then the later turn of the message.
     let starts = bodies(
         &h.server,
-        &format!("/api/v2/elitea_core/local_turn/prompt_lib/1/{UUID}"),
+        &format!(
+            "/api/v2/elitea_core/local_turn/prompt_lib/00000000-0000-0000-0000-000000000001/{UUID}"
+        ),
     );
     assert_eq!(starts.len(), 2, "{starts:?}");
     assert_eq!(starts[0]["addressed_to"], json!([77, 88]));
@@ -269,7 +295,9 @@ async fn a_local_then_a_cloud_agent_answer_one_message_in_turn() {
     // only: never the workspace's files.
     let child = bodies(
         &h.server,
-        &format!("/api/v2/elitea_core/local_child_turn/prompt_lib/1/{EXECUTION_2}"),
+        &format!(
+            "/api/v2/elitea_core/local_child_turn/prompt_lib/00000000-0000-0000-0000-000000000001/{EXECUTION_2}"
+        ),
     );
     assert_eq!(child.len(), 1);
     assert_eq!(
@@ -277,7 +305,7 @@ async fn a_local_then_a_cloud_agent_answer_one_message_in_turn() {
             child[0]["application_id"].clone(),
             child[0]["version_id"].clone()
         ),
-        (json!(6), json!(10))
+        (json!(guid_text(6)), json!(guid_text(10)))
     );
     let input = child[0]["input"].as_str().unwrap();
     assert!(input.contains("[Person]: Review the change"), "{input}");
@@ -287,7 +315,9 @@ async fn a_local_then_a_cloud_agent_answer_one_message_in_turn() {
     // Its commit carries the cloud's answer and no workspace work.
     let commit = bodies(
         &h.server,
-        &format!("/api/v2/elitea_core/local_turn_commit/prompt_lib/1/{EXECUTION_2}"),
+        &format!(
+            "/api/v2/elitea_core/local_turn_commit/prompt_lib/00000000-0000-0000-0000-000000000001/{EXECUTION_2}"
+        ),
     );
     assert_eq!(commit[0]["assistant_message"]["content"], "Cloud answer.");
     assert_eq!(
@@ -317,7 +347,9 @@ async fn a_superseded_message_stops_its_remaining_agents() {
     assert!(
         seen(
             &h.server,
-            &format!("/local_child_turn/prompt_lib/1/{EXECUTION_2}")
+            &format!(
+                "/local_child_turn/prompt_lib/00000000-0000-0000-0000-000000000001/{EXECUTION_2}"
+            )
         )
         .is_empty()
     );
@@ -355,8 +387,8 @@ async fn a_cloud_agents_turn_refuses_workspace_inputs() {
     let refused = h
         .host
         .start(TurnRequest {
-            application_id: ApplicationId::from_i64(6),
-            version_id: ApplicationVersionId::from_i64(10),
+            application_id: guid(6),
+            version_id: guid(10),
             cloud: true,
             mentions: vec!["secret.txt".into()],
             ..request(&h.workspace_id)
@@ -364,13 +396,21 @@ async fn a_cloud_agents_turn_refuses_workspace_inputs() {
         .await
         .unwrap_err();
     assert_eq!(refused.code, "cloud_agent_text_only");
-    assert!(seen(&h.server, &format!("/local_turn/prompt_lib/1/{UUID}")).is_empty());
+    assert!(
+        seen(
+            &h.server,
+            &format!("/local_turn/prompt_lib/00000000-0000-0000-0000-000000000001/{UUID}")
+        )
+        .is_empty()
+    );
 }
 
 fn starts_of(h: &Harness) -> Vec<Value> {
     bodies(
         &h.server,
-        &format!("/api/v2/elitea_core/local_turn/prompt_lib/1/{UUID}"),
+        &format!(
+            "/api/v2/elitea_core/local_turn/prompt_lib/00000000-0000-0000-0000-000000000001/{UUID}"
+        ),
     )
 }
 
@@ -460,18 +500,15 @@ fn a_messages_hops_share_default_versions_and_a_new_message_starts_empty() {
     use super::super::turn::DefaultVersions;
     let message = DefaultVersions::default();
     let hop = message.clone();
-    message.keep(
-        ApplicationId::from_i64(5),
-        ApplicationVersionId::from_i64(9),
-    );
+    message.keep(guid(5), guid(9));
     assert_eq!(
-        hop.get(ApplicationId::from_i64(5)),
-        Some(ApplicationVersionId::from_i64(9)),
+        hop.get(guid(5)),
+        Some(guid(9)),
         "a hop of the same message reuses it"
     );
-    assert_eq!(hop.get(ApplicationId::from_i64(6)), None);
+    assert_eq!(hop.get(guid(6)), None);
     assert_eq!(
-        DefaultVersions::default().get(ApplicationId::from_i64(5)),
+        DefaultVersions::default().get(guid(5)),
         None,
         "a new message re-reads"
     );
@@ -486,8 +523,8 @@ const EXECUTION_3: &str = "abababababababababababababababab";
 fn three_agent_detail() -> Value {
     let mut detail = two_agent_detail();
     detail["participants"].as_array_mut().unwrap().push(json!(
-        {"id": 99, "entity_name": "application", "entity_meta": {"id": 7, "project_id": 1, "name": "Writer"},
-         "entity_settings": {"version_id": 11, "executor": "cloud"}}
+        {"id": 99, "entity_name": "application", "entity_meta": {"id": guid_text(7), "project_id": guid_text(1), "name": "Writer"},
+         "entity_settings": {"version_id": guid_text(11), "executor": "cloud"}}
     ));
     detail
 }
@@ -509,18 +546,28 @@ fn three_agent_platform(llm_delay: Duration) -> impl Fn(&Req) -> Res {
     let first_question = Mutex::new(FIRST_QUESTION.to_owned());
     move |req: &Req| {
         let path = req.path.as_str();
-        if path == "/api/v2/elitea_core/resolved_version/prompt_lib/1/7/11" {
-            return Res::json(200, &resolved_for(7, 11));
+        if path
+            == "/api/v2/elitea_core/resolved_version/prompt_lib/00000000-0000-0000-0000-000000000001/00000000-0000-0000-0000-000000000007/00000000-0000-0000-0000-000000000011"
+        {
+            return Res::json(200, &resolved_for(guid(7), guid(11)));
         }
-        if path == "/api/v2/elitea_core/conversation/prompt_lib/1/42"
-            || path == format!("/api/v2/elitea_core/conversation/prompt_lib/1/{UUID}")
+        if path
+            == "/api/v2/elitea_core/conversation/prompt_lib/00000000-0000-0000-0000-000000000001/00000000-0000-0000-0000-000000000042"
+            || path
+                == format!(
+                    "/api/v2/elitea_core/conversation/prompt_lib/00000000-0000-0000-0000-000000000001/{UUID}"
+                )
         {
             return Res::json(200, &three_agent_detail());
         }
         if path == "/llm/v1/chat/completions" {
             std::thread::sleep(llm_delay);
         }
-        if path == format!("/api/v2/elitea_core/local_turn/prompt_lib/1/{UUID}") {
+        if path
+            == format!(
+                "/api/v2/elitea_core/local_turn/prompt_lib/00000000-0000-0000-0000-000000000001/{UUID}"
+            )
+        {
             let body: Value = serde_json::from_str(&req.body).unwrap_or_default();
             let question = body["question_id"].as_str().unwrap_or_default().to_owned();
             let participant = body["participant_id"].as_i64().unwrap_or_default();
@@ -550,7 +597,11 @@ fn three_agent_platform(llm_delay: Duration) -> impl Fn(&Req) -> Res {
                 }),
             );
         }
-        if path == format!("/api/v2/elitea_core/local_child_turn/prompt_lib/1/{EXECUTION_3}") {
+        if path
+            == format!(
+                "/api/v2/elitea_core/local_child_turn/prompt_lib/00000000-0000-0000-0000-000000000001/{EXECUTION_3}"
+            )
+        {
             return Res::json(
                 202,
                 &json!({"child_execution_id": "child-1",
@@ -559,11 +610,17 @@ fn three_agent_platform(llm_delay: Duration) -> impl Fn(&Req) -> Res {
             );
         }
         if path
-            == format!("/api/v2/elitea_core/local_child_turn/prompt_lib/1/{EXECUTION_3}/child-1")
+            == format!(
+                "/api/v2/elitea_core/local_child_turn/prompt_lib/00000000-0000-0000-0000-000000000001/{EXECUTION_3}/child-1"
+            )
         {
             return Res::json(200, &json!({"status": "completed", "output": "Written."}));
         }
-        if path == format!("/api/v2/elitea_core/local_turn_commit/prompt_lib/1/{EXECUTION_3}") {
+        if path
+            == format!(
+                "/api/v2/elitea_core/local_turn_commit/prompt_lib/00000000-0000-0000-0000-000000000001/{EXECUTION_3}"
+            )
+        {
             return Res::json(
                 200,
                 &json!({"execution_id": EXECUTION_3, "created": true,

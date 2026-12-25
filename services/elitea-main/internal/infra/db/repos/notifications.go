@@ -145,7 +145,7 @@ func (repository *CurrentNotificationRepository) MarkSeen(
 		return notificationapp.Notification{}, fmt.Errorf("mark current notification seen: %w", err)
 	}
 	return currentNotificationFromRow(
-		row.ID, row.Uuid, row.IsSeen, row.ProjectID, row.UserID, row.Meta,
+		row.ID, row.Uuid, row.IsSeen, objectids.FromPGOpt[objectids.ProjectID](row.ProjectID), row.UserID, row.Meta,
 		row.EventType, row.CreatedAt, row.UpdatedAt,
 	)
 }
@@ -295,7 +295,7 @@ func currentNotificationFromRow(
 	id int32,
 	uuid string,
 	isSeen bool,
-	projectKey *int32,
+	projectKey *objectids.ProjectID,
 	userID int32,
 	meta []byte,
 	eventType string,
@@ -431,10 +431,10 @@ var (
 // wrote with project 0 (the PAT expiry notice's last resort before 0316)
 // names no project either, so it reads as a platform notification instead
 // of failing the whole page.
-func notificationProject(projectKey *int32) *objectids.ProjectID {
-	if projectKey == nil || *projectKey <= 0 {
+func notificationProject(projectKey *objectids.ProjectID) *objectids.ProjectID {
+	if projectKey == nil || projectKey.IsZero() {
 		return nil
 	}
-	value := objectids.ProjectIDFromInt64(int64(*projectKey))
+	value := *projectKey
 	return &value
 }

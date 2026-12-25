@@ -31,6 +31,7 @@
 //! ([`with_branch_note`]): the server holds it, so a session rebuilt from
 //! the server has it without the abandoned turns.
 
+use elitea_object_ids::ApplicationId;
 use std::collections::HashMap;
 
 use adk_core::{Content, Event, FunctionResponseData, Part};
@@ -38,7 +39,6 @@ use chrono::{DateTime, Utc};
 use elitea_agent_runtime::untrusted::{
     EnvelopeHeader, MessageAuthorKind, Provenance, ProvenanceFields, write_envelope,
 };
-use elitea_object_ids::ApplicationId;
 use serde_json::{Value, json};
 
 use crate::d0::brief::{tagged, tagged_envelope};
@@ -269,15 +269,15 @@ impl Reader<'_> {
             .iter()
             .find(|participant| participant.get("id").and_then(Value::as_i64) == Some(author));
         let field = |name: &str| participant.and_then(|participant| participant.get(name));
-        let entity_id = field("entity_meta")
-            .and_then(|meta| meta.get("id"))
-            .and_then(Value::as_i64);
-        let entity_application = entity_id.map(ApplicationId::from_i64);
+        // A user's entity id is a number (a user id); an agent's is a GUID.
+        let entity = field("entity_meta").and_then(|meta| meta.get("id"));
+        let user_id = entity.and_then(Value::as_i64);
+        let application_id = entity.and_then(ApplicationId::from_value);
         let (kind, key) = match field("entity_name").and_then(Value::as_str) {
-            Some("user") if entity_id.is_some() && entity_id == self.asker_user_id => return None,
+            Some("user") if user_id.is_some() && user_id == self.asker_user_id => return None,
             Some("user") => (MessageAuthorKind::Person, "user_name"),
             Some("application")
-                if entity_application.is_some() && entity_application == self.application_id =>
+                if application_id.is_some() && application_id == self.application_id =>
             {
                 return None;
             }
@@ -504,6 +504,7 @@ pub fn fold(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::testutil::{guid, guid_text};
 
     /// A user message's text without its `[message m-…]` line (#1827).
     fn shown(text: &str) -> &str {
@@ -783,9 +784,9 @@ mod tests {
         let participants = vec![
             json!({"id": 10, "entity_name": "user", "entity_meta": {"id": 7}, "meta": {"user_name": "Alex"}}),
             json!({"id": 11, "entity_name": "user", "entity_meta": {"id": 8}, "meta": {"user_name": "Sam"}}),
-            json!({"id": 20, "entity_name": "application", "entity_meta": {"id": 5}, "meta": {"name": "Reader"}}),
-            json!({"id": 21, "entity_name": "application", "entity_meta": {"id": 5}, "meta": {"name": "Reader"}}),
-            json!({"id": 30, "entity_name": "application", "entity_meta": {"id": 6}, "meta": {"name": "CI Doctor"}}),
+            json!({"id": 20, "entity_name": "application", "entity_meta": {"id": guid_text(5)}, "meta": {"name": "Reader"}}),
+            json!({"id": 21, "entity_name": "application", "entity_meta": {"id": guid_text(5)}, "meta": {"name": "Reader"}}),
+            json!({"id": 30, "entity_name": "application", "entity_meta": {"id": guid_text(6)}, "meta": {"name": "CI Doctor"}}),
         ];
         let mut transcript = groups();
         transcript[0]["author_participant_id"] = json!(10);
@@ -795,7 +796,7 @@ mod tests {
         transcript[3]["author_participant_id"] = json!(21);
         let reader = Reader {
             participant_id: Some(20),
-            application_id: Some(ApplicationId::from_i64(5)),
+            application_id: Some(guid(5)),
             asker_user_id: Some(7),
             participants: &participants,
         };

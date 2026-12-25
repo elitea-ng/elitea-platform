@@ -23,7 +23,7 @@ import type { AdminProjectRow } from './api/adminProjectsApi';
 import { renderAdminRoute } from './__tests__/testRouter';
 
 const PROJECT: AdminProjectRow = {
-  id: 42,
+  id: '00000042-0000-4000-8001-000000000000',
   name: 'Payments',
   owner_id: 1,
   owner_name: 'Owner',
@@ -35,7 +35,7 @@ const PROJECT: AdminProjectRow = {
 };
 
 interface SwitchState {
-  project_id: number;
+  project_id: string;
   platform_enabled: boolean;
   project_default_enabled: boolean;
   explicit: boolean | null;
@@ -61,7 +61,7 @@ beforeEach(() => {
   writes = [];
   refuseWith = undefined;
   state = settle({
-    project_id: 42,
+    project_id: '00000042-0000-4000-8001-000000000000',
     platform_enabled: true,
     project_default_enabled: false,
     explicit: null,
@@ -159,7 +159,7 @@ describe('AdminProjectCloudExecutorDialog', () => {
     // The project's own route caches the same switch under another key; a
     // save here must not leave that screen showing the old value.
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-    const settingsKey = getGetProjectCloudExecutorQueryKey('42');
+    const settingsKey = getGetProjectCloudExecutorQueryKey('00000042-0000-4000-8001-000000000000');
     queryClient.setQueryData(settingsKey, { data: state, status: 200 });
     const user = userEvent.setup();
     open(true, queryClient);

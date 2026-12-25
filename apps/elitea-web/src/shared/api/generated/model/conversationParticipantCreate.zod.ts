@@ -51,11 +51,13 @@ export const ConversationParticipantCreate = zod
       ),
     entity_meta: zod.object({
       id: zod
-        .int()
+        .union([zod.int(), zod.uuid()])
         .optional()
-        .describe("The user, application, pipeline or toolkit id."),
+        .describe(
+          "The user id (a number) of a `user` participant, or the GUID of an application, pipeline or toolkit.",
+        ),
       project_id: zod
-        .int()
+        .uuid()
         .optional()
         .describe(
           "The owning project of an application, pipeline or toolkit; defaults to the path project.",
@@ -73,7 +75,7 @@ export const ConversationParticipantCreate = zod
     entity_settings: zod
       .object({
         version_id: zod
-          .int()
+          .uuid()
           .optional()
           .describe("The application or pipeline version to run."),
         context_history: zod

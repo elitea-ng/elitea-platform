@@ -9,6 +9,7 @@ package repos
 import (
 	"bytes"
 	"context"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"log/slog"
 	"testing"
 	"time"
@@ -38,7 +39,7 @@ func governIdleHarness(t *testing.T, h *idleHarness) {
 	policy := testAgentDispatchPolicy()
 	policy.MaxOutstanding = 256
 	policy.CredentialProfile = profile.GovernedAdmission(revision)
-	jobs, err := NewAgentExecutionJobsRepository(h.pool, policy, 1)
+	jobs, err := NewAgentExecutionJobsRepository(h.pool, policy, objectids.ProjectIDFromTestNumber(1))
 	require.NoError(t, err)
 	factory, err := agentexecutionapp.NewInputBundleFactory(agentexecutionapp.InputProfile{
 		Classification: "tenant-confidential", RequiredGrantAudience: "elitea.runtime.input.read.v1",
@@ -51,12 +52,12 @@ func governIdleHarness(t *testing.T, h *idleHarness) {
 	h.exec(`
 INSERT INTO elitea_identity.external_agent_identities
     (id, tenant_project_id, application_id, mode, provider, provider_tenant, kind, external_id, state, created_by, last_transition_by)
-VALUES ($1::uuid, 1, 7, 'dedicated_agent', 'fake', 't1', 'fake.agent', 'obj-idle', 'active', '100', '200')`, idleBindingExternal)
+VALUES ($1::uuid, '00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000007', 'dedicated_agent', 'fake', 't1', 'fake.agent', 'obj-idle', 'active', '100', '200')`, idleBindingExternal)
 	h.exec(`
 INSERT INTO elitea_identity.agent_identity_bindings
     (id, tenant_project_id, application_id, application_version_id, definition_digest, mode,
      external_agent_identity_id, policy_revision_id, proposed_by, approved_by, last_transition_by, state)
-VALUES ($1::uuid, 1, 7, 9, $2, 'dedicated_agent', $3::uuid, $4, '100', '200', '200', 'active')`,
+VALUES ($1::uuid, '00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000007', '00000000-0000-0000-0000-000000000009', $2, 'dedicated_agent', $3::uuid, $4, '100', '200', '200', 'active')`,
 		idleBindingID, bytes.Repeat([]byte{9}, 32), idleBindingExternal, revision.ID)
 }
 
@@ -91,8 +92,8 @@ WHERE execution_id = $1`, idle).Scan(&reference.ContentID, &reference.SchemaRevi
 	decoded, err := securitycontext.Verify(stored, reference)
 	require.NoError(t, err)
 	require.Equal(t, idleBindingID, decoded.GetAgentBindingId(), "the idle run binds the source version's agent identity")
-	require.EqualValues(t, 7, decoded.GetApplicationId())
-	require.EqualValues(t, 9, decoded.GetApplicationVersionId())
+	require.Equal(t, objectids.ApplicationIDFromTestNumber(7).String(), decoded.GetApplicationId())
+	require.Equal(t, objectids.ApplicationVersionIDFromTestNumber(9).String(), decoded.GetApplicationVersionId())
 }
 
 // Item 1, a release run: the idle run carries the source's release, so it
@@ -104,7 +105,7 @@ func TestIdleCompactionRunKeepsTheSourcesRelease(t *testing.T) {
 	require.NoError(t, h.pool.QueryRow(t.Context(), `
 INSERT INTO elitea_lifecycle.application_releases
     (tenant_project_id, application_id, application_version_id, name, definition_digest, definition)
-VALUES (1, 7, 9, 'v1', $1, '{}'::jsonb) RETURNING id`, bytes.Repeat([]byte{5}, 32)).Scan(&releaseID))
+VALUES ('00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000007', '00000000-0000-0000-0000-000000000009', 'v1', $1, '{}'::jsonb) RETURNING id`, bytes.Repeat([]byte{5}, 32)).Scan(&releaseID))
 	h.exec(`UPDATE elitea_runtime.agent_execution_jobs SET release_id = $2 WHERE execution_id = $1`, source, releaseID)
 	require.True(t, h.arm(source))
 	h.makeDue(source)
@@ -123,7 +124,7 @@ VALUES (1, 7, 9, 'v1', $1, '{}'::jsonb) RETURNING id`, bytes.Repeat([]byte{5}, 3
 func TestIdleCompactionSkipsASourceOfAnotherVersion(t *testing.T) {
 	h := newIdleHarness(t)
 	other := h.settledAnswer(h.newResponse(), h.agent)
-	h.exec(`UPDATE elitea_runtime.agent_execution_jobs SET application_id = 8 WHERE execution_id = $1`, other)
+	h.exec(`UPDATE elitea_runtime.agent_execution_jobs SET application_id = '00000000-0000-0000-0000-000000000008' WHERE execution_id = $1`, other)
 	require.True(t, h.arm(other))
 	h.makeDue(other)
 	created, err := h.admitter.Sweep(t.Context())
@@ -148,7 +149,7 @@ func TestIdleCompactionCallsAreTaggedInAnalytics(t *testing.T) {
 INSERT INTO elitea_runtime.agent_idle_compactions
     (project_id, conversation_uuid, participant_id, source_execution_id, source_generation, request_started_at,
      cache_ttl_seconds, due_at, idempotency_key, state, idle_execution_id)
-VALUES (1, gen_random_uuid(), 1, $1, 1, $3, 300, $3, 'idle-compaction/' || $1, 'DONE', $2)`,
+VALUES ('00000000-0000-0000-0000-000000000001', gen_random_uuid(), 1, $1, 1, $3, 300, $3, 'idle-compaction/' || $1, 'DONE', $2)`,
 		"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", now.Add(-time.Minute))
 	require.Error(t, err, "the row's ids are checked execution ids")
 	seedOriginExecutionAs(t, pool, 1, "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "manual", "7", now.Add(-time.Minute), nil)
@@ -157,13 +158,13 @@ VALUES (1, gen_random_uuid(), 1, $1, 1, $3, 300, $3, 'idle-compaction/' || $1, '
 INSERT INTO elitea_runtime.agent_idle_compactions
     (project_id, conversation_uuid, participant_id, source_execution_id, source_generation, request_started_at,
      cache_ttl_seconds, due_at, idempotency_key, state, idle_execution_id)
-VALUES (1, gen_random_uuid(), 1, $1, 1, $3, 300, $3, 'idle-compaction/' || $1, 'DONE', $2)`,
+VALUES ('00000000-0000-0000-0000-000000000001', gen_random_uuid(), 1, $1, 1, $3, 300, $3, 'idle-compaction/' || $1, 'DONE', $2)`,
 		"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", now.Add(-time.Minute))
 	require.NoError(t, err)
 	plantRunCall(t, pool, 1, 7, "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", now, "gpt-4o", 200, 10, 10)
 	plantRunCall(t, pool, 1, 8, "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", now, "gpt-4o", 200, 100, 100)
 
-	params := analytics.QueryParams{ProjectID: "1", From: now.Add(-time.Hour), To: now.Add(time.Hour)}
+	params := analytics.QueryParams{ProjectID: "00000000-0000-0000-0000-000000000001", From: now.Add(-time.Hour), To: now.Add(time.Hour)}
 	summary, err := repo.GetUsageSummary(ctx, params)
 	require.NoError(t, err)
 	require.EqualValues(t, 2, summary.TotalRuns, "the call total counts the idle run's call")
@@ -183,10 +184,10 @@ VALUES (1, gen_random_uuid(), 1, $1, 1, $3, 300, $3, 'idle-compaction/' || $1, '
 	require.Len(t, users, 1)
 	require.Equal(t, "7", users[0].UserID)
 
-	execution, err := repo.GetExecutionAnalytics(ctx, "1", "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb")
+	execution, err := repo.GetExecutionAnalytics(ctx, "00000000-0000-0000-0000-000000000001", "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb")
 	require.NoError(t, err)
 	require.Equal(t, "idle_compaction", execution.TriggerOrigin)
-	source, err := repo.GetExecutionAnalytics(ctx, "1", "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa")
+	source, err := repo.GetExecutionAnalytics(ctx, "00000000-0000-0000-0000-000000000001", "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa")
 	require.NoError(t, err)
 	require.Equal(t, "manual", source.TriggerOrigin)
 }

@@ -66,10 +66,10 @@ func (service *CurrentApplicationStartService) freezeVersionWithContext(
 		)
 		if withSummary, ok := service.contextPolicy.(CurrentContextPolicyWithUserSummarySource); ok {
 			strategy, userDefaultSummary, err = withSummary.ContextStrategyWithUserSummary(
-				ctx, objectids.ProjectIDFromInt64(int64(request.ProjectID)), int64(request.ActorUserID), conversationID,
+				ctx, request.ProjectID, int64(request.ActorUserID), conversationID,
 			)
 		} else {
-			strategy, err = service.contextPolicy.ContextStrategy(ctx, objectids.ProjectIDFromInt64(int64(request.ProjectID)), int64(request.ActorUserID), conversationID)
+			strategy, err = service.contextPolicy.ContextStrategy(ctx, request.ProjectID, int64(request.ActorUserID), conversationID)
 		}
 		if err != nil {
 			return nil, nil, fmt.Errorf("resolve execution context policy: %w", err)

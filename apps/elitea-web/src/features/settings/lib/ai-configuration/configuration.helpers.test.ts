@@ -6,8 +6,8 @@
  * `string | undefined`. The cast was a lie: the configuration LIST route
  * answers `"project_id": 2`, a number
  * (`CurrentConfigurationDTO.ProjectID` is an `int32`), while the single-row
- * route used to answer the string `"2"`
- * (`Configuration.ProjectID` was a `string`). `2 === '2'` is false, so every
+ * route used to answer the string `"00000002-0000-4000-8001-000000000000"`
+ * (`Configuration.ProjectID` was a `string`). `2 === '00000002-0000-4000-8001-000000000000'` is false, so every
  * card on the AI-Configuration screen reported "No edit permissions" and no
  * configuration in the project could be opened.
  *
@@ -21,20 +21,20 @@ import { isConfigurationEditable } from './configuration.helpers';
 
 describe('isConfigurationEditable', () => {
   it('matches a NUMERIC project_id against the string project id (the list route shape)', () => {
-    expect(isConfigurationEditable({ project_id: 2 }, '2', true)).toBe(true);
+    expect(isConfigurationEditable({ project_id: '00000002-0000-4000-8001-000000000000' }, '00000002-0000-4000-8001-000000000000', true)).toBe(true);
   });
 
   it('matches a STRING project_id against the same id (the single-row route shape)', () => {
-    expect(isConfigurationEditable({ project_id: '2' }, '2', true)).toBe(true);
+    expect(isConfigurationEditable({ project_id: '00000002-0000-4000-8001-000000000000' }, '00000002-0000-4000-8001-000000000000', true)).toBe(true);
   });
 
   it('still refuses a row owned by another project, in either shape', () => {
-    expect(isConfigurationEditable({ project_id: 3 }, '2', true)).toBe(false);
-    expect(isConfigurationEditable({ project_id: '3' }, '2', true)).toBe(false);
+    expect(isConfigurationEditable({ project_id: '00000003-0000-4000-8001-000000000000' }, '00000002-0000-4000-8001-000000000000', true)).toBe(false);
+    expect(isConfigurationEditable({ project_id: '00000003-0000-4000-8001-000000000000' }, '00000002-0000-4000-8001-000000000000', true)).toBe(false);
   });
 
   it('honours the permission flag once the project matches', () => {
-    expect(isConfigurationEditable({ project_id: 2 }, '2', false)).toBe(false);
+    expect(isConfigurationEditable({ project_id: '00000002-0000-4000-8001-000000000000' }, '00000002-0000-4000-8001-000000000000', false)).toBe(false);
   });
 
   /**
@@ -43,8 +43,8 @@ describe('isConfigurationEditable', () => {
    * both sides would happily match two absent ids against each other.
    */
   it('refuses when either id is absent', () => {
-    expect(isConfigurationEditable({}, '2', true)).toBe(false);
-    expect(isConfigurationEditable({ project_id: null }, '2', true)).toBe(false);
+    expect(isConfigurationEditable({}, '00000002-0000-4000-8001-000000000000', true)).toBe(false);
+    expect(isConfigurationEditable({ project_id: null }, '00000002-0000-4000-8001-000000000000', true)).toBe(false);
     expect(isConfigurationEditable({ project_id: undefined }, '', true)).toBe(false);
     expect(isConfigurationEditable({ project_id: '' }, '', true)).toBe(false);
   });

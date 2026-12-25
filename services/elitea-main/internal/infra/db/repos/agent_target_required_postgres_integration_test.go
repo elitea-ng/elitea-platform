@@ -2,6 +2,7 @@ package repos
 
 import (
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"testing"
 
 	agentexecutionapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/agentexecution"
@@ -20,7 +21,7 @@ import (
 func TestPostgresCurrentAdhocStartWithoutTargetRefusedWithSeveralAgents(t *testing.T) {
 	pool := newMigratedPostgresIntegrationPool(t)
 	seedCurrentAgentContinuationSchema(t, pool)
-	repository, err := NewCurrentAgentStartRepository(pool, 1)
+	repository, err := NewCurrentAgentStartRepository(pool, objectids.ProjectIDFromTestNumber(1))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -28,7 +29,7 @@ func TestPostgresCurrentAdhocStartWithoutTargetRefusedWithSeveralAgents(t *testi
 	// (24) and one agent (30).
 	request := func(target int64, question string) agentexecutionapp.CurrentAdhocStartRequest {
 		return agentexecutionapp.CurrentAdhocStartRequest{
-			ProjectID: 1, ActorUserID: 11,
+			ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: 11,
 			ConversationUUID:    "10000000-0000-4000-8000-000000000032",
 			TargetParticipantID: target,
 			QuestionID:          question,
@@ -49,11 +50,11 @@ func TestPostgresCurrentAdhocStartWithoutTargetRefusedWithSeveralAgents(t *testi
 
 	// A second agent joins.
 	if _, err := pool.Exec(t.Context(), `
-INSERT INTO p_1.chat_participants (id, uuid, entity_name, entity_meta, meta) VALUES
-    (31, 'd0000000-0000-4000-8000-000000001602', 'application', '{"id":31,"project_id":1}'::jsonb,
+INSERT INTO p_00000000000000000000000000000001.chat_participants (id, uuid, entity_name, entity_meta, meta) VALUES
+    (31, 'd0000000-0000-4000-8000-000000001602', 'application', '{"id":"00000000-0000-0000-0000-000000000031","project_id":"00000000-0000-0000-0000-000000000001"}'::jsonb,
      '{"name":"second-agent","agent_type":"agent"}'::json);
-INSERT INTO p_1.chat_participant_mapping (conversation_id, participant_id, entity_settings, created_at) VALUES
-    (2, 31, '{"version_id":41,"variables":[],"agent_type":"agent"}'::jsonb, now() AT TIME ZONE 'UTC');`); err != nil {
+INSERT INTO p_00000000000000000000000000000001.chat_participant_mapping (conversation_id, participant_id, entity_settings, created_at) VALUES
+    ('10000000-0000-4000-8000-000000000032', 31, '{"version_id":"00000000-0000-0000-0000-000000000041","variables":[],"agent_type":"agent"}'::jsonb, now() AT TIME ZONE 'UTC');`); err != nil {
 		t.Fatal(err)
 	}
 

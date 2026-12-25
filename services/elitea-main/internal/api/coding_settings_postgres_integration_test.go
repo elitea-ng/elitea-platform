@@ -20,7 +20,7 @@ import (
 )
 
 var (
-	projectCall = probe{group: "project MCP of A", method: http.MethodPost, path: "/app/7/mcp", body: adminMCPInitialize}
+	projectCall = probe{group: "project MCP of A", method: http.MethodPost, path: "/app/00000000-0000-0000-0000-000000000007/mcp", body: adminMCPInitialize}
 	modelCall   = probe{group: "llm models", method: http.MethodGet, path: "/llm/v1/models", headers: projectHeader()}
 	adminCall   = probe{group: "admin MCP", method: http.MethodPost, path: "/mcp/admin", body: adminMCPInitialize}
 )
@@ -164,7 +164,7 @@ func TestTheDeviceListNamesTheEndpointAndTheProject(t *testing.T) {
 	app, _ := f.session(adminMCPSession{client: adminMCPAppClientID})
 	type device struct {
 		Resource           *string `json:"resource"`
-		DefaultProjectID   *int64  `json:"default_project_id"`
+		DefaultProjectID   *string `json:"default_project_id"`
 		DefaultProjectName *string `json:"default_project_name"`
 	}
 	list := func() []device {
@@ -191,11 +191,11 @@ func TestTheDeviceListNamesTheEndpointAndTheProject(t *testing.T) {
 
 	devices := list()
 	model := find(devices, "/llm")
-	if model == nil || model.DefaultProjectID == nil || *model.DefaultProjectID != codingProjectA ||
+	if model == nil || model.DefaultProjectID == nil || *model.DefaultProjectID != codingProject(codingProjectA).String() ||
 		model.DefaultProjectName == nil || *model.DefaultProjectName != "project_7" {
 		t.Fatalf("the model endpoint device: %+v", model)
 	}
-	if project := find(devices, "/app/7/mcp"); project == nil || project.DefaultProjectID != nil || project.DefaultProjectName != nil {
+	if project := find(devices, "/app/00000000-0000-0000-0000-000000000007/mcp"); project == nil || project.DefaultProjectID != nil || project.DefaultProjectName != nil {
 		t.Fatalf("the project MCP device carries no default project: %+v", project)
 	}
 	var appRow *device
@@ -210,9 +210,9 @@ func TestTheDeviceListNamesTheEndpointAndTheProject(t *testing.T) {
 
 	// The person leaves the project: the row still says which project, and no
 	// longer its name.
-	f.exec(`DELETE FROM public.auth_core__project_user_role WHERE project_id = $1 AND user_id = $2`, codingProjectA, f.person)
+	f.exec(`DELETE FROM public.auth_core__project_user_role WHERE project_id = $1 AND user_id = $2`, codingProject(codingProjectA), f.person)
 	model = find(list(), "/llm")
-	if model == nil || model.DefaultProjectID == nil || *model.DefaultProjectID != codingProjectA || model.DefaultProjectName != nil {
+	if model == nil || model.DefaultProjectID == nil || *model.DefaultProjectID != codingProject(codingProjectA).String() || model.DefaultProjectName != nil {
 		t.Fatalf("after leaving the project: %+v", model)
 	}
 }

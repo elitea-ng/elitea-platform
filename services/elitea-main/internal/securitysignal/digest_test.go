@@ -5,6 +5,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 // fakeKeys is a KeySource for tests.
@@ -22,7 +24,7 @@ var (
 
 func dedupFields(subject string) DedupFields {
 	return DedupFields{
-		Type: "access.authz_denied", ProjectID: 3, Subject: subject, Agent: "42",
+		Type: "access.authz_denied", ProjectID: objectids.ProjectIDFromTestNumber(uint64(3)), Subject: subject, Agent: "42",
 		Detector:    &SignalDetector{Component: "main", Name: "authz", Type: "policy"},
 		Disposition: DispositionRejected,
 	}
@@ -70,7 +72,7 @@ func TestDedupKeyCoversEveryFieldAndOnlyUsesTheClientKeyWithoutASubject(t *testi
 	base := mustDedup(t, ks, dedupFields(testSurrogate))
 	changes := map[string]func(*DedupFields){
 		"type":        func(f *DedupFields) { f.Type = "access.authn_failed" },
-		"project":     func(f *DedupFields) { f.ProjectID = 4 },
+		"project":     func(f *DedupFields) { f.ProjectID = objectids.ProjectIDFromTestNumber(uint64(4)) },
 		"subject":     func(f *DedupFields) { f.Subject = "" },
 		"agent":       func(f *DedupFields) { f.Agent = "43" },
 		"detector":    func(f *DedupFields) { f.Detector.Name = "authz2" },

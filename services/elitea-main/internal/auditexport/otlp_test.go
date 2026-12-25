@@ -6,6 +6,7 @@ import (
 
 	otellog "go.opentelemetry.io/otel/log"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal"
 )
 
@@ -36,7 +37,7 @@ func TestOTLPSeverityFollowsTheSignalSeverity(t *testing.T) {
 		}
 		for key, value := range map[string]string{
 			"elitea.signal.type": "content.prompt_injection", "elitea.signal.severity": string(severity),
-			"elitea.signal.category": "content", "elitea.signal.partition": "3",
+			"elitea.signal.category": "content", "elitea.signal.partition": objectids.ProjectIDFromTestNumber(3).String(),
 		} {
 			if got.Attributes[key] != value {
 				t.Errorf("severity %s: attribute %s = %q, want %q", severity, key, got.Attributes[key], value)

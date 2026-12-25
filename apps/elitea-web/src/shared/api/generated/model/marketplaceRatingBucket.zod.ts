@@ -47,7 +47,12 @@ export const marketplaceRatingBucketDistributionMax = 5;
 
 export const MarketplaceRatingBucket = zod
   .object({
-    version_id: zod.string().describe("`0` for every version together."),
+    version_id: zod
+      .uuid()
+      .nullable()
+      .describe(
+        "The listing version of the bucket; null on the overall bucket, which sums every version.",
+      ),
     version_name: zod.string(),
     rating_avg: zod.number().nullable(),
     rating_count: zod.int(),

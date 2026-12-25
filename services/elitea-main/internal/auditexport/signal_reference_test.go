@@ -128,7 +128,7 @@ func TestReferenceOnlyAtTheReferenceLevels(t *testing.T) {
 	} {
 		steps := &fakeStepStatus{statuses: map[uuid.UUID]securitysignal.StepContentStatus{stepStored: securitysignal.StepContentStored}}
 		r, signer := referencer(t, steps)
-		events := []Event{signalEvent(77, 3, "exec-1", stepStored.String()+":outputs")}
+		events := []Event{signalEvent(77, testProject(3), "exec-1", stepStored.String()+":outputs")}
 		if err := r.Apply(context.Background(), tc.ceiling, tc.sink, events); err != nil {
 			t.Fatalf("%s: %v", name, err)
 		}
@@ -156,7 +156,7 @@ func TestReferenceOnlyAtTheReferenceLevels(t *testing.T) {
 // is kept.
 func TestMetadataSinkNeverGetsAReference(t *testing.T) {
 	r, _ := referencer(t, &fakeStepStatus{})
-	e := signalEvent(77, 3, "exec-1", stepStored.String()+":outputs")
+	e := signalEvent(77, testProject(3), "exec-1", stepStored.String()+":outputs")
 	e.Signal.Evidence = &SignalEvidence{Digest: "k1:abc", Ref: "planted"}
 	events := []Event{e}
 	if err := r.Apply(context.Background(), securitysignal.ContentLevelExcerpt, ContentLevelMetadata, events); err != nil {
@@ -173,10 +173,10 @@ func TestSignalWithoutAStepHasNoReference(t *testing.T) {
 	steps := &fakeStepStatus{}
 	r, _ := referencer(t, steps)
 	events := []Event{
-		signalEvent(1, 3, "", ""),                                  // a direct /llm call: no run, no locator
-		signalEvent(2, 3, "exec-1", ""),                            // a run with no locator step
-		signalEvent(3, 3, "exec-1", "turn-7"),                      // a step reference that names no stored step
-		signalEvent(4, 0, "exec-1", stepStored.String()+":inputs"), // the platform partition
+		signalEvent(1, testProject(3), "", ""),                                         // a direct /llm call: no run, no locator
+		signalEvent(2, testProject(3), "exec-1", ""),                                   // a run with no locator step
+		signalEvent(3, testProject(3), "exec-1", "turn-7"),                             // a step reference that names no stored step
+		signalEvent(4, objectids.ProjectID{}, "exec-1", stepStored.String()+":inputs"), // the platform partition
 	}
 	if err := r.Apply(context.Background(), securitysignal.ContentLevelReference, ContentLevelReference, events); err != nil {
 		t.Fatal(err)
@@ -202,8 +202,8 @@ func TestExpiredStepContentHasNoReference(t *testing.T) {
 	}}
 	r, _ := referencer(t, steps)
 	events := []Event{
-		signalEvent(1, 3, "exec-1", stepExpired.String()+":outputs"),
-		signalEvent(2, 3, "exec-1", empty.String()+":inputs"),
+		signalEvent(1, testProject(3), "exec-1", stepExpired.String()+":outputs"),
+		signalEvent(2, testProject(3), "exec-1", empty.String()+":inputs"),
 	}
 	if err := r.Apply(context.Background(), securitysignal.ContentLevelReference, ContentLevelReference, events); err != nil {
 		t.Fatal(err)
@@ -225,7 +225,7 @@ func TestMissingKeyExportsWithoutAReference(t *testing.T) {
 		"key missing": failingSigner{},
 	} {
 		r := SignalReferencer{Signer: signer, Steps: steps}
-		events := []Event{signalEvent(77, 3, "exec-1", stepStored.String()+":outputs")}
+		events := []Event{signalEvent(77, testProject(3), "exec-1", stepStored.String()+":outputs")}
 		if err := r.Apply(context.Background(), securitysignal.ContentLevelReference, ContentLevelReference, events); err != nil {
 			t.Fatalf("%s: the export failed: %v", name, err)
 		}
@@ -255,7 +255,7 @@ func TestReferenceStatusIsOneReadPerBatch(t *testing.T) {
 		if i%2 == 1 {
 			step = stepExpired
 		}
-		events = append(events, signalEvent(int64(i+1), 3, "exec-"+strconv.Itoa(i%3), step.String()+":outputs"))
+		events = append(events, signalEvent(int64(i+1), testProject(3), "exec-"+strconv.Itoa(i%3), step.String()+":outputs"))
 	}
 	if err := r.Apply(context.Background(), securitysignal.ContentLevelReference, ContentLevelReference, events); err != nil {
 		t.Fatal(err)
@@ -274,8 +274,8 @@ func TestStatusReadFailureDeliversWithoutReferences(t *testing.T) {
 	var log strings.Builder
 	r.Logger = slog.New(slog.NewTextHandler(&log, nil))
 	events := []Event{
-		signalEvent(1, 3, "exec-1", stepStored.String()+":outputs"),
-		signalEvent(2, 3, "", ""),
+		signalEvent(1, testProject(3), "exec-1", stepStored.String()+":outputs"),
+		signalEvent(2, testProject(3), "", ""),
 	}
 	if err := r.Apply(context.Background(), securitysignal.ContentLevelReference, ContentLevelReference, events); err != nil {
 		t.Fatalf("a status read failure failed the batch: %v", err)
@@ -290,7 +290,7 @@ func TestStatusReadFailureDeliversWithoutReferences(t *testing.T) {
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	events = []Event{signalEvent(1, 3, "exec-1", stepStored.String()+":outputs")}
+	events = []Event{signalEvent(1, testProject(3), "exec-1", stepStored.String()+":outputs")}
 	if err := r.Apply(ctx, securitysignal.ContentLevelReference, ContentLevelReference, events); !errors.Is(err, context.Canceled) {
 		t.Fatalf("a cancelled read: %v", err)
 	}
@@ -365,7 +365,7 @@ func TestClientOriginSignalDropsAProducerSetRefAndExcerpt(t *testing.T) {
 		for _, sink := range []string{ContentLevelReference, ContentLevelExcerpt} {
 			f := newExcerptFixture(content)
 			start, end := at, at+len(excerptMarker)
-			e := signalEvent(77, 3, "exec-1", stepStored.String()+":outputs")
+			e := signalEvent(77, testProject(3), "exec-1", stepStored.String()+":outputs")
 			e.Signal.Origin = origin
 			e.Signal.Locator.ByteStart, e.Signal.Locator.ByteEnd = &start, &end
 			e.Signal.Evidence = &SignalEvidence{Digest: "k1:abc", Ref: "planted", Excerpt: "planted excerpt"}

@@ -220,7 +220,7 @@ func (r *DBActionRulesRepo) Create(ctx context.Context, projectID objectids.Proj
 		if lockedTarget != expectedTarget {
 			return ErrDBActionRuleConfigurationInvalid
 		}
-		if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended('elitea.db_action_rules/' || $1::bigint::text, 0))`, projectID); err != nil {
+		if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended('elitea.db_action_rules/' || $1::uuid::text, 0))`, projectID); err != nil {
 			return err
 		}
 		var count int
@@ -309,10 +309,10 @@ func checkDBActionRuleConfiguration(
 	dialect string,
 	lock bool,
 ) (DBActionConfigurationTarget, error) {
-	if projectID <= 0 || projectID > 2147483647 || actorID <= 0 || configurationID <= 0 {
+	if !projectID.Valid() || actorID <= 0 || configurationID <= 0 {
 		return DBActionConfigurationTarget{}, ErrDBActionRuleConfigurationInvalid
 	}
-	table := tenantschema.QuoteIntOrInvalid(projectID.Int64()) + ".configuration"
+	table := tenantschema.QuoteOrInvalid(projectID.String()) + ".configuration"
 	query := `SELECT type, data::text, shared, author_id FROM ` + table + ` WHERE id = $1 AND project_id = $2`
 	if lock {
 		query += ` FOR SHARE`
@@ -323,7 +323,7 @@ func checkDBActionRuleConfiguration(
 		shared bool
 		author *int64
 	)
-	err := tx.QueryRow(ctx, query, configurationID, int32(projectID)).Scan(&kind, &data, &shared, &author)
+	err := tx.QueryRow(ctx, query, configurationID, projectID).Scan(&kind, &data, &shared, &author)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return DBActionConfigurationTarget{}, ErrDBActionRuleConfigurationInvalid
 	}
@@ -360,7 +360,7 @@ func decodeSQLConfigurationJSON(raw []byte) (map[string]any, error) {
 }
 
 func checkDBActionRuleWrite(projectID objectids.ProjectID, actorID int64, rule *dbaction.Rule) error {
-	if projectID <= 0 || actorID <= 0 {
+	if !projectID.Valid() || actorID <= 0 {
 		return errors.New("db action rules: project and actor ids must be positive")
 	}
 	rule.Normalize()

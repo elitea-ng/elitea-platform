@@ -2,6 +2,7 @@ package repos
 
 import (
 	"context"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"testing"
 	"time"
 )
@@ -15,11 +16,11 @@ func TestCurrentNotificationEventRepositoryPostgresScopesByUserAndCursor(t *test
 INSERT INTO centry.notifications (
     uuid, is_seen, project_id, user_id, meta, event_type, created_at
 , updated_at) VALUES
-    ('00000000-0000-4000-8000-000000000001', FALSE, 7, 42,
+    ('00000000-0000-4000-8000-000000000001', FALSE, '00000000-0000-0000-0000-000000000007', 42,
      '{"message":"first for creator"}', 'index_data_changed', '2026-07-31 10:00:00', now() AT TIME ZONE 'UTC'),
-    ('00000000-0000-4000-8000-000000000002', FALSE, 7, 99,
+    ('00000000-0000-4000-8000-000000000002', FALSE, '00000000-0000-0000-0000-000000000007', 99,
      '{"message":"other team member"}', 'index_data_changed', '2026-07-31 10:00:01', now() AT TIME ZONE 'UTC'),
-    ('00000000-0000-4000-8000-000000000003', TRUE, 8, 42,
+    ('00000000-0000-4000-8000-000000000003', TRUE, '00000000-0000-0000-0000-000000000008', 42,
      '{"message":"second for creator"}', 'budget_threshold', '2026-07-31 10:00:02', now() AT TIME ZONE 'UTC')`); err != nil {
 		t.Fatal(err)
 	}
@@ -37,7 +38,7 @@ INSERT INTO centry.notifications (
 		t.Fatal(err)
 	}
 	if len(events) != 1 || events[0].Cursor != 3 || events[0].UserID != 42 ||
-		(events[0].ProjectID == nil || *events[0].ProjectID != 8) || events[0].EventType != "budget_threshold" {
+		(events[0].ProjectID == nil || *events[0].ProjectID != objectids.ProjectIDFromTestNumber(8)) || events[0].EventType != "budget_threshold" {
 		t.Fatalf("creator events after cursor = %+v", events)
 	}
 	otherEvents, err := repository.ListAfter(ctx, 99, 0, 100)

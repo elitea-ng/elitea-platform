@@ -41,15 +41,15 @@ import { unwrapList } from '@/shared/api/unwrap';
 import { publishErrorMessage } from '../api/skillPublishApi';
 import { useAgentsWithSkill, useAttachPublicSkill, type AttachSkillArgs } from '../model/usePublicSkills';
 import type { AgentWithSkill, AttachOutcome, PublicSkillSummary } from '../model/publishTypes';
-import { wireId, type SkillId, type VersionId, sameId } from '@elitea/client-core/ids';
+import { sameId, type SkillId, type VersionId } from '@elitea/client-core/ids';
 
 interface AgentRow {
-  readonly id?: string | number;
+  readonly id?: string;
   readonly name?: string;
 }
 
 interface AgentVersionRow {
-  readonly id?: string | number;
+  readonly id?: string;
   readonly name?: string;
 }
 
@@ -136,7 +136,7 @@ function useAttachTargets(
   // `getApplication` takes a NUMERIC application id while the list carries it
   // as a string; the conversion happens here rather than in the dialog's state
   // so the Select's value stays the string the row supplied.
-  const detail = useGetApplication(projectId ?? '', wireId(agentId), {
+  const detail = useGetApplication(projectId ?? '', agentId, {
     query: { enabled: open && projectId !== undefined && agentId !== '' },
   });
 
@@ -167,10 +167,10 @@ function markIfAlreadyAttached(version: AgentVersionRow, attachedVersionIds: Rea
 }
 
 /** The `entity_version_id`s `agents_with_skill` named, as a lookup set. */
-export function alreadyAttachedVersionIds(rows: readonly AgentWithSkill[]): ReadonlySet<number> {
-  const ids = new Set<number>();
+export function alreadyAttachedVersionIds(rows: readonly AgentWithSkill[]): ReadonlySet<string> {
+  const ids = new Set<string>();
   for (const row of rows) {
-    if (row.entity_version_id !== undefined) ids.add(wireId(row.entity_version_id));
+    if (row.entity_version_id !== undefined) ids.add(row.entity_version_id);
   }
   return ids;
 }
@@ -187,20 +187,18 @@ export function alreadyAttachedAgentNames(rows: readonly AgentWithSkill[]): read
 /**
  * The attach request, or `undefined` when the dialog is not ready to send one.
  *
- * All three ids have to be present and the agent version has to be a real
- * number: `Number('')` is 0, and an attach aimed at agent version 0 is a
- * request the server can only refuse.
+ * All three ids have to be present: an empty agent version id is a request
+ * the server can only refuse.
  */
 export function attachRequestOf(
   publicSkillId: SkillId | undefined,
   publicVersionId: VersionId | undefined,
   agentVersionId: string,
 ): AttachSkillArgs | undefined {
-  const agentVersion = wireId(agentVersionId);
-  if (!publicSkillId || publicVersionId === undefined || agentVersionId === '' || !agentVersion) {
+  if (!publicSkillId || publicVersionId === undefined || agentVersionId === '') {
     return undefined;
   }
-  return { publicSkillId, publicVersionId, agentVersionIds: [agentVersion] };
+  return { publicSkillId, publicVersionId, agentVersionIds: [agentVersionId] };
 }
 
 /**

@@ -3,6 +3,7 @@ package storage
 import (
 	"bytes"
 	"encoding/json"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"strings"
 	"testing"
 )
@@ -15,7 +16,7 @@ func TestFreezeChildWithoutHTTPNodesPreservesSavedBytes(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			raw, _ := json.Marshal(map[string]any{"agent_type": "pipeline", "instructions": instructions})
-			frozen, err := FreezeHTTPChildVersion(31, 41, raw)
+			frozen, err := FreezeHTTPChildVersion(objectids.ApplicationIDFromTestNumber(31), objectids.ApplicationVersionIDFromTestNumber(41), raw)
 			if err != nil {
 				t.Fatalf("saved non-HTTP child pipeline denied: %v", err)
 			}

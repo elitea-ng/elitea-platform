@@ -3,6 +3,7 @@ package repos
 import (
 	"context"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"strings"
 	"testing"
 	"time"
@@ -63,14 +64,14 @@ func TestPostgresCurrentAgentTraceUsesExistingTenantAccumulatorAndStableRows(t *
 	projectCurrentAgentFrame(t, store, projector, start)
 
 	var firstID int64
-	if err := pool.QueryRow(t.Context(), `
+	if err := pool.QueryRow(t.Context(), tq(`
 SELECT trace.id
-FROM p_1.chat_message_trace_step AS trace
-JOIN p_1.chat_message_group AS message_group
+FROM p_00000000000000000000000000000001.chat_message_trace_step AS trace
+JOIN p_00000000000000000000000000000001.chat_message_group AS message_group
   ON message_group.id = trace.message_group_id
 WHERE message_group.uuid::text = $1
   AND trace.kind = 'tool_call'
-  AND trace.run_id = 'tool-run'`, responseID).Scan(&firstID); err != nil {
+  AND trace.run_id = 'tool-run'`), responseID).Scan(&firstID); err != nil {
 		t.Fatal(err)
 	}
 
@@ -83,7 +84,7 @@ WHERE message_group.uuid::text = $1
 		fmt.Sprintf(`{
   "tool_calls":{"tool-run":{"tool_name":"child-agent","tool_run_id":"tool-run","run_id":"tool-run","tool_inputs":{"task":"inspect"},"tool_output":"done","finish_reason":"stop","metadata":{"parent_agent_name":"orchestrator","parent_agent_call_id":"outer-call","parent_agent_path":[{"name":"orchestrator","call_id":"outer-call"}]},"timestamp_start":%q,"timestamp_finish":%q}},
   "thinking_steps":[{"tool_run_id":"thinking-run","parent_agent_name":"child-agent","parent_agent_call_id":"outer-call","parent_agent_path":[{"name":"orchestrator","call_id":"outer-call"},{"name":"child-agent","call_id":"child-call","sibling_ordinal":1}],"type":"AIMessageChunk","text":"reasoning","thinking":"private reasoning","timestamp_start":%q,"timestamp_finish":%q,"message":{"response_metadata":{"model_name":"model-1","tool_name":"Thinking step"}}}],
-  "invoked_skills":[{"skill_id":51,"name":"Repository review","icon_meta":{"name":"search"},"instructions":"worker only"}]
+  "invoked_skills":[{"skill_id":"00000000-0000-0000-0000-000000000051","name":"Repository review","icon_meta":{"name":"search"},"instructions":"worker only"}]
 }`,
 			base.Format(time.RFC3339Nano),
 			completedAt.Format(time.RFC3339Nano),
@@ -96,7 +97,7 @@ WHERE message_group.uuid::text = $1
 	var toolID, rowCount int64
 	var output, parentName, parentCallID, thinking, modelName string
 	var attrs string
-	if err := pool.QueryRow(t.Context(), `
+	if err := pool.QueryRow(t.Context(), tq(`
 SELECT
     max(trace.id) FILTER (WHERE trace.kind = 'tool_call'),
     count(*),
@@ -106,10 +107,10 @@ SELECT
     max(trace.thinking) FILTER (WHERE trace.kind = 'thinking_step'),
     max(trace.model_name) FILTER (WHERE trace.kind = 'thinking_step'),
     max(trace.attrs::text) FILTER (WHERE trace.kind = 'thinking_step')
-FROM p_1.chat_message_trace_step AS trace
-JOIN p_1.chat_message_group AS message_group
+FROM p_00000000000000000000000000000001.chat_message_trace_step AS trace
+JOIN p_00000000000000000000000000000001.chat_message_group AS message_group
   ON message_group.id = trace.message_group_id
-WHERE message_group.uuid::text = $1`, responseID).Scan(
+WHERE message_group.uuid::text = $1`), responseID).Scan(
 		&toolID,
 		&rowCount,
 		&output,
@@ -130,13 +131,13 @@ WHERE message_group.uuid::text = $1`, responseID).Scan(
 			thinking, modelName, attrs)
 	}
 	var invokedSkills string
-	if err := pool.QueryRow(t.Context(), `
+	if err := pool.QueryRow(t.Context(), tq(`
 SELECT message_group.meta -> 'invoked_skills'
-FROM p_1.chat_message_group AS message_group
-WHERE message_group.uuid::text = $1`, responseID).Scan(&invokedSkills); err != nil {
+FROM p_00000000000000000000000000000001.chat_message_group AS message_group
+WHERE message_group.uuid::text = $1`), responseID).Scan(&invokedSkills); err != nil {
 		t.Fatal(err)
 	}
-	if invokedSkills != `[{"name": "Repository review", "skill_id": 51, "icon_meta": {"name": "search"}}]` {
+	if invokedSkills != `[{"name": "Repository review", "skill_id": "00000000-0000-0000-0000-000000000051", "icon_meta": {"name": "search"}}]` {
 		t.Fatalf("persisted invoked skills = %s", invokedSkills)
 	}
 
@@ -146,7 +147,7 @@ WHERE message_group.uuid::text = $1`, responseID).Scan(&invokedSkills); err != n
 		t.Context(),
 		pgx.TxOptions{IsoLevel: pgx.ReadCommitted, AccessMode: pgx.ReadWrite},
 		func(tx sqlExecutor) error {
-			return projector.projectAgentTraceDelta(t.Context(), tx, 2, completed)
+			return projector.projectAgentTraceDelta(t.Context(), tx, objectids.ProjectIDFromTestNumber(2), completed)
 		},
 	)
 	if err == nil {
@@ -165,7 +166,7 @@ WHERE message_group.uuid::text = $1`, responseID).Scan(&invokedSkills); err != n
 		t.Context(),
 		pgx.TxOptions{IsoLevel: pgx.ReadCommitted, AccessMode: pgx.ReadWrite},
 		func(tx sqlExecutor) error {
-			return projector.projectAgentTraceDelta(t.Context(), tx, 1, forged)
+			return projector.projectAgentTraceDelta(t.Context(), tx, objectids.ProjectIDFromTestNumber(1), forged)
 		},
 	)
 	if err == nil {
@@ -208,7 +209,7 @@ func admitPostgresAgentExecutionIn(
 		LimitsRevision:    "agent-limits-v1",
 		MaxOutstanding:    2,
 	}
-	repository, err := NewAgentExecutionJobsRepository(pool, policy, 1)
+	repository, err := NewAgentExecutionJobsRepository(pool, policy, objectids.ProjectIDFromTestNumber(1))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -245,7 +246,7 @@ func admitPostgresAgentExecutionIn(
 		ChatHistory:              []byte(`[]`),
 		UserInput:                []byte(`"hello"`),
 		Tools:                    []byte(`[]`),
-		Application:              []byte(`{"id":7,"version_id":9}`),
+		Application:              []byte(`{"id":7,"version_id":"00000000-0000-0000-0000-000000000009"}`),
 		InternalTools:            []byte(`[]`),
 		StepsLimit:               &steps,
 		McpTokens:                []byte(`{}`),
@@ -267,8 +268,8 @@ func admitPostgresAgentExecutionIn(
 	}
 	request := agentexecutionapp.SubmitRequest{
 		Identity: executionapp.AdmissionIdentity{
-			TenantID: "tenant-agent", ResourceProjectID: "1",
-			ProjectionProjectID: "1", ActorID: "7",
+			TenantID: "tenant-agent", ResourceProjectID: "00000000-0000-0000-0000-000000000001",
+			ProjectionProjectID: "00000000-0000-0000-0000-000000000001", ActorID: "7",
 		},
 		IdempotencyKey:  responseID,
 		CapabilityID:    executiondomain.AgentApplicationCapability,
@@ -296,24 +297,24 @@ func seedCurrentAgentResponseGroup(
 	executionID string,
 ) {
 	t.Helper()
-	if _, err := pool.Exec(t.Context(), `
+	if _, err := pool.Exec(t.Context(), tq(`
 WITH conversation AS (
-    INSERT INTO p_1.chat_conversations (uuid, name, author_id, source, created_at)
-    VALUES ($1, 'trace', 7, 'agent', now() AT TIME ZONE 'UTC')
+    INSERT INTO p_00000000000000000000000000000001.chat_conversations (id, name, author_id, source, created_at)
+    VALUES ($1::uuid, 'trace', 7, 'agent', now() AT TIME ZONE 'UTC')
     RETURNING id
 ),
 participant AS (
-    INSERT INTO p_1.chat_participants (uuid, entity_name, entity_meta)
+    INSERT INTO p_00000000000000000000000000000001.chat_participants (uuid, entity_name, entity_meta)
     VALUES ('40000000-0000-4000-8000-000000000011', 'application',
-            '{"id":7,"project_id":1}'::jsonb)
+            '{"id":"00000000-0000-0000-0000-000000000007","project_id":"00000000-0000-0000-0000-000000000001"}'::jsonb)
     RETURNING id
 )
-INSERT INTO p_1.chat_message_group (
+INSERT INTO p_00000000000000000000000000000001.chat_message_group (
     uuid, author_participant_id, conversation_id, meta, is_streaming, task_id
 , created_at)
 SELECT $2, participant.id, conversation.id,
        jsonb_build_object('execution_generation', $3::text), TRUE, $4, now() AT TIME ZONE 'UTC'
-FROM conversation, participant`,
+FROM conversation, participant`),
 		conversationID,
 		responseID,
 		clientGeneration,
@@ -388,23 +389,23 @@ func TestPostgresCurrentAgentTraceRecordsToolCallsForAnalytics(t *testing.T) {
 
 	var (
 		rows        int64
-		projectID   int64
+		projectID   string
 		source      string
 		toolName    string
 		toolkitName string
 		toolkitType string
-		toolkitID   *int64
+		toolkitID   *string
 		durationMS  float64
 		executionID string
 	)
 	if err := pool.QueryRow(t.Context(), `
 SELECT count(*),
-       max(project_id),
+       max(project_id::text),
        max(source),
        max(tool_name),
        max(toolkit_name),
        max(toolkit_type),
-       max(toolkit_id),
+       max(toolkit_id::text),
        max(EXTRACT(EPOCH FROM (finished_at - started_at)) * 1000),
        max(execution_id)
 FROM elitea_runtime.tool_call_records
@@ -417,8 +418,8 @@ WHERE source = 'agent_turn' AND tool_name = 'list_issues'`).Scan(
 	if rows != 1 {
 		t.Fatalf("a re-projected tool call must be ONE record, got %d", rows)
 	}
-	if projectID != 1 || source != "agent_turn" || toolName != "list_issues" {
-		t.Fatalf("record identity: project=%d source=%q tool=%q", projectID, source, toolName)
+	if projectID != "00000000-0000-0000-0000-000000000001" || source != "agent_turn" || toolName != "list_issues" {
+		t.Fatalf("record identity: project=%s source=%q tool=%q", projectID, source, toolName)
 	}
 	if toolkitName != "GitHub" || toolkitType != "github" {
 		t.Fatalf("the toolkit the producer KNEW was not recorded: name=%q type=%q", toolkitName, toolkitType)
@@ -426,7 +427,7 @@ WHERE source = 'agent_turn' AND tool_name = 'list_issues'`).Scan(
 	if toolkitID != nil {
 		// The worker's tool metadata carries a toolkit name and type and no id.
 		// Storing a resolved id here would be a guess presented as a fact.
-		t.Fatalf("toolkit_id must stay NULL for an agent turn, got %d", *toolkitID)
+		t.Fatalf("toolkit_id must stay NULL for an agent turn, got %s", *toolkitID)
 	}
 	if durationMS < 700 || durationMS > 800 {
 		t.Fatalf("the second projection must settle the duration, got %.1fms", durationMS)
@@ -463,17 +464,17 @@ func TestPostgresCurrentAgentTraceRecordsTheWorkersToolkitID(t *testing.T) {
 	started := time.Now().UTC().Add(-time.Minute).Format(time.RFC3339Nano)
 	projectCurrentAgentFrame(t, store, projector, currentAgentPartialFrame(
 		admitted.ExecutionID, conversationID, responseID, clientGeneration, fmt.Sprintf(`{
-  "tool_calls":{"tool-gh":{"tool_name":"get_commits","tool_run_id":"tool-gh","run_id":"tool-gh","tool_inputs":{},"metadata":{},"tool_meta":{"name":"get_commits","metadata":{"toolkit_name":"my_github","toolkit_type":"github","toolkit_id":17}},"timestamp_start":%q}},
+  "tool_calls":{"tool-gh":{"tool_name":"get_commits","tool_run_id":"tool-gh","run_id":"tool-gh","tool_inputs":{},"metadata":{},"tool_meta":{"name":"get_commits","metadata":{"toolkit_name":"my_github","toolkit_type":"github","toolkit_id":"00000000-0000-0000-0000-000000000017"}},"timestamp_start":%q}},
   "thinking_steps":[]
 }`, started)))
 
 	var (
 		toolkitName string
 		toolkitType string
-		toolkitID   *int64
+		toolkitID   *string
 	)
 	if err := pool.QueryRow(t.Context(), `
-SELECT toolkit_name, toolkit_type, toolkit_id
+SELECT toolkit_name, toolkit_type, toolkit_id::text
 FROM elitea_runtime.tool_call_records
 WHERE source = 'agent_turn' AND tool_name = 'get_commits'`).Scan(
 		&toolkitName, &toolkitType, &toolkitID,
@@ -483,7 +484,7 @@ WHERE source = 'agent_turn' AND tool_name = 'get_commits'`).Scan(
 	if toolkitName != "my_github" || toolkitType != "github" {
 		t.Fatalf("toolkit = %q/%q, want my_github/github", toolkitName, toolkitType)
 	}
-	if toolkitID == nil || *toolkitID != 17 {
+	if toolkitID == nil || *toolkitID != "00000000-0000-0000-0000-000000000017" {
 		t.Fatalf("toolkit_id = %v, want the worker's 17", toolkitID)
 	}
 }
@@ -499,7 +500,7 @@ func projectCurrentAgentFrame(
 		context.Background(),
 		pgx.TxOptions{IsoLevel: pgx.ReadCommitted, AccessMode: pgx.ReadWrite},
 		func(tx sqlExecutor) error {
-			return projector.projectAgentTraceDelta(t.Context(), tx, 1, frame)
+			return projector.projectAgentTraceDelta(t.Context(), tx, objectids.ProjectIDFromTestNumber(1), frame)
 		},
 	); err != nil {
 		t.Fatal(err)

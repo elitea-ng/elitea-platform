@@ -38,7 +38,7 @@ fn settings_with_authority(
         "azure_search_configuration": {
             "configuration_type": "azure_search",
             "configuration_uuid": "config-fixture",
-            "configuration_project_id": 7,
+            "configuration_project_id": "00000000-0000-0000-0000-000000000007",
             "endpoint": endpoint,
             "api_base": null,
             "api_key": api_key

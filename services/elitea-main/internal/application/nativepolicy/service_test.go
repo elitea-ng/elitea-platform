@@ -35,14 +35,15 @@ func TestPolicyCachesForTTLAndInvalidates(t *testing.T) {
 	if _, err := svc.Policy(ctx); err != nil {
 		t.Fatal(err)
 	}
-	loader.policy.MinClientVersion = "2.0.0"
+	loader.policy.MinClientVersion = "2.5.0"
 	got, _ := svc.Policy(ctx)
-	if got.MinClientVersion != "" || loader.calls != 1 {
+	// The default minimum is the contract minimum (ADR-0068), not empty.
+	if got.MinClientVersion != "2.0.0" || loader.calls != 1 {
 		t.Fatalf("within TTL the cached value is served: got %q after %d loads", got.MinClientVersion, loader.calls)
 	}
 	now = now.Add(CacheTTL)
 	got, _ = svc.Policy(ctx)
-	if got.MinClientVersion != "2.0.0" || loader.calls != 2 {
+	if got.MinClientVersion != "2.5.0" || loader.calls != 2 {
 		t.Fatalf("after TTL the store is read: got %q after %d loads", got.MinClientVersion, loader.calls)
 	}
 	loader.policy.MinClientVersion = "3.0.0"
@@ -259,5 +260,35 @@ func TestAnMCPClientHasNoAppMinimum(t *testing.T) {
 	}
 	if _, mins, err := svc.Minimums(t.Context()); err != nil || len(mins) != 1 || mins["ai.elitea.desktop"] != "1.5.0" {
 		t.Fatalf("Minimums = %v, %v", mins, err)
+	}
+}
+
+// A deployment that saved a minimum below client contract 2.0 (1.0.0, or
+// nothing) is read back, and published in the discovery document and the token
+// response, as the contract minimum: what the admin screen shows is what the
+// 426 gate enforces.
+func TestASavedMinimumBelowTheContractReadsBackAsTheContractMinimum(t *testing.T) {
+	for _, values := range []platformconfig.Values{
+		{platformconfig.KeyNativeMinClientVersion: "1.0.0"},
+		{},
+	} {
+		policy := platformconfig.NativeClientPolicyFromValues(values)
+		svc := NewWithLoader((&fakeLoader{policy: policy}).load, fakeClients{{ClientID: "ai.elitea.ios", Enabled: true}})
+		ctx := context.Background()
+		read, err := svc.Policy(ctx)
+		if err != nil || read.MinClientVersion != "2.0.0" {
+			t.Fatalf("policy minimum = %q, %v; want 2.0.0", read.MinClientVersion, err)
+		}
+		public, minimums, err := svc.Minimums(ctx)
+		if err != nil || public.MinClientVersion != "2.0.0" || minimums["ai.elitea.ios"] != "2.0.0" {
+			t.Fatalf("discovery = %q %v, %v; want 2.0.0 everywhere", public.MinClientVersion, minimums, err)
+		}
+		body := map[string]any{}
+		if err := svc.Decorate(ctx, "ai.elitea.ios", "ios", body); err != nil {
+			t.Fatal(err)
+		}
+		if got := body["client_policy"].(platformconfig.NativeClientPolicy).MinClientVersion; got != "2.0.0" {
+			t.Fatalf("token response minimum = %q, want 2.0.0", got)
+		}
 	}
 }

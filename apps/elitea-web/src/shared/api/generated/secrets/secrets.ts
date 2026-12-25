@@ -138,7 +138,7 @@ export type listSecretsResponse =
 
 export const getListSecretsUrl = (
   mode: "default" | "administration",
-  projectID: number,
+  projectID: string,
 ) => {
   return `/secrets/secrets/${mode}/${projectID}`;
 };
@@ -149,7 +149,7 @@ export const getListSecretsUrl = (
  */
 export const listSecrets = async (
   mode: "default" | "administration",
-  projectID: number,
+  projectID: string,
   options?: Parameters<typeof eliteaFetch>[1],
 ): Promise<listSecretsResponse> => {
   return eliteaFetch<listSecretsResponse>(getListSecretsUrl(mode, projectID), {
@@ -160,7 +160,7 @@ export const listSecrets = async (
 
 export const getListSecretsQueryKey = (
   mode: "default" | "administration",
-  projectID: number,
+  projectID: string,
 ) => {
   return [`/secrets/secrets/${mode}/${projectID}`] as const;
 };
@@ -170,7 +170,7 @@ export const getListSecretsQueryOptions = <
   TError = N401Response | N403Response | SecretsModeErrorResponse,
 >(
   mode: "default" | "administration",
-  projectID: number,
+  projectID: string,
   options?: {
     query?: Partial<
       UseQueryOptions<Awaited<ReturnType<typeof listSecrets>>, TError, TData>
@@ -214,7 +214,7 @@ export function useListSecrets<
   TError = N401Response | N403Response | SecretsModeErrorResponse,
 >(
   mode: "default" | "administration",
-  projectID: number,
+  projectID: string,
   options: {
     query: Partial<
       UseQueryOptions<Awaited<ReturnType<typeof listSecrets>>, TError, TData>
@@ -238,7 +238,7 @@ export function useListSecrets<
   TError = N401Response | N403Response | SecretsModeErrorResponse,
 >(
   mode: "default" | "administration",
-  projectID: number,
+  projectID: string,
   options?: {
     query?: Partial<
       UseQueryOptions<Awaited<ReturnType<typeof listSecrets>>, TError, TData>
@@ -262,7 +262,7 @@ export function useListSecrets<
   TError = N401Response | N403Response | SecretsModeErrorResponse,
 >(
   mode: "default" | "administration",
-  projectID: number,
+  projectID: string,
   options?: {
     query?: Partial<
       UseQueryOptions<Awaited<ReturnType<typeof listSecrets>>, TError, TData>
@@ -282,7 +282,7 @@ export function useListSecrets<
   TError = N401Response | N403Response | SecretsModeErrorResponse,
 >(
   mode: "default" | "administration",
-  projectID: number,
+  projectID: string,
   options?: {
     query?: Partial<
       UseQueryOptions<Awaited<ReturnType<typeof listSecrets>>, TError, TData>
@@ -357,7 +357,7 @@ export type createSecretResponse =
 
 export const getCreateSecretUrl = (
   mode: "default" | "administration",
-  projectID: number,
+  projectID: string,
 ) => {
   return `/secrets/secrets/${mode}/${projectID}`;
 };
@@ -368,7 +368,7 @@ export const getCreateSecretUrl = (
  */
 export const createSecret = async (
   mode: "default" | "administration",
-  projectID: number,
+  projectID: string,
   secretCreateRequest: SecretCreateRequest,
   options?: Parameters<typeof eliteaFetch>[1],
 ): Promise<createSecretResponse> => {
@@ -409,7 +409,7 @@ export const createSecret = async (
 
 export const getCreateSecretQueryKey = (
   mode: "default" | "administration",
-  projectID: number,
+  projectID: string,
   secretCreateRequest?: SecretCreateRequest,
 ) => {
   return [
@@ -430,7 +430,7 @@ export const getCreateSecretQueryOptions = <
     | ErrorResponse,
 >(
   mode: "default" | "administration",
-  projectID: number,
+  projectID: string,
   secretCreateRequest: SecretCreateRequest,
   options?: {
     query?: Partial<
@@ -491,7 +491,7 @@ export function useCreateSecret<
     | ErrorResponse,
 >(
   mode: "default" | "administration",
-  projectID: number,
+  projectID: string,
   secretCreateRequest: SecretCreateRequest,
   options: {
     query: Partial<
@@ -522,7 +522,7 @@ export function useCreateSecret<
     | ErrorResponse,
 >(
   mode: "default" | "administration",
-  projectID: number,
+  projectID: string,
   secretCreateRequest: SecretCreateRequest,
   options?: {
     query?: Partial<
@@ -553,7 +553,7 @@ export function useCreateSecret<
     | ErrorResponse,
 >(
   mode: "default" | "administration",
-  projectID: number,
+  projectID: string,
   secretCreateRequest: SecretCreateRequest,
   options?: {
     query?: Partial<
@@ -580,7 +580,7 @@ export function useCreateSecret<
     | ErrorResponse,
 >(
   mode: "default" | "administration",
-  projectID: number,
+  projectID: string,
   secretCreateRequest: SecretCreateRequest,
   options?: {
     query?: Partial<
@@ -649,7 +649,7 @@ export type showSecretResponse =
 
 export const getShowSecretUrl = (
   mode: "default" | "administration",
-  projectID: number,
+  projectID: string,
   name: string,
 ) => {
   return `/secrets/secret/${mode}/${projectID}/${name}`;
@@ -661,7 +661,7 @@ export const getShowSecretUrl = (
  */
 export const showSecret = async (
   mode: "default" | "administration",
-  projectID: number,
+  projectID: string,
   name: string,
   options?: Parameters<typeof eliteaFetch>[1],
 ): Promise<showSecretResponse> => {
@@ -676,7 +676,7 @@ export const showSecret = async (
 
 export const getShowSecretQueryKey = (
   mode: "default" | "administration",
-  projectID: number,
+  projectID: string,
   name: string,
 ) => {
   return [`/secrets/secret/${mode}/${projectID}/${name}`] as const;
@@ -687,7 +687,7 @@ export const getShowSecretQueryOptions = <
   TError = N401Response | N403Response | SecretsModeErrorResponse,
 >(
   mode: "default" | "administration",
-  projectID: number,
+  projectID: string,
   name: string,
   options?: {
     query?: Partial<
@@ -734,7 +734,7 @@ export function useShowSecret<
   TError = N401Response | N403Response | SecretsModeErrorResponse,
 >(
   mode: "default" | "administration",
-  projectID: number,
+  projectID: string,
   name: string,
   options: {
     query: Partial<
@@ -759,7 +759,7 @@ export function useShowSecret<
   TError = N401Response | N403Response | SecretsModeErrorResponse,
 >(
   mode: "default" | "administration",
-  projectID: number,
+  projectID: string,
   name: string,
   options?: {
     query?: Partial<
@@ -784,7 +784,7 @@ export function useShowSecret<
   TError = N401Response | N403Response | SecretsModeErrorResponse,
 >(
   mode: "default" | "administration",
-  projectID: number,
+  projectID: string,
   name: string,
   options?: {
     query?: Partial<
@@ -805,7 +805,7 @@ export function useShowSecret<
   TError = N401Response | N403Response | SecretsModeErrorResponse,
 >(
   mode: "default" | "administration",
-  projectID: number,
+  projectID: string,
   name: string,
   options?: {
     query?: Partial<
@@ -887,7 +887,7 @@ export type createSecretInModeResponse =
 
 export const getCreateSecretInModeUrl = (
   mode: "default" | "administration",
-  projectID: number,
+  projectID: string,
   name: string,
 ) => {
   return `/secrets/secret/${mode}/${projectID}/${name}`;
@@ -899,7 +899,7 @@ export const getCreateSecretInModeUrl = (
  */
 export const createSecretInMode = async (
   mode: "default" | "administration",
-  projectID: number,
+  projectID: string,
   name: string,
   adminSecretCreateRequest: AdminSecretCreateRequest,
   options?: Parameters<typeof eliteaFetch>[1],
@@ -941,7 +941,7 @@ export const createSecretInMode = async (
 
 export const getCreateSecretInModeQueryKey = (
   mode: "default" | "administration",
-  projectID: number,
+  projectID: string,
   name: string,
   adminSecretCreateRequest?: AdminSecretCreateRequest,
 ) => {
@@ -962,7 +962,7 @@ export const getCreateSecretInModeQueryOptions = <
     | ErrorResponse,
 >(
   mode: "default" | "administration",
-  projectID: number,
+  projectID: string,
   name: string,
   adminSecretCreateRequest: AdminSecretCreateRequest,
   options?: {
@@ -1033,7 +1033,7 @@ export function useCreateSecretInMode<
     | ErrorResponse,
 >(
   mode: "default" | "administration",
-  projectID: number,
+  projectID: string,
   name: string,
   adminSecretCreateRequest: AdminSecretCreateRequest,
   options: {
@@ -1068,7 +1068,7 @@ export function useCreateSecretInMode<
     | ErrorResponse,
 >(
   mode: "default" | "administration",
-  projectID: number,
+  projectID: string,
   name: string,
   adminSecretCreateRequest: AdminSecretCreateRequest,
   options?: {
@@ -1103,7 +1103,7 @@ export function useCreateSecretInMode<
     | ErrorResponse,
 >(
   mode: "default" | "administration",
-  projectID: number,
+  projectID: string,
   name: string,
   adminSecretCreateRequest: AdminSecretCreateRequest,
   options?: {
@@ -1134,7 +1134,7 @@ export function useCreateSecretInMode<
     | ErrorResponse,
 >(
   mode: "default" | "administration",
-  projectID: number,
+  projectID: string,
   name: string,
   adminSecretCreateRequest: AdminSecretCreateRequest,
   options?: {
@@ -1215,7 +1215,7 @@ export type updateSecretResponse =
 
 export const getUpdateSecretUrl = (
   mode: "default" | "administration",
-  projectID: number,
+  projectID: string,
   name: string,
 ) => {
   return `/secrets/secret/${mode}/${projectID}/${name}`;
@@ -1228,7 +1228,7 @@ export const getUpdateSecretUrl = (
  */
 export const updateSecret = async (
   mode: "default" | "administration",
-  projectID: number,
+  projectID: string,
   name: string,
   secretUpdateRequestAdminSecretUpdateRequest:
     SecretUpdateRequest | AdminSecretUpdateRequest,
@@ -1271,7 +1271,7 @@ export const updateSecret = async (
 
 export const getUpdateSecretQueryKey = (
   mode: "default" | "administration",
-  projectID: number,
+  projectID: string,
   name: string,
   secretUpdateRequestAdminSecretUpdateRequest?:
     SecretUpdateRequest | AdminSecretUpdateRequest,
@@ -1288,7 +1288,7 @@ export const getUpdateSecretQueryOptions = <
   TError = SecretsModeErrorResponse | N401Response | N403Response,
 >(
   mode: "default" | "administration",
-  projectID: number,
+  projectID: string,
   name: string,
   secretUpdateRequestAdminSecretUpdateRequest:
     SecretUpdateRequest | AdminSecretUpdateRequest,
@@ -1350,7 +1350,7 @@ export function useUpdateSecret<
   TError = SecretsModeErrorResponse | N401Response | N403Response,
 >(
   mode: "default" | "administration",
-  projectID: number,
+  projectID: string,
   name: string,
   secretUpdateRequestAdminSecretUpdateRequest:
     SecretUpdateRequest | AdminSecretUpdateRequest,
@@ -1377,7 +1377,7 @@ export function useUpdateSecret<
   TError = SecretsModeErrorResponse | N401Response | N403Response,
 >(
   mode: "default" | "administration",
-  projectID: number,
+  projectID: string,
   name: string,
   secretUpdateRequestAdminSecretUpdateRequest:
     SecretUpdateRequest | AdminSecretUpdateRequest,
@@ -1404,7 +1404,7 @@ export function useUpdateSecret<
   TError = SecretsModeErrorResponse | N401Response | N403Response,
 >(
   mode: "default" | "administration",
-  projectID: number,
+  projectID: string,
   name: string,
   secretUpdateRequestAdminSecretUpdateRequest:
     SecretUpdateRequest | AdminSecretUpdateRequest,
@@ -1427,7 +1427,7 @@ export function useUpdateSecret<
   TError = SecretsModeErrorResponse | N401Response | N403Response,
 >(
   mode: "default" | "administration",
-  projectID: number,
+  projectID: string,
   name: string,
   secretUpdateRequestAdminSecretUpdateRequest:
     SecretUpdateRequest | AdminSecretUpdateRequest,
@@ -1499,7 +1499,7 @@ export type deleteSecretResponse =
 
 export const getDeleteSecretUrl = (
   mode: "default" | "administration",
-  projectID: number,
+  projectID: string,
   name: string,
 ) => {
   return `/secrets/secret/${mode}/${projectID}/${name}`;
@@ -1511,7 +1511,7 @@ export const getDeleteSecretUrl = (
  */
 export const deleteSecret = async (
   mode: "default" | "administration",
-  projectID: number,
+  projectID: string,
   name: string,
   options?: Parameters<typeof eliteaFetch>[1],
 ): Promise<deleteSecretResponse> => {
@@ -1526,7 +1526,7 @@ export const deleteSecret = async (
 
 export const getDeleteSecretQueryKey = (
   mode: "default" | "administration",
-  projectID: number,
+  projectID: string,
   name: string,
 ) => {
   return ["DELETE", `/secrets/secret/${mode}/${projectID}/${name}`] as const;
@@ -1537,7 +1537,7 @@ export const getDeleteSecretQueryOptions = <
   TError = N401Response | N403Response | SecretsModeErrorResponse,
 >(
   mode: "default" | "administration",
-  projectID: number,
+  projectID: string,
   name: string,
   options?: {
     query?: Partial<
@@ -1584,7 +1584,7 @@ export function useDeleteSecret<
   TError = N401Response | N403Response | SecretsModeErrorResponse,
 >(
   mode: "default" | "administration",
-  projectID: number,
+  projectID: string,
   name: string,
   options: {
     query: Partial<
@@ -1609,7 +1609,7 @@ export function useDeleteSecret<
   TError = N401Response | N403Response | SecretsModeErrorResponse,
 >(
   mode: "default" | "administration",
-  projectID: number,
+  projectID: string,
   name: string,
   options?: {
     query?: Partial<
@@ -1634,7 +1634,7 @@ export function useDeleteSecret<
   TError = N401Response | N403Response | SecretsModeErrorResponse,
 >(
   mode: "default" | "administration",
-  projectID: number,
+  projectID: string,
   name: string,
   options?: {
     query?: Partial<
@@ -1655,7 +1655,7 @@ export function useDeleteSecret<
   TError = N401Response | N403Response | SecretsModeErrorResponse,
 >(
   mode: "default" | "administration",
-  projectID: number,
+  projectID: string,
   name: string,
   options?: {
     query?: Partial<
@@ -1730,7 +1730,7 @@ export type hideSecretResponse =
 
 export const getHideSecretUrl = (
   mode: "default" | "administration",
-  projectID: number,
+  projectID: string,
   name: string,
 ) => {
   return `/secrets/hide/${mode}/${projectID}/${name}`;
@@ -1743,7 +1743,7 @@ export const getHideSecretUrl = (
  */
 export const hideSecret = async (
   mode: "default" | "administration",
-  projectID: number,
+  projectID: string,
   name: string,
   options?: Parameters<typeof eliteaFetch>[1],
 ): Promise<hideSecretResponse> => {
@@ -1758,7 +1758,7 @@ export const hideSecret = async (
 
 export const getHideSecretQueryKey = (
   mode: "default" | "administration",
-  projectID: number,
+  projectID: string,
   name: string,
 ) => {
   return ["POST", `/secrets/hide/${mode}/${projectID}/${name}`] as const;
@@ -1773,7 +1773,7 @@ export const getHideSecretQueryOptions = <
     | SecretsModeErrorResponse,
 >(
   mode: "default" | "administration",
-  projectID: number,
+  projectID: string,
   name: string,
   options?: {
     query?: Partial<
@@ -1824,7 +1824,7 @@ export function useHideSecret<
     | SecretsModeErrorResponse,
 >(
   mode: "default" | "administration",
-  projectID: number,
+  projectID: string,
   name: string,
   options: {
     query: Partial<
@@ -1853,7 +1853,7 @@ export function useHideSecret<
     | SecretsModeErrorResponse,
 >(
   mode: "default" | "administration",
-  projectID: number,
+  projectID: string,
   name: string,
   options?: {
     query?: Partial<
@@ -1882,7 +1882,7 @@ export function useHideSecret<
     | SecretsModeErrorResponse,
 >(
   mode: "default" | "administration",
-  projectID: number,
+  projectID: string,
   name: string,
   options?: {
     query?: Partial<
@@ -1907,7 +1907,7 @@ export function useHideSecret<
     | SecretsModeErrorResponse,
 >(
   mode: "default" | "administration",
-  projectID: number,
+  projectID: string,
   name: string,
   options?: {
     query?: Partial<
@@ -1970,7 +1970,7 @@ export type showSecretWithoutModeResponse =
   showSecretWithoutModeResponseSuccess | showSecretWithoutModeResponseError;
 
 export const getShowSecretWithoutModeUrl = (
-  projectID: number,
+  projectID: string,
   name: string,
 ) => {
   return `/secrets/secret/${projectID}/${name}`;
@@ -1981,7 +1981,7 @@ export const getShowSecretWithoutModeUrl = (
  * @summary Read one secret — the mode-less legacy form
  */
 export const showSecretWithoutMode = async (
-  projectID: number,
+  projectID: string,
   name: string,
   options?: Parameters<typeof eliteaFetch>[1],
 ): Promise<showSecretWithoutModeResponse> => {
@@ -1995,7 +1995,7 @@ export const showSecretWithoutMode = async (
 };
 
 export const getShowSecretWithoutModeQueryKey = (
-  projectID: number,
+  projectID: string,
   name: string,
 ) => {
   return [`/secrets/secret/${projectID}/${name}`] as const;
@@ -2005,7 +2005,7 @@ export const getShowSecretWithoutModeQueryOptions = <
   TData = Awaited<ReturnType<typeof showSecretWithoutMode>>,
   TError = N401Response | N403Response | N404Response,
 >(
-  projectID: number,
+  projectID: string,
   name: string,
   options?: {
     query?: Partial<
@@ -2054,7 +2054,7 @@ export function useShowSecretWithoutMode<
   TData = Awaited<ReturnType<typeof showSecretWithoutMode>>,
   TError = N401Response | N403Response | N404Response,
 >(
-  projectID: number,
+  projectID: string,
   name: string,
   options: {
     query: Partial<
@@ -2082,7 +2082,7 @@ export function useShowSecretWithoutMode<
   TData = Awaited<ReturnType<typeof showSecretWithoutMode>>,
   TError = N401Response | N403Response | N404Response,
 >(
-  projectID: number,
+  projectID: string,
   name: string,
   options?: {
     query?: Partial<
@@ -2110,7 +2110,7 @@ export function useShowSecretWithoutMode<
   TData = Awaited<ReturnType<typeof showSecretWithoutMode>>,
   TError = N401Response | N403Response | N404Response,
 >(
-  projectID: number,
+  projectID: string,
   name: string,
   options?: {
     query?: Partial<
@@ -2134,7 +2134,7 @@ export function useShowSecretWithoutMode<
   TData = Awaited<ReturnType<typeof showSecretWithoutMode>>,
   TError = N401Response | N403Response | N404Response,
 >(
-  projectID: number,
+  projectID: string,
   name: string,
   options?: {
     query?: Partial<

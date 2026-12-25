@@ -35,18 +35,19 @@ const (
 
 var (
 	exportTemplate string
-	exportDBSeq    atomic.Uint64
+	// preSwitchExportTemplate is the catalog before the switch to GUIDs: the
+	// admin audit chain '0' is open and holds only what a test writes. The
+	// tests of that chain (its export, checkpoints, breaks and re-anchor) run
+	// on it; on the converted catalog '0' is closed and the switch's two
+	// events lead the chain of the nil GUID.
+	preSwitchExportTemplate string
+	exportDBSeq             atomic.Uint64
 )
 
 func TestMain(m *testing.M) {
 	databaseURL := testpg.DSN(os.Getenv(databaseURLEnv))
 	if databaseURL == "" {
 		os.Exit(m.Run())
-	}
-	bootstrap, err := os.ReadFile(bootstrapSchema)
-	if err != nil {
-		fmt.Fprintf(os.Stderr, "read bootstrap schema: %v\n", err)
-		os.Exit(1)
 	}
 	ctx, cancel := dbtest.BuildContext(context.Background())
 	adminPool, err := pgxpool.New(ctx, databaseURL)
@@ -55,10 +56,16 @@ func TestMain(m *testing.M) {
 		cancel()
 		os.Exit(1)
 	}
-	templateName, err := dbtest.EnsureTemplate(ctx, adminPool, dbtest.Spec{
-		Files: platformmigrations.Files,
-		Seed:  string(bootstrap),
-	})
+	bootstrap, err := os.ReadFile(bootstrapSchema)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "read bootstrap schema: %v\n", err)
+		cancel()
+		os.Exit(1)
+	}
+	templateName, err := dbtest.EnsureTemplate(ctx, adminPool, dbtest.ConvertedSpec())
+	if err == nil {
+		preSwitchExportTemplate, err = dbtest.EnsureTemplate(ctx, adminPool, dbtest.Spec{Files: platformmigrations.Files, Seed: string(bootstrap)})
+	}
 	adminPool.Close()
 	cancel()
 	if err != nil {
@@ -72,6 +79,65 @@ func TestMain(m *testing.M) {
 func newExportPool(t *testing.T) *pgxpool.Pool {
 	t.Helper()
 	return newExportPoolFrom(t, exportTemplate)
+}
+
+// newPreSwitchExportPool is a database before the switch (see
+// preSwitchExportTemplate).
+func newPreSwitchExportPool(t *testing.T) *pgxpool.Pool {
+	t.Helper()
+	pool := newExportPoolFrom(t, preSwitchExportTemplate)
+	retypeExportProjectColumns(t, pool)
+	return pool
+}
+
+// retypeExportProjectColumns gives the export tables the project columns of
+// the relay of this release (GUIDs), on a catalog that was built before the
+// switch: the tables are empty or hold no project, so the numbers go to NULL.
+// The tests on such a catalog are about the admin audit chain and the
+// positions, which do not name a project.
+func retypeExportProjectColumns(t *testing.T, pool *pgxpool.Pool) {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+	defer cancel()
+	for _, c := range []struct{ table, column, from, to string }{
+		{"audit_export_sinks", "project_id", "bigint", "uuid"},
+		{"audit_export_sinks", "filter_projects", "bigint[]", "uuid[]"},
+		{"audit_export_dead_letters", "project_id", "bigint", "uuid"},
+		{"run_step_heads", "project_id", "bigint", "uuid"},
+		{"security_signal_windows", "project_id", "bigint", "uuid"},
+	} {
+		if c.table == "security_signal_windows" {
+			// The checks of the number go with it.
+			if _, err := pool.Exec(ctx, `
+DO $$ DECLARE c record; BEGIN
+  FOR c IN SELECT conname FROM pg_constraint WHERE conrelid = 'elitea_runtime.security_signal_windows'::regclass
+              AND contype = 'c' AND pg_get_constraintdef(oid) ~ 'project_id (>|<|=)' LOOP
+    EXECUTE format('ALTER TABLE elitea_runtime.security_signal_windows DROP CONSTRAINT %I', c.conname);
+  END LOOP;
+END $$`); err != nil {
+				t.Fatalf("drop the number checks of the windows: %v", err)
+			}
+			// The platform window of a new row has no project: NULL.
+			if _, err := pool.Exec(ctx, `ALTER TABLE elitea_runtime.security_signal_windows ALTER COLUMN project_id DROP NOT NULL`); err != nil {
+				t.Fatalf("let the window project be empty: %v", err)
+			}
+		}
+		if c.table == "run_step_heads" {
+			// The column has a check on the number, and no head is kept.
+			if _, err := pool.Exec(ctx, `ALTER TABLE elitea_runtime.run_step_heads DROP CONSTRAINT IF EXISTS run_step_heads_project_id_check`); err != nil {
+				t.Fatalf("drop the number check: %v", err)
+			}
+		}
+		if _, err := pool.Exec(ctx, fmt.Sprintf(`
+DO $$ BEGIN
+  IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = 'elitea_runtime' AND table_name = '%[1]s'
+                AND column_name = '%[2]s' AND data_type = '%[3]s') THEN
+    ALTER TABLE elitea_runtime.%[1]s ALTER COLUMN %[2]s TYPE %[4]s USING NULL;
+  END IF;
+END $$`, c.table, c.column, map[string]string{"bigint": "bigint", "bigint[]": "ARRAY"}[c.from], c.to)); err != nil {
+			t.Fatalf("retype %s.%s: %v", c.table, c.column, err)
+		}
+	}
 }
 
 // newExportPoolFrom copies one template database into an isolated database.
@@ -329,7 +395,7 @@ func drainEach(t *testing.T, relay *AuditEventsRelay, sinks []recordSink, want i
 }
 
 func TestAuditEventsRelayStartsAtNewestRowAndDeliversNewOnes(t *testing.T) {
-	pool := newExportPool(t)
+	pool := newPreSwitchExportPool(t)
 	// A transaction open elsewhere, with an xid, holds the snapshot xmin
 	// below the history rows. A start position taken from xmin alone would
 	// then replay them; CI hit exactly this through other packages' tests.
@@ -337,6 +403,8 @@ func TestAuditEventsRelayStartsAtNewestRowAndDeliversNewOnes(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// A failed assertion must not leave it open: the pool could not close.
+	t.Cleanup(func() { _ = older.Rollback(context.Background()) })
 	if _, err := older.Exec(context.Background(), `SELECT pg_current_xact_id()`); err != nil {
 		t.Fatal(err)
 	}
@@ -496,8 +564,20 @@ VALUES (clock_timestamp(), $1, $2, 'api', 'PUT /x', false) RETURNING id`, userID
 	}
 }
 
+// switchEvents counts the admin audit events a converted catalogue starts
+// with: the switch's closing and opening events of the chain.
+func switchEvents(t *testing.T, pool *pgxpool.Pool) int {
+	t.Helper()
+	var n int
+	if err := pool.QueryRow(context.Background(), `SELECT count(*) FROM centry.audit_events`).Scan(&n); err != nil {
+		t.Fatal(err)
+	}
+	return n
+}
+
 func TestAuditEventsRelayFromBeginningReplaysHistory(t *testing.T) {
 	pool := newExportPool(t)
+	history := switchEvents(t, pool)
 	insertAudit(t, pool, 4, time.Hour)
 	// Rows from before migration 0196 carry export_txid 0.
 	legacy := insertAudit(t, pool, 2, time.Hour)
@@ -506,8 +586,8 @@ func TestAuditEventsRelayFromBeginningReplaysHistory(t *testing.T) {
 	}
 	sink := &flakySink{}
 	relay := newRelay(t, pool, sink, func(c *AuditEventsConfig) { c.FromBeginning = true })
-	if n := drainUntil(t, relay, 6); n != 6 {
-		t.Fatalf("drain = %d, want 6", n)
+	if n := drainUntil(t, relay, 6+history); n != 6+history {
+		t.Fatalf("drain = %d, want the 6 rows and the %d of the switch", n, history)
 	}
 	if got := sink.refs(); got[0] != ref(legacy[0]) || got[1] != ref(legacy[1]) {
 		t.Fatalf("delivered = %v; rows from before 0196 come first", got)
@@ -804,6 +884,7 @@ func TestSecurityAuditRowStaysPendingUntilTheSinkAccepts(t *testing.T) {
 
 func TestAuditEventsBacklogCountsFromTheSlowestSink(t *testing.T) {
 	pool := newExportPool(t)
+	history := switchEvents(t, pool)
 	metrics := NewMetrics()
 	monitor := Monitor{DB: pool, Metrics: metrics}
 	backlog := func() string {
@@ -826,8 +907,8 @@ func TestAuditEventsBacklogCountsFromTheSlowestSink(t *testing.T) {
 	fast, slow := &flakySink{name: "otlp"}, &flakySink{name: "webhook", down: true}
 	relay := newRelay(t, pool, fast, func(c *AuditEventsConfig) { c.Sinks = []Sink{fast, slow}; c.FromBeginning = true })
 	_, _ = relay.Drain(context.Background())
-	if got := backlog(); got != "3" {
-		t.Fatalf("backlog = %s, want the slow sink's 3", got)
+	if got, want := backlog(), strconv.Itoa(3+history); got != want {
+		t.Fatalf("backlog = %s, want the slow sink's %s (3 rows and the %d of the switch)", got, want, history)
 	}
 }
 

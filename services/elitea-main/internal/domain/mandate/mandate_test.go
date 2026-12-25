@@ -7,6 +7,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 type ttl time.Duration
@@ -22,7 +24,7 @@ var testNow = time.Date(2026, 10, 26, 12, 0, 0, 0, time.UTC)
 
 func autonomousRequest() Request {
 	return Request{
-		TenantProjectID: 7, Kind: KindAutonomous, AgentBindingID: testBindingID,
+		TenantProjectID: objectids.ProjectIDFromTestNumber(7), Kind: KindAutonomous, AgentBindingID: testBindingID,
 		OperationScopes: []string{"github.issues.read"}, ExpiresAt: testNow.Add(time.Hour),
 	}
 }
@@ -241,7 +243,7 @@ func TestCheckDelegation(t *testing.T) {
 		t.Fatalf("same tenant and binding: %v", err)
 	}
 	bad := map[string]func(*Delegation){
-		"other tenant":  func(d *Delegation) { d.TenantProjectID++ },
+		"other tenant":  func(d *Delegation) { d.TenantProjectID = objectids.ProjectIDFromTestNumber(8) },
 		"other binding": func(d *Delegation) { d.AgentBindingID = testMandateID },
 		"other id":      func(d *Delegation) { d.ID = testMandateID },
 		"revoked":       func(d *Delegation) { d.State = StateRevoked },

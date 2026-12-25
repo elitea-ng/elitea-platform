@@ -153,20 +153,20 @@ func (h *Handler) Trigger(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if h.pool == nil {
-		record(http.StatusServiceUnavailable, 0, 0, 0, "no database on this deployment")
+		record(http.StatusServiceUnavailable, objectids.ProjectID{}, 0, objectids.ApplicationVersionID{}, "no database on this deployment")
 		writeError(w, http.StatusServiceUnavailable, "triggers are not available on this deployment")
 		return
 	}
-	schema, err := tenantschema.Quote(projectIDText)
-	if err != nil {
-		record(http.StatusUnauthorized, 0, 0, 0, "malformed project id")
+	projectID, ok := objectids.Param[objectids.ProjectID](projectIDText)
+	if !ok {
+		record(http.StatusUnauthorized, objectids.ProjectID{}, 0, objectids.ApplicationVersionID{}, "malformed project id")
 		signalRefusalPresented(r, SignalReasonProjectIDMalformed)
 		writeError(w, http.StatusUnauthorized, refusal)
 		return
 	}
-	projectID, err := objectids.ParseProjectID(projectIDText)
-	if err != nil || !projectID.Valid() {
-		record(http.StatusUnauthorized, 0, 0, 0, "malformed project id")
+	schema, err := tenantschema.Quote(projectID.String())
+	if err != nil {
+		record(http.StatusUnauthorized, objectids.ProjectID{}, 0, objectids.ApplicationVersionID{}, "malformed project id")
 		signalRefusalPresented(r, SignalReasonProjectIDMalformed)
 		writeError(w, http.StatusUnauthorized, refusal)
 		return
@@ -188,7 +188,7 @@ func (h *Handler) Trigger(w http.ResponseWriter, r *http.Request) {
 	// GitHub call before the row that says so was even looked up.
 	raw, err := readInboundRaw(r)
 	if err != nil {
-		record(http.StatusRequestEntityTooLarge, projectID, 0, 0, "body too large")
+		record(http.StatusRequestEntityTooLarge, projectID, 0, objectids.ApplicationVersionID{}, "body too large")
 		writeError(w, http.StatusRequestEntityTooLarge, "the request body is too large")
 		return
 	}
@@ -205,14 +205,14 @@ func (h *Handler) Trigger(w http.ResponseWriter, r *http.Request) {
 		// digest to compare against — and it is not an oracle for the SECRET,
 		// only for whether a 32-hex token id exists at all, which an attacker
 		// would have to guess 128 bits to reach.
-		record(http.StatusUnauthorized, projectID, 0, 0, "no such trigger")
+		record(http.StatusUnauthorized, projectID, 0, objectids.ApplicationVersionID{}, "no such trigger")
 		// The platform partition: no row resolved the project.
 		signalRefusalPresented(r, SignalReasonTriggerUnknown)
 		writeError(w, http.StatusUnauthorized, refusal)
 		return
 	case err != nil:
 		h.log().Error("pipelinetriggers: inbound lookup failed", "err", err)
-		record(http.StatusServiceUnavailable, projectID, 0, 0, "trigger lookup failed")
+		record(http.StatusServiceUnavailable, projectID, 0, objectids.ApplicationVersionID{}, "trigger lookup failed")
 		writeError(w, http.StatusServiceUnavailable, "this trigger could not be checked")
 		return
 	}
@@ -422,7 +422,7 @@ func (h *Handler) serveInbound(w http.ResponseWriter, r *http.Request, call inbo
 			// caller has proved it holds this exact signed delivery, so
 			// handing back the run it started is no disclosure.
 			versionID := previous.VersionID
-			if versionID == 0 {
+			if versionID.IsZero() {
 				versionID = trigger.VersionID
 			}
 			call.note.repeated()
@@ -690,7 +690,7 @@ func writeAccepted(w http.ResponseWriter, projectID objectids.ProjectID, outcome
 // built here rather than being hardcoded in the spec description so that the
 // two cannot drift.
 func EventsURL(projectID objectids.ProjectID, executionID string) string {
-	return fmt.Sprintf("/api/v2/executions/%d/%s/events", projectID, executionID)
+	return fmt.Sprintf("/api/v2/executions/%s/%s/events", projectID, executionID)
 }
 
 // presentedSecret reads the credential from the five accepted carriers.
@@ -900,14 +900,14 @@ func (h *Handler) recordInbound(
 		IsError:    status >= http.StatusBadRequest,
 		EntityType: entityType,
 	}
-	if projectID > 0 {
-		event.ProjectID = audit.ID(projectID)
+	if projectID.Valid() {
+		event.ProjectID = &projectID
 	}
 	if userID > 0 {
 		event.UserID = audit.ID(userID)
 	}
-	if versionID > 0 {
-		event.EntityID = audit.ID(versionID.Int64())
+	if versionID.Valid() {
+		event.EntityGUID = audit.GUID(versionID)
 	}
 	h.recorder.Record(r.Context(), event)
 }

@@ -118,9 +118,9 @@ describe('toPipelineToolEntries', () => {
     expect(mcpEntry.online).toBe(false);
 
     const agentEntry = only(toPipelineToolEntries([
-      { id: 11, type: 'application', name: 'Researcher', settings: { application_id: 42, application_version_id: 7 } },
+      { id: 11, type: 'application', name: 'Researcher', settings: { application_id: '00000042-0000-4000-8001-000000000000', application_version_id: '00000007-0000-4000-8001-000000000000' } },
     ]));
-    expect(agentEntry.settings).toEqual({ application_id: 42, application_version_id: 7 });
+    expect(agentEntry.settings).toEqual({ application_id: '00000042-0000-4000-8001-000000000000', application_version_id: '00000007-0000-4000-8001-000000000000' });
 
     const invalidEntry = only(toPipelineToolEntries([
       { id: 12, online: 'yes', settings: { application_id: -1, application_version_id: '' } },

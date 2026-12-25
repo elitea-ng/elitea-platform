@@ -59,9 +59,9 @@ func TestCreateRefusesALongModelDescription(t *testing.T) {
 	handler := NewHandler(nil)
 	body := `{"type":"llm_model","elitea_title":"m","label":"M","data":{"name":"gpt","ai_credentials":{"elitea_title":"c","private":false},` +
 		`"description":"` + strings.Repeat("x", 41) + `"}}`
-	request := httptest.NewRequest(http.MethodPost, "/configurations/7", strings.NewReader(body))
+	request := httptest.NewRequest(http.MethodPost, "/configurations/00000000-0000-0000-0000-000000000007", strings.NewReader(body))
 	routeContext := chi.NewRouteContext()
-	routeContext.URLParams.Add("projectID", "7")
+	routeContext.URLParams.Add("projectID", "00000000-0000-0000-0000-000000000007")
 	request = request.WithContext(context.WithValue(request.Context(), chi.RouteCtxKey, routeContext))
 	recorder := httptest.NewRecorder()
 	handler.Create(recorder, request)

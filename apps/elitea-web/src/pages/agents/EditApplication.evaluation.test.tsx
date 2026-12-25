@@ -34,13 +34,13 @@ import { testTimeout } from '@/test/timeouts';
 installCodeMirrorTestPolyfills();
 
 const CATALOGUE = {
-  items: [{ name: 'gpt-4o', display_name: 'GPT-4o', project_id: '9', default: true }],
+  items: [{ name: 'gpt-4o', display_name: 'GPT-4o', project_id: '00000009-0000-4000-8001-000000000000', default: true }],
   default_model_name: 'gpt-4o',
 };
 
 function detail() {
   return {
-    id: '42',
+    id: '00000042-0000-4000-8001-000000000000',
     name: 'My Agent',
     description: 'A helpful agent',
     icon: '',
@@ -49,7 +49,7 @@ function detail() {
     versions: [{ id: '1', name: 'base', status: 'draft', agent_type: 'classic', created_at: '2026-01-01T00:00:00Z' }],
     version_details: {
       id: '1',
-      application_id: '42',
+      application_id: '00000042-0000-4000-8001-000000000000',
       name: 'base',
       status: 'draft',
       instructions: 'Be helpful.',
@@ -68,7 +68,7 @@ const EVALUATION_PERMISSIONS = [
 ];
 
 const RUN = {
-  id: '9',
+  id: '00000009-0000-4000-8001-000000000000',
   dataset_id: '5',
   status: 'finished',
   execution_mode: 'predict_blocking',
@@ -95,7 +95,7 @@ beforeEach(() => {
             id: '5',
             name: 'Support answers',
             description: '',
-            application_id: 42,
+            application_id: '00000042-0000-4000-8001-000000000000',
             is_shared: false,
             case_count: 1,
             active_case_count: 1,
@@ -113,7 +113,7 @@ beforeEach(() => {
         results: [
           {
             id: '1',
-            run_id: '9',
+            run_id: '00000009-0000-4000-8001-000000000000',
             dataset_case_id: '11',
             dimension_id: '3',
             status: 'ok',
@@ -137,7 +137,7 @@ afterEach(() => resetGeneratedClient());
 
 describe('EditApplication — the Evaluation tab', () => {
   it('mounts the three evaluation sub-views on the real agent editor route', async () => {
-    renderAgentsRoute(<EditApplication />, '/agents/all/42', { projectId: '9' });
+    renderAgentsRoute(<EditApplication />, '/agents/all/00000042-0000-4000-8001-000000000000', { projectId: '00000009-0000-4000-8001-000000000000' });
 
     await userEvent.click(await screen.findByTestId('edit-application-tab-evaluation', {}, { timeout: testTimeout(5_000) }));
 
@@ -148,7 +148,7 @@ describe('EditApplication — the Evaluation tab', () => {
   }, testTimeout(20_000));
 
   it('reaches a dataset through the Datasets sub-view', async () => {
-    renderAgentsRoute(<EditApplication />, '/agents/all/42', { projectId: '9' });
+    renderAgentsRoute(<EditApplication />, '/agents/all/00000042-0000-4000-8001-000000000000', { projectId: '00000009-0000-4000-8001-000000000000' });
 
     await userEvent.click(await screen.findByTestId('edit-application-tab-evaluation', {}, { timeout: testTimeout(5_000) }));
     await userEvent.click(await screen.findByTestId('evaluation-view-datasets', {}, { timeout: testTimeout(5_000) }));
@@ -163,7 +163,7 @@ describe('EditApplication — the Evaluation tab', () => {
    * can tell that apart from a genuinely unsaved agent.
    */
   it('gives the run form the version the editor has open', async () => {
-    renderAgentsRoute(<EditApplication />, '/agents/all/42', { projectId: '9' });
+    renderAgentsRoute(<EditApplication />, '/agents/all/00000042-0000-4000-8001-000000000000', { projectId: '00000009-0000-4000-8001-000000000000' });
 
     await userEvent.click(await screen.findByTestId('edit-application-tab-evaluation', {}, { timeout: testTimeout(5_000) }));
     await userEvent.click(await screen.findByTestId('evaluation-view-runs', {}, { timeout: testTimeout(5_000) }));
@@ -175,11 +175,11 @@ describe('EditApplication — the Evaluation tab', () => {
   }, testTimeout(20_000));
 
   it('opens a run’s scorecard from the editor', async () => {
-    renderAgentsRoute(<EditApplication />, '/agents/all/42', { projectId: '9' });
+    renderAgentsRoute(<EditApplication />, '/agents/all/00000042-0000-4000-8001-000000000000', { projectId: '00000009-0000-4000-8001-000000000000' });
 
     await userEvent.click(await screen.findByTestId('edit-application-tab-evaluation', {}, { timeout: testTimeout(5_000) }));
     await userEvent.click(await screen.findByTestId('evaluation-view-runs', {}, { timeout: testTimeout(5_000) }));
-    await userEvent.click(await screen.findByTestId('evaluation-run-open-9', {}, { timeout: testTimeout(5_000) }));
+    await userEvent.click(await screen.findByTestId('evaluation-run-open-00000009-0000-4000-8001-000000000000', {}, { timeout: testTimeout(5_000) }));
 
     expect(await screen.findByTestId('scorecard-headline', {}, { timeout: testTimeout(5_000) })).toHaveTextContent(
       'Overall 100 / 100',
@@ -191,8 +191,8 @@ describe('EditApplication — the Evaluation tab', () => {
   }, testTimeout(20_000));
 
   it('opens on Evaluation, Runs when the address says so', async () => {
-    renderAgentsRoute(<EditApplication />, '/agents/all/42?evaluation_view=runs', { projectId: '9' });
+    renderAgentsRoute(<EditApplication />, '/agents/all/00000042-0000-4000-8001-000000000000?evaluation_view=runs', { projectId: '00000009-0000-4000-8001-000000000000' });
 
-    expect(await screen.findByTestId('evaluation-run-row-9', {}, { timeout: testTimeout(5_000) })).toBeInTheDocument();
+    expect(await screen.findByTestId('evaluation-run-row-00000009-0000-4000-8001-000000000000', {}, { timeout: testTimeout(5_000) })).toBeInTheDocument();
   }, testTimeout(20_000));
 });

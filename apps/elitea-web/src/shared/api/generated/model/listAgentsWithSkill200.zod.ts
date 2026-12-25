@@ -47,9 +47,9 @@ export const ListAgentsWithSkill200 = zod.object({
   rows: zod
     .array(
       zod.object({
-        application_id: zod.int().optional(),
+        application_id: zod.uuid().optional(),
         name: zod.string().optional(),
-        entity_version_id: zod.int().optional(),
+        entity_version_id: zod.uuid().optional(),
         icon_meta: zod.record(zod.string(), zod.unknown()).nullish(),
       }),
     )

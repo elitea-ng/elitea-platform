@@ -150,7 +150,7 @@ target AS MATERIALIZED (
            admitted.execution_id
     FROM admitted
     JOIN %s AS conversation
-      ON conversation.uuid::text = admitted.client_stream_id
+      ON conversation.id::text = admitted.client_stream_id
      AND conversation.source = 'toolkit'
      AND conversation.author_id::text = admitted.actor_id
     JOIN %s AS mapping
@@ -267,7 +267,7 @@ func (p *postgresCurrentIndexActivityProjector) currentSchemaReady(
 	tx sqlExecutor,
 	projectID objectids.ProjectID,
 ) (string, bool, error) {
-	if tx == nil || projectID <= 0 {
+	if tx == nil || !projectID.Valid() {
 		return "", false, errors.New("invalid current index Activity schema binding")
 	}
 	schema, err := currentProjectSchema(projectID)
@@ -349,7 +349,7 @@ target AS MATERIALIZED (
            admitted.execution_id
     FROM admitted
     JOIN %s AS conversation
-      ON conversation.uuid::text = admitted.client_stream_id
+      ON conversation.id::text = admitted.client_stream_id
      AND conversation.source = 'toolkit'
      AND conversation.author_id::text = admitted.actor_id
     JOIN %s AS mapping
@@ -583,10 +583,10 @@ func currentActivityTime(value string, fallback time.Time) time.Time {
 }
 
 func currentProjectSchema(projectID objectids.ProjectID) (string, error) {
-	if projectID <= 0 {
+	if !projectID.Valid() {
 		return "", errors.New("invalid current project schema")
 	}
-	return tenantschema.QuoteInt(projectID.Int64())
+	return tenantschema.Quote(projectID.String())
 }
 
 func validCurrentActivityText(value string, maxBytes int) bool {

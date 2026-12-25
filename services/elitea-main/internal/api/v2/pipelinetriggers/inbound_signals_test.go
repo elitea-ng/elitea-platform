@@ -13,11 +13,11 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"slices"
-	"strconv"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/accesssignal"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/accesssignal/accesssignaltest"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/pipelinetriggers"
@@ -44,7 +44,7 @@ func bearer(secret string) map[string]string {
 }
 
 // expectOne checks the one signal of a refusal, or none when reason is "".
-func expectOne(t *testing.T, sink *accesssignaltest.Recorder, reason string, project int64) {
+func expectOne(t *testing.T, sink *accesssignaltest.Recorder, reason string, project objectids.ProjectID) {
 	t.Helper()
 	got := sink.Refusals()
 	sink.Reset()
@@ -59,9 +59,9 @@ func expectOne(t *testing.T, sink *accesssignaltest.Recorder, reason string, pro
 	}
 	r := got[0]
 	if r.Kind != accesssignal.KindAuthnFailed || r.Reason != reason || r.Plane != pipelinetriggers.SignalPlane ||
-		r.ProjectID.Int64() != project || r.UserID != 0 || r.ClientKey != triggerClientKey ||
+		r.ProjectID != project || r.UserID != 0 || r.ClientKey != triggerClientKey ||
 		!slices.Contains(pipelinetriggers.SignalReasons, r.Reason) {
-		t.Fatalf("signal = %+v, want %s in project %d", r, reason, project)
+		t.Fatalf("signal = %+v, want %s in project %s", r, reason, project)
 	}
 	if r.Route != pipelinetriggers.InboundPath && r.Route != pipelinetriggers.InboundProviderPath {
 		t.Fatalf("route = %q, want the inbound template", r.Route)
@@ -70,7 +70,7 @@ func expectOne(t *testing.T, sink *accesssignaltest.Recorder, reason string, pro
 
 func TestEveryInboundTriggerRefusalGivesOneSignal(t *testing.T) {
 	h := newHarness(t)
-	home, _ := strconv.ParseInt(homeProject, 10, 64)
+	home, _ := objectids.ParseProjectID(homeProject)
 	versionID, tokenID, secret := h.mintTrigger(t, homeProject, homeSchema, "Nightly report", ownerUserID)
 	_, otherToken, otherSecret := h.mintTrigger(t, homeProject, homeSchema, "Weekly report", ownerUserID)
 	sink := &accesssignaltest.Recorder{}
@@ -79,7 +79,7 @@ func TestEveryInboundTriggerRefusalGivesOneSignal(t *testing.T) {
 		target  string
 		headers map[string]string
 		reason  string
-		project int64
+		project objectids.ProjectID
 	}{
 		{name: "malformed project id", target: inboundTarget("not-a-project", tokenID), headers: bearer(secret),
 			reason: pipelinetriggers.SignalReasonProjectIDMalformed},
@@ -111,7 +111,7 @@ func TestEveryInboundTriggerRefusalGivesOneSignal(t *testing.T) {
 
 	// Revoked: the right secret of a revoked trigger.
 	if revoke := h.do(t, http.MethodDelete,
-		fmt.Sprintf("/api/v2/pipeline_triggers/prompt_lib/%s/%d", homeProject, versionID), "", nil); revoke.Code != http.StatusOK {
+		fmt.Sprintf("/api/v2/pipeline_triggers/prompt_lib/%s/%s", homeProject, versionID), "", nil); revoke.Code != http.StatusOK {
 		t.Fatalf("revoke: %d %s", revoke.Code, revoke.Body.String())
 	}
 	if rec := post(h.router, sink, inboundTarget(homeProject, tokenID), bearer(secret)); rec.Code != http.StatusUnauthorized {
@@ -121,7 +121,7 @@ func TestEveryInboundTriggerRefusalGivesOneSignal(t *testing.T) {
 }
 
 func TestInboundTriggerRefusalsAfterTheCredentialGiveOneSignal(t *testing.T) {
-	home, _ := strconv.ParseInt(homeProject, 10, 64)
+	home, _ := objectids.ParseProjectID(homeProject)
 	sink := &accesssignaltest.Recorder{}
 
 	t.Run("the creator lost the run permission", func(t *testing.T) {

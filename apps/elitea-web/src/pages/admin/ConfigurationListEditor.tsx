@@ -30,10 +30,12 @@ import Button from '@mui/material/Button';
 import IconButton from '@mui/material/IconButton';
 import TextField from '@mui/material/TextField';
 
+import { parseObjectId } from '@elitea/client-core/ids';
+
 import { t } from '@/shared/i18n';
 
 /** The element type a field declares, as far as this editor distinguishes them. */
-export type ConfigListItemType = 'string' | 'integer';
+export type ConfigListItemType = 'string' | 'integer' | 'guid';
 
 /**
  * Reads a stored value into editable rows.
@@ -62,6 +64,14 @@ export function listRowError(row: string, itemType: ConfigListItemType): string 
     return t(
       'pages.admin.features.list.integer',
       'Enter a whole number — this is a project id, and a value that is not one is ignored by the guardrail.',
+    );
+  }
+  // A GUID list (the scoped projects and agents of a governance entry): the
+  // server refuses anything that is not a lower-case GUID, so say it at the row.
+  if (itemType === 'guid' && parseObjectId(trimmed) !== trimmed) {
+    return t(
+      'pages.admin.features.list.guid',
+      'Enter an ID in the form 00000000-0000-4000-8000-000000000001 (lower case, with dashes).',
     );
   }
   return undefined;

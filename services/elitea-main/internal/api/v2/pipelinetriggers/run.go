@@ -567,9 +567,9 @@ func (h *Handler) prepareRunConversation(
 	var conversationID objectids.ConversationID
 	var conversationUUID string
 	if err := transaction.QueryRow(ctx, fmt.Sprintf(`
-INSERT INTO %s.chat_conversations (uuid, name, is_private, author_id, meta, source, created_at)
-VALUES (gen_random_uuid(), $1, TRUE, $2, $3::jsonb, $4, now() AT TIME ZONE 'UTC')
-RETURNING id, uuid::text`, schema),
+INSERT INTO %s.chat_conversations (name, is_private, author_id, meta, source, created_at)
+VALUES ($1, TRUE, $2, $3::jsonb, $4, now() AT TIME ZONE 'UTC')
+RETURNING id, id::text`, schema),
 		runConversationName(request.Origin, target.Name), request.ActorUserID,
 		string(meta), TriggerConversationSource,
 	).Scan(&conversationID, &conversationUUID); err != nil {

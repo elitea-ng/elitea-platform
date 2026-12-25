@@ -107,8 +107,8 @@ func TestSandboxDepCacheInputBounds(t *testing.T) {
 	require.ErrorIs(t, repo.CompleteGarbage(ctx, storage.SandboxDependencyCacheGCClaim{}), storage.ErrContentRejected)
 	for _, badOwner := range []string{"bad\rowner", "bad\nowner", "bad\x00owner"} {
 		require.ErrorIs(t, repo.CompleteGarbage(ctx, storage.SandboxDependencyCacheGCClaim{
-			TenantID:      "7",
-			ProjectID:     7,
+			TenantID:      depCacheTestProject.String(),
+			ProjectID:     depCacheTestProject,
 			Kind:          storage.SandboxDepCacheKindPython,
 			CacheKey:      key,
 			EvictionOwner: badOwner,
@@ -116,6 +116,9 @@ func TestSandboxDepCacheInputBounds(t *testing.T) {
 		}), storage.ErrContentRejected)
 	}
 }
+
+// depCacheTestProject is the project that the stub of the live claim returns.
+var depCacheTestProject = objectids.ProjectIDFromTestNumber(7)
 
 type depCacheRow struct {
 	scan func(dest ...any) error
@@ -131,6 +134,8 @@ type depCacheExecStub struct {
 	input   []byte
 	digest  []byte
 	extra   func(sql string, dest ...any) error
+	// project and projection replace the project the stub returns for the claim.
+	project, projection *objectids.ProjectID
 }
 
 func (s *depCacheExecStub) Exec(context.Context, string, ...any) (pgconn.CommandTag, error) {
@@ -148,9 +153,15 @@ func (s *depCacheExecStub) QueryRow(_ context.Context, sql string, _ ...any) sql
 	if strings.Contains(sql, "FROM elitea_runtime.execution_jobs j") {
 		s.queries++
 		return depCacheRow{scan: func(dest ...any) error {
-			*dest[0].(*string) = "7"
-			*dest[1].(*int64) = 7
-			*dest[2].(*int64) = 7
+			*dest[0].(*string) = depCacheTestProject.String()
+			*dest[1].(*objectids.ProjectID) = depCacheTestProject
+			*dest[2].(*objectids.ProjectID) = depCacheTestProject
+			if s.project != nil {
+				*dest[1].(*objectids.ProjectID) = *s.project
+			}
+			if s.projection != nil {
+				*dest[2].(*objectids.ProjectID) = *s.projection
+			}
 			*dest[3].(*string) = "11"
 			*dest[4].(*string) = "resp-1"
 			*dest[5].(*string) = "bundle-1"
@@ -194,9 +205,22 @@ func TestSandboxDepCacheLockAccessChecks(t *testing.T) {
 	stub := &depCacheExecStub{fence: fence, mode: "NONE", input: input, digest: inputDigest[:]}
 	tenant, project, err := repo.lockAccess(ctx, stub, claim)
 	require.NoError(t, err)
-	require.Equal(t, "7", tenant)
-	require.Equal(t, objectids.ProjectIDFromInt64(7), project)
+	require.Equal(t, depCacheTestProject.String(), tenant)
+	require.Equal(t, depCacheTestProject, project)
 	require.Equal(t, 2, stub.queries)
+
+	// The nil GUID is no project, and the project of the resource and of the
+	// projection must be the same one.
+	nilGUID := objectids.ProjectID{}
+	other := objectids.ProjectIDFromTestNumber(8)
+	for name, bad := range map[string]*depCacheExecStub{
+		"nil project":        {fence: fence, mode: "NONE", input: input, digest: inputDigest[:], project: &nilGUID},
+		"nil projection":     {fence: fence, mode: "NONE", input: input, digest: inputDigest[:], projection: &nilGUID},
+		"projection differs": {fence: fence, mode: "NONE", input: input, digest: inputDigest[:], projection: &other},
+	} {
+		_, _, err = repo.lockAccess(ctx, bad, claim)
+		require.ErrorIs(t, err, storage.ErrContentUnauthorized, name)
+	}
 
 	// Mismatched fence token -> Unauthorized.
 	badFence := &depCacheExecStub{fence: bytes.Repeat([]byte{0x66}, 32), mode: "NONE", input: input, digest: inputDigest[:]}

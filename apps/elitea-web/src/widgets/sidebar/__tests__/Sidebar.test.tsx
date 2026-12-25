@@ -17,8 +17,8 @@ import { renderAtPath } from './testRouter';
 installWebStorageShim();
 
 const projects: readonly Project[] = [
-  { id: 11, name: 'Public', suspended: false },
-  { id: 2, name: 'Alpha Co', suspended: false },
+  { id: '00000011-0000-4000-8001-000000000000', name: 'Public', suspended: false },
+  { id: '00000002-0000-4000-8001-000000000000', name: 'Alpha Co', suspended: false },
 ];
 
 const viewPermissions: readonly string[] = Object.values(PERMISSION_GROUPS).flat();
@@ -28,7 +28,7 @@ beforeEach(() => {
   resetConfigForTests();
   vi.stubEnv('VITE_SERVER_URL', 'https://elitea.example');
   vi.stubEnv('VITE_BASE_URI', '/app/');
-  vi.stubEnv('VITE_PUBLIC_PROJECT_ID', '11');
+  vi.stubEnv('VITE_PUBLIC_PROJECT_ID', '00000011-0000-4000-8001-000000000000');
   useSidebarCollapsedStore.setState({ collapsed: false });
   window.localStorage.clear();
   // The Chats list reads the project's listing.
@@ -50,7 +50,7 @@ function renderSidebar(permissions: ReadonlySet<string> = allPermissions) {
     <Sidebar
       permissions={permissions}
       projects={projects}
-      selectedProjectId="2"
+      selectedProjectId={'00000002-0000-4000-8001-000000000000'}
       onSelectProject={vi.fn()}
     />,
   );
@@ -178,7 +178,7 @@ describe('Sidebar', () => {
       <Sidebar
         permissions={allPermissions}
         projects={projects}
-        selectedProjectId="11"
+        selectedProjectId={'00000011-0000-4000-8001-000000000000'}
         onSelectProject={vi.fn()}
       />,
     );

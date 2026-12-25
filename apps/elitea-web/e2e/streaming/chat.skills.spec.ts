@@ -55,8 +55,8 @@ import { expectChatAddress, openChatNumber } from '../fixtures/chatAddress';
 const API = `${BASE_URL}/api/v2`;
 
 /** Matched WITHOUT a project id: the chat persona works inside its own personal project (#290). */
-const CONVERSATIONS_RE = /\/elitea_core\/conversations\/prompt_lib\/(\d+)$/;
-const START_RE = /\/elitea_core\/messages\/prompt_lib\/(\d+)\/[0-9a-f-]+/;
+const CONVERSATIONS_RE = /\/elitea_core\/conversations\/prompt_lib\/([0-9a-f-]{36})$/;
+const START_RE = /\/elitea_core\/messages\/prompt_lib\/([0-9a-f-]{36})\/[0-9a-f-]+/;
 
 const MODEL_NAME = process.env['E2E_CHAT_MODEL'] || 'E2E-MOCK-MODEL';
 
@@ -64,7 +64,7 @@ const MODEL_NAME = process.env['E2E_CHAT_MODEL'] || 'E2E-MOCK-MODEL';
 interface Pin {
   readonly id: number;
   readonly kind: string;
-  readonly skill_id?: number;
+  readonly skill_id?: string;
   readonly name: string;
   readonly trust: { readonly state: string };
   readonly available: boolean;
@@ -162,7 +162,7 @@ test('a skill is liked, tried, added, trusted, pinned and sent with /skill, and 
       data: { version_name: `rel${String(Date.now()).slice(-6)}`, release_notes: 'Published by the skills journey.' },
     });
     expect(published.status(), `the skill must be publishable: ${(await published.text()).slice(0, 400)}`).toBe(200);
-    const publication = (await published.json()) as { public_skill_id?: number; public_version_id?: number; source_version_id?: number };
+    const publication = (await published.json()) as { public_skill_id?: string; public_version_id?: string; source_version_id?: string };
     const publicSkillId = String(publication.public_skill_id ?? '');
     const publicVersionId = String(publication.public_version_id ?? '');
     expect(publicSkillId, `the publish wrote no catalogue twin: ${JSON.stringify(publication)}`).not.toBe('');
@@ -196,7 +196,7 @@ test('a skill is liked, tried, added, trusted, pinned and sent with /skill, and 
       // (99) the personas are not members of (the route answers 403 there) and not the catalogue project
       // the server counts in. So the heart is asserted on what the browser SENT, and the count on the
       // catalogue project below.
-      const liking = listingPage.waitForRequest((r) => /\/social\/like\/prompt_lib\/\d+\/skill\//.test(r.url()) && r.method() === 'POST', { timeout: 15_000 });
+      const liking = listingPage.waitForRequest((r) => /\/social\/like\/prompt_lib\/[0-9a-f-]{36}\/skill\//.test(r.url()) && r.method() === 'POST', { timeout: 15_000 });
       await like.click();
       const likeRequest = await liking;
       expect(new URL(likeRequest.url()).pathname.endsWith(`/skill/${publicSkillId}`), 'a skill is liked as the skill entity, by its public twin id').toBe(true);
@@ -242,10 +242,10 @@ test('a skill is liked, tried, added, trusted, pinned and sent with /skill, and 
 
     // ── 3. Add it: the fork is a copy in this project, untrusted ──────────
     const forked = await page.request.post(`${API}/elitea_core/attach_public_skill/prompt_lib/${projectId}`, {
-      data: { public_skill_id: Number(publicSkillId), public_version_id: Number(publicVersionId), fork_only: true },
+      data: { public_skill_id: publicSkillId, public_version_id: publicVersionId, fork_only: true },
     });
     expect(forked.status(), `the skill must be addable: ${(await forked.text()).slice(0, 300)}`).toBe(200);
-    const copyId = String(((await forked.json()) as { skill_id?: number }).skill_id ?? '');
+    const copyId = String(((await forked.json()) as { skill_id?: string }).skill_id ?? '');
     expect(copyId, 'Add must answer the project copy').not.toBe('');
     expect(copyId, 'the copy is a new skill, not the one that was published').not.toBe(authored.id);
     cleanup.push(() => page.request.delete(`${API}/elitea_core/skill/prompt_lib/${projectId}/${copyId}`));
@@ -288,7 +288,7 @@ test('a skill is liked, tried, added, trusted, pinned and sent with /skill, and 
     await openSend.click();
     const conversation = (await (await createdConversation).json()) as { id?: string; uuid?: string };
     const conversationId = conversation.id ?? '';
-    expect(conversationId).toMatch(/^\d+$/);
+    expect(conversationId).toMatch(/^[0-9a-f-]{36}$/);
     cleanup.push(() => page.request.delete(`${API}/elitea_core/conversation/prompt_lib/${projectId}/${conversationId}`));
     expect((await openStart).status(), 'the opening turn must be admitted').toBe(200);
     await expectStoredAssistantAnswer(page, projectId, conversationId, { timeout: 120_000, contains: opening, message: 'the opening answer was never stored' });
@@ -306,7 +306,7 @@ test('a skill is liked, tried, added, trusted, pinned and sent with /skill, and 
     await page.getByTestId(`conversation-skills-option-${copyId}`).click();
     expect((await pinned).status(), 'the pin must be created').toBe(201);
     const pins = await pinsOf(page, projectId, conversationId);
-    expect(pins.map((pin) => [pin.kind, pin.skill_id, pin.trust.state, pin.available])).toEqual([['project', Number(copyId), 'untrusted', true]]);
+    expect(pins.map((pin) => [pin.kind, pin.skill_id, pin.trust.state, pin.available])).toEqual([['project', copyId, 'untrusted', true]]);
     await expect(section.getByText(skillName)).toBeVisible({ timeout: 10_000 });
     await expect(section.getByTestId(`conversation-skill-untrusted-${pins[0]?.id ?? 0}`), 'the section says the pinned copy is untrusted').toBeVisible();
     await expect(page.getByTestId('participants-container').getByText(skillName), 'a skill is not a participant').toHaveCount(0);
@@ -326,7 +326,7 @@ test('a skill is liked, tried, added, trusted, pinned and sent with /skill, and 
     await input.pressSequentially(`autotest echo exactly: ${quoted}`);
     await clearMockLlmJournal(page);
     const quotedBody = await sendAndReadStartBody(page, page.getByTestId('chat-send-button'));
-    expect(payloadOf(quotedBody)['skills'], 'the start body (payload.skills) names the picked skill by id').toEqual([{ source: 'project', id: Number(copyId) }]);
+    expect(payloadOf(quotedBody)['skills'], 'the start body (payload.skills) names the picked skill by id').toEqual([{ source: 'project', id: copyId }]);
     expect(JSON.stringify(quotedBody), 'the skill text never travels from the client').not.toContain(sentinel);
     await expectStoredAssistantAnswer(page, projectId, conversationId, { timeout: 120_000, contains: quoted, message: 'the /skill turn was never answered' });
     const quotedInput = await modelInput(page, projectId);

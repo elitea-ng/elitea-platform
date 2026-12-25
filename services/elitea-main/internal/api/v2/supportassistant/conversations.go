@@ -71,24 +71,24 @@ const (
 // resolved settings and the caller. Both are guaranteed present by `resolve`,
 // so a failure here is a programming error in the middleware chain rather than
 // anything a request can cause — which is why it answers 500 and not 401.
-func (h *Handler) requestContext(w http.ResponseWriter, r *http.Request) (int64, int64, bool) {
+func (h *Handler) requestContext(w http.ResponseWriter, r *http.Request) (objectids.ProjectID, int64, bool) {
 	settings, ok := settingsFromContext(r.Context())
 	if !ok {
 		h.logger.Error("support assistant: settings missing from request context")
 		apierr.WriteStatus(w, http.StatusInternalServerError, "support assistant is misconfigured")
-		return 0, 0, false
+		return objectids.ProjectID{}, 0, false
 	}
 	user, ok := auth.UserFromContext(r.Context())
 	if !ok {
 		apierr.WriteStatus(w, http.StatusUnauthorized, "authentication required")
-		return 0, 0, false
+		return objectids.ProjectID{}, 0, false
 	}
 	userID, ok := user.OwningUserID()
 	if !ok {
 		apierr.WriteStatus(w, http.StatusUnauthorized, "authentication required")
-		return 0, 0, false
+		return objectids.ProjectID{}, 0, false
 	}
-	return settings.ProjectID.Int64(), userID, true
+	return settings.ProjectID, userID, true
 }
 
 // ListResponse is the widget's `TConversationsResponse`, plus the pagination
@@ -112,7 +112,7 @@ func (h *Handler) ListConversations(w http.ResponseWriter, r *http.Request) {
 	offset := boundedQueryInt(r, "offset", 0, 0, 1<<30)
 	query := r.URL.Query().Get("q")
 
-	items, total, err := h.store.listConversations(r.Context(), objectids.ProjectIDFromInt64(projectID), userID, limit, offset, query)
+	items, total, err := h.store.listConversations(r.Context(), projectID, userID, limit, offset, query)
 	if err != nil {
 		h.logger.Error("support assistant: list conversations", "err", err)
 		apierr.WriteStatus(w, http.StatusInternalServerError, "failed to list conversations")
@@ -156,7 +156,7 @@ func (h *Handler) CreateConversation(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	conversation, err := h.store.createConversation(r.Context(), objectids.ProjectIDFromInt64(projectID), userID, name)
+	conversation, err := h.store.createConversation(r.Context(), projectID, userID, name)
 	if err != nil {
 		h.logger.Error("support assistant: create conversation", "err", err)
 		apierr.WriteStatus(w, http.StatusInternalServerError, "failed to create conversation")
@@ -177,9 +177,9 @@ func (h *Handler) CreateConversation(w http.ResponseWriter, r *http.Request) {
 	// recoverable gap for an unrecoverable orphan.
 	if h.chat != nil {
 		if err := h.ensureUserParticipant(r.Context(),
-			strconv.FormatInt(projectID, 10),
-			strconv.FormatInt(conversation.ID, 10),
-			objectids.ProjectIDFromInt64(projectID), userID,
+			projectID.String(),
+			conversation.ID.String(),
+			projectID, userID,
 		); err != nil {
 			h.logger.Warn("support assistant: attach author participant",
 				"conversation_id", conversation.ID, "err", err)
@@ -207,7 +207,7 @@ func (h *Handler) GetConversation(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	conversationUUID := chi.URLParam(r, "conversationUUID")
-	conversationID, err := h.store.conversationOwnedByCaller(r.Context(), objectids.ProjectIDFromInt64(projectID), userID, conversationUUID)
+	conversationID, err := h.store.conversationOwnedByCaller(r.Context(), projectID, userID, conversationUUID)
 	if err != nil {
 		h.writeConversationError(w, err, "resolve conversation")
 		return
@@ -217,14 +217,14 @@ func (h *Handler) GetConversation(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	conversation, err := h.store.conversationByID(r.Context(), objectids.ProjectIDFromInt64(projectID), objectids.ConversationIDFromInt64(conversationID))
+	conversation, err := h.store.conversationByID(r.Context(), projectID, conversationID)
 	if err != nil {
 		h.writeConversationError(w, err, "read conversation")
 		return
 	}
 
-	projectKey := strconv.FormatInt(projectID, 10)
-	conversationKey := strconv.FormatInt(conversationID, 10)
+	projectKey := projectID.String()
+	conversationKey := conversationID.String()
 	groups, err := h.chat.ListMessageGroups(r.Context(), projectKey, conversationKey, maxTranscriptGroups, "asc")
 	if err != nil {
 		h.logger.Error("support assistant: read transcript", "err", err)

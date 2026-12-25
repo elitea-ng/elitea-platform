@@ -2,6 +2,7 @@ import { fireEvent, render, screen } from '@testing-library/react-native';
 
 import { DeviceError, deviceErrorText, devicesOf, revokeDevice, type NativeDevice } from '@/api/queries/devices';
 import { DevicesView, deviceMeta } from '@/features/settings/DevicesView';
+import { gid } from '@/test/ids';
 
 const A = '11111111-1111-4111-8111-111111111111';
 const B = '22222222-2222-4222-8222-222222222222';
@@ -46,18 +47,23 @@ describe('devicesOf', () => {
   it('names the endpoint of a coding sign-in and the project it bills, the name only when the server gave one', () => {
     const list = devicesOf({
       devices: [
-        row(A, { resource: 'https://w.example/llm', default_project_id: 7, default_project_name: 'Team Alpha' }),
-        row(B, { resource: 'https://w.example/llm', default_project_id: 7 }),
-        row(C, { resource: 'https://w.example/app/7/mcp' }),
+        row(A, { resource: 'https://w.example/llm', default_project_id: gid(7), default_project_name: 'Team Alpha' }),
+        row(B, { resource: 'https://w.example/llm', default_project_id: gid(7) }),
+        row(C, { resource: `https://w.example/app/${gid(7)}/mcp` }),
         row('44444444-4444-4444-8444-444444444444'),
       ],
     });
     expect(list.map((d) => [d.endpoint, d.billing])).toEqual([
       ['Model endpoint', 'Bills Team Alpha'],
-      ['Model endpoint', 'Bills project 7'],
+      ['Model endpoint', `Bills project ${gid(7)}`],
       ['Project MCP server', null],
       [null, null],
     ]);
+  });
+
+  it('a coding sign-in billed to a project by an old number names no project', () => {
+    const list = devicesOf({ devices: [row(A, { resource: 'https://w.example/llm', default_project_id: 7 })] });
+    expect(list[0].billing).toBeNull();
   });
 
   it('a body that is not a device list is a failure, not an empty list', () => {

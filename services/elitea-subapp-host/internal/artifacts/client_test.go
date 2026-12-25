@@ -58,19 +58,19 @@ func refuse(ctx context.Context, code codes.Code, httpStatus int32, errCode, mes
 	return status.Error(code, message)
 }
 
-func (f *fakeService) authorize(ctx context.Context, project int64) error {
+func (f *fakeService) authorize(ctx context.Context, project string) error {
 	md, _ := metadata.FromIncomingContext(ctx)
 	if got := md.Get("authorization"); len(got) != 1 || got[0] != "Bearer token" {
 		return refuse(ctx, codes.Unauthenticated, 401, "unauthenticated", "bad bearer")
 	}
-	if project != 7 {
+	if project != "00000000-0000-0000-0000-000000000007" {
 		return refuse(ctx, codes.PermissionDenied, 403, "forbidden", "no access to project")
 	}
 	return nil
 }
 
-func objectID(project int64, bucket, key string) string {
-	return strings.Join([]string{string(rune('0' + project)), bucket, key}, "/")
+func objectID(project, bucket, key string) string {
+	return strings.Join([]string{project, bucket, key}, "/")
 }
 
 func (f *fakeService) PutObject(stream grpc.ClientStreamingServer[runtimev1.ArtifactPutObjectRequestV1, runtimev1.ArtifactPutObjectResponseV1]) error {
@@ -237,7 +237,7 @@ func client(t *testing.T, callback artifacts.Callback, settings artifacts.Settin
 	return built
 }
 
-var authorized = artifacts.Settings{APIKey: "token", ProjectID: "7"}
+var authorized = artifacts.Settings{APIKey: "token", ProjectID: "00000000-0000-0000-0000-000000000007"}
 
 // An upload of several chunks reaches the service byte-identical, with no
 // media type (elitea-main types the object by its extension), overwrite on,
@@ -257,7 +257,7 @@ func TestUploadAndDownloadRoundTripMultiChunk(t *testing.T) {
 	}
 	head := service.putHeads[0]
 	if head.GetBucket() != "wiki-artifacts" || head.GetKey() != "acme--x--main/wiki_pages/a/b.md" ||
-		!head.GetOverwrite() || head.GetMediaType() != "" || head.GetProjectId() != 7 || service.frames < 4 {
+		!head.GetOverwrite() || head.GetMediaType() != "" || head.GetProjectId() != "00000000-0000-0000-0000-000000000007" || service.frames < 4 {
 		t.Fatalf("head %v after %d frames", head, service.frames)
 	}
 	got, err := c.Download(ctx, "wiki-artifacts", "acme--x--main/wiki_pages/a/b.md")
@@ -299,7 +299,7 @@ func TestRefusalsCarryThePlatformsText(t *testing.T) {
 	callback, _ := platform(t, service)
 	ctx := context.Background()
 
-	other := client(t, callback, artifacts.Settings{APIKey: "token", ProjectID: "8"})
+	other := client(t, callback, artifacts.Settings{APIKey: "token", ProjectID: "00000000-0000-0000-0000-000000000008"})
 	if err := other.Upload(ctx, "wiki", "k", []byte("x")); err == nil ||
 		!strings.HasPrefix(err.Error(), "Not authorized to upload artifact (HTTP 403): forbidden: no access to project") {
 		t.Fatalf("cross-project upload: %v", err)
@@ -314,7 +314,7 @@ func TestRefusalsCarryThePlatformsText(t *testing.T) {
 		t.Fatalf("cross-project delete: %v", err)
 	}
 
-	stranger := client(t, callback, artifacts.Settings{APIKey: "stolen", ProjectID: "7"})
+	stranger := client(t, callback, artifacts.Settings{APIKey: "stolen", ProjectID: "00000000-0000-0000-0000-000000000007"})
 	if err := stranger.Upload(ctx, "wiki", "k", []byte("x")); err == nil ||
 		!strings.HasPrefix(err.Error(), "Failed to upload artifact: HTTP 401") {
 		t.Fatalf("bad bearer: %v", err)
@@ -325,7 +325,7 @@ func TestRefusalsCarryThePlatformsText(t *testing.T) {
 		t.Fatalf("a refused upload: %v", err)
 	}
 
-	for _, settings := range []artifacts.Settings{{APIKey: "k"}, {ProjectID: "7"}, {APIKey: "k", ProjectID: "seven"}} {
+	for _, settings := range []artifacts.Settings{{APIKey: "k"}, {ProjectID: "00000000-0000-0000-0000-000000000007"}, {APIKey: "k", ProjectID: "seven"}, {APIKey: "k", ProjectID: "7"}} {
 		if _, err := artifacts.NewClient(nil, settings); err == nil {
 			t.Fatalf("%+v was accepted", settings)
 		}
@@ -415,7 +415,7 @@ func TestTheFactoryNeedsATransportAndBindsTheBearer(t *testing.T) {
 	callback, _ := platform(t, service)
 	factory := artifacts.FactoryFor(callback,
 		func(settings map[string]any) artifacts.Settings {
-			return artifacts.Settings{APIKey: settings["api_key"].(string), ProjectID: "7"}
+			return artifacts.Settings{APIKey: settings["api_key"].(string), ProjectID: "00000000-0000-0000-0000-000000000007"}
 		},
 		func(settings map[string]any) bool { return settings["api_key"] != nil })
 	if built, err := factory(map[string]any{}); built != nil || err != nil {

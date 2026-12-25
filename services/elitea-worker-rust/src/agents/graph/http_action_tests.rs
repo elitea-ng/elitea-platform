@@ -18,6 +18,7 @@
 //! - Owner-proof recovery (`HTTP_RECEIPT_AUDIENCE`) projection & tamper refusal
 //! - Parallel and Map fan-out child refusal naming the node (until 5d-3)
 
+use elitea_object_ids::{ApplicationId, ApplicationVersionId};
 use std::collections::{BTreeMap, BTreeSet, HashMap, VecDeque};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
@@ -126,8 +127,8 @@ fn snapshot_for_yaml(
     let instructions_digest = sha256_hex(yaml.as_bytes());
     let mut snapshot = HttpActionFrozenSnapshotV2 {
         schema_version: HTTP_ACTION_SNAPSHOT_SCHEMA.to_owned(),
-        application_id: "31".to_owned(),
-        version_id: "41".to_owned(),
+        application_id: ApplicationId::from_test_number(31),
+        version_id: ApplicationVersionId::from_test_number(41),
         instructions_digest,
         nodes: vec![HttpActionFrozenNodeV2 {
             node_id: node_id.to_owned(),
@@ -1793,8 +1794,8 @@ fn snapshot_for_nodes(yaml: &str, nodes: &[(&str, &str)]) -> Arc<HttpActionFroze
     }
     let mut snapshot = HttpActionFrozenSnapshotV2 {
         schema_version: HTTP_ACTION_SNAPSHOT_SCHEMA.to_owned(),
-        application_id: "31".to_owned(),
-        version_id: "41".to_owned(),
+        application_id: ApplicationId::from_test_number(31),
+        version_id: ApplicationVersionId::from_test_number(41),
         instructions_digest,
         nodes: frozen_nodes,
     };
@@ -1864,8 +1865,8 @@ nodes:
         None,
     );
     let root_identity = SavedChildRootIdentity {
-        application_id: 31,
-        version_id: 41,
+        application_id: ApplicationId::from_test_number(31),
+        version_id: ApplicationVersionId::from_test_number(41),
         frozen_definition_sha256: "11".repeat(32),
     };
     let runtimes = PipelineNodeRuntimes::default()
@@ -2015,8 +2016,8 @@ nodes:
         None,
     );
     let root_identity = SavedChildRootIdentity {
-        application_id: 31,
-        version_id: 41,
+        application_id: ApplicationId::from_test_number(31),
+        version_id: ApplicationVersionId::from_test_number(41),
         frozen_definition_sha256: "22".repeat(32),
     };
     let runtimes = PipelineNodeRuntimes::default()
@@ -2180,8 +2181,8 @@ async fn saved_http_owner_forces_require_scope_ref_fail_closed_even_without_tool
         panic!("saved pipeline tool must never dispatch HTTP with scope_ref: None")
     });
     let owner = crate::agents::pipeline::saved_child_scope_provider::SavedChildHttpOwner::new(
-        31,
-        41,
+        ApplicationId::from_test_number(31),
+        ApplicationVersionId::from_test_number(41),
         &[0x44; 32],
         BTreeSet::from(["fetch_fx".to_owned()]),
     );
@@ -2257,14 +2258,14 @@ nodes:
     let p1_def = PipelineDefinition::from_yaml(P1_YAML).expect("parse P1");
     let registrar = Arc::new(RecordingScopeRegistrar::default());
     let root_id = SavedChildRootIdentity {
-        application_id: 10,
-        version_id: 20,
+        application_id: ApplicationId::from_test_number(10),
+        version_id: ApplicationVersionId::from_test_number(20),
         frozen_definition_sha256: "11".repeat(32),
     };
     let child_owner =
         crate::agents::pipeline::saved_child_scope_provider::SavedChildHttpOwner::new(
-            30,
-            40,
+            ApplicationId::from_test_number(30),
+            ApplicationVersionId::from_test_number(40),
             &[0x33; 32],
             BTreeSet::new(),
         )
@@ -2429,8 +2430,8 @@ async fn scope_registration_retries_transient_unavailable_within_attempt_zero() 
         calls: std::sync::atomic::AtomicUsize::new(0),
     });
     let root = SavedChildRootIdentity {
-        application_id: 10,
-        version_id: 20,
+        application_id: ApplicationId::from_test_number(10),
+        version_id: ApplicationVersionId::from_test_number(20),
         frozen_definition_sha256: "11".repeat(32),
     };
     let provider: Arc<

@@ -19,6 +19,7 @@ import (
 	"time"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/faults"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/codingconsent"
 	apimw "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware"
@@ -84,7 +85,7 @@ func (f *codingFixture) personalProject(id int64) {
 	f.t.Helper()
 	if _, err := f.pool.Exec(context.Background(), `
 		INSERT INTO centry.project (id, name, owner_id, keycloak_groups, create_success)
-		VALUES ($1::int, 'project_user_' || $3::text, $2::bigint, '{}', true)`, id, f.userID(), f.person.UserID); err != nil {
+		VALUES ($1::uuid, 'project_user_' || $3::text, $2::bigint, '{}', true)`, gid(id), f.userID(), f.person.UserID); err != nil {
 		f.t.Fatalf("seed the personal project: %v", err)
 	}
 	f.role(id, f.userID(), "admin")
@@ -162,7 +163,7 @@ func TestTheConsentPageSaysWhatEachResourceReaches(t *testing.T) {
 	f.project(3002)
 	f.role(3002, f.userID(), "editor")
 	f.project(3003) // a project of someone else
-	if _, err := f.pool.Exec(context.Background(), `UPDATE centry.project SET name = 'Hidden <b>' WHERE id = 3003`); err != nil {
+	if _, err := f.pool.Exec(context.Background(), `UPDATE centry.project SET name = 'Hidden <b>' WHERE id = '`+gid(3003)+`'`); err != nil {
 		t.Fatal(err)
 	}
 
@@ -184,8 +185,8 @@ func TestTheConsentPageSaysWhatEachResourceReaches(t *testing.T) {
 
 	model := f.open(modelResource, nil).page.Body.String()
 	for _, want := range []string{"the model endpoint in your name", "billed to the project you choose", `value="llm.invoke" checked>`,
-		"up to 30 days of use", `name="project_id"`, `<option value="3001" selected>Your personal project</option>`,
-		`<option value="3002">project_3002</option>`, `<option value="1001">project_1001</option>`, `name="csrf"`} {
+		"up to 30 days of use", `name="project_id"`, `<option value="00000000-0000-0000-0000-000000003001" selected>Your personal project</option>`,
+		`<option value="00000000-0000-0000-0000-000000003002">project_3002</option>`, `<option value="00000000-0000-0000-0000-000000001001">project_1001</option>`, `name="csrf"`} {
 		if !strings.Contains(model, want) {
 			t.Errorf("the model page has no %q:\n%s", want, model)
 		}
@@ -193,7 +194,7 @@ func TestTheConsentPageSaysWhatEachResourceReaches(t *testing.T) {
 	if strings.Contains(model, "Hidden") || strings.Contains(model, `value="project.mcp`) {
 		t.Errorf("the model page offers a project of somebody else or a project scope:\n%s", model)
 	}
-	if strings.Index(model, `value="3001"`) > strings.Index(model, `value="1001"`) {
+	if strings.Index(model, `value="00000000-0000-0000-0000-000000003001"`) > strings.Index(model, `value="00000000-0000-0000-0000-000000001001"`) {
 		t.Error("the personal project is not offered first")
 	}
 
@@ -215,7 +216,7 @@ func TestAProjectWithThePersonalNameThatTheyDoNotOwnIsNotPersonal(t *testing.T) 
 	f := newCodingFixture(t, 0)
 	if _, err := f.pool.Exec(t.Context(), `
 		INSERT INTO centry.project (id, name, owner_id, keycloak_groups, create_success)
-		VALUES (3501, 'project_user_' || $1::text, 1, '{}', true)`, f.person.UserID); err != nil {
+		VALUES ($2::uuid, 'project_user_' || $1::text, 1, '{}', true)`, f.person.UserID, gid(3501)); err != nil {
 		t.Fatal(err)
 	}
 	f.role(3501, f.userID(), "editor")
@@ -318,24 +319,24 @@ func TestTheModelEndpointSignInStoresTheChosenProject(t *testing.T) {
 	f.project(3002)
 	f.role(3002, f.userID(), "editor")
 	c := f.open(modelResource, nil)
-	answer := f.answer(c, url.Values{"project_id": {"3002"}, "scope": {"llm.invoke"}, "device_name": {"Work laptop"}})
+	answer := f.answer(c, url.Values{"project_id": {"00000000-0000-0000-0000-000000003002"}, "scope": {"llm.invoke"}, "device_name": {"Work laptop"}})
 	code := redirectValues(t, answer, agentRedirect).Get("code")
 	status, grant := f.agentToken(map[string]string{"grant_type": "authorization_code", "code": code, "resource": modelResource})
 	if status != http.StatusOK {
 		t.Fatalf("exchange = %d %+v", status, grant)
 	}
 	var name string
-	var stored *int32
-	if err := f.pool.QueryRow(t.Context(), `SELECT device_name, default_project_id FROM elitea_auth.native_sessions WHERE id = $1::uuid`,
+	var stored *string
+	if err := f.pool.QueryRow(t.Context(), `SELECT device_name, default_project_id::text FROM elitea_auth.native_sessions WHERE id = $1::uuid`,
 		grant.DeviceID).Scan(&name, &stored); err != nil {
 		t.Fatal(err)
 	}
-	if name != "Work laptop" || stored == nil || *stored != 3002 {
+	if name != "Work laptop" || stored == nil || *stored != gid(3002) {
 		t.Fatalf("the session is %q with the default project %v", name, stored)
 	}
 	user, err := f.validatorOf(modelResource).Authenticate(t.Context(), grant.AccessToken)
-	if err != nil || user.DefaultProjectID != 3002 {
-		t.Fatalf("the validator gave project %d, %v", user.DefaultProjectID, err)
+	if err != nil || user.DefaultProjectID != objectids.ProjectIDFromTestNumber(3002) {
+		t.Fatalf("the validator gave project %s, %v", user.DefaultProjectID, err)
 	}
 
 	// The project MCP server and the administration endpoint store none.
@@ -345,7 +346,7 @@ func TestTheModelEndpointSignInStoresTheChosenProject(t *testing.T) {
 	code = redirectValues(t, f.answer(p, url.Values{"scope": {"project.mcp.tools"}}), agentRedirect).Get("code")
 	if _, projectGrant := f.agentToken(map[string]string{"grant_type": "authorization_code", "code": code, "resource": projectOneResource}); projectGrant.DeviceID == "" {
 		t.Fatal("the project MCP sign-in failed")
-	} else if err := f.pool.QueryRow(t.Context(), `SELECT default_project_id FROM elitea_auth.native_sessions WHERE id = $1::uuid`,
+	} else if err := f.pool.QueryRow(t.Context(), `SELECT default_project_id::text FROM elitea_auth.native_sessions WHERE id = $1::uuid`,
 		projectGrant.DeviceID).Scan(&stored); err != nil || stored != nil {
 		t.Fatalf("a project MCP session carries the default project %v, %v", stored, err)
 	}
@@ -361,7 +362,7 @@ func TestAnAnswerIsHeldToWhatThePersonHolds(t *testing.T) {
 	f.project(3003) // somebody else's
 	f.project(3004)
 	f.role(3004, f.userID(), "editor")
-	if _, err := f.pool.Exec(t.Context(), `UPDATE centry.project SET suspended = true WHERE id = 3004`); err != nil {
+	if _, err := f.pool.Exec(t.Context(), `UPDATE centry.project SET suspended = true WHERE id = '`+gid(3004)+`'`); err != nil {
 		t.Fatal(err)
 	}
 	f.project(projectOne)
@@ -371,17 +372,17 @@ func TestAnAnswerIsHeldToWhatThePersonHolds(t *testing.T) {
 		fields   url.Values
 		code     string
 	}{
-		"a project of somebody else":    {modelResource, url.Values{"project_id": {"3003"}, "scope": {"llm.invoke"}}, "native_auth.invalid_target"},
-		"a suspended project":           {modelResource, url.Values{"project_id": {"3004"}, "scope": {"llm.invoke"}}, "native_auth.invalid_target"},
-		"a project that does not exist": {modelResource, url.Values{"project_id": {"98765"}, "scope": {"llm.invoke"}}, "native_auth.invalid_target"},
+		"a project of somebody else":    {modelResource, url.Values{"project_id": {"00000000-0000-0000-0000-000000003003"}, "scope": {"llm.invoke"}}, "native_auth.invalid_target"},
+		"a suspended project":           {modelResource, url.Values{"project_id": {"00000000-0000-0000-0000-000000003004"}, "scope": {"llm.invoke"}}, "native_auth.invalid_target"},
+		"a project that does not exist": {modelResource, url.Values{"project_id": {"00000000-0000-0000-0000-000000098765"}, "scope": {"llm.invoke"}}, "native_auth.invalid_target"},
 		"no project":                    {modelResource, url.Values{"project_id": nil, "scope": {"llm.invoke"}}, "native_auth.invalid_target"},
-		"two projects":                  {modelResource, url.Values{"project_id": {"3001", "3003"}, "scope": {"llm.invoke"}}, "native_auth.invalid_target"},
+		"two projects":                  {modelResource, url.Values{"project_id": {"00000000-0000-0000-0000-000000003001", "00000000-0000-0000-0000-000000003003"}, "scope": {"llm.invoke"}}, "native_auth.invalid_target"},
 		"a project that is no number":   {modelResource, url.Values{"project_id": {"3001 OR 1=1"}, "scope": {"llm.invoke"}}, "native_auth.invalid_target"},
 		"a project too large":           {modelResource, url.Values{"project_id": {"99999999999999999999"}, "scope": {"llm.invoke"}}, "native_auth.invalid_target"},
-		"a tampered scope":              {modelResource, url.Values{"project_id": {"3001"}, "scope": {"llm.invoke", "project.mcp.agents"}}, "native_auth.scope_refused"},
-		"an administration scope":       {modelResource, url.Values{"project_id": {"3001"}, "scope": {"admin:access:read"}}, "native_auth.scope_refused"},
+		"a tampered scope":              {modelResource, url.Values{"project_id": {"00000000-0000-0000-0000-000000003001"}, "scope": {"llm.invoke", "project.mcp.agents"}}, "native_auth.scope_refused"},
+		"an administration scope":       {modelResource, url.Values{"project_id": {"00000000-0000-0000-0000-000000003001"}, "scope": {"admin:access:read"}}, "native_auth.scope_refused"},
 		"a model scope on a project":    {projectOneResource, url.Values{"scope": {"llm.invoke"}}, "native_auth.scope_refused"},
-		"a chooser on a project":        {projectOneResource, url.Values{"project_id": {"1001"}, "scope": {"project.mcp.tools"}}, "native_auth.invalid_target"},
+		"a chooser on a project":        {projectOneResource, url.Values{"project_id": {"00000000-0000-0000-0000-000000001001"}, "scope": {"project.mcp.tools"}}, "native_auth.invalid_target"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			page := f.open(c.resource, nil)
@@ -399,8 +400,8 @@ func TestAnAnswerIsHeldToWhatThePersonHolds(t *testing.T) {
 	}
 	// The request stays open: a right answer is still accepted.
 	page := f.open(modelResource, nil)
-	f.answer(page, url.Values{"project_id": {"3003"}, "scope": {"llm.invoke"}})
-	redirectValues(t, f.answer(page, url.Values{"project_id": {"3001"}, "scope": {"llm.invoke"}}), agentRedirect)
+	f.answer(page, url.Values{"project_id": {"00000000-0000-0000-0000-000000003003"}, "scope": {"llm.invoke"}})
+	redirectValues(t, f.answer(page, url.Values{"project_id": {"00000000-0000-0000-0000-000000003001"}, "scope": {"llm.invoke"}}), agentRedirect)
 }
 
 // An answer that is not the page's own is refused for the coding resources and
@@ -410,7 +411,7 @@ func TestAnAnswerIsHeldToWhatThePersonHolds(t *testing.T) {
 func TestTheAnswerToACodingConsentMustBeThePages(t *testing.T) {
 	f := newCodingFixture(t, 0)
 	f.personalProject(3001)
-	fields := url.Values{"project_id": {"3001"}, "scope": {"llm.invoke"}}
+	fields := url.Values{"project_id": {"00000000-0000-0000-0000-000000003001"}, "scope": {"llm.invoke"}}
 	refused := func(name string, response *httptest.ResponseRecorder) {
 		t.Helper()
 		if response.Code != http.StatusForbidden || response.Header().Get("Location") != "" {
@@ -426,12 +427,12 @@ func TestTheAnswerToACodingConsentMustBeThePages(t *testing.T) {
 	noToken := page
 	noToken.csrf = ""
 	refused("no token", f.answer(noToken, fields))
-	refused("an empty token", f.answer(page, url.Values{"project_id": {"3001"}, "scope": {"llm.invoke"}, "csrf": {""}}))
-	refused("a made-up token", f.answer(page, url.Values{"project_id": {"3001"}, "scope": {"llm.invoke"}, "csrf": {strings.Repeat("a", 64)}}))
+	refused("an empty token", f.answer(page, url.Values{"project_id": {"00000000-0000-0000-0000-000000003001"}, "scope": {"llm.invoke"}, "csrf": {""}}))
+	refused("a made-up token", f.answer(page, url.Values{"project_id": {"00000000-0000-0000-0000-000000003001"}, "scope": {"llm.invoke"}, "csrf": {strings.Repeat("a", 64)}}))
 	foreign := page
 	foreign.csrf = other.csrf
 	refused("the token of another page", f.answer(foreign, fields))
-	refused("two tokens", f.answer(page, url.Values{"project_id": {"3001"}, "scope": {"llm.invoke"}, "csrf": {page.csrf, page.csrf}}))
+	refused("two tokens", f.answer(page, url.Values{"project_id": {"00000000-0000-0000-0000-000000003001"}, "scope": {"llm.invoke"}, "csrf": {page.csrf, page.csrf}}))
 	refused("a refused cancel", f.answer(foreign, url.Values{"decision": {"deny"}}))
 	// The token of another browser: its binder cookie is another.
 	elsewhere := f.open(modelResource, nil)
@@ -472,15 +473,15 @@ func TestACorrectedAnswerKeepsTheChosenProject(t *testing.T) {
 	f.project(3002)
 	f.role(3002, f.userID(), "editor")
 	page := f.open(modelResource, nil)
-	response := f.answer(page, url.Values{"project_id": {"3002"}, "scope": {"llm.invoke"}, "device_name": {""}})
+	response := f.answer(page, url.Values{"project_id": {"00000000-0000-0000-0000-000000003002"}, "scope": {"llm.invoke"}, "device_name": {""}})
 	body := response.Body.String()
 	if response.Code != http.StatusUnprocessableEntity || !strings.Contains(body, "Enter a session name") ||
-		!strings.Contains(body, `<option value="3002" selected>`) || strings.Contains(body, `<option value="3001" selected>`) {
+		!strings.Contains(body, `<option value="00000000-0000-0000-0000-000000003002" selected>`) || strings.Contains(body, `<option value="00000000-0000-0000-0000-000000003001" selected>`) {
 		t.Fatalf("answer = %d %s", response.Code, body)
 	}
 	again := page
 	again.csrf = hiddenCSRF.FindStringSubmatch(body)[1]
-	redirectValues(t, f.answer(again, url.Values{"project_id": {"3002"}, "scope": {"llm.invoke"}}), agentRedirect)
+	redirectValues(t, f.answer(again, url.Values{"project_id": {"00000000-0000-0000-0000-000000003002"}, "scope": {"llm.invoke"}}), agentRedirect)
 }
 
 // The person leaves the project between consent and the exchange of the code:
@@ -490,7 +491,7 @@ func TestAProjectLeftBeforeTheExchangeMakesNoSession(t *testing.T) {
 	f.personalProject(3001)
 	f.project(3002)
 	f.role(3002, f.userID(), "editor")
-	code := redirectValues(t, f.answer(f.open(modelResource, nil), url.Values{"project_id": {"3002"}, "scope": {"llm.invoke"}}), agentRedirect).Get("code")
+	code := redirectValues(t, f.answer(f.open(modelResource, nil), url.Values{"project_id": {"00000000-0000-0000-0000-000000003002"}, "scope": {"llm.invoke"}}), agentRedirect).Get("code")
 	f.role(3002, f.userID(), "")
 	status, grant := f.agentToken(map[string]string{"grant_type": "authorization_code", "code": code, "resource": modelResource})
 	if status != http.StatusBadRequest || grant.Error != "invalid_target" || f.sessions() != 0 {
@@ -509,12 +510,12 @@ func TestTheDefaultProjectIsCheckedAgainOnEveryCall(t *testing.T) {
 	f.role(3002, f.userID(), "editor")
 	f.project(3003)
 	f.role(3003, f.userID(), "editor")
-	code := redirectValues(t, f.answer(f.open(modelResource, nil), url.Values{"project_id": {"3002"}, "scope": {"llm.invoke"}}), agentRedirect).Get("code")
+	code := redirectValues(t, f.answer(f.open(modelResource, nil), url.Values{"project_id": {"00000000-0000-0000-0000-000000003002"}, "scope": {"llm.invoke"}}), agentRedirect).Get("code")
 	_, grant := f.agentToken(map[string]string{"grant_type": "authorization_code", "code": code, "resource": modelResource})
 
-	personal := &countingPersonal{id: 3001}
-	edge := apimw.Project(apimw.ProjectConfig{Resolver: personal, PublicProjectID: 1, Membership: apimw.NewProjectMembership(f.pool)})
-	call := func(header string) (status int, billed int, refusal string) {
+	personal := &countingPersonal{id: objectids.ProjectIDFromTestNumber(3001)}
+	edge := apimw.Project(apimw.ProjectConfig{Resolver: personal, PublicProjectID: objectids.ProjectIDFromTestNumber(1), Membership: apimw.NewProjectMembership(f.pool)})
+	call := func(header string) (status int, billed string, refusal string) {
 		user, err := f.validatorOf(modelResource).Authenticate(t.Context(), grant.AccessToken)
 		if err != nil {
 			t.Fatalf("the token is refused: %v", err)
@@ -527,20 +528,20 @@ func TestTheDefaultProjectIsCheckedAgainOnEveryCall(t *testing.T) {
 		recorder := httptest.NewRecorder()
 		edge(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			project, _ := apimw.ProjectFromContext(r.Context())
-			billed = int(project.ProjectID.Int64())
+			billed = project.ProjectID.String()
 		})).ServeHTTP(recorder, request)
 		return recorder.Code, billed, recorder.Body.String()
 	}
 
-	if status, billed, _ := call(""); status != http.StatusOK || billed != 3002 {
-		t.Fatalf("no header: %d billed %d; want the chosen project 3002, not the personal 3001", status, billed)
+	if status, billed, _ := call(""); status != http.StatusOK || billed != gid(3002) {
+		t.Fatalf("no header: %d billed %s; want the chosen project 3002, not the personal 3001", status, billed)
 	}
-	if status, billed, _ := call("3003"); status != http.StatusOK || billed != 3003 {
-		t.Fatalf("a header of a member project: %d billed %d", status, billed)
+	if status, billed, _ := call(gid(3003)); status != http.StatusOK || billed != gid(3003) {
+		t.Fatalf("a header of a member project: %d billed %s", status, billed)
 	}
 	f.project(3009) // not a member
-	if status, billed, _ := call("3009"); status != http.StatusOK || billed != 3002 {
-		t.Fatalf("a header of a foreign project: %d billed %d; want the default 3002", status, billed)
+	if status, billed, _ := call(gid(3009)); status != http.StatusOK || billed != gid(3002) {
+		t.Fatalf("a header of a foreign project: %d billed %s; want the default 3002", status, billed)
 	}
 	if personal.called {
 		t.Fatal("the personal project was asked for while a default project was usable")
@@ -548,42 +549,42 @@ func TestTheDefaultProjectIsCheckedAgainOnEveryCall(t *testing.T) {
 
 	unavailable := func(step string) {
 		t.Helper()
-		for _, header := range []string{"", "3003"} {
+		for _, header := range []string{"", gid(3003)} {
 			status, billed, body := call(header)
-			if status != http.StatusForbidden || billed != 0 || !strings.Contains(body, string(faults.NativeAuthDefaultProjectUnavailable)) || personal.called {
-				t.Errorf("%s (header %q): status %d billed %d personal lookup %v: %s", step, header, status, billed, personal.called, body)
+			if status != http.StatusForbidden || billed != "" || !strings.Contains(body, string(faults.NativeAuthDefaultProjectUnavailable)) || personal.called {
+				t.Errorf("%s (header %q): status %d billed %s personal lookup %v: %s", step, header, status, billed, personal.called, body)
 			}
 		}
 	}
 	f.role(3002, f.userID(), "")
 	unavailable("the person left the project")
 	f.role(3002, f.userID(), "editor")
-	if status, billed, _ := call(""); status != http.StatusOK || billed != 3002 {
-		t.Fatalf("a person who joined again: %d billed %d", status, billed)
+	if status, billed, _ := call(""); status != http.StatusOK || billed != gid(3002) {
+		t.Fatalf("a person who joined again: %d billed %s", status, billed)
 	}
-	if _, err := f.pool.Exec(t.Context(), `UPDATE centry.project SET suspended = true WHERE id = 3002`); err != nil {
+	if _, err := f.pool.Exec(t.Context(), `UPDATE centry.project SET suspended = true WHERE id = '`+gid(3002)+`'`); err != nil {
 		t.Fatal(err)
 	}
 	unavailable("the project was suspended")
-	if _, err := f.pool.Exec(t.Context(), `UPDATE centry.project SET suspended = false, create_success = false WHERE id = 3002`); err != nil {
+	if _, err := f.pool.Exec(t.Context(), `UPDATE centry.project SET suspended = false, create_success = false WHERE id = '`+gid(3002)+`'`); err != nil {
 		t.Fatal(err)
 	}
 	unavailable("the project is not provisioned")
-	if _, err := f.pool.Exec(t.Context(), `DELETE FROM public.auth_core__project_user_role WHERE project_id = 3002`); err != nil {
+	if _, err := f.pool.Exec(t.Context(), `DELETE FROM public.auth_core__project_user_role WHERE project_id = '`+gid(3002)+`'`); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := f.pool.Exec(t.Context(), `DELETE FROM centry.project WHERE id = 3002`); err != nil {
+	if _, err := f.pool.Exec(t.Context(), `DELETE FROM centry.project WHERE id = '`+gid(3002)+`'`); err != nil {
 		t.Fatal(err)
 	}
 	unavailable("the project was deleted")
 }
 
 type countingPersonal struct {
-	id     int
+	id     objectids.ProjectID
 	called bool
 }
 
-func (c *countingPersonal) PersonalProjectID(context.Context, string) (int, error) {
+func (c *countingPersonal) PersonalProjectID(context.Context, string) (objectids.ProjectID, error) {
 	c.called = true
 	return c.id, nil
 }

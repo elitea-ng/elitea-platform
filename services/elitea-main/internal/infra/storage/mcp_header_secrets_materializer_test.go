@@ -3,10 +3,10 @@ package storage
 import (
 	"context"
 
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"strings"
 	"testing"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	executiondomain "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/execution"
 )
 
@@ -23,12 +23,12 @@ import (
 func TestMCPHeaderSecretReferencesResolveForTheRunAndItsDiscovery(t *testing.T) {
 	const sealed = "0123456789abcdef0123456789abcdef"
 	loader := &fakeSecretVaultLoader{
-		projects: map[int64]SecretVault{7: &fakeSecretVault{
+		projects: map[objectids.ProjectID]SecretVault{objectids.ProjectIDFromTestNumber(7): &fakeSecretVault{
 			regular: map[string]string{"user_token": "test-user-token"},
 			hidden:  map[string]string{sealed: "Bearer test-sealed-token"},
 		}},
 		admin:        &fakeSecretVault{regular: map[string]string{"global_token": "test-global-token"}},
-		projectLoads: map[int64]int{},
+		projectLoads: map[objectids.ProjectID]int{},
 	}
 	unsecreter, err := NewCurrentVaultUnsecreter(loader)
 	if err != nil {
@@ -50,10 +50,10 @@ func TestMCPHeaderSecretReferencesResolveForTheRunAndItsDiscovery(t *testing.T) 
 		}
 	}
 
-	call := ContentAuthorization{ResourceProjectID: "7", ActorID: "42",
+	call := ContentAuthorization{ResourceProjectID: "00000000-0000-0000-0000-000000000007", ActorID: "42",
 		CapabilityID: executiondomain.ToolkitCallToolCapability, SemanticRole: executiondomain.ToolkitCallToolSettingsRole}
 	result, err := materializer.MaterializeContent(context.Background(), call,
-		[]byte(`{"id":19,"type":"mcp","toolkit_name":"remote","settings":`+settings+`}`), 256*1024)
+		[]byte(`{"id":"00000000-0000-0000-0000-000000000019","type":"mcp","toolkit_name":"remote","settings":`+settings+`}`), 256*1024)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -63,7 +63,7 @@ func TestMCPHeaderSecretReferencesResolveForTheRunAndItsDiscovery(t *testing.T) 
 	}
 	check("tool call", object["settings"].(map[string]any))
 
-	discovery := ContentAuthorization{ResourceProjectID: "7", ToolkitType: "mcp", ActorID: "42",
+	discovery := ContentAuthorization{ResourceProjectID: "00000000-0000-0000-0000-000000000007", ToolkitType: "mcp", ActorID: "42",
 		CapabilityID: executiondomain.ToolkitAvailableToolsCapability, SemanticRole: executiondomain.ToolkitAvailableToolsSettingsRole}
 	result, err = materializer.MaterializeContent(context.Background(), discovery, []byte(settings), 256*1024)
 	if err != nil {
@@ -79,16 +79,16 @@ func TestMCPHeaderSecretReferencesResolveForTheRunAndItsDiscovery(t *testing.T) 
 // An unsecreter that cannot leave the admin vault out refuses a header that
 // names a secret rather than redeeming it with the fallback.
 func TestMCPHeaderSecretReferencesFailClosedWithoutAProjectOnlyReader(t *testing.T) {
-	vault := &currentMaterializationUnsecreterStub{values: map[objectids.ProjectID]map[string]string{7: {"TOKEN": "redeemed"}}}
+	vault := &currentMaterializationUnsecreterStub{values: map[objectids.ProjectID]map[string]string{objectids.ProjectIDFromTestNumber(7): {"TOKEN": "redeemed"}}}
 	materializer := newCurrentConfigurationsMaterializerForTest(t, vault)
-	call := ContentAuthorization{ResourceProjectID: "7", ActorID: "42",
+	call := ContentAuthorization{ResourceProjectID: "00000000-0000-0000-0000-000000000007", ActorID: "42",
 		CapabilityID: executiondomain.ToolkitCallToolCapability, SemanticRole: executiondomain.ToolkitCallToolSettingsRole}
 	if _, err := materializer.MaterializeContent(context.Background(), call,
-		[]byte(`{"id":19,"type":"mcp","settings":{"headers":{"Authorization":"{{secret.TOKEN}}"}}}`), 256*1024); err == nil {
+		[]byte(`{"id":"00000000-0000-0000-0000-000000000019","type":"mcp","settings":{"headers":{"Authorization":"{{secret.TOKEN}}"}}}`), 256*1024); err == nil {
 		t.Fatal("a header reference was redeemed without a project-only reader")
 	}
 	result, err := materializer.MaterializeContent(context.Background(), call,
-		[]byte(`{"id":19,"type":"mcp","settings":{"headers":{"X-Plain":"kept"}}}`), 256*1024)
+		[]byte(`{"id":"00000000-0000-0000-0000-000000000019","type":"mcp","settings":{"headers":{"X-Plain":"kept"}}}`), 256*1024)
 	if err != nil || !strings.Contains(string(result), `"X-Plain":"kept"`) {
 		t.Fatalf("plain headers: err=%v result=%s", err, result)
 	}

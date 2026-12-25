@@ -357,9 +357,9 @@ func writeMicrosoftAppError(w http.ResponseWriter, r *http.Request, err error) {
 	}
 }
 
-func nonNilInts(in []int64) []int64 {
+func nonNilProjects(in []objectids.ProjectID) []objectids.ProjectID {
 	if in == nil {
-		return []int64{}
+		return []objectids.ProjectID{}
 	}
 	return in
 }

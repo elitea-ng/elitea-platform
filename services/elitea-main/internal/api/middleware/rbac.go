@@ -8,6 +8,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/pkg/apierr"
 	"github.com/go-chi/chi/v5"
@@ -244,8 +245,8 @@ type ProjectIDExtractor func(*http.Request) (string, bool)
 func ProjectIDFromQuery(parameter string) ProjectIDExtractor {
 	return func(r *http.Request) (string, bool) {
 		projectID := r.URL.Query().Get(parameter)
-		value, err := strconv.ParseInt(projectID, 10, 64)
-		return projectID, err == nil && value > 0 && strconv.FormatInt(value, 10) == projectID
+		_, ok := objectids.Param[objectids.ProjectID](projectID)
+		return projectID, ok
 	}
 }
 

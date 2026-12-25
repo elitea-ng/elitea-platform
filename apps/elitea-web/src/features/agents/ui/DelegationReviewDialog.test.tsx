@@ -21,8 +21,8 @@ const NAMES = new Map([
 
 function preview(overrides: Partial<DelegationPreview> = {}): DelegationPreview {
   return {
-    callee_application_id: 7,
-    callee_version_id: 70,
+    callee_application_id: '00000007-0000-4000-8001-000000000000',
+    callee_version_id: '00000070-0000-4000-8001-000000000000',
     callee_name: 'Git specialist',
     digest: 'abc',
     items: [GIT, GIT_PUSH, GIT_CREDENTIAL, DB, DB_ALL, HOST],
@@ -121,8 +121,8 @@ describe('DelegationReviewDialog', () => {
       preview: preview({
         governed: true,
         closure: [
-          { application_id: 7, name: 'Git specialist', depth: 0, items: [GIT] },
-          { application_id: 8, name: 'Deploy helper', depth: 1, items: [{ kind: 'toolkit', name: 'toolkit:20' }] },
+          { application_id: '00000007-0000-4000-8001-000000000000', name: 'Git specialist', depth: 0, items: [GIT] },
+          { application_id: '00000008-0000-4000-8001-000000000000', name: 'Deploy helper', depth: 1, items: [{ kind: 'toolkit', name: 'toolkit:20' }] },
         ],
       }),
     });

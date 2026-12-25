@@ -57,8 +57,14 @@ PAT_UUID="4b1d0000-0000-4000-8000-00000000d0c5"
 # The 32-byte fixture secret seed.sql stores the SHA-256 of.
 PAT_SECRET="kind-verify-fixture-secret-00001"
 RUNTIME_MATERIAL_DIR="${REPO_ROOT}/deploy/certs/runtime"
-PROJECT_ID=1
-TOOLKIT_ID=9002
+# ADR-0068: ids are GUIDs. The public project and the toolkit that the seed
+# creates have the fixed GUID of a test number (lib/test-guids.sh); the project
+# that the install creates ("Default Project", where the wiki lives) has a random
+# one, which `resolve_project_id` reads from the database once the seed has run.
+# The code toolkit is a configuration: it keeps its integer id.
+PUBLIC_PROJECT_ID=""
+PROJECT_ID=""
+TOOLKIT_ID=""
 CODE_TOOLKIT_ID=9010
 WIKI_ID="acme--e2e-generated--main"
 BUCKET="wiki-artifacts"
@@ -82,6 +88,10 @@ kc() { kubectl --context "kind-${CLUSTER}" "$@"; }
 
 # shellcheck source=../scripts/lib/stack-secrets.sh
 . "${REPO_ROOT}/deploy/scripts/lib/stack-secrets.sh"
+. "${REPO_ROOT}/deploy/scripts/lib/test-guids.sh"
+PUBLIC_PROJECT_ID="$(test_guid 99)"
+TOOLKIT_ID="$(test_guid 9002)"
+SEED_PRELUDE="${REPO_ROOT}/apps/elitea-web/scripts/lib/e2e-seed-prelude.sql"
 
 # kind_secret NAME KEY KIND — the value of data key KEY in Secret NAME, or a
 # new random one when the Secret or the key does not exist yet. No value is
@@ -391,6 +401,7 @@ install_chart() {
   helm --kube-context "kind-${CLUSTER}" upgrade --install "$RELEASE" "${REPO_ROOT}/deploy/helm/elitea" \
     --namespace "$NS" \
     -f "${SCRIPT_DIR}/values-kind.yaml" \
+    --set-string "main.env.ELITEA_AI_PROJECT_ID=${PUBLIC_PROJECT_ID}" \
     --timeout 15m
   kc -n "$NS" rollout status statefulset/elitea-nats --timeout=5m
   kc -n "$NS" rollout status statefulset/elitea-vectordb --timeout=5m
@@ -406,9 +417,18 @@ psql_exec() {
   kc -n "$NS" exec -i "$pod" -- psql -v ON_ERROR_STOP=1 -U elitea -d elitea "$@"
 }
 
+# resolve_project_id: the id of the project the seed fills, by its name.
+resolve_project_id() {
+  [ -n "$PROJECT_ID" ] && return 0
+  PROJECT_ID="$(psql_exec -tAc "$(test_default_project_query)" </dev/null | tr -d '[:space:]')"
+  [ -n "$PROJECT_ID" ] || die "the upgrade has not recorded the first project of the install (project number 1 in elitea_audit.guid_number_map)"
+}
+
 seed() {
   say "Seeding the wiki toolkit, its repository credential, the bucket row and a PAT"
-  psql_exec -q < "${SCRIPT_DIR}/seed.sql"
+  # The prelude gives the seed pg_temp.e2e_guid and the id of the default project.
+  cat "$SEED_PRELUDE" "${SCRIPT_DIR}/seed.sql" | psql_exec -q
+  resolve_project_id
   # seed.sql writes the vault keys in the clear; wrap them with the cluster's
   # master key, the one elitea-main reads.
   SECRETS_MASTER_KEY="$(kind_secret elitea-llm-gateway-secrets secrets-master-key fernet)" \
@@ -459,6 +479,7 @@ start_port_forward() {
 
 cmd_verify() {
   require_tools
+  resolve_project_id
   local failures=0
   fail() { printf '\033[31mFAIL\033[0m: %s\n' "$*" >&2; failures=$((failures + 1)); }
   pass() { printf '\033[32mok\033[0m   %s\n' "$*"; }
@@ -519,7 +540,9 @@ cmd_verify() {
   # provider that is not up yet every few seconds), so a single read right
   # after rollout can race a provider that started after elitea-main.
   local registration="" attempt
-  for attempt in $(seq 1 45); do
+  # The registrar reads the public project the seed creates, and ticks once a
+  # minute: the first tick after the install can run before the seed.
+  for attempt in $(seq 1 90); do
     registration="$(psql_exec -tAc "
         SELECT o.provider_id || ' healthy=' || p.healthy::text
         FROM provider_hub.provider_origin_registration o

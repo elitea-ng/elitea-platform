@@ -47,12 +47,12 @@ func TestADatabaseFailureIsNeverReportedAsAnEmptyProject(t *testing.T) {
 		path   string
 		want   int
 	}{
-		{"list", http.MethodGet, "/api/v2/configurations/configurations/7", http.StatusInternalServerError},
-		{"list mode twin", http.MethodGet, "/api/v2/configurations/configurations/administration/7", http.StatusInternalServerError},
-		{"models", http.MethodGet, "/api/v2/configurations/models/7", http.StatusInternalServerError},
-		{"types", http.MethodGet, "/api/v2/configurations/types/7", http.StatusInternalServerError},
+		{"list", http.MethodGet, "/api/v2/configurations/configurations/00000000-0000-0000-0000-000000000007", http.StatusInternalServerError},
+		{"list mode twin", http.MethodGet, "/api/v2/configurations/configurations/administration/00000000-0000-0000-0000-000000000007", http.StatusInternalServerError},
+		{"models", http.MethodGet, "/api/v2/configurations/models/00000000-0000-0000-0000-000000000007", http.StatusInternalServerError},
+		{"types", http.MethodGet, "/api/v2/configurations/types/00000000-0000-0000-0000-000000000007", http.StatusInternalServerError},
 		// A failed delete is not an absent row.
-		{"delete", http.MethodDelete, "/api/v2/configurations/configuration/7/11", http.StatusInternalServerError},
+		{"delete", http.MethodDelete, "/api/v2/configurations/configuration/00000000-0000-0000-0000-000000000007/11", http.StatusInternalServerError},
 	}
 	router := failingConfigurationRouter(t)
 	for _, testCase := range cases {
@@ -80,7 +80,7 @@ func TestAnOversizedFilterIsRefusedBeforeTheDatabase(t *testing.T) {
 	for i := 0; i < 200; i++ {
 		values.Add("type", "llm")
 	}
-	path := "/api/v2/configurations/configurations/7?" + values.Encode()
+	path := "/api/v2/configurations/configurations/00000000-0000-0000-0000-000000000007?" + values.Encode()
 
 	router := failingConfigurationRouter(t)
 	req := httptest.NewRequest(http.MethodGet, path, nil)

@@ -6,6 +6,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"io"
 	"strings"
 	"testing"
@@ -52,7 +53,7 @@ func contentKeys(t *testing.T, current string, ids ...string) *CodePlatformConte
 	return ring
 }
 func contentBinding() domain.ContentBinding {
-	return domain.ContentBinding{Job: domain.Job{TenantID: "tenant-a", ExecutionID: "0123456789abcdef0123456789abcdef", OriginalGeneration: 1, Activation: [32]byte{1}, PreparedRequest: [32]byte{2}, Policy: [32]byte{3}, RuntimeID: strings.Repeat("4", 64), ProjectID: 7, ActorID: 9, MaxCalls: 4, MaxTotalBytes: 1048576}, Sequence: 1, Operation: "secret_read", Resource: [32]byte{5}, Request: [32]byte{6}}
+	return domain.ContentBinding{Job: domain.Job{TenantID: "tenant-a", ExecutionID: "0123456789abcdef0123456789abcdef", OriginalGeneration: 1, Activation: [32]byte{1}, PreparedRequest: [32]byte{2}, Policy: [32]byte{3}, RuntimeID: strings.Repeat("4", 64), ProjectID: objectids.ProjectIDFromTestNumber(7), ActorID: 9, MaxCalls: 4, MaxTotalBytes: 1048576}, Sequence: 1, Operation: "secret_read", Resource: [32]byte{5}, Request: [32]byte{6}}
 }
 func TestCodeContentKeyringRejectsMalformedDuplicateAndUnknownKeys(t *testing.T) {
 	key := base64.RawURLEncoding.EncodeToString(bytes.Repeat([]byte{1}, 32))
@@ -138,7 +139,7 @@ func TestCodeContentRefusesTamperingCrossOwnerAndCallSubstitution(t *testing.T) 
 		}
 	}
 	project := binding
-	project.Job.ProjectID++
+	project.Job.ProjectID = objectids.ProjectIDFromTestNumber(999)
 	otherRef, _ := codeContentRef(project.Job, reference)
 	store.objects[otherRef] = original
 	if _, err = content.Read(ctx, project, "intent", reference); err == nil {

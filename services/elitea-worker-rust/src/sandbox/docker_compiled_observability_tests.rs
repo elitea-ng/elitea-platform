@@ -3,6 +3,7 @@ use super::{
     Context, DependencyContentError, JobScope, LedgerError, Observation, Stage, SupervisorError,
     duration_millis, observe, observe_export_record, observe_optional,
 };
+use elitea_object_ids::ProjectId;
 use std::{
     future::{Future as _, pending, ready},
     sync::{Arc, Mutex},
@@ -42,7 +43,13 @@ fn assert_stage_event_count(output: &str, expected: usize) {
     );
 }
 fn fixture() -> JobScope {
-    JobScope::new(CANARY.to_owned(), 7, [17; 32], [19; 32]).unwrap()
+    JobScope::new(
+        CANARY.to_owned(),
+        ProjectId::from_test_number(7),
+        [17; 32],
+        [19; 32],
+    )
+    .unwrap()
 }
 fn capture(scope: &JobScope) -> Context<'_> {
     // This is diagnostic test data, not a production lease or authority.

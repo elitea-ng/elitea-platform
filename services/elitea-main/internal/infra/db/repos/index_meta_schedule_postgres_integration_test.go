@@ -7,7 +7,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	indexmetaapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/indexmeta"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/dbtest"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
@@ -18,64 +21,26 @@ func TestCurrentIndexMetaScheduleRepositoryPostgresTenantParity(
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 
-	if _, err := pool.Exec(ctx, `
-CREATE TABLE p_1.elitea_tools (
-    id SERIAL PRIMARY KEY,
-    created_at TIMESTAMP NOT NULL DEFAULT now(),
-    updated_at TIMESTAMP,
-    type VARCHAR NOT NULL,
-    name VARCHAR(128),
-    description VARCHAR(1024),
-    settings JSONB NOT NULL,
-    author_id INTEGER NOT NULL,
-    shared_owner_id INTEGER,
-    shared_id INTEGER,
-    meta JSONB NOT NULL
-);
-INSERT INTO p_1.elitea_tools (
-    id, type, name, settings, author_id, meta
-, created_at) VALUES (
-    19,
-    'github',
-    'Project one source',
-    '{}'::jsonb,
-    11,
-    '{
+	db := dbtest.On(pool)
+	db.CreateProject(t, g7Project(2), "project 2")
+	one := db.SeedToolkit(t, g7Project(1), dbtest.ToolkitSeed{ID: g7Toolkit(19), Name: "Project one source", AuthorID: 1})
+	two := db.SeedToolkit(t, g7Project(2), dbtest.ToolkitSeed{ID: g7Toolkit(19), Name: "Project two source", AuthorID: 1})
+	for schema, update := range map[string]struct {
+		id   objectids.ToolkitID
+		meta string
+	}{
+		g7Schema(1): {one, `{
        "indexes_meta":{
          "Docs":{"schedules":{"11":{"enabled":true},"12":{"enabled":false}}},
          "Other":{"schedules":{"11":{"enabled":true}}}
        },
        "unrelated":{"preserve":true}
-     }'::jsonb
-, now() AT TIME ZONE 'UTC');
-
-INSERT INTO centry.project (id, create_success, suspended)
-VALUES (2, TRUE, FALSE);
-CREATE SCHEMA p_2;
-CREATE TABLE p_2.elitea_tools (
-    id SERIAL PRIMARY KEY,
-    created_at TIMESTAMP NOT NULL DEFAULT now(),
-    updated_at TIMESTAMP,
-    type VARCHAR NOT NULL,
-    name VARCHAR(128),
-    description VARCHAR(1024),
-    settings JSONB NOT NULL,
-    author_id INTEGER NOT NULL,
-    shared_owner_id INTEGER,
-    shared_id INTEGER,
-    meta JSONB NOT NULL
-);
-INSERT INTO p_2.elitea_tools (
-    id, type, name, settings, author_id, meta
-, created_at) VALUES (
-    19,
-    'github',
-    'Project two source',
-    '{}'::jsonb,
-    12,
-    '{"indexes_meta":{"Docs":{"schedules":{"12":{"enabled":true}}}}}'::jsonb
-, now() AT TIME ZONE 'UTC')`); err != nil {
-		t.Fatal(err)
+     }`},
+		g7Schema(2): {two, `{"indexes_meta":{"Docs":{"schedules":{"12":{"enabled":true}}}}}`},
+	} {
+		if _, err := pool.Exec(ctx, `UPDATE `+pgx.Identifier{schema}.Sanitize()+`.elitea_tools SET meta = $2::jsonb WHERE id = $1`, update.id, update.meta); err != nil {
+			t.Fatal(err)
+		}
 	}
 
 	repository, err := NewCurrentIndexMetaScheduleRepository(pool)
@@ -84,15 +49,15 @@ INSERT INTO p_2.elitea_tools (
 	}
 	if err := repository.DeleteCurrentIndexSchedule(
 		ctx,
-		1,
-		19,
+		g7Project(1),
+		g7Toolkit(19),
 		"Docs",
 	); err != nil {
 		t.Fatal(err)
 	}
 
-	projectOne := loadCurrentIndexScheduleMeta(t, ctx, pool, "p_1", 19)
-	projectTwo := loadCurrentIndexScheduleMeta(t, ctx, pool, "p_2", 19)
+	projectOne := loadCurrentIndexScheduleMeta(t, ctx, pool, g7Schema(1), g7Toolkit(19))
+	projectTwo := loadCurrentIndexScheduleMeta(t, ctx, pool, g7Schema(2), g7Toolkit(19))
 	projectOneIndexes := projectOne["indexes_meta"].(map[string]any)
 	projectTwoIndexes := projectTwo["indexes_meta"].(map[string]any)
 	if _, present := projectOneIndexes["Docs"]; present ||
@@ -107,16 +72,16 @@ INSERT INTO p_2.elitea_tools (
 	// The current cleanup is idempotent when the schedule entry is absent.
 	if err := repository.DeleteCurrentIndexSchedule(
 		ctx,
-		1,
-		19,
+		g7Project(1),
+		g7Toolkit(19),
 		"Docs",
 	); err != nil {
 		t.Fatalf("absent schedule cleanup error=%v", err)
 	}
 	if err := repository.DeleteCurrentIndexSchedule(
 		ctx,
-		1,
-		999,
+		g7Project(1),
+		g7Toolkit(999),
 		"Docs",
 	); !errors.Is(err, indexmetaapp.ErrCurrentIndexScheduleToolkitMissing) {
 		t.Fatalf("missing toolkit error=%v", err)
@@ -128,7 +93,7 @@ func loadCurrentIndexScheduleMeta(
 	ctx context.Context,
 	pool *pgxpool.Pool,
 	schema string,
-	toolkitID int32,
+	toolkitID objectids.ToolkitID,
 ) map[string]any {
 	t.Helper()
 	var raw []byte

@@ -2,7 +2,6 @@ package internaltoolgrpc
 
 import (
 	"context"
-	"strconv"
 	"time"
 
 	runtimev1 "github.com/elitea-ng/elitea-platform/libs/proto/gen/go/elitea/runtime/v1"
@@ -38,7 +37,7 @@ func (s *Server) CallProviderToolAs(ctx context.Context, call ProviderToolCall) 
 		return nil, err
 	}
 	return s.runProviderTool(ctx, newSender(func(string) error { return nil }), &runtimev1.ProviderToolInvokeRequestV1{
-		ProjectId: call.ProjectID.Int64(), ToolkitId: strconv.FormatInt(call.ToolkitID.Int64(), 10),
+		ProjectId: call.ProjectID.String(), ToolkitId: call.ToolkitID.String(),
 		ToolName: call.Tool, ToolParamsJson: call.Arguments, RequestId: call.RequestID,
 	}, false)
 }

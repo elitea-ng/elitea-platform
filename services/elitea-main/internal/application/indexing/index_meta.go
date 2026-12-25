@@ -73,7 +73,7 @@ type CurrentIndexMetaTerminalBinding struct {
 }
 
 func (b CurrentIndexMetaTerminalBinding) Validate() error {
-	if b.ResourceProjectID <= 0 || b.ActorUserID <= 0 || b.ToolkitID <= 0 ||
+	if !b.ResourceProjectID.Valid() || b.ActorUserID <= 0 || !b.ToolkitID.Valid() ||
 		b.IndexName == "" || len(b.IndexName) > maxIndexAdmissionStringBytes ||
 		!validOptionalText(b.MetaID, executiondomain.MaxIndexMetaIDBytes) || b.MetaID == "" ||
 		!validOptionalText(b.ExecutionID, maxIndexAdmissionStringBytes) || b.ExecutionID == "" ||
@@ -242,7 +242,7 @@ type CurrentTerminalIndexMeta struct {
 func (m CurrentTerminalIndexMeta) Validate() error {
 	if !validOptionalText(m.MetaID, executiondomain.MaxIndexMetaIDBytes) || m.MetaID == "" ||
 		m.IndexGeneration == 0 || m.IndexGeneration > math.MaxInt64 ||
-		m.ToolkitID <= 0 || m.IndexName == "" || len(m.IndexName) > maxIndexAdmissionStringBytes {
+		!m.ToolkitID.Valid() || m.IndexName == "" || len(m.IndexName) > maxIndexAdmissionStringBytes {
 		return ErrCurrentIndexMetaInitializationInvalid
 	}
 	return CurrentIndexMetaTerminalRequest{
@@ -276,8 +276,7 @@ func decodeCurrentIndexMetaObject(raw []byte) (map[string]any, error) {
 }
 
 func currentIndexMetaIdentityID(value string) (objectids.ProjectID, bool) {
-	parsed, err := objectids.ParseProjectID32(value)
-	return parsed, err == nil && parsed.Valid() && parsed.String() == value
+	return objectids.Param[objectids.ProjectID](value)
 }
 
 func currentIndexMetaInitializationError(ctx context.Context, cause error) error {

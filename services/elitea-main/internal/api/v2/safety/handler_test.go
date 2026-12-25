@@ -3,6 +3,8 @@ package safety
 import (
 	"context"
 	"encoding/json"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/pathproject"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -98,24 +100,24 @@ func TestProjectSurfaceIsBoundToThePathProject(t *testing.T) {
 	t.Parallel()
 	service := &fakeService{}
 	h := router(t, service)
-	recorder, _ := do(t, h, http.MethodPost, "/core/execution_suspensions/prompt_lib/7",
-		`{"scope":"agent","project_id":8,"application_id":3,"reason":"x"}`)
+	recorder, _ := do(t, h, http.MethodPost, "/core/execution_suspensions/prompt_lib/00000000-0000-0000-0000-000000000007",
+		`{"scope":"agent","project_id":"00000000-0000-0000-0000-000000000008","application_id":"00000000-0000-0000-0000-000000000003","reason":"x"}`)
 	if recorder.Code != http.StatusBadRequest {
 		t.Fatalf("another project's id: %d", recorder.Code)
 	}
-	recorder, annotation := do(t, h, http.MethodPost, "/core/execution_suspensions/prompt_lib/7",
-		`{"scope":"agent","application_id":3,"reason":"x"}`)
+	recorder, annotation := do(t, h, http.MethodPost, "/core/execution_suspensions/prompt_lib/00000000-0000-0000-0000-000000000007",
+		`{"scope":"agent","application_id":"00000000-0000-0000-0000-000000000003","reason":"x"}`)
 	if recorder.Code != http.StatusCreated {
 		t.Fatalf("status = %d %s", recorder.Code, recorder.Body)
 	}
 	actor, request := service.actors[0], service.requests[0]
-	if actor.PlatformAdmin || actor.ProjectID != 7 || request.Target.ProjectID != 7 || request.Target.ApplicationID != 3 {
+	if actor.PlatformAdmin || actor.ProjectID != objectids.ProjectIDFromTestNumber(7) || request.Target.ProjectID != objectids.ProjectIDFromTestNumber(7) || request.Target.ApplicationID != objectids.ApplicationIDFromTestNumber(3) {
 		t.Fatalf("actor = %+v, target = %+v", actor, request.Target)
 	}
-	if annotation.ProjectID == nil || *annotation.ProjectID != 7 || annotation.EntityName != "agent:3" {
+	if annotation.ProjectID == nil || *annotation.ProjectID != objectids.ProjectIDFromTestNumber(7) || annotation.EntityName != "agent:"+objectids.ApplicationIDFromTestNumber(3).String() {
 		t.Fatalf("annotation = %+v", annotation)
 	}
-	recorder, _ = do(t, h, http.MethodPost, "/core/execution_suspensions/prompt_lib/7",
+	recorder, _ = do(t, h, http.MethodPost, "/core/execution_suspensions/prompt_lib/00000000-0000-0000-0000-000000000007",
 		`{"scope":"agent","reason":"x"}`)
 	if recorder.Code != http.StatusBadRequest {
 		t.Fatalf("an agent stop without application_id: %d", recorder.Code)
@@ -165,7 +167,7 @@ func TestNilHandlerAnswersUnavailable(t *testing.T) {
 	r.Get("/core"+ProjectPath, handler.ProjectList)
 	for _, request := range []*http.Request{
 		httptest.NewRequest(http.MethodPost, "/admin/execution_suspensions", strings.NewReader(`{}`)),
-		httptest.NewRequest(http.MethodGet, "/core/execution_suspensions/prompt_lib/7", nil),
+		httptest.NewRequest(http.MethodGet, "/core/execution_suspensions/prompt_lib/00000000-0000-0000-0000-000000000007", nil),
 	} {
 		recorder := httptest.NewRecorder()
 		r.ServeHTTP(recorder, request)
@@ -175,37 +177,55 @@ func TestNilHandlerAnswersUnavailable(t *testing.T) {
 	}
 }
 
-// Project and application ids are PostgreSQL integers: an id outside
-// 1..MaxInt32 is a 400 and never reaches the service, where it would have
-// been narrowed into another project's id.
-func TestCreateRefusesIDsOutsideTheIntegerRange(t *testing.T) {
+// G7 is the text of objectids.ProjectIDFromTestNumber(7).
+const G7 = "00000000-0000-0000-0000-000000000007"
+
+// Project and application ids in a body are GUIDs: a number, upper case and the
+// nil GUID are a 400 and never reach the service.
+
+func TestCreateRefusesIDsThatAreNotGUIDs(t *testing.T) {
 	t.Parallel()
 	service := &fakeService{}
 	h := router(t, service)
 	for _, body := range []string{
-		`{"scope":"project","project_id":4294967297,"reason":"x"}`,
-		`{"scope":"project","project_id":2147483648,"reason":"x"}`,
+		`{"scope":"project","project_id":7,"reason":"x"}`,
 		`{"scope":"project","project_id":0,"reason":"x"}`,
-		`{"scope":"agent","project_id":7,"application_id":2147483648,"reason":"x"}`,
-		`{"scope":"agent","project_id":7,"application_id":-1,"reason":"x"}`,
+		`{"scope":"project","project_id":"7","reason":"x"}`,
+		`{"scope":"project","project_id":"00000000-0000-0000-0000-00000000000A","reason":"x"}`,
+		`{"scope":"project","project_id":"00000000-0000-0000-0000-000000000000","reason":"x"}`,
+		`{"scope":"agent","project_id":"` + G7 + `","application_id":-1,"reason":"x"}`,
+		`{"scope":"agent","project_id":"` + G7 + `","application_id":"9223372036854775807","reason":"x"}`,
 	} {
 		recorder, _ := do(t, h, http.MethodPost, "/admin/execution_suspensions", body)
 		if recorder.Code != http.StatusBadRequest {
 			t.Errorf("%s: status = %d %s", body, recorder.Code, recorder.Body)
 		}
 	}
-	recorder, _ := do(t, h, http.MethodPost, "/core/execution_suspensions/prompt_lib/7",
-		`{"scope":"agent","application_id":9223372036854775807,"reason":"x"}`)
-	if recorder.Code != http.StatusBadRequest {
-		t.Errorf("project surface: status = %d", recorder.Code)
-	}
 	if len(service.requests) != 0 {
-		t.Fatalf("an out-of-range id reached the service: %+v", service.requests)
+		t.Fatalf("a malformed id reached the service: %+v", service.requests)
 	}
-	recorder, _ = do(t, h, http.MethodPost, "/admin/execution_suspensions",
-		`{"scope":"project","project_id":2147483647,"reason":"x"}`)
+	recorder, _ := do(t, h, http.MethodPost, "/admin/execution_suspensions",
+		`{"scope":"project","project_id":"`+G7+`","reason":"x"}`)
 	if recorder.Code != http.StatusCreated {
-		t.Fatalf("the largest integer id: status = %d %s", recorder.Code, recorder.Body)
+		t.Fatalf("a project GUID: status = %d %s", recorder.Code, recorder.Body)
+	}
+}
+
+// A path that is not a GUID names no project: the caller is a member of
+// nothing there, never the admin surface (the zero id).
+func TestProjectPathThatIsNotAGUIDIsAProjectNobodyHas(t *testing.T) {
+	t.Parallel()
+	for _, segment := range []string{"7", "0", "00000000-0000-0000-0000-00000000000A", "00000000-0000-0000-0000-000000000000"} {
+		service := &fakeService{}
+		h := router(t, service)
+		do(t, h, http.MethodPost, "/core/execution_suspensions/prompt_lib/"+segment,
+			`{"scope":"project","reason":"x"}`)
+		if len(service.actors) != 1 {
+			t.Fatalf("%s: the service saw %d calls", segment, len(service.actors))
+		}
+		if actor := service.actors[0]; actor.PlatformAdmin || actor.ProjectID.IsZero() || actor.ProjectID != pathproject.None {
+			t.Fatalf("%s: actor = %+v, want the project nobody has", segment, actor)
+		}
 	}
 }
 
@@ -219,7 +239,7 @@ type approvingService struct {
 func (a *approvingService) Resume(_ context.Context, _ safetyapp.Actor, request safetyapp.ResumeRequest) (safetyapp.Suspension, error) {
 	by, at := int64(42), time.Unix(20, 0)
 	return safetyapp.Suspension{
-		ID: request.ID, Target: safetyapp.Target{Scope: safetyapp.ScopeAgent, ProjectID: 7, ApplicationID: 31},
+		ID: request.ID, Target: safetyapp.Target{Scope: safetyapp.ScopeAgent, ProjectID: objectids.ProjectIDFromTestNumber(7), ApplicationID: objectids.ApplicationIDFromTestNumber(31)},
 		Source: safetyapp.SourceBreaker, ResumeRequires: safetyapp.ResumeTwoPerson, CreatedAt: time.Unix(0, 0),
 		Detail: map[string]any{"rule": "error_rate", "observed": 55.0, "threshold": 50.0, "unit": "percent",
 			"tier": "critical", "window_runs": 20.0, "failed_runs": 11.0},

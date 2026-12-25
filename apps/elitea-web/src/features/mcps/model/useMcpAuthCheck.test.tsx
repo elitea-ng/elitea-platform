@@ -19,7 +19,7 @@ function withSocket(client: TestSocketClient) {
 describe('useMcpAuthCheck', () => {
   it('emits test_mcp_connection with the toolkit config on runAuthCheck()', () => {
     const client = createTestSocketClient();
-    const { result } = renderHook(() => useMcpAuthCheck({ toolkitId: 'tk-1', values: { url: 'https://mcp.example.com' }, projectId: 9 }), {
+    const { result } = renderHook(() => useMcpAuthCheck({ toolkitId: 'tk-1', values: { url: 'https://mcp.example.com' }, projectId: '00000009-0000-4000-8001-000000000000' }), {
       wrapper: withSocket(client),
     });
 
@@ -29,7 +29,7 @@ describe('useMcpAuthCheck', () => {
     const emitted = client.getEmitted('test_mcp_connection');
     expect(emitted).toHaveLength(1);
     expect(emitted[0]?.payload).toMatchObject({
-      project_id: 9,
+      project_id: '00000009-0000-4000-8001-000000000000',
       toolkit_config: { toolkit_id: 'tk-1', type: 'mcp', settings: { url: 'https://mcp.example.com' } },
     });
   });

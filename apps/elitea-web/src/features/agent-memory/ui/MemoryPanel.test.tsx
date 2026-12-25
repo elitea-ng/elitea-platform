@@ -43,7 +43,7 @@ afterEach(() => resetGeneratedClient());
 
 describe('MemoryPanel', () => {
   it('asks to save the agent first', () => {
-    renderWithMemoryProviders(<MemoryPanel projectId="1" applicationId={undefined} />);
+    renderWithMemoryProviders(<MemoryPanel projectId={'00000001-0000-4000-8001-000000000000'} applicationId={undefined} />);
     expect(screen.getByTestId('agent-memory-unsaved')).toBeInTheDocument();
   });
 
@@ -56,7 +56,7 @@ describe('MemoryPanel', () => {
         return HttpResponse.json(memoryEntry());
       }),
     );
-    renderWithMemoryProviders(<MemoryPanel projectId="1" applicationId={41} />);
+    renderWithMemoryProviders(<MemoryPanel projectId={'00000001-0000-4000-8001-000000000000'} applicationId={'00000041-0000-4000-8001-000000000000'} />);
     expect(await screen.findByTestId('agent-memory-content-7')).toHaveTextContent('Prefers short answers');
     await userEvent.click(screen.getByTestId('agent-memory-approve-7'));
     await waitFor(() => expect(patched).toEqual({ status: 'active' }));
@@ -65,7 +65,7 @@ describe('MemoryPanel', () => {
   it('sends the search as the query', async () => {
     const queries: string[] = [];
     mockList({ onQuery: (params) => queries.push(params.get('query') ?? '') });
-    renderWithMemoryProviders(<MemoryPanel projectId="1" applicationId={41} />);
+    renderWithMemoryProviders(<MemoryPanel projectId={'00000001-0000-4000-8001-000000000000'} applicationId={'00000041-0000-4000-8001-000000000000'} />);
     await screen.findByTestId('agent-memory-row-7');
     await userEvent.type(screen.getByTestId('agent-memory-search'), 'short');
     await waitFor(() => expect(queries).toContain('short'));
@@ -73,7 +73,7 @@ describe('MemoryPanel', () => {
 
   it('offers a person who is not a manager no Clear all and no Approve', async () => {
     mockList({ manager: false });
-    renderWithMemoryProviders(<MemoryPanel projectId="1" applicationId={41} />);
+    renderWithMemoryProviders(<MemoryPanel projectId={'00000001-0000-4000-8001-000000000000'} applicationId={'00000041-0000-4000-8001-000000000000'} />);
     await screen.findByTestId('agent-memory-row-7');
     expect(screen.queryByTestId('agent-memory-clear')).not.toBeInTheDocument();
     expect(screen.queryByTestId('agent-memory-approve-7')).not.toBeInTheDocument();
@@ -84,7 +84,7 @@ describe('MemoryPanel', () => {
 
   it('says so when nothing is remembered', async () => {
     mockList({ rows: [] });
-    renderWithMemoryProviders(<MemoryPanel projectId="1" applicationId={41} />);
+    renderWithMemoryProviders(<MemoryPanel projectId={'00000001-0000-4000-8001-000000000000'} applicationId={'00000041-0000-4000-8001-000000000000'} />);
     expect(await screen.findByTestId('agent-memory-empty')).toBeInTheDocument();
   });
 
@@ -97,7 +97,7 @@ describe('MemoryPanel', () => {
         return HttpResponse.json({ opted_out: true });
       }),
     );
-    renderWithMemoryProviders(<MemoryPanel projectId="1" applicationId={41} />);
+    renderWithMemoryProviders(<MemoryPanel projectId={'00000001-0000-4000-8001-000000000000'} applicationId={'00000041-0000-4000-8001-000000000000'} />);
     await screen.findByTestId('agent-memory-row-7');
     await userEvent.click(within(screen.getByTestId('agent-memory-opt-out')).getByRole('switch'));
     await waitFor(() => expect(body).toEqual({ opted_out: true }));

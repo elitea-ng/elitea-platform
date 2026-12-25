@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"strconv"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -148,7 +147,7 @@ func (r *EvalRunsRepo) ListRuns(
 	rows, err := r.pool.Query(ctx, fmt.Sprintf(`
 		SELECT `+runColumns+`
 		FROM %s.eval_runs
-		WHERE ($1::int IS NULL OR application_id = $1::int)
+		WHERE ($1::uuid IS NULL OR application_id = $1::uuid)
 		  AND ($2::int IS NULL OR dataset_id = $2::int)
 		  AND ($4::int IS NULL OR id < $4::int)
 		  AND (NOT $5::bool OR (status = 'finished' AND headline_score IS NOT NULL))
@@ -265,7 +264,7 @@ func (r *EvalRunsRepo) CreateRun(
 	if run.ApplicationID != nil {
 		// A tenant with no applications table (or no marker column) has no
 		// system application to refuse.
-		if err := refuseSystemApplication(ctx, r.pool, schema, strconv.Itoa(int((*run.ApplicationID).Int64()))); err != nil && !systemMarkerAbsent(err) {
+		if err := refuseSystemApplication(ctx, r.pool, schema, (*run.ApplicationID).String()); err != nil && !systemMarkerAbsent(err) {
 			return evaluation.Run{}, err
 		}
 	}
@@ -278,7 +277,7 @@ func (r *EvalRunsRepo) CreateRun(
 		INSERT INTO %s.eval_runs (
 			dataset_id, application_id, application_version_id, trigger_type,
 			created_by, status, execution_mode, snapshot, progress_done, progress_total, uuid
-		) VALUES ($1, $2::int, $3::int, $4, $5::int, $6, $7, $8::jsonb, 0, $9,
+		) VALUES ($1, $2::uuid, $3::uuid, $4, $5::int, $6, $7, $8::jsonb, 0, $9,
 		          COALESCE(NULLIF($10::text, '')::uuid, gen_random_uuid()))
 		RETURNING `+runColumns, schema),
 		datasetID, run.ApplicationID, run.ApplicationVersionID, run.TriggerType,
@@ -686,7 +685,7 @@ func (r *EvalRunsRepo) RequeueStaleRuns(ctx context.Context, olderThanSeconds in
 			SET status = $1, heartbeat_at = NULL, resume_count = resume_count + 1
 			WHERE status = $2
 			  AND (heartbeat_at IS NULL OR heartbeat_at < now() - make_interval(secs => $3))
-			RETURNING id::text`, tenantschema.QuoteIntOrInvalid(projectID)),
+			RETURNING id::text`, tenantschema.QuoteOrInvalid(projectID.String())),
 			evaluation.RunStatusCreated, evaluation.RunStatusRunning, olderThanSeconds)
 		if queryErr != nil {
 			// One project's failure must not stop the sweep for every other
@@ -701,7 +700,7 @@ func (r *EvalRunsRepo) RequeueStaleRuns(ctx context.Context, olderThanSeconds in
 				continue
 			}
 			requeued = append(requeued, evaluation.RunRef{
-				ProjectID: strconv.FormatInt(projectID, 10), RunID: runID,
+				ProjectID: projectID.String(), RunID: runID,
 			})
 		}
 		rows.Close()
@@ -736,7 +735,7 @@ func (r *EvalRunsRepo) FailAbandonedRuns(
 			WHERE status = $3
 			  AND (heartbeat_at IS NULL OR heartbeat_at < now() - make_interval(secs => $4::double precision))
 			  AND resume_count >= $5
-			RETURNING id::text`, tenantschema.QuoteIntOrInvalid(projectID)),
+			RETURNING id::text`, tenantschema.QuoteOrInvalid(projectID.String())),
 			evaluation.RunStatusErrored, reason, evaluation.RunStatusRunning,
 			float64(staleSeconds), maxResumes)
 		if queryErr != nil {
@@ -749,7 +748,7 @@ func (r *EvalRunsRepo) FailAbandonedRuns(
 				continue
 			}
 			failed = append(failed, evaluation.RunRef{
-				ProjectID: strconv.FormatInt(projectID, 10), RunID: runID,
+				ProjectID: projectID.String(), RunID: runID,
 			})
 		}
 		rows.Close()
@@ -797,7 +796,7 @@ func (r *EvalRunsRepo) PendingRuns(ctx context.Context, limit int) ([]evaluation
 		}
 		rows, queryErr := r.pool.Query(ctx, fmt.Sprintf(
 			`SELECT id::text FROM %s.eval_runs WHERE status = $1 ORDER BY id ASC LIMIT $2`,
-			tenantschema.QuoteIntOrInvalid(projectID)), evaluation.RunStatusCreated, limit-len(pending))
+			tenantschema.QuoteOrInvalid(projectID.String())), evaluation.RunStatusCreated, limit-len(pending))
 		if queryErr != nil {
 			continue
 		}
@@ -807,7 +806,7 @@ func (r *EvalRunsRepo) PendingRuns(ctx context.Context, limit int) ([]evaluation
 				continue
 			}
 			pending = append(pending, evaluation.RunRef{
-				ProjectID: strconv.FormatInt(projectID, 10), RunID: runID,
+				ProjectID: projectID.String(), RunID: runID,
 			})
 		}
 		rows.Close()
@@ -822,7 +821,7 @@ func (r *EvalRunsRepo) PendingRuns(ctx context.Context, limit int) ([]evaluation
 // that has no eval_runs table produces a 42P01 per project on every sweep,
 // which is a log full of errors that mean nothing — and during a rolling
 // migration that is EVERY project.
-func (r *EvalRunsRepo) evalProjects(ctx context.Context) ([]int64, error) {
+func (r *EvalRunsRepo) evalProjects(ctx context.Context) ([]objectids.ProjectID, error) {
 	rows, err := r.pool.Query(ctx, `
 		SELECT schema_name
 		FROM information_schema.schemata
@@ -834,14 +833,16 @@ func (r *EvalRunsRepo) evalProjects(ctx context.Context) ([]int64, error) {
 	}
 	defer rows.Close()
 
-	projects := []int64{}
+	projects := []objectids.ProjectID{}
 	for rows.Next() {
 		var name string
 		if err := rows.Scan(&name); err != nil {
 			return nil, fmt.Errorf("eval runs: project schema scan: %w", err)
 		}
 		if projectID, ok := tenantschema.ProjectID(name); ok {
-			projects = append(projects, projectID)
+			if parsed, ok := objectids.Param[objectids.ProjectID](projectID); ok {
+				projects = append(projects, parsed)
+			}
 		}
 	}
 	return projects, rows.Err()
@@ -862,7 +863,7 @@ func (r *EvalRunsRepo) AgentVersion(
 		return evaluation.AgentVersion{}, err
 	}
 
-	version := evaluation.AgentVersion{ID: int(versionID.Int64())}
+	version := evaluation.AgentVersion{ID: versionID}
 	err = r.pool.QueryRow(ctx, fmt.Sprintf(`
 		SELECT COALESCE(instructions, ''),
 		       COALESCE(llm_settings ->> 'model_name', '')

@@ -17,7 +17,7 @@ import { CloudPullRequestCredential, credentialChoices, savedCredential } from '
 
 const BASE = '/api/v2';
 const UUID = '0b1d6f4e-3c52-4d3a-9a54-5f1c9a0e7c11';
-const PUT = `${BASE}/elitea_core/workspace_handoff_pull_request_credential/prompt_lib/42/${UUID}`;
+const PUT = `${BASE}/elitea_core/workspace_handoff_pull_request_credential/prompt_lib/00000042-0000-4000-8001-000000000000/${UUID}`;
 
 const page = (titles: string[], shared: string[] = []) => ({
   items: titles.map((elitea_title) => ({ elitea_title })),
@@ -30,13 +30,13 @@ const page = (titles: string[], shared: string[] = []) => ({
 function serve(status = 200, listStatus = 200): { bodies: unknown[] } {
   const served = { bodies: [] as unknown[] };
   server.use(
-    http.get(`${BASE}/configurations/configurations/42`, ({ request }) => {
+    http.get(`${BASE}/configurations/configurations/00000042-0000-4000-8001-000000000000`, ({ request }) => {
       const type = new URL(request.url).searchParams.get('type');
       if (listStatus !== 200 && type === 'gitlab') return HttpResponse.json({ error: 'unavailable' }, { status: listStatus });
       return HttpResponse.json(type === 'gitlab' ? page(['team-gitlab']) : page(['team-github'], ['org-github']));
     }),
-    http.get(`${BASE}/social/author`, () => HttpResponse.json({ id: 1, name: 'Alice', personal_project_id: '7' })),
-    http.get(`${BASE}/configurations/configurations/7`, ({ request }) => {
+    http.get(`${BASE}/social/author`, () => HttpResponse.json({ id: 1, name: 'Alice', personal_project_id: '00000007-0000-4000-8001-000000000000' })),
+    http.get(`${BASE}/configurations/configurations/00000007-0000-4000-8001-000000000000`, ({ request }) => {
       const type = new URL(request.url).searchParams.get('type');
       return HttpResponse.json(type === 'github' ? page(['my-pat']) : page([]));
     }),
@@ -56,7 +56,7 @@ function wrap(node: React.ReactNode): void {
 }
 
 function mount(current: { type: 'github' | 'gitlab'; elitea_title: string; private: boolean } | null, onError = vi.fn(), onSaved = vi.fn()): typeof onError {
-  wrap(<CloudPullRequestCredential projectId="42" conversationUuid={UUID} current={current} onSaved={onSaved} onError={onError} />);
+  wrap(<CloudPullRequestCredential projectId={'00000042-0000-4000-8001-000000000000'} conversationUuid={UUID} current={current} onSaved={onSaved} onError={onError} />);
   return onError;
 }
 

@@ -63,7 +63,7 @@ export const getGetCurrentAuthorResponseMock = (): SocialAuthorProfile => ({
   email: "example.user@example.test",
   avatar: "",
   description: "",
-  personal_project_id: "42",
+  personal_project_id: "a5d409dc-e3ff-4e37-a40d-b39455c0483f",
 });
 
 export const getUpdateCurrentAuthorResponseMock = (
@@ -189,7 +189,7 @@ export const getListFeedbacksResponseMock = (
   ).map(() => ({
     id: faker.number.int(),
     user_id: faker.number.int(),
-    project_id: faker.helpers.arrayElement([faker.number.int(), null]),
+    project_id: faker.helpers.arrayElement([faker.string.uuid(), null]),
     referrer: faker.helpers.arrayElement([
       faker.string.alpha({ length: { min: 10, max: 20 } }),
       null,

@@ -18,7 +18,7 @@ import (
 // the draft's welcome message and conversation starters reach the version,
 // the version stamps the agent's updated_at, and the hire's invariants hold.
 func TestWorkforceAutoHireWritesThroughTheApplicationsCreatePath(t *testing.T) {
-	pool := newMigratedPostgresIntegrationPool(t)
+	pool := newAuditedPool(t)
 	seedPolicyBase(t, pool)
 	now := time.Now().UTC()
 	store := workforceStore(t, pool, &now)
@@ -34,14 +34,15 @@ SET draft = draft || '{"welcome_message":"Hello.","conversation_starters":["Summ
 	if err != nil || summary.Hired != 1 {
 		t.Fatalf("pass: %+v %v", summary, err)
 	}
-	var app int64
+	var app objectids.ApplicationID
 	if err := pool.QueryRow(ctx, `SELECT created_application_id FROM elitea_lifecycle.agent_proposals WHERE id = $1`, id).Scan(&app); err != nil {
 		t.Fatal(err)
 	}
 	var (
 		name, welcome, status, agentType, memoryWrite, soulName string
 		starters                                                []string
-		author, owner                                           int64
+		author                                                  int64
+		owner                                                   objectids.ProjectID
 		stamped                                                 bool
 		llm                                                     string
 	)
@@ -49,17 +50,17 @@ SET draft = draft || '{"welcome_message":"Hello.","conversation_starters":["Summ
 SELECT a.name, a.owner_id, a.updated_at IS NOT NULL, v.welcome_message, v.status, v.agent_type, v.author_id,
        ARRAY(SELECT jsonb_array_elements_text(v.conversation_starters::jsonb)), v.llm_settings::text,
        v.meta->'memory'->>'write', v.soul->>'display_name'
-FROM p_1.applications a JOIN p_1.application_versions v ON v.application_id = a.id WHERE a.id = $1`, app).Scan(
+FROM p_00000000000040008000000000000001.applications a JOIN p_00000000000040008000000000000001.application_versions v ON v.application_id = a.id WHERE a.id = $1`, app).Scan(
 		&name, &owner, &stamped, &welcome, &status, &agentType, &author, &starters, &llm, &memoryWrite, &soulName); err != nil {
 		t.Fatal(err)
 	}
 	if name != "Hired 21" || owner != wfProject || !stamped || welcome != "Hello." || status != "draft" ||
 		agentType != defaultAgentType || author != wfOwner || len(starters) != 1 || starters[0] != "Summarise the repo" ||
 		llm != "{}" || memoryWrite != "review" || soulName != "Ada" {
-		t.Fatalf("the hire: name=%q owner=%d stamped=%v welcome=%q status=%q type=%q author=%d starters=%v llm=%s memory=%q soul=%q",
+		t.Fatalf("the hire: name=%q owner=%s stamped=%v welcome=%q status=%q type=%q author=%d starters=%v llm=%s memory=%q soul=%q",
 			name, owner, stamped, welcome, status, agentType, author, starters, llm, memoryWrite, soulName)
 	}
-	agent, err := store.Agent(ctx, objectids.ProjectID(wfProject), objectids.ApplicationID(app))
+	agent, err := store.Agent(ctx, wfProject, app)
 	if err != nil || agent.Tier != "low" || !agent.OnProbation() || agent.BusinessOwnerID != wfOwner {
 		t.Fatalf("registry: %+v %v", agent, err)
 	}
@@ -68,7 +69,7 @@ FROM p_1.applications a JOIN p_1.application_versions v ON v.application_id = a.
 // At max_auto_hired the pass opens no transaction: a proposal another
 // session holds locked does not block it (#1876).
 func TestWorkforceAutoHireAtTheCapTouchesNoProposal(t *testing.T) {
-	pool := newMigratedPostgresIntegrationPool(t)
+	pool := newAuditedPool(t)
 	seedPolicyBase(t, pool)
 	now := time.Now().UTC()
 	store := workforceStore(t, pool, &now)
@@ -107,8 +108,10 @@ func TestWorkforceAutoHireAtTheCapTouchesNoProposal(t *testing.T) {
 // per-agent reads skipped: a stale card, an open review, an agent already at
 // the stage, a project-wide legal hold.
 func TestWorkforceRulePassBatchedReadsKeepTheSkips(t *testing.T) {
-	pool := newMigratedPostgresIntegrationPool(t)
+	pool := newAuditedPool(t)
 	seedPolicyBase(t, pool)
+	// The owners are members, or every agent is an orphan and the orphan rule acts on it.
+	wfMember(t, pool, wfOwner)
 	now := time.Now().UTC()
 	store := workforceStore(t, pool, &now)
 	ctx := context.Background()
@@ -126,7 +129,7 @@ func TestWorkforceRulePassBatchedReadsKeepTheSkips(t *testing.T) {
 	}
 	card := func(app int64, day string, trips int) {
 		wfExec(t, pool, `INSERT INTO elitea_lifecycle.agent_scorecards (project_id, application_id, day, last_used_at, breaker_trips_7d)
-VALUES (1, $1, `+day+`, now(), $2)`, app, trips)
+VALUES ('00000000-0000-4000-8000-000000000001', $1, `+day+`, now(), $2)`, wfApp(app), trips)
 	}
 	card(stale, "current_date - 4", 9)
 	card(reviewing, "current_date", 9)
@@ -136,14 +139,14 @@ VALUES (1, $1, `+day+`, now(), $2)`, app, trips)
 	card(quiet, "current_date", 0)
 	propose(t, store, reviewing, agentworkforce.StageWatch, agentworkforce.Narrowing{})
 	wfExec(t, pool, `INSERT INTO elitea_runtime.execution_suspensions (scope, project_id, scope_key, reason, actor_id, source)
-VALUES ('agent', 1, $1, 'x', 7, 'manual')`, "991882")
+VALUES ('agent', '00000000-0000-4000-8000-000000000001', $1, 'x', 7, 'manual')`, wfApp(991882).String())
 
 	summary, err := store.WorkforcePolicyPass(ctx)
 	if err != nil || summary.Applied != 1 {
 		t.Fatalf("pass: %+v %v", summary, err)
 	}
 	for app, want := range map[int64]int{stale: 0, reviewing: 0, suspended: 0, acted: 1, quiet: 0} {
-		if got := len(actionsOf(t, store, ActionFilter{ApplicationID: objectids.ApplicationID(app)})); got != want {
+		if got := len(actionsOf(t, store, ActionFilter{ApplicationID: objectids.ApplicationIDFromTestNumber(uint64(app))})); got != want {
 			t.Errorf("agent %d: %d actions, want %d", app, got, want)
 		}
 	}
@@ -152,7 +155,7 @@ VALUES ('agent', 1, $1, 'x', 7, 'manual')`, "991882")
 	const late int64 = 991885
 	seedWorkforceAgent(t, pool, late, "medium", `{}`)
 	card(late, "current_date", 9)
-	wfExec(t, pool, `INSERT INTO elitea_runtime.legal_holds (scope, project_id, reason, created_by) VALUES ('project', 1, 'audit', 1)`)
+	wfExec(t, pool, `INSERT INTO elitea_runtime.legal_holds (scope, project_guid, reason, created_by) VALUES ('project', '00000000-0000-4000-8000-000000000001', 'audit', 1)`)
 	if summary, err := store.WorkforcePolicyPass(ctx); err != nil || summary.Applied != 0 {
 		t.Fatalf("under a project hold: %+v %v", summary, err)
 	}
@@ -162,7 +165,7 @@ VALUES ('agent', 1, $1, 'x', 7, 'manual')`, "991882")
 // here) is not recorded: no tier or probation would hold it, so the
 // proposal stays proposed and no auto_hire action is written.
 func TestWorkforceAutoHireWithoutARegistryRowIsNotRecorded(t *testing.T) {
-	pool := newMigratedPostgresIntegrationPool(t)
+	pool := newAuditedPool(t)
 	seedPolicyBase(t, pool)
 	now := time.Now().UTC()
 	store := workforceStore(t, pool, &now)

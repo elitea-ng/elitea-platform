@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	egressauditapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/egressaudit"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/audit"
 	runtimedomain "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/runtime"
@@ -92,15 +93,15 @@ func TestEgressAuditRetentionParses(t *testing.T) {
 }
 
 func reportFor(execution string) egressauditapp.Report {
-	return egressauditapp.Report{ReplicaID: "r", ExecutionID: execution, ProjectID: 3, Final: true}
+	return egressauditapp.Report{ReplicaID: "r", ExecutionID: execution, ProjectID: objectids.ProjectIDFromTestNumber(3), Final: true}
 }
 
 type executionProjectsStub struct {
-	project int64
+	project objectids.ProjectID
 	err     error
 }
 
-func (s executionProjectsStub) ExecutionProject(context.Context, string, uint64) (int64, error) {
+func (s executionProjectsStub) ExecutionProject(context.Context, string, uint64) (objectids.ProjectID, error) {
 	return s.project, s.err
 }
 
@@ -116,10 +117,10 @@ func TestWorkerEgressSummariesNeedNoProxy(t *testing.T) {
 		t.Fatalf("%v %v %v", server, merger, err)
 	}
 	defer merger.Close()
-	summaries := workerEgressSummaries{merger: merger, projects: executionProjectsStub{project: 42}}
+	summaries := workerEgressSummaries{merger: merger, projects: executionProjectsStub{project: objectids.ProjectIDFromTestNumber(42)}}
 	fence := runtimedomain.Fence{ExecutionID: "exec-7", Generation: 2, CommandID: "cmd-7"}
 	if err := summaries.RecordWorkerEgress(context.Background(), fence, egressauditapp.WorkerSummary{
-		ExecutionID: "forged", CommandID: "forged", ProjectID: 999,
+		ExecutionID: "forged", CommandID: "forged", ProjectID: objectids.ProjectIDFromTestNumber(999),
 		HostsReached: []egressauditapp.HostReached{{Host: "api.github.com", Port: 443, Connections: 1}},
 	}); err != nil {
 		t.Fatal(err)
@@ -131,7 +132,7 @@ func TestWorkerEgressSummariesNeedNoProxy(t *testing.T) {
 	if err != nil || len(rows) != 1 {
 		t.Fatalf("rows %+v %v", rows, err)
 	}
-	if row := rows[0]; row.ExecutionID != "exec-7" || row.ProjectID != 42 || row.ReplicaID != egressauditapp.WorkerReplicaFor("cmd-7") || !row.Final {
+	if row := rows[0]; row.ExecutionID != "exec-7" || row.ProjectID != objectids.ProjectIDFromTestNumber(42) || row.ReplicaID != egressauditapp.WorkerReplicaFor("cmd-7") || !row.Final {
 		t.Fatalf("row %+v", row)
 	}
 	failing := workerEgressSummaries{merger: merger, projects: executionProjectsStub{err: errors.New("no such generation")}}

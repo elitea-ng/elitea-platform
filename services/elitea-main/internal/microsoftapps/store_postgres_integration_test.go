@@ -10,13 +10,14 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/vaultseal/vaultsealtest"
 	"os"
 	"strings"
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/vaultseal/vaultsealtest"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -25,7 +26,6 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/dbtest"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securityaudit"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/testpg"
-	platformmigrations "github.com/elitea-ng/elitea-platform/services/elitea-main/migrations"
 )
 
 const (
@@ -46,11 +46,6 @@ func newDatabase(t *testing.T) *pgxpool.Pool {
 		t.Skipf("set %s to run the Microsoft apps integration test", urlEnv)
 	}
 	templateOnce.Do(func() {
-		seed, err := os.ReadFile(bootstrap)
-		if err != nil {
-			templateErr = err
-			return
-		}
 		ctx, cancel := dbtest.BuildContext(context.Background())
 		defer cancel()
 		admin, err := pgxpool.New(ctx, databaseURL)
@@ -59,7 +54,7 @@ func newDatabase(t *testing.T) *pgxpool.Pool {
 			return
 		}
 		defer admin.Close()
-		template, templateErr = dbtest.EnsureTemplate(ctx, admin, dbtest.Spec{Files: platformmigrations.Files, Seed: string(seed)})
+		template, templateErr = dbtest.EnsureTemplate(ctx, admin, dbtest.ConvertedSpec())
 	})
 	require.NoError(t, templateErr)
 	ctx, cancel := context.WithTimeout(context.Background(), 120*time.Second)
@@ -192,7 +187,7 @@ func TestCreateSealsTheSecretAndNothingReadsItBack(t *testing.T) {
 
 	// Only the resolver reads it, and only after the availability checks.
 	resolver := NewResolver(store)
-	resolved, err := resolver.Resolve(ctx, Request{AppID: created.ID, CredentialType: TypeOutlook, ProjectID: 1})
+	resolved, err := resolver.Resolve(ctx, Request{AppID: created.ID, CredentialType: TypeOutlook, ProjectID: objectids.ProjectIDFromTestNumber(1)})
 	require.NoError(t, err)
 	require.Equal(t, plaintextSecret, resolved.Secret.Reveal())
 	require.NotContains(t, fmt.Sprintf("%v %+v %#v", resolved, resolved, resolved), plaintextSecret)
@@ -207,9 +202,9 @@ func TestACreatedAppWithoutASecretIsADraftAndCannotBeUsed(t *testing.T) {
 	require.Equal(t, StateDraft, draft.State)
 	require.False(t, draft.SecretSet)
 
-	_, err = NewResolver(store).Resolve(ctx, Request{AppID: draft.ID, CredentialType: TypeOutlook, ProjectID: 1})
+	_, err = NewResolver(store).Resolve(ctx, Request{AppID: draft.ID, CredentialType: TypeOutlook, ProjectID: objectids.ProjectIDFromTestNumber(1)})
 	require.Equal(t, CodeAppDraft, codeOf(t, err))
-	offers, err := NewResolver(store).Offers(ctx, TypeOutlook, 1)
+	offers, err := NewResolver(store).Offers(ctx, TypeOutlook, objectids.ProjectIDFromTestNumber(1))
 	require.NoError(t, err)
 	require.Empty(t, offers, "a draft is not offered")
 
@@ -250,7 +245,7 @@ func TestEditingKeepsTheSecretAndTheClientOwnsIt(t *testing.T) {
 	app, err := store.Create(ctx, in, admin)
 	require.NoError(t, err)
 	resolver := NewResolver(store)
-	request := Request{AppID: app.ID, CredentialType: TypeOutlook, ProjectID: 1}
+	request := Request{AppID: app.ID, CredentialType: TypeOutlook, ProjectID: objectids.ProjectIDFromTestNumber(1)}
 
 	// An edit without a secret keeps the sealed one.
 	edit := validInput()
@@ -317,9 +312,9 @@ func TestADisabledAppStaysDisabledThroughEditsAndIsNotOffered(t *testing.T) {
 	require.Equal(t, StateDisabled, got.State, "an edit must not re-enable what an administrator disabled")
 
 	resolver := NewResolver(store)
-	_, err = resolver.Resolve(ctx, Request{AppID: app.ID, CredentialType: TypeOutlook, ProjectID: 1})
+	_, err = resolver.Resolve(ctx, Request{AppID: app.ID, CredentialType: TypeOutlook, ProjectID: objectids.ProjectIDFromTestNumber(1)})
 	require.Equal(t, CodeAppDisabled, codeOf(t, err))
-	offers, err := resolver.Offers(ctx, TypeOutlook, 1)
+	offers, err := resolver.Offers(ctx, TypeOutlook, objectids.ProjectIDFromTestNumber(1))
 	require.NoError(t, err)
 	require.Empty(t, offers)
 
@@ -334,24 +329,24 @@ func TestProjectScopeIsStoredAndChecked(t *testing.T) {
 	ctx := context.Background()
 	in := validInput()
 	in.Secret = secretPtr(plaintextSecret)
-	in.ProjectScope, in.ProjectIDs = ScopeSelected, []objectids.ProjectID{12, 5}
+	in.ProjectScope, in.ProjectIDs = ScopeSelected, []objectids.ProjectID{objectids.ProjectIDFromTestNumber(12), objectids.ProjectIDFromTestNumber(5)}
 	app, err := store.Create(ctx, in, admin)
 	require.NoError(t, err)
-	require.Equal(t, []objectids.ProjectID{5, 12}, app.ProjectIDs)
+	require.Equal(t, []objectids.ProjectID{objectids.ProjectIDFromTestNumber(5), objectids.ProjectIDFromTestNumber(12)}, app.ProjectIDs)
 
 	resolver := NewResolver(store)
-	_, err = resolver.Resolve(ctx, Request{AppID: app.ID, CredentialType: TypeOutlook, ProjectID: 5})
+	_, err = resolver.Resolve(ctx, Request{AppID: app.ID, CredentialType: TypeOutlook, ProjectID: objectids.ProjectIDFromTestNumber(5)})
 	require.NoError(t, err)
-	_, err = resolver.Resolve(ctx, Request{AppID: app.ID, CredentialType: TypeOutlook, ProjectID: 6})
+	_, err = resolver.Resolve(ctx, Request{AppID: app.ID, CredentialType: TypeOutlook, ProjectID: objectids.ProjectIDFromTestNumber(6)})
 	require.Equal(t, CodeProjectNotServed, codeOf(t, err))
-	offers, err := resolver.Offers(ctx, TypeOutlook, 6)
+	offers, err := resolver.Offers(ctx, TypeOutlook, objectids.ProjectIDFromTestNumber(6))
 	require.NoError(t, err)
 	require.Empty(t, offers)
 
-	in.ProjectIDs = []objectids.ProjectID{6}
+	in.ProjectIDs = []objectids.ProjectID{objectids.ProjectIDFromTestNumber(6)}
 	app, err = store.Update(ctx, app.ID, in, admin)
 	require.NoError(t, err)
-	require.Equal(t, []objectids.ProjectID{6}, app.ProjectIDs)
+	require.Equal(t, []objectids.ProjectID{objectids.ProjectIDFromTestNumber(6)}, app.ProjectIDs)
 	in.ProjectScope, in.ProjectIDs = ScopeAll, nil
 	app, err = store.Update(ctx, app.ID, in, admin)
 	require.NoError(t, err)
@@ -383,7 +378,7 @@ UPDATE elitea_identity.microsoft_oauth_apps SET client_secret_ciphertext =
 	require.NoError(t, err)
 
 	resolver := NewResolver(store)
-	_, err = resolver.Resolve(ctx, Request{AppID: first.ID, CredentialType: TypeOutlook, ProjectID: 1})
+	_, err = resolver.Resolve(ctx, Request{AppID: first.ID, CredentialType: TypeOutlook, ProjectID: objectids.ProjectIDFromTestNumber(1)})
 	require.Equal(t, CodeSecretUnavailable, codeOf(t, err))
 	marked, err := store.Get(ctx, first.ID)
 	require.NoError(t, err)
@@ -399,7 +394,7 @@ UPDATE elitea_identity.microsoft_oauth_apps SET client_secret_ciphertext =
 	fixed, err := store.Update(ctx, first.ID, fix, admin)
 	require.NoError(t, err)
 	require.Equal(t, StateActive, fixed.State)
-	_, err = resolver.Resolve(ctx, Request{AppID: first.ID, CredentialType: TypeOutlook, ProjectID: 1})
+	_, err = resolver.Resolve(ctx, Request{AppID: first.ID, CredentialType: TypeOutlook, ProjectID: objectids.ProjectIDFromTestNumber(1)})
 	require.NoError(t, err)
 }
 
@@ -508,7 +503,7 @@ func TestAConsoleEditOfASeededAppSurvivesARestartUntilTheChartChanges(t *testing
 	edit.ClientID = testClientID
 	edit.Authority = "https://login.microsoftonline.com/organizations"
 	edit.CredentialTypes = []string{TypeOutlook}
-	edit.ProjectScope, edit.ProjectIDs = ScopeSelected, []objectids.ProjectID{5}
+	edit.ProjectScope, edit.ProjectIDs = ScopeSelected, []objectids.ProjectID{objectids.ProjectIDFromTestNumber(5)}
 	edit.Secret = secretPtr("rotated-in-the-console")
 	_, err = store.Update(ctx, apps[0].ID, edit, admin)
 	require.NoError(t, err)
@@ -618,7 +613,7 @@ func TestAnEditBetweenTheDescriptionAndTheSecretReadIsNotACustodyFault(t *testin
 	require.Equal(t, StateActive, still.State)
 
 	// Through the resolver the answer is the new client's secret, and the app is untouched.
-	resolved, err := NewResolver(store).Resolve(ctx, Request{AppID: app.ID, CredentialType: TypeOutlook, ProjectID: 1})
+	resolved, err := NewResolver(store).Resolve(ctx, Request{AppID: app.ID, CredentialType: TypeOutlook, ProjectID: objectids.ProjectIDFromTestNumber(1)})
 	require.NoError(t, err)
 	require.Equal(t, "secret-of-the-new-client", resolved.Secret.Reveal())
 	require.Equal(t, moved.ClientID, resolved.ClientID)
@@ -629,7 +624,7 @@ func TestTheAuditEventNamesTheProjectChangeAgainstTheStoredSet(t *testing.T) {
 	store := newStore(t, pool)
 	ctx := context.Background()
 	in := validInput()
-	in.ProjectScope, in.ProjectIDs = ScopeSelected, []objectids.ProjectID{1, 2}
+	in.ProjectScope, in.ProjectIDs = ScopeSelected, []objectids.ProjectID{objectids.ProjectIDFromTestNumber(1), objectids.ProjectIDFromTestNumber(2)}
 	app, err := store.Create(ctx, in, admin)
 	require.NoError(t, err)
 

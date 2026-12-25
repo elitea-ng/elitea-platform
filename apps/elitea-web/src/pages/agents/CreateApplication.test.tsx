@@ -30,8 +30,8 @@ installCodeMirrorTestPolyfills();
  */
 const CATALOGUE = {
   items: [
-    { name: 'gpt-4o', display_name: 'GPT-4o', project_id: '1', default: true },
-    { name: 'qwen3.5', display_name: 'Qwen 3.5', project_id: '1' },
+    { name: 'gpt-4o', display_name: 'GPT-4o', project_id: '00000001-0000-4000-8001-000000000000', default: true },
+    { name: 'qwen3.5', display_name: 'Qwen 3.5', project_id: '00000001-0000-4000-8001-000000000000' },
   ],
   default_model_name: 'gpt-4o',
 };
@@ -79,7 +79,7 @@ describe('CreateApplication', () => {
         <CrumbProbe />
       </PageChromeProvider>,
       '/agents/create',
-      { projectId: '1' },
+      { projectId: '00000001-0000-4000-8001-000000000000' },
     );
 
     await waitFor(() => expect(screen.getByTestId('crumbs')).toHaveTextContent('New Agent'));
@@ -87,7 +87,7 @@ describe('CreateApplication', () => {
   });
 
   it('renders the Save/Cancel tab bar and the real CreateAgentForm (name/description fields)', async () => {
-    renderAgentsRoute(<CreateApplication />, '/agents/create', { projectId: '1' });
+    renderAgentsRoute(<CreateApplication />, '/agents/create', { projectId: '00000001-0000-4000-8001-000000000000' });
 
     expect(await screen.findByTestId('agent-save-button')).toBeInTheDocument();
     expect(screen.getByText('Cancel')).toBeInTheDocument();
@@ -97,7 +97,7 @@ describe('CreateApplication', () => {
   // #2022: the create page had no "Build with AI" option; its slot was never filled.
   it('offers "Build with AI" and opens the builder from it', async () => {
     const user = userEvent.setup();
-    renderAgentsRoute(<CreateApplication />, '/agents/create', { projectId: '1' });
+    renderAgentsRoute(<CreateApplication />, '/agents/create', { projectId: '00000001-0000-4000-8001-000000000000' });
 
     await user.click(await screen.findByTestId('build-with-ai-button'));
     expect(await screen.findByRole('dialog')).toBeInTheDocument();
@@ -105,7 +105,7 @@ describe('CreateApplication', () => {
 
   it('typing into the CreateAgentForm name field enables Save once name/description are both filled', async () => {
     const user = userEvent.setup();
-    renderAgentsRoute(<CreateApplication />, '/agents/create', { projectId: '1' });
+    renderAgentsRoute(<CreateApplication />, '/agents/create', { projectId: '00000001-0000-4000-8001-000000000000' });
 
     const saveButton = await screen.findByTestId('agent-save-button');
     await waitFor(() => expect(saveButton).toBeDisabled());
@@ -123,7 +123,7 @@ describe('CreateApplication', () => {
 
   it('clicking Cancel opens a confirm dialog, and confirming navigates back to /agents/:tab', async () => {
     const user = userEvent.setup();
-    const { router } = renderAgentsRoute(<CreateApplication />, '/agents/create', { projectId: '1' });
+    const { router } = renderAgentsRoute(<CreateApplication />, '/agents/create', { projectId: '00000001-0000-4000-8001-000000000000' });
 
     await user.click(await screen.findByText('Cancel'));
     await user.click(await screen.findByRole('button', { name: 'Discard' }));
@@ -133,7 +133,7 @@ describe('CreateApplication', () => {
 
   it('the Save button starts disabled (name/description are required and start empty) and never calls the create endpoint', async () => {
     const createSpy = vi.fn(() => ({
-      id: '1',
+      id: '00000001-0000-4000-8001-000000000000',
       name: '',
       description: '',
       type: 'interface',
@@ -142,7 +142,7 @@ describe('CreateApplication', () => {
       created_at: '2026-01-01T00:00:00Z',
     }));
     server.use(getCreateApplicationMockHandler(createSpy));
-    const { router } = renderAgentsRoute(<CreateApplication />, '/agents/create', { projectId: '1' });
+    const { router } = renderAgentsRoute(<CreateApplication />, '/agents/create', { projectId: '00000001-0000-4000-8001-000000000000' });
 
     const saveButton = await screen.findByTestId('agent-save-button');
     await waitFor(() => expect(saveButton).toBeDisabled());
@@ -158,7 +158,7 @@ describe('CreateApplication', () => {
       ),
     );
     const user = userEvent.setup();
-    renderAgentsRoute(<CreateApplication />, '/agents/create', { projectId: '1' });
+    renderAgentsRoute(<CreateApplication />, '/agents/create', { projectId: '00000001-0000-4000-8001-000000000000' });
 
     await fillAndSave(user);
 
@@ -174,7 +174,7 @@ describe('CreateApplication', () => {
       ),
     );
     const user = userEvent.setup();
-    renderAgentsRoute(<CreateApplication />, '/agents/create', { projectId: '1' });
+    renderAgentsRoute(<CreateApplication />, '/agents/create', { projectId: '00000001-0000-4000-8001-000000000000' });
 
     await fillAndSave(user);
 
@@ -189,14 +189,14 @@ describe('CreateApplication', () => {
       ),
     );
     const user = userEvent.setup();
-    const { router } = renderAgentsRoute(<CreateApplication />, '/agents/create', { projectId: '1' });
+    const { router } = renderAgentsRoute(<CreateApplication />, '/agents/create', { projectId: '00000001-0000-4000-8001-000000000000' });
 
     await fillAndSave(user);
     await screen.findByText('Failed to create the agent.');
 
     server.use(
       getCreateApplicationMockHandler({
-        id: '1',
+        id: '00000001-0000-4000-8001-000000000000',
         name: 'My Agent',
         description: 'A description',
         type: 'interface',
@@ -207,7 +207,7 @@ describe('CreateApplication', () => {
     );
     await user.click(screen.getByTestId('agent-save-button'));
 
-    await waitFor(() => expect(router.state.location.pathname).toBe('/agents/latest/1'));
+    await waitFor(() => expect(router.state.location.pathname).toBe('/agents/latest/00000001-0000-4000-8001-000000000000'));
   }, testTimeout(15_000));
 
   /*
@@ -227,10 +227,10 @@ describe('CreateApplication', () => {
     server.use(
       http.post('*/elitea_core/applications/prompt_lib/:projectId', async ({ request }) => {
         bodies.push((await request.json()) as Record<string, unknown>);
-        return HttpResponse.json({ id: '7', version_details: { id: '1' } }, { status: 201 });
+        return HttpResponse.json({ id: '7', version_details: { id: '00000001-0000-4000-8001-000000000000' } }, { status: 201 });
       }),
     );
-    renderAgentsRoute(<CreateApplication />, '/agents/create', { projectId: '1' });
+    renderAgentsRoute(<CreateApplication />, '/agents/create', { projectId: '00000001-0000-4000-8001-000000000000' });
 
     const add = await screen.findByTestId('agent-conversation-starter-add');
     expect(add).toBeVisible();
@@ -259,10 +259,10 @@ describe('CreateApplication', () => {
     server.use(
       http.post('*/elitea_core/applications/prompt_lib/:projectId', async ({ request }) => {
         bodies.push((await request.json()) as Record<string, unknown>);
-        return HttpResponse.json({ id: '7', version_details: { id: '1' } }, { status: 201 });
+        return HttpResponse.json({ id: '7', version_details: { id: '00000001-0000-4000-8001-000000000000' } }, { status: 201 });
       }),
     );
-    renderAgentsRoute(<CreateApplication />, '/agents/create', { projectId: '1' });
+    renderAgentsRoute(<CreateApplication />, '/agents/create', { projectId: '00000001-0000-4000-8001-000000000000' });
 
     await user.type(await screen.findByTestId('agent-welcome-message-input'), 'Hi there');
     await fillAndSave(user);
@@ -280,21 +280,21 @@ describe('CreateApplication', () => {
    * slot prop nobody renders is this codebase's recurring defect.
    */
   it('mounts the model picker in the advanced-settings panel, showing the project default', async () => {
-    renderAgentsRoute(<CreateApplication />, '/agents/create', { projectId: '1' });
+    renderAgentsRoute(<CreateApplication />, '/agents/create', { projectId: '00000001-0000-4000-8001-000000000000' });
 
     expect(await screen.findByText('GPT-4o')).toBeVisible();
   });
 
-  it('sends the picked model as llm_settings, with a NUMERIC model_project_id', { timeout: testTimeout(20_000) }, async () => {
+  it('sends the picked model as llm_settings, with the model project as a GUID', { timeout: testTimeout(20_000) }, async () => {
     const user = userEvent.setup({ delay: null });
     const raw: string[] = [];
     server.use(
       http.post('*/elitea_core/applications/prompt_lib/:projectId', async ({ request }) => {
         raw.push(await request.text());
-        return HttpResponse.json({ id: '7', version_details: { id: '1' } }, { status: 201 });
+        return HttpResponse.json({ id: '7', version_details: { id: '00000001-0000-4000-8001-000000000000' } }, { status: 201 });
       }),
     );
-    renderAgentsRoute(<CreateApplication />, '/agents/create', { projectId: '1' });
+    renderAgentsRoute(<CreateApplication />, '/agents/create', { projectId: '00000001-0000-4000-8001-000000000000' });
 
     await screen.findByText('GPT-4o');
     await chooseModel(user, 'Qwen 3.5');
@@ -302,12 +302,9 @@ describe('CreateApplication', () => {
 
     await waitFor(() => expect(raw).toHaveLength(1));
     const body = JSON.parse(raw[0] ?? '{}') as { versions?: Record<string, unknown>[] };
-    expect(body.versions?.[0]?.['llm_settings']).toMatchObject({ model_name: 'qwen3.5', model_project_id: 1 });
-    // Asserted on the raw text, not the parsed object: `JSON.parse` turns
-    // `"1"` and `1` into values that both `toMatchObject` loosely, and the
-    // Rust worker parses this field with `positive_u32`, which hard-fails on
-    // a string.
-    expect(raw[0]).toContain('"model_project_id":1');
+    expect(body.versions?.[0]?.['llm_settings']).toMatchObject({ model_name: 'qwen3.5', model_project_id: '00000001-0000-4000-8001-000000000000' });
+    // Asserted on the raw text: the worker reads this field as GUID text, so a number would be refused.
+    expect(raw[0]).toContain('"model_project_id":"00000001-0000-4000-8001-000000000000"');
   });
 
   it('omits llm_settings entirely when the author never touches the picker', { timeout: testTimeout(20_000) }, async () => {
@@ -316,10 +313,10 @@ describe('CreateApplication', () => {
     server.use(
       http.post('*/elitea_core/applications/prompt_lib/:projectId', async ({ request }) => {
         bodies.push((await request.json()) as Record<string, unknown>);
-        return HttpResponse.json({ id: '7', version_details: { id: '1' } }, { status: 201 });
+        return HttpResponse.json({ id: '7', version_details: { id: '00000001-0000-4000-8001-000000000000' } }, { status: 201 });
       }),
     );
-    renderAgentsRoute(<CreateApplication />, '/agents/create', { projectId: '1' });
+    renderAgentsRoute(<CreateApplication />, '/agents/create', { projectId: '00000001-0000-4000-8001-000000000000' });
 
     await screen.findByText('GPT-4o');
     await fillAndSave(user);
@@ -334,7 +331,7 @@ describe('CreateApplication', () => {
 
   it('arms the unsaved-changes guard when a model is picked and nothing else is touched (#133)', async () => {
     const user = userEvent.setup({ delay: null });
-    renderAgentsRoute(<CreateApplication />, '/agents/create', { projectId: '1' });
+    renderAgentsRoute(<CreateApplication />, '/agents/create', { projectId: '00000001-0000-4000-8001-000000000000' });
 
     await screen.findByText('GPT-4o');
     expect(useNavBlockerStore.getState().isBlockNav).toBe(false);
@@ -359,10 +356,10 @@ describe('CreateApplication', () => {
     server.use(
       http.post('*/elitea_core/applications/prompt_lib/:projectId', async ({ request }) => {
         bodies.push((await request.json()) as Record<string, unknown>);
-        return HttpResponse.json({ id: '7', version_details: { id: '1' } }, { status: 201 });
+        return HttpResponse.json({ id: '7', version_details: { id: '00000001-0000-4000-8001-000000000000' } }, { status: 201 });
       }),
     );
-    renderAgentsRoute(<CreateApplication />, '/agents/create', { projectId: '1' });
+    renderAgentsRoute(<CreateApplication />, '/agents/create', { projectId: '00000001-0000-4000-8001-000000000000' });
 
     await screen.findByTestId('agent-save-button');
     const editor = await waitFor(() => {

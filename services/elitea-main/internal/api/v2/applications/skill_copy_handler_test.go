@@ -3,6 +3,7 @@ package applications_test
 import (
 	"context"
 	"encoding/json"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -26,12 +27,12 @@ func TestCreateVersionForwardsSkillSourceWithoutExposingIt(t *testing.T) {
 	repo := &skillCopyCaptureRepo{}
 	router := setupRouter(repo)
 	router.Post("/api/v2/projects/{projectID}/applications/{applicationID}/versions", handler.NewHandler(repo).CreateVersion)
-	request := httptest.NewRequest(http.MethodPost, "/api/v2/projects/1/applications/1/versions",
-		strings.NewReader(`{"name":"copy","copy_skills_from_version_id":"42"}`))
+	request := httptest.NewRequest(http.MethodPost, "/api/v2/projects/00000000-0000-0000-0000-000000000001/applications/00000000-0000-0000-0000-000000000001/versions",
+		strings.NewReader(`{"name":"copy","copy_skills_from_version_id":"00000000-0000-0000-0000-000000000042"}`))
 	recorder := httptest.NewRecorder()
 	router.ServeHTTP(recorder, request)
-	if recorder.Code != http.StatusCreated || repo.input.CopySkillsFromVersionID != 42 {
-		t.Fatalf("status=%d source=%d body=%s", recorder.Code, repo.input.CopySkillsFromVersionID, recorder.Body)
+	if recorder.Code != http.StatusCreated || repo.input.CopySkillsFromVersionID != objectids.SkillVersionIDFromTestNumber(42) {
+		t.Fatalf("status=%d source=%s body=%s", recorder.Code, repo.input.CopySkillsFromVersionID, recorder.Body)
 	}
 	wire, err := json.Marshal(repo.input)
 	if err != nil {
@@ -46,12 +47,12 @@ func TestCreateVersionForwardsToolSource(t *testing.T) {
 	repo := &skillCopyCaptureRepo{}
 	router := setupRouter(repo)
 	router.Post("/api/v2/projects/{projectID}/applications/{applicationID}/versions", handler.NewHandler(repo).CreateVersion)
-	request := httptest.NewRequest(http.MethodPost, "/api/v2/projects/1/applications/1/versions",
-		strings.NewReader(`{"name":"copy","copy_tools_from_version_id":7}`))
+	request := httptest.NewRequest(http.MethodPost, "/api/v2/projects/00000000-0000-0000-0000-000000000001/applications/00000000-0000-0000-0000-000000000001/versions",
+		strings.NewReader(`{"name":"copy","copy_tools_from_version_id":"00000000-0000-0000-0000-000000000007"}`))
 	recorder := httptest.NewRecorder()
 	router.ServeHTTP(recorder, request)
-	if recorder.Code != http.StatusCreated || repo.input.CopyToolsFromVersionID != 7 || repo.input.CopySkillsFromVersionID != 0 {
-		t.Fatalf("status=%d tools=%d skills=%d", recorder.Code, repo.input.CopyToolsFromVersionID, repo.input.CopySkillsFromVersionID)
+	if recorder.Code != http.StatusCreated || repo.input.CopyToolsFromVersionID != objectids.ApplicationVersionIDFromTestNumber(7) || !repo.input.CopySkillsFromVersionID.IsZero() {
+		t.Fatalf("status=%d tools=%s skills=%s", recorder.Code, repo.input.CopyToolsFromVersionID, repo.input.CopySkillsFromVersionID)
 	}
 	if strings.Contains(recorder.Body.String(), "copy_tools") {
 		t.Fatal("request-only copy option leaked into the response")

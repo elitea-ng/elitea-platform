@@ -6,6 +6,8 @@ import (
 	"os"
 	"strings"
 	"testing"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 func snapshotFixture(t *testing.T) (RustSnapshotBinding, []byte, string) {
@@ -27,11 +29,51 @@ func snapshotFixture(t *testing.T) (RustSnapshotBinding, []byte, string) {
 func TestCompiledSnapshotRunnerGoldenIdentity(t *testing.T) {
 	b, descriptor, root := snapshotFixture(t)
 	key, err := b.Key()
-	if err != nil || key != "7942af2611b0d1c1aefbaee4119dc76a4a525a1621c220c0e63e42b3a610b912" || root != "1a8e8bd0fddd0c1d3dcefae672d81237ac80b4ca60ad60f7868cca29aa058658" {
+	if err != nil || key != "a19706c7099868150f4b2ddf2c1fc5d1086ff9c0f3de0b7a460095ac80f11c95" || root != "52e62d9641a1cd71d7509dcff689fa2f1d65440048eafddf8e39fb726fb45282" {
 		t.Fatal(key, root, err)
 	}
 	if _, err := ParseRustSnapshotDescriptor(descriptor, root); err != nil {
 		t.Fatal(err)
+	}
+}
+
+// The fixtures are the worker's (services/elitea-worker-rust/tests/fixtures/
+// compiled-snapshot-v1), byte for byte, and expected.json holds the values both
+// sides pin: the GUID project is part of the key, so a number is another key.
+func TestCompiledSnapshotFixturesAreTheSharedExpectedValues(t *testing.T) {
+	var expected map[string]any
+	read := func(name string) []byte {
+		raw, err := os.ReadFile("testdata/compiled-snapshot-v1/" + name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return raw
+	}
+	if err := json.Unmarshal(read("expected.json"), &expected); err != nil {
+		t.Fatal(err)
+	}
+	b, descriptor, root := snapshotFixture(t)
+	key, err := b.Key()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, got := range map[string]string{
+		"snapshot_key_sha256":    key,
+		"descriptor_sha256":      root,
+		"compile_control_sha256": SnapshotContentSHA256(read("compile-control.json")),
+		"execute_control_sha256": SnapshotContentSHA256(read("execute-control.json")),
+	} {
+		if got != expected[name] {
+			t.Errorf("%s = %s, expected.json has %v", name, got, expected[name])
+		}
+	}
+	if b.ProjectID != objectids.ProjectIDFromTestNumber(1) || !bytes.Contains(descriptor, []byte(`"project_id":"00000000-0000-0000-0000-000000000001"`)) {
+		t.Errorf("the fixture project is %s", b.ProjectID)
+	}
+	// A number as the project is not a binding.
+	number := bytes.Replace(read("binding.json"), []byte(`"project_id":"00000000-0000-0000-0000-000000000001"`), []byte(`"project_id":1`), 1)
+	if _, err := ParseRustSnapshotBinding(number); err == nil {
+		t.Error("a binding with a number as the project was accepted")
 	}
 }
 func TestCompiledSnapshotBindingRejectsNonCanonicalJSON(t *testing.T) {
@@ -61,7 +103,7 @@ func TestCompiledSnapshotDescriptorRejectsSubstitutionAndSize(t *testing.T) {
 func TestCompiledSnapshotAllProfileFieldsAffectKey(t *testing.T) {
 	b, _, _ := snapshotFixture(t)
 	key, _ := b.Key()
-	changes := []func(*RustSnapshotBinding){func(b *RustSnapshotBinding) { b.TenantID = "other" }, func(b *RustSnapshotBinding) { b.ProjectID++ }, func(b *RustSnapshotBinding) { b.BasePreparedRequestSHA256 = strings.Repeat("a", 64) }, func(b *RustSnapshotBinding) { b.SourceSHA256 = strings.Repeat("a", 64) }, func(b *RustSnapshotBinding) { b.CargoLockSHA256 = strings.Repeat("a", 64) }, func(b *RustSnapshotBinding) { b.VendorSHA256 = strings.Repeat("a", 64) }, func(b *RustSnapshotBinding) { b.CompilerFlagsSHA256 = strings.Repeat("a", 64) }, func(b *RustSnapshotBinding) { b.ToolchainSHA256 = strings.Repeat("a", 64) }}
+	changes := []func(*RustSnapshotBinding){func(b *RustSnapshotBinding) { b.TenantID = "other" }, func(b *RustSnapshotBinding) { b.ProjectID = objectids.ProjectIDFromTestNumber(2) }, func(b *RustSnapshotBinding) { b.BasePreparedRequestSHA256 = strings.Repeat("a", 64) }, func(b *RustSnapshotBinding) { b.SourceSHA256 = strings.Repeat("a", 64) }, func(b *RustSnapshotBinding) { b.CargoLockSHA256 = strings.Repeat("a", 64) }, func(b *RustSnapshotBinding) { b.VendorSHA256 = strings.Repeat("a", 64) }, func(b *RustSnapshotBinding) { b.CompilerFlagsSHA256 = strings.Repeat("a", 64) }, func(b *RustSnapshotBinding) { b.ToolchainSHA256 = strings.Repeat("a", 64) }}
 	for _, change := range changes {
 		c := b
 		change(&c)
@@ -78,7 +120,7 @@ func TestCompiledSnapshotProfilesAreTrustedAndBounded(t *testing.T) {
 		t.Fatal(err)
 	}
 	b.TenantID = "other"
-	b.ProjectID = 3
+	b.ProjectID = objectids.ProjectIDFromTestNumber(3)
 	if err := profiles.Validate(b, ""); err != nil {
 		t.Fatal(err)
 	}

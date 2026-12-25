@@ -401,7 +401,7 @@ func TestMalformedInvocationsAreInvalid(t *testing.T) {
 		"no invocation id":    func(i *BoundToolInvocation) { i.InvocationID = "" },
 		"upper-case uuid":     func(i *BoundToolInvocation) { i.InvocationID = strings.ToUpper(tInvocation) },
 		"bad operation":       func(i *BoundToolInvocation) { i.OperationID = "Jira.Read" },
-		"no toolkit":          func(i *BoundToolInvocation) { i.ToolkitID = 0 },
+		"no toolkit":          func(i *BoundToolInvocation) { i.ToolkitID = objectids.ToolkitID{} },
 		"no arguments digest": func(i *BoundToolInvocation) { i.ArgumentsDigest = [32]byte{} },
 		"bad reference":       func(i *BoundToolInvocation) { i.CredentialReferenceID = "x" },
 		"control character":   func(i *BoundToolInvocation) { i.ToolCallID = "a\nb" },
@@ -508,7 +508,7 @@ func TestRedemptionMustNameTheFrozenReference(t *testing.T) {
 			r.Invocation.CredentialReferenceID = tReferenceB
 		}, false},
 		"a toolkit admission did not freeze": {func(w *world, r *RedeemRequest) {
-			r.Invocation.ToolkitID = objectids.ToolkitIDFromInt64(tToolkit + 1)
+			r.Invocation.ToolkitID = objectids.V4FromTestNumber[objectids.ToolkitID](uint64(tToolkit + 1))
 		}, false},
 		// A user-started Test call outside any run (issue 1557): its context
 		// binds no agent and freezes no reference, so it is denied in governed
@@ -556,10 +556,14 @@ func TestBindingAndToolkitDriftAfterAdmissionDenies(t *testing.T) {
 		mutate func(*world)
 		reason string
 	}{
-		"binding moved to another version": {func(w *world) { w.bindings.binding.ApplicationVersionID = 5 }, "binding_scope_mismatch"},
-		"binding of another application":   {func(w *world) { w.bindings.binding.ApplicationID = 9 }, "binding_scope_mismatch"},
+		"binding moved to another version": {func(w *world) {
+			w.bindings.binding.ApplicationVersionID = objectids.V4FromTestNumber[objectids.ApplicationVersionID](5)
+		}, "binding_scope_mismatch"},
+		"binding of another application": {func(w *world) {
+			w.bindings.binding.ApplicationID = objectids.V4FromTestNumber[objectids.ApplicationID](9)
+		}, "binding_scope_mismatch"},
 		"run of no application": {func(w *world) {
-			w.context.ApplicationID, w.context.ApplicationVersionID = 0, 0
+			w.context.ApplicationID, w.context.ApplicationVersionID = objectids.ApplicationID{}, objectids.ApplicationVersionID{}
 		}, "agent_missing"},
 		"toolkit re-bound at another digest": {func(w *world) { w.toolkits.binding.ToolkitDigest = [32]byte{0x71} }, "toolkit_digest_mismatch"},
 	} {

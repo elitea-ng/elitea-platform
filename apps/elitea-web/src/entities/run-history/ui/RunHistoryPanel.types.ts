@@ -10,5 +10,5 @@ export interface RunHistoryPanelProps {
   readonly onClose: () => void;
   readonly onRestoreConversation?: (conversationId: string) => void;
   /** #955 — this entity's own versions, for naming which one produced each run. Optional; see `RunHistoryList`'s own doc comment. */
-  readonly versions?: readonly { readonly id: string | number; readonly name: string }[] | undefined;
+  readonly versions?: readonly { readonly id: string; readonly name: string }[] | undefined;
 }

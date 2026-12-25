@@ -10,8 +10,8 @@ import (
 )
 
 func TestWithParticipantToolkitsAppendsAfterTheVersionsOwnTools(t *testing.T) {
-	version := json.RawMessage(`{"id":41,"tools":[{"id":7,"type":"github"},{"id":51,"type":"application"}]}`)
-	participants := json.RawMessage(`[{"id":51,"type":"aha"},{"id":7,"type":"github"},{"id":8,"type":"mcp"}]`)
+	version := json.RawMessage(`{"id":41,"tools":[{"id":"00000000-0000-0000-0000-000000000007","type":"github"},{"id":"00000000-0000-0000-0000-000000000051","type":"application"}]}`)
+	participants := json.RawMessage(`[{"id":"00000000-0000-0000-0000-000000000051","type":"aha"},{"id":"00000000-0000-0000-0000-000000000007","type":"github"},{"id":"00000000-0000-0000-0000-000000000008","type":"mcp"}]`)
 	merged, err := withParticipantToolkits(version, participants)
 	if err != nil {
 		t.Fatal(err)
@@ -19,7 +19,7 @@ func TestWithParticipantToolkitsAppendsAfterTheVersionsOwnTools(t *testing.T) {
 	var got struct {
 		ID    int64 `json:"id"`
 		Tools []struct {
-			ID   int64  `json:"id"`
+			ID   string `json:"id"`
 			Type string `json:"type"`
 		} `json:"tools"`
 	}
@@ -29,9 +29,9 @@ func TestWithParticipantToolkitsAppendsAfterTheVersionsOwnTools(t *testing.T) {
 	// 7 is already attached: not repeated. 51 as an agent reference is a
 	// different table's id, so the toolkit 51 still joins.
 	want := []struct {
-		id  int64
+		id  string
 		typ string
-	}{{7, "github"}, {51, "application"}, {51, "aha"}, {8, "mcp"}}
+	}{{"00000000-0000-0000-0000-000000000007", "github"}, {"00000000-0000-0000-0000-000000000051", "application"}, {"00000000-0000-0000-0000-000000000051", "aha"}, {"00000000-0000-0000-0000-000000000008", "mcp"}}
 	if got.ID != 41 || len(got.Tools) != len(want) {
 		t.Fatalf("merged = %s", merged)
 	}
@@ -56,8 +56,8 @@ func TestWithParticipantToolkitsRefusesMalformedInput(t *testing.T) {
 	cases := map[string][2]string{
 		"participants not an array": {`{"tools":[]}`, `{}`},
 		"entry without an id":       {`{"tools":[]}`, `[{"type":"aha"}]`},
-		"version not an object":     {`[]`, `[{"id":1,"type":"aha"}]`},
-		"version tools not a list":  {`{"tools":{}}`, `[{"id":1,"type":"aha"}]`},
+		"version not an object":     {`[]`, `[{"id":"00000000-0000-0000-0000-000000000001","type":"aha"}]`},
+		"version tools not a list":  {`{"tools":{}}`, `[{"id":"00000000-0000-0000-0000-000000000001","type":"aha"}]`},
 	}
 	for name, input := range cases {
 		t.Run(name, func(t *testing.T) {

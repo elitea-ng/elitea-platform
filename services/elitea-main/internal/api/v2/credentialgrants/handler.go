@@ -98,12 +98,12 @@ func actor(w http.ResponseWriter, r *http.Request) (string, bool) {
 // projectID reads {projectID}. The gate already resolved it, so a bad value
 // cannot reach here through the router; the check keeps the handler safe
 // on its own.
-func projectID(w http.ResponseWriter, r *http.Request) (int64, bool) {
-	raw := chi.URLParam(r, "projectID")
-	id, err := strconv.ParseInt(raw, 10, 64)
-	if err != nil || id <= 0 || strconv.FormatInt(id, 10) != raw {
-		writeError(w, http.StatusBadRequest, "invalid project id")
-		return 0, false
+func projectID(w http.ResponseWriter, r *http.Request) (objectids.ProjectID, bool) {
+	id, ok := objectids.Param[objectids.ProjectID](chi.URLParam(r, "projectID"))
+	if !ok {
+		// A number answers as a GUID that no project has.
+		writeError(w, http.StatusNotFound, "project not found")
+		return objectids.ProjectID{}, false
 	}
 	return id, true
 }
@@ -166,13 +166,10 @@ func viewGrant(g credentialgrant.CredentialUseGrant) grantView {
 
 // List serves GET /projects/{projectID}/credential_grants.
 func (h *Handler) List(w http.ResponseWriter, r *http.Request) {
-	tenant, ok := projectID(w, r)
-	if !ok {
-		return
-	}
+	tenant, known := objectids.Param[objectids.ProjectID](chi.URLParam(r, "projectID"))
 	query := r.URL.Query()
 	filter := credentialgrant.ListFilter{
-		TenantProjectID: objectids.ProjectIDFromInt64(tenant),
+		TenantProjectID: tenant,
 		AgentBindingID:  query.Get("agent_binding_id"),
 		State:           credentialgrant.GrantState(query.Get("state")),
 	}
@@ -189,6 +186,11 @@ func (h *Handler) List(w http.ResponseWriter, r *http.Request) {
 	filter.Offset, okOffset = parse("offset", 0, 1<<30)
 	if !okLimit || !okOffset || (filter.State != "" && !filter.State.Valid()) {
 		writeError(w, http.StatusBadRequest, "invalid state, limit or offset")
+		return
+	}
+	if !known {
+		// Not a GUID: the list of a project that does not exist.
+		writeJSON(w, http.StatusOK, map[string]any{"rows": []grantView{}})
 		return
 	}
 	rows, err := h.service.ListGrants(r.Context(), filter)
@@ -237,7 +239,7 @@ func (h *Handler) Propose(w http.ResponseWriter, r *http.Request) {
 		capabilities[i] = credentialgrant.Capability(c)
 	}
 	created, err := h.service.ProposeGrant(r.Context(), credentialgrant.Proposal{
-		TenantProjectID: objectids.ProjectIDFromInt64(tenant), AgentBindingID: body.AgentBindingID, ToolkitID: body.ToolkitID,
+		TenantProjectID: tenant, AgentBindingID: body.AgentBindingID, ToolkitID: body.ToolkitID,
 		CredentialReferenceID: body.CredentialReferenceID, TargetBindingID: body.TargetBindingID,
 		Capabilities: capabilities, OperationScopes: body.OperationScopes,
 		ResourceScopes: body.ResourceScopes, Obligations: body.Obligations, ExpiresAt: body.ExpiresAt,
@@ -259,7 +261,7 @@ func (h *Handler) transition(action credentialgrant.Action) http.HandlerFunc {
 		if !ok {
 			return
 		}
-		next, err := h.service.TransitionGrant(r.Context(), objectids.ProjectIDFromInt64(tenant), pathID(r, string(action)), action, who)
+		next, err := h.service.TransitionGrant(r.Context(), tenant, pathID(r, string(action)), action, who)
 		if err != nil {
 			writeDomainError(w, err)
 			return

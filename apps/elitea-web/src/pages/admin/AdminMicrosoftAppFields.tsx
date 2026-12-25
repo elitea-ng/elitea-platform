@@ -215,7 +215,7 @@ export function ProjectScopeField({
           }}
           size="small"
           label={t('pages.admin.microsoftApps.dialog.projectIds', 'Project IDs')}
-          helperText={error ?? t('pages.admin.microsoftApps.dialog.projectIdsHelp', 'Numeric project IDs separated by commas.')}
+          helperText={error ?? t('pages.admin.microsoftApps.dialog.projectIdsHelp', 'Project IDs separated by commas.')}
           error={error !== undefined}
           slotProps={{ htmlInput: { 'data-testid': 'microsoft-app-project-ids' } }}
         />

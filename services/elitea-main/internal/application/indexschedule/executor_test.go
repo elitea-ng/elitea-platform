@@ -128,7 +128,7 @@ func TestCurrentExecutorPreservesPersonalCredentialAndAttributionRules(t *testin
 	toolkits := &scheduledToolkitReaderStub{
 		found: true,
 		toolkit: indexingapp.CurrentToolkitSnapshot{
-			ID: 7, Type: "github", Name: "repository",
+			ID: objectids.ToolkitIDFromTestNumber(7), Type: "github", Name: "repository",
 			Settings: map[string]any{
 				"github_configuration": map[string]any{
 					"elitea_title": "project-github",
@@ -188,7 +188,7 @@ func TestCurrentExecutorPreservesPersonalCredentialAndAttributionRules(t *testin
 	if outcome.Disposition != ExecutionAdmitted ||
 		toolkits.userID != 17 ||
 		inspector.user != 17 ||
-		system.projectID != 42 {
+		system.projectID != objectids.ProjectIDFromTestNumber(42) {
 		t.Fatalf(
 			"outcome=%+v toolkit user=%d inspect user=%d system project=%d",
 			outcome,
@@ -550,7 +550,7 @@ func validCurrentExecutor(
 		toolkits: &scheduledToolkitReaderStub{
 			found: true,
 			toolkit: indexingapp.CurrentToolkitSnapshot{
-				ID: objectids.ToolkitIDFromInt64(int64(candidate.ToolkitID)), Type: candidate.ToolkitType,
+				ID: candidate.ToolkitID, Type: candidate.ToolkitType,
 				Name: "repository",
 				Settings: map[string]any{
 					"github_configuration": map[string]any{
@@ -623,7 +623,7 @@ func scheduledExecutorCandidate(userID int64) Candidate {
 		createdBy = userID
 	}
 	return Candidate{
-		ProjectID: 42, ToolkitID: 7, ToolkitType: "github",
+		ProjectID: objectids.ProjectIDFromTestNumber(42), ToolkitID: objectids.ToolkitIDFromTestNumber(7), ToolkitType: "github",
 		IndexMetaID: "docs", ScheduleUserID: userID,
 		Schedule: Schedule{
 			Cron: "0 3 * * *", Enabled: true, CreatedBy: createdBy,

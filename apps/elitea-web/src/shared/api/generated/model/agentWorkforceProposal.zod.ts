@@ -45,11 +45,12 @@ import { AgentWorkforceNarrowing } from "./agentWorkforceNarrowing.zod";
 
 export const AgentWorkforceProposal = zod.object({
   id: zod.int(),
-  project_id: zod.int(),
+  project_id: zod.uuid(),
   application_id: zod
-    .int()
+    .uuid()
+    .nullable()
     .describe(
-      "The agent the proposal is about; the hired agent of a feedback_report. 0 for a hire_listing (no agent yet).",
+      "The agent the proposal is about; the hired agent of a feedback_report. Null for a hire_listing (no agent yet).",
     ),
   application_name: zod.string(),
   kind: zod
@@ -69,7 +70,7 @@ export const AgentWorkforceProposal = zod.object({
     ),
   proposed_by_user_id: zod.int().nullable(),
   proposer_application_id: zod
-    .int()
+    .uuid()
     .nullable()
     .describe("The workforce manager that proposed it."),
   execution_id: zod.string().nullable(),
@@ -110,7 +111,7 @@ export const AgentWorkforceProposal = zod.object({
     .nullable()
     .describe("The Marketplace listing of a hire_listing or feedback_report."),
   listing_version_id: zod
-    .int()
+    .uuid()
     .nullable()
     .describe(
       "The listing version to hire, or the version the hired agent was installed from.",

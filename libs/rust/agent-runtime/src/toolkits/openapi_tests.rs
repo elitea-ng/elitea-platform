@@ -300,7 +300,7 @@ async fn delegated_openapi_materializes_original_guarded_tools_and_exact_token_r
 async fn configured_materializer_merges_openapi_authorization_and_honors_tool_policy() {
     let version = json!({
         "tools":[{
-            "id":72,
+            "id":"00000000-0000-0000-0000-000000000072",
             "type":"openapi",
             "toolkit_name":"Customer API",
             "settings":settings(
@@ -365,13 +365,13 @@ async fn unsupported_configured_family_does_not_hide_runnable_openapi_toolkit() 
     let version = json!({
         "tools":[
             {
-                "id":1,
+                "id":"00000000-0000-0000-0000-000000000001",
                 "type":"not_a_toolkit_family",
                 "toolkit_name":"roadmap",
                 "settings":{"selected_tools":["get_ideas"]}
             },
             {
-                "id":72,
+                "id":"00000000-0000-0000-0000-000000000072",
                 "type":"openapi",
                 "toolkit_name":"Customer API",
                 "settings":settings(&json!({}), &["get_users_by_id"])
@@ -405,7 +405,7 @@ async fn unsupported_configured_family_does_not_hide_runnable_openapi_toolkit() 
 #[tokio::test]
 async fn an_unported_family_is_reported_to_the_ordinary_agent_path() {
     let version = json!({"tools":[
-        {"id":1,"type":"not_a_toolkit_family","toolkit_name":"roadmap",
+        {"id":"00000000-0000-0000-0000-000000000001","type":"not_a_toolkit_family","toolkit_name":"roadmap",
          "settings":{"selected_tools":["get_ideas"]}}
     ]});
     let snapshot = FrozenToolSnapshot::from_version_details(version.as_object().expect("version"))

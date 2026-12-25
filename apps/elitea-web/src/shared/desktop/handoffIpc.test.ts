@@ -20,7 +20,7 @@ describe('createHandoffIpc', () => {
     await ipc.settingsGet('w1');
     await ipc.settingsSet('w1', { exclude_patterns: ['dist/'], include: ['.env.example'], env_names: ['API_URL'] });
     await ipc.status('u1');
-    await ipc.status('u1', 42);
+    await ipc.status('u1', '00000042-0000-4000-8001-000000000000');
     await ipc.reclaim('u1');
     await ipc.reclaim('u1', { rest: true });
     await ipc.preflight('u1');
@@ -29,7 +29,7 @@ describe('createHandoffIpc', () => {
     await ipc.apply('pf-2', 'apply_with_markers', 2);
     await ipc.undo('w1:7');
     await ipc.erase('u1');
-    await ipc.erase('u1', 42);
+    await ipc.erase('u1', '00000042-0000-4000-8001-000000000000');
 
     expect(invoke.mock.calls).toEqual([
       ['handoff_preview', { workspace_id: 'w1', conversation_uuid: 'u1' }],
@@ -41,7 +41,7 @@ describe('createHandoffIpc', () => {
       ['handoff_settings_get', { workspace_id: 'w1' }],
       ['handoff_settings_set', { workspace_id: 'w1', settings: { exclude_patterns: ['dist/'], include: ['.env.example'], env_names: ['API_URL'] } }],
       ['handoff_status', { conversation_uuid: 'u1' }],
-      ['handoff_status', { conversation_uuid: 'u1', project_id: 42 }],
+      ['handoff_status', { conversation_uuid: 'u1', project_id: '00000042-0000-4000-8001-000000000000' }],
       ['handoff_reclaim', { conversation_uuid: 'u1' }],
       ['handoff_reclaim', { conversation_uuid: 'u1', rest: true }],
       ['handoff_preflight', { conversation_uuid: 'u1' }],
@@ -50,7 +50,7 @@ describe('createHandoffIpc', () => {
       ['handoff_apply', { preflight_id: 'pf-2', mode: 'apply_with_markers', up_to_turn: 2 }],
       ['handoff_undo', { checkpoint_id: 'w1:7' }],
       ['handoff_erase', { conversation_uuid: 'u1' }],
-      ['handoff_erase', { conversation_uuid: 'u1', project_id: 42 }],
+      ['handoff_erase', { conversation_uuid: 'u1', project_id: '00000042-0000-4000-8001-000000000000' }],
     ]);
   });
 

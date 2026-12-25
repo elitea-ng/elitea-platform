@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
@@ -294,7 +295,7 @@ func (m *mockSkillRepo) AttachSkill(
 		return handler.SkillAttachment{}, m.relationErr
 	}
 	return handler.SkillAttachment{
-		SkillID:     1,
+		SkillID:     objectids.SkillIDFromTestNumber(1),
 		SkillName:   "Reviewer",
 		VersionName: "base",
 	}, nil
@@ -966,7 +967,7 @@ func setupSkillRelationRouter(repo handler.Repository) *chi.Mux {
 func patchSkill(t *testing.T, r *chi.Mux, skillID, body string) *httptest.ResponseRecorder {
 	t.Helper()
 	req := httptest.NewRequest(
-		http.MethodPatch, "/elitea_core/skill/prompt_lib/7/"+skillID, strings.NewReader(body))
+		http.MethodPatch, "/elitea_core/skill/prompt_lib/00000000-0000-0000-0000-000000000007/"+skillID, strings.NewReader(body))
 	req.Header.Set("Content-Type", "application/json")
 	rec := httptest.NewRecorder()
 	r.ServeHTTP(rec, req)
@@ -983,10 +984,10 @@ func TestSkillRelation_AttachReachesTheRepository(t *testing.T) {
 	repo := &mockSkillRepo{}
 	r := setupSkillRelationRouter(repo)
 
-	rec := patchSkill(t, r, "11", `{
+	rec := patchSkill(t, r, "00000000-0000-0000-0000-000000000011", `{
 		"has_relation": true,
-		"entity_version_id": 42,
-		"skill_version_id": 5,
+		"entity_version_id": "00000000-0000-0000-0000-000000000042",
+		"skill_version_id": "00000000-0000-0000-0000-000000000005",
 		"entity_type": "agent"
 	}`)
 
@@ -1001,12 +1002,12 @@ func TestSkillRelation_AttachReachesTheRepository(t *testing.T) {
 	}
 	got := repo.attachCalls[0]
 	want := attachCall{
-		projectID: "7",
-		skillID:   "11",
+		projectID: "00000000-0000-0000-0000-000000000007",
+		skillID:   "00000000-0000-0000-0000-000000000011",
 		relation: handler.SkillRelation{
-			EntityVersionID: "42",
+			EntityVersionID: "00000000-0000-0000-0000-000000000042",
 			EntityType:      "agent",
-			SkillVersionID:  "5",
+			SkillVersionID:  "00000000-0000-0000-0000-000000000005",
 		},
 	}
 	if got != want {
@@ -1034,7 +1035,7 @@ func TestSkillRelation_DetachReachesTheRepository(t *testing.T) {
 	repo := &mockSkillRepo{}
 	r := setupSkillRelationRouter(repo)
 
-	rec := patchSkill(t, r, "11", `{"has_relation": false, "entity_version_id": 42}`)
+	rec := patchSkill(t, r, "00000000-0000-0000-0000-000000000011", `{"has_relation": false, "entity_version_id": "00000000-0000-0000-0000-000000000042"}`)
 
 	if rec.Code != http.StatusOK {
 		t.Fatalf("detach status = %d, want 200; body: %s", rec.Code, rec.Body.String())
@@ -1047,9 +1048,9 @@ func TestSkillRelation_DetachReachesTheRepository(t *testing.T) {
 	}
 	got := repo.detachCalls[0]
 	want := attachCall{
-		projectID: "7",
-		skillID:   "11",
-		relation:  handler.SkillRelation{EntityVersionID: "42", EntityType: "agent"},
+		projectID: "00000000-0000-0000-0000-000000000007",
+		skillID:   "00000000-0000-0000-0000-000000000011",
+		relation:  handler.SkillRelation{EntityVersionID: "00000000-0000-0000-0000-000000000042", EntityType: "agent"},
 	}
 	if got != want {
 		t.Errorf("DetachSkill called with %+v, want %+v", got, want)
@@ -1059,26 +1060,28 @@ func TestSkillRelation_DetachReachesTheRepository(t *testing.T) {
 	}
 }
 
-// TestSkillRelation_StringIdsAreAccepted keeps the JSON-string form working.
-// The old app reads these ids out of the redux store, where a version id can be
-// a string.
-func TestSkillRelation_StringIdsAreAccepted(t *testing.T) {
+// TestSkillRelation_NumbersAreRefused keeps the old number form out: an id of
+// an attachment is a GUID string, and a bare number addresses nothing.
+func TestSkillRelation_NumbersAreRefused(t *testing.T) {
 	repo := &mockSkillRepo{}
 	r := setupSkillRelationRouter(repo)
 
-	rec := patchSkill(t, r, "11", `{
-		"has_relation": true, "entity_version_id": "42", "skill_version_id": "5"
+	rec := patchSkill(t, r, "00000000-0000-0000-0000-000000000011", `{
+		"has_relation": true, "entity_version_id": 42, "skill_version_id": 5
 	}`)
-	if rec.Code != http.StatusCreated {
-		t.Fatalf("attach status = %d, want 201; body: %s", rec.Code, rec.Body.String())
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("attach with numbers status = %d, want 400; body: %s", rec.Code, rec.Body.String())
 	}
-	if len(repo.attachCalls) != 1 || repo.attachCalls[0].relation.EntityVersionID != "42" {
-		t.Fatalf("AttachSkill calls = %+v", repo.attachCalls)
+	if len(repo.attachCalls) != 0 {
+		t.Fatalf("a refused request reached the repository: %+v", repo.attachCalls)
 	}
 	// Absent entity_type defaults to "agent"; both readers of the row filter
 	// on that literal, so a blank one writes a row nothing reads.
-	if repo.attachCalls[0].relation.EntityType != "agent" {
-		t.Errorf("entity_type = %q, want \"agent\"", repo.attachCalls[0].relation.EntityType)
+	rec = patchSkill(t, r, "00000000-0000-0000-0000-000000000011", `{
+		"has_relation": true, "entity_version_id": "00000000-0000-0000-0000-000000000042", "skill_version_id": "00000000-0000-0000-0000-000000000005"
+	}`)
+	if rec.Code != http.StatusCreated || len(repo.attachCalls) != 1 || repo.attachCalls[0].relation.EntityType != "agent" {
+		t.Fatalf("attach status = %d, calls %+v", rec.Code, repo.attachCalls)
 	}
 }
 
@@ -1088,7 +1091,7 @@ func TestSkillRelation_PlainUpdateStillWorks(t *testing.T) {
 	repo := &mockSkillRepo{}
 	r := setupSkillRelationRouter(repo)
 
-	rec := patchSkill(t, r, "11", `{"name": "Renamed", "description": "d", "instructions": "i"}`)
+	rec := patchSkill(t, r, "00000000-0000-0000-0000-000000000011", `{"name": "Renamed", "description": "d", "instructions": "i"}`)
 	if rec.Code != http.StatusOK {
 		t.Fatalf("update status = %d, want 200; body: %s", rec.Code, rec.Body.String())
 	}
@@ -1118,16 +1121,15 @@ func TestSkillRelation_RefusesMalformedRequests(t *testing.T) {
 		skillID string
 		body    string
 	}{
-		{"has_relation is a string", "11", `{"has_relation": "true", "entity_version_id": 42}`},
-		{"has_relation is null", "11", `{"has_relation": null, "entity_version_id": 42}`},
-		{"entity_version_id missing", "11", `{"has_relation": true, "skill_version_id": 5}`},
-		{"entity_version_id is zero", "11", `{"has_relation": true, "entity_version_id": 0, "skill_version_id": 5}`},
-		{"entity_version_id is a word", "11", `{"has_relation": false, "entity_version_id": "abc"}`},
-		{"entity_version_id overflows int32", "11", `{"has_relation": false, "entity_version_id": 4294967296}`},
-		{"skill_version_id missing on attach", "11", `{"has_relation": true, "entity_version_id": 42}`},
-		{"skill_version_id is null on attach", "11", `{"has_relation": true, "entity_version_id": 42, "skill_version_id": null}`},
-		{"entity_type is not agent", "11", `{"has_relation": true, "entity_version_id": 42, "skill_version_id": 5, "entity_type": "pipeline"}`},
-		{"skill id is not a number", "abc", `{"has_relation": true, "entity_version_id": 42, "skill_version_id": 5}`},
+		{"has_relation is a string", "00000000-0000-0000-0000-000000000011", `{"has_relation": "true", "entity_version_id": "00000000-0000-0000-0000-000000000042"}`},
+		{"has_relation is null", "00000000-0000-0000-0000-000000000011", `{"has_relation": null, "entity_version_id": "00000000-0000-0000-0000-000000000042"}`},
+		{"entity_version_id missing", "00000000-0000-0000-0000-000000000011", `{"has_relation": true, "skill_version_id": "00000000-0000-0000-0000-000000000005"}`},
+		{"entity_version_id is the nil GUID", "00000000-0000-0000-0000-000000000011", `{"has_relation": true, "entity_version_id": "00000000-0000-0000-0000-000000000000", "skill_version_id": "00000000-0000-0000-0000-000000000005"}`},
+		{"entity_version_id is a word", "00000000-0000-0000-0000-000000000011", `{"has_relation": false, "entity_version_id": "abc"}`},
+		{"entity_version_id is a number", "00000000-0000-0000-0000-000000000011", `{"has_relation": false, "entity_version_id": 42}`},
+		{"skill_version_id missing on attach", "00000000-0000-0000-0000-000000000011", `{"has_relation": true, "entity_version_id": "00000000-0000-0000-0000-000000000042"}`},
+		{"skill_version_id is null on attach", "00000000-0000-0000-0000-000000000011", `{"has_relation": true, "entity_version_id": "00000000-0000-0000-0000-000000000042", "skill_version_id": null}`},
+		{"entity_type is not agent", "00000000-0000-0000-0000-000000000011", `{"has_relation": true, "entity_version_id": "00000000-0000-0000-0000-000000000042", "skill_version_id": "00000000-0000-0000-0000-000000000005", "entity_type": "pipeline"}`},
 	}
 
 	for _, tc := range cases {
@@ -1143,6 +1145,16 @@ func TestSkillRelation_RefusesMalformedRequests(t *testing.T) {
 				t.Errorf("a refused request still reached the repository %d times", n)
 			}
 		})
+	}
+}
+
+// A skill id of the address that is not a GUID answers like an unknown skill.
+func TestSkillRelation_MalformedSkillIdIsNotFound(t *testing.T) {
+	repo := &mockSkillRepo{}
+	r := setupSkillRelationRouter(repo)
+	rec := patchSkill(t, r, "abc", `{"has_relation": false, "entity_version_id": "00000000-0000-0000-0000-000000000042"}`)
+	if rec.Code != http.StatusNotFound || len(repo.detachCalls) != 0 {
+		t.Fatalf("status = %d, detach calls = %d, want 404 and none", rec.Code, len(repo.detachCalls))
 	}
 }
 
@@ -1166,8 +1178,8 @@ func TestSkillRelation_CarriesTheRepositoryStatus(t *testing.T) {
 			repo := &mockSkillRepo{relationErr: tc.err}
 			r := setupSkillRelationRouter(repo)
 
-			rec := patchSkill(t, r, "11", `{
-				"has_relation": true, "entity_version_id": 42, "skill_version_id": 5
+			rec := patchSkill(t, r, "00000000-0000-0000-0000-000000000011", `{
+				"has_relation": true, "entity_version_id": "00000000-0000-0000-0000-000000000042", "skill_version_id": "00000000-0000-0000-0000-000000000005"
 			}`)
 			if rec.Code != tc.want {
 				t.Errorf("status = %d, want %d; body: %s", rec.Code, tc.want, rec.Body.String())
@@ -1395,16 +1407,16 @@ func TestSkillRestoreVersion_CopiesContentOntoBase(t *testing.T) {
 func TestSkillSetDefaultVersion_ReadsVersionIDAndDoesNotTouchTheSkillName(t *testing.T) {
 	repo := &mockSkillRepo{skills: []handler.Skill{{
 		ID: "s-1", Name: "Reviewer",
-		Versions: []handler.SkillVersion{{ID: "2", Name: "v2"}},
+		Versions: []handler.SkillVersion{{ID: "00000000-0000-0000-0000-000000000002", Name: "v2"}},
 	}}}
 	r := setupSkillsRouter(repo)
 
 	// Before #874 this exact body (what setDefaultSkillVersion sends) reached
 	// the generic Update handler, which read no "version_id" key and wrote
 	// the skill's own name to "". version_id is a row id (relationID/rowID),
-	// so it must be numeric — the same leniency AttachSkill's tests use.
+	// so it must be a GUID string.
 	req := httptest.NewRequest(http.MethodPatch, "/api/v2/projects/proj-1/skills/s-1/default_version",
-		strings.NewReader(`{"version_id":"2"}`))
+		strings.NewReader(`{"version_id":"00000000-0000-0000-0000-000000000002"}`))
 	req.Header.Set("Content-Type", "application/json")
 	rec := httptest.NewRecorder()
 	r.ServeHTTP(rec, req)
@@ -1412,8 +1424,8 @@ func TestSkillSetDefaultVersion_ReadsVersionIDAndDoesNotTouchTheSkillName(t *tes
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status = %d, body: %s", rec.Code, rec.Body.String())
 	}
-	if len(repo.setDefaultCalls) != 1 || repo.setDefaultCalls[0] != "2" {
-		t.Errorf("setDefaultCalls=%v, want [2]", repo.setDefaultCalls)
+	if len(repo.setDefaultCalls) != 1 || repo.setDefaultCalls[0] != "00000000-0000-0000-0000-000000000002" {
+		t.Errorf("setDefaultCalls=%v, want [00000000-0000-0000-0000-000000000002]", repo.setDefaultCalls)
 	}
 	if repo.skills[0].Name != "Reviewer" {
 		t.Errorf("skill name=%q, want unchanged %q (regression: used to be wiped to empty)", repo.skills[0].Name, "Reviewer")

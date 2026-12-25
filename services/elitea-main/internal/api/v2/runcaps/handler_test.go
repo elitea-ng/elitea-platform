@@ -11,6 +11,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/workerruncaps"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/audit"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
@@ -35,7 +36,7 @@ func do(t *testing.T, granter Granter, body string) (*httptest.ResponseRecorder,
 	t.Helper()
 	r := chi.NewRouter()
 	r.Post(ProjectPath, NewHandler(granter).Grant)
-	request := httptest.NewRequest(http.MethodPost, "/run_cap_overrides/prompt_lib/7", strings.NewReader(body))
+	request := httptest.NewRequest(http.MethodPost, "/run_cap_overrides/prompt_lib/00000000-0000-0000-0000-000000000007", strings.NewReader(body))
 	ctx, slot := audit.ContextWithAnnotationSlot(request.Context())
 	ctx = auth.ContextWithUser(ctx, auth.User{ID: "42", UserID: "42"})
 	recorder := httptest.NewRecorder()
@@ -51,7 +52,7 @@ func TestGrantRecordsAndAnnotates(t *testing.T) {
 	if recorder.Code != http.StatusCreated {
 		t.Fatalf("status = %d: %s", recorder.Code, recorder.Body.String())
 	}
-	if got := granter.requests[0]; got.ProjectID != 7 || got.ActorUserID != 42 || got.MessageID != message {
+	if got := granter.requests[0]; got.ProjectID != objectids.ProjectIDFromTestNumber(7) || got.ActorUserID != 42 || got.MessageID != message {
 		t.Fatalf("request = %+v", got)
 	}
 	var body map[string]any
@@ -59,7 +60,7 @@ func TestGrantRecordsAndAnnotates(t *testing.T) {
 	if body["cap"] != "max_tool_calls" || body["id"] != float64(9) {
 		t.Fatalf("body = %v", body)
 	}
-	if annotation.Action != AuditAction || annotation.EntityName != "max_tool_calls" || *annotation.ProjectID != 7 {
+	if annotation.Action != AuditAction || annotation.EntityName != "max_tool_calls" || *annotation.ProjectID != objectids.ProjectIDFromTestNumber(7) {
 		t.Fatalf("annotation = %+v", annotation)
 	}
 }

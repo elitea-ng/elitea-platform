@@ -6,6 +6,8 @@ import (
 	"errors"
 	"strings"
 	"testing"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 // Two fields where what the product STORES and what the runtime ACCEPTS had
@@ -28,14 +30,14 @@ func freezeVersionForRuntimeProfileTest(t *testing.T, versionDetails string) map
 	compatible := true
 	service, err := NewCurrentApplicationToolSnapshotService(
 		&currentAgentSettingsResolverStub{}, &currentAgentNameResolverStub{},
-		currentAgentModelCatalogForTest(compatible), &currentAgentGuardrailStub{}, &currentProjectContextStub{}, 1,
+		currentAgentModelCatalogForTest(compatible), &currentAgentGuardrailStub{}, &currentProjectContextStub{}, objectids.ProjectIDFromTestNumber(1),
 	)
 	if err != nil {
 		t.Fatal(err)
 	}
 	result, err := service.FreezeCurrentApplicationVersion(
 		context.Background(), CurrentApplicationVersionFreezeRequest{
-			ProjectID: 7, ActorUserID: 11,
+			ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: 11,
 			VersionDetails: json.RawMessage(versionDetails),
 		},
 	)
@@ -59,7 +61,7 @@ func freezeVersionForRuntimeProfileTest(t *testing.T, versionDetails string) map
 // which currentApplicationStepsLimit fills from this same value.
 func TestFreezePreservesAuthoredStepLimit(t *testing.T) {
 	version := freezeVersionForRuntimeProfileTest(t, `{
-		"llm_settings":{"model_name":"model","model_project_id":7},
+		"llm_settings":{"model_name":"model","model_project_id":"00000000-0000-0000-0000-000000000007"},
 		"meta":{"step_limit":50,"internal_tools":["ask_user"],"variables":{}},
 		"tools":[]
 	}`)
@@ -148,11 +150,11 @@ func TestFreezeRewritesStoredDirectAgentType(t *testing.T) {
 			// is missing any of these fields, so a thinner fixture would fail
 			// the freeze for a reason that has nothing to do with agent_type.
 			version := freezeVersionForRuntimeProfileTest(t, `{
-				"llm_settings":{"model_name":"model","model_project_id":7},
+				"llm_settings":{"model_name":"model","model_project_id":"00000000-0000-0000-0000-000000000007"},
 				"agent_type":"`+test.stored+`",
 				"tools":[{
-					"id":44,"type":"application","name":"nested-agent","description":null,
-					"author_id":11,"settings":{"application_id":3,"application_version_id":4},
+					"id":"00000000-0000-0000-0000-000000000044","type":"application","name":"nested-agent","description":null,
+					"author_id":11,"settings":{"application_id":"00000000-0000-0000-0000-000000000003","application_version_id":"00000000-0000-0000-0000-000000000004"},
 					"meta":{},"created_at":"2026-08-07T10:00:00Z","toolkit_name":"nested-agent",
 					"author":null,"agent_type":"`+test.toolWas+`","online":null,"icon_meta":null,
 					"variables":[],"is_pinned":false,"indexes_count":null
@@ -187,7 +189,7 @@ func TestFreezeRewritesStoredDirectAgentType(t *testing.T) {
 // dressed as a normalisation.
 func TestFreezeLeavesAbsentAgentTypeAlone(t *testing.T) {
 	version := freezeVersionForRuntimeProfileTest(t, `{
-		"llm_settings":{"model_name":"model","model_project_id":7},
+		"llm_settings":{"model_name":"model","model_project_id":"00000000-0000-0000-0000-000000000007"},
 		"tools":[]
 	}`)
 
@@ -211,7 +213,7 @@ func TestFreezeConvertsInternalMCPFromVersionMeta(t *testing.T) {
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
 			version := freezeVersionForRuntimeProfileTest(t, `{
-				"llm_settings":{"model_name":"model","model_project_id":7},
+				"llm_settings":{"model_name":"model","model_project_id":"00000000-0000-0000-0000-000000000007"},
 				"meta":{"internal_tools":`+test.authored+`},
 				"tools":[]
 			}`)
@@ -245,7 +247,7 @@ func TestFreezeConvertsInternalMCPFromVersionMeta(t *testing.T) {
 // and quietly reshaping it here would hide input the operator should see.
 func TestFreezeLeavesAMalformedInternalToolListAlone(t *testing.T) {
 	version := freezeVersionForRuntimeProfileTest(t, `{
-		"llm_settings":{"model_name":"model","model_project_id":7},
+		"llm_settings":{"model_name":"model","model_project_id":"00000000-0000-0000-0000-000000000007"},
 		"meta":{"internal_tools":"internal_mcp"},
 		"tools":[]
 	}`)

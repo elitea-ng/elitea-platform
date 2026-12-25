@@ -16,7 +16,7 @@
 import { expect, test, type Page } from '@playwright/test';
 
 import { BASE_URL } from '../../../playwright.config';
-import { AUTOTEST_PREFIX, clickCreateButton } from '../../fixtures/api';
+import { AUTOTEST_PREFIX, clickCreateButton, DEFAULT_PROJECT_ID } from '../../fixtures/api';
 import { awaitPipelineEditorAfterCreate, createPipelineThroughApi, deletePipeline, type CreatedPipeline } from '../../fixtures/pipelines';
 
 const created: CreatedPipeline[] = [];
@@ -59,9 +59,9 @@ test('the create form is canvas-first (Flow/YAML active pre-save) and activates 
   await page.getByTestId('pipeline-save-button').click();
 
   await awaitPipelineEditorAfterCreate(page);
-  const id = /\/app\/pipelines\/latest\/(\d+)/.exec(page.url())?.[1];
+  const id = /\/app\/pipelines\/latest\/([0-9a-f-]{36})/.exec(page.url())?.[1];
   expect(id).toBeTruthy();
-  created.push({ id: id as string, versionId: '', projectId: '1' });
+  created.push({ id: id as string, versionId: '', projectId: DEFAULT_PROJECT_ID });
 
   // Post-save, in the same single transition: all three active.
   await assertEditorSectionsActive(page);

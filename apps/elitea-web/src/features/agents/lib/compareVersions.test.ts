@@ -36,15 +36,15 @@ describe('extractAgentCompareData', () => {
    */
   it('identifies an application tool by settings.application_id, not the row id', () => {
     const detail = {
-      tools: [{ id: 99, name: 'helper', type: 'application', settings: { application_id: 12 } }],
+      tools: [{ id: 99, name: 'helper', type: 'application', settings: { application_id: '00000012-0000-4000-8001-000000000000' } }],
     } as unknown as ApplicationVersionDetail;
-    expect(extractAgentCompareData(detail).tools[0]).toEqual({ id: '12', name: 'helper', entityType: 'agent' });
+    expect(extractAgentCompareData(detail).tools[0]).toEqual({ id: '00000012-0000-4000-8001-000000000000', name: 'helper', entityType: 'agent' });
   });
 
   it('marks an application tool with agent_type=pipeline as a pipeline, and falls back to toolkit otherwise', () => {
     const detail = {
       tools: [
-        { id: 1, name: 'flow', type: 'application', agent_type: 'pipeline', settings: { application_id: 3 } },
+        { id: 1, name: 'flow', type: 'application', agent_type: 'pipeline', settings: { application_id: '00000003-0000-4000-8001-000000000000' } },
         { id: 2, name: 'skill', type: 'skill', entity_type: 'skill' },
         { id: 3, name: 'mystery' },
       ],
@@ -56,10 +56,10 @@ describe('extractAgentCompareData', () => {
 describe('issue 3467: a toolkit on a version read', () => {
   /** `entity_type` on these rows is the attachment's OWNER (`agent`), and `id` is the mapping row, which differs per version. */
   const versionWith = (rowId: number) =>
-    ({ tools: [{ id: rowId, tool_id: 67, name: 'qa5-hitl-del', type: 'artifact', entity_type: 'agent' }] }) as unknown as ApplicationVersionDetail;
+    ({ tools: [{ id: rowId, tool_id: '00000067-0000-4000-8001-000000000000', name: 'qa5-hitl-del', type: 'artifact', entity_type: 'agent' }] }) as unknown as ApplicationVersionDetail;
 
   it('is a toolkit, whatever the owner column says', () => {
-    expect(extractAgentCompareData(versionWith(301)).tools[0]).toEqual({ id: '67', name: 'qa5-hitl-del', entityType: 'toolkit' });
+    expect(extractAgentCompareData(versionWith(301)).tools[0]).toEqual({ id: '00000067-0000-4000-8001-000000000000', name: 'qa5-hitl-del', entityType: 'toolkit' });
   });
 
   it('pairs into one row when both versions attach it through different mapping rows', () => {
@@ -72,8 +72,8 @@ describe('issue 3467: a toolkit on a version read', () => {
   it('marks an MCP connection as mcp, by its type or by meta.mcp', () => {
     const detail = {
       tools: [
-        { id: 1, tool_id: 5, name: 'remote', type: 'mcp_github', entity_type: 'agent' },
-        { id: 2, tool_id: 6, name: 'flagged', type: 'custom_server', entity_type: 'agent', meta: { mcp: true } },
+        { id: 1, tool_id: '00000005-0000-4000-8001-000000000000', name: 'remote', type: 'mcp_github', entity_type: 'agent' },
+        { id: 2, tool_id: '00000006-0000-4000-8001-000000000000', name: 'flagged', type: 'custom_server', entity_type: 'agent', meta: { mcp: true } },
       ],
     } as unknown as ApplicationVersionDetail;
     expect(extractAgentCompareData(detail).tools.map((tool) => tool.entityType)).toEqual(['mcp', 'mcp']);
@@ -92,7 +92,7 @@ describe('issue 3467: a toolkit on a version read', () => {
 
 describe('matchDependencies', () => {
   const left = [{ id: '1', name: 'jira', entityType: 'toolkit' }, { id: '2', name: 'only-left', entityType: 'toolkit' }];
-  const right = [{ id: '1', name: 'jira', entityType: 'toolkit' }, { id: '3', name: 'only-right', entityType: 'toolkit' }];
+  const right = [{ id: '1', name: 'jira', entityType: 'toolkit' }, { id: '00000003-0000-4000-8001-000000000000', name: 'only-right', entityType: 'toolkit' }];
 
   it('pairs shared dependencies and leaves one side null for the unique ones', () => {
     const rows = matchDependencies(left, right);

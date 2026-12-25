@@ -51,8 +51,8 @@ export const externalAgentIdentityCreateProviderConfigKeyMax = 128;
 export const externalAgentIdentityCreateOwnerRefMax = 128;
 
 export const ExternalAgentIdentityCreate = zod.object({
-  tenant_project_id: zod.int().min(1),
-  application_id: zod.int().min(1),
+  tenant_project_id: zod.uuid(),
+  application_id: zod.uuid(),
   mode: zod
     .string()
     .describe("One of dedicated_agent, runtime_domain_binding, elitea_native."),

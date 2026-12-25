@@ -24,7 +24,7 @@ type Selector struct {
 }
 
 func (s Selector) Validate() error {
-	if s.ProjectID <= 0 || s.ProjectID > math.MaxInt32 || s.ActorUserID <= 0 || !domain.ValidResponseMessageID(s.ResponseMessageID) {
+	if !s.ProjectID.Valid() || s.ActorUserID <= 0 || !domain.ValidResponseMessageID(s.ResponseMessageID) {
 		return ErrInvalid
 	}
 	if s.GraphThread != "" && !domain.ValidGraphThread(s.GraphThread) {

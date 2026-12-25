@@ -46,7 +46,7 @@ export const listEvalRunsParamsLimitDefault = 50;
 export const listEvalRunsParamsLimitMax = 200;
 
 export const ListEvalRunsParams = zod.object({
-  application_id: zod.int().optional(),
+  application_id: zod.uuid().optional(),
   dataset_id: zod.string().optional(),
   limit: zod
     .int()

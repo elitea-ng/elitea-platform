@@ -52,7 +52,8 @@ func TestClientTelemetryRouteIsComposedIntoTheAPIGroup(t *testing.T) {
 		req.Header.Set("Content-Type", "application/json")
 		if bearer != "" {
 			req.Header.Set("Authorization", "Bearer "+bearer)
-			req.Header.Set(apimw.ClientVersionHeader, "1.0.0")
+			// The default minimum is the contract minimum (ADR-0068): 2.0.0.
+			req.Header.Set(apimw.ClientVersionHeader, "2.0.0")
 		}
 		rec := httptest.NewRecorder()
 		r.ServeHTTP(rec, req)

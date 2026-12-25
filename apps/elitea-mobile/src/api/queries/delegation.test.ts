@@ -1,9 +1,10 @@
 import { DELEGATION_COPY, DELEGATION_CONTRACT, DelegationError, canApprove, canReapprove, canRevoke, delegationErrorText, grantOf, grantsOf, stateLabel } from '@/api/queries/delegation';
+import { gid } from '@/test/ids';
 
 const grant = (id: number, extra: Record<string, unknown> = {}) => ({
   id,
-  caller_application_id: 41,
-  callee_application_id: 50 + id,
+  caller_application_id: gid(41),
+  callee_application_id: gid(50 + id),
   edge_kind: 'agent_tool',
   state: 'pending',
   governed: false,

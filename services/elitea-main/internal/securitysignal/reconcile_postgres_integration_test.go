@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
@@ -31,7 +32,7 @@ func insertVerdict(t *testing.T, pool *pgxpool.Pool, at time.Time, eventID any, 
 	if _, err := pool.Exec(context.Background(), `INSERT INTO gateway.guardrail_verdicts
 		(occurred_at, project_id, user_id, execution_id, route, stage, row_name, detector, detector_type, action, outcome, fail_mode, labels, event_id)
 		VALUES ($1, $2, 7, 'exec-r', '/llm/v1/chat/completions', 'input', 'row', 'det', $3, 'block', $4, 'open', $5, $6::uuid)`,
-		at, projectID, detectorType, outcome, labels, eventID); err != nil {
+		at, testProjectOf(projectID), detectorType, outcome, labels, eventID); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -41,7 +42,7 @@ func insertRefusal(t *testing.T, pool *pgxpool.Pool, at time.Time, eventID strin
 	if _, err := pool.Exec(context.Background(), `INSERT INTO gateway.llm_request_logs
 		(occurred_at, project_id, user_id, route, method, status, error_code, event_id)
 		VALUES ($1, $2, 7, '/llm/v1/chat/completions', 'POST', $3, $4, $5::uuid)`,
-		at, projectID, status, errorCode, eventID); err != nil {
+		at, testProjectOf(projectID), status, errorCode, eventID); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -136,7 +137,7 @@ func TestReconcileBackfillsWhatTheStreamDidNotDeliverOnce(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	late, _ := reconcileInput(reconcileSourceRefusals, reconcileRow{id: 1, at: old, eventID: reconcileID(2), projectID: 102, userID: 7,
+	late, _ := reconcileInput(reconcileSourceRefusals, reconcileRow{id: 1, at: old, eventID: reconcileID(2), projectID: objectids.ProjectIDFromTestNumber(uint64(102)), userID: 7,
 		route: "/llm/v1/chat/completions", errorCode: "rate_limit_error"})
 	late.Attribution = ""
 	res, err := ing.IngestBatch(ctx, tx, []Input{late})
@@ -162,7 +163,7 @@ func TestReconcileLeavesDeliveredSignalsAlone(t *testing.T) {
 	old := now.Add(-10 * time.Minute)
 	insertRefusal(t, pool, old, reconcileID(20), 120, 429, "rate_limit_error")
 	ing := NewIngester(IngesterConfig{Keys: testKeys()})
-	delivered, _ := reconcileInput(reconcileSourceRefusals, reconcileRow{id: 1, at: old, eventID: reconcileID(20), projectID: 120, userID: 7,
+	delivered, _ := reconcileInput(reconcileSourceRefusals, reconcileRow{id: 1, at: old, eventID: reconcileID(20), projectID: objectids.ProjectIDFromTestNumber(uint64(120)), userID: 7,
 		route: "/llm/v1/chat/completions", errorCode: "rate_limit_error"})
 	delivered.Attribution = ""
 	tx, err := pool.Begin(ctx)
@@ -249,7 +250,7 @@ func TestReconcileLeavesFoldedSignalsAlone(t *testing.T) {
 	at := now.Add(-10 * time.Minute)
 	ing := NewIngester(IngesterConfig{Keys: testKeys()})
 	delivered := func(id string, when time.Time) Input {
-		in, ok := reconcileInput(reconcileSourceRefusals, reconcileRow{id: 1, at: when, eventID: id, projectID: 130, userID: 7,
+		in, ok := reconcileInput(reconcileSourceRefusals, reconcileRow{id: 1, at: when, eventID: id, projectID: objectids.ProjectIDFromTestNumber(uint64(130)), userID: 7,
 			route: "/llm/v1/chat/completions", errorCode: "rate_limit_error"})
 		if !ok {
 			t.Fatal("no input")
@@ -329,7 +330,7 @@ func TestReconcileRespectsDeletedProjectsAndUsers(t *testing.T) {
 		}
 	}
 	// Project 140 was deleted: a journal row and no project row.
-	exec(`INSERT INTO centry.project_deletions (project_id, cleanup) VALUES (140, '{}')`)
+	exec(`INSERT INTO centry.project_deletions (project_id, cleanup) VALUES ($1, '{}')`, testProjectOf(140))
 	insertRefusal(t, pool, old, reconcileID(40), 140, 429, "rate_limit_error")
 
 	var alive int64
@@ -340,7 +341,7 @@ func TestReconcileRespectsDeletedProjectsAndUsers(t *testing.T) {
 	insertRow := func(id string, project int, user int64) {
 		t.Helper()
 		exec(`INSERT INTO gateway.llm_request_logs (occurred_at, project_id, user_id, route, method, status, error_code, event_id)
-			VALUES ($1, $2, $3, '/llm/v1/chat/completions', 'POST', 429, 'rate_limit_error', $4::uuid)`, old, project, user, id)
+			VALUES ($1, $2, $3, '/llm/v1/chat/completions', 'POST', 429, 'rate_limit_error', $4::uuid)`, old, testProjectOf(project), user, id)
 	}
 	insertRow(reconcileID(41), 141, alive)
 	insertRow(reconcileID(42), 142, erased)
@@ -353,11 +354,11 @@ func TestReconcileRespectsDeletedProjectsAndUsers(t *testing.T) {
 	if round.Backfilled != 2 {
 		t.Fatalf("round %+v, want the two rows of live projects backfilled", round)
 	}
-	if n := countSignals(t, pool, `partition = '140'`); n != 0 {
+	if n := countSignals(t, pool, `partition = '00000000-0000-0000-0000-000000000140'`); n != 0 {
 		t.Fatalf("%d signals in the deleted project's partition", n)
 	}
 	var heads int
-	if err := pool.QueryRow(ctx, `SELECT count(*) FROM elitea_runtime.security_signal_heads WHERE partition = '140'`).Scan(&heads); err != nil {
+	if err := pool.QueryRow(ctx, `SELECT count(*) FROM elitea_runtime.security_signal_heads WHERE partition = '00000000-0000-0000-0000-000000000140'`).Scan(&heads); err != nil {
 		t.Fatal(err)
 	}
 	if heads != 0 {

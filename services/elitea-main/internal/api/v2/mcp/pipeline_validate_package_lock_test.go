@@ -2,6 +2,7 @@ package mcp
 
 import (
 	"context"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"strings"
 	"testing"
 )
@@ -27,7 +28,7 @@ nodes:
 `
 	}
 	lockError := func(document string) string {
-		report := ValidatePipelineYAML(context.Background(), nil, 7, nil, nil, "lock", "chat", document)
+		report := ValidatePipelineYAML(context.Background(), nil, objectids.ProjectIDFromTestNumber(7), nil, nil, "lock", "chat", document)
 		for _, issue := range report.Errors {
 			if issue.Rule == "R_CODE_PACKAGE_LOCK" {
 				return issue.Message + " " + issue.Suggestion

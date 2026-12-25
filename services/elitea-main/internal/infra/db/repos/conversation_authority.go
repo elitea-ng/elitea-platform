@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/chatauthority"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/pkg/apierr"
 	"github.com/jackc/pgx/v5"
@@ -50,7 +51,17 @@ func (r *ConversationsRepo) authorizeChatResource(
 	if err != nil {
 		return err
 	}
-	identity, ok := idPredicate(resourceID)
+	// A conversation is named by its GUID only (ADR-0068). A message and a canvas
+	// keep their number and their uuid: both name the row, and the route may
+	// carry either.
+	var identity string
+	var ok bool
+	if kind == "conversation" {
+		identity, ok = idPredicate(resourceID)
+	} else {
+		identity, ok = canvasItemPredicate(resourceID)
+		identity = strings.ReplaceAll(identity, "mi.", "c.")
+	}
 	if !ok {
 		return apierr.NotFound("chat resource not found")
 	}
@@ -69,7 +80,7 @@ func (r *ConversationsRepo) authorizeChatResource(
 		return apierr.NotFound("chat resource not found")
 	}
 	visible, args := predicate(s)
-	var id int64
+	var id objectids.ConversationID
 	err = r.pool.QueryRow(ctx, fmt.Sprintf(`SELECT c.id FROM %s.chat_conversations c%s WHERE %s AND %s`, s, join, identity, visible), append([]any{resourceID}, args...)...).Scan(&id)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return apierr.NotFound("chat resource not found")

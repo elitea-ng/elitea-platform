@@ -2,9 +2,10 @@ package api
 
 import (
 	"context"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"testing"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 
 	"github.com/go-chi/chi/v5"
 
@@ -55,12 +56,12 @@ func TestCredentialGrantRoutesAreUnmountedWhenTheDependencyIsNil(t *testing.T) {
 			t.Errorf("%s is mounted with CredentialGrantsAdmin nil", route)
 		}
 	}
-	unknown := serveStatus(t, router, http.MethodGet, "/api/v2/projects/7/no_such_surface_1116")
+	unknown := serveStatus(t, router, http.MethodGet, "/api/v2/projects/00000000-0000-0000-0000-000000000007/no_such_surface_1116")
 	for _, probe := range []struct{ method, path string }{
-		{http.MethodGet, "/api/v2/projects/7/credential_grants"},
-		{http.MethodPost, "/api/v2/projects/7/credential_grants"},
-		{http.MethodPost, "/api/v2/projects/7/credential_grants/0192f5e2-7c3a-7b1e-8a9d-2b4c6d8e0f11:approve"},
-		{http.MethodPost, "/api/v2/projects/7/credential_grants/0192f5e2-7c3a-7b1e-8a9d-2b4c6d8e0f11:revoke"},
+		{http.MethodGet, "/api/v2/projects/00000000-0000-0000-0000-000000000007/credential_grants"},
+		{http.MethodPost, "/api/v2/projects/00000000-0000-0000-0000-000000000007/credential_grants"},
+		{http.MethodPost, "/api/v2/projects/00000000-0000-0000-0000-000000000007/credential_grants/0192f5e2-7c3a-7b1e-8a9d-2b4c6d8e0f11:approve"},
+		{http.MethodPost, "/api/v2/projects/00000000-0000-0000-0000-000000000007/credential_grants/0192f5e2-7c3a-7b1e-8a9d-2b4c6d8e0f11:revoke"},
 	} {
 		if got := serveStatus(t, router, probe.method, probe.path); got != unknown || got != http.StatusNotFound {
 			t.Errorf("flag off: %s %s = %d, an unknown route answers %d (want 404)", probe.method, probe.path, got, unknown)
@@ -82,7 +83,7 @@ func TestCredentialGrantRoutesAreMountedAndGatedWhenTheDependencyIsSet(t *testin
 			t.Errorf("%s is not mounted", route)
 		}
 	}
-	got := serveStatus(t, router, http.MethodGet, "/api/v2/projects/7/credential_grants")
+	got := serveStatus(t, router, http.MethodGet, "/api/v2/projects/00000000-0000-0000-0000-000000000007/credential_grants")
 	if got == http.StatusNotFound || got == http.StatusOK || got == http.StatusInternalServerError {
 		t.Errorf("GET credential_grants without a grant = %d, want a gate refusal", got)
 	}

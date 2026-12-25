@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/safety"
 )
 
@@ -29,8 +30,10 @@ func TestDesktopRoutesMapSafetyRefusals(t *testing.T) {
 			http.StatusServiceUnavailable, "suspension_state_unavailable"},
 	} {
 		for name, write := range map[string]func(http.ResponseWriter, error){
-			"remote toolkit": func(w http.ResponseWriter, err error) { h.writeRunError(context.Background(), w, 9, err) },
-			"child turn":     func(w http.ResponseWriter, err error) { writeChildStartError(context.Background(), w, err) },
+			"remote toolkit": func(w http.ResponseWriter, err error) {
+				h.writeRunError(context.Background(), w, objectids.ToolkitIDFromTestNumber(9), err)
+			},
+			"child turn": func(w http.ResponseWriter, err error) { writeChildStartError(context.Background(), w, err) },
 		} {
 			rec := httptest.NewRecorder()
 			write(rec, tc.err)

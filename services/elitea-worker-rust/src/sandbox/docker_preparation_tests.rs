@@ -16,6 +16,7 @@ use adk_sandbox::{
     SandboxError,
     workspace::{Manifest, ManifestEntry, docker::CodeJobIdentity},
 };
+use elitea_object_ids::ProjectId;
 use prost::Message as _;
 use ring::signature::{Ed25519KeyPair, KeyPair as _};
 use serde_json::{Value, json};
@@ -81,7 +82,7 @@ fn signed_digest(
         revision: if cancel { 2 } else { 1 },
         cancel_only: cancel,
         tenant_id: "tenant".into(),
-        project_id: 2,
+        project_id: ProjectId::from_test_number(2).to_string(),
         execution_id: "execution".into(),
         activation_id: "preparation-1".into(),
         request_digest: fingerprint.to_vec(),
@@ -401,6 +402,7 @@ async fn database() -> IsolatedPostgres {
             .await
             .unwrap();
     }
+    crate::test_agentstate::install_session_state(&database.pool).await;
     database
 }
 fn pending(outcome: PreparationReconciliation) -> DependencyBundle {
@@ -1038,7 +1040,9 @@ async fn indexed_execution_provisioning_remains_reserved_and_retains_its_origina
     .unwrap()
     .with_python_dependency_bundle(bundle().root().into())
     .unwrap();
-    let scope = request.scope("tenant".into(), 2, [3; 32]).unwrap();
+    let scope = request
+        .scope("tenant".into(), ProjectId::from_test_number(2), [3; 32])
+        .unwrap();
     let executor = DockerSupervisor::new(
         JobLedger::new(database.pool.clone()),
         runtime.clone(),

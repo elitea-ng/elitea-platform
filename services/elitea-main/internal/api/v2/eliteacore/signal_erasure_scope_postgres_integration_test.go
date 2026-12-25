@@ -37,7 +37,7 @@ func TestProjectRemovalLeavesTheSignalMappingUntouched(t *testing.T) {
 	}
 
 	recorder := usersWriteDo(t, router, http.MethodDelete,
-		fmt.Sprintf("/admin/users/default/%d?id%%5B%%5D=%s", usersWriteProjectID, userID), nil)
+		fmt.Sprintf("/admin/users/default/%s?id%%5B%%5D=%s", usersWriteProjectID, userID), nil)
 	if recorder.Code != http.StatusOK {
 		t.Fatalf("DELETE status = %d (body %s)", recorder.Code, recorder.Body.String())
 	}

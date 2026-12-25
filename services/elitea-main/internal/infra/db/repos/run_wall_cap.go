@@ -62,7 +62,7 @@ const enforceWallCapSQL = `
 UPDATE elitea_runtime.execution_jobs AS j
 SET desired_state = 'CANCELLED', cancel_reason = 'cap_reached', cancel_cap = 'max_wall_seconds'
 ` + wallCapPastLimitSQL + `
-RETURNING COALESCE(j.resource_project_id, 0)`
+RETURNING COALESCE(j.resource_project_id, '00000000-0000-0000-0000-000000000000'::uuid)`
 
 // wallCapDueSQL is the lease renewal's cheap check: one autocommit read
 // with the cancel's own predicate, so a run inside its cap (the common

@@ -54,10 +54,10 @@ func TestApprovedOnlyRefusesUnapprovedConnectorWrites(t *testing.T) {
 		body               map[string]any
 		target             string
 	}{
-		{"create", http.MethodPost, "/tools/prompt_lib/1", map[string]any{"type": "confluence", "name": "x"}, "confluence"},
-		{"update", http.MethodPut, "/tool/prompt_lib/1/7", map[string]any{"type": "confluence", "name": "x"}, "confluence"},
-		{"fork", http.MethodPost, "/fork_toolkit/prompt_lib/1", map[string]any{"type": "confluence", "name": "x"}, "confluence"},
-		{"custom MCP", http.MethodPost, "/tools/prompt_lib/1",
+		{"create", http.MethodPost, "/tools/prompt_lib/00000000-0000-0000-0000-000000000001", map[string]any{"type": "confluence", "name": "x"}, "confluence"},
+		{"update", http.MethodPut, "/tool/prompt_lib/00000000-0000-0000-0000-000000000001/00000000-0000-0000-0000-000000000007", map[string]any{"type": "confluence", "name": "x"}, "confluence"},
+		{"fork", http.MethodPost, "/fork_toolkit/prompt_lib/00000000-0000-0000-0000-000000000001", map[string]any{"type": "confluence", "name": "x"}, "confluence"},
+		{"custom MCP", http.MethodPost, "/tools/prompt_lib/00000000-0000-0000-0000-000000000001",
 			map[string]any{"type": "mcp", "name": "x", "settings": map[string]any{"url": "https://mcp.example.com/mcp"}},
 			"https://mcp.example.com/mcp"},
 	} {
@@ -75,14 +75,14 @@ func TestApprovedOnlyRefusesUnapprovedConnectorWrites(t *testing.T) {
 			}
 		})
 	}
-	if recorder := guardrailDo(t, router, http.MethodPost, "/tools/prompt_lib/1", map[string]any{"type": "jira", "name": "x"}); recorder.Code == http.StatusForbidden {
+	if recorder := guardrailDo(t, router, http.MethodPost, "/tools/prompt_lib/00000000-0000-0000-0000-000000000001", map[string]any{"type": "jira", "name": "x"}); recorder.Code == http.StatusForbidden {
 		t.Fatalf("an approved type was refused: %s", recorder.Body.String())
 	}
 }
 
 func TestOpenCatalogueServesEveryType(t *testing.T) {
 	router := connectorRouter(t, &mockRepo{types: []string{"confluence"}}, platformconfig.CatalogueOpen, connectorGrants{})
-	if recorder := guardrailDo(t, router, http.MethodPost, "/tools/prompt_lib/1", map[string]any{"type": "confluence", "name": "x"}); recorder.Code == http.StatusForbidden {
+	if recorder := guardrailDo(t, router, http.MethodPost, "/tools/prompt_lib/00000000-0000-0000-0000-000000000001", map[string]any{"type": "confluence", "name": "x"}); recorder.Code == http.StatusForbidden {
 		t.Fatalf("open mode refused a write: %s", recorder.Body.String())
 	}
 	if rows := listedTypes(t, router); !slices.Contains(rows, "confluence") {
@@ -105,14 +105,14 @@ func TestApprovedOnlyListsApprovedAndInternalTypes(t *testing.T) {
 	if rows := listedTypes(t, failing); slices.Contains(rows, "jira") {
 		t.Fatalf("an unreadable catalogue listed %v", rows)
 	}
-	if recorder := guardrailDo(t, failing, http.MethodPost, "/tools/prompt_lib/1", map[string]any{"type": "jira", "name": "x"}); recorder.Code != http.StatusServiceUnavailable {
+	if recorder := guardrailDo(t, failing, http.MethodPost, "/tools/prompt_lib/00000000-0000-0000-0000-000000000001", map[string]any{"type": "jira", "name": "x"}); recorder.Code != http.StatusServiceUnavailable {
 		t.Fatalf("status=%d", recorder.Code)
 	}
 }
 
 func listedTypes(t *testing.T, router *chi.Mux) []string {
 	t.Helper()
-	recorder := guardrailDo(t, router, http.MethodGet, "/toolkit_types/prompt_lib/1", nil)
+	recorder := guardrailDo(t, router, http.MethodGet, "/toolkit_types/prompt_lib/00000000-0000-0000-0000-000000000001", nil)
 	if recorder.Code != http.StatusOK {
 		t.Fatalf("status=%d", recorder.Code)
 	}

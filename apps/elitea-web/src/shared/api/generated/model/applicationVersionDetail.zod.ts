@@ -54,8 +54,8 @@ import { VersionVariable } from "./versionVariable.zod";
 
 export const ApplicationVersionDetail = zod
   .object({
-    id: zod.string().describe("Numeric id serialized as string."),
-    application_id: zod.string(),
+    id: zod.uuid().describe("Numeric id serialized as string."),
+    application_id: zod.uuid(),
     name: zod.string(),
     status: zod.string(),
     created_at: zod.iso.datetime({ offset: true }).optional(),

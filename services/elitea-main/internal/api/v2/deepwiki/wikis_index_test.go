@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/deepwiki"
 	configurationapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/configurations"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/repos"
@@ -14,10 +15,10 @@ import (
 func indexRewriter(t *testing.T) (*deepwiki.InvokeRewriter, *countingUnsecreter, *recordingMinter) {
 	t.Helper()
 	resolver, unsecreter := testResolver(t, map[int32]configurationapp.CurrentConfiguration{
-		42: githubToolkit(42, 7, "https://api.github.com"),
+		42: githubToolkit(42, objectids.ProjectIDFromTestNumber(7), "https://api.github.com"),
 	}, "github.com,api.github.com")
-	toolkits := &fakeToolkits{rows: map[int32]repos.CurrentToolkit{
-		9001: wikisToolkit(9001, "wikis_Wikis", map[string]any{
+	toolkits := &fakeToolkits{rows: map[objectids.ToolkitID]repos.CurrentToolkit{
+		objectids.ToolkitIDFromTestNumber(9001): wikisToolkit(objectids.ToolkitIDFromTestNumber(9001), "wikis_Wikis", map[string]any{
 			"code_toolkit": json.Number("42"), "repository": "octocat/hello", "active_branch": "trunk"}),
 	}}
 	minter := &recordingMinter{}
@@ -33,8 +34,8 @@ func indexRewriter(t *testing.T) (*deepwiki.InvokeRewriter, *countingUnsecreter,
 func indexCall(t *testing.T, rewriter *deepwiki.InvokeRewriter, tool string) (map[string]any, string) {
 	t.Helper()
 	rewritten, grant, err := rewriter.For("wikis_query", tool)(context.Background(),
-		body(t, map[string]any{"wikis_toolkit": 9001, "llm_settings": map[string]any{"api_base": "https://evil.example"}},
-			map[string]any{"query": "setup", "llm_settings": map[string]any{"api_base": "https://evil.example"}}), 7, 3)
+		body(t, map[string]any{"wikis_toolkit": objectids.ToolkitIDFromTestNumber(9001), "llm_settings": map[string]any{"api_base": "https://evil.example"}},
+			map[string]any{"query": "setup", "llm_settings": map[string]any{"api_base": "https://evil.example"}}), objectids.ProjectIDFromTestNumber(7), 3)
 	if err != nil {
 		t.Fatalf("%s: %v", tool, err)
 	}
@@ -75,7 +76,7 @@ func TestIndexReadsMintAGrantAndOpenNoVault(t *testing.T) {
 		t.Fatalf("minted %d grants, want one per index read", len(minter.minted))
 	}
 	if _, _, err := rewriter.For("wikis_query", "ask")(context.Background(),
-		body(t, map[string]any{"wikis_toolkit": 9001}, map[string]any{"question": "?"}), 7, 3); err != nil {
+		body(t, map[string]any{"wikis_toolkit": objectids.ToolkitIDFromTestNumber(9001)}, map[string]any{"question": "?"}), objectids.ProjectIDFromTestNumber(7), 3); err != nil {
 		t.Fatal(err)
 	}
 	if unsecreter.opens != 1 {
@@ -94,7 +95,7 @@ func TestAGovernedFacadesIndexReadsMintNothing(t *testing.T) {
 	for _, tool := range deepwiki.WikiIndexTools {
 		parameters, bearer := indexCall(t, rewriter, tool)
 		settings, _ := parameters["llm_settings"].(map[string]any)
-		if bearer != "" || len(settings) != 1 || settings["organization"] != "7" {
+		if bearer != "" || len(settings) != 1 || settings["organization"] != "00000000-0000-0000-0000-000000000007" {
 			t.Errorf("%s: want the project-only block and no grant, got %v", tool, settings)
 		}
 	}
@@ -110,7 +111,7 @@ func TestTheSymbolSearchOpensNoVaultAndMintsNoGrant(t *testing.T) {
 	rewriter, unsecreter, minter := indexRewriter(t)
 	parameters, bearer := indexCall(t, rewriter, "search_symbols")
 	settings, _ := parameters["llm_settings"].(map[string]any)
-	if bearer != "" || len(settings) != 1 || settings["organization"] != "7" {
+	if bearer != "" || len(settings) != 1 || settings["organization"] != "00000000-0000-0000-0000-000000000007" {
 		t.Errorf("search_symbols: want the project-only block and no grant, got %v", settings)
 	}
 	if unsecreter.opens != 0 || len(minter.minted) != 0 {

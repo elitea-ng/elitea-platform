@@ -51,7 +51,7 @@ export const SkillImportRequest = zod.object({
       "Client contract 1.151. What to do when a skill of the same name exists. Absent: today's behaviour on every path (a single `.md` file reuses the skill and answers 200 with a `notice`; an archive creates). `ask` answers 409 `skill_name_exists` before anything is written. One value covers every colliding skill of an archive.\n",
     ),
   target_id: zod
-    .string()
+    .uuid()
     .optional()
     .describe(
       "With `replace`: the id of the skill to overwrite, one of the ids checkSkillNames or the 409 listed. Required for `replace`.\n",

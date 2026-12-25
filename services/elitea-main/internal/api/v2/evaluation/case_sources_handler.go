@@ -96,13 +96,14 @@ func (h *DatasetHandler) ListCaseTurns(w http.ResponseWriter, r *http.Request) {
 }
 
 func caseTurnFilter(r *http.Request) (CaseTurnFilter, error) {
-	application, err := strconv.ParseInt(chi.URLParam(r, "applicationID"), 10, 32)
-	if err != nil || application <= 0 {
-		return CaseTurnFilter{}, apierr.BadRequest("application id must be a positive integer")
+	application, ok := objectids.Param[objectids.ApplicationID](chi.URLParam(r, "applicationID"))
+	if !ok {
+		// Text that is not a GUID answers like a GUID no agent has.
+		return CaseTurnFilter{}, apierr.NotFound("agent not found")
 	}
 	query := r.URL.Query()
 	filter := CaseTurnFilter{
-		ApplicationID: objectids.ApplicationIDFromInt64(application),
+		ApplicationID: application,
 		Kind:          query.Get("kind"),
 		Query:         strings.TrimSpace(query.Get("query")),
 		Limit:         DefaultCaseTurnLimit,

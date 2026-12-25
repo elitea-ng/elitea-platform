@@ -22,13 +22,13 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/runevidence"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/audit"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth/browsersession"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/dbtest"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/repos"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/testpg"
-	platformmigrations "github.com/elitea-ng/elitea-platform/services/elitea-main/migrations"
 )
 
 const (
@@ -47,10 +47,6 @@ func newPool(t *testing.T) *pgxpool.Pool {
 	if databaseURL == "" {
 		t.Skipf("set %s to run the raw audit writer integration tests", databaseURLEnv)
 	}
-	bootstrap, err := os.ReadFile(bootstrapSchema)
-	if err != nil {
-		t.Fatalf("read bootstrap schema: %v", err)
-	}
 	ctx, cancel := dbtest.BuildContext(context.Background())
 	defer cancel()
 	adminPool, err := pgxpool.New(ctx, databaseURL)
@@ -58,10 +54,7 @@ func newPool(t *testing.T) *pgxpool.Pool {
 		t.Fatalf("open admin pool: %v", err)
 	}
 	defer adminPool.Close()
-	template, err := dbtest.EnsureTemplate(ctx, adminPool, dbtest.Spec{
-		Files: platformmigrations.Files,
-		Seed:  string(bootstrap),
-	})
+	template, err := dbtest.EnsureTemplate(ctx, adminPool, dbtest.ConvertedSpec())
 	if err != nil {
 		t.Fatalf("build the template: %v", err)
 	}
@@ -124,7 +117,7 @@ func TestEveryRawWriterRowGetsATraceIdentityAndTheChainVerifies(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := runSteps.RecordContentRead(ctx, 1, 1, "run-1", "step-1", runevidence.SideInputs,
+	if err := runSteps.RecordContentRead(ctx, 1, objectids.ProjectIDFromTestNumber(1), "run-1", "step-1", runevidence.SideInputs,
 		"/api/v2/run_evidence/{projectID}/content"); err != nil {
 		t.Fatalf("evidence content read: %v", err)
 	}
@@ -145,7 +138,8 @@ VALUES ($1, 1, 'person@example.com', 'oidc', now() - interval '1 hour', now() - 
 		t.Fatalf("lifecycle pass: %v", err)
 	}
 
-	rows, err := pool.Query(ctx, `SELECT event_type, action, trace_id, span_id FROM centry.audit_events ORDER BY id`)
+	rows, err := pool.Query(ctx, `SELECT event_type, action, trace_id, span_id FROM centry.audit_events
+ WHERE entity_type IS DISTINCT FROM 'audit_chain' ORDER BY id`)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -197,11 +191,17 @@ SELECT coalesce(array_agg(actor_label ORDER BY id), '{}') FROM centry.audit_even
 		t.Fatal(err)
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
-	report, err := audit.VerifyChain(ctx, tx, 0, 0)
+	// The database is converted: the old chain holds the closing event of the
+	// switch, and the chain it was closed to holds the opening event and the
+	// seven rows of the writers above.
+	series, err := audit.VerifyChainSeries(ctx, tx, 0, nil)
 	if err != nil {
-		t.Fatalf("VerifyChain: %v", err)
+		t.Fatalf("VerifyChainSeries: %v", err)
 	}
-	if report.Break != nil || report.Checked != 7 || report.Unchained != 0 {
-		t.Fatalf("chain report %+v, break %+v; want 7 rows verified", report, report.Break)
+	if series.Break != nil || !series.Linked || len(series.Reports) != 2 {
+		t.Fatalf("chain series %+v, break %+v; want the two chains linked", series, series.Break)
+	}
+	if old, next := series.Reports[0], series.Reports[1]; old.Checked != 1 || next.Checked != 8 || next.Unchained != 0 || old.Unchained != 0 {
+		t.Fatalf("old chain %+v, new chain %+v; want the closing event, then the opening event and 7 rows", old, next)
 	}
 }

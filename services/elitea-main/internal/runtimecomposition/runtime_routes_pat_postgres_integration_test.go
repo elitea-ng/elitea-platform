@@ -141,7 +141,7 @@ INSERT INTO elitea_runtime.execution_jobs (
     execution_id, generation, tenant_id, resource_project_id, projection_project_id,
     capability_id, desired_state, state, actor_id
 ) VALUES
-    ('agent-project-1', 1, '1', 1, 1, '`+executiondomain.AgentApplicationCapability+`', 'RUNNING', 'RUNNING', '3');
+    ('agent-project-1', 1, '`+indexRBACProject("1")+`', '`+indexRBACProject("1")+`', '`+indexRBACProject("1")+`', '`+executiondomain.AgentApplicationCapability+`', 'RUNNING', 'RUNNING', '3');
 `); err != nil {
 		t.Fatal(err)
 	}
@@ -157,21 +157,21 @@ func TestProductionRuntimeRoutesAuthorizeAPersonalAccessTokenPerProjectAndCapabi
 			want              int
 		}{
 			{"a member's PAT reads its project's execution", "pat-member",
-				"/api/v2/executions/1/execution-project-1/events", http.StatusOK},
+				"/api/v2/executions/" + indexRBACProject("1") + "/execution-project-1/events", http.StatusOK},
 			{"a non-member's PAT is refused", "pat-nonmember",
-				"/api/v2/executions/1/execution-project-1/events", http.StatusForbidden},
+				"/api/v2/executions/" + indexRBACProject("1") + "/execution-project-1/events", http.StatusForbidden},
 			{"a member's PAT on another project's execution is refused", "pat-member",
-				"/api/v2/executions/2/execution-project-2/events", http.StatusForbidden},
+				"/api/v2/executions/" + indexRBACProject("2") + "/execution-project-2/events", http.StatusForbidden},
 			{"another project's execution id under the member's project is refused", "pat-member",
-				"/api/v2/executions/1/execution-project-2/events", http.StatusForbidden},
+				"/api/v2/executions/" + indexRBACProject("1") + "/execution-project-2/events", http.StatusForbidden},
 			{"a member without models.chat.messages.create cannot read an agent run", "pat-member",
-				"/api/v2/executions/1/agent-project-1/events", http.StatusForbidden},
+				"/api/v2/executions/" + indexRBACProject("1") + "/agent-project-1/events", http.StatusForbidden},
 			{"a member with models.chat.messages.create can", "pat-admin",
-				"/api/v2/executions/1/agent-project-1/events", http.StatusOK},
+				"/api/v2/executions/" + indexRBACProject("1") + "/agent-project-1/events", http.StatusOK},
 			{"a token principal is authorized as its OWNER, not as its ID", "pat-ambiguous",
-				"/api/v2/executions/2/execution-project-2/events", http.StatusForbidden},
+				"/api/v2/executions/" + indexRBACProject("2") + "/execution-project-2/events", http.StatusForbidden},
 			{"the owner's own project still works for that principal", "pat-ambiguous",
-				"/api/v2/executions/1/execution-project-1/events", http.StatusOK},
+				"/api/v2/executions/" + indexRBACProject("1") + "/execution-project-1/events", http.StatusOK},
 		} {
 			t.Run(test.name, func(t *testing.T) {
 				router, replay, _ := newPATRuntimeRouter(t, pool)
@@ -221,7 +221,7 @@ func TestProductionRuntimeRoutesAuthorizeAPersonalAccessTokenPerProjectAndCapabi
 			t.Run(test.name, func(t *testing.T) {
 				router, _, submitter := newPATRuntimeRouter(t, pool)
 				request := httptest.NewRequest(http.MethodPost,
-					"/api/v2/configurations/validation/"+test.project+"/revision-1",
+					"/api/v2/configurations/validation/"+indexRBACProject(test.project)+"/revision-1",
 					strings.NewReader(`{"settings":{}}`))
 				request.Header.Set("Content-Type", "application/json")
 				request.Header.Set("Authorization", "Bearer "+test.token)
@@ -237,9 +237,9 @@ func TestProductionRuntimeRoutesAuthorizeAPersonalAccessTokenPerProjectAndCapabi
 					return
 				}
 				if submitter.calls != 1 || submitter.identity.ActorID != test.actor ||
-					submitter.identity.TenantID != test.project {
+					submitter.identity.TenantID != indexRBACProject(test.project) {
 					t.Fatalf("admission identity = %+v (calls %d), want actor %s in project %s",
-						submitter.identity, submitter.calls, test.actor, test.project)
+						submitter.identity, submitter.calls, test.actor, indexRBACProject(test.project))
 				}
 			})
 		}

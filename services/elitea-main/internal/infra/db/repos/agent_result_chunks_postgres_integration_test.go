@@ -4,6 +4,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"strings"
 	"testing"
 
@@ -21,7 +22,7 @@ func TestPostgresAgentResultChunksResumeAndFinalizeExactlyOnce(t *testing.T) {
 	admitted := admitPostgresAgentExecution(t, pool, conversation, response, generation)
 	seedCurrentAgentResponseGroup(t, pool, conversation, response, generation, admitted.ExecutionID)
 	expected := outputapp.ExpectedAgentExecution{
-		ProjectionProjectID: "1", ExecutionID: admitted.ExecutionID, Generation: 1,
+		ProjectionProjectID: "00000000-0000-0000-0000-000000000001", ExecutionID: admitted.ExecutionID, Generation: 1,
 		ClientStreamID: conversation, ClientMessageID: response, ClientExecutionGeneration: generation,
 	}
 	answer := strings.Repeat("Final answer with quotes: \"done\".\n", 25000)
@@ -34,7 +35,7 @@ func TestPostgresAgentResultChunksResumeAndFinalizeExactlyOnce(t *testing.T) {
 	}
 	project := func(frame outputapp.NodeEventFrame) error {
 		return store.WithinTx(t.Context(), pgx.TxOptions{}, func(tx sqlExecutor) error {
-			return (postgresCurrentAgentTextProjector{}).projectAgentTextDelta(t.Context(), tx, 1, frame)
+			return (postgresCurrentAgentTextProjector{}).projectAgentTextDelta(t.Context(), tx, objectids.ProjectIDFromTestNumber(1), frame)
 		})
 	}
 	if err := project(currentAgentTextFrame(admitted.ExecutionID, conversation, response, generation, "intermediate text must be replaced")); err != nil {
@@ -99,7 +100,7 @@ func TestPostgresAgentResultChunksResumeAndFinalizeExactlyOnce(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	err = projects.WithinProjectTx(t.Context(), 1, pgx.TxOptions{}, func(tx sqlExecutor) error {
+	err = projects.WithinProjectTx(t.Context(), objectids.ProjectIDFromTestNumber(1), pgx.TxOptions{}, func(tx sqlExecutor) error {
 		return persistCurrentAgentTerminal(t.Context(), tx, expected, currentAgentTerminal{FullMessage: &currentAgentFullMessage{
 			ResultReference: true, ResponseMetadata: metadata, ThreadID: "worker-owned-thread",
 			References: json.RawMessage(`[]`), InvokedSkills: json.RawMessage(`[]`),
@@ -111,9 +112,9 @@ func TestPostgresAgentResultChunksResumeAndFinalizeExactlyOnce(t *testing.T) {
 	var count int
 	var content string
 	var streaming bool
-	err = pool.QueryRow(t.Context(), `SELECT count(*) OVER (), text_item.content, g.is_streaming
-FROM p_1.chat_message_group g JOIN p_1.chat_message_items item ON item.message_group_id=g.id
-JOIN p_1.chat_messages_text text_item ON text_item.id=item.id WHERE g.uuid::text=$1`, response).Scan(&count, &content, &streaming)
+	err = pool.QueryRow(t.Context(), tq(`SELECT count(*) OVER (), text_item.content, g.is_streaming
+FROM p_00000000000000000000000000000001.chat_message_group g JOIN p_00000000000000000000000000000001.chat_message_items item ON item.message_group_id=g.id
+JOIN p_00000000000000000000000000000001.chat_messages_text text_item ON text_item.id=item.id WHERE g.uuid::text=$1`), response).Scan(&count, &content, &streaming)
 	if err != nil || count != 1 || content != answer || streaming {
 		t.Fatalf("rows=%d bytes=%d streaming=%t error=%v", count, len(content), streaming, err)
 	}

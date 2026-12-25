@@ -127,13 +127,14 @@ func (h *Handler) BackgroundJobs(w http.ResponseWriter, r *http.Request) {
 		Status: strings.TrimSpace(query.Get("status")),
 	}
 	if raw := query.Get("project_id"); raw != "" {
-		projectID, err := strconv.ParseInt(raw, 10, 64)
-		if err != nil || projectID <= 0 {
-			writeJSON(w, http.StatusBadRequest, map[string]any{"error": "project_id must be a positive integer"})
+		// A number or other text that is no project GUID names no project, so
+		// the page is empty, as for a GUID nobody has.
+		projectID, ok := objectids.Param[objectids.ProjectID](raw)
+		if !ok {
+			writeJSON(w, http.StatusOK, map[string]any{"total": 0, "rows": []backgroundJobJSON{}, "truncated": false})
 			return
 		}
-		typed := objectids.ProjectIDFromInt64(projectID)
-		filter.ProjectID = &typed
+		filter.ProjectID = &projectID
 	}
 	if limit, ok := parsePositiveInt(query.Get("limit")); ok {
 		filter.Limit = limit

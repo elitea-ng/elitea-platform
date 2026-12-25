@@ -54,7 +54,7 @@ import {
 import { disableSupportAssistant, enableSupportAssistant, waitForSupportTurnSettled } from './helpers';
 import type { RawConversationDetails } from './helpers';
 
-const SUPPORT_PROJECT_ID = Number(DEFAULT_PROJECT_ID);
+const SUPPORT_PROJECT_ID = DEFAULT_PROJECT_ID;
 const RUN_ID = Date.now();
 
 /**
@@ -115,7 +115,7 @@ test.describe('a support turn, end to end', () => {
     agentB = b.id;
     await enableSupportAssistant(request, {
       projectId: SUPPORT_PROJECT_ID,
-      agentId: Number(agentA),
+      agentId: agentA,
       name: ASSISTANT_NAME,
       welcomeMessage: WELCOME,
       placeholder: PLACEHOLDER,
@@ -476,7 +476,7 @@ test.describe('a support turn, end to end', () => {
 
     await enableSupportAssistant(page.request, {
       projectId: SUPPORT_PROJECT_ID,
-      agentId: Number(agentB),
+      agentId: agentB,
       name: ASSISTANT_NAME,
       welcomeMessage: WELCOME,
       placeholder: PLACEHOLDER,
@@ -510,7 +510,7 @@ test.describe('a support turn, end to end', () => {
     // Start from A, whatever the previous test left configured.
     await enableSupportAssistant(page.request, {
       projectId: SUPPORT_PROJECT_ID,
-      agentId: Number(agentA),
+      agentId: agentA,
       name: ASSISTANT_NAME,
       welcomeMessage: WELCOME,
       placeholder: PLACEHOLDER,
@@ -533,7 +533,7 @@ test.describe('a support turn, end to end', () => {
     // The switch, with the same conversation still open on screen.
     await enableSupportAssistant(page.request, {
       projectId: SUPPORT_PROJECT_ID,
-      agentId: Number(agentB),
+      agentId: agentB,
       name: ASSISTANT_NAME,
       welcomeMessage: WELCOME,
       placeholder: PLACEHOLDER,

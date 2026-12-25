@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"reflect"
 	"testing"
 )
@@ -31,22 +32,22 @@ func TestCurrentConfigurationOptionsEnricherPrefetchesOnceAndPreservesWireShape(
 	candidates := &currentConfigurationOptionsCandidatesStub{
 		list: func(_ context.Context, _ CurrentConfigurationOptionCandidatesQuery) ([]CurrentConfigurationOption, error) {
 			return []CurrentConfigurationOption{
-				{EliteaTitle: "github_project", Label: &label, Type: "github", Section: "credentials", ProjectID: 7},
-				{EliteaTitle: "azure_public", Type: "azure_openai", Section: "ai_credentials", Shared: true, ProjectID: 1},
-				{EliteaTitle: "github_public", Type: "github", Section: "credentials", Shared: true, ProjectID: 1},
-				{EliteaTitle: "ignored", Type: "jira", Section: "credentials", ProjectID: 7},
+				{EliteaTitle: "github_project", Label: &label, Type: "github", Section: "credentials", ProjectID: objectids.ProjectIDFromTestNumber(7)},
+				{EliteaTitle: "azure_public", Type: "azure_openai", Section: "ai_credentials", Shared: true, ProjectID: objectids.ProjectIDFromTestNumber(1)},
+				{EliteaTitle: "github_public", Type: "github", Section: "credentials", Shared: true, ProjectID: objectids.ProjectIDFromTestNumber(1)},
+				{EliteaTitle: "ignored", Type: "jira", Section: "credentials", ProjectID: objectids.ProjectIDFromTestNumber(7)},
 			}, nil
 		},
 	}
 	enricher := mustCurrentConfigurationOptionsEnricher(t, currentConfigurationOptionsCatalog(t), candidates)
 
 	result, err := enricher.Enrich(context.Background(), CurrentConfigurationOptionsRequest{
-		ProjectID:       7,
-		PublicProjectID: 1,
+		ProjectID:       objectids.ProjectIDFromTestNumber(7),
+		PublicProjectID: objectids.ProjectIDFromTestNumber(1),
 		IncludeShared:   true,
 		Configurations: []CurrentConfiguration{
-			{ID: 10, ProjectID: 7, Type: "consumer"},
-			{ID: 11, ProjectID: 7, Type: "consumer"},
+			{ID: 10, ProjectID: objectids.ProjectIDFromTestNumber(7), Type: "consumer"},
+			{ID: 11, ProjectID: objectids.ProjectIDFromTestNumber(7), Type: "consumer"},
 		},
 	})
 	if err != nil {
@@ -56,7 +57,7 @@ func TestCurrentConfigurationOptionsEnricherPrefetchesOnceAndPreservesWireShape(
 		t.Fatalf("candidate calls=%d, want one prefetch", candidates.calls)
 	}
 	wantQuery := CurrentConfigurationOptionCandidatesQuery{
-		ProjectID: 7, PublicProjectID: 1, IncludeShared: true,
+		ProjectID: objectids.ProjectIDFromTestNumber(7), PublicProjectID: objectids.ProjectIDFromTestNumber(1), IncludeShared: true,
 		Types: []string{"github"}, Sections: []string{"ai_credentials"},
 		MaxRows: currentConfigurationOptionQueryRows,
 	}
@@ -71,7 +72,7 @@ func TestCurrentConfigurationOptionsEnricherPrefetchesOnceAndPreservesWireShape(
 	if err != nil {
 		t.Fatalf("marshal options: %v", err)
 	}
-	const want = `{"ai_credentials":[{"elitea_title":"azure_public","label":null,"type":"azure_openai","section":"ai_credentials","shared":true,"project_id":1}],"credential":[{"elitea_title":"github_project","label":"Project GitHub","type":"github","section":"credentials","shared":false,"project_id":7},{"elitea_title":"github_public","label":null,"type":"github","section":"credentials","shared":true,"project_id":1}]}`
+	const want = `{"ai_credentials":[{"elitea_title":"azure_public","label":null,"type":"azure_openai","section":"ai_credentials","shared":true,"project_id":"00000000-0000-0000-0000-000000000001"}],"credential":[{"elitea_title":"github_project","label":"Project GitHub","type":"github","section":"credentials","shared":false,"project_id":"00000000-0000-0000-0000-000000000007"},{"elitea_title":"github_public","label":null,"type":"github","section":"credentials","shared":true,"project_id":"00000000-0000-0000-0000-000000000001"}]}`
 	if string(raw) != want {
 		t.Fatalf("options=%s want=%s", raw, want)
 	}
@@ -91,10 +92,10 @@ func TestCurrentConfigurationOptionsEnricherReturnsPresentEmptyObjectWithoutPref
 	enricher := mustCurrentConfigurationOptionsEnricher(t, currentConfigurationOptionsCatalog(t), candidates)
 
 	result, err := enricher.Enrich(context.Background(), CurrentConfigurationOptionsRequest{
-		ProjectID: 7, PublicProjectID: 1,
+		ProjectID: objectids.ProjectIDFromTestNumber(7), PublicProjectID: objectids.ProjectIDFromTestNumber(1),
 		Configurations: []CurrentConfiguration{
-			{ProjectID: 7, Type: "plain"},
-			{ProjectID: 7, Type: "unknown"},
+			{ProjectID: objectids.ProjectIDFromTestNumber(7), Type: "plain"},
+			{ProjectID: objectids.ProjectIDFromTestNumber(7), Type: "unknown"},
 		},
 	})
 	if err != nil {
@@ -123,15 +124,15 @@ func TestCurrentConfigurationOptionsEnricherUsesPinnedModelSchemaAnnotation(t *t
 		list: func(_ context.Context, _ CurrentConfigurationOptionCandidatesQuery) ([]CurrentConfigurationOption, error) {
 			return []CurrentConfigurationOption{{
 				EliteaTitle: "azure_credentials", Type: "azure_openai",
-				Section: "ai_credentials", ProjectID: 7,
+				Section: "ai_credentials", ProjectID: objectids.ProjectIDFromTestNumber(7),
 			}}, nil
 		},
 	}
 	enricher := mustCurrentConfigurationOptionsEnricher(t, catalog, candidates)
 
 	result, err := enricher.Enrich(context.Background(), CurrentConfigurationOptionsRequest{
-		ProjectID: 7, PublicProjectID: 1,
-		Configurations: []CurrentConfiguration{{ProjectID: 7, Type: "llm_model"}},
+		ProjectID: objectids.ProjectIDFromTestNumber(7), PublicProjectID: objectids.ProjectIDFromTestNumber(1),
+		Configurations: []CurrentConfiguration{{ProjectID: objectids.ProjectIDFromTestNumber(7), Type: "llm_model"}},
 	})
 	if err != nil {
 		t.Fatalf("enrich llm_model: %v", err)
@@ -151,15 +152,15 @@ func TestCurrentConfigurationOptionsEnricherPreservesPublicProjectBaselineVisibi
 		list: func(_ context.Context, _ CurrentConfigurationOptionCandidatesQuery) ([]CurrentConfigurationOption, error) {
 			return []CurrentConfigurationOption{{
 				EliteaTitle: "public_private", Type: "github", Section: "credentials",
-				Shared: false, ProjectID: 1,
+				Shared: false, ProjectID: objectids.ProjectIDFromTestNumber(1),
 			}}, nil
 		},
 	}
 	enricher := mustCurrentConfigurationOptionsEnricher(t, currentConfigurationOptionsCatalog(t), candidates)
 
 	result, err := enricher.Enrich(context.Background(), CurrentConfigurationOptionsRequest{
-		ProjectID: 1, PublicProjectID: 1, IncludeShared: true,
-		Configurations: []CurrentConfiguration{{ProjectID: 1, Type: "consumer"}},
+		ProjectID: objectids.ProjectIDFromTestNumber(1), PublicProjectID: objectids.ProjectIDFromTestNumber(1), IncludeShared: true,
+		Configurations: []CurrentConfiguration{{ProjectID: objectids.ProjectIDFromTestNumber(1), Type: "consumer"}},
 	})
 	if err != nil {
 		t.Fatalf("enrich public page: %v", err)
@@ -180,7 +181,7 @@ func TestCurrentConfigurationOptionsEnricherFailsClosedOnVisibilityAndBounds(t *
 			name: "non-shared public row",
 			candidates: []CurrentConfigurationOption{{
 				EliteaTitle: "hidden", Type: "github", Section: "credentials",
-				ProjectID: 1,
+				ProjectID: objectids.ProjectIDFromTestNumber(1),
 			}},
 			want: ErrInvalidCurrentConfigurationOptionsRequest,
 		},
@@ -199,8 +200,8 @@ func TestCurrentConfigurationOptionsEnricherFailsClosedOnVisibilityAndBounds(t *
 			}
 			enricher := mustCurrentConfigurationOptionsEnricher(t, currentConfigurationOptionsCatalog(t), candidates)
 			_, err := enricher.Enrich(context.Background(), CurrentConfigurationOptionsRequest{
-				ProjectID: 7, PublicProjectID: 1, IncludeShared: true,
-				Configurations: []CurrentConfiguration{{ProjectID: 7, Type: "consumer"}},
+				ProjectID: objectids.ProjectIDFromTestNumber(7), PublicProjectID: objectids.ProjectIDFromTestNumber(1), IncludeShared: true,
+				Configurations: []CurrentConfiguration{{ProjectID: objectids.ProjectIDFromTestNumber(7), Type: "consumer"}},
 			})
 			if !errors.Is(err, test.want) {
 				t.Fatalf("error=%v want=%v", err, test.want)
@@ -219,18 +220,18 @@ func TestCurrentConfigurationOptionsEnricherValidatesRequestsAndPreservesDepende
 	enricher := mustCurrentConfigurationOptionsEnricher(t, currentConfigurationOptionsCatalog(t), candidates)
 
 	_, err := enricher.Enrich(context.Background(), CurrentConfigurationOptionsRequest{
-		ProjectID: 7, PublicProjectID: 1,
-		Configurations: []CurrentConfiguration{{ProjectID: 7, Type: "consumer"}},
+		ProjectID: objectids.ProjectIDFromTestNumber(7), PublicProjectID: objectids.ProjectIDFromTestNumber(1),
+		Configurations: []CurrentConfiguration{{ProjectID: objectids.ProjectIDFromTestNumber(7), Type: "consumer"}},
 	})
 	if !errors.Is(err, dependencyErr) {
 		t.Fatalf("dependency error=%v", err)
 	}
 
 	invalidRequests := []CurrentConfigurationOptionsRequest{
-		{ProjectID: 0, PublicProjectID: 1},
-		{ProjectID: 7, PublicProjectID: 0},
-		{ProjectID: 7, PublicProjectID: 1, Configurations: []CurrentConfiguration{{ProjectID: 8}}},
-		{ProjectID: 7, PublicProjectID: 1, Configurations: make([]CurrentConfiguration, MaxCurrentConfigurationListLimit+1)},
+		{ProjectID: objectids.ProjectIDFromTestNumber(0), PublicProjectID: objectids.ProjectIDFromTestNumber(1)},
+		{ProjectID: objectids.ProjectIDFromTestNumber(7), PublicProjectID: objectids.ProjectIDFromTestNumber(0)},
+		{ProjectID: objectids.ProjectIDFromTestNumber(7), PublicProjectID: objectids.ProjectIDFromTestNumber(1), Configurations: []CurrentConfiguration{{ProjectID: objectids.ProjectIDFromTestNumber(8)}}},
+		{ProjectID: objectids.ProjectIDFromTestNumber(7), PublicProjectID: objectids.ProjectIDFromTestNumber(1), Configurations: make([]CurrentConfiguration, MaxCurrentConfigurationListLimit+1)},
 	}
 	for _, request := range invalidRequests {
 		if _, err := enricher.Enrich(context.Background(), request); !errors.Is(err, ErrInvalidCurrentConfigurationOptionsRequest) {
@@ -241,7 +242,7 @@ func TestCurrentConfigurationOptionsEnricherValidatesRequestsAndPreservesDepende
 	canceled, cancel := context.WithCancel(context.Background())
 	cancel()
 	if _, err := enricher.Enrich(canceled, CurrentConfigurationOptionsRequest{
-		ProjectID: 7, PublicProjectID: 1,
+		ProjectID: objectids.ProjectIDFromTestNumber(7), PublicProjectID: objectids.ProjectIDFromTestNumber(1),
 	}); !errors.Is(err, context.Canceled) {
 		t.Fatalf("canceled error=%v", err)
 	}

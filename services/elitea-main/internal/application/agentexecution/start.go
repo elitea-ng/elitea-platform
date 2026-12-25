@@ -120,8 +120,8 @@ type CurrentApplicationTurn struct {
 }
 
 func (turn CurrentApplicationTurn) Validate() error {
-	if turn.ProjectID <= 0 || turn.ActorUserID <= 0 || turn.TargetParticipantID <= 0 ||
-		turn.ApplicationID <= 0 || turn.ApplicationVersionID <= 0 ||
+	if !turn.ProjectID.Valid() || turn.ActorUserID <= 0 || turn.TargetParticipantID <= 0 ||
+		!turn.ApplicationID.Valid() || !turn.ApplicationVersionID.Valid() ||
 		!validUUID(turn.ConversationUUID) || !validUUID(turn.QuestionID) ||
 		!validUUID(turn.QuestionItemID) || !validUUID(turn.ResponseMessageID) ||
 		!validCurrentAgentInput(turn.UserInput, turn.AllowEmptyUserInput) ||
@@ -299,11 +299,11 @@ type CurrentApplicationStartRequest struct {
 	replayedInput bool
 	// attachedSkillPackages holds immutable skill_versions/skill_version_files
 	// metadata for application-attached skills resolved during admission.
-	attachedSkillPackages map[int64]CurrentSkillPackageMetadata
+	attachedSkillPackages map[objectids.SkillVersionID]CurrentSkillPackageMetadata
 }
 
 func (request CurrentApplicationStartRequest) Validate() error {
-	if request.ProjectID <= 0 || request.ActorUserID <= 0 || request.TargetParticipantID <= 0 ||
+	if !request.ProjectID.Valid() || request.ActorUserID <= 0 || request.TargetParticipantID <= 0 ||
 		!request.TriggerOrigin.Valid() ||
 		!validUUID(request.ConversationUUID) || !validUUID(request.QuestionID) ||
 		!validCurrentAgentInput(request.UserInput, request.AllowEmptyUserInput) ||
@@ -439,7 +439,7 @@ func (service *CurrentApplicationStartService) StartCurrentApplication(
 	if err != nil {
 		logExecutionFault(ctx, faults.ExecutionLaunchFailed, err,
 			slog.String("operation", "Admitting application agent execution turn"),
-			slog.Int64("project_id", request.ProjectID.Int64()),
+			slog.String("project_id", request.ProjectID.String()),
 			slog.String("conversation_uuid", request.ConversationUUID),
 			slog.Int64("target_participant_id", request.TargetParticipantID),
 			slog.String("question_id", request.QuestionID),
@@ -465,8 +465,8 @@ func (service *CurrentApplicationStartService) startCurrentApplication(
 	if err != nil {
 		return CurrentApplicationStartOutcome{}, err
 	}
-	if request.ProjectID > math.MaxInt32 || request.ActorUserID > math.MaxInt32 ||
-		target.ApplicationID <= 0 || target.ApplicationVersionID <= 0 ||
+	if request.ActorUserID > math.MaxInt32 ||
+		!target.ApplicationID.Valid() || !target.ApplicationVersionID.Valid() ||
 		!validJSONArray(target.Variables) || !validJSONObject(target.VersionDetails) ||
 		!validJSONArray(target.ChatHistory) ||
 		(len(target.InternalTools) != 0 && !validJSONArray(target.InternalTools)) {
@@ -481,7 +481,7 @@ func (service *CurrentApplicationStartService) startCurrentApplication(
 	frozenVersion, contextSettings, err := service.freezeVersionWithContext(
 		ctx,
 		CurrentApplicationVersionFreezeRequest{
-			ProjectID:      objectids.ProjectIDFromInt64(int64(int32(request.ProjectID))),
+			ProjectID:      request.ProjectID,
 			ActorUserID:    int32(request.ActorUserID),
 			VersionDetails: target.VersionDetails,
 			InternalTools:  target.InternalTools,
@@ -505,7 +505,7 @@ func (service *CurrentApplicationStartService) startCurrentApplication(
 		currentQuestionMeta(request.InteractionUUID, request.MentionedUserIDs, request.MentionsEveryone))
 	attachments, err := currentTurnAttachmentsWithImages(
 		ctx,
-		objectids.ProjectIDFromInt64(int64(request.ProjectID)),
+		request.ProjectID,
 		service.attachmentImages,
 		request.QuestionID,
 		request.ConversationUUID,
@@ -626,7 +626,7 @@ func (service *CurrentApplicationStartService) startCurrentApplication(
 	if request.Heartbeat {
 		currentTurn.QuestionCause = turntaking.CauseHeartbeat
 	}
-	projectID := strconv.FormatInt(request.ProjectID.Int64(), 10)
+	projectID := request.ProjectID.String()
 	actorID := strconv.FormatInt(request.ActorUserID, 10)
 	outcome, err := service.admissions.Submit(ctx, SubmitRequest{
 		Floor:      floor.admission(request),
@@ -646,7 +646,7 @@ func (service *CurrentApplicationStartService) startCurrentApplication(
 		Release:           target.Release.Clone(),
 		HandoffCompletion: request.HandoffCompletion.Clone(),
 		CloudThread:       target.CloudWorkspace,
-		RunPolicy:         request.ThreadRun.snapshot(objectids.ProjectIDFromInt64(int64(request.ProjectID)), request.ConversationUUID, request.TriggerOrigin),
+		RunPolicy:         request.ThreadRun.snapshot(request.ProjectID, request.ConversationUUID, request.TriggerOrigin),
 		CurrentTurn:       currentTurn,
 	})
 	if err != nil {
@@ -671,10 +671,10 @@ func (service *CurrentApplicationStartService) startCurrentApplication(
 	}
 	logExecutionAction(withExecutionSupportRef(ctx, outcome.ExecutionID),
 		"Admitting application agent execution turn",
-		slog.Int64("project_id", request.ProjectID.Int64()),
+		slog.String("project_id", request.ProjectID.String()),
 		slog.String("conversation_uuid", request.ConversationUUID),
-		slog.Int64("application_id", target.ApplicationID.Int64()),
-		slog.Int64("application_version_id", target.ApplicationVersionID.Int64()),
+		slog.String("application_id", target.ApplicationID.String()),
+		slog.String("application_version_id", target.ApplicationVersionID.String()),
 		slog.String("execution_id", outcome.ExecutionID),
 		slog.String("command_id", outcome.CommandID),
 		slog.String("response_message_id", responseMessageID),

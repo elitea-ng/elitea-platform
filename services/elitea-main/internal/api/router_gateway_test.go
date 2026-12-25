@@ -104,11 +104,11 @@ func TestGatewayProxy_AuthenticatedWithProjectContext(t *testing.T) {
 	systemUser := auth.User{
 		ID:       "100",
 		UserID:   "100",
-		Name:     ":system:project:42:",
+		Name:     ":system:project:" + extProject(42).String() + ":",
 		AuthType: "token",
 	}
 	validator := &stubTokenValidator{user: systemUser}
-	resolver := &stubProjectResolver{id: 999}
+	resolver := &stubProjectResolver{id: extProject(999)}
 	proxy := &recordingHandler{}
 
 	cfg := buildGatewayRouterConfig(t, validator, resolver, proxy)
@@ -119,7 +119,7 @@ func TestGatewayProxy_AuthenticatedWithProjectContext(t *testing.T) {
 	rec := httptest.NewRecorder()
 	r.ServeHTTP(rec, req)
 
-	if proxy.project.ProjectID == 42 {
+	if proxy.project.ProjectID == extProject(42) {
 		t.Fatal("the proxy received project 42, which only the principal name asked for")
 	}
 	if rec.Code != http.StatusOK {
@@ -128,8 +128,8 @@ func TestGatewayProxy_AuthenticatedWithProjectContext(t *testing.T) {
 	if !proxy.reached {
 		t.Fatal("proxy was not reached for authenticated /llm request")
 	}
-	if proxy.project.ProjectID != 999 {
-		t.Errorf("expected the caller's own project 999, got %d", proxy.project.ProjectID)
+	if proxy.project.ProjectID != extProject(999) {
+		t.Errorf("expected the caller's own project 999, got %s", proxy.project.ProjectID)
 	}
 	if !resolver.called {
 		t.Error("personal project resolver must run after a refused principal name")
@@ -147,7 +147,7 @@ func TestGatewayProxy_PersonalProjectFallback(t *testing.T) {
 		AuthType: "token",
 	}
 	validator := &stubTokenValidator{user: regularUser}
-	resolver := &stubProjectResolver{id: 77}
+	resolver := &stubProjectResolver{id: extProject(77)}
 	proxy := &recordingHandler{}
 
 	cfg := buildGatewayRouterConfig(t, validator, resolver, proxy)
@@ -167,8 +167,8 @@ func TestGatewayProxy_PersonalProjectFallback(t *testing.T) {
 	if !resolver.called {
 		t.Error("personal project resolver should be called for non-system user")
 	}
-	if proxy.project.ProjectID != 77 {
-		t.Errorf("expected ProjectID 77 in proxy context, got %d", proxy.project.ProjectID)
+	if proxy.project.ProjectID != extProject(77) {
+		t.Errorf("expected ProjectID 77 in proxy context, got %s", proxy.project.ProjectID)
 	}
 }
 
@@ -180,7 +180,7 @@ func TestGatewayProxy_SubpathsReachProxy(t *testing.T) {
 	validator := &stubTokenValidator{user: user}
 	proxy := &recordingHandler{}
 
-	cfg := buildGatewayRouterConfig(t, validator, &stubProjectResolver{id: 5}, proxy)
+	cfg := buildGatewayRouterConfig(t, validator, &stubProjectResolver{id: extProject(5)}, proxy)
 	r := api.NewRouter(cfg)
 
 	for _, path := range []string{"/llm/v1/models", "/llm/v1/chat/completions", "/llm/v1/embeddings", "/llm/v1/messages"} {

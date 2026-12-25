@@ -86,8 +86,9 @@ function setSelf(origin: string, userId: number, personalProjectId: ObjectId | n
 const PersistedSchema = z.object({
   origin: z.string().min(1),
   userId: z.number().int().positive(),
-  // Added with the project switcher; absent in what earlier builds stored.
-  personalProjectId: objectIdSchema.nullable().optional(),
+  // Added with the project switcher; absent in what earlier builds stored. A number, which is what
+  // builds before contract 2.0 stored, is dropped here: the next profile read sets the GUID.
+  personalProjectId: objectIdSchema.nullable().optional().catch(null),
 });
 
 async function persist(origin: string, userId: number, personalProjectId: ObjectId | null): Promise<void> {

@@ -24,11 +24,22 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 )
 
+var (
+	p12 = objectids.ProjectIDFromTestNumber(12)
+	p99 = objectids.ProjectIDFromTestNumber(99)
+)
+
+// memberKey names a member row of a project.
+type memberKey struct {
+	project objectids.ProjectID
+	user    int64
+}
+
 // fakeBudgets is the stored budget rows of two scopes, and a record of what was
 // written.
 type fakeBudgets struct {
-	projects map[int64]budgets.Authored
-	members  map[[2]int64]budgets.Authored
+	projects map[objectids.ProjectID]budgets.Authored
+	members  map[memberKey]budgets.Authored
 	users    map[int64]bool
 	saved    []string
 	reads    int
@@ -39,15 +50,15 @@ type fakeBudgets struct {
 
 func newFakeBudgets() *fakeBudgets {
 	return &fakeBudgets{
-		projects: map[int64]budgets.Authored{12: {BudgetPeriod: "monthly", Enabled: true}},
-		members:  map[[2]int64]budgets.Authored{},
+		projects: map[objectids.ProjectID]budgets.Authored{p12: {BudgetPeriod: "monthly", Enabled: true}},
+		members:  map[memberKey]budgets.Authored{},
 		users:    map[int64]bool{34: true},
 	}
 }
 
 func (f *fakeBudgets) AuthoredProject(_ context.Context, id objectids.ProjectID) (budgets.Authored, error) {
 	f.reads++
-	row := f.projects[id.Int64()]
+	row := f.projects[id]
 	if hook := f.afterRead; hook != nil {
 		f.afterRead = nil
 		hook()
@@ -57,7 +68,7 @@ func (f *fakeBudgets) AuthoredProject(_ context.Context, id objectids.ProjectID)
 
 func (f *fakeBudgets) AuthoredMember(_ context.Context, project objectids.ProjectID, user int64) (budgets.Authored, error) {
 	f.reads++
-	row, ok := f.members[[2]int64{project.Int64(), user}]
+	row, ok := f.members[memberKey{project, user}]
 	if !ok {
 		row = budgets.Authored{Enabled: true}
 	}
@@ -65,14 +76,14 @@ func (f *fakeBudgets) AuthoredMember(_ context.Context, project objectids.Projec
 }
 
 func (f *fakeBudgets) ProjectExists(_ context.Context, id objectids.ProjectID) (bool, error) {
-	_, ok := f.projects[id.Int64()]
+	_, ok := f.projects[id]
 	return ok, nil
 }
 
 func (f *fakeBudgets) UserExists(_ context.Context, id int64) (bool, error) { return f.users[id], nil }
 
 func (f *fakeBudgets) SaveProjectIf(_ context.Context, id objectids.ProjectID, _ budgets.Write, same func(budgets.Authored) bool) error {
-	if !same(f.projects[id.Int64()]) {
+	if !same(f.projects[id]) {
 		return budgets.ErrChanged
 	}
 	f.saved = append(f.saved, "project")
@@ -80,7 +91,7 @@ func (f *fakeBudgets) SaveProjectIf(_ context.Context, id objectids.ProjectID, _
 }
 
 func (f *fakeBudgets) SaveMemberIf(_ context.Context, project objectids.ProjectID, user int64, _ budgets.Write, same func(budgets.Authored) bool) error {
-	row, ok := f.members[[2]int64{project.Int64(), user}]
+	row, ok := f.members[memberKey{project, user}]
 	if !ok {
 		row = budgets.Authored{Enabled: true}
 	}
@@ -204,7 +215,7 @@ func errString(err error) string {
 // project entry, level none, a diff of what changes, the server's own summary.
 func TestPlanSetBudgetMakesAPlanOfOneStepWithADiffAndNoConfirmation(t *testing.T) {
 	r := newBudgetRig(t)
-	out, err := r.call(t, `{"project_id":12,"monthly_limit":250.5,"soft_alert_pct":75}`)
+	out, err := r.call(t, `{"project_id":"00000000-0000-0000-0000-000000000012","monthly_limit":250.5,"soft_alert_pct":75}`)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -224,7 +235,7 @@ func TestPlanSetBudgetMakesAPlanOfOneStepWithADiffAndNoConfirmation(t *testing.T
 	}
 	// The body the PUT will be given: the merged values, two decimals.
 	var params budgetParams
-	if err := json.Unmarshal(made.Steps[0].Params, &params); err != nil || params.ProjectID != 12 {
+	if err := json.Unmarshal(made.Steps[0].Params, &params); err != nil || params.ProjectID != p12 {
 		t.Fatalf("%s %v", made.Steps[0].Params, err)
 	}
 	if string(params.Body) != `{"monthly_limit":250.50,"enabled":true,"soft_alert_pct":75}` {
@@ -240,7 +251,7 @@ func TestPlanSetBudgetMakesAPlanOfOneStepWithADiffAndNoConfirmation(t *testing.T
 	if fields["monthly_limit"] != "null->250.50" || fields["soft_alert_pct"] != "null->75" || len(fields) != 2 {
 		t.Fatalf("diff %v", fields)
 	}
-	if !strings.Contains(made.Summary, "project 12") || strings.Contains(made.Summary, "@") {
+	if !strings.Contains(made.Summary, "project "+p12.String()) || strings.Contains(made.Summary, "@") {
 		t.Fatalf("summary %q", made.Summary)
 	}
 	if len(r.budgets.saved) != 0 || len(r.alerts.updates) != 0 {
@@ -254,12 +265,12 @@ func TestPlanSetBudgetMakesAPlanOfOneStepWithADiffAndNoConfirmation(t *testing.T
 func TestPlanSetBudgetOnlyReadsWhilePlanning(t *testing.T) {
 	r := newBudgetRig(t)
 	limit := "100.00"
-	r.budgets.projects[12] = budgets.Authored{Exists: true, MonthlyLimit: &limit, Enabled: true, BudgetPeriod: "monthly"}
+	r.budgets.projects[p12] = budgets.Authored{Exists: true, MonthlyLimit: &limit, Enabled: true, BudgetPeriod: "monthly"}
 	for _, arguments := range []string{
-		`{"project_id":12,"monthly_limit":null}`,
-		`{"project_id":12,"user_id":34,"enabled":false}`,
+		`{"project_id":"00000000-0000-0000-0000-000000000012","monthly_limit":null}`,
+		`{"project_id":"00000000-0000-0000-0000-000000000012","user_id":34,"enabled":false}`,
 		`{"alert_defaults":{"enabled":false,"threshold_pct":60}}`,
-		`{"project_id":12,"enabled":false,"alert_defaults":{"threshold_pct":60}}`,
+		`{"project_id":"00000000-0000-0000-0000-000000000012","enabled":false,"alert_defaults":{"threshold_pct":60}}`,
 	} {
 		if _, err := r.call(t, arguments, readScope(adminaccess.ModelsAdminProjectBudgetsEdit), readScope(adminaccess.LLMAlertsManage)); err != nil {
 			t.Fatalf("%s: %v", arguments, err)
@@ -277,8 +288,8 @@ func TestAFieldLeftOutKeepsTheStoredValue(t *testing.T) {
 	r := newBudgetRig(t)
 	limit := "100.00"
 	soft := 60
-	r.budgets.projects[12] = budgets.Authored{Exists: true, MonthlyLimit: &limit, Enabled: false, SoftAlertPct: &soft, BudgetPeriod: "monthly"}
-	if _, err := r.call(t, `{"project_id":12,"soft_alert_pct":90}`); err != nil {
+	r.budgets.projects[p12] = budgets.Authored{Exists: true, MonthlyLimit: &limit, Enabled: false, SoftAlertPct: &soft, BudgetPeriod: "monthly"}
+	if _, err := r.call(t, `{"project_id":"00000000-0000-0000-0000-000000000012","soft_alert_pct":90}`); err != nil {
 		t.Fatal(err)
 	}
 	var params budgetParams
@@ -286,7 +297,7 @@ func TestAFieldLeftOutKeepsTheStoredValue(t *testing.T) {
 	if string(params.Body) != `{"monthly_limit":100.00,"enabled":false,"soft_alert_pct":90}` {
 		t.Fatalf("body %s", params.Body)
 	}
-	if _, err := r.call(t, `{"project_id":12,"monthly_limit":null}`); err != nil {
+	if _, err := r.call(t, `{"project_id":"00000000-0000-0000-0000-000000000012","monthly_limit":null}`); err != nil {
 		t.Fatal(err)
 	}
 	_ = json.Unmarshal(r.maker.made[1].Steps[0].Params, &params)
@@ -300,7 +311,7 @@ func TestAFieldLeftOutKeepsTheStoredValue(t *testing.T) {
 func TestAMemberAndAnAlertStepAreOnTheirOwnEntries(t *testing.T) {
 	r := newBudgetRig(t)
 	both := []string{readScope(adminaccess.ModelsAdminProjectBudgetsEdit), readScope(adminaccess.LLMAlertsManage)}
-	if _, err := r.call(t, `{"project_id":12,"user_id":34,"monthly_limit":40,"alert_defaults":{"enabled":false}}`, both...); err != nil {
+	if _, err := r.call(t, `{"project_id":"00000000-0000-0000-0000-000000000012","user_id":34,"monthly_limit":40,"alert_defaults":{"enabled":false}}`, both...); err != nil {
 		t.Fatal(err)
 	}
 	steps := r.maker.made[0].Steps
@@ -331,28 +342,31 @@ func TestInputThatCannotBeAPlanIsRefusedNamingTheArgument(t *testing.T) {
 	r := newBudgetRig(t)
 	both := []string{readScope(adminaccess.ModelsAdminProjectBudgetsEdit), readScope(adminaccess.LLMAlertsManage)}
 	cases := map[string]string{
-		`{}`:                   "change",
-		`{"project_id":12}`:    "change",
-		`{"monthly_limit":10}`: "project_id",
-		`{"user_id":34,"alert_defaults":{"enabled":true}}`:     "user_id",
-		`{"project_id":0,"monthly_limit":1}`:                   "project_id",
-		`{"project_id":2147483648,"monthly_limit":1}`:          "project_id",
-		`{"project_id":99,"monthly_limit":1}`:                  "project_id",
-		`{"project_id":12,"user_id":99,"monthly_limit":1}`:     "user_id",
-		`{"project_id":12,"monthly_limit":-1}`:                 "monthly_limit",
-		`{"project_id":12,"monthly_limit":1.234}`:              "monthly_limit",
-		`{"project_id":12,"monthly_limit":1e3}`:                "monthly_limit",
-		`{"project_id":12,"monthly_limit":12345678901}`:        "monthly_limit",
-		`{"project_id":12,"monthly_limit":"10"}`:               "monthly_limit",
-		`{"project_id":12,"soft_alert_pct":0}`:                 "soft_alert_pct",
-		`{"project_id":12,"soft_alert_pct":101}`:               "soft_alert_pct",
-		`{"alert_defaults":{}}`:                                "alert_defaults",
-		`{"alert_defaults":{"threshold_pct":0}}`:               "alert_defaults",
-		`{"project_id":12,"currency":"EUR"}`:                   "",
-		`{"project_id":12,"budget_period":"weekly"}`:           "",
-		`{"project_id":12,"enabled":true}`:                     "change",
-		`{"project_id":12,"alert_defaults":{"enabled":false}}`: "project_id",
-		`{"project_id":12,"soft_alert_pct":80,"unknown":true}`: "",
+		`{}`: "change",
+		`{"project_id":"00000000-0000-0000-0000-000000000012"}`: "change",
+		`{"monthly_limit":10}`:                                                                 "project_id",
+		`{"user_id":34,"alert_defaults":{"enabled":true}}`:                                     "user_id",
+		`{"project_id":0,"monthly_limit":1}`:                                                   "project_id",
+		`{"project_id":12,"monthly_limit":1}`:                                                  "project_id",
+		`{"project_id":"12","monthly_limit":1}`:                                                "project_id",
+		`{"project_id":"00000000-0000-0000-0000-000000000000","monthly_limit":1}`:              "project_id",
+		`{"project_id":"00000000-0000-0000-0000-00000000000A","monthly_limit":1}`:              "project_id",
+		`{"project_id":"00000000-0000-0000-0000-000000000099","monthly_limit":1}`:              "project_id",
+		`{"project_id":"00000000-0000-0000-0000-000000000012","user_id":99,"monthly_limit":1}`: "user_id",
+		`{"project_id":"00000000-0000-0000-0000-000000000012","monthly_limit":-1}`:             "monthly_limit",
+		`{"project_id":"00000000-0000-0000-0000-000000000012","monthly_limit":1.234}`:          "monthly_limit",
+		`{"project_id":"00000000-0000-0000-0000-000000000012","monthly_limit":1e3}`:            "monthly_limit",
+		`{"project_id":"00000000-0000-0000-0000-000000000012","monthly_limit":12345678901}`:    "monthly_limit",
+		`{"project_id":"00000000-0000-0000-0000-000000000012","monthly_limit":"10"}`:           "monthly_limit",
+		`{"project_id":"00000000-0000-0000-0000-000000000012","soft_alert_pct":0}`:             "soft_alert_pct",
+		`{"project_id":"00000000-0000-0000-0000-000000000012","soft_alert_pct":101}`:           "soft_alert_pct",
+		`{"alert_defaults":{}}`:                                                                    "alert_defaults",
+		`{"alert_defaults":{"threshold_pct":0}}`:                                                   "alert_defaults",
+		`{"project_id":"00000000-0000-0000-0000-000000000012","currency":"EUR"}`:                   "",
+		`{"project_id":"00000000-0000-0000-0000-000000000012","budget_period":"weekly"}`:           "",
+		`{"project_id":"00000000-0000-0000-0000-000000000012","enabled":true}`:                     "change",
+		`{"project_id":"00000000-0000-0000-0000-000000000012","alert_defaults":{"enabled":false}}`: "project_id",
+		`{"project_id":"00000000-0000-0000-0000-000000000012","soft_alert_pct":80,"unknown":true}`: "",
 		`not json`: "",
 	}
 	for arguments, want := range cases {
@@ -370,8 +384,8 @@ func TestInputThatCannotBeAPlanIsRefusedNamingTheArgument(t *testing.T) {
 func TestACallThatChangesNothingIsNotAPlan(t *testing.T) {
 	r := newBudgetRig(t)
 	limit := "100.00"
-	r.budgets.projects[12] = budgets.Authored{Exists: true, MonthlyLimit: &limit, Enabled: true, BudgetPeriod: "monthly"}
-	if _, err := r.call(t, `{"project_id":12,"monthly_limit":100,"enabled":true}`); argumentOf(err) != "change" {
+	r.budgets.projects[p12] = budgets.Authored{Exists: true, MonthlyLimit: &limit, Enabled: true, BudgetPeriod: "monthly"}
+	if _, err := r.call(t, `{"project_id":"00000000-0000-0000-0000-000000000012","monthly_limit":100,"enabled":true}`); argumentOf(err) != "change" {
 		t.Fatalf("%v", err)
 	}
 	if len(r.maker.made) != 0 {
@@ -384,7 +398,7 @@ func TestACallThatChangesNothingIsNotAPlan(t *testing.T) {
 // permission of the step cannot plan it.
 func TestAReadScopeIsEnoughToPlanAndAnotherAreasScopeIsNot(t *testing.T) {
 	r := newBudgetRig(t)
-	if _, err := r.call(t, `{"project_id":12,"monthly_limit":5}`); err != nil {
+	if _, err := r.call(t, `{"project_id":"00000000-0000-0000-0000-000000000012","monthly_limit":5}`); err != nil {
 		t.Fatalf("the read scope: %v", err)
 	}
 	if !r.tool.openTo([]string{readScope(adminaccess.ModelsAdminProjectBudgetsEdit)}) {
@@ -408,7 +422,7 @@ func TestAReadScopeIsEnoughToPlanAndAnotherAreasScopeIsNot(t *testing.T) {
 func TestPlanSetBudgetIsRefusedWhileWritesAreOff(t *testing.T) {
 	r := newBudgetRig(t)
 	r.writes = false
-	_, err := r.call(t, `{"project_id":12,"monthly_limit":5}`)
+	_, err := r.call(t, `{"project_id":"00000000-0000-0000-0000-000000000012","monthly_limit":5}`)
 	var refused *steprunner.Refused
 	if !errors.As(err, &refused) || refused.Code != "admin_mcp.writes_disabled" {
 		t.Fatalf("%v", err)
@@ -430,7 +444,7 @@ func TestPlanSetBudgetAnswersTheStoresRefusalsAsRegisteredCodes(t *testing.T) {
 		&plans.RateError{Limit: "plans"}: "admin_mcp.plan_rate_limited",
 	} {
 		r.maker.err = err
-		_, got := r.call(t, `{"project_id":12,"monthly_limit":5}`)
+		_, got := r.call(t, `{"project_id":"00000000-0000-0000-0000-000000000012","monthly_limit":5}`)
 		var failure *PlanFailure
 		if !errors.As(got, &failure) || string(failure.Code) != code {
 			t.Errorf("%v: %v", err, got)
@@ -443,7 +457,7 @@ func TestPlanSetBudgetAnswersTheStoresRefusalsAsRegisteredCodes(t *testing.T) {
 func TestThePlanCallWritesOneAuditRowWithThePlanID(t *testing.T) {
 	r := newBudgetRig(t)
 	r.audit.events = nil
-	if _, err := r.call(t, `{"project_id":12,"monthly_limit":5}`); err != nil {
+	if _, err := r.call(t, `{"project_id":"00000000-0000-0000-0000-000000000012","monthly_limit":5}`); err != nil {
 		t.Fatal(err)
 	}
 	if len(r.audit.events) != 1 {
@@ -474,7 +488,7 @@ func kindOf(t *testing.T, deps BudgetDeps, name string) plans.Kind {
 func TestTheStateHashChangesWithTheStoredRowOnly(t *testing.T) {
 	r := newBudgetRig(t)
 	deps := BudgetDeps{Budgets: r.budgets, Alerts: r.alerts}
-	params := json.RawMessage(`{"project_id":12,"body":{"monthly_limit":1}}`)
+	params := json.RawMessage(`{"project_id":"00000000-0000-0000-0000-000000000012","body":{"monthly_limit":1}}`)
 	hash := func(kind string, raw json.RawMessage) string {
 		t.Helper()
 		got, err := kindOf(t, deps, kind).State(context.Background(), raw)
@@ -488,7 +502,7 @@ func TestTheStateHashChangesWithTheStoredRowOnly(t *testing.T) {
 		t.Fatal("the hash is not stable")
 	}
 	limit := "9.00"
-	r.budgets.projects[99] = budgets.Authored{Exists: true, MonthlyLimit: &limit}
+	r.budgets.projects[p99] = budgets.Authored{Exists: true, MonthlyLimit: &limit}
 	if hash(KindBudgetProject, params) != before {
 		t.Fatal("another project's row changed the hash")
 	}
@@ -501,14 +515,14 @@ func TestTheStateHashChangesWithTheStoredRowOnly(t *testing.T) {
 	} {
 		row := budgets.Authored{BudgetPeriod: "monthly", Enabled: true}
 		change(&row)
-		r.budgets.projects[12] = row
+		r.budgets.projects[p12] = row
 		if hash(KindBudgetProject, params) == before {
 			t.Errorf("a change of %s did not change the hash", name)
 		}
 	}
-	member := json.RawMessage(`{"project_id":12,"user_id":34,"body":{}}`)
+	member := json.RawMessage(`{"project_id":"00000000-0000-0000-0000-000000000012","user_id":34,"body":{}}`)
 	mBefore := hash(KindBudgetMember, member)
-	r.budgets.members[[2]int64{12, 34}] = budgets.Authored{Exists: true, MonthlyLimit: &limit, Enabled: true}
+	r.budgets.members[memberKey{p12, 34}] = budgets.Authored{Exists: true, MonthlyLimit: &limit, Enabled: true}
 	if hash(KindBudgetMember, member) == mBefore {
 		t.Error("a member row change did not change the hash")
 	}
@@ -528,13 +542,13 @@ func TestAStepWritesOnlyWhatTheRouteValidationAccepts(t *testing.T) {
 		_, err := kindOf(t, deps, kind).Run(context.Background(), steprunner.Facts{User: auth.User{}}, json.RawMessage(params))
 		return err
 	}
-	if err := run(KindBudgetProject, `{"project_id":12,"body":{"monthly_limit":-5,"enabled":true}}`); err == nil {
+	if err := run(KindBudgetProject, `{"project_id":"00000000-0000-0000-0000-000000000012","body":{"monthly_limit":-5,"enabled":true}}`); err == nil {
 		t.Error("a negative limit was written")
 	}
-	if err := run(KindBudgetProject, `{"project_id":12,"body":{"soft_alert_pct":200}}`); err == nil {
+	if err := run(KindBudgetProject, `{"project_id":"00000000-0000-0000-0000-000000000012","body":{"soft_alert_pct":200}}`); err == nil {
 		t.Error("a threshold of 200 was written")
 	}
-	if err := run(KindBudgetMember, `{"project_id":12,"user_id":34,"body":{"budget_period":"monthly"}}`); err == nil {
+	if err := run(KindBudgetMember, `{"project_id":"00000000-0000-0000-0000-000000000012","user_id":34,"body":{"budget_period":"monthly"}}`); err == nil {
 		t.Error("a project-only field was written to a member")
 	}
 	if err := run(KindBudgetAlerts, `{"alerts":{"threshold_pct":0}}`); err == nil {
@@ -546,13 +560,13 @@ func TestAStepWritesOnlyWhatTheRouteValidationAccepts(t *testing.T) {
 	if len(r.budgets.saved) != 0 || len(r.alerts.updates) != 0 {
 		t.Fatalf("saved %v updates %v", r.budgets.saved, r.alerts.updates)
 	}
-	projectBase := projectHash(12, r.budgets.projects[12])
-	memberBase := memberHash(12, 34, budgets.Authored{Enabled: true})
+	projectBase := projectHash(p12, r.budgets.projects[p12])
+	memberBase := memberHash(p12, 34, budgets.Authored{Enabled: true})
 	alertBase := alertHash(r.alerts.config)
-	if err := run(KindBudgetProject, `{"project_id":12,"base":"`+projectBase+`","body":{"monthly_limit":10,"enabled":true}}`); err != nil {
+	if err := run(KindBudgetProject, `{"project_id":"00000000-0000-0000-0000-000000000012","base":"`+projectBase+`","body":{"monthly_limit":10,"enabled":true}}`); err != nil {
 		t.Fatal(err)
 	}
-	if err := run(KindBudgetMember, `{"project_id":12,"user_id":34,"base":"`+memberBase+`","body":{"monthly_limit":3,"enabled":true}}`); err != nil {
+	if err := run(KindBudgetMember, `{"project_id":"00000000-0000-0000-0000-000000000012","user_id":34,"base":"`+memberBase+`","body":{"monthly_limit":3,"enabled":true}}`); err != nil {
 		t.Fatal(err)
 	}
 	if err := run(KindBudgetAlerts, `{"base":"`+alertBase+`","alerts":{"threshold_pct":60}}`); err != nil {
@@ -567,7 +581,7 @@ func TestAStepWritesOnlyWhatTheRouteValidationAccepts(t *testing.T) {
 // plan that could not be applied is never made.
 func TestTheBodyOfAPlanPassesTheRouteValidation(t *testing.T) {
 	r := newBudgetRig(t)
-	if _, err := r.call(t, `{"project_id":12,"monthly_limit":99.99,"enabled":false,"soft_alert_pct":100}`); err != nil {
+	if _, err := r.call(t, `{"project_id":"00000000-0000-0000-0000-000000000012","monthly_limit":99.99,"enabled":false,"soft_alert_pct":100}`); err != nil {
 		t.Fatal(err)
 	}
 	var params budgetParams
@@ -592,9 +606,9 @@ func TestAChangeBetweenThePlanReadAndTheStateReadMakesThePlanStale(t *testing.T)
 	}
 	limit := "7.00"
 	r.budgets.afterRead = func() {
-		r.budgets.projects[12] = budgets.Authored{Exists: true, MonthlyLimit: &limit, Enabled: true, BudgetPeriod: "monthly"}
+		r.budgets.projects[p12] = budgets.Authored{Exists: true, MonthlyLimit: &limit, Enabled: true, BudgetPeriod: "monthly"}
 	}
-	if _, err := r.call(t, `{"project_id":12,"soft_alert_pct":60}`); err != nil {
+	if _, err := r.call(t, `{"project_id":"00000000-0000-0000-0000-000000000012","soft_alert_pct":60}`); err != nil {
 		t.Fatal(err)
 	}
 	step := r.maker.made[0].Steps[0]
@@ -612,13 +626,13 @@ func TestAChangeBetweenThePlanReadAndTheStateReadMakesThePlanStale(t *testing.T)
 func TestAStepDoesNotOverwriteARowThatChangedAfterTheCheck(t *testing.T) {
 	r := newBudgetRig(t)
 	deps := BudgetDeps{Budgets: r.budgets, Alerts: r.alerts}
-	if _, err := r.call(t, `{"project_id":12,"user_id":34,"monthly_limit":3,"alert_defaults":{"threshold_pct":55}}`,
+	if _, err := r.call(t, `{"project_id":"00000000-0000-0000-0000-000000000012","user_id":34,"monthly_limit":3,"alert_defaults":{"threshold_pct":55}}`,
 		readScope(adminaccess.ModelsAdminProjectBudgetsEdit), readScope(adminaccess.LLMAlertsManage)); err != nil {
 		t.Fatal(err)
 	}
 	// Someone changes all three rows after the plan was made.
 	limit := "1.00"
-	r.budgets.members[[2]int64{12, 34}] = budgets.Authored{Exists: true, MonthlyLimit: &limit, Enabled: true}
+	r.budgets.members[memberKey{p12, 34}] = budgets.Authored{Exists: true, MonthlyLimit: &limit, Enabled: true}
 	r.alerts.config.ThresholdPct = 90
 	for _, step := range r.maker.made[0].Steps {
 		_, err := kindOf(t, deps, step.Kind).Run(context.Background(), steprunner.Facts{}, step.Params)
@@ -635,12 +649,12 @@ func TestAStepDoesNotOverwriteARowThatChangedAfterTheCheck(t *testing.T) {
 // A kind that touches a project says so, for the audit row.
 func TestTheBudgetKindsNameTheProjectOfTheirStep(t *testing.T) {
 	for _, kind := range BudgetKinds(BudgetDeps{}) {
-		got := int64(0)
+		var got objectids.ProjectID
 		if kind.Project != nil {
-			got = kind.Project(json.RawMessage(`{"project_id":12}`))
+			got = kind.Project(json.RawMessage(`{"project_id":"00000000-0000-0000-0000-000000000012"}`))
 		}
-		if kind.Name != KindBudgetAlerts && got != 12 {
-			t.Errorf("%s names project %d", kind.Name, got)
+		if kind.Name != KindBudgetAlerts && got != p12 {
+			t.Errorf("%s names project %s", kind.Name, got)
 		}
 	}
 }

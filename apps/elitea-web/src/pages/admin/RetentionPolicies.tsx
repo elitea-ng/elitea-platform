@@ -168,7 +168,9 @@ export function RetentionPolicies({ policies }: { readonly policies: readonly Re
   const [saved, setSaved] = useState(false);
 
   const platform = policies.filter((policy) => policy.project_id === null);
-  const overrides = policies.filter((policy) => policy.project_id !== null);
+  const overrides = policies.filter(
+    (policy): policy is typeof policy & { readonly project_id: string } => policy.project_id !== null,
+  );
   const overridable = platform
     .filter((policy) => policy.overrides_supported && policy.allow_project_override)
     .map((policy) => policy.data_class);
@@ -251,11 +253,11 @@ export function RetentionPolicies({ policies }: { readonly policies: readonly Re
                     disabled={locked || removeOverride.isPending}
                     onClick={() =>
                       confirm.ask({
-                        ...retentionRequest(policy.data_class, policy.project_id ?? 0),
+                        ...retentionRequest(policy.data_class, policy.project_id),
                         action: 'DELETE /api/v2/admin/retention/policies/{dataClass}/projects/{projectID} shorten',
                         run: (reason) =>
                           removeOverride.mutate(
-                            { dataClass: policy.data_class, projectId: policy.project_id ?? 0, reason },
+                            { dataClass: policy.data_class, projectId: policy.project_id, reason },
                             { onSuccess: onSaved, onError: (failure) => onError(errorMessage(failure)) },
                           ),
                       })

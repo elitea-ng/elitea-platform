@@ -155,10 +155,6 @@ func (c Config) material() mtlsclient.Material {
 	}
 }
 
-// Vectors answers the connection to elitea-vector, for a job that calls it as
-// the administrator identity (the GUID keys of ADR-0068).
-func (c *Client) Vectors() vectorv1.VectorServiceClient { return c.vectors }
-
 // Client calls elitea-vector as the platform's administrator identity.
 type Client struct {
 	conn         *grpc.ClientConn
@@ -235,8 +231,8 @@ func (c *Client) DeleteIndexVectors(ctx context.Context, namespace indexingapp.I
 	if c == nil {
 		return fmt.Errorf("%w: no elitea-vector client", ErrConfig)
 	}
-	if namespace.ProjectID <= 0 {
-		return fmt.Errorf("%w: project id %d is not positive", ErrConfig, namespace.ProjectID)
+	if !namespace.ProjectID.Valid() {
+		return fmt.Errorf("%w: project id %s is not a project GUID", ErrConfig, namespace.ProjectID)
 	}
 	// The canonical lower-case UUID form elitea-vector requires of a
 	// namespace_id; the registry writes its ids in that form, so anything
@@ -247,7 +243,7 @@ func (c *Client) DeleteIndexVectors(ctx context.Context, namespace indexingapp.I
 	callCtx, cancel := context.WithTimeout(ctx, c.indexTimeout)
 	defer cancel()
 	response, err := c.vectors.Delete(callCtx, &vectorv1.DeleteRequest{
-		ProjectId: int64(namespace.ProjectID),
+		ProjectId: namespace.ProjectID.String(),
 		Namespace: &vectorv1.Namespace{
 			Source:      vectorv1.Source_SOURCE_TOOLKIT_INDEX,
 			NamespaceId: namespace.IndexID,
@@ -283,11 +279,11 @@ func (c *Client) classifyIndexDelete(namespace indexingapp.IndexVectorNamespace,
 	case codes.Unauthenticated, codes.PermissionDenied:
 		c.logger.Error("elitea-vector refused this process's client certificate; its ELITEA_VECTOR_ADMIN_IDENTITIES must name this process's identity, and the deletion waits until it does",
 			"project_id", namespace.ProjectID, "index_id", namespace.IndexID, "code", code.String(), "message", message)
-		return fmt.Errorf("%w: %w: elitea-vector delete of index %s (project %d): %s (%s)",
+		return fmt.Errorf("%w: %w: elitea-vector delete of index %s (project %s): %s (%s)",
 			indexingapp.ErrIndexVectorDeletionRefused, platformops.ErrNotAllowed,
 			namespace.IndexID, namespace.ProjectID, message, code)
 	}
-	return fmt.Errorf("elitea-vector delete of index %s (project %d) failed: %s (%s)",
+	return fmt.Errorf("elitea-vector delete of index %s (project %s) failed: %s (%s)",
 		namespace.IndexID, namespace.ProjectID, message, code)
 }
 
@@ -300,12 +296,12 @@ func (c *Client) DeleteProjectData(ctx context.Context, projectID objectids.Proj
 	if c == nil {
 		return "", fmt.Errorf("%w: no elitea-vector client", platformops.ErrConfig)
 	}
-	if projectID <= 0 || projectID > 1<<31-1 {
-		return "", fmt.Errorf("%w: project id %d is not a positive int32", platformops.ErrConfig, projectID)
+	if !projectID.Valid() {
+		return "", fmt.Errorf("%w: project id %s is not a project GUID", platformops.ErrConfig, projectID)
 	}
 	callCtx, cancel := context.WithTimeout(ctx, c.dropTimeout)
 	defer cancel()
-	response, err := c.vectors.DropProject(callCtx, &vectorv1.DropProjectRequest{ProjectId: projectID.Int64()})
+	response, err := c.vectors.DropProject(callCtx, &vectorv1.DropProjectRequest{ProjectId: projectID.String()})
 	if err != nil {
 		if ctxErr := callerEnded(ctx); ctxErr != nil {
 			// The caller's context ended (a shutdown, the run's bound): the
@@ -328,16 +324,16 @@ func (c *Client) classifyProjectDrop(projectID objectids.ProjectID, err error) e
 	message := status.Convert(err).Message()
 	switch code {
 	case codes.FailedPrecondition, codes.Aborted, codes.Unavailable, codes.DeadlineExceeded, codes.ResourceExhausted:
-		return fmt.Errorf("%w: elitea-vector drop_project %d: %s (%s)", platformops.ErrRetryLater, projectID, message, code)
+		return fmt.Errorf("%w: elitea-vector drop_project %s: %s (%s)", platformops.ErrRetryLater, projectID, message, code)
 	case codes.Unauthenticated, codes.PermissionDenied:
 		c.logger.Error("elitea-vector refused this process's client certificate; its ELITEA_VECTOR_ADMIN_IDENTITIES must name this process's identity, and the project's vectors wait in Qdrant until it does",
 			"project_id", projectID, "code", code.String(), "message", message)
-		return fmt.Errorf("%w: elitea-vector drop_project %d: %s (%s). Its ELITEA_VECTOR_ADMIN_IDENTITIES must name this process's client certificate identity",
+		return fmt.Errorf("%w: elitea-vector drop_project %s: %s (%s). Its ELITEA_VECTOR_ADMIN_IDENTITIES must name this process's client certificate identity",
 			platformops.ErrNotAllowed, projectID, message, code)
 	case codes.InvalidArgument:
-		return fmt.Errorf("%w: elitea-vector drop_project %d: %s (%s)", platformops.ErrConfig, projectID, message, code)
+		return fmt.Errorf("%w: elitea-vector drop_project %s: %s (%s)", platformops.ErrConfig, projectID, message, code)
 	}
-	return fmt.Errorf("elitea-vector drop_project %d failed: %s (%s)", projectID, message, code)
+	return fmt.Errorf("elitea-vector drop_project %s failed: %s (%s)", projectID, message, code)
 }
 
 // DeleteMemoryToolkit removes every memory point of one memory toolkit of a
@@ -349,14 +345,14 @@ func (c *Client) DeleteMemoryToolkit(ctx context.Context, projectID objectids.Pr
 	if c == nil {
 		return fmt.Errorf("%w: no elitea-vector client", platformops.ErrConfig)
 	}
-	if projectID <= 0 || projectID > 1<<31-1 || toolkitID <= 0 {
-		return fmt.Errorf("%w: project %d and toolkit %d must be positive", platformops.ErrConfig, projectID, toolkitID)
+	if !projectID.Valid() || !toolkitID.Valid() {
+		return fmt.Errorf("%w: project %s and toolkit %s must be GUIDs", platformops.ErrConfig, projectID, toolkitID)
 	}
 	callCtx, cancel := context.WithTimeout(ctx, c.indexTimeout)
 	defer cancel()
 	response, err := c.vectors.DeleteMemoryToolkit(callCtx, &vectorv1.DeleteMemoryToolkitRequest{
-		ProjectId: projectID.Int64(),
-		ToolkitId: toolkitID.Int64(),
+		ProjectId: projectID.String(),
+		ToolkitId: toolkitID.String(),
 	})
 	if err != nil {
 		if ctxErr := callerEnded(ctx); ctxErr != nil {
@@ -369,20 +365,20 @@ func (c *Client) DeleteMemoryToolkit(ctx context.Context, projectID objectids.Pr
 }
 
 // DeleteMemoryUser removes every PERSONAL memory point of one user in one
-// project, or (projectID 0) in every project, in every collection: what a
+// project, or (the zero id) in every project, in every collection: what a
 // user's removal from a project (or the user's deletion) owes. Idempotent. The
 // errors are platformops's classes.
 func (c *Client) DeleteMemoryUser(ctx context.Context, projectID objectids.ProjectID, userID int64) error {
 	if c == nil {
 		return fmt.Errorf("%w: no elitea-vector client", platformops.ErrConfig)
 	}
-	if projectID < 0 || projectID > 1<<31-1 || userID <= 0 {
-		return fmt.Errorf("%w: project %d must not be negative and user %d must be positive", platformops.ErrConfig, projectID, userID)
+	if userID <= 0 {
+		return fmt.Errorf("%w: user %d must be positive", platformops.ErrConfig, userID)
 	}
 	callCtx, cancel := context.WithTimeout(ctx, c.indexTimeout)
 	defer cancel()
 	response, err := c.vectors.DeleteMemoryUser(callCtx, &vectorv1.DeleteMemoryUserRequest{
-		ProjectId: projectID.Int64(),
+		ProjectId: userProject(projectID),
 		UserId:    userID,
 	})
 	if err != nil {
@@ -395,6 +391,15 @@ func (c *Client) DeleteMemoryUser(ctx context.Context, projectID objectids.Proje
 	return nil
 }
 
+// userProject is the project_id text of a DeleteMemoryUser request: the
+// canonical GUID, or empty for "every project" (the zero id).
+func userProject(projectID objectids.ProjectID) string {
+	if projectID.IsZero() {
+		return ""
+	}
+	return projectID.String()
+}
+
 // classifyMemoryDelete turns a failed memory delete into one of platformops's
 // errors, as classifyProjectDrop does; a refused certificate is logged with
 // what to fix.
@@ -403,18 +408,18 @@ func (c *Client) classifyMemoryDelete(operation string, projectID objectids.Proj
 	message := status.Convert(err).Message()
 	switch code {
 	case codes.FailedPrecondition, codes.Aborted, codes.Unavailable, codes.DeadlineExceeded, codes.ResourceExhausted:
-		return fmt.Errorf("%w: elitea-vector %s (project %d): %s (%s)", platformops.ErrRetryLater, operation, projectID, message, code)
+		return fmt.Errorf("%w: elitea-vector %s (project %s): %s (%s)", platformops.ErrRetryLater, operation, projectID, message, code)
 	case codes.Unauthenticated, codes.PermissionDenied:
 		c.logger.Error("elitea-vector refused this process's client certificate; its ELITEA_VECTOR_ADMIN_IDENTITIES must name this process's identity, and the memories wait until it does",
 			"project_id", projectID, "operation", operation, "code", code.String(), "message", message)
-		return fmt.Errorf("%w: elitea-vector %s (project %d): %s (%s). Its ELITEA_VECTOR_ADMIN_IDENTITIES must name this process's client certificate identity",
+		return fmt.Errorf("%w: elitea-vector %s (project %s): %s (%s). Its ELITEA_VECTOR_ADMIN_IDENTITIES must name this process's client certificate identity",
 			platformops.ErrNotAllowed, operation, projectID, message, code)
 	case codes.Unimplemented:
 		return fmt.Errorf("%w: elitea-vector %s", platformops.ErrNotSupported, operation)
 	case codes.InvalidArgument:
-		return fmt.Errorf("%w: elitea-vector %s (project %d): %s (%s)", platformops.ErrConfig, operation, projectID, message, code)
+		return fmt.Errorf("%w: elitea-vector %s (project %s): %s (%s)", platformops.ErrConfig, operation, projectID, message, code)
 	}
-	return fmt.Errorf("elitea-vector %s (project %d) failed: %s (%s)", operation, projectID, message, code)
+	return fmt.Errorf("elitea-vector %s (project %s) failed: %s (%s)", operation, projectID, message, code)
 }
 
 var _ indexingapp.IndexVectorDeleter = (*Client)(nil)

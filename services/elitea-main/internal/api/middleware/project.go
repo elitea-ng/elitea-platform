@@ -3,15 +3,13 @@ package middleware
 import (
 	"context"
 	"fmt"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
-	"math"
 	"net/http"
 	"regexp"
-	"strconv"
 	"strings"
 	"time"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/faults"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/accesssignal"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/publicproject"
@@ -19,12 +17,8 @@ import (
 
 // projectUserNamePrefix mirrors the legacy
 // projects.constants.PROJECT_USER_NAME_PREFIX. System project-user tokens carry a
-// name of the form ":system:project:<id>:".
+// name of the form ":system:project:<project GUID>:".
 const projectUserNamePrefix = ":system:project:"
-
-// defaultPublicProjectID mirrors the legacy elitea_config "ai_project_id" default
-// (1).
-const defaultPublicProjectID = publicproject.Default
 
 // projectLookupTimeout bounds the personal-project DB lookup so a slow store
 // cannot stall the request. Mirrors the intent of the legacy rpc timeout(30)
@@ -32,8 +26,9 @@ const defaultPublicProjectID = publicproject.Default
 const projectLookupTimeout = 2 * time.Second
 
 // systemUserEmailRe matches the legacy PROJECT_USER_EMAIL_TEMPLATE
-// ("system_user_{}@centry.user") used as a fallback source of the project id.
-var systemUserEmailRe = regexp.MustCompile(`^system_user_(\d+)@centry\.user$`)
+// ("system_user_{}@centry.user") used as a fallback source of the project id. The
+// id in it is the GUID of the project, in the text form the database writes.
+var systemUserEmailRe = regexp.MustCompile(`^system_user_([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})@centry\.user$`)
 
 // Project selector headers on the /llm edge (issue #318, ADR-0018).
 //
@@ -142,10 +137,11 @@ func ContextWithProject(ctx context.Context, pc ProjectContext) context.Context 
 }
 
 // PersonalProjectResolver looks up the personal project id for a user, mirroring
-// the legacy projects_get_personal_project_id RPC. It returns (0, nil) when no
-// personal project can be determined (not an error — the caller decides).
+// the legacy projects_get_personal_project_id RPC. It returns (zero id, nil) when no
+// personal project can be determined (not an error — the caller decides). The
+// zero id is "no project".
 type PersonalProjectResolver interface {
-	PersonalProjectID(ctx context.Context, userID string) (int, error)
+	PersonalProjectID(ctx context.Context, userID string) (objectids.ProjectID, error)
 }
 
 // ProjectConfig configures the Project middleware.
@@ -153,7 +149,8 @@ type ProjectConfig struct {
 	// Resolver resolves a user's personal project id (DB-backed in production).
 	Resolver PersonalProjectResolver
 	// PublicProjectID is the platform's shared project id. When zero it is read
-	// from the AI_PROJECT_ID environment variable, defaulting to 1.
+	// from the environment (internal/publicproject); with no setting there is no
+	// public project and it stays the zero id.
 	PublicProjectID objectids.ProjectID
 	// Membership admits a project the caller names. Two paths ask it: the
 	// selector header, and the system project-user name. A nil checker admits
@@ -192,8 +189,8 @@ type ProjectConfig struct {
 // rather than a selector one.
 func Project(cfg ProjectConfig) func(http.Handler) http.Handler {
 	publicProjectID := cfg.PublicProjectID
-	if publicProjectID == 0 {
-		publicProjectID = objectids.ProjectIDFromInt64(int64(publicProjectIDFromEnv()))
+	if publicProjectID.IsZero() {
+		publicProjectID = PublicProjectID()
 	}
 
 	return func(next http.Handler) http.Handler {
@@ -217,7 +214,7 @@ func Project(cfg ProjectConfig) func(http.Handler) http.Handler {
 			}
 
 			pc := ProjectContext{
-				ProjectID:       objectids.ProjectIDFromInt64(int64(projectID)),
+				ProjectID:       projectID,
 				PublicProjectID: publicProjectID,
 			}
 			next.ServeHTTP(w, r.WithContext(ContextWithProject(r.Context(), pc)))
@@ -277,7 +274,7 @@ func resolveEdgeProject(
 	r *http.Request,
 	cfg ProjectConfig,
 	user auth.User,
-) (int, bool) {
+) (objectids.ProjectID, bool) {
 	if user.CredentialKind == auth.CredentialKindMCP {
 		return resolveSessionProject(ctx, w, r, cfg, user)
 	}
@@ -300,10 +297,10 @@ func resolveEdgeProject(
 	}
 
 	projectID, err := resolveProjectID(ctx, cfg, user)
-	if err != nil || projectID <= 0 {
+	if err != nil || !projectID.Valid() {
 		writeJSONError(w, http.StatusBadRequest, errTypeInvalidRequest, codeProjectNotResolved,
 			"could not resolve project for caller")
-		return 0, false
+		return objectids.ProjectID{}, false
 	}
 	return admitProjectSelector(ctx, r, cfg.Membership, user, projectID), true
 }
@@ -337,14 +334,14 @@ func resolveSessionProject(
 	r *http.Request,
 	cfg ProjectConfig,
 	user auth.User,
-) (int, bool) {
+) (objectids.ProjectID, bool) {
 	id := user.DefaultProjectID
-	if id <= 0 || id > math.MaxInt32 || !isEntitledToProject(ctx, cfg.Membership, user, objectids.ProjectIDFromInt64(int64(int(id)))) {
+	if !id.Valid() || !isEntitledToProject(ctx, cfg.Membership, user, id) {
 		writeJSONError(w, http.StatusForbidden, errTypePermission, string(faults.NativeAuthDefaultProjectUnavailable),
 			faults.NativeAuthDefaultProjectUnavailable.Sentence())
-		return 0, false
+		return objectids.ProjectID{}, false
 	}
-	return admitProjectSelector(ctx, r, cfg.Membership, user, int(id)), true
+	return admitProjectSelector(ctx, r, cfg.Membership, user, id), true
 }
 
 // boundProjectID returns the project the caller's access token is bound to.
@@ -354,19 +351,19 @@ func resolveSessionProject(
 // from the principal name, so a bound value is a statement the platform made
 // and not one the caller made.
 //
-// A binding outside the int4 project-id range names no project, so it reads as
-// unbound. The stored column is an integer and cannot hold such a value; the
-// guard exists so an out-of-range value can only cost the caller a fallback to
-// its own project, never a claim on somebody else's.
-func boundProjectID(user auth.User) (int, bool) {
+// A binding that is the zero or the nil GUID names no project, so it reads as
+// unbound. The stored column cannot hold such a value; the guard exists so one
+// can only cost the caller a fallback to its own project, never a claim on
+// somebody else's.
+func boundProjectID(user auth.User) (objectids.ProjectID, bool) {
 	if user.TokenProjectID == nil {
-		return 0, false
+		return objectids.ProjectID{}, false
 	}
 	id := *user.TokenProjectID
-	if id <= 0 || id > math.MaxInt32 {
-		return 0, false
+	if !id.Valid() {
+		return objectids.ProjectID{}, false
 	}
-	return int(id), true
+	return id, true
 }
 
 // refuseInactiveBoundProject refuses a bound token whose project is no longer
@@ -386,11 +383,11 @@ func boundProjectID(user auth.User) (int, bool) {
 //
 // The message names no lifecycle column, following the token routes: the
 // caller learns that the binding is unusable, not the tenant's state.
-func refuseInactiveBoundProject(w http.ResponseWriter) (int, bool) {
+func refuseInactiveBoundProject(w http.ResponseWriter) (objectids.ProjectID, bool) {
 	writeJSONError(w, http.StatusForbidden, errTypePermission, codeProjectInactive,
 		"the project this access token is bound to is not available. "+
 			"Ask an administrator, or use a token that is not bound to it.")
-	return 0, false
+	return objectids.ProjectID{}, false
 }
 
 // admitSelectorAgainstBinding applies spec §5 rows 1-3 for a bound token.
@@ -401,7 +398,7 @@ func refuseInactiveBoundProject(w http.ResponseWriter) (int, bool) {
 //
 // Row 3 is the only refusal the /llm project path produces, and it fires only
 // when the caller actually named a project. A selector that parses to nothing —
-// blank, non-numeric, non-positive, wider than int4, or a repeated header — is
+// blank, not a GUID (an old number is not one), the nil GUID, or a repeated header — is
 // absent by §6.2, for a bound token exactly as for an unbound one. No project
 // was named, so there is nothing to contradict.
 //
@@ -409,7 +406,7 @@ func refuseInactiveBoundProject(w http.ResponseWriter) (int, bool) {
 // while the caller believes it redirected the spend. That divergence surfaces
 // later as an accounting discrepancy nobody can attribute (ADR-0018). A 400 is
 // legible at the call site.
-func admitSelectorAgainstBinding(w http.ResponseWriter, r *http.Request, boundID int) (int, bool) {
+func admitSelectorAgainstBinding(w http.ResponseWriter, r *http.Request, boundID objectids.ProjectID) (objectids.ProjectID, bool) {
 	requestedID, present := projectSelectorFromHeaders(r.Header)
 	if !present || requestedID == boundID {
 		return boundID, true
@@ -422,11 +419,11 @@ func admitSelectorAgainstBinding(w http.ResponseWriter, r *http.Request, boundID
 	// an unbound-token holder which projects exist and who is in them.
 	writeJSONError(w, http.StatusBadRequest, errTypeInvalidRequest, codeProjectScopeConflict,
 		fmt.Sprintf(
-			"the access token is bound to project %d, and the request selects project %d. "+
-				"Send no project selector, or select project %d.",
+			"the access token is bound to project %s, and the request selects project %s. "+
+				"Send no project selector, or select project %s.",
 			boundID, requestedID, boundID,
 		))
-	return 0, false
+	return objectids.ProjectID{}, false
 }
 
 // admitProjectSelector applies the caller-supplied project selector to
@@ -464,8 +461,8 @@ func admitProjectSelector(
 	r *http.Request,
 	membership ProjectMembershipChecker,
 	user auth.User,
-	resolvedID int,
-) int {
+	resolvedID objectids.ProjectID,
+) objectids.ProjectID {
 	requestedID, present := projectSelectorFromHeaders(r.Header)
 	if !present {
 		return resolvedID
@@ -473,7 +470,7 @@ func admitProjectSelector(
 	if requestedID == resolvedID {
 		return resolvedID
 	}
-	if !isEntitledToProject(ctx, membership, user, objectids.ProjectIDFromInt64(int64(requestedID))) {
+	if !isEntitledToProject(ctx, membership, user, requestedID) {
 		// Served from the caller's own project as before; the project it
 		// asked for gets the signal when it exists and the caller is not a
 		// member (the consumer checks both: a failed check here is not
@@ -522,25 +519,26 @@ func isEntitledToProject(
 // selector header that is present.
 //
 // A selector that does not name a project is reported as absent (spec §6.2):
-// a blank value, a value that is not a positive int32, or a header that appears
+// a blank value, a value that is not a project GUID (an old number is not one:
+// it is an unknown GUID), or a header that appears
 // more than once: when two copies disagree, no rule can say which copy the
 // caller meant.
 //
 // A present header that names no project does not fall through to the next
 // header. §6.1 picks the selector by the first header present, and §6.2 then
 // judges that one value.
-func projectSelectorFromHeaders(h http.Header) (int, bool) {
+func projectSelectorFromHeaders(h http.Header) (objectids.ProjectID, bool) {
 	for _, name := range projectSelectorHeaders {
 		value, present, unique := uniqueProjectSelectorHeader(h, name)
 		if !present {
 			continue
 		}
 		if !unique {
-			return 0, false
+			return objectids.ProjectID{}, false
 		}
-		return positiveProjectID(value)
+		return objectids.Param[objectids.ProjectID](value)
 	}
-	return 0, false
+	return objectids.ProjectID{}, false
 }
 
 // uniqueProjectSelectorHeader returns the single trimmed value of the header
@@ -566,24 +564,14 @@ func uniqueProjectSelectorHeader(h http.Header, name string) (string, bool, bool
 	return value, true, true
 }
 
-// positiveProjectID parses a selector as a positive project id. Project ids are
-// int4 in PostgreSQL, so a larger value is invalid and never reaches the query.
-func positiveProjectID(value string) (int, bool) {
-	id, err := strconv.Atoi(strings.TrimSpace(value))
-	if err != nil || id <= 0 || id > math.MaxInt32 {
-		return 0, false
-	}
-	return id, true
-}
-
 // resolveProjectID derives the caller's project id, mirroring the legacy
 // prepare_request token branch:
-//   - system project-user name (":system:project:<id>:") → parse the id from the
+//   - system project-user name (":system:project:<GUID>:") → parse the id from the
 //     name, and admit it only after the membership check
 //   - otherwise, or when the membership check refuses → personal project lookup
 //     via the resolver
 //
-// It returns 0 (with no error) when the project cannot be determined.
+// It returns the zero id (with no error) when the project cannot be determined.
 //
 // # The membership check on the name branch (issue #459)
 //
@@ -612,64 +600,56 @@ func positiveProjectID(value string) (int, bool) {
 // production condition, so it makes the branch safe now and leaves the deletion
 // to Stage 3. A checked branch is not the end state. It is the end state minus
 // one scheduled removal.
-func resolveProjectID(ctx context.Context, cfg ProjectConfig, user auth.User) (int, error) {
+func resolveProjectID(ctx context.Context, cfg ProjectConfig, user auth.User) (objectids.ProjectID, error) {
 	if id, ok := projectIDFromUserName(user.Name); ok {
-		if isEntitledToProject(ctx, cfg.Membership, user, objectids.ProjectIDFromInt64(int64(id))) {
+		if isEntitledToProject(ctx, cfg.Membership, user, id) {
 			return id, nil
 		}
 		// The name asked for a project the caller may not use. Fall through to
 		// the caller's own project. The refusal is silent, for the same reason the
 		// selector refusal is silent (spec §5 row 5): a real legacy system
 		// project-user resolves to the same project through the
-		// system_user_(\d+)@centry.user email fallback inside the resolver, so
+		// system_user_<GUID>@centry.user email fallback inside the resolver, so
 		// the fallback is the parity path and not a failure.
 	}
 
 	if cfg.Resolver == nil {
-		return 0, nil
+		return objectids.ProjectID{}, nil
 	}
 	return cfg.Resolver.PersonalProjectID(ctx, user.ID)
 }
 
 // projectIDFromUserName parses the project id from a system project-user name of
-// the form ":system:project:<id>:". The trailing colon means the id is the
+// the form ":system:project:<GUID>:". The trailing colon means the id is the
 // second-to-last colon-separated field, matching the legacy
-// name.split(":")[-2].
-func projectIDFromUserName(name string) (int, bool) {
+// name.split(":")[-2]. A field that is not a GUID names no project.
+func projectIDFromUserName(name string) (objectids.ProjectID, bool) {
 	if !strings.HasPrefix(name, projectUserNamePrefix) {
-		return 0, false
+		return objectids.ProjectID{}, false
 	}
 	parts := strings.Split(name, ":")
 	if len(parts) < 2 {
-		return 0, false
+		return objectids.ProjectID{}, false
 	}
-	id, err := strconv.Atoi(parts[len(parts)-2])
-	if err != nil || id <= 0 {
-		return 0, false
-	}
-	return id, true
+	return objectids.Param[objectids.ProjectID](parts[len(parts)-2])
 }
 
 // PublicProjectID resolves the platform's shared project — the project whose
-// `shared = true` configuration rows every other project may use.
+// `shared = true` configuration rows every other project may use. It is the zero
+// id when no public project is configured.
 //
 // EXPORTED because it now has a second caller. The Project middleware needs it
 // to fill `ProjectContext`, and the composition root needs it to tell the
 // configurations router which schema the shared block reads and which schema
-// the admin provider surface writes. Two copies of "read AI_PROJECT_ID, default
-// to 1" is exactly the drift that would let one surface publish a credential
-// into a schema another surface never reads.
-func PublicProjectID() objectids.ProjectID {
-	return objectids.ProjectIDFromInt64(int64(publicProjectIDFromEnv()))
-}
-
-// publicProjectIDFromEnv resolves the shared project id.
+// the admin provider surface writes. Two copies of "read AI_PROJECT_ID" is
+// exactly the drift that would let one surface publish a credential into a
+// schema another surface never reads.
 //
 // FOUR NAMES resolve to ONE project, and that is a correction rather than a
 // convenience. This service read `AI_PROJECT_ID`, the LLM gateway reads
 // `ELITEA_AI_PROJECT_ID`, and internal/api/v2/eliteacore read
 // `PUBLIC_PROJECT_ID` and `SHARED_PROJECT_ID` — four variables for one project,
-// with three different defaults and nothing checking that they agreed.
+// with nothing checking that they agreed.
 //
 // That divergence is silent and total for anything published INTO the shared
 // project. The admin panel's platform-provider surface writes a credential into
@@ -679,10 +659,7 @@ func PublicProjectID() objectids.ProjectID {
 //
 // internal/publicproject holds the single resolution, and cmd/elitea-main
 // REFUSES TO START when two of the names disagree, so a running process has
-// already proved that every surface below reads one project. The DEFAULT is
-// unchanged at 1: this value also drives the configurations list's shared block
-// and the project middleware's ProjectContext, both of which have behaved as
-// project 1 since before the gateway existed.
-func publicProjectIDFromEnv() int {
+// already proved that every surface below reads one project.
+func PublicProjectID() objectids.ProjectID {
 	return publicproject.ID()
 }

@@ -20,6 +20,7 @@ package repos
 
 import (
 	"encoding/json"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"strings"
 	"testing"
 
@@ -141,7 +142,7 @@ func TestPostgresAttachmentWriteBackRefusesAnItemFromAnotherConversation(t *test
 	// A turn in a DIFFERENT conversation, whose worker names the other
 	// conversation's item id.
 	intruder := agentexecutionapp.CurrentAdhocTurn{
-		ProjectID: 1, ActorUserID: 11, TargetParticipantID: 23,
+		ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: 11, TargetParticipantID: 23,
 		ConversationUUID:  writeBackAdhocUUID,
 		QuestionID:        "20000000-0000-4000-8000-0000000000b1",
 		QuestionItemID:    "30000000-0000-4000-8000-0000000000b1",
@@ -193,8 +194,8 @@ func TestPostgresAttachmentWriteBackRefusesAnItemFromAnEarlierTurnOfTheSameConve
 		t, tx, mustCurrentPGUUID(t, first.ResponseMessageID), "it is a report",
 	)
 	second := agentexecutionapp.CurrentApplicationTurn{
-		ProjectID: 1, ActorUserID: 11, TargetParticipantID: 21,
-		ApplicationID: 31, ApplicationVersionID: 41,
+		ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: 11, TargetParticipantID: 21,
+		ApplicationID: objectids.ApplicationIDFromTestNumber(31), ApplicationVersionID: objectids.ApplicationVersionIDFromTestNumber(41),
 		ConversationUUID:  writeBackConversationUUID,
 		QuestionID:        "20000000-0000-4000-8000-0000000000c1",
 		QuestionItemID:    "30000000-0000-4000-8000-0000000000c1",
@@ -202,7 +203,7 @@ func TestPostgresAttachmentWriteBackRefusesAnItemFromAnEarlierTurnOfTheSameConve
 		QuestionMeta:      json.RawMessage(`{}`), UserInput: "and now?",
 	}
 	if err := insertCurrentApplicationTurn(
-		t.Context(), queries, "execution-writeback-second", second, 1,
+		t.Context(), queries, "execution-writeback-second", second, objectids.ProjectIDFromTestNumber(1),
 	); err != nil {
 		t.Fatal(err)
 	}
@@ -270,8 +271,8 @@ func writeBackApplicationTurn(
 ) writeBackTurn {
 	t.Helper()
 	turn := agentexecutionapp.CurrentApplicationTurn{
-		ProjectID: 1, ActorUserID: 11, TargetParticipantID: 21,
-		ApplicationID: 31, ApplicationVersionID: 41,
+		ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: 11, TargetParticipantID: 21,
+		ApplicationID: objectids.ApplicationIDFromTestNumber(31), ApplicationVersionID: objectids.ApplicationVersionIDFromTestNumber(41),
 		ConversationUUID:  writeBackConversationUUID,
 		QuestionID:        questionID,
 		QuestionItemID:    questionItemID,
@@ -286,7 +287,7 @@ func writeBackApplicationTurn(
 			Content:        json.RawMessage(`[` + writeBackScaffold + `]`),
 		}},
 	}
-	if err := insertCurrentApplicationTurn(t.Context(), queries, executionID, turn, 1); err != nil {
+	if err := insertCurrentApplicationTurn(t.Context(), queries, executionID, turn, objectids.ProjectIDFromTestNumber(1)); err != nil {
 		t.Fatal(err)
 	}
 	return writeBackTurn{CurrentApplicationTurn: turn, ExecutionID: executionID}
@@ -354,8 +355,8 @@ func writeBackStoredContent(t *testing.T, tx pgx.Tx, itemID string) string {
 	var stored string
 	if err := tx.QueryRow(t.Context(), `
 SELECT attachment.content::text
-FROM p_1.chat_messages_attachment AS attachment
-JOIN p_1.chat_message_items AS item ON item.id = attachment.id
+FROM p_00000000000000000000000000000001.chat_messages_attachment AS attachment
+JOIN p_00000000000000000000000000000001.chat_message_items AS item ON item.id = attachment.id
 WHERE item.uuid = $1::uuid`, itemID).Scan(&stored); err != nil {
 		t.Fatal(err)
 	}

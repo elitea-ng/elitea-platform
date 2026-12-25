@@ -25,7 +25,6 @@ import (
 	"log/slog"
 	"net/http"
 	"sort"
-	"strconv"
 	"strings"
 
 	"github.com/go-chi/chi/v5"
@@ -58,7 +57,7 @@ const maxImportBody = 64 << 20
 // import pins the first version as the member's version.
 type importedAgentRef struct {
 	index     int
-	appID     int
+	appID     objectids.ApplicationID
 	versionID objectids.ApplicationVersionID
 	name      string
 }
@@ -171,9 +170,9 @@ func (h *Handler) TeamImportPost(w http.ResponseWriter, r *http.Request) {
 	if !schemaOK {
 		return
 	}
-	project, err := strconv.ParseInt(projectID, 10, 64)
-	if err != nil {
-		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "invalid project id"})
+	project, projectOK := objectids.Param[objectids.ProjectID](projectID)
+	if !projectOK {
+		writeJSON(w, http.StatusNotFound, map[string]any{"error": "project not found"})
 		return
 	}
 	bodyBytes, err := io.ReadAll(io.LimitReader(r.Body, maxTeamImportBody+1))
@@ -242,7 +241,7 @@ func (h *Handler) TeamImportPost(w http.ResponseWriter, r *http.Request) {
 	// Team imports of one project run one at a time, so two of them cannot
 	// both pass the name check below and write the same names. The lock ends
 	// with the transaction.
-	if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtext('elitea.team_import'), $1::int)`, project); err != nil {
+	if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended($1, 0))`, "elitea.team_import:"+project.String()); err != nil {
 		slog.ErrorContext(ctx, "team import: take the project lock", "schema", s, "error", err)
 		writeJSON(w, http.StatusInternalServerError, map[string]any{"error": importWriteFailed})
 		return
@@ -276,15 +275,15 @@ func (h *Handler) TeamImportPost(w http.ResponseWriter, r *http.Request) {
 	for index, uuid := range roster {
 		written := outcome.agents[uuid]
 		team.Members[index] = agentteams.Member{
-			ApplicationID: objectids.ApplicationIDFromInt64(int64(written.appID)), ProjectID: objectids.ProjectIDFromInt64(project),
-			VersionID: objectids.ApplicationVersionIDFromInt64(int64(written.versionID)), Name: written.name,
+			ApplicationID: written.appID, ProjectID: project,
+			VersionID: written.versionID, Name: written.name,
 		}
 	}
 	if err := team.Normalize(); err != nil {
 		writeTeamImportRefusal(w, http.StatusUnprocessableEntity, teamImportInvalid, err.Error(), nil)
 		return
 	}
-	teamID, err := repos.InsertTeam(ctx, tx, objectids.ProjectIDFromInt64(project), userID.Int64(), team)
+	teamID, err := repos.InsertTeam(ctx, tx, project, userID.Int64(), team)
 	if errors.Is(err, agentteams.ErrNameTaken) {
 		writeTeamImportRefusal(w, http.StatusConflict, teamImportNameTaken, err.Error(), nil)
 		return
@@ -378,7 +377,7 @@ func teamFromBody(body teamImportBody, agents map[string]map[string]any) (agentt
 	probe := team
 	probe.Members = make([]agentteams.Member, len(body.Members))
 	for index := range probe.Members {
-		probe.Members[index] = agentteams.Member{ApplicationID: objectids.ApplicationID(index + 1), ProjectID: 1, VersionID: 1}
+		probe.Members[index] = agentteams.Member{ApplicationID: objectids.New[objectids.ApplicationID](), ProjectID: objectids.New[objectids.ProjectID](), VersionID: objectids.New[objectids.ApplicationVersionID]()}
 	}
 	if err := probe.Normalize(); err != nil {
 		return team, nil, err.Error()
@@ -546,7 +545,7 @@ func firstImportError(o importOutcome) string {
 	return "an entity could not be written"
 }
 
-func teamImportJSON(id objectids.AgentTeamID, project int64, team agentteams.Team) map[string]any {
+func teamImportJSON(id objectids.AgentTeamID, project objectids.ProjectID, team agentteams.Team) map[string]any {
 	members := make([]map[string]any, 0, len(team.Members))
 	for _, member := range team.Members {
 		members = append(members, map[string]any{

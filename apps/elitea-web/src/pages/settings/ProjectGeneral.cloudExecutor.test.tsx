@@ -26,7 +26,7 @@ import { ProjectGeneral } from './ProjectGeneral';
 const BASE = '/api/v2';
 
 interface SwitchState {
-  project_id: number;
+  project_id: string;
   platform_enabled: boolean;
   project_default_enabled: boolean;
   explicit: boolean | null;
@@ -57,7 +57,7 @@ function grant(permissions: readonly string[]) {
 function mount(projectName = 'Team Alpha', client = new QueryClient({ defaultOptions: { queries: { retry: false } } })) {
   renderWithTheme(
     <QueryClientProvider client={client}>
-      <ProjectGeneral projectId="7" projectName={projectName} />
+      <ProjectGeneral projectId={'00000007-0000-4000-8001-000000000000'} projectName={projectName} />
     </QueryClientProvider>,
   );
 }
@@ -68,7 +68,7 @@ function section(): HTMLElement {
 
 beforeEach(() => {
   writes = [];
-  state = settle({ project_id: 7, platform_enabled: true, project_default_enabled: true, explicit: null });
+  state = settle({ project_id: '00000007-0000-4000-8001-000000000000', platform_enabled: true, project_default_enabled: true, explicit: null });
   configureGeneratedClient({ baseUrl: BASE });
   server.use(
     http.get(`${BASE}/elitea_core/project_info/prompt_lib/:projectId/project-info`, () =>
@@ -142,7 +142,7 @@ describe('Settings › General — Send to cloud', () => {
     // Admin › Projects caches the same switch under its own key; a save here
     // must not leave that dialog showing the old value.
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-    const adminKey = getGetAdminProjectCloudExecutorQueryKey('7');
+    const adminKey = getGetAdminProjectCloudExecutorQueryKey('00000007-0000-4000-8001-000000000000');
     client.setQueryData(adminKey, { data: state, status: 200 });
     grant(['models.project_settings.edit']);
     const user = userEvent.setup();

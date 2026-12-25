@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	vectorv1 "github.com/elitea-ng/elitea-platform/libs/proto/gen/go/elitea/vector/v1"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/keys"
@@ -27,7 +28,7 @@ func newTestPlatformTokens(t *testing.T) *PlatformTokens {
 
 func TestAPlatformTokenNamesOneProjectAndOneSource(t *testing.T) {
 	tokens := newTestPlatformTokens(t)
-	token, expires, err := tokens.Mint(7, "agent_memory", 10*time.Minute)
+	token, expires, err := tokens.Mint(objectids.ProjectIDFromTestNumber(7), "agent_memory", 10*time.Minute)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -35,7 +36,7 @@ func TestAPlatformTokenNamesOneProjectAndOneSource(t *testing.T) {
 		t.Fatalf("token %q expires %v", token, expires)
 	}
 	response := tokens.verify(token)
-	if !response.GetActive() || response.GetProjectId() != 7 || response.GetPrincipal() != platformPrincipal ||
+	if !response.GetActive() || response.GetProjectId() != "00000000-0000-0000-0000-000000000007" || response.GetPrincipal() != platformPrincipal ||
 		response.GetKind() != vectorv1.TokenKind_TOKEN_KIND_ENGINE_CALLBACK || response.GetExpiresAtUnix() != expires.Unix() ||
 		len(response.GetAllowedSources()) != 1 || response.GetAllowedSources()[0] != vectorv1.Source_SOURCE_AGENT_MEMORY {
 		t.Fatalf("response %v", response)
@@ -43,7 +44,7 @@ func TestAPlatformTokenNamesOneProjectAndOneSource(t *testing.T) {
 }
 
 func TestAnotherReplicaWithTheSameSecretVerifiesTheToken(t *testing.T) {
-	token, _, err := newTestPlatformTokens(t).Mint(7, "agent_memory", time.Minute)
+	token, _, err := newTestPlatformTokens(t).Mint(objectids.ProjectIDFromTestNumber(7), "agent_memory", time.Minute)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -61,14 +62,14 @@ func TestAnotherReplicaWithTheSameSecretVerifiesTheToken(t *testing.T) {
 
 func TestAPlatformTokenIsRefusedWhenAltered(t *testing.T) {
 	tokens := newTestPlatformTokens(t)
-	token, _, err := tokens.Mint(7, "agent_memory", time.Minute)
+	token, _, err := tokens.Mint(objectids.ProjectIDFromTestNumber(7), "agent_memory", time.Minute)
 	if err != nil {
 		t.Fatal(err)
 	}
 	body := strings.TrimPrefix(token, PlatformTokenPrefix)
 	encoded, signature, _ := strings.Cut(body, ".")
 	// Another project's payload under this MAC.
-	other, _, _ := tokens.Mint(8, "agent_memory", time.Minute)
+	other, _, _ := tokens.Mint(objectids.ProjectIDFromTestNumber(8), "agent_memory", time.Minute)
 	otherEncoded, _, _ := strings.Cut(strings.TrimPrefix(other, PlatformTokenPrefix), ".")
 	for name, bad := range map[string]string{
 		"swapped payload": PlatformTokenPrefix + otherEncoded + "." + signature,
@@ -86,7 +87,7 @@ func TestAPlatformTokenIsRefusedWhenAltered(t *testing.T) {
 
 func TestAPlatformTokenExpires(t *testing.T) {
 	tokens := newTestPlatformTokens(t)
-	token, _, err := tokens.Mint(7, "agent_memory", time.Minute)
+	token, _, err := tokens.Mint(objectids.ProjectIDFromTestNumber(7), "agent_memory", time.Minute)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -98,17 +99,17 @@ func TestAPlatformTokenExpires(t *testing.T) {
 
 func TestMintRefusesAnUnknownSourceAProjectlessTokenAndMissingSecret(t *testing.T) {
 	tokens := newTestPlatformTokens(t)
-	if _, _, err := tokens.Mint(7, "toolkit_index", time.Minute); err == nil {
+	if _, _, err := tokens.Mint(objectids.ProjectIDFromTestNumber(7), "toolkit_index", time.Minute); err == nil {
 		t.Fatal("a claim-token source was minted")
 	}
-	if _, _, err := tokens.Mint(0, "agent_memory", time.Minute); err == nil {
+	if _, _, err := tokens.Mint(objectids.ProjectID{}, "agent_memory", time.Minute); err == nil {
 		t.Fatal("a projectless token was minted")
 	}
 	if _, err := NewPlatformTokens("short"); err == nil {
 		t.Fatal("a short secret was accepted")
 	}
 	// An over-long lifetime is capped, not honoured.
-	_, expires, err := tokens.Mint(7, "agent_memory", 24*time.Hour)
+	_, expires, err := tokens.Mint(objectids.ProjectIDFromTestNumber(7), "agent_memory", 24*time.Hour)
 	if err != nil || time.Until(expires) > MaxPlatformTokenLifetime+time.Second {
 		t.Fatalf("lifetime %v %v", time.Until(expires), err)
 	}
@@ -116,7 +117,7 @@ func TestMintRefusesAnUnknownSourceAProjectlessTokenAndMissingSecret(t *testing.
 
 func TestTheServerAnswersPlatformTokensOnlyWhenItHasTheKey(t *testing.T) {
 	server := newTestServer(t)
-	token, _, err := newTestPlatformTokens(t).Mint(7, "agent_memory", time.Minute)
+	token, _, err := newTestPlatformTokens(t).Mint(objectids.ProjectIDFromTestNumber(7), "agent_memory", time.Minute)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -127,7 +128,7 @@ func TestTheServerAnswersPlatformTokensOnlyWhenItHasTheKey(t *testing.T) {
 	}
 	server.WithPlatformTokens(newTestPlatformTokens(t))
 	response, err = server.IntrospectToken(peerContext("elitea-vector"), request)
-	if err != nil || !response.GetActive() || response.GetProjectId() != 7 {
+	if err != nil || !response.GetActive() || response.GetProjectId() != "00000000-0000-0000-0000-000000000007" {
 		t.Fatalf("with the key: %v %v", response, err)
 	}
 }
@@ -137,7 +138,7 @@ func TestTheServerAnswersPlatformTokensOnlyWhenItHasTheKey(t *testing.T) {
 // verifies during a rolling update; a keys-file kid names itself; a retired
 // kid verifies only inside its overlap window.
 func TestAPlatformTokenNamesItsKidAndRotates(t *testing.T) {
-	encoded := base64.RawURLEncoding.EncodeToString([]byte("7|" +
+	encoded := base64.RawURLEncoding.EncodeToString([]byte(objectids.ProjectIDFromTestNumber(7).String() + "|" +
 		strconv.FormatInt(time.Now().Add(time.Minute).Unix(), 10) + "|agent_memory"))
 	derive := hmac.New(sha256.New, []byte(testPlatformSecret))
 	derive.Write([]byte("elitea-vector-platform-token-v1"))
@@ -145,7 +146,7 @@ func TestAPlatformTokenNamesItsKidAndRotates(t *testing.T) {
 	if !newTestPlatformTokens(t).verify(old).GetActive() {
 		t.Fatal("a token minted before the upgrade is refused")
 	}
-	before, _, err := newTestPlatformTokens(t).Mint(7, "agent_memory", time.Minute)
+	before, _, err := newTestPlatformTokens(t).Mint(objectids.ProjectIDFromTestNumber(7), "agent_memory", time.Minute)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -169,7 +170,7 @@ func TestAPlatformTokenNamesItsKidAndRotates(t *testing.T) {
 	if !rotated.verify(before).GetActive() {
 		t.Fatal("a token of the retired kid is refused inside its overlap window")
 	}
-	after, _, err := rotated.Mint(7, "agent_memory", time.Minute)
+	after, _, err := rotated.Mint(objectids.ProjectIDFromTestNumber(7), "agent_memory", time.Minute)
 	if err != nil || !rotated.verify(after).GetActive() || newTestPlatformTokens(t).verify(after).GetActive() {
 		t.Fatalf("a token of the active kid: err %v", err)
 	}

@@ -8,6 +8,8 @@ require (
 	golang.org/x/net v0.65.0
 )
 
+require github.com/jackc/pgx/v5 v5.13.0 // indirect
+
 require (
 	github.com/elitea-ng/elitea-platform/libs/go/objectids v0.0.0-00010101000000-000000000000
 	github.com/jonboulle/clockwork v0.5.0 // indirect

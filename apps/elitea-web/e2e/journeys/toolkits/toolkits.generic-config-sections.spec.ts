@@ -11,7 +11,7 @@
  *    Settings" accordion (`ToolBase.render.tsx`'s `advancedEntries`), wired
  *    for exactly two types: `jira` and `confluence`
  *    (`ToolJira.tsx`/`ToolConfluence.tsx`). Measured against THIS stack's
- *    served schema (`GET /elitea_core/toolkits/prompt_lib/1`): `jira`'s own
+ *    served schema (`GET /elitea_core/toolkits/prompt_lib/00000001-0000-4000-8001-000000000000`): `jira`'s own
  *    advanced-field list (`verify_ssl`/`additional_fields`/`custom_headers`)
  *    names fields the served jira schema does not even declare, so its
  *    accordion can never appear; `confluence`'s list

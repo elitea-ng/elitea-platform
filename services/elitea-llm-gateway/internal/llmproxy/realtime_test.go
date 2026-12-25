@@ -330,7 +330,7 @@ func (g *recordingBudgetChecker) waitForProjectUpdates(t *testing.T, n int) []re
 // ── the fixture ─────────────────────────────────────────────────────────────
 
 // realtimeProjectID is the project every session in this file carries.
-const realtimeProjectID = "42"
+const realtimeProjectID = "00000000-0000-0000-0000-000000000042"
 
 type realtimeFixture struct {
 	handler *Handler

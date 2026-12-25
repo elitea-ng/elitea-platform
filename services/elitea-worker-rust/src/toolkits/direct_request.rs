@@ -3,6 +3,7 @@
 use std::fmt;
 use std::sync::Arc;
 
+use elitea_object_ids::ToolkitId;
 use serde_json::{Map, Value};
 
 use super::{FrozenToolKind, FrozenToolSnapshot, ToolAdmissionPolicy};
@@ -10,6 +11,10 @@ use crate::agents::protocol::parse_bounded_json_value;
 use crate::protocol::ProtocolError;
 use crate::protocol::elitea::runtime::v1::ToolkitExecuteReadInputV1;
 use crate::protocol::toolkit_execution::parse_toolkit_execute_read_input;
+
+/// The id of a toolkit that is not stored: a direct request without a toolkit
+/// id, and the entry of a delegated capability. It names no stored toolkit.
+pub(crate) const SYNTHETIC_TOOLKIT_ID: ToolkitId = ToolkitId::from_uuid(uuid::Uuid::from_u128(1));
 
 const MAX_TOOLKIT_JSON_BYTES: usize = 640 * 1024;
 const MAX_ARGUMENT_JSON_BYTES: usize = 256 * 1024;
@@ -91,11 +96,13 @@ impl DirectToolkitRequest {
         context: &[u8],
     ) -> Result<Self, DirectToolkitRequestError> {
         let toolkit = parse_json(settings, MAX_TOOLKIT_JSON_BYTES)?;
+        // Both are canonical GUID text, and the same one.
         let id = toolkit
             .get("id")
-            .and_then(Value::as_u64)
+            .and_then(Value::as_str)
+            .and_then(|text| text.parse::<ToolkitId>().ok())
             .ok_or_else(invalid_input)?;
-        if id == 0 || id.to_string() != toolkit_id {
+        if !id.is_valid() || id.to_string() != toolkit_id {
             return Err(invalid_input());
         }
         let name = toolkit
@@ -131,16 +138,16 @@ impl DirectToolkitRequest {
             return Err(invalid_input());
         }
         let id = if toolkit_id.is_empty() && toolkit_type != "mcp" {
-            1
+            SYNTHETIC_TOOLKIT_ID
         } else {
             toolkit_id
-                .parse::<u64>()
+                .parse::<ToolkitId>()
                 .ok()
-                .filter(|id| *id > 0 && id.to_string() == toolkit_id)
+                .filter(|id| id.is_valid())
                 .ok_or_else(invalid_input)?
         };
         let toolkit = serde_json::json!({
-            "id": id, "type": toolkit_type, "toolkit_name": toolkit_type, "settings": settings
+            "id": id.to_string(), "type": toolkit_type, "toolkit_name": toolkit_type, "settings": settings
         });
         let mut request = Self::from_message(ToolkitExecuteReadInputV1 {
             schema_revision: String::new(),
@@ -445,7 +452,7 @@ mod tests {
 
     fn toolkit() -> Value {
         json!({
-            "id": 52,
+            "id": "00000000-0000-0000-0000-000000000052",
             "type": "mcp",
             "name": "documentation-mcp",
             "description": "Saved external MCP server",
@@ -475,7 +482,7 @@ mod tests {
     #[test]
     fn rejects_unredeemed_token_references_before_native_materialization() {
         let raw = serde_json::to_vec(&toolkit()).expect("toolkit");
-        let result = DirectToolkitRequest::parse_call("mcp", "52", "search_docs", &raw, b"{}",
+        let result = DirectToolkitRequest::parse_call("mcp", "00000000-0000-0000-0000-000000000052", "search_docs", &raw, b"{}",
             br#"{"toolkit_security":{},"mcp_tokens":{"https://mcp.example.invalid/events":{"access_token":"{{secret.TOKEN}}"}}}"#);
         assert!(result.is_err());
     }
@@ -483,12 +490,12 @@ mod tests {
     #[test]
     fn accepts_a_sensitive_action_approval_and_rejects_a_malformed_one() {
         let raw = serde_json::to_vec(&toolkit()).expect("toolkit");
-        assert!(DirectToolkitRequest::parse_call("mcp", "52", "search_docs", &raw, b"{}",
+        assert!(DirectToolkitRequest::parse_call("mcp", "00000000-0000-0000-0000-000000000052", "search_docs", &raw, b"{}",
             br#"{"toolkit_security":{},"sensitive_gate":"enforce","sensitive_action_approval":{"source":"user_confirmation","approved_at":"2026-10-08T12:00:00Z"}}"#).is_ok());
         assert!(
             DirectToolkitRequest::parse_call(
                 "mcp",
-                "52",
+                "00000000-0000-0000-0000-000000000052",
                 "search_docs",
                 &raw,
                 b"{}",
@@ -499,7 +506,7 @@ mod tests {
         assert!(
             DirectToolkitRequest::parse_call(
                 "mcp",
-                "52",
+                "00000000-0000-0000-0000-000000000052",
                 "search_docs",
                 &raw,
                 b"{}",
@@ -512,7 +519,7 @@ mod tests {
     #[test]
     fn keeps_supplied_model_settings_for_model_independent_tools() {
         let raw = serde_json::to_vec(&toolkit()).expect("toolkit");
-        let request = DirectToolkitRequest::parse_call("mcp", "52", "search_docs", &raw, b"{}",
+        let request = DirectToolkitRequest::parse_call("mcp", "00000000-0000-0000-0000-000000000052", "search_docs", &raw, b"{}",
             br#"{"toolkit_security":{},"llm_model":"chosen-model","llm_configuration":{"temperature":0.25,"max_tokens":256}}"#).expect("model context");
         assert_eq!(request.model_context["llm_model"], "chosen-model");
         assert_eq!(request.llm_model(), Some("chosen-model"));

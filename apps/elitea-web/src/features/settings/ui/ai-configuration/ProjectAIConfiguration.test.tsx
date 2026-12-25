@@ -14,7 +14,7 @@ import { renderWithTheme } from '@/shared/ui/lib/testTheme';
 
 import ProjectAIConfiguration from './ProjectAIConfiguration';
 
-const WORKING_PROJECT_ID = '77';
+const WORKING_PROJECT_ID = '00000077-0000-4000-8001-000000000000';
 
 describe('ProjectAIConfiguration', () => {
   it('shows the billing project id', () => {

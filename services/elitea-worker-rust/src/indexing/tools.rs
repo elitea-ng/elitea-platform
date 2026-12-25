@@ -45,6 +45,7 @@ use elitea_agent_runtime::toolkits::{
     IndexCatalog as FrozenCatalog, IndexToolCall, IndexToolFailure, IndexToolHost, IndexToolName,
     MemoryScope, MemoryToolCall, MemoryToolName, SharedIndexCatalog,
 };
+use elitea_object_ids::ToolkitId;
 use elitea_vector_index::format::{Doctype, index_not_found_message};
 use elitea_vector_index::memory::{
     self, GetMemoryArgs, ManageArgs, MemoryEmbedder, MemoryTools, SearchMemoryArgs, SpaceCache,
@@ -280,7 +281,7 @@ impl ClaimIndexToolHost {
     /// gone) is taken out of the run's `shared` catalog.
     async fn remove_index(
         &self,
-        toolkit_id: u64,
+        toolkit_id: ToolkitId,
         shared: &SharedIndexCatalog,
         catalog: &IndexCatalog,
         index_name: &str,
@@ -421,11 +422,7 @@ impl IndexToolHost for ClaimIndexToolHost {
         };
         // The store is the TOOLKIT's: the id is part of the namespace hash and
         // the service stamps and filters by it.
-        let Ok(toolkit_id) = i64::try_from(call.toolkit_id) else {
-            return Err(IndexToolFailure::new(format!(
-                "{prefix}: the memory toolkit's id is out of range"
-            )));
-        };
+        let toolkit_id = call.toolkit_id;
         let session = VectorSession::new(&self.runtime.vector, &self.token);
         let embedder = GatewayMemoryEmbedder {
             embeddings: &self.runtime.embeddings,

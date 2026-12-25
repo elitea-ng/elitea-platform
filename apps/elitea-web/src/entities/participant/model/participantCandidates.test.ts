@@ -21,7 +21,7 @@ function application(overrides: Partial<Application> = {}): Application {
 
 function publicApplication(overrides: Partial<PublicApplicationSummary> = {}): PublicApplicationSummary {
   return {
-    project_id: '1',
+    project_id: '00000001-0000-4000-8001-000000000000',
     id: 'pub-1',
     name: 'Alpha Public',
     description: '',

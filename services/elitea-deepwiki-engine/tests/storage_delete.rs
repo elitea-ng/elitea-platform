@@ -14,9 +14,11 @@ use elitea_deepwiki_engine::storage::delete::{self, ProjectLimits, SweepOptions}
 use elitea_deepwiki_engine::storage::dense::{DenseAccess, DenseIndex};
 use elitea_deepwiki_engine::storage::rows::{IndexEdge, IndexNode};
 use elitea_deepwiki_engine::storage::{PROJECT_ARG, WikiKey};
+use elitea_object_ids::ProjectId;
 use serde_json::{Value, json};
 use sqlx::postgres::PgPool;
 use std::collections::HashSet;
+
 use std::time::Duration;
 use storage_common as common;
 
@@ -108,14 +110,14 @@ async fn publish(space: &BuildSpace, key: &WikiKey, tag: &str, count: usize) {
 }
 
 /// The rows of `(project, wiki)` in each of [`TABLES`].
-async fn rows(pool: &PgPool, project: i32, wiki: &str) -> Vec<i64> {
+async fn rows(pool: &PgPool, project: u128, wiki: &str) -> Vec<i64> {
     let mut counts = Vec::new();
     for table in TABLES {
         // A table name from the list above, never input.
         let count: i64 = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
             "SELECT count(*) FROM {table} WHERE project_id = $1 AND wiki_id = $2"
         )))
-        .bind(project)
+        .bind(common::project(project).uuid())
         .bind(wiki)
         .fetch_one(pool)
         .await
@@ -249,7 +251,7 @@ async fn deleting_a_project_removes_all_its_wikis_and_no_other_project() {
     assert_eq!(deleted.builds, 0);
     assert_eq!(deleted.live_builds, 1);
     let builds: i64 =
-        sqlx::query_scalar("SELECT count(*) FROM deepwiki_build.builds WHERE project_id = 7")
+        sqlx::query_scalar("SELECT count(*) FROM deepwiki_build.builds WHERE project_id = '00000000-0000-0000-0000-000000000007'")
             .fetch_one(&pool)
             .await
             .expect("builds");
@@ -260,7 +262,7 @@ async fn deleting_a_project_removes_all_its_wikis_and_no_other_project() {
     drop(running);
     sqlx::query(
         "UPDATE deepwiki_build.builds SET heartbeat_at = now() - interval '3 hours' \
-         WHERE project_id = 7",
+         WHERE project_id = '00000000-0000-0000-0000-000000000007'",
     )
     .execute(&pool)
     .await
@@ -277,7 +279,7 @@ async fn deleting_a_project_removes_all_its_wikis_and_no_other_project() {
     assert_eq!((stale.builds, stale.live_builds), (1, 0));
     for table in TABLES {
         let left: i64 = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
-            "SELECT count(*) FROM {table} WHERE project_id = 7"
+            "SELECT count(*) FROM {table} WHERE project_id = '00000000-0000-0000-0000-000000000007'"
         )))
         .fetch_one(&pool)
         .await
@@ -285,7 +287,7 @@ async fn deleting_a_project_removes_all_its_wikis_and_no_other_project() {
         assert_eq!(left, 0, "{table}");
     }
     let builds: i64 =
-        sqlx::query_scalar("SELECT count(*) FROM deepwiki_build.builds WHERE project_id = 7")
+        sqlx::query_scalar("SELECT count(*) FROM deepwiki_build.builds WHERE project_id = '00000000-0000-0000-0000-000000000007'")
             .fetch_one(&pool)
             .await
             .expect("builds");
@@ -307,9 +309,9 @@ async fn deleting_a_project_removes_all_its_wikis_and_no_other_project() {
     assert_eq!(again.wikis, [] as [String; 0]);
 }
 
-fn arguments(project: i32, extra: &Value) -> serde_json::Map<String, Value> {
+fn arguments(project: u128, extra: &Value) -> serde_json::Map<String, Value> {
     let mut map = extra.as_object().cloned().unwrap_or_default();
-    map.insert(PROJECT_ARG.to_owned(), json!(project.to_string()));
+    map.insert(PROJECT_ARG.to_owned(), json!(common::guid(project)));
     map
 }
 
@@ -325,7 +327,7 @@ async fn the_engine_tools_delete_inside_the_stamped_project() {
     publish(&space, &common::key_in(2, "w-a"), "beta", 3).await;
     let settings = PublishSettings::default();
     let ready = || DenseAccess::Ready(DenseIndex::memory(store.clone()));
-    let points = |project: i32, wiki: &str| -> usize {
+    let points = |project: u128, wiki: &str| -> usize {
         store
             .generations(&common::key_in(project, wiki))
             .iter()
@@ -492,10 +494,10 @@ async fn orphans_are_the_indexed_projects_that_no_longer_exist() {
     publish(&space, &common::key_in(2, "w-b"), "alpha", 2).await;
     publish(&space, &common::key_in(3, "w-a"), "alpha", 2).await;
 
-    let existing: HashSet<i32> = [1, 3, 99].into_iter().collect();
+    let existing: HashSet<ProjectId> = [1, 3, 99].into_iter().map(pid).collect();
     let orphans = delete::orphans(&pool, &existing).await.expect("orphans");
     assert_eq!(orphans.len(), 1);
-    assert_eq!((orphans[0].project_id, orphans[0].wikis), (2, 2));
+    assert_eq!((orphans[0].project_id, orphans[0].wikis), (pid(2), 2));
     // Reading deleted nothing.
     assert!(populated(&rows(&pool, 2, "w-a").await));
 }
@@ -572,7 +574,7 @@ async fn deleting_stray_rows_with_no_wikis_row_is_a_deletion() {
     };
     sqlx::raw_sql(
         "INSERT INTO wiki_bm25_meta (project_id, wiki_id, branch, doc_count, avgdl, k1, b)
-             VALUES (1, 'stray', 'fts', 1, 1.0, 1.2, 0.75);",
+             VALUES ('00000000-0000-0000-0000-000000000001', 'stray', 'fts', 1, 1.0, 1.2, 0.75);",
     )
     .execute(&pool)
     .await
@@ -602,7 +604,7 @@ async fn deleting_stray_rows_with_no_wikis_row_is_a_deletion() {
 
     sqlx::raw_sql(
         "INSERT INTO wiki_bm25_meta (project_id, wiki_id, branch, doc_count, avgdl, k1, b)
-             VALUES (1, 'stray', 'fts', 1, 1.0, 1.2, 0.75);",
+             VALUES ('00000000-0000-0000-0000-000000000001', 'stray', 'fts', 1, 1.0, 1.2, 0.75);",
     )
     .execute(&pool)
     .await
@@ -648,7 +650,8 @@ async fn a_project_deletion_loops_until_empty_or_fails_naming_the_remainder() {
         .expect_err("the cap was hit");
     let message = error.to_string();
     assert!(
-        message.contains("project 4") && message.contains("still holds 3 wiki(s)"),
+        message.contains(&format!("project {}", common::guid(4)))
+            && message.contains("still holds 3 wiki(s)"),
         "{message}"
     );
     assert_eq!(
@@ -794,7 +797,7 @@ async fn the_orphan_sweep_skips_projects_with_activity_after_the_list() {
     publish(&space, &common::key_in(2, "w-old"), "alpha", 2).await;
     sqlx::query(
         "UPDATE wikis SET created_at = now() - interval '2 hours', \
-         updated_at = now() - interval '2 hours' WHERE project_id = 2",
+         updated_at = now() - interval '2 hours' WHERE project_id = '00000000-0000-0000-0000-000000000002'",
     )
     .execute(&pool)
     .await
@@ -805,13 +808,13 @@ async fn the_orphan_sweep_skips_projects_with_activity_after_the_list() {
     let _building = stage(&space, &common::key_in(4, "w-building"), "gamma", 1).await;
     sqlx::query(
         "INSERT INTO wikis (project_id, wiki_id, repo, branch, created_at, updated_at) \
-         VALUES (4, 'w-prior', 'r', 'main', now() - interval '2 hours', now() - interval '2 hours')",
+         VALUES ('00000000-0000-0000-0000-000000000004', 'w-prior', 'r', 'main', now() - interval '2 hours', now() - interval '2 hours')",
     )
     .execute(&pool)
     .await
     .expect("an old wiki of project 4");
 
-    let existing: HashSet<i32> = [1].into_iter().collect();
+    let existing: HashSet<ProjectId> = [1].into_iter().map(pid).collect();
     let at = listed_at(&pool, 5).await;
     let settings = PublishSettings::default();
 
@@ -834,10 +837,10 @@ async fn the_orphan_sweep_skips_projects_with_activity_after_the_list() {
             .iter()
             .map(|p| p.project_id)
             .collect::<Vec<_>>(),
-        [2]
+        [pid(2)]
     );
-    let skipped: Vec<i32> = dry.skipped.iter().map(|(p, _)| p.project_id).collect();
-    assert_eq!(skipped, [3, 4]);
+    let skipped: Vec<ProjectId> = dry.skipped.iter().map(|(p, _)| p.project_id).collect();
+    assert_eq!(skipped, [pid(3), pid(4)]);
     assert!(dry.skipped[0].1.contains("w-new"), "{:?}", dry.skipped);
     assert!(dry.skipped[1].1.contains("build"), "{:?}", dry.skipped);
     assert!(populated(&rows(&pool, 2, "w-old").await));
@@ -872,7 +875,7 @@ async fn the_orphan_sweep_skips_projects_with_activity_after_the_list() {
     .await
     .expect("delete");
     assert_eq!(done.deleted.len(), 1);
-    assert_eq!(done.deleted[0].0.project_id, 2);
+    assert_eq!(done.deleted[0].0.project_id, pid(2));
     assert_eq!(
         done.failed,
         [] as [(
@@ -907,7 +910,7 @@ async fn the_orphan_sweep_reports_a_project_it_could_not_clear() {
         .execute(&pool)
         .await
         .expect("age");
-    let existing: HashSet<i32> = [1].into_iter().collect();
+    let existing: HashSet<ProjectId> = [1].into_iter().map(pid).collect();
     let at = listed_at(&pool, 1).await;
     let capped = ProjectLimits {
         stale_after: STALE_AFTER,
@@ -928,7 +931,7 @@ async fn the_orphan_sweep_reports_a_project_it_could_not_clear() {
     .await
     .expect("sweep");
     assert_eq!(done.failed.len(), 1);
-    assert_eq!(done.failed[0].0.project_id, 2);
+    assert_eq!(done.failed[0].0.project_id, pid(2));
     assert!(
         done.failed[0].1.contains("still holds 1 wiki(s)"),
         "{:?}",
@@ -936,7 +939,7 @@ async fn the_orphan_sweep_reports_a_project_it_could_not_clear() {
     );
     // The project that did fit was deleted.
     assert_eq!(done.deleted.len(), 1);
-    assert_eq!(done.deleted[0].0.project_id, 3);
+    assert_eq!(done.deleted[0].0.project_id, pid(3));
 }
 
 /// Take a publish's per-wiki advisory lock in a transaction of its own, the
@@ -986,7 +989,7 @@ async fn a_wiki_published_mid_sweep_survives_and_the_project_is_reported_skipped
     .execute(&pool)
     .await
     .expect("age");
-    let existing: HashSet<i32> = [1].into_iter().collect();
+    let existing: HashSet<ProjectId> = [1].into_iter().map(pid).collect();
     let at = listed_at(&pool, 1).await;
 
     // The sweep deletes w-1, then queues behind a "publish" of w-2.
@@ -1030,7 +1033,7 @@ async fn a_wiki_published_mid_sweep_survives_and_the_project_is_reported_skipped
     assert!(done.failed.is_empty(), "{:?}", done.failed);
     assert!(done.deleted.is_empty(), "{:?}", done.deleted);
     assert_eq!(done.skipped.len(), 1, "{:?}", done.skipped);
-    assert_eq!(done.skipped[0].0.project_id, 2);
+    assert_eq!(done.skipped[0].0.project_id, pid(2));
     assert!(done.skipped[0].1.contains("w-fresh"), "{:?}", done.skipped);
     // w-1 went before the newer wiki appeared; everything else survives.
     assert_eq!(rows(&pool, 2, "w-1").await, vec![0; TABLES.len()]);
@@ -1272,4 +1275,8 @@ async fn a_wiki_republished_with_another_model_between_steps_is_refused() {
         .expect("publish");
     let db = UnifiedDb::new(pool.clone(), key).expecting_embedding_model("anything");
     assert_ne!(search(db).await.expect("no model recorded"), []);
+}
+
+fn pid(n: u128) -> ProjectId {
+    ProjectId::from_test_number(n)
 }

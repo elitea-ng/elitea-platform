@@ -25,6 +25,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"strconv"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/platformconfig"
@@ -126,7 +127,7 @@ func ReadProjectContent(ctx context.Context, query platformconfig.QueryFunc, pro
 // on while the platform ceiling does not allow an excerpt is refused
 // (ErrExcerptUnavailable) and writes nothing.
 func SetProjectExcerptTx(ctx context.Context, tx pgx.Tx, projectID objectids.ProjectID, authorID int64, enabled bool) (ProjectContent, error) {
-	if projectID <= 0 || authorID <= 0 {
+	if !projectID.Valid() || authorID <= 0 {
 		return ProjectContent{}, ErrProjectContent
 	}
 	available, err := ExcerptAvailable(ctx, txQuery(tx))
@@ -164,15 +165,14 @@ func appendProjectContentEvent(ctx context.Context, tx pgx.Tx, projectID objecti
 		return fmt.Errorf("security signal project content: the audit appender: %w", err)
 	}
 	event := securityaudit.SecurityEvent{
-		Type:            securityaudit.TypeConfigChanged,
-		TenantProjectID: projectID,
-		Action:          ActionSecuritySignalsExcerptSet,
-		Effect:          securityaudit.EffectAllow,
-		Reasons:         reasons,
-		PrincipalRef:    "user:" + strconv.FormatInt(authorID, 10),
-		ResourceType:    securitySignalsContentResource,
-		ResourceID:      strconv.FormatInt(projectID.Int64(), 10),
-	}
+		Type:         securityaudit.TypeConfigChanged,
+		Action:       ActionSecuritySignalsExcerptSet,
+		Effect:       securityaudit.EffectAllow,
+		Reasons:      reasons,
+		PrincipalRef: "user:" + strconv.FormatInt(authorID, 10),
+		ResourceType: securitySignalsContentResource,
+		ResourceID:   projectID.String(),
+	}.InProject(uuid.UUID(projectID))
 	if after && !before {
 		securityaudit.MarkSinkWidened(&event, securitysignal.SinkChangeExcerptEnabled)
 	}

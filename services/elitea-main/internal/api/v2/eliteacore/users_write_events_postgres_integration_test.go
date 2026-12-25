@@ -14,7 +14,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"strconv"
 	"strings"
@@ -95,12 +94,12 @@ func TestTheCentralMemberRoutesAppendOneMembershipEventPerChange(t *testing.T) {
 	pool := newUsersWritePostgresPool(t)
 	prepareUsersWriteFixture(t, pool)
 	router := usersWriteRouter(eliteacore.NewHandler(pool, eliteacore.WithPermissionResolver(superAdminCaller{})))
-	central := fmt.Sprintf("/admin/users/administration/%d", usersWriteProjectID)
+	central := fmt.Sprintf("/admin/users/administration/%s", usersWriteProjectID)
 	const invited = "e2e-central-invited@autotest.local"
 	const member = "e2e-member@autotest.local"
 
 	// The project-gated route is a member's own administration: no event.
-	if recorder := usersWriteDo(t, router, http.MethodPost, fmt.Sprintf("/admin/users/default/%d", usersWriteProjectID),
+	if recorder := usersWriteDo(t, router, http.MethodPost, fmt.Sprintf("/admin/users/default/%s", usersWriteProjectID),
 		map[string]any{"emails": []string{"e2e-default-route@autotest.local"}, "roles": []string{"viewer"}}); recorder.Code != http.StatusOK {
 		t.Fatalf("default-mode invite = %d: %s", recorder.Code, recorder.Body.String())
 	}
@@ -118,7 +117,7 @@ func TestTheCentralMemberRoutesAppendOneMembershipEventPerChange(t *testing.T) {
 	if len(events) != 1 {
 		t.Fatalf("events after the invite = %+v, want one", events)
 	}
-	if e := events[0]; e.Action != "admin.access.project_membership" || e.Partition != strconv.Itoa(usersWriteProjectID) ||
+	if e := events[0]; e.Action != "admin.access.project_membership" || e.Partition != usersWriteProjectID.String() ||
 		e.Subject != fmt.Sprintf("user/%d", invitedID) || len(e.Before) != 0 || strings.Join(e.After, ",") != "editor" ||
 		!e.ActorIsMember || e.AdminRole || e.Bulk {
 		t.Fatalf("invite event = %+v", e)
@@ -160,7 +159,7 @@ func TestTheCentralMemberRoutesAppendOneMembershipEventPerChange(t *testing.T) {
 		}
 	}
 
-	report, err := securityaudit.Verify(context.Background(), pool, securityaudit.SourceOutbox, objectids.ProjectIDFromInt64(int64(usersWriteProjectID)), 1)
+	report, err := securityaudit.VerifyPartitionAcknowledging(context.Background(), pool, securityaudit.SourceOutbox, usersWriteProjectID.String(), 1, nil)
 	if err != nil || report.Break != nil || report.Checked != 4 {
 		t.Fatalf("verify = %+v, %v", report, err)
 	}
@@ -172,7 +171,7 @@ func TestAFailedAppendFailsTheCentralMemberWrite(t *testing.T) {
 	prepareUsersWriteFixture(t, pool)
 	router := usersWriteRouter(eliteacore.NewHandler(pool, eliteacore.WithPermissionResolver(superAdminCaller{}),
 		eliteacore.WithAccessAuditAppender(securityaudit.FailingAppender{Err: errors.New("injected append failure")})))
-	central := fmt.Sprintf("/admin/users/administration/%d", usersWriteProjectID)
+	central := fmt.Sprintf("/admin/users/administration/%s", usersWriteProjectID)
 	const member = "e2e-member@autotest.local"
 	memberID := accountID(t, pool, member)
 

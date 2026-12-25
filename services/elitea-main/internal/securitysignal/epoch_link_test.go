@@ -103,8 +103,8 @@ func TestLinkSignedBytesDifferPerField(t *testing.T) {
 // linkRow is the chained form of a link that closes epoch-1 of partition 17.
 func linkRow(t *testing.T, signer LinkSigner, epoch int64, mutate func(*LinkCanonical)) []byte {
 	t.Helper()
-	link, _ := buildEpochLink(signer, "17", epoch-1, epoch, testPrevHash(), 1234)
-	raw, _, err := linkCanonical("17", epoch, time.Date(2026, 12, 4, 0, 0, 0, 0, time.UTC), link)
+	link, _ := buildEpochLink(signer, "00000000-0000-0000-0000-000000000017", epoch-1, epoch, testPrevHash(), 1234)
+	raw, _, err := linkCanonical("00000000-0000-0000-0000-000000000017", epoch, time.Date(2026, 12, 4, 0, 0, 0, 0, time.UTC), link)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -125,7 +125,7 @@ func linkRow(t *testing.T, signer LinkSigner, epoch int64, mutate func(*LinkCano
 
 func TestCheckLinkSignedVerifies(t *testing.T) {
 	key := newTestLinkKey("k1", 7)
-	v := CheckLink(linkRow(t, key, 4, nil), "17", 4, key)
+	v := CheckLink(linkRow(t, key, 4, nil), "00000000-0000-0000-0000-000000000017", 4, key)
 	if v.Reason != "" || v.Status != LinkSigned || v.PrevHash != testPrevHash() || v.Link.PrevLength != 1234 {
 		t.Fatalf("signed link: %+v", v)
 	}
@@ -179,7 +179,7 @@ func TestCheckLinkForgeries(t *testing.T) {
 	}
 	for name, c := range cases {
 		t.Run(name, func(t *testing.T) {
-			v := CheckLink(c.row, "17", 4, c.keys)
+			v := CheckLink(c.row, "00000000-0000-0000-0000-000000000017", 4, c.keys)
 			if v.Reason != c.reason || v.Status != c.status {
 				t.Fatalf("got reason %q status %q, want %q %q", v.Reason, v.Status, c.reason, c.status)
 			}
@@ -256,12 +256,12 @@ func TestCompareLink(t *testing.T) {
 // event id in advance and make the rotation fail on the unique event id.
 func TestEpochLinkEventIDIsRandom(t *testing.T) {
 	at := time.Date(2026, 12, 4, 0, 0, 0, 0, time.UTC)
-	link, _ := buildEpochLink(nil, "1", 1, 2, testPrevHash(), 3)
-	_, a, err := linkCanonical("1", 2, at, link)
+	link, _ := buildEpochLink(nil, "00000000-0000-0000-0000-000000000001", 1, 2, testPrevHash(), 3)
+	_, a, err := linkCanonical("00000000-0000-0000-0000-000000000001", 2, at, link)
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, b, _ := linkCanonical("1", 2, at, link)
+	_, b, _ := linkCanonical("00000000-0000-0000-0000-000000000001", 2, at, link)
 	if a == b {
 		t.Fatal("two links of one position got the same event id")
 	}

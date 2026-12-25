@@ -70,22 +70,17 @@ func TestTheRetiredBaseURLIsRefusedByName(t *testing.T) {
 	}
 }
 
-// The leading-zero rule. "007" parses to 7, so a caller could address one
-// project by several spellings — and the value reaches a permission resolver,
-// which would then be asked about a string the audit trail records differently
-// from the project it resolved.
+// One spelling per project: a lower-case GUID of 36 characters. The value
+// reaches a permission resolver, which would otherwise be asked about a string
+// the audit trail records differently from the project it resolved. A number,
+// an upper-case GUID and the nil GUID are no project.
 func TestValidProjectID(t *testing.T) {
-	for _, valid := range []string{"1", "42", "999999"} {
+	for _, valid := range []string{"00000000-0000-0000-0000-000000000001", "6f1c2b7e-8a9d-4c3e-9b1a-0d2e3f405162"} {
 		if !facade.ValidProjectID(valid) {
 			t.Errorf("%q was refused", valid)
 		}
 	}
-	// "0" is here, not above: the rule is a POSITIVE id, and project 0 does
-	// not exist. It survives the leading-zero branch (which exempts the bare
-	// string) only to be refused by the positivity check — a detail worth
-	// pinning, because a future "simplification" of that branch would let it
-	// through.
-	for _, invalid := range []string{"", "0", "007", "01", "-1", "1.0", "abc", " 1", "1 "} {
+	for _, invalid := range []string{"", "0", "1", "42", "007", "-1", "abc", " 1", "00000000-0000-0000-0000-000000000000", "6F1C2B7E-8A9D-4C3E-9B1A-0D2E3F405162", " 6f1c2b7e-8a9d-4c3e-9b1a-0d2e3f405162", "6f1c2b7e8a9d4c3e9b1a0d2e3f405162"} {
 		if facade.ValidProjectID(invalid) {
 			t.Errorf("%q was accepted", invalid)
 		}

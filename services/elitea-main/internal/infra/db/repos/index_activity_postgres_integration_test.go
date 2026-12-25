@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"strings"
 	"testing"
 	"time"
@@ -13,6 +14,7 @@ import (
 	outputapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/output"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/credentialgovernance/profile"
 	runtimedomain "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/runtime"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/dbtest"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -46,7 +48,7 @@ func TestPostgresCurrentIndexActivityPreservesOrderedStepsAndTenantIsolation(t *
 	if err != nil || !admitted.Created {
 		t.Fatalf("admit index execution: outcome=%+v err=%v", admitted, err)
 	}
-	seedCurrentActivityConversation(t, pool, 1, request.ClientStreamID, 7, int(request.ToolkitID))
+	seedCurrentActivityConversation(t, pool, 1, request.ClientStreamID, 7, request.ToolkitID)
 
 	results, err := NewIndexIngestResultsRepository(pool, IndexIngestOutputPolicy{
 		LimitsRevision:    dispatchPolicy.LimitsRevision,
@@ -123,15 +125,15 @@ func TestPostgresCurrentIndexActivityPreservesOrderedStepsAndTenantIsolation(t *
 		if index == 0 {
 			var groupCount, traceCount int
 			if err := pool.QueryRow(t.Context(), `
-SELECT (SELECT count(*) FROM p_1.chat_message_group),
-       (SELECT count(*) FROM p_1.chat_message_trace_step)`).Scan(&groupCount, &traceCount); err != nil {
+SELECT (SELECT count(*) FROM p_00000000000000000000000000000001.chat_message_group),
+       (SELECT count(*) FROM p_00000000000000000000000000000001.chat_message_trace_step)`).Scan(&groupCount, &traceCount); err != nil {
 				t.Fatal(err)
 			}
 			var attrs []byte
 			if err := pool.QueryRow(t.Context(), `
 SELECT trace.attrs
-FROM p_1.chat_message_trace_step AS trace
-JOIN p_1.chat_message_group AS message_group
+FROM p_00000000000000000000000000000001.chat_message_trace_step AS trace
+JOIN p_00000000000000000000000000000001.chat_message_group AS message_group
   ON message_group.id = trace.message_group_id
 WHERE message_group.uuid = $1
   AND trace.kind = 'tool_call'`, request.ClientMessageID).Scan(&attrs); err != nil {
@@ -161,12 +163,12 @@ WHERE message_group.uuid = $1
 	// ordered SSE deltas remain in replay, while reload shows the latest state
 	// for the one SDK run exactly as elitea_core trace_step_writer does.
 	assertCurrentActivityProjection(
-		t, pool, "p_1", request.ClientMessageID, 1, "130 files processed",
+		t, pool, "p_00000000000000000000000000000001", request.ClientMessageID, 1, "130 files processed",
 		base.Add(13*time.Millisecond), "Successfully indexed 130 files.",
 	)
-	assertCurrentActivityUIReloadFixture(t, pool, "p_1", request.ClientMessageID)
+	assertCurrentActivityUIReloadFixture(t, pool, "p_00000000000000000000000000000001", request.ClientMessageID)
 	var otherTenantGroups int
-	if err := pool.QueryRow(t.Context(), `SELECT count(*) FROM p_2.chat_message_group`).Scan(&otherTenantGroups); err != nil {
+	if err := pool.QueryRow(t.Context(), `SELECT count(*) FROM p_00000000000000000000000000000002.chat_message_group`).Scan(&otherTenantGroups); err != nil {
 		t.Fatal(err)
 	}
 	if otherTenantGroups != 0 {
@@ -175,15 +177,15 @@ WHERE message_group.uuid = $1
 
 	requestTwo := postgresIndexSubmitRequest("activity-project-2", "activity-project-2")
 	requestTwo.Identity.TenantID = "tenant-postgres-2"
-	requestTwo.Identity.ResourceProjectID = "2"
-	requestTwo.Identity.ProjectionProjectID = "2"
+	requestTwo.Identity.ResourceProjectID = objectids.ProjectIDFromTestNumber(2).String()
+	requestTwo.Identity.ProjectionProjectID = objectids.ProjectIDFromTestNumber(2).String()
 	requestTwo.ClientStreamID = "10000000-0000-4000-8000-000000000002"
 	requestTwo.ClientMessageID = "20000000-0000-4000-8000-000000000002"
 	admittedTwo, err := newPostgresIndexAdmissionService(t, jobs, "activity-project-2").Submit(t.Context(), requestTwo)
 	if err != nil || !admittedTwo.Created {
 		t.Fatalf("admit project-2 index execution: outcome=%+v err=%v", admittedTwo, err)
 	}
-	seedCurrentActivityConversation(t, pool, 2, requestTwo.ClientStreamID, 7, int(requestTwo.ToolkitID))
+	seedCurrentActivityConversation(t, pool, 2, requestTwo.ClientStreamID, 7, requestTwo.ToolkitID)
 	expectedTwo, err := results.ExpectedIndexIngest(t.Context(), admittedTwo.ExecutionID, 1)
 	if err != nil {
 		t.Fatal(err)
@@ -224,10 +226,10 @@ WHERE event_id = $1`, malformed.EventID).Scan(&malformedReplay); err != nil {
 		t.Fatal(err)
 	}
 	var p1Groups, p2Groups int
-	if err := pool.QueryRow(t.Context(), `SELECT count(*) FROM p_1.chat_message_group`).Scan(&p1Groups); err != nil {
+	if err := pool.QueryRow(t.Context(), `SELECT count(*) FROM p_00000000000000000000000000000001.chat_message_group`).Scan(&p1Groups); err != nil {
 		t.Fatal(err)
 	}
-	if err := pool.QueryRow(t.Context(), `SELECT count(*) FROM p_2.chat_message_group`).Scan(&p2Groups); err != nil {
+	if err := pool.QueryRow(t.Context(), `SELECT count(*) FROM p_00000000000000000000000000000002.chat_message_group`).Scan(&p2Groups); err != nil {
 		t.Fatal(err)
 	}
 	if p1Groups != 1 || p2Groups != 1 {
@@ -367,7 +369,7 @@ func assertCurrentActivityPostgresQueryBudget(
 			projector := &postgresCurrentIndexActivityProjector{}
 			started := time.Now()
 			for _, frame := range frames {
-				if err := projector.projectNodeEvent(t.Context(), executor, 1, frame); err != nil {
+				if err := projector.projectNodeEvent(t.Context(), executor, g7Project(1), frame); err != nil {
 					t.Fatalf("project budget event %d: %v", frame.Sequence, err)
 				}
 			}
@@ -504,82 +506,12 @@ func postgresCurrentActivityNodeFrameWithBrowserData(
 	}
 }
 
+// seedCurrentActivitySchemas adds project 2 beside the default project: it exists
+// to prove tenant isolation, and it holds the converted tenant tables as
+// every project does.
 func seedCurrentActivitySchemas(t *testing.T, pool *pgxpool.Pool) {
 	t.Helper()
-	if _, err := pool.Exec(t.Context(), `
-INSERT INTO centry.project (id, create_success, suspended)
-VALUES (2, TRUE, FALSE);
-CREATE SCHEMA p_2;`); err != nil {
-		t.Fatal(err)
-	}
-	// p_1 only: tenant/0123 (#287) now owns the chat tables, and
-	// newMigratedPostgresIntegrationPool gives a database that already holds the
-	// tenant history of project 1 before this seed runs — creating them again
-	// there is a duplicate relation.
-	// p_2 exists purely to prove tenant isolation and gets no tenant history, so
-	// it still needs the tables declared by hand. The two shapes differ slightly
-	// (p_2 keeps the deployed-legacy extras attachment_participant_id and
-	// folder_id, which no query in this repository reads); that difference is not
-	// what any assertion here turns on.
-	for _, projectID := range []int64{2} {
-		schema := pgx.Identifier{fmt.Sprintf("p_%d", projectID)}.Sanitize()
-		if _, err := pool.Exec(t.Context(), fmt.Sprintf(`
-CREATE TABLE %s.chat_conversations (
-    id SERIAL PRIMARY KEY, uuid UUID NOT NULL UNIQUE, name VARCHAR,
-    is_private BOOLEAN NOT NULL DEFAULT TRUE, author_id INTEGER NOT NULL,
-    meta JSONB NOT NULL DEFAULT '{}'::jsonb, source VARCHAR NOT NULL,
-    instructions VARCHAR, attachment_participant_id INTEGER, folder_id INTEGER,
-    created_at TIMESTAMP NOT NULL DEFAULT now(), updated_at TIMESTAMP
-);
-CREATE TABLE %s.chat_participants (
-    id SERIAL PRIMARY KEY, uuid UUID NOT NULL UNIQUE, entity_name VARCHAR NOT NULL,
-    entity_meta JSONB NOT NULL DEFAULT '{}'::jsonb, meta JSON NOT NULL DEFAULT '{}'::json
-);
-CREATE TABLE %s.chat_participant_mapping (
-    id SERIAL PRIMARY KEY, conversation_id INTEGER NOT NULL REFERENCES %s.chat_conversations(id),
-    participant_id INTEGER NOT NULL REFERENCES %s.chat_participants(id),
-    entity_settings JSONB NOT NULL DEFAULT '{}'::jsonb,
-    created_at TIMESTAMP NOT NULL DEFAULT now(), updated_at TIMESTAMP,
-    UNIQUE (participant_id, conversation_id)
-);
-CREATE TABLE %s.chat_message_group (
-    id SERIAL PRIMARY KEY, uuid UUID NOT NULL UNIQUE,
-    author_participant_id INTEGER NOT NULL REFERENCES %s.chat_participants(id),
-    conversation_id INTEGER NOT NULL REFERENCES %s.chat_conversations(id),
-    sent_to_id INTEGER, reply_to_id INTEGER REFERENCES %s.chat_message_group(id) ON DELETE SET NULL,
-    meta JSONB NOT NULL DEFAULT '{}'::jsonb, is_streaming BOOLEAN NOT NULL DEFAULT FALSE,
-    created_at TIMESTAMP NOT NULL DEFAULT now(), updated_at TIMESTAMP, task_id VARCHAR
-);
-CREATE TABLE %s.chat_message_items (
-    id SERIAL PRIMARY KEY, uuid UUID NOT NULL UNIQUE, item_type VARCHAR NOT NULL,
-    order_index INTEGER NOT NULL, meta JSONB NOT NULL DEFAULT '{}'::jsonb,
-    created_at TIMESTAMP NOT NULL DEFAULT now(), updated_at TIMESTAMP,
-    message_group_id INTEGER NOT NULL REFERENCES %s.chat_message_group(id) ON DELETE CASCADE
-);
-CREATE TABLE %s.chat_messages_text (
-    id INTEGER PRIMARY KEY REFERENCES %s.chat_message_items(id) ON DELETE CASCADE,
-    content TEXT NOT NULL
-);
-CREATE TABLE %s.chat_message_trace_step (
-    id BIGSERIAL PRIMARY KEY,
-    message_group_id INTEGER NOT NULL REFERENCES %s.chat_message_group(id) ON DELETE CASCADE,
-    kind TEXT NOT NULL, run_id TEXT, parent_agent_name TEXT, parent_agent_call_id TEXT,
-    started_at TIMESTAMPTZ, finished_at TIMESTAMPTZ, is_error BOOLEAN NOT NULL DEFAULT FALSE,
-    has_visible_content BOOLEAN NOT NULL DEFAULT TRUE, tool_name TEXT, tool_inputs JSONB,
-    tool_output TEXT, finish_reason TEXT, step_type TEXT, text TEXT, thinking TEXT,
-    model_name TEXT, attrs JSONB NOT NULL DEFAULT '{}'::jsonb
-);`,
-			schema,
-			schema,
-			schema, schema, schema,
-			schema, schema, schema, schema,
-			schema, schema,
-			schema, schema,
-			schema, schema,
-		)); err != nil {
-			t.Fatal(err)
-		}
-	}
+	dbtest.On(pool).CreateProject(t, objectids.ProjectIDFromTestNumber(2), "project 2")
 }
 
 func seedCurrentActivityConversation(
@@ -588,26 +520,26 @@ func seedCurrentActivityConversation(
 	projectID int64,
 	conversationUUID string,
 	actorID int64,
-	toolkitID int,
+	toolkitID objectids.ToolkitID,
 ) {
 	t.Helper()
-	schema := pgx.Identifier{fmt.Sprintf("p_%d", projectID)}.Sanitize()
+	schema := pgx.Identifier{g7Schema(uint64(projectID))}.Sanitize()
 	if _, err := pool.Exec(t.Context(), fmt.Sprintf(`
 WITH conversation AS (
-    INSERT INTO %s.chat_conversations (uuid, name, author_id, source, created_at)
-    VALUES ($1, 'activity', $2, 'toolkit', now() AT TIME ZONE 'UTC')
+    INSERT INTO %s.chat_conversations (id, name, author_id, source, created_at)
+    VALUES ($1::uuid, 'activity', $2, 'toolkit', now() AT TIME ZONE 'UTC')
     RETURNING id
 ),
 participant AS (
     INSERT INTO %s.chat_participants (uuid, entity_name, entity_meta)
     VALUES ('30000000-0000-4000-8000-000000000001', 'toolkit',
-            jsonb_build_object('id', $3::integer, 'project_id', $4::integer))
+            jsonb_build_object('id', $3::text, 'project_id', $4::text))
     RETURNING id
 )
 INSERT INTO %s.chat_participant_mapping (conversation_id, participant_id, created_at)
 SELECT conversation.id, participant.id, now() AT TIME ZONE 'UTC'
 FROM conversation, participant`, schema, schema, schema),
-		conversationUUID, actorID, toolkitID, projectID,
+		conversationUUID, actorID, toolkitID.String(), g7Project(uint64(projectID)).String(),
 	); err != nil {
 		t.Fatal(err)
 	}

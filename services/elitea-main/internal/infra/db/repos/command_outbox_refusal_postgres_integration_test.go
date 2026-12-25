@@ -3,6 +3,7 @@ package repos
 import (
 	"context"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"testing"
 	"time"
 
@@ -120,7 +121,7 @@ func TestPostgresDispatchRefusalSettlesTheAgentAnswer(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer func() { _ = tx.Rollback(context.Background()) }()
-	if err := tenant.BindProject(t.Context(), tx, tenant.Project{ID: 1}); err != nil {
+	if err := tenant.BindProject(t.Context(), tx, tenant.Project{ID: objectids.ProjectIDFromTestNumber(1)}); err != nil {
 		t.Fatal(err)
 	}
 	responseMessageID := insertPostgresCurrentApplicationTurn(t, sqlcgen.New(tx),
@@ -148,9 +149,9 @@ INSERT INTO elitea_runtime.command_outbox (
 	}
 	var isStreaming bool
 	var isError, errorText, errorCode *string
-	if err := pool.QueryRow(t.Context(), `
+	if err := pool.QueryRow(t.Context(), tq(`
 SELECT is_streaming, meta ->> 'is_error', meta ->> 'error', meta ->> 'error_code'
-FROM p_1.chat_message_group WHERE uuid = $1`, responseMessageID).Scan(&isStreaming, &isError, &errorText, &errorCode); err != nil {
+FROM p_00000000000000000000000000000001.chat_message_group WHERE uuid = $1`), responseMessageID).Scan(&isStreaming, &isError, &errorText, &errorCode); err != nil {
 		t.Fatal(err)
 	}
 	if isStreaming || isError == nil || *isError != "true" || errorText == nil || *errorText != refusalTestMessage ||

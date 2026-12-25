@@ -17,6 +17,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"os"
 	"strings"
 	"testing"
@@ -80,9 +81,9 @@ func TestPostgresNaiveChatTimestampsAreUTCWallClock(t *testing.T) {
 	// A message group bumps its conversation's updated_at (tenant/0145's
 	// trigger, rewritten by tenant/0150).
 	if _, err := pool.Exec(ctx, `
-INSERT INTO p_1.chat_message_group (uuid, author_participant_id, conversation_id, meta, is_streaming, created_at)
+INSERT INTO p_00000000000000000000000000000001.chat_message_group (uuid, author_participant_id, conversation_id, meta, is_streaming, created_at)
 SELECT gen_random_uuid(), m.participant_id, m.conversation_id, '{}'::jsonb, FALSE, now() AT TIME ZONE 'UTC'
-FROM p_1.chat_participant_mapping m WHERE m.conversation_id = $1::integer LIMIT 1`, conversation.ID); err != nil {
+FROM p_00000000000000000000000000000001.chat_participant_mapping m WHERE m.conversation_id = $1::uuid LIMIT 1`, conversation.ID); err != nil {
 		t.Fatalf("insert message group: %v", err)
 	}
 	after := time.Now().UTC()
@@ -92,10 +93,10 @@ FROM p_1.chat_participant_mapping m WHERE m.conversation_id = $1::integer LIMIT 
 		query string
 		id    string
 	}{
-		{"chat_conversations.created_at", `SELECT created_at FROM p_1.chat_conversations WHERE id = $1::integer`, conversation.ID},
-		{"chat_conversations.updated_at", `SELECT updated_at FROM p_1.chat_conversations WHERE id = $1::integer`, conversation.ID},
-		{"chat_participant_mapping.created_at", `SELECT min(created_at) FROM p_1.chat_participant_mapping WHERE conversation_id = $1::integer`, conversation.ID},
-		{"chat_conversation_folders.created_at", `SELECT created_at FROM p_1.chat_conversation_folders WHERE id = $1::integer`, folder.ID},
+		{"chat_conversations.created_at", `SELECT created_at FROM p_00000000000000000000000000000001.chat_conversations WHERE id = $1::uuid`, conversation.ID},
+		{"chat_conversations.updated_at", `SELECT updated_at FROM p_00000000000000000000000000000001.chat_conversations WHERE id = $1::uuid`, conversation.ID},
+		{"chat_participant_mapping.created_at", `SELECT min(created_at) FROM p_00000000000000000000000000000001.chat_participant_mapping WHERE conversation_id = $1::uuid`, conversation.ID},
+		{"chat_conversation_folders.created_at", `SELECT created_at FROM p_00000000000000000000000000000001.chat_conversation_folders WHERE id = $1::int`, folder.ID},
 	}
 	for _, stamp := range stamps {
 		name := stamp.name
@@ -152,9 +153,9 @@ func TestPostgresNamedNaiveWritersStoreTheUTCWallClock(t *testing.T) {
 	}
 	var groupID int64
 	if err := pool.QueryRow(ctx, `
-INSERT INTO p_1.chat_message_group (uuid, author_participant_id, conversation_id, meta, is_streaming, created_at)
+INSERT INTO p_00000000000000000000000000000001.chat_message_group (uuid, author_participant_id, conversation_id, meta, is_streaming, created_at)
 SELECT gen_random_uuid(), m.participant_id, m.conversation_id, '{}'::jsonb, TRUE, now() AT TIME ZONE 'UTC'
-FROM p_1.chat_participant_mapping m WHERE m.conversation_id = $1::integer LIMIT 1
+FROM p_00000000000000000000000000000001.chat_participant_mapping m WHERE m.conversation_id = $1::uuid LIMIT 1
 RETURNING id`, conversation.ID).Scan(&groupID); err != nil {
 		t.Fatalf("seed message group: %v", err)
 	}
@@ -165,28 +166,28 @@ RETURNING id`, conversation.ID).Scan(&groupID); err != nil {
 			name: "agent_skills.go persistCurrentAgentTraceInvokedSkills -> chat_message_group.updated_at",
 			write: func(t *testing.T, ctx context.Context, pool *pgxpool.Pool, groupID int64) {
 				withoutNaiveClockProbe(t, ctx, pool, func(tx pgx.Tx) error {
-					return persistCurrentAgentTraceInvokedSkills(ctx, pgxExecutor{queryer: tx}, "p_1", groupID,
-						json.RawMessage(`[{"skill_id":1,"name":"naive-utc-skill"}]`))
+					return persistCurrentAgentTraceInvokedSkills(ctx, pgxExecutor{queryer: tx}, "p_00000000000000000000000000000001", groupID,
+						json.RawMessage(`[{"skill_id":"00000000-0000-0000-0000-000000000001","name":"naive-utc-skill"}]`))
 				})
 			},
-			read: `SELECT updated_at FROM p_1.chat_message_group WHERE id = $1`,
+			read: `SELECT updated_at FROM p_00000000000000000000000000000001.chat_message_group WHERE id = $1`,
 		},
 		{
 			name: "agent_stream_text.go appendCurrentAgentProvisionalText -> chat_message_items.created_at",
 			write: func(t *testing.T, ctx context.Context, pool *pgxpool.Pool, groupID int64) {
 				withoutNaiveClockProbe(t, ctx, pool, func(tx pgx.Tx) error {
-					return appendCurrentAgentProvisionalText(ctx, pgxExecutor{queryer: tx}, "p_1", groupID,
+					return appendCurrentAgentProvisionalText(ctx, pgxExecutor{queryer: tx}, "p_00000000000000000000000000000001", groupID,
 						"execution-naive-utc", 1, "streamed")
 				})
 			},
-			read: `SELECT max(created_at) FROM p_1.chat_message_items WHERE message_group_id = $1`,
+			read: `SELECT max(created_at) FROM p_00000000000000000000000000000001.chat_message_items WHERE message_group_id = $1`,
 		},
 		{
 			name: "chat_mention_notification.go WriteChatMentionNotifications -> notifications.created_at and updated_at",
 			write: func(t *testing.T, ctx context.Context, pool *pgxpool.Pool, _ int64) {
 				repo := NewChatMentionNotificationRepo(pool)
 				if err := repo.WriteChatMentionNotifications(ctx, []agentexecutionapp.MentionNotification{{
-					ProjectID: 1, UserID: mentionRecipient, ConversationUUID: conversation.UUID,
+					ProjectID: objectids.ProjectIDFromTestNumber(1), UserID: mentionRecipient, ConversationUUID: conversation.UUID,
 					MessageID: "naive-utc", SenderUserID: 1,
 				}}); err != nil {
 					t.Fatalf("write mention: %v", err)
@@ -245,7 +246,7 @@ func TestPostgresRuntimeOutputWritersStoreTheUTCWallClock(t *testing.T) {
 					BrowserData: browser,
 				}
 				withoutNaiveClockProbe(t, ctx, pool, func(tx pgx.Tx) error {
-					return projectNodeRecovery(ctx, pgxExecutor{queryer: tx}, 1, frame, claimID)
+					return projectNodeRecovery(ctx, pgxExecutor{queryer: tx}, objectids.ProjectIDFromTestNumber(1), frame, claimID)
 				})
 			},
 		},
@@ -253,7 +254,7 @@ func TestPostgresRuntimeOutputWritersStoreTheUTCWallClock(t *testing.T) {
 			name: "configuration_validation_results.go persistCurrentAgentRuntimeTerminal -> chat_message_group.updated_at",
 			write: func(t *testing.T, ctx context.Context, pool *pgxpool.Pool, execution naiveRuntimeExecution) {
 				withoutNaiveClockProbe(t, ctx, pool, func(tx pgx.Tx) error {
-					return persistCurrentAgentRuntimeTerminal(ctx, pgxExecutor{queryer: tx}, 1,
+					return persistCurrentAgentRuntimeTerminal(ctx, pgxExecutor{queryer: tx}, objectids.ProjectIDFromTestNumber(1),
 						executiondomain.AgentApplicationCapability,
 						outputRecord{ExecutionID: execution.executionID, Generation: 1},
 						"RUNTIME_FAILED", "The run failed.")
@@ -278,7 +279,7 @@ func TestPostgresRuntimeOutputWritersStoreTheUTCWallClock(t *testing.T) {
 				execution.clientGeneration, execution.executionID)
 			// Back-date the seeded stamp so a writer that left it alone fails too.
 			if _, err := pool.Exec(ctx, `
-UPDATE p_1.chat_message_group SET updated_at = (now() AT TIME ZONE 'UTC') - interval '2 days'
+UPDATE p_00000000000000000000000000000001.chat_message_group SET updated_at = (now() AT TIME ZONE 'UTC') - interval '2 days'
 WHERE uuid::text = $1`, execution.responseID); err != nil {
 				t.Fatal(err)
 			}
@@ -287,7 +288,7 @@ WHERE uuid::text = $1`, execution.responseID); err != nil {
 			testCase.write(t, ctx, pool, execution)
 			after := time.Now().UTC()
 			var stored *time.Time
-			if err := pool.QueryRow(ctx, `SELECT updated_at FROM p_1.chat_message_group WHERE uuid::text = $1`,
+			if err := pool.QueryRow(ctx, `SELECT updated_at FROM p_00000000000000000000000000000001.chat_message_group WHERE uuid::text = $1`,
 				execution.responseID).Scan(&stored); err != nil {
 				t.Fatalf("read back: %v", err)
 			}
@@ -346,7 +347,7 @@ func TestPostgresNaiveClockProbeRefusesASessionLocalStamp(t *testing.T) {
 	skipWhenSessionHasNoOffset(t, ctx, pool)
 	insert := func(name, value string) error {
 		_, err := pool.Exec(ctx, `
-INSERT INTO p_1.chat_conversations (uuid, name, author_id, source, created_at)
+INSERT INTO p_00000000000000000000000000000001.chat_conversations (id, name, author_id, source, created_at)
 VALUES (gen_random_uuid(), $1, 1, 'elitea', `+value+`)`, name)
 		return err
 	}

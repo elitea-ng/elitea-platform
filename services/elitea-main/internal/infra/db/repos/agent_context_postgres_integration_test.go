@@ -2,6 +2,7 @@ package repos
 
 import (
 	"encoding/json"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"testing"
 
 	outputapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/output"
@@ -25,7 +26,7 @@ func TestPostgresCurrentAgentContextSurvivesRefreshAndSettlesWithResponse(t *tes
 	projector := postgresCurrentAgentContextProjector{}
 	project := func(frame outputapp.NodeEventFrame) error {
 		return store.WithinTx(t.Context(), pgx.TxOptions{}, func(tx sqlExecutor) error {
-			return projector.projectAgentContext(t.Context(), tx, 1, frame)
+			return projector.projectAgentContext(t.Context(), tx, objectids.ProjectIDFromTestNumber(1), frame)
 		})
 	}
 	frame := currentAgentPartialFrame(admitted.ExecutionID, conversationID, responseID, clientGeneration, `{}`)
@@ -54,7 +55,7 @@ func TestPostgresCurrentAgentContextSurvivesRefreshAndSettlesWithResponse(t *tes
 	}
 	read := func() contextsettings.Status {
 		// A fresh reader uses only product read-model rows, never worker state.
-		state, err := NewConversationsRepo(pool).GetContextState(t.Context(), "1", conversationID)
+		state, err := NewConversationsRepo(pool).GetContextState(t.Context(), "00000000-0000-0000-0000-000000000001", conversationID)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -68,8 +69,8 @@ func TestPostgresCurrentAgentContextSurvivesRefreshAndSettlesWithResponse(t *tes
 	// (ADR-0050 decision 9b2); a provider reading keeps it.
 	requestStarted := func() string {
 		var started *string
-		if err := pool.QueryRow(t.Context(), `SELECT meta ->> 'runtime_request_started_at'
-FROM p_1.chat_message_group WHERE uuid::text = $1`, responseID).Scan(&started); err != nil {
+		if err := pool.QueryRow(t.Context(), tq(`SELECT meta ->> 'runtime_request_started_at'
+FROM p_00000000000000000000000000000001.chat_message_group WHERE uuid::text = $1`), responseID).Scan(&started); err != nil {
 			t.Fatal(err)
 		}
 		if started == nil {
@@ -123,7 +124,7 @@ FROM p_1.chat_message_group WHERE uuid::text = $1`, responseID).Scan(&started); 
 	// A terminal failure leaves the truthful pre-compaction estimate, but no
 	// longer claims that compaction is running after refresh.
 	err = store.WithinTx(t.Context(), pgx.TxOptions{}, func(tx sqlExecutor) error {
-		return persistCurrentAgentRuntimeTerminal(t.Context(), tx, 1, executiondomain.AgentApplicationCapability,
+		return persistCurrentAgentRuntimeTerminal(t.Context(), tx, objectids.ProjectIDFromTestNumber(1), executiondomain.AgentApplicationCapability,
 			outputRecord{ExecutionID: admitted.ExecutionID, Generation: 1}, "INTERNAL", "The runtime operation failed.")
 	})
 	if err != nil {
@@ -135,7 +136,7 @@ FROM p_1.chat_message_group WHERE uuid::text = $1`, responseID).Scan(&started); 
 	}
 	// Regeneration changes the immutable client generation: the old meter must
 	// disappear until the new run has measured its own prepared request.
-	_, err = pool.Exec(t.Context(), `UPDATE p_1.chat_message_group SET meta=jsonb_set(meta, '{execution_generation}', '"replacement"') WHERE uuid::text=$1`, responseID)
+	_, err = pool.Exec(t.Context(), tq(`UPDATE p_00000000000000000000000000000001.chat_message_group SET meta=jsonb_set(meta, '{execution_generation}', '"replacement"') WHERE uuid::text=$1`), responseID)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -143,15 +144,15 @@ FROM p_1.chat_message_group WHERE uuid::text = $1`, responseID).Scan(&started); 
 		t.Fatal("regeneration inherited stale occupancy")
 	}
 	// The newest unmeasured response must not fall back to the previous turn.
-	_, err = pool.Exec(t.Context(), `
-UPDATE p_1.chat_message_group SET meta=jsonb_set(meta, '{execution_generation}', to_jsonb($2::text)) WHERE uuid::text=$1`, responseID, clientGeneration)
+	_, err = pool.Exec(t.Context(), tq(`
+UPDATE p_00000000000000000000000000000001.chat_message_group SET meta=jsonb_set(meta, '{execution_generation}', to_jsonb($2::text)) WHERE uuid::text=$1`), responseID, clientGeneration)
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, err = pool.Exec(t.Context(), `
-INSERT INTO p_1.chat_message_group (uuid,author_participant_id,conversation_id,meta,is_streaming,task_id,created_at)
+	_, err = pool.Exec(t.Context(), tq(`
+INSERT INTO p_00000000000000000000000000000001.chat_message_group (uuid,author_participant_id,conversation_id,meta,is_streaming,task_id,created_at)
 SELECT gen_random_uuid(),author_participant_id,conversation_id,'{}'::jsonb,FALSE,'new-unmeasured-run',(CURRENT_TIMESTAMP AT TIME ZONE 'UTC')+interval '1 minute'
-FROM p_1.chat_message_group WHERE uuid::text=$1`, responseID)
+FROM p_00000000000000000000000000000001.chat_message_group WHERE uuid::text=$1`), responseID)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -159,7 +160,7 @@ FROM p_1.chat_message_group WHERE uuid::text=$1`, responseID)
 		t.Fatal("new response borrowed previous occupancy")
 	}
 	// When that older response is the active one, it owns the displayed meter.
-	_, err = pool.Exec(t.Context(), `UPDATE p_1.chat_message_group SET is_streaming=TRUE WHERE uuid::text=$1`, responseID)
+	_, err = pool.Exec(t.Context(), tq(`UPDATE p_00000000000000000000000000000001.chat_message_group SET is_streaming=TRUE WHERE uuid::text=$1`), responseID)
 	if err != nil {
 		t.Fatal(err)
 	}

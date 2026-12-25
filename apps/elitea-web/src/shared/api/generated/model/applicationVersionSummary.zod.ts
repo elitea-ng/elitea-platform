@@ -45,9 +45,7 @@ import { VersionMeta } from "./versionMeta.zod";
 
 export const ApplicationVersionSummary = zod
   .object({
-    id: zod
-      .string()
-      .describe("Numeric id serialized as string (strconv.Itoa)."),
+    id: zod.uuid().describe("Numeric id serialized as string (strconv.Itoa)."),
     name: zod.string(),
     status: zod.string(),
     agent_type: zod

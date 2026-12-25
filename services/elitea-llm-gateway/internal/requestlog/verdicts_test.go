@@ -34,10 +34,10 @@ func TestWriteBatchWritesGuardrailVerdictsAfterTheLogRows(t *testing.T) {
 	db := &recordingExecer{}
 	store := NewStore(db)
 	err := store.WriteBatch(context.Background(), []Record{{
-		ProjectID: "42", ExecutionID: "exec-1", Route: "/llm/v1/chat/completions",
+		ProjectID: "00000000-0000-0000-0000-000000000042", ExecutionID: "exec-1", Route: "/llm/v1/chat/completions",
 		Guardrails: []guardrail.Verdict{{Stage: "output", Row: "r", Detector: "secrets", DetectorType: "secrets",
 			Action: "mask", Outcome: "masked", FailMode: "closed", Labels: []string{"github-token"}, Findings: 1, MaxScore: 1, Runs: 2}},
-	}, {ProjectID: "42"}})
+	}, {ProjectID: "00000000-0000-0000-0000-000000000042"}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -55,7 +55,7 @@ func TestWriteBatchWritesGuardrailVerdictsAfterTheLogRows(t *testing.T) {
 
 func TestWriteBatchWithoutVerdictsWritesNoVerdictStatement(t *testing.T) {
 	db := &recordingExecer{}
-	if err := NewStore(db).WriteBatch(context.Background(), []Record{{ProjectID: "1"}}); err != nil {
+	if err := NewStore(db).WriteBatch(context.Background(), []Record{{ProjectID: "00000000-0000-0000-0000-000000000001"}}); err != nil {
 		t.Fatal(err)
 	}
 	if len(db.statements) != 1 {
@@ -66,7 +66,7 @@ func TestWriteBatchWithoutVerdictsWritesNoVerdictStatement(t *testing.T) {
 func TestMissingVerdictTableLatchesAndKeepsTheLogRows(t *testing.T) {
 	db := &recordingExecer{fail: map[string]error{"guardrail_verdicts": &pgconn.PgError{Code: "42P01"}}}
 	store := quickStore(db)
-	rec := []Record{{ProjectID: "1", Guardrails: []guardrail.Verdict{{Outcome: "pass"}}}}
+	rec := []Record{{ProjectID: "00000000-0000-0000-0000-000000000001", Guardrails: []guardrail.Verdict{{Outcome: "pass"}}}}
 	if err := store.WriteBatch(context.Background(), rec); err != nil {
 		t.Fatalf("a missing verdict table failed the batch: %v", err)
 	}
@@ -168,7 +168,7 @@ func TestPruneStopsAtItsCaps(t *testing.T) {
 func TestVerdictWriteFailureDoesNotFailTheLogBatch(t *testing.T) {
 	db := &recordingExecer{fail: map[string]error{"guardrail_verdicts": errors.New("connection reset")}}
 	before := VerdictWriteFailures()
-	rec := []Record{{ProjectID: "1", Guardrails: []guardrail.Verdict{{Outcome: "pass"}, {Outcome: "masked"}}}}
+	rec := []Record{{ProjectID: "00000000-0000-0000-0000-000000000001", Guardrails: []guardrail.Verdict{{Outcome: "pass"}, {Outcome: "masked"}}}}
 	store := quickStore(db)
 	if err := store.WriteBatch(context.Background(), rec); err != nil {
 		t.Fatalf("a verdict write failure failed the request log batch: %v", err)
@@ -250,7 +250,7 @@ func verdictRecord(n int) Record {
 	for i := range verdicts {
 		verdicts[i] = guardrail.Verdict{Stage: "input", Row: "r", Detector: "d", Outcome: "flagged", Findings: i}
 	}
-	return Record{ProjectID: "1", Guardrails: verdicts}
+	return Record{ProjectID: "00000000-0000-0000-0000-000000000001", Guardrails: verdicts}
 }
 
 func TestVerdictsAreWrittenOnTheRetryAfterAFailedInsert(t *testing.T) {

@@ -1,3 +1,4 @@
+use elitea_object_ids::ProjectId;
 use std::collections::BTreeMap;
 use std::io::{self, Write};
 use std::sync::{Arc, Mutex};
@@ -98,7 +99,7 @@ fn summary_model_admission_keeps_limits_separate_and_rejects_authored_controls()
         });
         let snapshot = SummaryModelSnapshot {
             llm_settings: object(
-                json!({"model_name":"summary-model","model_project_id":17,"max_tokens":1024,"openai_compatible":true}),
+                json!({"model_name":"summary-model","model_project_id": "00000000-0000-0000-0000-000000000017","max_tokens":1024,"openai_compatible":true}),
             ),
             model_context_limits: ModelContextLimits {
                 context_window_tokens: 32_000,
@@ -143,7 +144,7 @@ fn an_unadmittable_subagent_model_is_dropped_not_the_turn() {
     use super::request::{ModelContextLimits, SubAgentPolicy, SummaryModelSnapshot};
     let model = |name: &str, max_tokens: u32| SummaryModelSnapshot {
         llm_settings: object(json!({
-            "model_name": name, "model_project_id": 3, "max_tokens": max_tokens,
+            "model_name": name, "model_project_id": "00000000-0000-0000-0000-000000000003", "max_tokens": max_tokens,
             "openai_compatible": true,
         })),
         model_context_limits: ModelContextLimits {
@@ -178,8 +179,8 @@ pub(crate) fn ordinary_request(kind: AgentExecutionKind) -> AgentExecutionReques
         AgentExecutionKind::Application => (
             object(json!({"kwargs": {"openai_compatible": true}})),
             object(json!({
-                "id": 11,
-                "version_id": 22,
+                "id": "00000000-0000-0000-0000-000000000011",
+                "version_id": "00000000-0000-0000-0000-000000000022",
                 "variables": [],
                 "version_details": {
                     "agent_type": "agent",
@@ -188,7 +189,7 @@ pub(crate) fn ordinary_request(kind: AgentExecutionKind) -> AgentExecutionReques
                     "tools": [],
                     "llm_settings": {
                         "model_name": "fixture-model",
-                        "model_project_id": 17,
+                        "model_project_id": "00000000-0000-0000-0000-000000000017",
                         "max_tokens": 4096,
                         "reasoning_effort": "medium",
                         "temperature": null,
@@ -201,7 +202,7 @@ pub(crate) fn ordinary_request(kind: AgentExecutionKind) -> AgentExecutionReques
             object(json!({
                 "kwargs": {
                     "model": "fixture-model",
-                    "model_project_id": 17,
+                    "model_project_id": "00000000-0000-0000-0000-000000000017",
                     "max_tokens": 2048,
                     "reasoning_effort": null,
                     "temperature": 0.7,
@@ -309,7 +310,10 @@ fn application_and_adhoc_ordinary_profiles_normalize_current_main_model_contract
         application.model_provider(),
         OrdinaryModelProvider::OpenAiChat
     );
-    assert_eq!(application.model_project_id(), 17);
+    assert_eq!(
+        application.model_project_id(),
+        ProjectId::from_test_number(17)
+    );
     assert_eq!(application.max_tokens(), Some(4096));
     assert_eq!(
         application.reasoning_effort(),
@@ -322,7 +326,7 @@ fn application_and_adhoc_ordinary_profiles_normalize_current_main_model_contract
     assert_eq!(adhoc.kind(), AgentExecutionKind::Adhoc);
     assert_eq!(adhoc.model_name(), "fixture-model");
     assert_eq!(adhoc.model_provider(), OrdinaryModelProvider::OpenAiChat);
-    assert_eq!(adhoc.model_project_id(), 17);
+    assert_eq!(adhoc.model_project_id(), ProjectId::from_test_number(17));
     assert_eq!(adhoc.max_tokens(), Some(2048));
     assert_eq!(adhoc.reasoning_effort(), None);
     assert_eq!(adhoc.temperature(), Some(0.7));
@@ -1091,7 +1095,10 @@ fn credential_redemption_is_unreachable_until_the_profile_is_admitted() {
     .admit_llm_agent(&empty_tool_policy())
     .expect("admitted assembly");
     assert_eq!(admitted.request().kind, AgentExecutionKind::Application);
-    assert_eq!(admitted.profile().model_project_id(), 17);
+    assert_eq!(
+        admitted.profile().model_project_id(),
+        ProjectId::from_test_number(17)
+    );
 
     let mut unsupported = ordinary_request(AgentExecutionKind::Application);
     unsupported.payload.tools.push(json!({"type": "github"}));
@@ -1597,7 +1604,7 @@ fn nested_profiles_inherit_policy_and_recompute_their_own_model_capacity() {
         for agent_type in ["agent", "pipeline"] {
             let child = object(json!({
                 "agent_type":agent_type,"instructions":"Child task instructions.","tools":[],"meta":{},
-                "llm_settings":{"model_name":"smaller-child","model_project_id":17,"max_tokens":2048,"openai_compatible":true},
+                "llm_settings":{"model_name":"smaller-child","model_project_id": "00000000-0000-0000-0000-000000000017","max_tokens":2048,"openai_compatible":true},
                 "model_context_limits":{"context_window_tokens":100_000,"max_output_tokens":16_000,"context_window_fallback":false,"max_output_fallback":false,"max_input_tokens":null}
             }));
             let child = if agent_type == "agent" {
@@ -2366,7 +2373,7 @@ fn trusted_skill_model_override_reconciles_model_provider() {
         models: vec![super::request::SummaryModelSnapshot {
             llm_settings: object(json!({
                 "model_name": "claude-3-7-sonnet",
-                "model_project_id": 99,
+                "model_project_id": "00000000-0000-0000-0000-000000000099",
                 "max_tokens": 2048,
                 "openai_compatible": false
             })),
@@ -2393,7 +2400,7 @@ fn trusted_skill_model_override_reconciles_model_provider() {
     let p3 = OrdinaryNoToolProfile::validate(&catalog_switch).expect("catalog switch valid");
     assert_eq!(p3.model_name(), "claude-3-7-sonnet");
     assert_eq!(p3.model_provider(), OrdinaryModelProvider::NativeAnthropic);
-    assert_eq!(p3.model_project_id(), 99);
+    assert_eq!(p3.model_project_id(), ProjectId::from_test_number(99));
 }
 
 /// #4229: Main freezes the catalogue's vision flag into the version, and the

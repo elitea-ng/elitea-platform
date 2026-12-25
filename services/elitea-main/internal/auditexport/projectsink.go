@@ -66,27 +66,50 @@ var (
 	projectSinkFormats = []string{FormatElitea, FormatOCSF}
 )
 
-// projectSinkNameRe is the form of a project sink's stored name.
-var projectSinkNameRe = regexp.MustCompile(`^p[0-9]+_`)
+// projectSinkNameRe is the form of a project sink's stored name: "p", the 32
+// hex digits of the project GUID, '_'. A sink of a project that was made
+// before the switch keeps the form of its time: "p", the project's old
+// number, '_'.
+var projectSinkNameRe = regexp.MustCompile(`^p(?:[0-9a-f]{32}|[0-9]+)_`)
 
 // IsProjectSinkName reports whether name has the form of a project sink's
-// stored name ("p" and digits, then '_'). No other sink takes one.
+// stored name. No other sink takes one.
 func IsProjectSinkName(name string) bool { return projectSinkNameRe.MatchString(name) }
 
-// ProjectSinkStoredName is the stored name of a project sink.
+// ProjectSinkStoredName is the stored name of a project sink. The record's name
+// allows lower-case letters, digits and '_' only, so the GUID is written
+// without its dashes.
 func ProjectSinkStoredName(projectID objectids.ProjectID, name string) string {
-	return "p" + projectID.String() + "_" + name
+	return projectSinkPrefix(projectID) + name
 }
 
 // projectSinkPrefix is the stored-name prefix of projectID's sinks.
-func projectSinkPrefix(projectID objectids.ProjectID) string { return "p" + projectID.String() + "_" }
+func projectSinkPrefix(projectID objectids.ProjectID) string {
+	return "p" + strings.ReplaceAll(projectID.String(), "-", "") + "_"
+}
+
+// oldProjectSinkNameRe is the stored-name prefix of a sink that a project made
+// before the switch: "p", the project's old number, '_'.
+var oldProjectSinkNameRe = regexp.MustCompile(`^p[0-9]+_`)
+
+// bareProjectSinkName is the name a project gave a sink: the stored name
+// without the prefix of either form.
+func bareProjectSinkName(stored string, projectID objectids.ProjectID) string {
+	if rest, ok := strings.CutPrefix(stored, projectSinkPrefix(projectID)); ok {
+		return rest
+	}
+	if loc := oldProjectSinkNameRe.FindStringIndex(stored); loc != nil {
+		return stored[loc[1]:]
+	}
+	return stored
+}
 
 // MaxProjectSinkNameLength bounds a project sink's bare name: its stored
-// name, with the longest project prefix, fits the 64 of the record.
-const MaxProjectSinkNameLength = 40
+// name, with the project prefix (34 characters), fits the 64 of the record.
+const MaxProjectSinkNameLength = 30
 
 // projectBareNameRe is a project sink's bare name.
-var projectBareNameRe = regexp.MustCompile(`^[a-z0-9_]{1,40}$`)
+var projectBareNameRe = regexp.MustCompile(`^[a-z0-9_]{1,30}$`)
 
 // ProjectSinkService is the sink service of one project's sinks. The
 // routes gate it on models.project_settings.edit in the project.
@@ -155,7 +178,7 @@ func (p *ProjectSinkService) ProjectSettings(ctx context.Context) (ProjectSinkSe
 // bare answers a stored record with its bare name and the delivery state
 // of the project sink setting.
 func bare(s AdminSink, projectID objectids.ProjectID, enabled bool) AdminSink {
-	s.Name = strings.TrimPrefix(s.Name, projectSinkPrefix(projectID))
+	s.Name = bareProjectSinkName(s.Name, projectID)
 	if s.Delivery == SinkDeliveryActive && !enabled {
 		s.Delivery = SinkDeliveryProjectSinksDisabled
 	}
@@ -261,7 +284,7 @@ func (p *ProjectSinkService) Create(ctx context.Context, projectID objectids.Pro
 	if err != nil {
 		return AdminSink{}, err
 	}
-	if projectID <= 0 {
+	if !projectID.Valid() {
 		return AdminSink{}, sinkError(SinkErrNotFound, "project not found", nil)
 	}
 	if !projectBareNameRe.MatchString(in.Name) {

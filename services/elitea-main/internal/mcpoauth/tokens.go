@@ -75,18 +75,38 @@ func TokensTable() vaultseal.Table {
 		Columns: []string{"encrypted_token"},
 		Fields:  []string{"id", "project_id", "actor_id", "toolkit_id", "resource", "expires_at"},
 		AAD: func(_ string, f []any) ([]byte, error) {
-			id, err1 := vaultseal.String(f, 0)
-			project, err2 := vaultseal.Int64(f, 1)
-			actor, err3 := vaultseal.Int64(f, 2)
-			toolkit, err4 := vaultseal.Int64(f, 3)
-			resource, err5 := vaultseal.String(f, 4)
-			expires, err6 := vaultseal.Time(f, 5)
-			if err := errors.Join(err1, err2, err3, err4, err5, err6); err != nil {
-				return nil, err
-			}
-			return tokenAAD(id, TokenBinding{ProjectID: objectids.ProjectIDFromInt64(project), ActorID: int32(actor), ToolkitID: objectids.ToolkitIDFromInt64(toolkit), Resource: resource}, expires), nil
+			return tokensAAD(f, vaultseal.IntegerID)
 		},
 	}
+}
+
+// TokensTableAfterSwitch is TokensTable for a database that holds GUIDs: the
+// same table, with the project and the toolkit in the additional data as GUID
+// text. Key rotation after the switch uses this one.
+func TokensTableAfterSwitch() vaultseal.Table {
+	table := TokensTable()
+	table.AAD = TokensAADAfterSwitch
+	return table
+}
+
+// TokensAADAfterSwitch is the additional data of a delegated grant after the
+// switch to GUIDs: the layout of the table's own, with the project and the
+// toolkit as GUID text.
+func TokensAADAfterSwitch(_ string, f []any) ([]byte, error) {
+	return tokensAAD(f, vaultseal.GUIDText)
+}
+
+func tokensAAD(f []any, idOf vaultseal.IDField) ([]byte, error) {
+	id, err1 := vaultseal.String(f, 0)
+	project, err2 := idOf(f, 1)
+	actor, err3 := vaultseal.Int64(f, 2)
+	toolkit, err4 := idOf(f, 3)
+	resource, err5 := vaultseal.String(f, 4)
+	expires, err6 := vaultseal.Time(f, 5)
+	if err := errors.Join(err1, err2, err3, err4, err5, err6); err != nil {
+		return nil, err
+	}
+	return tokenAADFor(id, project, toolkit, TokenBinding{ActorID: int32(actor), Resource: resource}, expires), nil
 }
 
 func validTokenBinding(b TokenBinding) bool {
@@ -98,12 +118,26 @@ func validTokenBinding(b TokenBinding) bool {
 }
 
 func tokenAAD(reference string, binding TokenBinding, expires time.Time) []byte {
+	return tokenAADFor(reference, binding.ProjectID, binding.ToolkitID, binding, expires)
+}
+
+// tokenAADFor lays the additional data out with the given values for the
+// project and the toolkit: their numbers now, their GUIDs after the switch to
+// GUIDs (ADR-0068). The fields are those of TokenBinding, in its order; a test
+// pins that the two forms agree.
+func tokenAADFor(reference string, project, toolkit any, binding TokenBinding, expires time.Time) []byte {
+	type bound struct {
+		ProjectID any
+		ActorID   int32
+		ToolkitID any
+		Resource  string
+	}
 	data, _ := json.Marshal(struct {
 		Reference string
 		Revision  int64
-		Binding   TokenBinding
+		Binding   bound
 		Expires   int64
-	}{reference, 1, binding, expires.UnixMicro()})
+	}{reference, 1, bound{project, binding.ActorID, toolkit, binding.Resource}, expires.UnixMicro()})
 	return data
 }
 
@@ -139,7 +173,7 @@ func (s *Tokens) Save(ctx context.Context, binding TokenBinding, token AccessTok
 		return TokenReference{}, fmt.Errorf("prune delegated grants: %w", err)
 	}
 	_, err = s.pool.Exec(ctx, `INSERT INTO elitea_auth.mcp_oauth_tokens
- (id,project_id,actor_id,toolkit_id,resource,revision,encrypted_token,expires_at) VALUES ($1,$2,$3,$4,$5,1,$6,$7)`, ref.Reference, binding.ProjectID.Int64(), binding.ActorID, binding.ToolkitID.Int64(), binding.Resource, encrypted, expires)
+ (id,project_id,actor_id,toolkit_id,resource,revision,encrypted_token,expires_at) VALUES ($1,$2,$3,$4,$5,1,$6,$7)`, ref.Reference, binding.ProjectID, binding.ActorID, binding.ToolkitID, binding.Resource, encrypted, expires)
 	if err != nil {
 		return TokenReference{}, fmt.Errorf("store delegated grant: %w", err)
 	}
@@ -183,7 +217,7 @@ func (s *Tokens) read(ctx context.Context, reference string, binding TokenBindin
 	var encrypted []byte
 	err = s.pool.QueryRow(ctx, `SELECT revision,expires_at,CASE WHEN $6 THEN encrypted_token ELSE NULL END
  FROM elitea_auth.mcp_oauth_tokens WHERE id=$1 AND project_id=$2 AND actor_id=$3 AND toolkit_id=$4 AND resource=$5
- AND revoked_at IS NULL AND expires_at > now() AND revision=1`, reference, binding.ProjectID.Int64(), binding.ActorID, binding.ToolkitID.Int64(), binding.Resource, includeToken).Scan(&ref.Revision, &ref.ExpiresAt, &encrypted)
+ AND revoked_at IS NULL AND expires_at > now() AND revision=1`, reference, binding.ProjectID, binding.ActorID, binding.ToolkitID, binding.Resource, includeToken).Scan(&ref.Revision, &ref.ExpiresAt, &encrypted)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return TokenReference{}, nil, ErrTokenUnavailable
 	}
@@ -199,6 +233,6 @@ func (s *Tokens) Revoke(ctx context.Context, reference string, binding TokenBind
 		return ErrTokenUnavailable
 	}
 	_, err := s.pool.Exec(ctx, `UPDATE elitea_auth.mcp_oauth_tokens SET revoked_at=COALESCE(revoked_at,now())
- WHERE id=$1 AND project_id=$2 AND actor_id=$3 AND toolkit_id=$4 AND resource=$5`, reference, binding.ProjectID.Int64(), binding.ActorID, binding.ToolkitID.Int64(), binding.Resource)
+ WHERE id=$1 AND project_id=$2 AND actor_id=$3 AND toolkit_id=$4 AND resource=$5`, reference, binding.ProjectID, binding.ActorID, binding.ToolkitID, binding.Resource)
 	return err
 }

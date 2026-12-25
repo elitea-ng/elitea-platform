@@ -147,16 +147,14 @@ func billingPeriodEnd(now time.Time) int64 {
 	return next.Unix() - 1
 }
 
-// parseProjectID converts the string project ID from the identity headers into
-// an int required by GovernanceStore. Returns -1 if the value is empty or
-// non-numeric.
+// parseProjectID converts the project GUID text from the identity headers into
+// the typed id that GovernanceStore takes. It returns the zero value, which
+// every caller reads as "no project", when the text is empty or is not a
+// canonical GUID (an old number, upper case and the nil GUID are not).
 func parseProjectID(s string) objectids.ProjectID {
-	if s == "" {
-		return -1
-	}
 	n, err := objectids.ParseProjectID(s)
 	if err != nil || !n.Valid() {
-		return -1
+		return objectids.ProjectID{}
 	}
 	return n
 }
@@ -456,7 +454,7 @@ func (h *Handler) admissionVerdictEstimate(ctx context.Context, model string, mo
 	}
 
 	pid := parseProjectID(identityProjectFromCtx(ctx))
-	if pid < 0 {
+	if !pid.Valid() {
 		// No resolvable project — treat as unlimited (no row = no cap).
 		return budgetAllowed
 	}
@@ -917,7 +915,7 @@ func (h *Handler) updateUsageUnits(
 		return billNotBillable
 	}
 	pid := parseProjectID(projectIDStr)
-	if pid < 0 {
+	if !pid.Valid() {
 		return billNotBillable
 	}
 	now := time.Now()
@@ -1137,7 +1135,7 @@ func (h *Handler) updateUsageDirectWith(
 		return billNotBillable
 	}
 	pid := parseProjectID(projectIDStr)
-	if pid < 0 {
+	if !pid.Valid() {
 		return billNotBillable
 	}
 	now := time.Now()
@@ -1489,9 +1487,9 @@ func (h *Handler) trySoftAlert(
 // of the platform event contract consumed by elitea-main subscribers and the
 // BFF.9e live gate — change only with a spec update.
 type softAlertPayload struct {
-	// ProjectID is ALWAYS the numeric project id, on both scopes. It names the
+	// ProjectID is ALWAYS the project GUID, on both scopes. It names the
 	// project the alert belongs to, and it matches the subject the event is
-	// published on. A member alert does NOT put "42:7" here: a subscriber that
+	// published on. A member alert does NOT put "<project GUID>:7" here: a subscriber that
 	// read this field as a project id would then be looking up a project that
 	// does not exist.
 	ProjectID string `json:"project_id"`

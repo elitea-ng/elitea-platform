@@ -58,7 +58,7 @@ function renderAt(path: string, content: ReactElement) {
   };
 }
 
-function folder(id: string, ids: number[]) {
+function folder(id: string, ids: string[]) {
   return { id, kind: 'toolkit', name: `F${id}`, position: 1, item_ids: ids, created_at: '2026-01-01T00:00:00Z', updated_at: '2026-01-01T00:00:00Z' };
 }
 
@@ -66,7 +66,7 @@ beforeEach(() => {
   configureGeneratedClient({ baseUrl: '/api/v2' });
   server.use(
     getGetPlatformSettingsMockHandler(getGetPlatformSettingsResponseMock({ mcp_enabled: true, mcp_in_menu_enabled: true })),
-    getListToolkitInstancesMockHandler({ rows: [row('11', 'Alpha'), row('12', 'Beta')], total: 2 }),
+    getListToolkitInstancesMockHandler({ rows: [row('00000011-0000-4000-8001-000000000000', 'Alpha'), row('00000012-0000-4000-8001-000000000000', 'Beta')], total: 2 }),
   );
 });
 afterEach(() => {
@@ -75,7 +75,7 @@ afterEach(() => {
 
 describe('Toolkits with a folder open', () => {
   it('counts and lists only the folder, and an empty folder says so instead of offering to create a toolkit', async () => {
-    server.use(http.get(FOLDERS, () => HttpResponse.json({ items: [folder('1', [11]), folder('2', [])] })));
+    server.use(http.get(FOLDERS, () => HttpResponse.json({ items: [folder('1', ['00000011-0000-4000-8001-000000000000']), folder('2', [])] })));
     const { router } = renderAt('/toolkits/all?entity_folder=1', <Toolkits />);
     await waitFor(() => expect(screen.getAllByTestId('toolkit-card')).toHaveLength(1));
     expect(screen.getByText('Alpha')).toBeInTheDocument();
@@ -91,7 +91,7 @@ describe('Toolkits with a folder open', () => {
   });
 
   it('drops a stale folder id and shows everything', async () => {
-    server.use(http.get(FOLDERS, () => HttpResponse.json({ items: [folder('1', [11])] })));
+    server.use(http.get(FOLDERS, () => HttpResponse.json({ items: [folder('1', ['00000011-0000-4000-8001-000000000000'])] })));
     const { router } = renderAt('/toolkits/all?entity_folder=99', <Toolkits />);
     await waitFor(() => expect(screen.getAllByTestId('toolkit-card')).toHaveLength(2));
     await waitFor(() => expect(router.state.location.search).not.toHaveProperty('entity_folder', '99'));

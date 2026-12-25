@@ -40,7 +40,6 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/storage"
 )
 
@@ -207,7 +206,7 @@ func (s *store) write(ctx context.Context, ref storage.ObjectRef, do func() (sto
 	if !ok || s.set.mode != ModeCopy {
 		return do()
 	}
-	marks, err := s.mark(ctx, objectids.ProjectIDFromInt64(projectID), []string{ref.InProject().Key()}, true)
+	marks, err := s.mark(ctx, projectID, []string{ref.InProject().Key()}, true)
 	if err != nil {
 		return storage.ObjectInfo{}, err
 	}
@@ -238,7 +237,7 @@ func (s *store) write(ctx context.Context, ref storage.ObjectRef, do func() (sto
 
 func (s *store) PresignPut(ctx context.Context, ref storage.ObjectRef, ttl time.Duration, opts storage.PutOptions) (string, error) {
 	if projectID, ok := projectOf(ref); ok && s.set.mode == ModeCopy {
-		if err := s.expectUpload(ctx, objectids.ProjectIDFromInt64(projectID), ttl); err != nil {
+		if err := s.expectUpload(ctx, projectID, ttl); err != nil {
 			return "", err
 		}
 	}
@@ -261,7 +260,7 @@ func (s *store) Delete(ctx context.Context, ref storage.ObjectRef) error {
 // failed: the caller repeats the delete, and so does the background copy.
 func (s *store) DeleteBatch(ctx context.Context, refs []storage.ObjectRef) (storage.BatchResult, error) {
 	type group struct {
-		projectID objectids.ProjectID
+		projectID int64
 		refs      []storage.ObjectRef
 	}
 	groups := map[string]*group{}
@@ -270,7 +269,7 @@ func (s *store) DeleteBatch(ctx context.Context, refs []storage.ObjectRef) (stor
 		one, ok := groups[ref.ProjectID()]
 		if !ok {
 			projectID, _ := projectOf(ref)
-			one = &group{projectID: objectids.ProjectIDFromInt64(projectID)}
+			one = &group{projectID: projectID}
 			groups[ref.ProjectID()] = one
 			order = append(order, ref.ProjectID())
 		}
@@ -290,7 +289,7 @@ func (s *store) DeleteBatch(ctx context.Context, refs []storage.ObjectRef) (stor
 }
 
 // deleteOf deletes objects of one project, or of the platform (project 0).
-func (s *store) deleteOf(ctx context.Context, projectID objectids.ProjectID, refs []storage.ObjectRef) (storage.BatchResult, error) {
+func (s *store) deleteOf(ctx context.Context, projectID int64, refs []storage.ObjectRef) (storage.BatchResult, error) {
 	names := make([]string, len(refs))
 	for i, ref := range refs {
 		names[i] = ref.InProject().Key()
@@ -381,7 +380,7 @@ func (s *store) deleteOf(ctx context.Context, projectID objectids.ProjectID, ref
 
 // mark is one object of a project and the revision of its row.
 type mark struct {
-	projectID objectids.ProjectID
+	projectID int64
 	guid      uuid.UUID
 	name      string // inside the project: b/<bucket>/o/<key>
 	revision  int64
@@ -411,7 +410,7 @@ func projectOf(ref storage.ObjectRef) (int64, bool) {
 // answers none for a project that has no GUID. A deleted project still has the
 // one its copies are under. Without create it marks only for a project that has
 // copies.
-func (s *store) mark(ctx context.Context, projectID objectids.ProjectID, names []string, create bool) ([]mark, error) {
+func (s *store) mark(ctx context.Context, projectID int64, names []string, create bool) ([]mark, error) {
 	rows, err := s.set.pool.Query(ctx, `
 WITH project AS (
     SELECT COALESCE((SELECT uuid FROM centry.project WHERE id = $2),
@@ -472,7 +471,7 @@ RETURNING c.name`, s.name, marks[0].projectID, names, revisions)
 
 // expectUpload records until when a client can store bytes this process does not
 // see.
-func (s *store) expectUpload(ctx context.Context, projectID objectids.ProjectID, ttl time.Duration) error {
+func (s *store) expectUpload(ctx context.Context, projectID int64, ttl time.Duration) error {
 	if _, err := s.set.pool.Exec(ctx, `
 INSERT INTO elitea_storage.guid_projects AS p (store, project_id, guid, uploads_until)
 SELECT $1, $2::bigint, uuid, clock_timestamp() + $3::interval FROM centry.project WHERE id = $2::bigint
@@ -635,7 +634,7 @@ func (s *store) duplicate(ctx context.Context, m mark) (storage.ObjectInfo, erro
 	return info, err
 }
 
-func (s *store) rows(ctx context.Context, projectID objectids.ProjectID, names []string) (map[string]row, error) {
+func (s *store) rows(ctx context.Context, projectID int64, names []string) (map[string]row, error) {
 	found, err := s.set.pool.Query(ctx, `
 SELECT name, revision, pending, marked_at, source_etag, COALESCE(source_modified, 'epoch'), copy_etag
   FROM elitea_storage.guid_copies WHERE store = $1 AND project_id = $2 AND name = ANY($3::text[])`, s.name, projectID, names)

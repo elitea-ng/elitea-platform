@@ -19,7 +19,7 @@ import { useSelectedProjectStore } from '@/widgets/app-shell';
 import { ChatPlayback } from './ChatPlayback';
 
 const BASE = '/api/v2';
-const PROJECT = '7';
+const PROJECT = '00000007-0000-4000-8001-000000000000';
 const CONVERSATION = 'c-1';
 
 function wrap(ui: ReactNode): ReactElement {

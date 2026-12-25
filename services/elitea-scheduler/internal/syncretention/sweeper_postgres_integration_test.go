@@ -9,14 +9,34 @@ package syncretention
 import (
 	"context"
 	"fmt"
-	"github.com/elitea-ng/elitea-platform/services/elitea-scheduler/internal/testpg"
 	"os"
 	"testing"
 	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
+	"github.com/elitea-ng/elitea-platform/libs/go/tenantschema"
+	"github.com/elitea-ng/elitea-platform/services/elitea-scheduler/internal/testpg"
 )
+
+// tenantOne and tenantTwo are the two tenant schemas of the fixture, named by the
+// GUIDs of test projects one and two as a converted database names them.
+var (
+	projectOne = objectids.ProjectIDFromTestNumber(1)
+	projectTwo = objectids.ProjectIDFromTestNumber(2)
+	tenantOne  = mustSchema(projectOne)
+	tenantTwo  = mustSchema(projectTwo)
+)
+
+func mustSchema(project objectids.ProjectID) string {
+	name, err := tenantschema.GUIDName(project.String())
+	if err != nil {
+		panic(err)
+	}
+	return name
+}
 
 func newSyncPool(t *testing.T) *pgxpool.Pool {
 	t.Helper()
@@ -53,7 +73,7 @@ func newSyncPool(t *testing.T) *pgxpool.Pool {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, schema := range []string{"p_1", "p_2"} {
+	for _, schema := range []string{tenantOne, tenantTwo} {
 		tx, err := pool.Begin(ctx)
 		if err != nil {
 			t.Fatal(err)
@@ -93,24 +113,30 @@ func newSyncPool(t *testing.T) *pgxpool.Pool {
 			t.Fatalf("apply shared 0144 (pass %d): %v", i+1, err)
 		}
 	}
+	// The catalog of the converted database: project ids are GUIDs.
+	if err := testpg.RetypeIDColumns(ctx, pool); err != nil {
+		t.Fatal(err)
+	}
 	return pool
 }
 
 func TestSweepRemovesOnlyExpiredTombstonesInEveryTenant(t *testing.T) {
 	pool := newSyncPool(t)
 	ctx := context.Background()
-	for _, schema := range []string{"p_1", "p_2"} {
+	for _, schema := range []string{tenantOne, tenantTwo} {
 		if _, err := pool.Exec(ctx, fmt.Sprintf(`INSERT INTO %s.chat_sync_tombstones (kind, entity_id, deleted_at) VALUES
-			('conversation', 1, now() - interval '200 days'),
-			('message_group', 2, now() - interval '98 days'),
-			('conversation', 3, now() - interval '96 days'),
-			('access_filter', 4, now())`, schema)); err != nil {
+			('conversation', '00000000-0000-4000-8000-000000000001', now() - interval '200 days'),
+			('message_group', '00000000-0000-4000-8000-000000000002', now() - interval '98 days'),
+			('conversation', '00000000-0000-4000-8000-000000000003', now() - interval '96 days'),
+			('access_filter', '00000000-0000-4000-8000-000000000004', now())`, schema)); err != nil {
 			t.Fatal(err)
 		}
 	}
 	// A notification delete writes its tombstone through 0144's trigger.
-	if _, err := pool.Exec(ctx, `INSERT INTO centry.notifications (project_id, user_id, event_type, created_at, updated_at) VALUES (1, 5, 'x', now() AT TIME ZONE 'UTC', now() AT TIME ZONE 'UTC'), (1, 5, 'y', now() AT TIME ZONE 'UTC', now() AT TIME ZONE 'UTC');
-		DELETE FROM centry.notifications`); err != nil {
+	if _, err := pool.Exec(ctx, `INSERT INTO centry.notifications (project_id, user_id, event_type, created_at, updated_at) VALUES ($1, 5, 'x', now() AT TIME ZONE 'UTC', now() AT TIME ZONE 'UTC'), ($1, 5, 'y', now() AT TIME ZONE 'UTC', now() AT TIME ZONE 'UTC')`, projectOne); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, `DELETE FROM centry.notifications`); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := pool.Exec(ctx, `UPDATE centry.notification_tombstones SET deleted_at = now() - interval '120 days'
@@ -126,22 +152,22 @@ func TestSweepRemovesOnlyExpiredTombstonesInEveryTenant(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !stats.Drained || stats.Deleted[`"p_1"."chat_sync_tombstones"`] != 2 ||
-		stats.Deleted[`"p_2"."chat_sync_tombstones"`] != 2 ||
+	if !stats.Drained || stats.Deleted[`"`+tenantOne+`"."chat_sync_tombstones"`] != 2 ||
+		stats.Deleted[`"`+tenantTwo+`"."chat_sync_tombstones"`] != 2 ||
 		stats.Deleted[`"centry"."notification_tombstones"`] != 1 {
 		t.Fatalf("stats = %+v, want 2 + 2 + 1 deleted and drained", stats)
 	}
-	for _, table := range []string{"p_1.chat_sync_tombstones", "p_2.chat_sync_tombstones"} {
-		var left []int
-		rows, err := pool.Query(ctx, `SELECT entity_id FROM `+table+` ORDER BY entity_id`)
+	for _, table := range []string{tenantOne + ".chat_sync_tombstones", tenantTwo + ".chat_sync_tombstones"} {
+		var left []string
+		rows, err := pool.Query(ctx, `SELECT entity_id::text FROM `+table+` ORDER BY entity_id`)
 		if err != nil {
 			t.Fatal(err)
 		}
-		left, err = pgx.CollectRows(rows, pgx.RowTo[int])
+		left, err = pgx.CollectRows(rows, pgx.RowTo[string])
 		if err != nil {
 			t.Fatal(err)
 		}
-		if fmt.Sprint(left) != "[3 4]" {
+		if fmt.Sprint(left) != "[00000000-0000-4000-8000-000000000003 00000000-0000-4000-8000-000000000004]" {
 			t.Fatalf("%s kept %v, want the two inside the 97-day window", table, left)
 		}
 	}

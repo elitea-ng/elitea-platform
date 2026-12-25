@@ -37,7 +37,7 @@ func newInternalToolsFixture(t *testing.T) *internalToolsFixture {
 	repo := NewConversationsRepo(pool)
 	_, uuid, _ := seedConversationWithParticipant(t, repo, "hello")
 	if _, err := pool.Exec(context.Background(),
-		`UPDATE p_1.chat_conversations SET meta = '{"steps_limit": 9, "internal_tools": ["planner"]}'::jsonb WHERE uuid = $1::uuid`, uuid); err != nil {
+		`UPDATE p_00000000000000000000000000000001.chat_conversations SET meta = '{"steps_limit": 9, "internal_tools": ["planner"]}'::jsonb WHERE id = $1::uuid`, uuid); err != nil {
 		t.Fatalf("seed meta: %v", err)
 	}
 	handler := conversations.NewHandler(repo).WithPool(pool)
@@ -58,7 +58,7 @@ func (f *internalToolsFixture) do(t *testing.T, method, path, body string) (int,
 
 func (f *internalToolsFixture) meta(t *testing.T) map[string]any {
 	t.Helper()
-	conversation, err := f.repo.Get(asUser("7"), "1", f.uuid)
+	conversation, err := f.repo.Get(asUser("7"), "00000000-0000-0000-0000-000000000001", f.uuid)
 	if err != nil {
 		t.Fatalf("get conversation: %v", err)
 	}
@@ -78,7 +78,7 @@ func metaTools(meta map[string]any) []string {
 func TestInternalToolsPatchWritesOnlyTheList(t *testing.T) {
 	f := newInternalToolsFixture(t)
 
-	code, body := f.do(t, http.MethodPatch, "/internal_tools/1/"+f.uuid, `{"internal_tools": ["attachments", "ask_user", "attachments"]}`)
+	code, body := f.do(t, http.MethodPatch, "/internal_tools/00000000-0000-0000-0000-000000000001/"+f.uuid, `{"internal_tools": ["attachments", "ask_user", "attachments"]}`)
 	if code != http.StatusOK {
 		t.Fatalf("PATCH answered %d: %s", code, body)
 	}
@@ -97,7 +97,7 @@ func TestInternalToolsPatchWritesOnlyTheList(t *testing.T) {
 		t.Fatalf("answer = %s, want the updated conversation", body)
 	}
 
-	if code, _ := f.do(t, http.MethodPatch, "/internal_tools/1/"+f.uuid, `{"internal_tools": []}`); code != http.StatusOK {
+	if code, _ := f.do(t, http.MethodPatch, "/internal_tools/00000000-0000-0000-0000-000000000001/"+f.uuid, `{"internal_tools": []}`); code != http.StatusOK {
 		t.Fatalf("clearing answered %d", code)
 	}
 	if got := metaTools(f.meta(t)); len(got) != 0 {
@@ -115,7 +115,7 @@ func TestInternalToolsPatchRefusesNamesOutsideTheCatalogue(t *testing.T) {
 		`{"internal_tools": ["planner"], "steps_limit": 1}`,
 		`[]`,
 	} {
-		if code, raw := f.do(t, http.MethodPatch, "/internal_tools/1/"+f.uuid, body); code != http.StatusBadRequest {
+		if code, raw := f.do(t, http.MethodPatch, "/internal_tools/00000000-0000-0000-0000-000000000001/"+f.uuid, body); code != http.StatusBadRequest {
 			t.Errorf("%s: answered %d (%s), want 400", body, code, raw)
 		}
 	}
@@ -126,7 +126,7 @@ func TestInternalToolsPatchRefusesNamesOutsideTheCatalogue(t *testing.T) {
 
 func TestInternalToolsPatchHidesAConversationTheCallerCannotSee(t *testing.T) {
 	f := newInternalToolsFixture(t)
-	request := httptest.NewRequest(http.MethodPatch, "/internal_tools/1/"+f.uuid, strings.NewReader(`{"internal_tools": []}`))
+	request := httptest.NewRequest(http.MethodPatch, "/internal_tools/00000000-0000-0000-0000-000000000001/"+f.uuid, strings.NewReader(`{"internal_tools": []}`))
 	request = request.WithContext(auth.ContextWithUser(request.Context(), auth.User{UserID: "8"}))
 	recorder := httptest.NewRecorder()
 	f.router.ServeHTTP(recorder, request)
@@ -142,14 +142,14 @@ func TestInternalToolsPatchHidesAConversationTheCallerCannotSee(t *testing.T) {
 // replaces it when the document states one.
 func TestConversationPutKeepsInternalToolsItDoesNotState(t *testing.T) {
 	f := newInternalToolsFixture(t)
-	if code, raw := f.do(t, http.MethodPut, "/conversation/1/"+f.uuid, `{"meta": {"steps_limit": 3}}`); code != http.StatusOK {
+	if code, raw := f.do(t, http.MethodPut, "/conversation/00000000-0000-0000-0000-000000000001/"+f.uuid, `{"meta": {"steps_limit": 3}}`); code != http.StatusOK {
 		t.Fatalf("PUT answered %d: %s", code, raw)
 	}
 	meta := f.meta(t)
 	if meta["steps_limit"] != float64(3) || !slices.Equal(metaTools(meta), []string{"planner"}) {
 		t.Fatalf("meta = %v, want steps_limit 3 and the stored internal_tools kept", meta)
 	}
-	if code, raw := f.do(t, http.MethodPut, "/conversation/1/"+f.uuid, `{"meta": {"steps_limit": 3, "internal_tools": []}}`); code != http.StatusOK {
+	if code, raw := f.do(t, http.MethodPut, "/conversation/00000000-0000-0000-0000-000000000001/"+f.uuid, `{"meta": {"steps_limit": 3, "internal_tools": []}}`); code != http.StatusOK {
 		t.Fatalf("PUT answered %d: %s", code, raw)
 	}
 	if got := metaTools(f.meta(t)); len(got) != 0 {
@@ -169,7 +169,7 @@ func TestConcurrentPutAndInternalToolsPatchDoNotClobberEachOther(t *testing.T) {
 	go func() {
 		defer wg.Done()
 		for i := range rounds {
-			if code, raw := f.do(t, http.MethodPut, "/conversation/1/"+f.uuid, fmt.Sprintf(`{"meta": {"steps_limit": %d}}`, i)); code != http.StatusOK {
+			if code, raw := f.do(t, http.MethodPut, "/conversation/00000000-0000-0000-0000-000000000001/"+f.uuid, fmt.Sprintf(`{"meta": {"steps_limit": %d}}`, i)); code != http.StatusOK {
 				errs <- fmt.Sprintf("PUT %d answered %d: %s", i, code, raw)
 			}
 		}
@@ -181,7 +181,7 @@ func TestConcurrentPutAndInternalToolsPatchDoNotClobberEachOther(t *testing.T) {
 			if i%2 == 1 {
 				tools = `["attachments", "planner"]`
 			}
-			if code, raw := f.do(t, http.MethodPatch, "/internal_tools/1/"+f.uuid, `{"internal_tools": `+tools+`}`); code != http.StatusOK {
+			if code, raw := f.do(t, http.MethodPatch, "/internal_tools/00000000-0000-0000-0000-000000000001/"+f.uuid, `{"internal_tools": `+tools+`}`); code != http.StatusOK {
 				errs <- fmt.Sprintf("PATCH %d answered %d: %s", i, code, raw)
 			}
 		}

@@ -16,12 +16,12 @@ import (
 func TestReviewGuardsAndRestrictedFlags(t *testing.T) {
 	f := newFeedbackFixture(t)
 	ctx := context.Background()
-	f.hire(2, 900, f.v1) // the publishing project hires its own listing
+	f.hire(2, app(900), f.v1) // the publishing project hires its own listing
 	if status, body := f.post(14, 2, "marketplace_feedback", map[string]any{"rating": 5}); status != http.StatusForbidden || body["code"] != "own_listing" {
 		t.Errorf("a member of the publishing project = %d %v, want 403 own_listing", status, body)
 	}
 
-	f.hire(3, 501, f.v1)
+	f.hire(3, app(501), f.v1)
 	status, body := f.post(11, 3, "marketplace_feedback", map[string]any{"rating": 2})
 	if status != http.StatusCreated {
 		t.Fatalf("review = %d %v", status, body)
@@ -29,7 +29,7 @@ func TestReviewGuardsAndRestrictedFlags(t *testing.T) {
 	id := body["id"].(string)
 	act := func(user, project int, action string) int {
 		s, _ := f.do(f.router(user), http.MethodPost,
-			fmt.Sprintf("/elitea_core/marketplace_feedback_action/prompt_lib/%d/%s/%s", project, f.listing, id), map[string]any{"action": action})
+			fmt.Sprintf("/elitea_core/marketplace_feedback_action/prompt_lib/%s/%s/%s", projectOf(project), f.listing, id), map[string]any{"action": action})
 		return s
 	}
 	// An administrator flags; the publisher cannot clear that flag.

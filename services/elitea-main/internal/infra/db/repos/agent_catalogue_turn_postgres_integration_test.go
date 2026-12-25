@@ -9,6 +9,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	agentexecutionapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/agentexecution"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/db/sqlcgen"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/dbtest"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
@@ -44,18 +45,30 @@ import (
 
 // catalogueTurnProject is the project the conversation lives in. It is the one
 // the base fixture already seeds.
-const catalogueTurnProject int64 = 1
+var catalogueTurnProject = postgresIntegrationTenantID
 
 // catalogueTurnCatalogueProject is the PUBLIC project in these cases — the
 // schema that holds the published catalogue. It is a parameter of the
 // repository rather than an environment read, so it can be a project the
 // fixture makes rather than the deployment default.
-const catalogueTurnCatalogueProject objectids.ProjectID = 2
+var catalogueTurnCatalogueProject = objectids.ProjectIDFromTestNumber(2)
 
 // catalogueTurnStrangerProject is a third project that is NOT the catalogue and
 // whose schema is fully built and holds a published version. It exists so the
 // refusal below cannot be explained by a missing schema or a missing row.
-const catalogueTurnStrangerProject int64 = 3
+var catalogueTurnStrangerProject = objectids.ProjectIDFromTestNumber(3)
+
+// The agents, versions and toolkit these cases name. The conversation's own
+// project holds a decoy of the catalogue agent under the same ids.
+var (
+	catalogueTurnAgent            = objectids.ApplicationIDFromTestNumber(131)
+	catalogueTurnPublishedVersion = objectids.ApplicationVersionIDFromTestNumber(141)
+	catalogueTurnDraftVersion     = objectids.ApplicationVersionIDFromTestNumber(142)
+	catalogueTurnToolingVersion   = objectids.ApplicationVersionIDFromTestNumber(143)
+	catalogueTurnStrangerAgent    = objectids.ApplicationIDFromTestNumber(231)
+	catalogueTurnStrangerVersion  = objectids.ApplicationVersionIDFromTestNumber(241)
+	catalogueTurnToolkit          = objectids.ToolkitIDFromTestNumber(151)
+)
 
 func TestPostgresCurrentApplicationTurnAdmitsAPublishedCatalogueAgent(t *testing.T) {
 	pool := newMigratedPostgresIntegrationPool(t)
@@ -73,13 +86,13 @@ func TestPostgresCurrentApplicationTurnAdmitsAPublishedCatalogueAgent(t *testing
 	)
 	if err != nil {
 		t.Fatalf(
-			"a conversation in project %d could not address the PUBLISHED agent in the catalogue project: %v",
+			"a conversation in project %s could not address the PUBLISHED agent in the catalogue project: %v",
 			catalogueTurnProject, err,
 		)
 	}
-	if target.ApplicationID != 131 || target.ApplicationVersionID != 141 {
+	if target.ApplicationID != catalogueTurnAgent || target.ApplicationVersionID != catalogueTurnPublishedVersion {
 		t.Fatalf(
-			"the resolved target is not the catalogue pair: application %d version %d",
+			"the resolved target is not the catalogue pair: application %s version %s",
 			target.ApplicationID, target.ApplicationVersionID,
 		)
 	}
@@ -89,17 +102,17 @@ func TestPostgresCurrentApplicationTurnAdmitsAPublishedCatalogueAgent(t *testing
 	// id 141 and different instructions, seeded exactly so a resolver that read
 	// the wrong schema would pass this test with the wrong document.
 	var version struct {
-		ID           int64  `json:"id"`
-		Status       string `json:"status"`
-		Instructions string `json:"instructions"`
+		ID           objectids.ApplicationVersionID `json:"id"`
+		Status       string                         `json:"status"`
+		Instructions string                         `json:"instructions"`
 		LLMSettings  struct {
-			ModelProjectID int64 `json:"model_project_id"`
+			ModelProjectID objectids.ProjectID `json:"model_project_id"`
 		} `json:"llm_settings"`
 	}
 	if err := json.Unmarshal(target.VersionDetails, &version); err != nil {
 		t.Fatalf("the resolved version details are not a version document: %v", err)
 	}
-	if version.ID != 141 || version.Status != "published" {
+	if version.ID != catalogueTurnPublishedVersion || version.Status != "published" {
 		t.Fatalf("the resolved version is not the published catalogue row: %+v", version)
 	}
 	if version.Instructions != "catalogue instructions" {
@@ -116,9 +129,9 @@ func TestPostgresCurrentApplicationTurnAdmitsAPublishedCatalogueAgent(t *testing
 	// this read, because it is what makes the published agent answer with the
 	// catalogue's model rather than whatever the caller's project happens to
 	// have under the same name.
-	if version.LLMSettings.ModelProjectID != int64(catalogueTurnCatalogueProject) {
+	if version.LLMSettings.ModelProjectID != catalogueTurnCatalogueProject {
 		t.Fatalf(
-			"the published agent's model project was not carried through: %d",
+			"the published agent's model project was not carried through: %s",
 			version.LLMSettings.ModelProjectID,
 		)
 	}
@@ -162,7 +175,7 @@ func TestPostgresCurrentApplicationTurnRefusesAnotherProjectsPrivateAgent(t *tes
 	)
 	if !errors.Is(err, agentexecutionapp.ErrUnsupportedCurrentAgentStart) {
 		t.Fatalf(
-			"an agent in project %d — not the catalogue — was admitted into a project %d conversation; "+
+			"an agent in project %s — not the catalogue — was admitted into a project %s conversation; "+
 				"that is the tenancy boundary: %v",
 			catalogueTurnStrangerProject, catalogueTurnProject, err,
 		)
@@ -205,7 +218,7 @@ const (
 
 func catalogueTurnRequest(participantID int64) agentexecutionapp.CurrentApplicationStartRequest {
 	return agentexecutionapp.CurrentApplicationStartRequest{
-		ProjectID:           objectids.ProjectID(catalogueTurnProject),
+		ProjectID:           catalogueTurnProject,
 		ActorUserID:         11,
 		ConversationUUID:    "10000000-0000-4000-8000-000000000031",
 		TargetParticipantID: participantID,
@@ -218,157 +231,88 @@ func catalogueTurnRequest(participantID int64) agentexecutionapp.CurrentApplicat
 // four cross-project participants on the conversation the continuation seed
 // already made.
 //
-// Both foreign schemas are built the SAME way and hold a `published` version:
+// Both foreign projects are built the SAME way and hold a `published` version:
 // the only difference between them is which id the repository is told is the
 // catalogue. That is what makes the stranger's refusal a statement about the
 // rule rather than about a missing fixture.
 func seedCurrentAgentCatalogueSchemas(t *testing.T, pool *pgxpool.Pool) {
 	t.Helper()
+	db := dbtest.On(pool)
+	db.CreateProject(t, catalogueTurnCatalogueProject, "catalogue")
+	db.CreateProject(t, catalogueTurnStrangerProject, "stranger")
 
 	// A decoy in the CONVERSATION's own schema, carrying the same version id as
 	// the catalogue's published row and different instructions. A resolver that
 	// read the version out of the wrong schema would find this and look correct.
-	if _, err := pool.Exec(t.Context(), `
-INSERT INTO p_1.application_versions (
-    id, application_id, name, status, author_id, uuid, llm_settings, instructions,
-    conversation_starters, welcome_message, agent_type, meta, pipeline_settings
-, created_at) VALUES (
-    141, 131, 'decoy', 'published', 11, '80000000-0000-4000-8000-000000000141',
-    '{"model_name":"decoy","model_project_id":1}'::jsonb,
-    'the conversation project''s own row', '[]'::json, '', 'agent', '{}'::jsonb, '{}'::jsonb
-, now() AT TIME ZONE 'UTC');
-INSERT INTO p_1.chat_participants (id, uuid, entity_name, entity_meta) VALUES
-    (25, 'a0000000-0000-4000-8000-000000000041', 'application', '{"id":131,"project_id":2}'::jsonb),
-    (26, 'a0000000-0000-4000-8000-000000000042', 'application', '{"id":131,"project_id":2}'::jsonb),
-    (27, 'a0000000-0000-4000-8000-000000000043', 'application', '{"id":231,"project_id":3}'::jsonb),
-    (28, 'a0000000-0000-4000-8000-000000000044', 'application', '{"id":131,"project_id":2}'::jsonb);
-INSERT INTO p_1.chat_participant_mapping (
-    conversation_id, participant_id, entity_settings
-, created_at) VALUES
-    (1, 25, '{"version_id":141,"variables":[]}'::jsonb, now() AT TIME ZONE 'UTC'),
-    (1, 26, '{"version_id":142,"variables":[]}'::jsonb, now() AT TIME ZONE 'UTC'),
-    (1, 27, '{"version_id":241,"variables":[]}'::jsonb, now() AT TIME ZONE 'UTC'),
-    (1, 28, '{"version_id":143,"variables":[]}'::jsonb, now() AT TIME ZONE 'UTC');`); err != nil {
-		t.Fatal(err)
+	db.SeedAgent(t, catalogueTurnProject, dbtest.AgentSeed{
+		ID: catalogueTurnAgent, VersionID: catalogueTurnPublishedVersion, Name: "decoy", VersionName: "decoy",
+		Type: "agent", Status: "published", AuthorID: 11, Instructions: "the conversation project's own row",
+		LLMSettings: json.RawMessage(`{"model_name":"decoy","model_project_id":"` + catalogueTurnProject.String() + `"}`),
+	})
+	schema := db.Schema(catalogueTurnProject)
+	for _, statement := range []struct {
+		sql  string
+		args []any
+	}{
+		{`INSERT INTO %[1]s.chat_participants (id, uuid, entity_name, entity_meta) VALUES
+    (25, 'a0000000-0000-4000-8000-000000000041', 'application', jsonb_build_object('id', $1::text, 'project_id', $2::text)),
+    (26, 'a0000000-0000-4000-8000-000000000042', 'application', jsonb_build_object('id', $1::text, 'project_id', $2::text)),
+    (27, 'a0000000-0000-4000-8000-000000000043', 'application', jsonb_build_object('id', $3::text, 'project_id', $4::text)),
+    (28, 'a0000000-0000-4000-8000-000000000044', 'application', jsonb_build_object('id', $1::text, 'project_id', $2::text))`,
+			[]any{catalogueTurnAgent.String(), catalogueTurnCatalogueProject.String(), catalogueTurnStrangerAgent.String(), catalogueTurnStrangerProject.String()}},
+		{`INSERT INTO %[1]s.chat_participant_mapping (conversation_id, participant_id, entity_settings, created_at) VALUES
+    ($1, 25, jsonb_build_object('version_id', $2::text, 'variables', '[]'::jsonb), now() AT TIME ZONE 'UTC'),
+    ($1, 26, jsonb_build_object('version_id', $3::text, 'variables', '[]'::jsonb), now() AT TIME ZONE 'UTC'),
+    ($1, 27, jsonb_build_object('version_id', $4::text, 'variables', '[]'::jsonb), now() AT TIME ZONE 'UTC'),
+    ($1, 28, jsonb_build_object('version_id', $5::text, 'variables', '[]'::jsonb), now() AT TIME ZONE 'UTC')`,
+			[]any{continuationConversationID, catalogueTurnPublishedVersion.String(), catalogueTurnDraftVersion.String(),
+				catalogueTurnStrangerVersion.String(), catalogueTurnToolingVersion.String()}},
+	} {
+		if _, err := pool.Exec(t.Context(), fmt.Sprintf(statement.sql, schema), statement.args...); err != nil {
+			t.Fatal(err)
+		}
 	}
 
-	seedCurrentAgentForeignProjectSchema(t, pool, 2)
-	seedCurrentAgentForeignProjectSchema(t, pool, 3)
-
-	if _, err := pool.Exec(t.Context(), `
-INSERT INTO p_2.application_versions (
-    id, application_id, name, status, author_id, uuid, llm_settings, instructions,
-    conversation_starters, welcome_message, agent_type, meta, pipeline_settings
-, created_at) VALUES
-    (141, 131, 'rel-1', 'published', 11, '80000000-0000-4000-8000-000000000241',
-     '{"model_name":"shared","model_project_id":2}'::jsonb, 'catalogue instructions',
-     '[]'::json, '', 'agent', '{}'::jsonb, '{}'::jsonb, now() AT TIME ZONE 'UTC'),
-    (142, 131, 'latest', 'draft', 11, '80000000-0000-4000-8000-000000000242',
-     '{"model_name":"shared","model_project_id":2}'::jsonb, 'the moderator''s working copy',
-     '[]'::json, '', 'agent', '{}'::jsonb, '{}'::jsonb, now() AT TIME ZONE 'UTC'),
-    (143, 131, 'rel-2', 'published', 11, '80000000-0000-4000-8000-000000000243',
-     '{"model_name":"shared","model_project_id":2}'::jsonb, 'published, but wired to a toolkit',
-     '[]'::json, '', 'agent', '{}'::jsonb, '{}'::jsonb, now() AT TIME ZONE 'UTC');
-INSERT INTO p_2.elitea_tools (id, type, name, description, settings, author_id, meta, created_at)
-VALUES (151, 'aha', 'product', 'Aha product access',
-        '{"selected_tools":["list_products"]}'::jsonb, 11, '{}'::jsonb, now() AT TIME ZONE 'UTC');
-INSERT INTO p_2.entity_tool_mapping (id, tool_id, entity_id, entity_version_id, entity_type, selected_tools)
-VALUES (161, 151, 131, 143, 'agent', '["list_products"]'::jsonb);
-INSERT INTO p_3.application_versions (
-    id, application_id, name, status, author_id, uuid, llm_settings, instructions,
-    conversation_starters, welcome_message, agent_type, meta, pipeline_settings
-, created_at) VALUES (
-    241, 231, 'rel-1', 'published', 11, '80000000-0000-4000-8000-000000000341',
-    '{"model_name":"shared","model_project_id":3}'::jsonb, 'a stranger''s published agent',
-    '[]'::json, '', 'agent', '{}'::jsonb, '{}'::jsonb
-, now() AT TIME ZONE 'UTC');`); err != nil {
-		t.Fatal(err)
+	shared := func(project objectids.ProjectID) json.RawMessage {
+		return json.RawMessage(`{"model_name":"shared","model_project_id":"` + project.String() + `"}`)
 	}
-}
-
-// seedCurrentAgentForeignProjectSchema builds one more tenant schema holding the
-// tables the version-details projection reads.
-//
-// It is written directly rather than run through the tenant migrations because
-// the point of these cases is the version READ, not the schema history: what
-// matters is that `p_<id>` exists, that `centry.project` lists the project (both
-// are what tenant.BindProject checks before it will install a search path), and
-// that the tables the projection touches are there with the shapes
-// internal/infra/db/migrations/001_initial.sql gives them.
-func seedCurrentAgentForeignProjectSchema(t *testing.T, pool *pgxpool.Pool, projectID int64) {
-	t.Helper()
+	db.SeedAgent(t, catalogueTurnCatalogueProject, dbtest.AgentSeed{
+		ID: catalogueTurnAgent, VersionID: catalogueTurnPublishedVersion, Name: "catalogue agent", VersionName: "rel-1",
+		Type: "agent", Status: "published", AuthorID: 11, Instructions: "catalogue instructions",
+		LLMSettings: shared(catalogueTurnCatalogueProject),
+	})
+	catalogueSchema := db.Schema(catalogueTurnCatalogueProject)
+	for _, version := range []struct {
+		id           objectids.ApplicationVersionID
+		name, status string
+		instructions string
+	}{
+		{catalogueTurnDraftVersion, "latest", "draft", "the moderator's working copy"},
+		{catalogueTurnToolingVersion, "rel-2", "published", "published, but wired to a toolkit"},
+	} {
+		if _, err := pool.Exec(t.Context(), fmt.Sprintf(`
+INSERT INTO %s.application_versions (
+    id, application_id, name, status, author_id, llm_settings, instructions,
+    conversation_starters, welcome_message, agent_type, meta, pipeline_settings, created_at
+) VALUES ($1, $2, $3, $4, 11, $5, $6, '[]'::json, '', 'agent', '{}'::jsonb, '{}'::jsonb, now() AT TIME ZONE 'UTC')`, catalogueSchema),
+			version.id, catalogueTurnAgent, version.name, version.status, shared(catalogueTurnCatalogueProject), version.instructions); err != nil {
+			t.Fatal(err)
+		}
+	}
+	toolkit := db.SeedToolkit(t, catalogueTurnCatalogueProject, dbtest.ToolkitSeed{
+		ID: catalogueTurnToolkit, Name: "product", Type: "aha", Description: "Aha product access",
+		Settings: json.RawMessage(`{"selected_tools":["list_products"]}`), AuthorID: 11,
+	})
 	if _, err := pool.Exec(t.Context(), fmt.Sprintf(`
-INSERT INTO centry.project (id, create_success, suspended) VALUES (%[1]d, TRUE, FALSE);
-CREATE SCHEMA p_%[1]d;
-CREATE TABLE p_%[1]d.applications (
-    id SERIAL PRIMARY KEY,
-    name VARCHAR(128) NOT NULL,
-    shared_owner_id INTEGER,
-    shared_id INTEGER,
-    meta JSONB
-);
-CREATE TABLE p_%[1]d.application_versions (
-    id SERIAL PRIMARY KEY,
-    application_id INTEGER NOT NULL,
-    name VARCHAR(128) NOT NULL,
-    status VARCHAR NOT NULL,
-    author_id INTEGER NOT NULL,
-    uuid UUID NOT NULL UNIQUE,
-    created_at TIMESTAMP NOT NULL DEFAULT now(),
-    llm_settings JSONB NOT NULL DEFAULT '{}'::jsonb,
-    instructions VARCHAR,
-    conversation_starters JSON NOT NULL DEFAULT '[]'::json,
-    welcome_message VARCHAR NOT NULL DEFAULT '',
-    agent_type VARCHAR NOT NULL,
-    meta JSONB NOT NULL DEFAULT '{}'::jsonb,
-    pipeline_settings JSONB NOT NULL DEFAULT '{}'::jsonb,
-    soul JSONB,
-    -- The origin the publish writes on a catalogue twin (001_initial.sql).
-    shared_owner_id INTEGER,
-    shared_id INTEGER
-);
-CREATE TABLE p_%[1]d.application_variables (
-    id SERIAL PRIMARY KEY,
-    application_version_id INTEGER NOT NULL
-        REFERENCES p_%[1]d.application_versions(id) ON DELETE CASCADE,
-    name VARCHAR NOT NULL,
-    value VARCHAR,
-    created_at TIMESTAMP NOT NULL DEFAULT now(),
-    updated_at TIMESTAMP
-);
-CREATE TABLE p_%[1]d.elitea_tools (
-    id SERIAL PRIMARY KEY, created_at TIMESTAMP NOT NULL DEFAULT now(), updated_at TIMESTAMP,
-    type VARCHAR NOT NULL, name VARCHAR(128), description VARCHAR(1024),
-    settings JSONB NOT NULL, author_id INTEGER NOT NULL, meta JSONB NOT NULL
-);
-CREATE TABLE p_%[1]d.entity_tool_mapping (
-    id SERIAL PRIMARY KEY, tool_id INTEGER NOT NULL, entity_id INTEGER NOT NULL,
-    entity_version_id INTEGER NOT NULL, entity_type VARCHAR NOT NULL,
-    selected_tools JSONB
-);
-CREATE TABLE p_%[1]d.skills (
-    id SERIAL PRIMARY KEY,
-    name VARCHAR(128) NOT NULL,
-    description VARCHAR(2304) NOT NULL,
-    owner_id INTEGER NOT NULL DEFAULT 1,
-    author_id INTEGER NOT NULL DEFAULT 1,
-    meta JSONB DEFAULT '{}'::jsonb
-);
-CREATE TABLE p_%[1]d.skill_versions (
-    id SERIAL PRIMARY KEY,
-    skill_id INTEGER NOT NULL REFERENCES p_%[1]d.skills(id) ON DELETE CASCADE,
-    name VARCHAR(128) NOT NULL DEFAULT 'base',
-    instructions TEXT NOT NULL,
-    author_id INTEGER NOT NULL DEFAULT 1,
-    meta JSONB DEFAULT '{}'::jsonb
-);
-CREATE TABLE p_%[1]d.entity_skill_mapping (
-    id SERIAL PRIMARY KEY, entity_version_id INTEGER NOT NULL,
-    entity_type VARCHAR(50) NOT NULL, skill_id INTEGER NOT NULL REFERENCES p_%[1]d.skills(id),
-    skill_version_id INTEGER REFERENCES p_%[1]d.skill_versions(id)
-);`, projectID)); err != nil {
+INSERT INTO %s.entity_tool_mapping (tool_id, entity_id, entity_version_id, entity_type, selected_tools, created_at) VALUES ($1, $2, $3, 'agent', '["list_products"]'::jsonb, now() AT TIME ZONE 'UTC')`, catalogueSchema),
+		toolkit, catalogueTurnAgent, catalogueTurnToolingVersion); err != nil {
 		t.Fatal(err)
 	}
+	db.SeedAgent(t, catalogueTurnStrangerProject, dbtest.AgentSeed{
+		ID: catalogueTurnStrangerAgent, VersionID: catalogueTurnStrangerVersion, Name: "stranger agent", VersionName: "rel-1",
+		Type: "agent", Status: "published", AuthorID: 11, Instructions: "a stranger's published agent",
+		LLMSettings: shared(catalogueTurnStrangerProject),
+	})
 }
 
 // THE WRITE HALF. A resolve that admits a turn the INSERT then refuses answers
@@ -391,9 +335,9 @@ func TestPostgresCurrentApplicationTurnInsertAdmitsTheCatalogueParticipant(t *te
 	queries := sqlcgen.New(tx)
 
 	turn := agentexecutionapp.CurrentApplicationTurn{
-		ProjectID: objectids.ProjectID(catalogueTurnProject), ActorUserID: 11,
+		ProjectID: catalogueTurnProject, ActorUserID: 11,
 		TargetParticipantID: catalogueTurnPublishedParticipant,
-		ApplicationID:       131, ApplicationVersionID: 141,
+		ApplicationID:       catalogueTurnAgent, ApplicationVersionID: catalogueTurnPublishedVersion,
 		ConversationUUID:  "10000000-0000-4000-8000-000000000031",
 		QuestionID:        "20000000-0000-4000-8000-000000000051",
 		QuestionItemID:    "30000000-0000-4000-8000-000000000051",
@@ -418,9 +362,9 @@ func TestPostgresCurrentApplicationTurnInsertRefusesAMismatchedCatalogueVersion(
 	// which is the shape a caller could send if the two ids were taken on trust
 	// once the version join could no longer make the comparison.
 	turn := agentexecutionapp.CurrentApplicationTurn{
-		ProjectID: objectids.ProjectID(catalogueTurnProject), ActorUserID: 11,
+		ProjectID: catalogueTurnProject, ActorUserID: 11,
 		TargetParticipantID: catalogueTurnPublishedParticipant,
-		ApplicationID:       131, ApplicationVersionID: 142,
+		ApplicationID:       catalogueTurnAgent, ApplicationVersionID: catalogueTurnDraftVersion,
 		ConversationUUID:  "10000000-0000-4000-8000-000000000031",
 		QuestionID:        "20000000-0000-4000-8000-000000000052",
 		QuestionItemID:    "30000000-0000-4000-8000-000000000052",
@@ -446,9 +390,9 @@ func TestPostgresCurrentApplicationTurnInsertStillRefusesAStrangersProject(t *te
 	queries := sqlcgen.New(tx)
 
 	turn := agentexecutionapp.CurrentApplicationTurn{
-		ProjectID: objectids.ProjectID(catalogueTurnProject), ActorUserID: 11,
+		ProjectID: catalogueTurnProject, ActorUserID: 11,
 		TargetParticipantID: catalogueTurnStrangerParticipant,
-		ApplicationID:       231, ApplicationVersionID: 241,
+		ApplicationID:       catalogueTurnStrangerAgent, ApplicationVersionID: catalogueTurnStrangerVersion,
 		ConversationUUID:  "10000000-0000-4000-8000-000000000031",
 		QuestionID:        "20000000-0000-4000-8000-000000000053",
 		QuestionItemID:    "30000000-0000-4000-8000-000000000053",

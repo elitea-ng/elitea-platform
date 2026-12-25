@@ -41,27 +41,27 @@ func TestEvalCodeScorerStoreProvisionsOneApplicationAndAVersionPerProgram(t *tes
 	seedUser(t, repo.pool, 8, "eight@elitea.ai")
 	ctx := context.Background()
 
-	appID, versionID, err := store.EnsureScorer(ctx, 1, 7, "code-aaa", scorerProgram)
+	appID, versionID, err := store.EnsureScorer(ctx, objectids.ProjectIDFromTestNumber(1), 7, "code-aaa", scorerProgram)
 	require.NoError(t, err)
 	require.NotZero(t, appID)
 	require.NotZero(t, versionID)
 
 	// The same program is the same version, for the same and for another author.
-	againApp, againVersion, err := store.EnsureScorer(ctx, 1, 8, "code-aaa", scorerProgram)
+	againApp, againVersion, err := store.EnsureScorer(ctx, objectids.ProjectIDFromTestNumber(1), 8, "code-aaa", scorerProgram)
 	require.NoError(t, err)
 	require.Equal(t, appID, againApp)
 	require.Equal(t, versionID, againVersion)
 
 	// Another program is another version of the same application.
-	otherApp, otherVersion, err := store.EnsureScorer(ctx, 1, 8, "code-bbb", scorerProgram)
+	otherApp, otherVersion, err := store.EnsureScorer(ctx, objectids.ProjectIDFromTestNumber(1), 8, "code-bbb", scorerProgram)
 	require.NoError(t, err)
 	require.Equal(t, appID, otherApp)
 	require.NotEqual(t, versionID, otherVersion)
 
 	var kind, marker string
 	require.NoError(t, repo.pool.QueryRow(ctx, `
-SELECT v.agent_type, a.meta ->> 'system' FROM p_1.application_versions v
-JOIN p_1.applications a ON a.id = v.application_id WHERE v.id = $1`, versionID).Scan(&kind, &marker))
+SELECT v.agent_type, a.meta ->> 'system' FROM p_00000000000000000000000000000001.application_versions v
+JOIN p_00000000000000000000000000000001.applications a ON a.id = v.application_id WHERE v.id = $1`, versionID).Scan(&kind, &marker))
 	require.Equal(t, "pipeline", kind)
 	require.Equal(t, evalCodeScorerMarker, marker)
 }
@@ -81,7 +81,7 @@ func TestEvalCodeScorerStoreCreatesOneApplicationForConcurrentFirstUses(t *testi
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			apps[i], versions[i], errs[i] = store.EnsureScorer(ctx, 1, 7, "code-ccc", scorerProgram)
+			apps[i], versions[i], errs[i] = store.EnsureScorer(ctx, objectids.ProjectIDFromTestNumber(1), 7, "code-ccc", scorerProgram)
 		}()
 	}
 	wg.Wait()
@@ -91,9 +91,9 @@ func TestEvalCodeScorerStoreCreatesOneApplicationForConcurrentFirstUses(t *testi
 		require.Equal(t, versions[0], versions[i])
 	}
 	var applicationsMade, versionsMade int
-	require.NoError(t, repo.pool.QueryRow(ctx, `SELECT count(*) FROM p_1.applications WHERE meta ->> 'system' = $1`,
+	require.NoError(t, repo.pool.QueryRow(ctx, `SELECT count(*) FROM p_00000000000000000000000000000001.applications WHERE meta ->> 'system' = $1`,
 		evalCodeScorerMarker).Scan(&applicationsMade))
-	require.NoError(t, repo.pool.QueryRow(ctx, `SELECT count(*) FROM p_1.application_versions WHERE name = 'code-ccc'`).Scan(&versionsMade))
+	require.NoError(t, repo.pool.QueryRow(ctx, `SELECT count(*) FROM p_00000000000000000000000000000001.application_versions WHERE name = 'code-ccc'`).Scan(&versionsMade))
 	require.Equal(t, 1, applicationsMade)
 	require.Equal(t, 1, versionsMade)
 }
@@ -108,7 +108,7 @@ func TestTheScorerApplicationIsNobodysToListEditRunOrDelete(t *testing.T) {
 	ctx := testContext(t)
 	mine := createTestApplication(t, repo, "My agent", 7, &applications.Version{Name: "base"})
 
-	appID, versionID, err := store.EnsureScorer(ctx, 1, 7, "code-ddd", scorerProgram)
+	appID, versionID, err := store.EnsureScorer(ctx, objectids.ProjectIDFromTestNumber(1), 7, "code-ddd", scorerProgram)
 	require.NoError(t, err)
 	scorer := appID.String()
 	version := versionID.String()
@@ -119,7 +119,7 @@ func TestTheScorerApplicationIsNobodysToListEditRunOrDelete(t *testing.T) {
 	require.Equal(t, 1, list.Total)
 	require.Len(t, list.Rows, 1)
 	require.Equal(t, mine.ID, list.Rows[0].ID)
-	byID, err := repo.List(ctx, applications.ListRequest{ProjectID: testProjectID, Page: 1, PageSize: 50, IDs: []int32{int32(appID)}})
+	byID, err := repo.List(ctx, applications.ListRequest{ProjectID: testProjectID, Page: 1, PageSize: 50, IDs: []objectids.ApplicationID{appID}})
 	require.NoError(t, err)
 	require.Empty(t, byID.Rows)
 	pipelines, err := repo.List(ctx, applications.ListRequest{ProjectID: testProjectID, Page: 1, PageSize: 50, AgentsType: "pipeline"})
@@ -146,31 +146,30 @@ func TestTheScorerApplicationIsNobodysToListEditRunOrDelete(t *testing.T) {
 	require.Equal(t, 404, apiStatus(repo.SetDefaultVersion(ctx, testProjectID, scorer, version)), "set default version")
 	require.Equal(t, 404, apiStatus(repo.BatchReplaceVersion(ctx, testProjectID, version, version, true)), "batch replace version")
 	var versionsLeft int
-	require.NoError(t, repo.pool.QueryRow(ctx, `SELECT count(*) FROM p_1.application_versions WHERE id = $1`, versionID).Scan(&versionsLeft))
+	require.NoError(t, repo.pool.QueryRow(ctx, `SELECT count(*) FROM p_00000000000000000000000000000001.application_versions WHERE id = $1`, versionID).Scan(&versionsLeft))
 	require.Equal(t, 1, versionsLeft, "the scorer's version must be untouched")
 
 	var left int
-	require.NoError(t, repo.pool.QueryRow(ctx, `SELECT count(*) FROM p_1.applications WHERE id = $1 AND name = $2`,
+	require.NoError(t, repo.pool.QueryRow(ctx, `SELECT count(*) FROM p_00000000000000000000000000000001.applications WHERE id = $1 AND name = $2`,
 		appID, EvalCodeScorerAppName).Scan(&left))
 	require.Equal(t, 1, left, "the scorer must be untouched")
 
 	// The ids that arrive in a body, not a path: an evaluation run of the
 	// scorer, attaching it as a tool, delegating to it, and the router's guard.
-	scorerInt := int(appID)
 	runs := NewEvalRunsRepo(repo.pool)
-	_, err = runs.CreateRun(ctx, testProjectID, evaluation.Run{DatasetID: "1", ApplicationID: new(objectids.ApplicationIDFromInt64(int64(scorerInt)))})
+	_, err = runs.CreateRun(ctx, testProjectID, evaluation.Run{DatasetID: "1", ApplicationID: new(appID)})
 	require.Equal(t, 404, apiStatus(err), "an evaluation run of the scorer: %v", err)
 
-	source := NewCompositionSource(repo.pool, "p_1")
+	source := NewCompositionSource(repo.pool, "p_00000000000000000000000000000001")
 	prefetchID := applicationcomposition.Identity{ApplicationID: objectids.ApplicationID(appID), VersionID: objectids.ApplicationVersionID(versionID)}
 	_, found, err := source.Version(ctx, prefetchID)
 	require.NoError(t, err)
 	require.False(t, found, "attaching the scorer must find nothing")
 
 	callees := &DelegationCallees{pool: repo.pool}
-	_, err = callees.ApplicationName(ctx, 1, objectids.ApplicationID(appID))
+	_, err = callees.ApplicationName(ctx, objectids.ProjectIDFromTestNumber(1), objectids.ApplicationID(appID))
 	require.ErrorIs(t, err, dg.ErrCalleeNotFound)
-	_, err = callees.Snapshot(ctx, 1, objectids.ApplicationID(appID), objectids.ApplicationVersionID(versionID))
+	_, err = callees.Snapshot(ctx, objectids.ProjectIDFromTestNumber(1), objectids.ApplicationID(appID), objectids.ApplicationVersionID(versionID))
 	require.ErrorIs(t, err, dg.ErrCalleeNotFound)
 
 	checker := NewSystemApplications(repo.pool)
@@ -196,19 +195,19 @@ func TestEvalCodeScorerStoreRestoresAnEditedVersionAndIgnoresALookAlike(t *testi
 	// A person's own application with the scorer's name is not the scorer.
 	lookAlike := createTestApplication(t, repo, EvalCodeScorerAppName, 7, &applications.Version{Name: "code-eee", Instructions: "evil"})
 
-	appID, versionID, err := store.EnsureScorer(ctx, 1, 7, "code-eee", "program")
+	appID, versionID, err := store.EnsureScorer(ctx, objectids.ProjectIDFromTestNumber(1), 7, "code-eee", "program")
 	require.NoError(t, err)
 	require.NotEqual(t, lookAlike.ID, appID.String(), "the scorer was written into an application a person made")
 	var instructions string
-	require.NoError(t, repo.pool.QueryRow(ctx, `SELECT instructions FROM p_1.application_versions WHERE application_id = $1`, lookAlike.ID).Scan(&instructions))
+	require.NoError(t, repo.pool.QueryRow(ctx, `SELECT instructions FROM p_00000000000000000000000000000001.application_versions WHERE application_id = $1`, lookAlike.ID).Scan(&instructions))
 	require.Equal(t, "evil", instructions)
 
 	// An edit of the scorer's version (by SQL: no route can) is undone before the next use.
-	exec(`UPDATE p_1.application_versions SET instructions = 'tampered' WHERE id = $1`, versionID)
-	_, restored, err := store.EnsureScorer(ctx, 1, 7, "code-eee", "program")
+	exec(`UPDATE p_00000000000000000000000000000001.application_versions SET instructions = 'tampered' WHERE id = $1`, versionID)
+	_, restored, err := store.EnsureScorer(ctx, objectids.ProjectIDFromTestNumber(1), 7, "code-eee", "program")
 	require.NoError(t, err)
 	require.Equal(t, versionID, restored)
-	require.NoError(t, repo.pool.QueryRow(ctx, `SELECT instructions FROM p_1.application_versions WHERE id = $1`, versionID).Scan(&instructions))
+	require.NoError(t, repo.pool.QueryRow(ctx, `SELECT instructions FROM p_00000000000000000000000000000001.application_versions WHERE id = $1`, versionID).Scan(&instructions))
 	require.Equal(t, "program", instructions)
 }
 
@@ -219,18 +218,18 @@ func TestEvaluationConversationsAreHiddenAndAValidationsIsDeleted(t *testing.T) 
 	store, repo, _ := newScorerStore(t)
 	seedUser(t, repo.pool, 7, "seven@elitea.ai")
 	ctx := testContext(t)
-	appID, versionID, err := store.EnsureScorer(ctx, 1, 7, "code-fff", scorerProgram)
+	appID, versionID, err := store.EnsureScorer(ctx, objectids.ProjectIDFromTestNumber(1), 7, "code-fff", scorerProgram)
 	require.NoError(t, err)
 
 	runtime, err := NewEvalRuntimeStore(repo.pool, nil)
 	require.NoError(t, err)
-	conversation, _, err := runtime.PrepareConversation(ctx, 1, 7, objectids.ApplicationID(appID), objectids.ApplicationVersionID(versionID), "Evaluation run 1, case 2, dimension 3")
+	conversation, _, err := runtime.PrepareConversation(ctx, objectids.ProjectIDFromTestNumber(1), 7, objectids.ApplicationID(appID), objectids.ApplicationVersionID(versionID), "Evaluation run 1, case 2, dimension 3")
 	require.NoError(t, err)
 
 	var source string
 	var hidden bool
 	require.NoError(t, repo.pool.QueryRow(ctx, `
-SELECT source, COALESCE(meta ->> 'is_hidden', '') = 'true' FROM p_1.chat_conversations WHERE uuid = $1::uuid`,
+SELECT source, COALESCE(meta ->> 'is_hidden', '') = 'true' FROM p_00000000000000000000000000000001.chat_conversations WHERE id = $1::uuid`,
 		conversation).Scan(&source, &hidden))
 	require.Equal(t, EvalConversationSource, source)
 	require.True(t, hidden, "an evaluation conversation must be hidden from the chat list")
@@ -239,8 +238,8 @@ SELECT source, COALESCE(meta ->> 'is_hidden', '') = 'true' FROM p_1.chat_convers
 	_, err = NewConversationsRepo(repo.pool).Create(ctx, testProjectID, conversations.Conversation{Name: "x", Source: "evaluation"})
 	require.Equal(t, 400, apiStatus(err), "create: %v", err)
 
-	runtime.ForgetConversation(ctx, 1, conversation)
+	runtime.ForgetConversation(ctx, objectids.ProjectIDFromTestNumber(1), conversation)
 	var left int
-	require.NoError(t, repo.pool.QueryRow(ctx, `SELECT count(*) FROM p_1.chat_conversations WHERE uuid = $1::uuid`, conversation).Scan(&left))
+	require.NoError(t, repo.pool.QueryRow(ctx, `SELECT count(*) FROM p_00000000000000000000000000000001.chat_conversations WHERE id = $1::uuid`, conversation).Scan(&left))
 	require.Zero(t, left, "the validation's conversation must be deleted")
 }

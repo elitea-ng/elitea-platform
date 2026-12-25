@@ -52,6 +52,7 @@ import (
 	"github.com/go-chi/chi/v5"
 	"golang.org/x/sync/errgroup"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/agentmedia"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/storage"
@@ -141,16 +142,11 @@ func writeRefusal(w http.ResponseWriter, status int, code, message string) {
 	writeJSON(w, status, refusal{Error: message, Code: code})
 }
 
+// validProject reports whether projectID is a project's canonical GUID text
+// (ADR-0068): the form the object keys and the media URLs carry.
 func validProject(projectID string) bool {
-	if projectID == "" || len(projectID) > 18 || projectID[0] == '0' {
-		return false
-	}
-	for _, c := range projectID {
-		if c < '0' || c > '9' {
-			return false
-		}
-	}
-	return true
+	id, err := objectids.ParseProjectID(projectID)
+	return err == nil && id.Valid()
 }
 
 // put stores validated bytes under their digest and answers the object.

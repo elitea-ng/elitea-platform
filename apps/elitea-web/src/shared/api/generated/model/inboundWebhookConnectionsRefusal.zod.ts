@@ -49,7 +49,7 @@ export const InboundWebhookConnectionsRefusal = zod
     connections: zod
       .array(
         zod.object({
-          tool_id: zod.int(),
+          tool_id: zod.uuid(),
           toolkit_type: zod.string(),
           reason: zod.enum(["not_resolved", "rejected", "sign_in_needed"]),
           message: zod.string(),

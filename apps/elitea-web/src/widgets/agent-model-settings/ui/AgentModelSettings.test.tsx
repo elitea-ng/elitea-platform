@@ -26,7 +26,7 @@ import { server } from '@/test/setup';
 import { AgentModelSettings } from './AgentModelSettings';
 
 const BASE = '/api/v2';
-const PROJECT_ID = '17';
+const PROJECT_ID = '00000017-0000-4000-8001-000000000000';
 
 /** The wire shape `serveCatalogue` answers with — `ConfigModel`'s untyped tail is what varies between fixtures. */
 type CatalogueFixture = { items: Record<string, unknown>[]; default_model_name: string };
@@ -35,8 +35,8 @@ const CATALOGUE: CatalogueFixture = {
   items: [
     // `project_id` as a string here and a number below on purpose — the
     // catalogue answers with an int32 while `ConfigModel` declares a string.
-    { name: 'gpt-4o', display_name: 'GPT-4o', project_id: '17', default: true },
-    { name: 'o3-mini', display_name: 'O3 Mini', project_id: 17, supports_reasoning: true },
+    { name: 'gpt-4o', display_name: 'GPT-4o', project_id: '00000017-0000-4000-8001-000000000000', default: true },
+    { name: 'o3-mini', display_name: 'O3 Mini', project_id: '00000017-0000-4000-8001-000000000000', supports_reasoning: true },
   ],
   default_model_name: 'gpt-4o',
 };
@@ -50,8 +50,8 @@ const CATALOGUE: CatalogueFixture = {
  */
 const DUPLICATE_NAME_CATALOGUE: CatalogueFixture = {
   items: [
-    { name: 'gpt-4o', display_name: 'GPT-4o public', project_id: 1, shared: true, default: true },
-    { name: 'gpt-4o', display_name: 'GPT-4o local', project_id: 17 },
+    { name: 'gpt-4o', display_name: 'GPT-4o public', project_id: '00000001-0000-4000-8001-000000000000', shared: true, default: true },
+    { name: 'gpt-4o', display_name: 'GPT-4o local', project_id: '00000017-0000-4000-8001-000000000000' },
   ],
   default_model_name: 'gpt-4o',
 };
@@ -115,12 +115,12 @@ describe('AgentModelSettings', () => {
   });
 
   it('shows the version’s own model rather than the default when it pins one', async () => {
-    renderPicker({ value: { model_name: 'o3-mini', model_project_id: 17, max_tokens: -1 } });
+    renderPicker({ value: { model_name: 'o3-mini', model_project_id: '00000017-0000-4000-8001-000000000000', max_tokens: -1 } });
 
     expect(await screen.findByText('O3 Mini')).toBeInTheDocument();
   });
 
-  it('emits the model name and a NUMERIC project id when a model is chosen', async () => {
+  it('emits the model name and the project GUID when a model is chosen', async () => {
     const { onChange } = renderPicker();
     await screen.findByText('GPT-4o');
 
@@ -129,8 +129,8 @@ describe('AgentModelSettings', () => {
     expect(onChange).toHaveBeenCalledTimes(1);
     const emitted = onChange.mock.calls[0]?.[0] as Record<string, unknown>;
     expect(emitted['model_name']).toBe('o3-mini');
-    expect(emitted['model_project_id']).toBe(17);
-    expect(typeof emitted['model_project_id']).toBe('number');
+    expect(emitted['model_project_id']).toBe('00000017-0000-4000-8001-000000000000');
+    expect(typeof emitted['model_project_id']).toBe('string');
   });
 
   it('omits temperature for a reasoning model', async () => {
@@ -143,7 +143,7 @@ describe('AgentModelSettings', () => {
   });
 
   it('writes temperature and never reasoning_effort for a model that does not reason', async () => {
-    const { onChange } = renderPicker({ value: { model_name: 'o3-mini', model_project_id: 17, max_tokens: -1 } });
+    const { onChange } = renderPicker({ value: { model_name: 'o3-mini', model_project_id: '00000017-0000-4000-8001-000000000000', max_tokens: -1 } });
     await screen.findByText('O3 Mini');
 
     await chooseModel('GPT-4o');
@@ -161,7 +161,7 @@ describe('AgentModelSettings', () => {
    */
   it('resolves a pinned model by project as well as by name when two rows share a name', async () => {
     serveCatalogue(DUPLICATE_NAME_CATALOGUE);
-    renderPicker({ value: { model_name: 'gpt-4o', model_project_id: 17, max_tokens: -1 } });
+    renderPicker({ value: { model_name: 'gpt-4o', model_project_id: '00000017-0000-4000-8001-000000000000', max_tokens: -1 } });
 
     expect(await screen.findByText('GPT-4o local')).toBeInTheDocument();
     expect(screen.queryByText('GPT-4o public')).not.toBeInTheDocument();
@@ -184,19 +184,19 @@ describe('AgentModelSettings', () => {
     expect(onChange).toHaveBeenCalledTimes(1);
     const emitted = onChange.mock.calls[0]?.[0] as Record<string, unknown>;
     expect(emitted['model_name']).toBe('gpt-4o');
-    expect(emitted['model_project_id']).toBe(17);
+    expect(emitted['model_project_id']).toBe('00000017-0000-4000-8001-000000000000');
   });
 
   /* The reverse direction, so the test above cannot pass by always picking the last row. */
   it('writes the shared row’s project id when the shared row is the one clicked', async () => {
     serveCatalogue(DUPLICATE_NAME_CATALOGUE);
-    const { onChange } = renderPicker({ value: { model_name: 'gpt-4o', model_project_id: 17, max_tokens: -1 } });
+    const { onChange } = renderPicker({ value: { model_name: 'gpt-4o', model_project_id: '00000017-0000-4000-8001-000000000000', max_tokens: -1 } });
     await screen.findByText('GPT-4o local');
 
     await chooseModel('GPT-4o public');
 
     const emitted = onChange.mock.calls[0]?.[0] as Record<string, unknown>;
-    expect(emitted['model_project_id']).toBe(1);
+    expect(emitted['model_project_id']).toBe('00000001-0000-4000-8001-000000000000');
   });
 
   it('disables both controls when there is no project to read a catalogue from', () => {

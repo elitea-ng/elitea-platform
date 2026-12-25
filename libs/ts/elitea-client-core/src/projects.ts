@@ -3,7 +3,7 @@
  *
  * Contract 1.2 (client-tagged): read GET /social/author for the caller's
  * personal_project_id, list the accessible projects via
- * GET /projects/project/default/{public_project_id} (literal segment "1"),
+ * GET /projects/project/default/{public_project_id} (the nil GUID segment, which names no project),
  * then resolve the user's selection -> personal -> first non-suspended.
  * The selection persists in an extension state file scoped by deployment and
  * identity, and is re-validated when the session starts. Only a selection the
@@ -14,7 +14,7 @@ import { dirname, join } from "node:path";
 import { ApiClient, ApiError } from "./api.ts";
 import { OVERRIDE_CODE } from "./binding.ts";
 import { safeLine } from "./safe-text.ts";
-import { parseObjectId, type ObjectId } from "./ids.ts";
+import { NIL_OBJECT_ID, isOldNumberId, parseObjectId, type ObjectId } from "./ids.ts";
 
 export interface ProjectInfo {
   id: ObjectId;
@@ -31,6 +31,8 @@ interface ProjectState {
   origin: string;
   userId: string;
   selectedProjectId: ObjectId | null;
+  /** The saved choice names a project by an old number: it cannot be used and is not replaced silently. */
+  staleSelection: boolean;
 }
 
 const MAX_PROVISIONING_TRIES = 5;
@@ -65,6 +67,7 @@ async function loadStateFile(stateDir: string): Promise<ProjectState | null> {
       origin: parsed.origin,
       userId: parsed.userId,
       selectedProjectId: parseObjectId(parsed.selectedProjectId),
+      staleSelection: parseObjectId(parsed.selectedProjectId) === null && isOldNumberId(parsed.selectedProjectId),
     };
   } catch {
     return null;
@@ -74,7 +77,8 @@ async function loadStateFile(stateDir: string): Promise<ProjectState | null> {
 async function saveStateFile(stateDir: string, state: ProjectState): Promise<void> {
   try {
     await mkdir(dirname(stateFilePath(stateDir)), { recursive: true, mode: 0o700 });
-    await writeFile(stateFilePath(stateDir), JSON.stringify(state, null, 2), { encoding: "utf8", mode: 0o600 });
+    const { origin, userId, selectedProjectId } = state;
+    await writeFile(stateFilePath(stateDir), JSON.stringify({ origin, userId, selectedProjectId }, null, 2), { encoding: "utf8", mode: 0o600 });
     // `mode` applies only when the file is created; tighten an existing one.
     await chmod(stateFilePath(stateDir), 0o600);
   } catch {
@@ -116,6 +120,8 @@ export interface ResolverOptions {
   retryDelayMs?: number;
   /** The flag or binding that names a project, read at each resolution; it wins over the saved choice. */
   override?: () => Promise<ProjectOverride | null>;
+  /** How the person chooses a project again (shown when the saved choice is an old number). */
+  chooseAgain?: string;
 }
 
 /** A 401/403 means "not signed in / not allowed", never "no usable project". */
@@ -135,6 +141,7 @@ export class ProjectResolver {
   private readonly now: () => number;
   private readonly retryDelayMs: number;
   private readonly override: (() => Promise<ProjectOverride | null>) | undefined;
+  private readonly chooseAgain: string;
 
   constructor(
     private readonly clientFor: () => ApiClient,
@@ -146,6 +153,7 @@ export class ProjectResolver {
     this.now = options.now ?? Date.now;
     this.retryDelayMs = options.retryDelayMs ?? FIRST_RETRY_DELAY_MS;
     this.override = options.override;
+    this.chooseAgain = options.chooseAgain ?? "Choose the project again.";
   }
 
   /**
@@ -211,6 +219,11 @@ export class ProjectResolver {
       return found(named, override.source, true);
     }
 
+    // A saved choice from a version that used numbers cannot be used. Another project must not stand in for it.
+    if (persisted?.staleSelection && persisted.origin === this.origin && persisted.userId === userId) {
+      throw new ApiError("bad-input", `Your saved project choice names a project by an old number, which the platform no longer accepts. ${this.chooseAgain}`, undefined, OVERRIDE_CODE);
+    }
+
     const canMatch = (entry: ProjectState | null): entry is ProjectState =>
       entry !== null &&
       entry.origin === this.origin &&
@@ -266,7 +279,7 @@ export class ProjectResolver {
     else {
       // A choice made earlier in this session, while a flag or binding was in force, must not outlive this one.
       this.sessionPick = null;
-      if (userId !== null) await saveStateFile(this.stateDir, { origin: this.origin, userId, selectedProjectId: match.id });
+      if (userId !== null) await saveStateFile(this.stateDir, { origin: this.origin, userId, selectedProjectId: match.id, staleSelection: false });
     }
     this.cached = match;
     this.cachedSource = forced ? "session" : "selection";
@@ -276,7 +289,7 @@ export class ProjectResolver {
   }
 
   private async listProjects(client: ApiClient, signal?: AbortSignal): Promise<ProjectInfo[]> {
-    const rows = await client.get<unknown>("/projects/project/default/1", { auth: true, signal });
+    const rows = await client.get<unknown>(`/projects/project/default/${NIL_OBJECT_ID}`, { auth: true, signal });
     const list = Array.isArray(rows) ? rows : [];
     return list.map(parseProject).filter((p): p is ProjectInfo => p !== null);
   }

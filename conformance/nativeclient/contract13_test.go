@@ -32,11 +32,11 @@ func (s *suite) contract13(t *testing.T) {
 	api := s.main.api
 	project := s.projectID
 
-	// Discovery speaks 1.3 or a later 1.x (contract 1.4 is additive) and
+	// Discovery speaks contract 2 (it holds everything 1.3 added) and
 	// publishes the data controls.
 	discovery := mustJSON(t, need(t)(api.Get(ctx, "/.well-known/elitea-client")), http.StatusOK)
-	if !speaksAtLeast(discovery["client_contract"], 1, 3) {
-		t.Errorf("discovery client_contract = %v, want 1.3 or later", discovery["client_contract"])
+	if !speaksAtLeast(discovery["client_contract"], 2, 0) {
+		t.Errorf("discovery client_contract = %v, want 2.0 or later", discovery["client_contract"])
 	}
 	policy, _ := discovery["client_policy"].(map[string]any)
 	for _, key := range []string{"allow_share_out", "allow_share_in", "allow_cloud_stt", "allow_notification_actions", "allow_system_surfaces"} {
@@ -49,7 +49,7 @@ func (s *suite) contract13(t *testing.T) {
 	}
 
 	// Message feedback: rate the chat scenario's answer, read it back, retract.
-	feedback := fmt.Sprintf("/api/v2/elitea_core/message_feedback/prompt_lib/%d/%s", project, s.admission.ResponseMessageID)
+	feedback := fmt.Sprintf("/api/v2/elitea_core/message_feedback/prompt_lib/%s/%s", project, s.admission.ResponseMessageID)
 	rated := mustJSON(t, need(t)(api.Do(ctx, http.MethodPost, feedback, map[string]any{"rating": 1, "comment": "native conformance"}, nil)), http.StatusOK)
 	if likes, _ := asInt64(rated["likes"]); likes < 1 {
 		t.Errorf("after a like the summary = %v", rated)
@@ -64,7 +64,7 @@ func (s *suite) contract13(t *testing.T) {
 	}
 
 	// Export: the whole transcript as a download.
-	export := need(t)(api.Get(ctx, fmt.Sprintf("/api/v2/elitea_core/conversation_export/prompt_lib/%d/%s?format=md", project, s.conversationUUID)))
+	export := need(t)(api.Get(ctx, fmt.Sprintf("/api/v2/elitea_core/conversation_export/prompt_lib/%s/%s?format=md", project, s.conversationUUID)))
 	if export.Status != http.StatusOK || len(export.Body) == 0 ||
 		!strings.HasPrefix(export.Header.Get("Content-Disposition"), "attachment") {
 		t.Errorf("export: %s (Content-Disposition %q)", export, export.Header.Get("Content-Disposition"))
@@ -72,18 +72,18 @@ func (s *suite) contract13(t *testing.T) {
 
 	// Stop: the chat scenario's answer has settled, so a stop is refused with
 	// 409 (not running), and a malformed id with 400.
-	stop := fmt.Sprintf("/api/v2/elitea_core/task/prompt_lib/%d/%s", project, s.admission.ResponseMessageID)
+	stop := fmt.Sprintf("/api/v2/elitea_core/task/prompt_lib/%s/%s", project, s.admission.ResponseMessageID)
 	if response := need(t)(api.Do(ctx, http.MethodDelete, stop, nil, nil)); response.Status != http.StatusConflict {
 		t.Errorf("stopping a settled answer: %s, want 409", response)
 	}
 	// The id is `format: uuid`, which admits either case: a client that
 	// re-serialises it upper-case names the same answer (409), not a
 	// malformed id (400).
-	upper := fmt.Sprintf("/api/v2/elitea_core/task/prompt_lib/%d/%s", project, strings.ToUpper(s.admission.ResponseMessageID))
+	upper := fmt.Sprintf("/api/v2/elitea_core/task/prompt_lib/%s/%s", project, strings.ToUpper(s.admission.ResponseMessageID))
 	if response := need(t)(api.Do(ctx, http.MethodDelete, upper, nil, nil)); response.Status != http.StatusConflict {
 		t.Errorf("stopping a settled answer by its upper-case id: %s, want 409", response)
 	}
-	malformed := fmt.Sprintf("/api/v2/elitea_core/task/prompt_lib/%d/not-a-uuid", project)
+	malformed := fmt.Sprintf("/api/v2/elitea_core/task/prompt_lib/%s/not-a-uuid", project)
 	if response := need(t)(api.Do(ctx, http.MethodDelete, malformed, nil, nil)); response.Status != http.StatusBadRequest {
 		t.Errorf("stopping a malformed id: %s, want 400", response)
 	}
@@ -91,7 +91,7 @@ func (s *suite) contract13(t *testing.T) {
 	// Notifications: a bulk delete of an id that is not the caller's deletes
 	// nothing and says so.
 	bulk := mustJSON(t, need(t)(api.Do(ctx, http.MethodDelete,
-		fmt.Sprintf("/api/v2/notifications/notifications/prompt_lib/%d", project),
+		fmt.Sprintf("/api/v2/notifications/notifications/prompt_lib/%s", project),
 		map[string]any{"ids": []int64{2147483000}}, nil)), http.StatusOK)
 	if deleted, ok := asInt64(bulk["deleted"]); !ok || deleted != 0 {
 		t.Errorf("bulk delete of a foreign id = %v, want deleted 0", bulk)
@@ -112,7 +112,7 @@ func (s *suite) contract13(t *testing.T) {
 		}
 	}
 	if own == "" {
-		t.Fatalf("no notification in project %d to delete; native-conformance.sh seed-native "+
+		t.Fatalf("no notification in project %s to delete; native-conformance.sh seed-native "+
 			"inserts one per run (%d rows)", project, len(before.Rows))
 	}
 	if response := need(t)(api.Do(ctx, http.MethodDelete, client.NotificationPath(project, own), nil, nil)); response.Status != http.StatusNoContent {
@@ -131,22 +131,22 @@ func (s *suite) contract13(t *testing.T) {
 	}
 
 	// Suggestions, memories, usage and budget: read over the native bearer.
-	recommendations := mustJSON(t, need(t)(api.Get(ctx, fmt.Sprintf("/api/v2/elitea_core/recommendations/prompt_lib/%d", project))), http.StatusOK)
+	recommendations := mustJSON(t, need(t)(api.Get(ctx, fmt.Sprintf("/api/v2/elitea_core/recommendations/prompt_lib/%s", project))), http.StatusOK)
 	if _, ok := recommendations["applications"].([]any); !ok {
 		t.Errorf("recommendations = %v, want an applications array", recommendations)
 	}
-	memories := mustJSON(t, need(t)(api.Get(ctx, fmt.Sprintf("/api/v2/elitea_core/memories/prompt_lib/%d", project))), http.StatusOK)
+	memories := mustJSON(t, need(t)(api.Get(ctx, fmt.Sprintf("/api/v2/elitea_core/memories/prompt_lib/%s", project))), http.StatusOK)
 	if _, ok := memories["items"].([]any); !ok {
 		t.Errorf("memories = %v, want an items array", memories)
 	}
 	// Deleting a memory that does not exist is idempotent.
 	if response := need(t)(api.Do(ctx, http.MethodDelete,
-		fmt.Sprintf("/api/v2/elitea_core/memory/prompt_lib/%d/%s", project, newUUID()), nil, nil)); response.Status != http.StatusNoContent {
+		fmt.Sprintf("/api/v2/elitea_core/memory/prompt_lib/%s/%s", project, newUUID()), nil, nil)); response.Status != http.StatusNoContent {
 		t.Errorf("deleting an absent memory: %s, want 204", response)
 	}
 	for _, path := range []string{
-		fmt.Sprintf("/api/v2/elitea_core/usage/prompt_lib/%d/usage?scope=user", project),
-		fmt.Sprintf("/api/v2/elitea_core/project_budget/prompt_lib/%d/budget", project),
+		fmt.Sprintf("/api/v2/elitea_core/usage/prompt_lib/%s/usage?scope=user", project),
+		fmt.Sprintf("/api/v2/elitea_core/project_budget/prompt_lib/%s/budget", project),
 	} {
 		if response := need(t)(api.Get(ctx, path)); response.Status != http.StatusOK {
 			t.Errorf("GET %s with a native token: %s", path, response)
@@ -154,7 +154,7 @@ func (s *suite) contract13(t *testing.T) {
 	}
 	me := mustJSON(t, need(t)(api.Get(ctx, "/api/v2/social/author")), http.StatusOK)
 	if id, _ := me["id"].(string); id != "" {
-		if response := need(t)(api.Get(ctx, fmt.Sprintf("/api/v2/elitea_core/user_budget/prompt_lib/%d/user_budget/%s", project, id))); response.Status != http.StatusOK {
+		if response := need(t)(api.Get(ctx, fmt.Sprintf("/api/v2/elitea_core/user_budget/prompt_lib/%s/user_budget/%s", project, id))); response.Status != http.StatusOK {
 			t.Errorf("own member budget: %s", response)
 		}
 	}
@@ -185,7 +185,7 @@ func (s *suite) discoverStartChat(ctx context.Context, t *testing.T) {
 	public := s.publicProject(ctx, t)
 
 	created := mustJSON(t, need(t)(api.Do(ctx, http.MethodPost,
-		fmt.Sprintf("/api/v2/elitea_core/applications/prompt_lib/%d", project),
+		fmt.Sprintf("/api/v2/elitea_core/applications/prompt_lib/%s", project),
 		map[string]any{
 			"name":        name,
 			"description": "An agent the native conformance suite publishes to prove a native client can chat with the catalogue.",
@@ -198,32 +198,32 @@ func (s *suite) discoverStartChat(ctx context.Context, t *testing.T) {
 				"welcome_message":       "Ask me anything short.",
 				"conversation_starters": []string{"Say hello.", "What is two plus two?"},
 				"tags":                  []map[string]any{{"name": "release-notes", "data": map[string]any{}}},
-				"llm_settings":          map[string]any{"model_name": s.cfg.Model, "model_project_id": public},
+				"llm_settings":          map[string]any{"model_name": s.cfg.Model, "model_project_id": public.String()},
 			}},
 		}, nil)), http.StatusCreated)
-	sourceAgent, _ := asInt64(created["id"])
+	sourceAgent := idOf(created["id"])
 	details, _ := created["version_details"].(map[string]any)
-	sourceVersion, _ := asInt64(details["id"])
-	if sourceAgent <= 0 || sourceVersion <= 0 {
+	sourceVersion := idOf(details["id"])
+	if sourceAgent == "" || sourceVersion == "" {
 		t.Fatalf("created agent has no id/version_details.id: %v", created)
 	}
 	t.Cleanup(func() {
 		cleanup, cancel := context.WithTimeout(context.Background(), time.Minute)
 		defer cancel()
 		_, _ = api.Do(cleanup, http.MethodDelete,
-			fmt.Sprintf("/api/v2/elitea_core/application/prompt_lib/%d/%d", project, sourceAgent), nil, nil)
+			fmt.Sprintf("/api/v2/elitea_core/application/prompt_lib/%s/%s", project, sourceAgent), nil, nil)
 	})
 
 	versionName := "nc" + strconv.FormatInt(time.Now().UnixNano()%1_000_000_000, 10)
 	published := mustJSON(t, need(t)(api.Do(ctx, http.MethodPost,
-		fmt.Sprintf("/api/v2/elitea_core/publish/prompt_lib/%d/%d", project, sourceVersion),
+		fmt.Sprintf("/api/v2/elitea_core/publish/prompt_lib/%s/%s", project, sourceVersion),
 		map[string]any{"version_name": versionName, "category": "Development"}, nil)), http.StatusOK)
 	if publishedVersion, _ := published["public_version_id"].(string); publishedVersion != "" {
 		t.Cleanup(func() {
 			cleanup, cancel := context.WithTimeout(context.Background(), time.Minute)
 			defer cancel()
 			_, _ = api.Do(cleanup, http.MethodPost,
-				fmt.Sprintf("/api/v2/elitea_core/unpublish/prompt_lib/%d/%s", project, publishedVersion),
+				fmt.Sprintf("/api/v2/elitea_core/unpublish/prompt_lib/%s/%s", project, publishedVersion),
 				map[string]any{"reason": "native conformance cleanup"}, nil)
 		})
 	} else {
@@ -245,14 +245,14 @@ func (s *suite) discoverStartChat(ctx context.Context, t *testing.T) {
 	if row == nil {
 		t.Fatalf("the agent just published (%q) is not in the public catalogue: %v", name, rows)
 	}
-	agentID, _ := strconv.ParseInt(fmt.Sprint(row["id"]), 10, 64)
-	catalogueProject, _ := strconv.ParseInt(fmt.Sprint(row["project_id"]), 10, 64)
-	versionID, _ := strconv.ParseInt(fmt.Sprint(row["version_id"]), 10, 64)
-	if agentID <= 0 || catalogueProject <= 0 || versionID <= 0 {
+	agentID := row["id"]
+	catalogueProject, projectErr := objectids.ParseProjectID(fmt.Sprint(row["project_id"]))
+	versionID := row["version_id"]
+	if idOf(agentID) == "" || projectErr != nil || idOf(versionID) == "" {
 		t.Fatalf("catalogue row lacks id/project_id/version_id: %v", row)
 	}
 	if catalogueProject != public {
-		t.Fatalf("catalogue row names project %d, not the public project %d: %v", catalogueProject, public, row)
+		t.Fatalf("catalogue row names project %s, not the public project %s: %v", catalogueProject, public, row)
 	}
 
 	conversationID, conversationUUID := s.createConversation(ctx, t, "native conformance discover")
@@ -261,10 +261,10 @@ func (s *suite) discoverStartChat(ctx context.Context, t *testing.T) {
 		defer cancel()
 		_, _ = api.Do(cleanup, http.MethodDelete, client.ConversationItemPath(project, conversationID), nil, nil)
 	})
-	participants := fmt.Sprintf("/api/v2/elitea_core/participants/prompt_lib/%d/%s", project, conversationUUID)
+	participants := fmt.Sprintf("/api/v2/elitea_core/participants/prompt_lib/%s/%s", project, conversationUUID)
 	added := participantRows(t, need(t)(api.Do(ctx, http.MethodPost, participants, map[string]any{
 		"entity_name":     "application",
-		"entity_meta":     map[string]any{"id": agentID, "project_id": catalogueProject, "name": name},
+		"entity_meta":     map[string]any{"id": agentID, "project_id": catalogueProject.String(), "name": name},
 		"entity_settings": map[string]any{"version_id": versionID},
 	}, nil)))
 	if len(added) != 1 {
@@ -303,12 +303,12 @@ func (s *suite) discoverStartChat(ctx context.Context, t *testing.T) {
 	// The same catalogue agent, claimed from a project that is not the public
 	// one, is never admitted.
 	foreign := s.foreignProject(t)
-	if foreign == catalogueProject || foreign == project.Int64() {
-		t.Fatalf("ELITEA_CONFORMANCE_FOREIGN_PROJECT_ID=%d must be neither the public nor the caller's project", foreign)
+	if foreign == catalogueProject || foreign == project {
+		t.Fatalf("ELITEA_CONFORMANCE_FOREIGN_PROJECT_ID=%s must be neither the public nor the caller's project", foreign)
 	}
 	response := need(t)(api.Do(ctx, http.MethodPost, participants, map[string]any{
 		"entity_name":     "application",
-		"entity_meta":     map[string]any{"id": agentID, "project_id": foreign, "name": name + " (foreign)"},
+		"entity_meta":     map[string]any{"id": agentID, "project_id": foreign.String(), "name": name + " (foreign)"},
 		"entity_settings": map[string]any{"version_id": versionID},
 	}, nil))
 	switch {
@@ -321,43 +321,57 @@ func (s *suite) discoverStartChat(ctx context.Context, t *testing.T) {
 		}
 		foreignParticipant, _ := asInt64(rows[0]["id"])
 		if refused := sendTo(foreignParticipant); refused.Status != http.StatusUnprocessableEntity {
-			t.Errorf("a turn to an agent of non-public project %d: %s, want 422 (refused at send)", foreign, refused)
+			t.Errorf("a turn to an agent of non-public project %s: %s, want 422 (refused at send)", foreign, refused)
 		}
 	default:
-		t.Errorf("adding an agent of non-public project %d: %s, want a 4xx refusal or a 200 the send refuses", foreign, response)
+		t.Errorf("adding an agent of non-public project %s: %s, want a 4xx refusal or a 200 the send refuses", foreign, response)
 	}
 }
 
 // publicProject is the deployment's public (catalogue) project, as
 // platform_settings publishes it; ELITEA_CONFORMANCE_PUBLIC_PROJECT_ID
 // overrides it.
-func (s *suite) publicProject(ctx context.Context, t *testing.T) int64 {
+func (s *suite) publicProject(ctx context.Context, t *testing.T) objectids.ProjectID {
 	t.Helper()
 	if raw := env("ELITEA_CONFORMANCE_PUBLIC_PROJECT_ID", ""); raw != "" {
-		id, err := strconv.ParseInt(raw, 10, 64)
-		if err != nil || id <= 0 {
-			t.Fatalf("ELITEA_CONFORMANCE_PUBLIC_PROJECT_ID=%q", raw)
+		id, err := objectids.ParseProjectID(raw)
+		if err != nil {
+			t.Fatalf("ELITEA_CONFORMANCE_PUBLIC_PROJECT_ID=%q is not a project GUID", raw)
 		}
 		return id
 	}
 	settings := mustJSON(t, need(t)(s.main.api.Get(ctx, "/api/v2/elitea_core/platform_settings/prompt_lib")), http.StatusOK)
-	id, ok := asInt64(settings["public_project_id"])
-	if !ok || id <= 0 {
-		t.Fatalf("platform_settings has no public_project_id: %v", settings)
+	raw, _ := settings["public_project_id"].(string)
+	id, err := objectids.ParseProjectID(raw)
+	if err != nil {
+		t.Fatalf("platform_settings has no public_project_id GUID: %v", settings)
 	}
 	return id
 }
 
 // foreignProject is a project that exists and is neither the public catalogue
-// nor the caller's: the E2E seed's publish-author project by default.
-func (s *suite) foreignProject(t *testing.T) int64 {
+// nor the caller's: the E2E seed's publish-author project by default (the test
+// GUID of 90500, the seed's formula).
+func (s *suite) foreignProject(t *testing.T) objectids.ProjectID {
 	t.Helper()
-	raw := env("ELITEA_CONFORMANCE_FOREIGN_PROJECT_ID", "90500")
-	id, err := strconv.ParseInt(raw, 10, 64)
-	if err != nil || id <= 0 {
-		t.Fatalf("ELITEA_CONFORMANCE_FOREIGN_PROJECT_ID=%q", raw)
+	raw := env("ELITEA_CONFORMANCE_FOREIGN_PROJECT_ID", "00000000-0000-4000-8000-000000090500")
+	id, err := objectids.ParseProjectID(raw)
+	if err != nil {
+		t.Fatalf("ELITEA_CONFORMANCE_FOREIGN_PROJECT_ID=%q is not a project GUID", raw)
 	}
 	return id
+}
+
+// idOf renders an id the API returned as the string a path takes: a GUID
+// arrives as a string, a number (a version row) as a JSON number.
+func idOf(value any) string {
+	switch typed := value.(type) {
+	case string:
+		return typed
+	case float64:
+		return strconv.FormatInt(int64(typed), 10)
+	}
+	return ""
 }
 
 // awaitAnswer waits for one answer of a conversation to settle: no

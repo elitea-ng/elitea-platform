@@ -45,10 +45,10 @@ import * as zod from "zod";
 export const ApplicationRelationUpdatedResponse = zod
   .object({
     application_id: zod
-      .string()
+      .uuid()
       .describe("Echo of the {selected_application_id} path segment."),
     version_id: zod
-      .string()
+      .uuid()
       .describe("Echo of the {selected_version_id} path segment."),
     has_relation: zod.boolean(),
   })

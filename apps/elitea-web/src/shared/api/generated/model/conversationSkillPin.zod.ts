@@ -57,7 +57,7 @@ export const ConversationSkillPin = zod
         "`project` (a project skill) or `listing` (a Marketplace skill listing version, pinned by reference).",
       ),
     skill_id: zod
-      .int()
+      .uuid()
       .optional()
       .describe("The project skill, for kind `project`."),
     listing_id: zod
@@ -65,7 +65,7 @@ export const ConversationSkillPin = zod
       .optional()
       .describe("The listing, for kind `listing`."),
     listing_version_id: zod
-      .int()
+      .uuid()
       .optional()
       .describe("The pinned version of the listing, for kind `listing`."),
     name: zod

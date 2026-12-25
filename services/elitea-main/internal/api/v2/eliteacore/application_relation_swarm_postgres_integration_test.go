@@ -22,7 +22,7 @@ func TestApplicationRelationRefusesAChildWithSwarmModeOn(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
 
-	if _, err := pool.Exec(ctx, `UPDATE p_1.application_versions SET meta = '{"internal_tools": ["planner", "swarm"]}'::jsonb WHERE id = $1`,
+	if _, err := pool.Exec(ctx, `UPDATE p_00000000000000000000000000000001.application_versions SET meta = '{"internal_tools": ["planner", "swarm"]}'::jsonb WHERE id = $1`,
 		fixture.childVersionID); err != nil {
 		t.Fatalf("turn Swarm Mode on for the child: %v", err)
 	}
@@ -47,7 +47,7 @@ func TestApplicationRelationRefusesAChildWithSwarmModeOn(t *testing.T) {
 	}
 
 	// The same child with Swarm Mode off attaches.
-	if _, err := pool.Exec(ctx, `UPDATE p_1.application_versions SET meta = '{"internal_tools": ["planner"]}'::jsonb WHERE id = $1`,
+	if _, err := pool.Exec(ctx, `UPDATE p_00000000000000000000000000000001.application_versions SET meta = '{"internal_tools": ["planner"]}'::jsonb WHERE id = $1`,
 		fixture.childVersionID); err != nil {
 		t.Fatalf("turn Swarm Mode off for the child: %v", err)
 	}

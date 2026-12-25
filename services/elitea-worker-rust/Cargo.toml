@@ -186,6 +186,8 @@ harness = false
 required-features = ["node-settings-bench"]
 
 [dev-dependencies]
+# Test ids: `from_test_number` exists behind this feature only.
+elitea-object-ids = { path = "../../libs/rust/object-ids", features = ["fixtures"] }
 # The shared child-process log capture (FU-299).
 elitea-faults = { path = "../../libs/rust/faults", features = ["logtest"] }
 elitea-agent-runtime = { path = "../../libs/rust/agent-runtime", features = ["test-support", "toolkit-sql", "toolkit-office", "toolkit-data-analysis", "toolkit-delta-lake"] }

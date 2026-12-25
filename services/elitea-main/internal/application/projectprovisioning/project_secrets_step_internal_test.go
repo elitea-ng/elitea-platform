@@ -11,6 +11,7 @@ package projectprovisioning
 import (
 	"context"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"testing"
 
 	"github.com/jackc/pgx/v5"
@@ -56,15 +57,15 @@ func TestCreateProjectSecretsSealsTheHeaderValue(t *testing.T) {
 
 	vault := &recordingVault{}
 	provisioner := New(nil, nil, nil, WithProjectVault(vault))
-	state := &provisionState{projectID: 7}
+	state := &provisionState{projectID: objectids.ProjectIDFromTestNumber(7)}
 
 	if err := createProjectSecrets(context.Background(), provisioner, state); err != nil {
 		t.Fatalf("createProjectSecrets: %v", err)
 	}
-	if len(vault.ensured) != 1 || vault.ensured[0] != "7" {
-		t.Fatalf("EnsureProjectVault calls = %v, want one for project 7", vault.ensured)
+	if len(vault.ensured) != 1 || vault.ensured[0] != objectids.ProjectIDFromTestNumber(7).String() {
+		t.Fatalf("EnsureProjectVault calls = %v, want one for project 00000000-0000-0000-0000-000000000007", vault.ensured)
 	}
-	if len(vault.headerValued) != 1 || vault.headerValued[0] != "7" {
+	if len(vault.headerValued) != 1 || vault.headerValued[0] != objectids.ProjectIDFromTestNumber(7).String() {
 		t.Fatalf("EnsureProjectSecretsHeaderValue calls = %v; without one the project "+
 			"accepts the literal \"secret\"", vault.headerValued)
 	}
@@ -80,7 +81,7 @@ func TestCreateProjectSecretsFailsWhenTheHeaderValueCannotBeSealed(t *testing.T)
 	vault := &recordingVault{headerValErr: sealFailed}
 	provisioner := New(nil, nil, nil, WithProjectVault(vault))
 
-	err := createProjectSecrets(context.Background(), provisioner, &provisionState{projectID: 7})
+	err := createProjectSecrets(context.Background(), provisioner, &provisionState{projectID: objectids.ProjectIDFromTestNumber(7)})
 
 	if err == nil {
 		t.Fatal("the step reported success while the X-SECRET value was not written")
@@ -99,7 +100,7 @@ func TestCreateProjectSecretsKeepsAValueThatIsAlreadyThere(t *testing.T) {
 	vault := &recordingVault{alreadyHeld: true}
 	provisioner := New(nil, nil, nil, WithProjectVault(vault))
 
-	if err := createProjectSecrets(context.Background(), provisioner, &provisionState{projectID: 7}); err != nil {
+	if err := createProjectSecrets(context.Background(), provisioner, &provisionState{projectID: objectids.ProjectIDFromTestNumber(7)}); err != nil {
 		t.Fatalf("createProjectSecrets over an existing value: %v", err)
 	}
 }
@@ -113,7 +114,7 @@ func TestRemoveProjectSecretsCompensatesTheHeaderValue(t *testing.T) {
 
 	vault := &recordingVault{}
 	provisioner := New(nil, nil, nil, WithProjectVault(vault))
-	state := &provisionState{projectID: 7}
+	state := &provisionState{projectID: objectids.ProjectIDFromTestNumber(7)}
 
 	if err := createProjectSecrets(context.Background(), provisioner, state); err != nil {
 		t.Fatalf("createProjectSecrets: %v", err)
@@ -121,8 +122,8 @@ func TestRemoveProjectSecretsCompensatesTheHeaderValue(t *testing.T) {
 	if err := removeProjectSecrets(context.Background(), provisioner, state); err != nil {
 		t.Fatalf("removeProjectSecrets: %v", err)
 	}
-	if len(vault.removed) != 1 || vault.removed[0] != "7" {
-		t.Fatalf("RemoveProjectVault calls = %v, want one for project 7", vault.removed)
+	if len(vault.removed) != 1 || vault.removed[0] != objectids.ProjectIDFromTestNumber(7).String() {
+		t.Fatalf("RemoveProjectVault calls = %v, want one for project 00000000-0000-0000-0000-000000000007", vault.removed)
 	}
 }
 

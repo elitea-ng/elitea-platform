@@ -76,7 +76,7 @@ function useParticipantModelDialog(projectId: string | undefined, conversationId
  */
 export function useAgentLeadSlot(
   projectId: string | undefined,
-  conversation: { readonly id?: string | number; readonly isNew?: boolean; readonly meta?: unknown; readonly participants?: readonly unknown[] } | undefined,
+  conversation: { readonly id?: string; readonly isNew?: boolean; readonly meta?: unknown; readonly participants?: readonly unknown[] } | undefined,
 ): { renderAgentLead?: (props: { conversationId: ChatId; participantId: number }) => ReactNode; dialog: ReactNode } {
   const conversationId = conversation?.isNew === true ? undefined : conversation?.id;
   const { leadParticipantId, setLead, isSaving } = useConversationLead({ projectId, conversationId, meta: conversation?.meta });

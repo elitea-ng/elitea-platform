@@ -3,11 +3,12 @@ package repos
 import (
 	"context"
 	"errors"
+	"sync"
+	"testing"
+
 	executionapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/execution"
 	executiondomain "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/execution"
 	runtimedomain "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/runtime"
-	"sync"
-	"testing"
 )
 
 func TestPostgresModelCheckpointAuthority(t *testing.T) {

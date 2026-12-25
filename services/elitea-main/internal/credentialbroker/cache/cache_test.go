@@ -4,6 +4,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/credentialbroker/epoch"
 )
 
@@ -27,7 +28,7 @@ func defaultLimits() Limits { return Limits{MaxEntries: 64, MaxBytes: 1 << 20, S
 
 func baseKey() PartitionKey {
 	return PartitionKey{
-		TenantProjectID:       42,
+		TenantProjectID:       objectids.ProjectIDFromTestNumber(42),
 		AgentBindingID:        bindingA,
 		SubjectPrincipalRef:   "user:7",
 		AuthorityID:           "0192b6e4-0000-7000-8000-00000000000c",
@@ -54,7 +55,7 @@ func entry(token string, notAfter time.Time, e []epoch.SecurityEpoch) Entry {
 // entry (#1121 acceptance, 9 cases).
 func TestPartitionKeyEveryFieldSeparatesEntries(t *testing.T) {
 	cases := map[string]func(*PartitionKey){
-		"tenant project":       func(k *PartitionKey) { k.TenantProjectID++ },
+		"tenant project":       func(k *PartitionKey) { k.TenantProjectID = objectids.ProjectIDFromTestNumber(999) },
 		"agent binding":        func(k *PartitionKey) { k.AgentBindingID = "0192b6e4-0000-7000-8000-0000000000f1" },
 		"subject principal":    func(k *PartitionKey) { k.SubjectPrincipalRef = "user:8" },
 		"authority":            func(k *PartitionKey) { k.AuthorityID = "0192b6e4-0000-7000-8000-0000000000f2" },

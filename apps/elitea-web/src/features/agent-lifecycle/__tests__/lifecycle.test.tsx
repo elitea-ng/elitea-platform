@@ -29,7 +29,7 @@ import { useEntityImport } from '../model/useEntityLifecycle';
 import { renderHookWithProviders, renderWithProviders } from './testUtils';
 
 const BASE = '/api/v2';
-const PROJECT = '2';
+const PROJECT = '00000002-0000-4000-8001-000000000000';
 
 interface Recorded {
   readonly url: string;
@@ -44,8 +44,8 @@ function record(request: Request, body: unknown): void {
 }
 
 const registryLow = {
-  project_id: 2,
-  application_id: 7,
+  project_id: '00000002-0000-4000-8001-000000000000',
+  application_id: '00000007-0000-4000-8001-000000000000',
   application_name: 'Audit Agent',
   business_owner_id: null,
   technical_owner_id: 4,
@@ -77,13 +77,13 @@ function controls(overrides: Partial<Parameters<typeof EntityLifecycleControls>[
       entity="agents"
       projectId={PROJECT}
       projects={[
-        { id: '2', name: 'Private' },
-        { id: '5', name: 'Team' },
+        { id: '00000002-0000-4000-8001-000000000000', name: 'Private' },
+        { id: '00000005-0000-4000-8001-000000000000', name: 'Team' },
       ]}
-      entityId="7"
+      entityId="00000007-0000-4000-8001-000000000000"
       entityName="Audit Agent"
       tab="all"
-      activeVersionId="11"
+      activeVersionId={'00000011-0000-4000-8001-000000000000'}
       activeVersionStatus="draft"
       {...overrides}
     />
@@ -117,11 +117,11 @@ beforeEach(() => {
     http.post(`${BASE}/elitea_core/publish/prompt_lib/:projectId/:versionId`, async ({ request }) => {
       record(request, await request.json());
       return HttpResponse.json({
-        public_agent_id: '7',
-        public_version_id: '12',
+        public_agent_id: '00000007-0000-4000-8001-000000000000',
+        public_version_id: '00000012-0000-4000-8001-000000000000',
         version_name: 'v1',
-        catalog_agent_id: '31',
-        catalog_version_id: '44',
+        catalog_agent_id: '00000031-0000-4000-8001-000000000000',
+        catalog_version_id: '00000044-0000-4000-8001-000000000000',
       });
     }),
     http.post(`${BASE}/elitea_core/unpublish/prompt_lib/:projectId/:versionId`, async ({ request }) => {
@@ -132,7 +132,7 @@ beforeEach(() => {
       record(request, null);
       return HttpResponse.json({
         ok: true,
-        applications: [{ id: '7', name: 'Audit Agent', owner_id: '2', original_exported: true, versions: [] }],
+        applications: [{ id: '00000007-0000-4000-8001-000000000000', name: 'Audit Agent', owner_id: '2', original_exported: true, versions: [] }],
         toolkits: [],
       });
     }),
@@ -191,7 +191,7 @@ describe('publish', () => {
     await waitFor(() => expect(recorded.filter((call) => call.url.includes('/publish/'))).toHaveLength(1));
     const validate = recorded.find((call) => call.url.includes('/publish_validate/'));
     const publish = recorded.find((call) => call.url.includes('/publish/'));
-    expect(validate?.url).toContain(`/prompt_lib/${PROJECT}/11`);
+    expect(validate?.url).toContain(`/prompt_lib/${PROJECT}/00000011-0000-4000-8001-000000000000`);
     expect(validate?.body).toMatchObject({ version_name: 'v1' });
     expect(publish?.body).toMatchObject({ version_name: 'v1', validation_token: '0123456789abcdef' });
   });
@@ -327,7 +327,7 @@ describe('publish', () => {
   it('does not claim the Catalog when the publish named no catalogue rows', async () => {
     server.use(
       http.post(`${BASE}/elitea_core/publish/prompt_lib/:projectId/:versionId`, () =>
-        HttpResponse.json({ public_agent_id: '7', public_version_id: '12', version_name: 'v1' }),
+        HttpResponse.json({ public_agent_id: '00000007-0000-4000-8001-000000000000', public_version_id: '00000012-0000-4000-8001-000000000000', version_name: 'v1' }),
       ),
     );
     const user = userEvent.setup();
@@ -360,7 +360,7 @@ describe('unpublish', () => {
     await user.click(within(dialog).getByRole('button', { name: 'Unpublish' }));
 
     await waitFor(() => expect(recorded.some((call) => call.url.includes('/unpublish/'))).toBe(true));
-    expect(recorded.find((call) => call.url.includes('/unpublish/'))?.url).toContain(`/prompt_lib/${PROJECT}/11`);
+    expect(recorded.find((call) => call.url.includes('/unpublish/'))?.url).toContain(`/prompt_lib/${PROJECT}/00000011-0000-4000-8001-000000000000`);
     expect(await screen.findByTestId('lifecycle-notice')).toHaveTextContent('no longer published');
   });
 
@@ -450,7 +450,7 @@ describe('as a Viewer (issue 3466)', () => {
  * which ran validation and only then met the server's 403.
  */
 describe('while the platform blocks agent publishing (issue 3553)', () => {
-  function block(whitelist: readonly number[]): void {
+  function block(whitelist: readonly string[]): void {
     server.use(getGetPlatformSettingsMockHandler(getGetPlatformSettingsResponseMock({ is_publish_blocked: true, publish_whitelist_project_ids: [...whitelist] })));
   }
 
@@ -495,7 +495,7 @@ describe('while the platform blocks agent publishing (issue 3553)', () => {
   });
 
   it('keeps Publish enabled for a whitelisted project', async () => {
-    block([Number(PROJECT)]);
+    block([PROJECT]);
     const user = userEvent.setup();
     renderWithProviders(controls());
     await openMenu(user);
@@ -524,7 +524,7 @@ describe('share', () => {
     await user.click(screen.getByTestId('agent-share-version-menuitem'));
 
     expect(await screen.findByTestId('lifecycle-notice')).toHaveTextContent('copied to the clipboard');
-    expect(await navigator.clipboard.readText()).toContain('/agents/all/7/11');
+    expect(await navigator.clipboard.readText()).toContain('/agents/all/00000007-0000-4000-8001-000000000000/00000011-0000-4000-8001-000000000000');
   });
 
   it('copies an ENTITY link with no version segment', async () => {
@@ -535,8 +535,8 @@ describe('share', () => {
 
     await screen.findByTestId('lifecycle-notice');
     const link = await navigator.clipboard.readText();
-    expect(link).toContain('/agents/all/7?');
-    expect(link).not.toContain('/agents/all/7/11');
+    expect(link).toContain('/agents/all/00000007-0000-4000-8001-000000000000?');
+    expect(link).not.toContain('/agents/all/00000007-0000-4000-8001-000000000000/00000011-0000-4000-8001-000000000000');
   });
 
   // Share is a link, not a server call. A share that quietly posted somewhere
@@ -568,12 +568,12 @@ describe('fork', () => {
     await waitFor(() => expect(recorded.some((call) => call.url.includes('/fork/'))).toBe(true));
     const read = recorded.find((call) => call.url.includes('/export_import/'));
     const write = recorded.find((call) => call.url.includes('/fork/'));
-    expect(read?.url).toContain(`/prompt_lib/${PROJECT}/7`);
+    expect(read?.url).toContain(`/prompt_lib/${PROJECT}/00000007-0000-4000-8001-000000000000`);
     expect(read?.url).toContain('fork=true');
     // #1993: the open version (11) is the one copied, not the newest.
-    expect(read?.url).toContain('follow_version_ids=11');
-    expect(write?.url).toContain('/fork/prompt_lib/5');
-    expect(write?.body).toMatchObject({ applications: [{ id: '7', name: 'Audit Agent' }] });
+    expect(read?.url).toContain('follow_version_ids=00000011-0000-4000-8001-000000000000');
+    expect(write?.url).toContain('/fork/prompt_lib/00000005-0000-4000-8001-000000000000');
+    expect(write?.body).toMatchObject({ applications: [{ id: '00000007-0000-4000-8001-000000000000', name: 'Audit Agent' }] });
   });
 
   // #3756: the old UI showed the version's Editor notes in the dialog.
@@ -596,7 +596,7 @@ describe('fork', () => {
     const user = userEvent.setup();
     // The source project stays set: Fork is offered only with the fork grant, which is read for that project
     // (issue 3466). The target is cleared in the dialog instead, back to "Select project".
-    renderWithProviders(controls({ projects: [{ id: '5', name: 'Team' }] }));
+    renderWithProviders(controls({ projects: [{ id: '00000005-0000-4000-8001-000000000000', name: 'Team' }] }));
     await openMenu(user);
     await user.click(await screen.findByTestId('agent-fork-menuitem'));
     await user.click(within(screen.getByTestId('fork-target-project')).getByRole('combobox'));
@@ -642,7 +642,7 @@ describe('the pipeline copy of the menu', () => {
     await user.click(screen.getByTestId('pipeline-lifecycle-menu-button'));
     await user.click(screen.getByTestId('pipeline-share-entity-menuitem'));
     await screen.findByTestId('lifecycle-notice');
-    expect(await navigator.clipboard.readText()).toContain('/pipelines/all/7');
+    expect(await navigator.clipboard.readText()).toContain('/pipelines/all/00000007-0000-4000-8001-000000000000');
   });
 });
 

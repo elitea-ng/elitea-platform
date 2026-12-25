@@ -190,7 +190,7 @@ export interface GroupAttachmentsByKindParams {
   readonly refs?: ReadonlyMap<string, ToolReference> | undefined;
   readonly getToolkitName?: GetToolkitNameFn | undefined;
   readonly hiddenKinds?: readonly PickerKind[] | undefined;
-  readonly hiddenToolIds?: readonly (ToolkitId | string)[] | undefined;
+  readonly hiddenToolIds?: readonly (ToolkitId)[] | undefined;
 }
 
 /**

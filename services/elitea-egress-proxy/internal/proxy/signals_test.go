@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/egresslib/refusalsignal"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 // fakeClock is the signal aggregation's clock.
@@ -76,7 +77,7 @@ func TestARefusedHostGivesASignalWithTheRunProjectAndHost(t *testing.T) {
 	signals.Flush(true)
 	got := onlySignal(t, captured.all())
 	if got.Type != refusalsignal.HostRefused || got.Reason != ReasonHostNotAllowed || got.ExecutionID != "exec-host" ||
-		got.ProjectID != 9 || got.Host != "evil.example" || got.Port != 443 || got.ClientKey != "" || got.Count != 1 {
+		got.ProjectID != objectids.ProjectIDFromTestNumber(9) || got.Host != "evil.example" || got.Port != 443 || got.ClientKey != "" || got.Count != 1 {
 		t.Fatalf("%+v", got)
 	}
 }
@@ -87,7 +88,7 @@ func TestOneThousandRefusalsInOneWindowAreOneSignal(t *testing.T) {
 	captured := &capturedSignals{}
 	signals.SetSink(captured.submit)
 	for n := range 1000 {
-		signals.record(refusal{reason: ReasonHostNotAllowed, executionID: "exec-flood", projectID: 9,
+		signals.record(refusal{reason: ReasonHostNotAllowed, executionID: "exec-flood", projectID: objectids.ProjectIDFromTestNumber(9),
 			host: fmt.Sprintf("h%d.example", n), port: 443, peer: "10.0.0.5:5000"})
 		if n == 500 {
 			clock.advance(30 * time.Second)
@@ -104,7 +105,7 @@ func TestOneThousandRefusalsInOneWindowAreOneSignal(t *testing.T) {
 		t.Fatalf("%+v", got)
 	}
 	// The next refusal opens a new window.
-	signals.record(refusal{reason: ReasonHostNotAllowed, executionID: "exec-flood", projectID: 9, host: "x.example", port: 443})
+	signals.record(refusal{reason: ReasonHostNotAllowed, executionID: "exec-flood", projectID: objectids.ProjectIDFromTestNumber(9), host: "x.example", port: 443})
 	signals.Flush(true)
 	if got := captured.all(); len(got) != 2 || got[1].Count != 1 || got[1].EventID == got[0].EventID {
 		t.Fatalf("%+v", got)
@@ -130,7 +131,7 @@ func TestARunOverItsByteLimitGivesAVolumeLimitSignal(t *testing.T) {
 	signals.Flush(true)
 	got := onlySignal(t, captured.all())
 	if got.Type != refusalsignal.VolumeLimit || got.Reason != ReasonRunByteLimit || got.ExecutionID != "exec-bytes" ||
-		got.ProjectID != 9 || got.Host != "echo.example" || got.Port != 8443 {
+		got.ProjectID != objectids.ProjectIDFromTestNumber(9) || got.Host != "echo.example" || got.Port != 8443 {
 		t.Fatalf("%+v", got)
 	}
 }
@@ -151,7 +152,7 @@ func TestTokenRefusalsGiveTokenInvalidWithTheClientKeyAndNoRun(t *testing.T) {
 	}
 	counts := map[string]int64{}
 	for _, s := range got {
-		if s.Type != refusalsignal.TokenInvalid || s.ExecutionID != "" || s.ProjectID != 0 || s.ClientKey != "127.0.0.1" ||
+		if s.Type != refusalsignal.TokenInvalid || s.ExecutionID != "" || !s.ProjectID.IsZero() || s.ClientKey != "127.0.0.1" ||
 			s.Host != "example.com" || s.Port != 0 {
 			t.Errorf("%+v", s)
 		}
@@ -245,11 +246,11 @@ func TestARefusalMainWouldRefuseIsKeyedByTheClientOrCounted(t *testing.T) {
 	signals := NewSignals(time.Minute, time.Now)
 	var got []Signal
 	signals.SetSink(func(s []Signal) { got = append(got, s...) })
-	signals.record(refusal{reason: ReasonHostNotAllowed, executionID: "exec-1", projectID: 0, host: "a.example", peer: "203.0.113.9:4000"})
-	signals.record(refusal{reason: ReasonHostNotAllowed, executionID: "a b", projectID: 7, host: "b.example", peer: "203.0.113.9:4000"})
-	signals.record(refusal{reason: ReasonHostNotAllowed, executionID: "exec-2", projectID: 0, host: "c.example", peer: "not an address"})
+	signals.record(refusal{reason: ReasonHostNotAllowed, executionID: "exec-1", projectID: objectids.ProjectIDFromTestNumber(0), host: "a.example", peer: "203.0.113.9:4000"})
+	signals.record(refusal{reason: ReasonHostNotAllowed, executionID: "a b", projectID: objectids.ProjectIDFromTestNumber(7), host: "b.example", peer: "203.0.113.9:4000"})
+	signals.record(refusal{reason: ReasonHostNotAllowed, executionID: "exec-2", projectID: objectids.ProjectIDFromTestNumber(0), host: "c.example", peer: "not an address"})
 	signals.Flush(true)
-	if len(got) != 1 || got[0].ExecutionID != "" || got[0].ProjectID != 0 || got[0].ClientKey != "203.0.113.9" || got[0].Count != 2 {
+	if len(got) != 1 || got[0].ExecutionID != "" || !got[0].ProjectID.IsZero() || got[0].ClientKey != "203.0.113.9" || got[0].Count != 2 {
 		t.Fatalf("%+v", got)
 	}
 	if signals.Unkeyed() != 1 {

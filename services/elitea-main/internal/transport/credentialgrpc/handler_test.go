@@ -26,21 +26,25 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/transport/grpcauth"
 )
 
+// The three projects the tests name, by GUID.
+var (
+	callerProject = objectids.ProjectIDFromTestNumber(7)
+	publicProject = objectids.ProjectIDFromTestNumber(1)
+	otherProject  = objectids.ProjectIDFromTestNumber(9)
+)
+
 const (
-	callerProject = 7
-	publicProject = 1
-	otherProject  = 9
-	gatewayPeer   = "elitea-llm-gateway"
-	rowOwn        = "11111111-1111-4111-8111-111111111111"
-	rowShared     = "22222222-2222-4222-8222-222222222222"
-	rowUnshared   = "33333333-3333-4333-8333-333333333333"
-	rowOther      = "44444444-4444-4444-8444-444444444444"
-	rowUnshared2  = "66666666-6666-4666-8666-666666666666"
-	guardrailID   = "55555555-5555-4555-8555-555555555555"
+	gatewayPeer  = "elitea-llm-gateway"
+	rowOwn       = "11111111-1111-4111-8111-111111111111"
+	rowShared    = "22222222-2222-4222-8222-222222222222"
+	rowUnshared  = "33333333-3333-4333-8333-333333333333"
+	rowOther     = "44444444-4444-4444-8444-444444444444"
+	rowUnshared2 = "66666666-6666-4666-8666-666666666666"
+	guardrailID  = "55555555-5555-4555-8555-555555555555"
 )
 
 type rowKey struct {
-	owner int64
+	owner objectids.ProjectID
 	id    string
 }
 
@@ -61,11 +65,11 @@ type fakeRows struct {
 func (f *fakeRows) CredentialRow(_ context.Context, owner objectids.ProjectID, id string) (CredentialRow, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	f.reads = append(f.reads, rowKey{owner.Int64(), id})
+	f.reads = append(f.reads, rowKey{owner, id})
 	if f.err != nil {
 		return CredentialRow{}, f.err
 	}
-	row, ok := f.rows[rowKey{owner.Int64(), id}]
+	row, ok := f.rows[rowKey{owner, id}]
 	if !ok {
 		return CredentialRow{}, ErrRowNotFound
 	}
@@ -109,15 +113,15 @@ func (f *fakeRows) GuardrailRow(_ context.Context, id string) ([]byte, error) {
 // spyVaults records every vault load: a refused row must never cause one.
 type spyVaults struct {
 	mu      sync.Mutex
-	secrets map[int64]map[string]string
-	loads   []int64
+	secrets map[objectids.ProjectID]map[string]string
+	loads   []objectids.ProjectID
 }
 
 func (s *spyVaults) LoadProjectVault(_ context.Context, project objectids.ProjectID) (storage.SecretVault, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.loads = append(s.loads, project.Int64())
-	secrets, ok := s.secrets[project.Int64()]
+	s.loads = append(s.loads, project)
+	secrets, ok := s.secrets[project]
 	if !ok {
 		return nil, storage.ErrVaultAbsent
 	}
@@ -196,7 +200,7 @@ func newFixture(t *testing.T) fixture {
 			guardrailID: []byte(`{"guardrail":{"stage":"input","detectors":[{"type":"http","name":"moderator","url":"https://guard.example","auth_secret":"{{secret.guard_token}}"}]}}`),
 		},
 	}
-	vaults := &spyVaults{secrets: map[int64]map[string]string{
+	vaults := &spyVaults{secrets: map[objectids.ProjectID]map[string]string{
 		callerProject: {"own_key": "sk-own", "own_aws": "aws-own"},
 		publicProject: {"platform_key": "sk-platform", "private_key": "sk-private", "guard_token": "guard-plain"},
 		otherProject:  {"their_key": "sk-theirs"},
@@ -255,8 +259,8 @@ func (f fixture) outcomes(t *testing.T) (map[string]int64, map[string]bool) {
 	return out, keys
 }
 
-func ref(owner int64, id string) *gatewayv1.ProviderCredentialRef {
-	return &gatewayv1.ProviderCredentialRef{OwnerProjectId: owner, ConfigurationId: id}
+func ref(owner objectids.ProjectID, id string) *gatewayv1.ProviderCredentialRef {
+	return &gatewayv1.ProviderCredentialRef{OwnerProjectId: owner.String(), ConfigurationId: id}
 }
 
 func (f fixture) resolve(t *testing.T, refs ...*gatewayv1.ProviderCredentialRef) []*gatewayv1.ResolvedProviderCredential {
@@ -284,7 +288,7 @@ func TestOwnRowAndSharedPublicRowResolve(t *testing.T) {
 	}
 	// Each reference resolves against the vault of the project that owns
 	// the row, never the caller's.
-	if want := []int64{callerProject, publicProject}; !equalLoads(f.vaults.loads, want) {
+	if want := []objectids.ProjectID{callerProject, publicProject}; !equalLoads(f.vaults.loads, want) {
 		t.Fatalf("vault loads = %v, want %v", f.vaults.loads, want)
 	}
 }
@@ -408,7 +412,7 @@ func TestMalformedCallsAndUnlistedPeersAreStatuses(t *testing.T) {
 	for name, request := range map[string]*gatewayv1.ResolveProviderCredentialsRequest{
 		"empty":     {Grant: "good-grant", GrantScope: "good-scope"},
 		"bad id":    {Grant: "good-grant", GrantScope: "good-scope", Credentials: []*gatewayv1.ProviderCredentialRef{ref(callerProject, "x'; drop")}},
-		"bad owner": {Grant: "good-grant", GrantScope: "good-scope", Credentials: []*gatewayv1.ProviderCredentialRef{ref(0, rowOwn)}},
+		"bad owner": {Grant: "good-grant", GrantScope: "good-scope", Credentials: []*gatewayv1.ProviderCredentialRef{ref(objectids.ProjectID{}, rowOwn)}},
 		"twice":     {Grant: "good-grant", GrantScope: "good-scope", Credentials: []*gatewayv1.ProviderCredentialRef{ref(callerProject, rowOwn), ref(callerProject, rowOwn)}},
 	} {
 		if _, err := f.server.ResolveProviderCredentials(gatewayContext(t), request); status.Code(err) != codes.InvalidArgument {
@@ -440,7 +444,7 @@ func TestGuardrailSecretResolvesFromThePublicProject(t *testing.T) {
 	if err != nil || response.GetRefusal() != refusalNone || response.GetSecret() != "guard-plain" {
 		t.Fatalf("response = %v, %v", response, err)
 	}
-	if !equalLoads(f.vaults.loads, []int64{publicProject}) {
+	if !equalLoads(f.vaults.loads, []objectids.ProjectID{publicProject}) {
 		t.Fatalf("vault loads = %v", f.vaults.loads)
 	}
 	for name, mutate := range map[string]func(*gatewayv1.ResolveGuardrailSecretRequest){
@@ -464,7 +468,7 @@ func TestGuardrailSecretResolvesFromThePublicProject(t *testing.T) {
 // so its secret is not handed out for that call.
 func TestAGuardrailScopedToOtherProjectsIsNotPermitted(t *testing.T) {
 	f := newFixture(t)
-	f.rows.guardrails[guardrailID] = []byte(`{"scope":{"project_ids":["9"]},"guardrail":{"stage":"input","detectors":[{"type":"http","auth_secret":"{{secret.guard_token}}"}]}}`)
+	f.rows.guardrails[guardrailID] = []byte(`{"scope":{"project_ids":["` + otherProject.String() + `"]},"guardrail":{"stage":"input","detectors":[{"type":"http","auth_secret":"{{secret.guard_token}}"}]}}`)
 	response, err := f.server.ResolveGuardrailSecret(gatewayContext(t), &gatewayv1.ResolveGuardrailSecretRequest{Grant: "good-grant", GrantScope: "good-scope", GuardrailId: guardrailID, Detector: "http", Field: "auth_secret"})
 	if err != nil || response.GetRefusal() != refusalNotPermitted || len(f.vaults.loads) != 0 {
 		t.Fatalf("response = %v, %v, loads %v", response, err, f.vaults.loads)
@@ -483,7 +487,7 @@ func TestNewServerRefusesAMissingDependency(t *testing.T) {
 		"vaults":         func(c *Config) { c.Vaults = nil },
 		"grants":         func(c *Config) { c.Grants = nil },
 		"clients":        func(c *Config) { c.Clients = grpcauth.Allowlist{} },
-		"public project": func(c *Config) { c.PublicProjectID = 0 },
+		"public project": func(c *Config) { c.PublicProjectID = objectids.ProjectID{} },
 	} {
 		cfg := good
 		mutate(&cfg)
@@ -496,7 +500,7 @@ func TestNewServerRefusesAMissingDependency(t *testing.T) {
 	}
 }
 
-func equalLoads(got, want []int64) bool {
+func equalLoads(got, want []objectids.ProjectID) bool {
 	if len(got) != len(want) {
 		return false
 	}
@@ -521,5 +525,27 @@ func TestTheCounterCarriesTheOutcomeOnly(t *testing.T) {
 	}
 	if len(keys) != 1 || !keys["outcome"] {
 		t.Fatalf("attribute keys = %v, want outcome only", keys)
+	}
+}
+
+// The gateway reads nothing in centry, so it asks which project is the public
+// project: an empty value is this server's own, a GUID is itself, and an old
+// number nothing translates is a refusal. An unlisted peer is refused first.
+func TestGetPublicProjectAnswersForTheGateway(t *testing.T) {
+	f := newFixture(t)
+	response, err := f.server.GetPublicProject(gatewayContext(t), &gatewayv1.GetPublicProjectRequest{})
+	if err != nil || response.GetProjectId() != publicProject.String() {
+		t.Fatalf("empty: %v %v", response, err)
+	}
+	named := objectids.ProjectIDFromTestNumber(5).String()
+	response, err = f.server.GetPublicProject(gatewayContext(t), &gatewayv1.GetPublicProjectRequest{Value: named})
+	if err != nil || response.GetProjectId() != named {
+		t.Fatalf("a GUID: %v %v", response, err)
+	}
+	if _, err = f.server.GetPublicProject(gatewayContext(t), &gatewayv1.GetPublicProjectRequest{Value: "42"}); status.Code(err) != codes.FailedPrecondition {
+		t.Fatalf("a number nothing translates: %v", err)
+	}
+	if _, err = f.server.GetPublicProject(peerContext("dns:stranger"), &gatewayv1.GetPublicProjectRequest{}); err == nil {
+		t.Fatal("an unlisted peer was answered")
 	}
 }

@@ -36,19 +36,23 @@ const (
 )
 
 var (
+	// chainTemplate is the database the chain of the old form lives in: the
+	// bootstrap schema and the migrations, before the switch to GUIDs. The
+	// tests of the old chain (partition '0', the row forms v1 to v4, the
+	// erasure and the re-anchor) are tests of history and stay on it; the
+	// tests that close '0' do it by hand, as the switch does.
 	chainTemplate string
-	chainDBSeq    atomic.Uint64
+	// convertedChainTemplate is the database after the switch: '0' is closed
+	// with its closing event, and every new row goes to the chain of the nil
+	// GUID or of its project.
+	convertedChainTemplate string
+	chainDBSeq             atomic.Uint64
 )
 
 func TestMain(m *testing.M) {
 	databaseURL := testpg.DSN(os.Getenv(chainDatabaseURLEnv))
 	if databaseURL == "" {
 		os.Exit(m.Run())
-	}
-	bootstrap, err := os.ReadFile(chainBootstrapSchema)
-	if err != nil {
-		fmt.Fprintf(os.Stderr, "read bootstrap schema: %v\n", err)
-		os.Exit(1)
 	}
 	ctx, cancel := dbtest.BuildContext(context.Background())
 	adminPool, err := pgxpool.New(ctx, databaseURL)
@@ -57,10 +61,16 @@ func TestMain(m *testing.M) {
 		cancel()
 		os.Exit(1)
 	}
-	templateName, err := dbtest.EnsureTemplate(ctx, adminPool, dbtest.Spec{
-		Files: platformmigrations.Files,
-		Seed:  string(bootstrap),
-	})
+	bootstrap, err := os.ReadFile(chainBootstrapSchema)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "read bootstrap schema: %v\n", err)
+		cancel()
+		os.Exit(1)
+	}
+	templateName, err := dbtest.EnsureTemplate(ctx, adminPool, dbtest.Spec{Files: platformmigrations.Files, Seed: string(bootstrap)})
+	if err == nil {
+		convertedChainTemplate, err = dbtest.EnsureTemplate(ctx, adminPool, dbtest.ConvertedSpec())
+	}
 	adminPool.Close()
 	cancel()
 	if err != nil {
@@ -71,13 +81,26 @@ func TestMain(m *testing.M) {
 	os.Exit(m.Run())
 }
 
+// newChainPool is a database before the switch (see chainTemplate).
 func newChainPool(t *testing.T, maxConns int32) *pgxpool.Pool {
+	t.Helper()
+	return newPoolFrom(t, maxConns, chainTemplate)
+}
+
+// newConvertedChainPool is a database after the switch (see
+// convertedChainTemplate).
+func newConvertedChainPool(t *testing.T, maxConns int32) *pgxpool.Pool {
+	t.Helper()
+	return newPoolFrom(t, maxConns, convertedChainTemplate)
+}
+
+func newPoolFrom(t *testing.T, maxConns int32, template string) *pgxpool.Pool {
 	t.Helper()
 	databaseURL := testpg.DSN(os.Getenv(chainDatabaseURLEnv))
 	if databaseURL == "" {
 		t.Skipf("set %s to run the audit chain integration tests", chainDatabaseURLEnv)
 	}
-	if chainTemplate == "" {
+	if template == "" {
 		t.Fatal("TestMain did not build the audit template")
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 120*time.Second)
@@ -88,7 +111,7 @@ func newChainPool(t *testing.T, maxConns int32) *pgxpool.Pool {
 	}
 	defer adminPool.Close()
 	databaseName := fmt.Sprintf("elitea_auditchain_%d_%d_%d", os.Getpid(), time.Now().UnixNano(), chainDBSeq.Add(1))
-	if err := dbtest.CreateFromTemplate(ctx, adminPool, chainTemplate, databaseName); err != nil {
+	if err := dbtest.CreateFromTemplate(ctx, adminPool, template, databaseName); err != nil {
 		t.Fatalf("create isolated database: %v", err)
 	}
 	config, err := pgxpool.ParseConfig(databaseURL)

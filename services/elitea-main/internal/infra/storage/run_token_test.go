@@ -81,7 +81,7 @@ func TestGovernedRunTokenIsARunToken(t *testing.T) {
 			require.NoError(t, json.Unmarshal(response.Body, &body))
 			require.True(t, runtoken.HasPrefix(body.Token), "governed token = %q", body.Token)
 			require.NotContains(t, string(response.Body), "header.payload.signature", "the PAT leaked")
-			require.Equal(t, objectids.ProjectID(42), body.ProjectID)
+			require.Equal(t, objectids.ProjectIDFromTestNumber(42), body.ProjectID)
 			require.Empty(t, body.SecretsHeaderValue)
 			_, err := signer.Verify(body.Token, runtoken.AudienceArtifacts)
 			require.NoError(t, err, "the token reaches the run project's artifacts")
@@ -90,7 +90,7 @@ func TestGovernedRunTokenIsARunToken(t *testing.T) {
 			require.Equal(t, runtoken.Binding{
 				ExecutionID: "execution-1", Generation: 1, ClaimID: "claim-1",
 				FenceToken: bytes.Repeat([]byte{1}, sha256.Size),
-				ProjectID:  42, UserID: 900, TokenID: 901,
+				ProjectID:  objectids.ProjectIDFromTestNumber(42), UserID: 900, TokenID: 901,
 			}, binding)
 		})
 	}
@@ -122,7 +122,7 @@ func TestGovernedRunTokenGrantsAudienceOrchestratorOnlyToOrchestratorRuns(t *tes
 		svc, err := NewEliteaClientTokenService(
 			runtimeContextAuthorizerFunc(func(context.Context, ContentClaim) (RuntimeContextAuthorization, error) {
 				return RuntimeContextAuthorization{
-					ResourceProjectID: 42,
+					ResourceProjectID: objectids.ProjectIDFromTestNumber(42),
 					ActorID:           "900",
 					Initiator:         runtimeContextInitiatorUser,
 					Orchestrator:      isOrchestrator,

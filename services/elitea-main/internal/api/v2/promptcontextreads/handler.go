@@ -8,12 +8,10 @@ import (
 	"fmt"
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"io"
-	"math"
 	"net/http"
 	"strconv"
 	"strings"
 	"time"
-	"unicode"
 
 	apimw "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
@@ -111,7 +109,7 @@ func (reader *CurrentChatConfigVaultReader) GetCurrentChatConfig(
 	ctx context.Context,
 	projectID objectids.ProjectID,
 ) (CurrentChatConfig, error) {
-	if reader == nil || reader.vaults == nil || ctx == nil || projectID <= 0 {
+	if reader == nil || reader.vaults == nil || ctx == nil || !projectID.Valid() {
 		return CurrentChatConfig{}, ErrInvalidCurrentChatConfigRequest
 	}
 	if err := ctx.Err(); err != nil {
@@ -213,7 +211,7 @@ func (repository *CurrentProjectContextRepository) GetCurrentProjectContext(
 	ctx context.Context,
 	projectID objectids.ProjectID,
 ) (CurrentProjectContext, error) {
-	if repository == nil || repository.tenants == nil || ctx == nil || projectID <= 0 {
+	if repository == nil || repository.tenants == nil || ctx == nil || !projectID.Valid() {
 		return CurrentProjectContext{}, ErrInvalidCurrentProjectContextRequest
 	}
 	if err := ctx.Err(); err != nil {
@@ -225,7 +223,7 @@ func (repository *CurrentProjectContextRepository) GetCurrentProjectContext(
 	defer cancel()
 	err := repository.tenants.WithinTx(
 		queryContext,
-		tenant.Project{ID: projectID.Int64()},
+		tenant.Project{ID: projectID},
 		pgx.TxOptions{IsoLevel: pgx.ReadCommitted, AccessMode: pgx.ReadOnly},
 		func(ctx context.Context, tx pgx.Tx) error {
 			var (
@@ -406,7 +404,6 @@ func NewCurrentRoutes(
 		CurrentChatConfigPermission,
 	)(chatEndpoint)
 	chatEndpoint = authenticate(chatEndpoint)
-	chatEndpoint = requireCurrentIntegerConverter(chatEndpoint)
 
 	contextEndpoint := http.Handler(http.HandlerFunc(
 		(&currentHandler{chat: chat, projectContext: projectContext}).getProjectContext,
@@ -418,7 +415,6 @@ func NewCurrentRoutes(
 		CurrentProjectContextPermission,
 	)(contextEndpoint)
 	contextEndpoint = authenticate(contextEndpoint)
-	contextEndpoint = requireCurrentIntegerConverter(contextEndpoint)
 
 	router := chi.NewRouter()
 	router.Method(http.MethodGet, currentChatConfigRoutePath, chatEndpoint)
@@ -446,7 +442,7 @@ func (handler *currentHandler) getChatConfig(writer http.ResponseWriter, request
 		writeCurrentFailure(writer)
 		return
 	}
-	result, err := handler.chat.GetCurrentChatConfig(request.Context(), objectids.ProjectIDFromInt64(projectID))
+	result, err := handler.chat.GetCurrentChatConfig(request.Context(), projectID)
 	if err != nil {
 		writeCurrentFailure(writer)
 		return
@@ -460,7 +456,7 @@ func (handler *currentHandler) getProjectContext(writer http.ResponseWriter, req
 		writeCurrentFailure(writer)
 		return
 	}
-	result, err := handler.projectContext.GetCurrentProjectContext(request.Context(), objectids.ProjectIDFromInt64(projectID))
+	result, err := handler.projectContext.GetCurrentProjectContext(request.Context(), projectID)
 	if err != nil {
 		writeCurrentFailure(writer)
 		return
@@ -469,59 +465,17 @@ func (handler *currentHandler) getProjectContext(writer http.ResponseWriter, req
 }
 
 func currentPromptProjectID(request *http.Request) (string, bool) {
-	projectID, ok := parseCurrentIntegerConverter(chi.URLParam(request, "projectID"))
+	projectID, ok := currentPromptPostgresID(chi.URLParam(request, "projectID"))
 	if !ok {
 		return "", false
 	}
-	return strconv.FormatInt(projectID, 10), true
+	return projectID.String(), true
 }
 
-func currentPromptPostgresID(value string) (int64, bool) {
-	projectID, ok := parseCurrentIntegerConverter(value)
-	return projectID, ok && projectID > 0
-}
-
-func requireCurrentIntegerConverter(next http.Handler) http.Handler {
-	return http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
-		if _, ok := parseCurrentIntegerConverter(chi.URLParam(request, "projectID")); !ok {
-			writeCurrentNotFound(writer, request)
-			return
-		}
-		next.ServeHTTP(writer, request)
-	})
-}
-
-func parseCurrentIntegerConverter(value string) (int64, bool) {
-	if value == "" {
-		return 0, false
-	}
-	var result int64
-	for _, candidate := range value {
-		digit, ok := currentDecimalDigit(candidate)
-		if !ok || result > (math.MaxInt64-digit)/10 {
-			return 0, false
-		}
-		result = result*10 + digit
-	}
-	return result, true
-}
-
-func currentDecimalDigit(value rune) (int64, bool) {
-	for _, range16 := range unicode.Digit.R16 {
-		if value < rune(range16.Lo) || value > rune(range16.Hi) ||
-			(value-rune(range16.Lo))%rune(range16.Stride) != 0 {
-			continue
-		}
-		return int64(((value - rune(range16.Lo)) / rune(range16.Stride)) % 10), true
-	}
-	for _, range32 := range unicode.Digit.R32 {
-		if value < rune(range32.Lo) || value > rune(range32.Hi) ||
-			(value-rune(range32.Lo))%rune(range32.Stride) != 0 {
-			continue
-		}
-		return int64(((value - rune(range32.Lo)) / rune(range32.Stride)) % 10), true
-	}
-	return 0, false
+// currentPromptPostgresID reads the project of the address: a canonical project
+// GUID. A number, upper case, an empty text and the nil GUID are not a project.
+func currentPromptPostgresID(value string) (objectids.ProjectID, bool) {
+	return objectids.Param[objectids.ProjectID](value)
 }
 
 func writeCurrentFailure(writer http.ResponseWriter) {

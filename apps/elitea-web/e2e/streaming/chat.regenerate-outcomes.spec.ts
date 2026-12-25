@@ -42,9 +42,9 @@ import { API_BASE, expectStoredAssistantAnswer, fillComposer } from '../fixtures
 import { expectChatAddress } from '../fixtures/chatAddress';
 
 /** Matched WITHOUT a project id: the chat driver acts inside its own personal project (#290). */
-const CONVERSATIONS_RE = /\/elitea_core\/conversations\/prompt_lib\/(\d+)$/;
-const START_RE = /\/elitea_core\/messages\/prompt_lib\/(\d+)\/[0-9a-f-]+/;
-const REGENERATE_RE = /\/elitea_core\/regenerate\/prompt_lib\/(\d+)\/([0-9a-f-]+)$/;
+const CONVERSATIONS_RE = /\/elitea_core\/conversations\/prompt_lib\/([0-9a-f-]{36})$/;
+const START_RE = /\/elitea_core\/messages\/prompt_lib\/([0-9a-f-]{36})\/[0-9a-f-]+/;
+const REGENERATE_RE = /\/elitea_core\/regenerate\/prompt_lib\/([0-9a-f-]{36})\/([0-9a-f-]+)$/;
 
 /** The model `seed-llm` seeds; `E2E_CHAT_MODEL` names a real one an operator has instead. */
 const MODEL_NAME = process.env['E2E_CHAT_MODEL'] || 'E2E-MOCK-MODEL';
@@ -145,7 +145,7 @@ async function turnThenRegenerate(page: Page, tag: string): Promise<{
   expect(createdResponse.status(), 'the send must create a real conversation').toBe(201);
   const projectId = CONVERSATIONS_RE.exec(new URL(createdResponse.url()).pathname)?.[1] ?? '';
   const conversationId = String(((await createdResponse.json()) as { id?: unknown }).id ?? '');
-  expect(conversationId).toMatch(/^\d+$/);
+  expect(conversationId).toMatch(/^[0-9a-f-]{36}$/);
   expect((await started).status(), 'the turn to be regenerated was itself refused').toBe(200);
 
   await expectStoredAssistantAnswer(page, projectId, conversationId, {

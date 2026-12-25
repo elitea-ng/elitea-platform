@@ -7,35 +7,33 @@ package toolkits
 import (
 	"context"
 	"encoding/json"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"testing"
 	"time"
 
 	refreshapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/inventoryrefresh"
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db"
 )
 
 func TestAForkedInventoryToolkitStartsWithAutoRefreshOff(t *testing.T) {
 	pool := newToolkitsIntegrationPool(t)
 	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
 	t.Cleanup(cancel)
-	if err := db.RunMigrations(ctx, pool); err != nil {
-		t.Fatalf("run baseline migrations: %v", err)
-	}
 	repo := &pgRepo{pool: pool}
-	created, err := repo.CreateToolkit(ctx, "1", map[string]any{
+	source := objectids.ToolkitIDFromTestNumber(41).String()
+	created, err := repo.CreateToolkit(ctx, testProject, map[string]any{
 		"name": "kg", "type": "inventory", "_author_id": "7",
-		"settings": map[string]any{"sources": []any{41}, "source_configs": map[string]any{
-			"41": map[string]any{"auto_refresh": true, "branch": "dev", "min_interval_minutes": 30}}},
+		"settings": map[string]any{"sources": []any{source}, "source_configs": map[string]any{
+			source: map[string]any{"auto_refresh": true, "branch": "dev", "min_interval_minutes": 30}}},
 	})
 	if err != nil {
 		t.Fatalf("CreateToolkit: %v", err)
 	}
-	forked, err := repo.ForkToolkit(ctx, "1", map[string]any{"source_id": created["id"]})
+	forked, err := repo.ForkToolkit(ctx, testProject, map[string]any{"source_id": created["id"]})
 	if err != nil {
 		t.Fatalf("ForkToolkit: %v", err)
 	}
 	var raw string
-	if err := pool.QueryRow(ctx, `SELECT settings::text FROM p_1.elitea_tools WHERE id = $1`, forked.ID).Scan(&raw); err != nil {
+	if err := pool.QueryRow(ctx, `SELECT settings::text FROM p_00000000000000000000000000000001.elitea_tools WHERE id = $1`, forked.ID).Scan(&raw); err != nil {
 		t.Fatal(err)
 	}
 	var settings map[string]any
@@ -46,12 +44,12 @@ func TestAForkedInventoryToolkitStartsWithAutoRefreshOff(t *testing.T) {
 		t.Fatalf("the fork follows its branch: %+v", got)
 	}
 	configs, _ := settings["source_configs"].(map[string]any)
-	entry, _ := configs["41"].(map[string]any)
+	entry, _ := configs[source].(map[string]any)
 	if entry["branch"] != "dev" || entry["min_interval_minutes"] == nil {
 		t.Fatalf("the fork lost the rest of the scope: %v", entry)
 	}
 	// The original is untouched.
-	if err := pool.QueryRow(ctx, `SELECT settings::text FROM p_1.elitea_tools WHERE id = $1`, created["id"]).Scan(&raw); err != nil {
+	if err := pool.QueryRow(ctx, `SELECT settings::text FROM p_00000000000000000000000000000001.elitea_tools WHERE id = $1`, created["id"]).Scan(&raw); err != nil {
 		t.Fatal(err)
 	}
 	if err := json.Unmarshal([]byte(raw), &settings); err != nil || len(refreshapp.ParseSettings(settings)) != 1 {

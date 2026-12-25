@@ -170,7 +170,7 @@ export function AdminMicrosoftAppDialog({
   const submit = () => {
     const request = microsoftAppRequest(form);
     if (isFormRefusal(request)) {
-      setLocalError(t('pages.admin.microsoftApps.dialog.projectIdsInvalid', 'Enter numeric project IDs separated by commas.'));
+      setLocalError(t('pages.admin.microsoftApps.dialog.projectIdsInvalid', 'Enter project IDs separated by commas.'));
       return;
     }
     setLocalError(undefined);

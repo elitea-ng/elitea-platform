@@ -31,6 +31,7 @@
 use crate::graph::Graph;
 use crate::store::{self, GraphKey, PgGraphStore};
 use elitea_inventory_core::store::{GraphStore as _, Imported};
+use elitea_object_ids::{ProjectId, ToolkitId};
 use serde_json::Value;
 use sqlx::postgres::PgPool;
 
@@ -46,8 +47,8 @@ pub enum TransferError {
     /// There is no stored graph to export.
     #[error("no graph is stored for project {project_id}, toolkit {application_id}")]
     NotFound {
-        project_id: i64,
-        application_id: i64,
+        project_id: ProjectId,
+        application_id: ToolkitId,
     },
     #[error(transparent)]
     Store(#[from] store::StoreError),
@@ -159,8 +160,7 @@ pub async fn import_graph_into(
         }),
         Imported::HasIngestionState { sources, documents } => Err(TransferError::Refused(format!(
             "project {}, toolkit {} already has native ingestion state ({sources} source(s), {documents} document version(s)); importing over it would leave versions and ACLs that do not describe the imported graph. Re-run with --replace-ingestion-state (the import_graph tool: replace_ingestion_state=true) to delete that state with the old graph",
-            key.project_id.as_i64(),
-            key.application_id.as_i64()
+            key.project_id, key.application_id
         ))),
     }
 }
@@ -285,8 +285,8 @@ pub async fn export_report(
     let (graph, revision) = store::load(pool, key)
         .await?
         .ok_or(TransferError::NotFound {
-            project_id: key.project_id.as_i64(),
-            application_id: key.application_id.as_i64(),
+            project_id: key.project_id,
+            application_id: key.application_id,
         })?;
     Ok(ExportReport {
         document: graph.to_json_text(saved_at),

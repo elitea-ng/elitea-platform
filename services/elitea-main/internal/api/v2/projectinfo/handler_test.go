@@ -19,13 +19,13 @@ import (
 type currentProjectInfoReaderStub struct {
 	result    handler.CurrentProjectInfo
 	err       error
-	projectID int32
+	projectID objectids.ProjectID
 	calls     int
 }
 
 func (stub *currentProjectInfoReaderStub) GetCurrentProjectInfo(_ context.Context, projectID objectids.ProjectID) (handler.CurrentProjectInfo, error) {
 	stub.calls++
-	stub.projectID = int32(projectID.Int64())
+	stub.projectID = projectID
 	return stub.result, stub.err
 }
 
@@ -48,7 +48,7 @@ func TestCurrentProjectInfoRoutePreservesExactCurrentContract(t *testing.T) {
 		result: handler.CurrentProjectInfo{
 			TeammatesCount: 6,
 			IconMeta: json.RawMessage(
-				`{"url":"/api/v2/elitea_core/project_icon/prompt_lib/7/icon.svg","type":"image/svg+xml"}`,
+				`{"url":"/api/v2/elitea_core/project_icon/prompt_lib/00000000-0000-0000-0000-000000000007/icon.svg","type":"image/svg+xml"}`,
 			),
 		},
 	}
@@ -70,7 +70,7 @@ func TestCurrentProjectInfoRoutePreservesExactCurrentContract(t *testing.T) {
 			) (auth.PermissionResolution, error) {
 				permissionCalls++
 				if user.UserID != "11" || mode != auth.PermissionModeDefault ||
-					projectID != "7" {
+					projectID != "00000000-0000-0000-0000-000000000007" {
 					t.Fatalf(
 						"permission input user=%+v mode=%q project=%q",
 						user,
@@ -89,19 +89,19 @@ func TestCurrentProjectInfoRoutePreservesExactCurrentContract(t *testing.T) {
 	response := httptest.NewRecorder()
 	route.ServeHTTP(response, currentProjectInfoRequest(
 		http.MethodGet,
-		"/api/v2/elitea_core/project_info/prompt_lib/007/project-info",
+		"/api/v2/elitea_core/project_info/prompt_lib/00000000-0000-0000-0000-000000000007/project-info",
 		true,
 		"10.0.0.8:43120",
 		"11",
 	))
 
 	want := "{\"teammates_count\":6,\"icon_meta\":" +
-		"{\"url\":\"/api/v2/elitea_core/project_icon/prompt_lib/7/icon.svg\"," +
+		"{\"url\":\"/api/v2/elitea_core/project_icon/prompt_lib/00000000-0000-0000-0000-000000000007/icon.svg\"," +
 		"\"type\":\"image/svg+xml\"}}\n"
 	if response.Code != http.StatusOK || response.Body.String() != want ||
-		reader.calls != 1 || reader.projectID != 7 || permissionCalls != 1 {
+		reader.calls != 1 || reader.projectID != objectids.ProjectIDFromTestNumber(7) || permissionCalls != 1 {
 		t.Fatalf(
-			"status=%d reader=%d project=%d permissions=%d body=%q",
+			"status=%d reader=%d project=%s permissions=%d body=%q",
 			response.Code,
 			reader.calls,
 			reader.projectID,
@@ -125,14 +125,14 @@ func TestCurrentProjectInfoRouteAuthenticatesAndAuthorizesBeforeRead(t *testing.
 		{
 			name:       "missing authentication",
 			method:     http.MethodGet,
-			path:       "/api/v2/elitea_core/project_info/prompt_lib/7/project-info",
+			path:       "/api/v2/elitea_core/project_info/prompt_lib/00000000-0000-0000-0000-000000000007/project-info",
 			remoteAddr: "10.0.0.8:43120",
 			wantStatus: http.StatusUnauthorized,
 		},
 		{
 			name:       "forged X-Auth-* identity without a session",
 			method:     http.MethodGet,
-			path:       "/api/v2/elitea_core/project_info/prompt_lib/7/project-info",
+			path:       "/api/v2/elitea_core/project_info/prompt_lib/00000000-0000-0000-0000-000000000007/project-info",
 			remoteAddr: "192.0.2.9:443",
 			allowed:    true,
 			wantStatus: http.StatusUnauthorized,
@@ -140,7 +140,7 @@ func TestCurrentProjectInfoRouteAuthenticatesAndAuthorizesBeforeRead(t *testing.
 		{
 			name:          "suspended principal",
 			method:        http.MethodGet,
-			path:          "/api/v2/elitea_core/project_info/prompt_lib/7/project-info",
+			path:          "/api/v2/elitea_core/project_info/prompt_lib/00000000-0000-0000-0000-000000000007/project-info",
 			remoteAddr:    "10.0.0.8:43120",
 			authenticated: true,
 			// A real suspension carries auth.ErrPrincipalInactive; only that
@@ -153,7 +153,7 @@ func TestCurrentProjectInfoRouteAuthenticatesAndAuthorizesBeforeRead(t *testing.
 		{
 			name:          "permission denied",
 			method:        http.MethodGet,
-			path:          "/api/v2/elitea_core/project_info/prompt_lib/7/project-info",
+			path:          "/api/v2/elitea_core/project_info/prompt_lib/00000000-0000-0000-0000-000000000007/project-info",
 			remoteAddr:    "10.0.0.8:43120",
 			authenticated: true,
 			wantStatus:    http.StatusForbidden,
@@ -168,9 +168,45 @@ func TestCurrentProjectInfoRouteAuthenticatesAndAuthorizesBeforeRead(t *testing.
 			wantStatus:    http.StatusForbidden,
 		},
 		{
+			name:          "invalid project: a number",
+			method:        http.MethodGet,
+			path:          "/api/v2/elitea_core/project_info/prompt_lib/7/project-info",
+			remoteAddr:    "10.0.0.8:43120",
+			authenticated: true,
+			allowed:       true,
+			wantStatus:    http.StatusForbidden,
+		},
+		{
+			name:          "invalid project: upper case",
+			method:        http.MethodGet,
+			path:          "/api/v2/elitea_core/project_info/prompt_lib/00000000-0000-0000-0000-00000000000A/project-info",
+			remoteAddr:    "10.0.0.8:43120",
+			authenticated: true,
+			allowed:       true,
+			wantStatus:    http.StatusForbidden,
+		},
+		{
+			name:          "invalid project: the nil GUID",
+			method:        http.MethodGet,
+			path:          "/api/v2/elitea_core/project_info/prompt_lib/00000000-0000-0000-0000-000000000000/project-info",
+			remoteAddr:    "10.0.0.8:43120",
+			authenticated: true,
+			allowed:       true,
+			wantStatus:    http.StatusForbidden,
+		},
+		{
+			name:          "invalid project: a number with leading zeros",
+			method:        http.MethodGet,
+			path:          "/api/v2/elitea_core/project_info/prompt_lib/007/project-info",
+			remoteAddr:    "10.0.0.8:43120",
+			authenticated: true,
+			allowed:       true,
+			wantStatus:    http.StatusForbidden,
+		},
+		{
 			name:          "wrong mode is not exposed",
 			method:        http.MethodGet,
-			path:          "/api/v2/elitea_core/project_info/default/7/project-info",
+			path:          "/api/v2/elitea_core/project_info/default/00000000-0000-0000-0000-000000000007/project-info",
 			remoteAddr:    "10.0.0.8:43120",
 			authenticated: true,
 			allowed:       true,
@@ -179,7 +215,7 @@ func TestCurrentProjectInfoRouteAuthenticatesAndAuthorizesBeforeRead(t *testing.
 		{
 			name:          "put is not exposed",
 			method:        http.MethodPut,
-			path:          "/api/v2/elitea_core/project_info/prompt_lib/7/project-info",
+			path:          "/api/v2/elitea_core/project_info/prompt_lib/00000000-0000-0000-0000-000000000007/project-info",
 			remoteAddr:    "10.0.0.8:43120",
 			authenticated: true,
 			allowed:       true,
@@ -260,7 +296,7 @@ func TestCurrentProjectInfoRoutePreservesNullIconAndSafeGenericFailure(t *testin
 	response := httptest.NewRecorder()
 	route.ServeHTTP(response, currentProjectInfoRequest(
 		http.MethodGet,
-		"/api/v2/elitea_core/project_info/prompt_lib/7/project-info",
+		"/api/v2/elitea_core/project_info/prompt_lib/00000000-0000-0000-0000-000000000007/project-info",
 		true,
 		"10.0.0.8:43120",
 		"11",
@@ -277,7 +313,7 @@ func TestCurrentProjectInfoRoutePreservesNullIconAndSafeGenericFailure(t *testin
 	response = httptest.NewRecorder()
 	route.ServeHTTP(response, currentProjectInfoRequest(
 		http.MethodGet,
-		"/api/v2/elitea_core/project_info/prompt_lib/7/project-info",
+		"/api/v2/elitea_core/project_info/prompt_lib/00000000-0000-0000-0000-000000000007/project-info",
 		true,
 		"10.0.0.8:43120",
 		"11",
@@ -340,7 +376,7 @@ func TestCurrentProjectInfoRouteRejectsIncompleteComposition(t *testing.T) {
 		response,
 		httptest.NewRequest(
 			http.MethodGet,
-			"/api/v2/elitea_core/project_info/prompt_lib/7/project-info",
+			"/api/v2/elitea_core/project_info/prompt_lib/00000000-0000-0000-0000-000000000007/project-info",
 			nil,
 		),
 	)
@@ -357,7 +393,7 @@ func TestCurrentProjectInfoRepositoryRejectsInvalidDependenciesAndRequest(t *tes
 	var repository *handler.CurrentProjectInfoRepository
 	if _, err := repository.GetCurrentProjectInfo(
 		context.Background(),
-		1,
+		objectids.ProjectIDFromTestNumber(1),
 	); !errors.Is(err, handler.ErrInvalidCurrentProjectInfoRequest) {
 		t.Fatalf(
 			"nil repository error=%v want=%v",
