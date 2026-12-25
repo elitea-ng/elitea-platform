@@ -9248,7 +9248,7 @@ fn memory_policy(memory_write: bool) -> Option<Value> {
 }
 
 /// The person's memories on the mock platform: `(id, content, enabled)`.
-type Memories = Arc<Mutex<Vec<(u64, String, bool)>>>;
+type Memories = Arc<Mutex<Vec<(String, String, bool)>>>;
 
 /// [`platform`] with the memory routes over `memories` and a model that
 /// makes `calls` one per step, then says "Done.".
@@ -9264,15 +9264,15 @@ async fn memories_platform(calls: Vec<(String, String, Value)>, memories: Memori
             };
         }
         let list = "/api/v2/elitea_core/memories/prompt_lib/00000000-0000-0000-0000-000000000001";
-        let item = |(id, content, enabled): &(u64, String, bool)| {
-            json!({"id": id.to_string(), "project_id": guid_text(1), "content": content, "tags": [],
+        let item = |(id, content, enabled): &(String, String, bool)| {
+            json!({"id": id, "project_id": guid_text(1), "content": content, "tags": [],
                 "enabled": enabled, "created_at": "2026-10-01T00:00:00Z",
                 "updated_at": "2026-10-01T00:00:00Z"})
         };
         if path == list && req.method == "POST" {
             let body: Value = serde_json::from_str(&req.body).unwrap();
             let mut memories = memories.lock().unwrap();
-            let id = memories.len() as u64 + 1;
+            let id = guid_text(memories.len() as u128 + 1);
             memories.push((id, body["content"].as_str().unwrap().to_owned(), true));
             return Res::json(201, &item(memories.last().unwrap()));
         }
@@ -9301,11 +9301,7 @@ async fn memories_platform(calls: Vec<(String, String, Value)>, memories: Memori
             "/api/v2/elitea_core/memory/prompt_lib/00000000-0000-0000-0000-000000000001/",
         ) && req.method == "DELETE"
         {
-            let id: u64 = id.parse().unwrap();
-            memories
-                .lock()
-                .unwrap()
-                .retain(|(known, _, _)| *known != id);
+            memories.lock().unwrap().retain(|(known, _, _)| known != id);
             return Res {
                 status: 204,
                 headers: Vec::new(),
@@ -9404,10 +9400,13 @@ async fn save_memory_posts_to_create_memory_with_the_turn_project() {
     assert_eq!(body, json!({"content": "This repo uses pnpm."}));
     assert_eq!(
         committed_output(&h.server, "call-save"),
-        json!({"status": "ok", "id": 1})
+        json!({"status": "ok", "id": guid_text(1)})
     );
     let commit = commit_bodies(&h.server).pop().unwrap();
-    assert_eq!(commit["local_work"]["memories_saved"], json!([1]));
+    assert_eq!(
+        commit["local_work"]["memories_saved"],
+        json!([guid_text(1)])
+    );
     assert!(commit["local_work"].get("memories_deleted").is_none());
     // The call is in the transcript with what it saved.
     assert_eq!(
@@ -9423,7 +9422,7 @@ async fn delete_memory_is_asked_by_default() {
         memories
             .lock()
             .unwrap()
-            .push((1, "uses npm".to_owned(), true));
+            .push((guid_text(1), "uses npm".to_owned(), true));
         let server = memories_platform(
             vec![memory_call(
                 "call-delete",
@@ -9439,17 +9438,23 @@ async fn delete_memory_is_asked_by_default() {
         let asked = of_kind(&events, "approval_request");
         assert_eq!(asked.len(), 1, "{decision:?}");
         assert_eq!(asked[0]["tool"], "delete_memory");
-        assert_eq!(asked[0]["detail"], "memory 1: uses npm");
+        assert_eq!(
+            asked[0]["detail"],
+            format!("memory {}: uses npm", guid_text(1))
+        );
         assert_eq!(asked[0]["can_remember"], false);
         let deletes = seen(
             &h.server,
-            "/api/v2/elitea_core/memory/prompt_lib/00000000-0000-0000-0000-000000000001/1",
+            "/api/v2/elitea_core/memory/prompt_lib/00000000-0000-0000-0000-000000000001/00000000-0000-0000-0000-000000000001",
         );
         assert_eq!(deletes.len(), usize::from(deleted), "{decision:?}");
         assert_eq!(memories.lock().unwrap().is_empty(), deleted);
         let commit = commit_bodies(&h.server).pop().unwrap();
         if deleted {
-            assert_eq!(commit["local_work"]["memories_deleted"], json!([1]));
+            assert_eq!(
+                commit["local_work"]["memories_deleted"],
+                json!([guid_text(1)])
+            );
         } else {
             assert_eq!(
                 committed_output(&h.server, "call-delete")["code"],
@@ -9466,7 +9471,7 @@ async fn delete_memory_of_an_unknown_id_is_not_asked() {
     memories
         .lock()
         .unwrap()
-        .push((1, "uses npm".to_owned(), true));
+        .push((guid_text(1), "uses npm".to_owned(), true));
     let server = memories_platform(
         vec![memory_call(
             "call-delete",
@@ -9487,7 +9492,7 @@ async fn delete_memory_of_an_unknown_id_is_not_asked() {
     assert!(
         seen(
             &h.server,
-            "/api/v2/elitea_core/memory/prompt_lib/00000000-0000-0000-0000-000000000001/9"
+            "/api/v2/elitea_core/memory/prompt_lib/00000000-0000-0000-0000-000000000001/00000000-0000-0000-0000-000000000009"
         )
         .is_empty()
     );
