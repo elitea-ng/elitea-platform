@@ -273,6 +273,30 @@ func TestProbeRefusesWhenTheAdminRoleCannotEndTheSessionsThatHoldTheDatabaseNow(
 	require.Contains(t, err.Error(), w.app)
 }
 
+// A process that the admin role may not end (here a superuser's session, on a
+// server an autovacuum) stops DROP DATABASE WITH (FORCE). When it goes away, the
+// drop succeeds; when it stays, the message of the refusal is kept.
+func TestADropWaitsForAProcessThatTheAdminRoleCannotEnd(t *testing.T) {
+	w := newPGWorld(t)
+	ctx := pgCtx(t)
+	admin, err := pgx.Connect(ctx, w.dsnAs(w.admin, w.control))
+	require.NoError(t, err)
+	defer func() { _ = admin.Close(ctx) }()
+	name := "elitea_upg_drop_" + w.id
+	_, err = admin.Exec(ctx, "CREATE DATABASE "+name)
+	require.NoError(t, err)
+
+	stays := w.connect(ctx, name)
+	err = upgrade.DropDatabase(ctx, admin, name)
+	require.ErrorContains(t, err, "permission denied to terminate process")
+
+	time.AfterFunc(time.Second, func() { _ = stays.Close(context.Background()) })
+	require.NoError(t, upgrade.DropDatabase(ctx, admin, name))
+	var left int
+	require.NoError(t, admin.QueryRow(ctx, `SELECT count(*) FROM pg_database WHERE datname = $1`, name).Scan(&left))
+	require.Zero(t, left)
+}
+
 func TestProbeRefusesAStaleOldName(t *testing.T) {
 	w := newPGWorld(t)
 	env := w.env(t)
