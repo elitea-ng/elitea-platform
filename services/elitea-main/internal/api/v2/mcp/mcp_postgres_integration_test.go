@@ -387,7 +387,7 @@ CREATE TABLE p_00000000000000000000000000000001.social_folder_items (
 CREATE TABLE p_00000000000000000000000000000001.folder_access_overrides (
     id INTEGER PRIMARY KEY,
     folder_id INTEGER NOT NULL,
-    user_id INTEGER NOT NULL,
+    user_id UUID NOT NULL,
     access_level VARCHAR(16) NOT NULL
 );`); err != nil {
 		t.Fatalf("create folder restriction tables: %v", err)
@@ -476,7 +476,7 @@ func TestToolsListFailsClosedWhenOverridesLackFolderDependencies(t *testing.T) {
 		CREATE TABLE p_00000000000000000000000000000001.folder_access_overrides (
 			id INTEGER PRIMARY KEY,
 			folder_id INTEGER NOT NULL,
-			user_id INTEGER NOT NULL,
+			user_id UUID NOT NULL,
 			access_level VARCHAR(16) NOT NULL
 		)`); err != nil {
 		t.Fatalf("seed broken folder access projection: %v", err)

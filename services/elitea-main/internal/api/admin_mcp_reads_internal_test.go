@@ -60,7 +60,7 @@ func TestTheGetterMakesAGetAsTheInProcessPerson(t *testing.T) {
 		t.Fatalf("reply = %+v, err = %v", reply, err)
 	}
 	request := root.requests[0]
-	if request.Method != http.MethodGet || request.URL.Path != "/api/v2/admin/access/roles/12/suggestion" ||
+	if request.Method != http.MethodGet || request.URL.Path != "/api/v2/admin/access/roles/00000000-0000-0000-0000-000000000012/suggestion" ||
 		request.URL.Query().Get("x") != "a b&c=d" || request.Header.Get("Authorization") != "" || request.Header.Get("Cookie") != "" {
 		t.Fatalf("request = %+v", request)
 	}

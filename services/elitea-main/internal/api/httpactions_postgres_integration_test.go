@@ -62,7 +62,7 @@ INSERT INTO public.auth_core__user (id, email, name) VALUES ($1, $2, $2) ON CONF
 		}
 		if _, err := pool.Exec(ctx, `
 INSERT INTO public.auth_core__token (id, uuid, user_id, name) VALUES ($1, $2, $1, 'matrix')`,
-			principal.userID, fmt.Sprintf("http-action-pat-%s", principal.userID)); err != nil {
+			principal.userID, principal.userID.String()); err != nil {
 			t.Fatal(err)
 		}
 		if principal.project != 0 {

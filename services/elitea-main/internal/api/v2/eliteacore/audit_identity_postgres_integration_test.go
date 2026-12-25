@@ -45,7 +45,7 @@ func seedIdentityFixture(t *testing.T, pool *pgxpool.Pool) identityFixture {
 	insert := func(offset time.Duration, userID any, email, action, traceID, spanID string) {
 		t.Helper()
 		if _, err := pool.Exec(ctx, `
-INSERT INTO centry.audit_events (timestamp, user_id, user_email, event_type, action, duration_ms, is_error, trace_id, span_id)
+INSERT INTO centry.audit_events (timestamp, user_guid, user_email, event_type, action, duration_ms, is_error, trace_id, span_id)
 VALUES ($1, $2, $3, 'api', $4, 5, false, $5, $6)`,
 			baseInstant.Add(offset), userID, email, action, traceID, spanID); err != nil {
 			t.Fatalf("seed audit event: %v", err)

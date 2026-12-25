@@ -93,20 +93,20 @@ func serve(t *testing.T, store *fakeStore, held map[string]bool, userID, method,
 
 func TestAnEntryAboutSomeoneElseIsHidden(t *testing.T) {
 	store := &fakeStore{}
-	if got := serve(t, store, nil, "4", http.MethodGet, "/agent_memory/prompt_lib/00000000-0000-0000-0000-000000000007/00000000-0000-0000-0000-000000000011/5", ""); got.Code != http.StatusNotFound {
+	if got := serve(t, store, nil, "00000000-0000-0000-0000-000000000004", http.MethodGet, "/agent_memory/prompt_lib/00000000-0000-0000-0000-000000000007/00000000-0000-0000-0000-000000000011/5", ""); got.Code != http.StatusNotFound {
 		t.Fatalf("member reading another's entry: %d", got.Code)
 	}
-	if got := serve(t, store, nil, "9", http.MethodGet, "/agent_memory/prompt_lib/00000000-0000-0000-0000-000000000007/00000000-0000-0000-0000-000000000011/5", ""); got.Code != http.StatusOK {
+	if got := serve(t, store, nil, "00000000-0000-0000-0000-000000000009", http.MethodGet, "/agent_memory/prompt_lib/00000000-0000-0000-0000-000000000007/00000000-0000-0000-0000-000000000011/5", ""); got.Code != http.StatusOK {
 		t.Fatalf("the subject reading their entry: %d", got.Code)
 	}
-	if got := serve(t, store, map[string]bool{UpdatePermission: true}, "4", http.MethodGet, "/agent_memory/prompt_lib/00000000-0000-0000-0000-000000000007/00000000-0000-0000-0000-000000000011/5", ""); got.Code != http.StatusOK {
+	if got := serve(t, store, map[string]bool{UpdatePermission: true}, "00000000-0000-0000-0000-000000000004", http.MethodGet, "/agent_memory/prompt_lib/00000000-0000-0000-0000-000000000007/00000000-0000-0000-0000-000000000011/5", ""); got.Code != http.StatusOK {
 		t.Fatalf("a manager reading it: %d", got.Code)
 	}
 }
 
 func TestClearNeedsDeleteOrOwnership(t *testing.T) {
 	store := &fakeStore{}
-	if got := serve(t, store, map[string]bool{UpdatePermission: true}, "4", http.MethodDelete, "/agent_memory/prompt_lib/00000000-0000-0000-0000-000000000007/00000000-0000-0000-0000-000000000011", ""); got.Code != http.StatusForbidden || store.cleared {
+	if got := serve(t, store, map[string]bool{UpdatePermission: true}, "00000000-0000-0000-0000-000000000004", http.MethodDelete, "/agent_memory/prompt_lib/00000000-0000-0000-0000-000000000007/00000000-0000-0000-0000-000000000011", ""); got.Code != http.StatusForbidden || store.cleared {
 		t.Fatalf("clear by an editor: %d", got.Code)
 	}
 	if got := serve(t, &fakeStore{owner: true}, nil, "00000000-0000-0000-0000-000000000004", http.MethodDelete, "/agent_memory/prompt_lib/00000000-0000-0000-0000-000000000007/00000000-0000-0000-0000-000000000011", ""); got.Code != http.StatusOK {
@@ -116,17 +116,17 @@ func TestClearNeedsDeleteOrOwnership(t *testing.T) {
 
 func TestDeleteAndApproveUseTheirOwnPermission(t *testing.T) {
 	store := &fakeStore{}
-	serve(t, store, map[string]bool{UpdatePermission: true}, "4", http.MethodDelete, "/agent_memory/prompt_lib/00000000-0000-0000-0000-000000000007/00000000-0000-0000-0000-000000000011/5", "")
+	serve(t, store, map[string]bool{UpdatePermission: true}, "00000000-0000-0000-0000-000000000004", http.MethodDelete, "/agent_memory/prompt_lib/00000000-0000-0000-0000-000000000007/00000000-0000-0000-0000-000000000011/5", "")
 	if store.viewers[0].Manager {
 		t.Fatal("memory.update alone must not delete other people's entries")
 	}
 	store = &fakeStore{}
-	got := serve(t, store, map[string]bool{UpdatePermission: true}, "4", http.MethodPatch, "/agent_memory/prompt_lib/00000000-0000-0000-0000-000000000007/00000000-0000-0000-0000-000000000011/5", `{"status":"active"}`)
+	got := serve(t, store, map[string]bool{UpdatePermission: true}, "00000000-0000-0000-0000-000000000004", http.MethodPatch, "/agent_memory/prompt_lib/00000000-0000-0000-0000-000000000007/00000000-0000-0000-0000-000000000011/5", `{"status":"active"}`)
 	if got.Code != http.StatusOK || store.approver || !store.viewers[0].Manager {
 		t.Fatalf("approve without memory.approve: %d approver=%v", got.Code, store.approver)
 	}
 	store = &fakeStore{}
-	serve(t, store, map[string]bool{ApprovePermission: true}, "4", http.MethodPatch, "/agent_memory/prompt_lib/00000000-0000-0000-0000-000000000007/00000000-0000-0000-0000-000000000011/5", `{"status":"active"}`)
+	serve(t, store, map[string]bool{ApprovePermission: true}, "00000000-0000-0000-0000-000000000004", http.MethodPatch, "/agent_memory/prompt_lib/00000000-0000-0000-0000-000000000007/00000000-0000-0000-0000-000000000011/5", `{"status":"active"}`)
 	if !store.approver {
 		t.Fatal("memory.approve approves")
 	}
@@ -134,21 +134,21 @@ func TestDeleteAndApproveUseTheirOwnPermission(t *testing.T) {
 
 func TestUpdateRefusesBadBodies(t *testing.T) {
 	for _, body := range []string{`{}`, `{"secret":1}`, `not json`} {
-		if got := serve(t, &fakeStore{}, nil, "9", http.MethodPatch, "/agent_memory/prompt_lib/00000000-0000-0000-0000-000000000007/00000000-0000-0000-0000-000000000011/5", body); got.Code != http.StatusBadRequest {
+		if got := serve(t, &fakeStore{}, nil, "00000000-0000-0000-0000-000000000009", http.MethodPatch, "/agent_memory/prompt_lib/00000000-0000-0000-0000-000000000007/00000000-0000-0000-0000-000000000011/5", body); got.Code != http.StatusBadRequest {
 			t.Fatalf("%s: %d", body, got.Code)
 		}
 	}
-	if got := serve(t, &fakeStore{}, nil, "9", http.MethodPut, "/agent_memory_opt_out/prompt_lib/00000000-0000-0000-0000-000000000007/00000000-0000-0000-0000-000000000011", `{}`); got.Code != http.StatusBadRequest {
+	if got := serve(t, &fakeStore{}, nil, "00000000-0000-0000-0000-000000000009", http.MethodPut, "/agent_memory_opt_out/prompt_lib/00000000-0000-0000-0000-000000000007/00000000-0000-0000-0000-000000000011", `{}`); got.Code != http.StatusBadRequest {
 		t.Fatalf("opt out without a value: %d", got.Code)
 	}
-	if got := serve(t, &fakeStore{}, nil, "9", http.MethodGet, "/agent_memory/prompt_lib/00000000-0000-0000-0000-000000000007/00000000-0000-0000-0000-000000000011?kind=secret", ""); got.Code != http.StatusBadRequest {
+	if got := serve(t, &fakeStore{}, nil, "00000000-0000-0000-0000-000000000009", http.MethodGet, "/agent_memory/prompt_lib/00000000-0000-0000-0000-000000000007/00000000-0000-0000-0000-000000000011?kind=secret", ""); got.Code != http.StatusBadRequest {
 		t.Fatalf("bad kind: %d", got.Code)
 	}
 }
 
 func TestListFiltersAndNamesItsPeople(t *testing.T) {
 	store := &fakeStore{}
-	got := serve(t, store, nil, "9", http.MethodGet,
+	got := serve(t, store, nil, "00000000-0000-0000-0000-000000000009", http.MethodGet,
 		"/agent_memory/prompt_lib/00000000-0000-0000-0000-000000000007/00000000-0000-0000-0000-000000000011?source=agent&created_after=2026-11-01T00:00:00Z&created_before=2026-11-08T00:00:00%2B01:00", "")
 	if got.Code != http.StatusOK {
 		t.Fatalf("filtered list: %d %s", got.Code, got.Body)
@@ -163,7 +163,7 @@ func TestListFiltersAndNamesItsPeople(t *testing.T) {
 		t.Fatalf("the answer names its people: %s", got.Body)
 	}
 	for _, query := range []string{"source=bot", "created_after=yesterday"} {
-		if got := serve(t, &fakeStore{}, nil, "9", http.MethodGet, "/agent_memory/prompt_lib/00000000-0000-0000-0000-000000000007/00000000-0000-0000-0000-000000000011?"+query, ""); got.Code != http.StatusBadRequest {
+		if got := serve(t, &fakeStore{}, nil, "00000000-0000-0000-0000-000000000009", http.MethodGet, "/agent_memory/prompt_lib/00000000-0000-0000-0000-000000000007/00000000-0000-0000-0000-000000000011?"+query, ""); got.Code != http.StatusBadRequest {
 			t.Fatalf("%s: %d", query, got.Code)
 		}
 	}

@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/testpg"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -13,6 +12,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/testpg"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	platformapi "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api"
@@ -330,7 +331,7 @@ INSERT INTO centry.project (id, suspended) VALUES
     ('@P3@', TRUE);
 
 CREATE TABLE public.auth_core__user (
-    id INTEGER PRIMARY KEY,
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     email TEXT,
     suspended BOOLEAN NOT NULL DEFAULT FALSE
 );
@@ -347,17 +348,17 @@ INSERT INTO public.auth_core__user (id, email, suspended) VALUES
     ('00000000-0000-0000-0000-000000000020', 'dual-project@example.test', FALSE);
 
 CREATE TABLE public.auth_core__role (
-    id INTEGER PRIMARY KEY,
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     name TEXT NOT NULL,
     mode TEXT NOT NULL
 );
 CREATE TABLE public.auth_core__role_permission (
-    role_id INTEGER NOT NULL,
+    role_id UUID NOT NULL,
     permission TEXT NOT NULL
 );
 CREATE TABLE public.auth_core__user_role (
-    user_id INTEGER NOT NULL,
-    role_id INTEGER NOT NULL
+    user_id UUID NOT NULL,
+    role_id UUID NOT NULL
 );
 INSERT INTO public.auth_core__role (id, name, mode) VALUES
     ('00000000-0000-0000-0000-000000000001', 'super_admin', 'administration');
@@ -366,19 +367,19 @@ INSERT INTO public.auth_core__role_permission (role_id, permission) VALUES
 INSERT INTO public.auth_core__user_role (user_id, role_id) VALUES ('00000000-0000-0000-0000-000000000015', '00000000-0000-0000-0000-000000000001');
 
 CREATE TABLE public.auth_core__project_role (
-    id INTEGER PRIMARY KEY,
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     project_id UUID NOT NULL,
     name TEXT NOT NULL
 );
 CREATE TABLE public.auth_core__project_role_permission (
     project_id UUID NOT NULL,
-    role_id INTEGER NOT NULL,
+    role_id UUID NOT NULL,
     permission TEXT NOT NULL
 );
 CREATE TABLE public.auth_core__project_user_role (
     project_id UUID NOT NULL,
-    user_id INTEGER NOT NULL,
-    role_id INTEGER NOT NULL
+    user_id UUID NOT NULL,
+    role_id UUID NOT NULL
 );
 INSERT INTO public.auth_core__project_role (id, project_id, name) VALUES
     ('00000000-0000-0000-0000-000000000101', '@P1@', 'viewer'),

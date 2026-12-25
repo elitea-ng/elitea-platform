@@ -11,10 +11,11 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"testing"
 	"time"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -62,7 +63,7 @@ func memoryProbeFixture(t *testing.T, journal probeJournal) (*pgxpool.Pool, *eli
 	prepareUsersWriteFixture(t, pool)
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
-	if _, err := pool.Exec(ctx, `CREATE TABLE memory_cleanup_probe (project_id uuid, user_id bigint)`); err != nil {
+	if _, err := pool.Exec(ctx, `CREATE TABLE memory_cleanup_probe (project_id uuid, user_id uuid)`); err != nil {
 		t.Fatal(err)
 	}
 	return pool, eliteacore.NewHandler(pool, eliteacore.WithMemoryUserJournal(journal), eliteacore.WithPermissionResolver(superAdminCaller{}))

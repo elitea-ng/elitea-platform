@@ -40,7 +40,7 @@ func TestDeletingAUserJournalsTheirMemoryCleanupForEveryProject(t *testing.T) {
 	prepareAdminUsersFixture(t, pool)
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
-	if _, err := pool.Exec(ctx, `CREATE TABLE memory_cleanup_probe (project_id uuid, user_id bigint)`); err != nil {
+	if _, err := pool.Exec(ctx, `CREATE TABLE memory_cleanup_probe (project_id uuid, user_id uuid)`); err != nil {
 		t.Fatal(err)
 	}
 	router := adminUsersRouter(admin.NewHandler(pool, admin.WithMemoryUserJournal(probeJournal{})), &auth.User{ID: objectids.UserIDFromTestNumber(1).String(), UserID: objectids.UserIDFromTestNumber(1).String()})

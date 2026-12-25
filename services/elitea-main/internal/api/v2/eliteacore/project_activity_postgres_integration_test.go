@@ -95,7 +95,7 @@ INSERT INTO public.auth_core__user (id, email, name) VALUES
     ('00000000-0000-0000-0000-000000000702', 'current-address@autotest.local', '702'),
     ('00000000-0000-0000-0000-000000000703', 'seven-oh-three@autotest.local', '703'),
     ('00000000-0000-0000-0000-000000000704', 'seven-oh-four@autotest.local', '704');
-INSERT INTO centry.audit_events (timestamp, user_id, user_email, project_guid, event_type, action) VALUES
+INSERT INTO centry.audit_events (timestamp, user_guid, user_email, project_guid, event_type, action) VALUES
     ('2026-03-10T10:00:00', 701, 'seven-oh-one@autotest.local', '00000000-0000-0000-0000-000000008801', 'api', 'a'),
     ('2026-03-10T10:05:00', 701, 'seven-oh-one@autotest.local', '00000000-0000-0000-0000-000000008801', 'api', 'b'),
     ('2026-03-10T10:10:00', 701, 'seven-oh-one@autotest.local', '00000000-0000-0000-0000-000000008801', 'api', 'c'),

@@ -441,7 +441,7 @@ func TestLLMModelCheck_SignsTheCallerIntoTheGatewayIdentity(t *testing.T) {
 	if recorder, _ := postModelCheckAs(t, modelCheckHandler(stub, &recordingStoredResolver{resolved: resolvedOpenAICredential()}), &user, modelCheckForm); recorder.Code != http.StatusOK {
 		t.Fatalf("status %d", recorder.Code)
 	}
-	if userHeader != "9" {
+	if userHeader != "00000000-0000-0000-0000-000000000009" {
 		t.Fatalf("user header = %q, want the caller", userHeader)
 	}
 }

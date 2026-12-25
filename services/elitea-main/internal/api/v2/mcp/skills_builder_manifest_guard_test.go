@@ -17,7 +17,7 @@ func guardTestRouter(t *testing.T) (*memSkillsRepo, func(tool, args string) (boo
 	repo.seedFile(guidText(20), "references/guide.md", []byte("v1"))
 	repo.seedFile(guidText(20), "references/other.md", []byte("other"))
 	perms := &rolePermissionResolver{permsByUser: map[string][]string{
-		"41": {
+		"00000000-0000-0000-0000-000000000041": {
 			"models.applications.skills.list",
 			"models.applications.skills.details",
 			"models.applications.skills.create",
@@ -196,7 +196,7 @@ func TestDirectSkillFileToolsIgnoreTheApplyOnlyPrecondition(t *testing.T) {
 	repo.seedSkill(guidText(10), guidText(20), "direct", "d", "i", "draft")
 	repo.seedFile(guidText(20), "references/guide.md", []byte("v1"))
 	perms := &rolePermissionResolver{permsByUser: map[string][]string{
-		"41": {"models.applications.skills.details", "models.applications.skills.update"},
+		"00000000-0000-0000-0000-000000000041": {"models.applications.skills.details", "models.applications.skills.update"},
 	}}
 	r := newSkillTestRouter(t, repo, NewMemoryBuilderChangesetStore(), perms, "41", nil)
 	put := `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"put_elitea_core_skill_file","arguments":{"skill_id":"00000000-0000-0000-0000-000000000010","path":"references/guide.md","content":"direct","expected_manifest_sha256":"not-the-manifest"}}}`

@@ -4,8 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/testpg"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -13,6 +11,9 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/testpg"
 
 	platformapi "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api"
 	apimw "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware"
@@ -102,7 +103,7 @@ func TestProductionProjectInfoHTTPPostgresContractRBACAndTenantIsolation(t *test
 			"/api/v2/elitea_core/project_info/prompt_lib/00000000-0000-0000-0000-000000000003/project-info",
 			true,
 			"10.0.0.8:43120",
-			"11",
+			"00000000-0000-0000-0000-000000000011",
 		))
 		if response.Code != http.StatusOK ||
 			response.Body.String() != "{\"teammates_count\":2,\"icon_meta\":null}\n" {
@@ -281,7 +282,7 @@ INSERT INTO centry.project (id, suspended) VALUES
     ('00000000-0000-0000-0000-000000000004', TRUE);
 
 CREATE TABLE public.auth_core__user (
-    id INTEGER PRIMARY KEY,
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     email TEXT UNIQUE,
     suspended BOOLEAN NOT NULL DEFAULT FALSE
 );
@@ -297,28 +298,28 @@ INSERT INTO public.auth_core__user (id, email, suspended) VALUES
     ('00000000-0000-0000-0000-000000000019', 'project-two-member@elitea.example', FALSE);
 
 CREATE TABLE public.auth_core__role (
-    id INTEGER PRIMARY KEY,
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     name TEXT NOT NULL,
     mode TEXT NOT NULL
 );
 CREATE TABLE public.auth_core__role_permission (
-    role_id INTEGER NOT NULL,
+    role_id UUID NOT NULL,
     permission TEXT NOT NULL
 );
 CREATE TABLE public.auth_core__project_role (
-    id INTEGER PRIMARY KEY,
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     project_id UUID NOT NULL,
     name TEXT NOT NULL
 );
 CREATE TABLE public.auth_core__project_role_permission (
     project_id UUID NOT NULL,
-    role_id INTEGER NOT NULL,
+    role_id UUID NOT NULL,
     permission TEXT NOT NULL
 );
 CREATE TABLE public.auth_core__project_user_role (
     project_id UUID NOT NULL,
-    user_id INTEGER NOT NULL,
-    role_id INTEGER NOT NULL,
+    user_id UUID NOT NULL,
+    role_id UUID NOT NULL,
     UNIQUE (project_id, user_id, role_id)
 );
 

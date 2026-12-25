@@ -149,7 +149,7 @@ func TestCurrentProjectListGateIgnoresASuspendedMembership(t *testing.T) {
 	route := newProjectListGateRoute(t, pool)
 
 	recorder := httptest.NewRecorder()
-	route.ServeHTTP(recorder, projectListGateRequest("9"))
+	route.ServeHTTP(recorder, projectListGateRequest("00000000-0000-0000-0000-000000000009"))
 
 	if recorder.Code != http.StatusForbidden {
 		t.Fatalf("status = %d, want 403 (body %s)", recorder.Code, strings.TrimSpace(recorder.Body.String()))

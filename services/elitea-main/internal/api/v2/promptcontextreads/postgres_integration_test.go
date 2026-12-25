@@ -3,7 +3,6 @@ package promptcontextreads_test
 import (
 	"context"
 	"fmt"
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/testpg"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -11,6 +10,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/testpg"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/vaultkey"
 	apimw "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware"
@@ -363,7 +364,7 @@ CREATE TABLE centry.project (
 -- The token principal reload joins the project binding (shared migration 0071).
 CREATE SCHEMA IF NOT EXISTS elitea_identity;
 CREATE TABLE elitea_identity.token_project_binding (
-    token_id INTEGER PRIMARY KEY,
+    token_id UUID PRIMARY KEY,
     project_id UUID NOT NULL
 );
 INSERT INTO centry.project (id, suspended) VALUES
@@ -373,7 +374,7 @@ INSERT INTO centry.project (id, suspended) VALUES
     ('00000000-0000-0000-0000-000000000004', FALSE);
 
 CREATE TABLE public.auth_core__user (
-    id INTEGER PRIMARY KEY,
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     email TEXT,
     suspended BOOLEAN NOT NULL DEFAULT FALSE,
     last_login TIMESTAMP WITHOUT TIME ZONE
@@ -386,8 +387,8 @@ INSERT INTO public.auth_core__user (id, email, suspended) VALUES
     ('00000000-0000-0000-0000-000000000015', 'central-fallback@elitea.example', FALSE),
     ('00000000-0000-0000-0000-000000000016', 'chat-only@elitea.example', FALSE);
 CREATE TABLE public.auth_core__token (
-    id INTEGER PRIMARY KEY,
-    user_id INTEGER NOT NULL,
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    user_id UUID NOT NULL,
     expires TIMESTAMP WITHOUT TIME ZONE
 );
 INSERT INTO public.auth_core__token (id, user_id, expires)
@@ -396,12 +397,12 @@ VALUES
     ('00000000-0000-0000-0000-000000000502', '00000000-0000-0000-0000-000000000015', (clock_timestamp() AT TIME ZONE 'UTC') + INTERVAL '1 day');
 
 CREATE TABLE public.auth_core__role (
-    id INTEGER PRIMARY KEY,
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     name TEXT NOT NULL,
     mode TEXT NOT NULL
 );
 CREATE TABLE public.auth_core__role_permission (
-    role_id INTEGER NOT NULL,
+    role_id UUID NOT NULL,
     permission TEXT NOT NULL
 );
 INSERT INTO public.auth_core__role (id, name, mode)
@@ -410,19 +411,19 @@ INSERT INTO public.auth_core__role_permission (role_id, permission) VALUES
     ('00000000-0000-0000-0000-000000000001', 'models.chat.conversation.details'),
     ('00000000-0000-0000-0000-000000000001', 'models.project_context.view');
 CREATE TABLE public.auth_core__project_role (
-    id INTEGER PRIMARY KEY,
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     project_id UUID NOT NULL,
     name TEXT NOT NULL
 );
 CREATE TABLE public.auth_core__project_role_permission (
     project_id UUID NOT NULL,
-    role_id INTEGER NOT NULL,
+    role_id UUID NOT NULL,
     permission TEXT NOT NULL
 );
 CREATE TABLE public.auth_core__project_user_role (
     project_id UUID NOT NULL,
-    user_id INTEGER NOT NULL,
-    role_id INTEGER NOT NULL
+    user_id UUID NOT NULL,
+    role_id UUID NOT NULL
 );
 INSERT INTO public.auth_core__project_role (id, project_id, name) VALUES
     ('00000000-0000-0000-0000-000000000101', '00000000-0000-0000-0000-000000000001', 'viewer'),

@@ -225,7 +225,7 @@ func TestAdministrationModeMemberInviteWritesTheMembershipRow(t *testing.T) {
 	}
 
 	// The role EDIT the same dialog submits, on the same static route.
-	var invitedID int
+	var invitedID objectids.UserID
 	ctx, cancel := context.WithTimeout(context.Background(), memberWriteDeadline)
 	defer cancel()
 	if err := pool.QueryRow(ctx,
@@ -234,7 +234,7 @@ func TestAdministrationModeMemberInviteWritesTheMembershipRow(t *testing.T) {
 		t.Fatalf("read the invited user id: %v", err)
 	}
 	recorder = serveMemberWrite(t, router, http.MethodPut, path, map[string]any{
-		"userId": fmt.Sprintf("%d", invitedID),
+		"userId": invitedID.String(),
 		"roles":  []string{"admin"},
 	})
 	if recorder.Code != http.StatusOK {

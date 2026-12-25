@@ -160,7 +160,7 @@ func TestMultiStepPipelineAuthoringWorkflowAndAuditTrail(t *testing.T) {
 		},
 	}
 	perms := &rolePermissionResolver{permsByUser: map[string][]string{
-		"41": {
+		"00000000-0000-0000-0000-000000000041": {
 			"models.applications.applications.list",
 			"models.applications.application.details",
 			"models.applications.applications.create",
@@ -408,7 +408,7 @@ func TestPipelineDraftBoundsAtomicityAmplificationSecretsAndAuthzMatrix(t *testi
 		toolkits: []map[string]any{{"id": guidText(11), "name": "real_jira"}},
 	}
 	perms := &rolePermissionResolver{permsByUser: map[string][]string{
-		"41": {
+		"00000000-0000-0000-0000-000000000041": {
 			"models.applications.applications.list",
 			"models.applications.application.details",
 			"models.applications.applications.create",
@@ -416,11 +416,11 @@ func TestPipelineDraftBoundsAtomicityAmplificationSecretsAndAuthzMatrix(t *testi
 			"models.applications.version.update",
 			"models.chat.messages.create",
 		},
-		"42": { // Viewer (read-only)
+		"00000000-0000-0000-0000-000000000042": { // Viewer (read-only)
 			"models.applications.applications.list",
 			"models.applications.application.details",
 		},
-		"43": { // Other project member with write rights (cannot touch 41's drafts!)
+		"00000000-0000-0000-0000-000000000043": { // Other project member with write rights (cannot touch 41's drafts!)
 			"models.applications.applications.list",
 			"models.applications.application.details",
 			"models.applications.applications.create",
@@ -701,7 +701,7 @@ func TestSavePipelineConcurrentRaceAndW4C04BoundsAndPagination(t *testing.T) {
 	}
 	toolkits := &stubPipelineToolkitExecutor{toolkits: manyToolkits}
 	perms := &rolePermissionResolver{permsByUser: map[string][]string{
-		"41": {
+		"00000000-0000-0000-0000-000000000041": {
 			"models.applications.applications.list",
 			"models.applications.application.details",
 			"models.applications.applications.create",
@@ -843,7 +843,7 @@ func TestSavePipelineParsesStringApplicationAndVersionIDs(t *testing.T) {
 	apps := &stubPipelineAppExecutor{}
 	toolkits := &stubPipelineToolkitExecutor{}
 	perms := &rolePermissionResolver{permsByUser: map[string][]string{
-		"41": {
+		"00000000-0000-0000-0000-000000000041": {
 			"models.applications.applications.list",
 			"models.applications.application.details",
 			"models.applications.applications.create",

@@ -81,15 +81,15 @@ var (
 // dbtest helpers; nothing here builds a table.
 const supportSeedSQL = `
 CREATE TABLE IF NOT EXISTS public.auth_core__project_role (
-    id SERIAL PRIMARY KEY,
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     project_id UUID NOT NULL,
     name VARCHAR(64) NOT NULL,
     CONSTRAINT _project_role_uc UNIQUE (project_id, name)
 );
 CREATE TABLE IF NOT EXISTS public.auth_core__project_user_role (
     project_id UUID NOT NULL,
-    user_id INTEGER NOT NULL,
-    role_id INTEGER NOT NULL,
+    user_id UUID NOT NULL,
+    role_id UUID NOT NULL,
     PRIMARY KEY (project_id, user_id, role_id)
 );
 INSERT INTO public.auth_core__user (id, email, name) VALUES

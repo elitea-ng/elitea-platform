@@ -794,8 +794,8 @@ func TestInternalSkillFileAuthzAndOBOMatrix(t *testing.T) {
 	repo.seedFile(guidText(20), "references/guide.md", []byte("hello"))
 	store := NewMemoryBuilderChangesetStore()
 	perms := &rolePermissionResolver{permsByUser: map[string][]string{
-		"41": {"models.applications.skills.details", "models.applications.skills.update"},
-		"42": {"models.applications.skills.details"},
+		"00000000-0000-0000-0000-000000000041": {"models.applications.skills.details", "models.applications.skills.update"},
+		"00000000-0000-0000-0000-000000000042": {"models.applications.skills.details"},
 	}}
 
 	listCall := `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"get_elitea_core_skill_files","arguments":{"skill_id":"00000000-0000-0000-0000-000000000010"}}}`
@@ -880,13 +880,13 @@ func TestBuilderSkillReadMultiFileRoundtripDriftAndPartialFailure(t *testing.T) 
 	store := NewMemoryBuilderChangesetStore()
 	auditRec := &recordingBuilderAudit{}
 	perms := &rolePermissionResolver{permsByUser: map[string][]string{
-		"41": {
+		"00000000-0000-0000-0000-000000000041": {
 			"models.applications.skills.list",
 			"models.applications.skills.details",
 			"models.applications.skills.create",
 			"models.applications.skills.update",
 		},
-		"42": {
+		"00000000-0000-0000-0000-000000000042": {
 			"models.applications.skills.details",
 		},
 	}}
@@ -1166,7 +1166,7 @@ func TestBuilderSkillReadMultiFileRoundtripDriftAndPartialFailure(t *testing.T) 
 	} else {
 		// Revoke update permission before builder_apply -> must refuse with 403.
 		revokedPerms := &rolePermissionResolver{permsByUser: map[string][]string{
-			"41": {"models.applications.skills.list", "models.applications.skills.details"},
+			"00000000-0000-0000-0000-000000000041": {"models.applications.skills.list", "models.applications.skills.details"},
 		}}
 		revokedR := newSkillTestRouter(t, repo, store, revokedPerms, "41", []string{OBOOpBuild})
 		if res := resultOf(t, post(t, revokedR, "/app/00000000-0000-0000-0000-000000000007/mcp/elitea_core/builder",

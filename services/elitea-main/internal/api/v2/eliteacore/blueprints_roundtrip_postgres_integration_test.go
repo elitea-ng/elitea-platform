@@ -384,7 +384,7 @@ func checkMemorySeeds(t *testing.T, pool *pgxpool.Pool, agent blueprintImported)
 	t.Helper()
 	seeds := toList(agent.source.front["memory_seeds"])
 	rows, err := pool.Query(t.Context(), `
-		SELECT kind, content, status, written_by_kind, COALESCE(written_by_user_id, 0)
+		SELECT kind, content, status, written_by_kind, COALESCE(written_by_user_id, '00000000-0000-0000-0000-000000000000'::uuid)
 		FROM p_00000000000000000000000000000001.agent_memory_entries WHERE application_id = $1 ORDER BY id`, importLinkAtoi(t, agent.appID))
 	if err != nil {
 		t.Fatal(err)

@@ -5,10 +5,11 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"strings"
 	"testing"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 
 	"github.com/go-chi/chi/v5"
 
@@ -87,7 +88,7 @@ func TestRepinPinsTheComputedDigest(t *testing.T) {
 	}
 	if service.lastID != bindingID || service.lastActor != "00000000-0000-0000-0000-000000000042" || view.DefinitionDigest != want ||
 		view.ComputedDefinitionDigest == nil || *view.ComputedDefinitionDigest != want ||
-		view.State != string(agentidentity.BindingProposed) || view.ProposedBy != "42" || view.ApprovedBy != nil {
+		view.State != string(agentidentity.BindingProposed) || view.ProposedBy != "00000000-0000-0000-0000-000000000042" || view.ApprovedBy != nil {
 		t.Fatalf("repinned %+v (service %+v)", view, service)
 	}
 

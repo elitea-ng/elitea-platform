@@ -195,10 +195,7 @@ func TestOnlyAUsableSuperAdminCredentialIsAnEmergencyPath(t *testing.T) {
 	exec(t, pool, `UPDATE public.auth_core__user SET suspended = true WHERE id = $1`, suspended)
 	// The table has no foreign key: a credential outlives an account deleted
 	// by hand, and the sealed sign-in then refuses it.
-	var deleted objectids.UserID
-	if err := pool.QueryRow(t.Context(), `SELECT COALESCE(max(id), 0) + 1000 FROM public.auth_core__user`).Scan(&deleted); err != nil {
-		t.Fatal(err)
-	}
+	deleted := objectids.UserIDFromTestNumber(999001)
 	issueSealed(t, pool, deleted, registry.ElevationLevelSuperAdmin, "deleted account", issued, breakGlassClock.Add(60*24*time.Hour))
 	used := issueSealed(t, pool, person, registry.ElevationLevelSuperAdmin, "used", issued, breakGlassClock.Add(60*24*time.Hour))
 	exec(t, pool, `UPDATE elitea_auth.sealed_credentials SET used_at = $2 WHERE id = $1::uuid`, used, issued.Add(time.Hour))

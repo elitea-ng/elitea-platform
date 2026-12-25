@@ -127,12 +127,12 @@ func TestWorkspaceBucketNameCannotBeCreatedOrGivenAnAccessList(t *testing.T) {
 		t.Fatalf("create with an ordinary name = %d, want 200; body=%s", rec.Code, rec.Body.String())
 	}
 	if rec := send(http.MethodPut, "/api/v2/artifacts/bucket_permissions/00000000-0000-0000-0000-000000000007", map[string]any{
-		"user_id": 3, "bucket_permissions": map[string][]string{storage.WorkspaceBucketName: {"read"}},
+		"user_id": "00000000-0000-0000-0000-000000000003", "bucket_permissions": map[string][]string{storage.WorkspaceBucketName: {"read"}},
 	}); rec.Code != http.StatusBadRequest {
 		t.Fatalf("an access list for the reserved name = %d, want 400; body=%s", rec.Code, rec.Body.String())
 	}
 	if rec := send(http.MethodDelete, "/api/v2/artifacts/bucket_permissions/00000000-0000-0000-0000-000000000007", map[string]any{
-		"user_id": 3, "bucket": storage.WorkspaceBucketName,
+		"user_id": "00000000-0000-0000-0000-000000000003", "bucket": storage.WorkspaceBucketName,
 	}); rec.Code != http.StatusNotFound {
 		t.Fatalf("deleting the reserved name's access list = %d, want 404; body=%s", rec.Code, rec.Body.String())
 	}

@@ -171,7 +171,7 @@ func TestRotatePGVaultWritesANewName(t *testing.T) {
 		sc.TenantProjectID != objectids.ProjectIDFromTestNumber(7) || !uuidPattern.MatchString(sc.DecisionID) {
 		t.Fatalf("store context %+v", sc)
 	}
-	if stage.Locator != path || stage.Generation != 1 || stage.DecisionID != sc.DecisionID || stage.StagedBy != "100" {
+	if stage.Locator != path || stage.Generation != 1 || stage.DecisionID != sc.DecisionID || stage.StagedBy != "00000000-0000-0000-0000-000000000100" {
 		t.Fatalf("stage %+v", stage)
 	}
 	if rec.Rotation == nil || rec.Locator != "governed_old" || rec.Generation != 3 {
@@ -229,11 +229,11 @@ func TestRetireSupersededRetiresThroughTheLedger(t *testing.T) {
 	store := newRotationStore(secretstore.BackendVault, vaultLocator)
 	backend := &rotationBackend{current: 4}
 	rotator := newRotator(t, store, backend, &passLedger{})
-	rotator.RetireSuperseded(context.Background(), superseded(secretstore.BackendVault, vaultLocator, 3), "200")
+	rotator.RetireSuperseded(context.Background(), superseded(secretstore.BackendVault, vaultLocator, 3), "00000000-0000-0000-0000-000000000200")
 	if len(backend.retired) != 1 || backend.retired[0].Path != vaultLocator+"@3" || backend.retired[0].Mount != "kv" {
 		t.Fatalf("retired %+v", backend.retired)
 	}
-	if len(store.retires) != 1 || store.retires[0].Outcome != repos.SecretRetireDone || store.retires[0].Actor != "200" ||
+	if len(store.retires) != 1 || store.retires[0].Outcome != repos.SecretRetireDone || store.retires[0].Actor != "00000000-0000-0000-0000-000000000200" ||
 		store.retires[0].Secret.Generation != 3 || !uuidPattern.MatchString(store.retires[0].DecisionID) {
 		t.Fatalf("audit %+v", store.retires)
 	}
@@ -242,7 +242,7 @@ func TestRetireSupersededRetiresThroughTheLedger(t *testing.T) {
 	store = newRotationStore(secretstore.BackendPGVault, "legacy_name")
 	backend = &rotationBackend{}
 	newRotator(t, store, backend, &passLedger{notOwned: true}).
-		RetireSuperseded(context.Background(), superseded(secretstore.BackendPGVault, "legacy_name", 1), "200")
+		RetireSuperseded(context.Background(), superseded(secretstore.BackendPGVault, "legacy_name", 1), "00000000-0000-0000-0000-000000000200")
 	if len(backend.retired) != 0 || len(store.retires) != 1 || store.retires[0].Outcome != repos.SecretRetireNotOwned {
 		t.Fatalf("retired %+v, audit %+v", backend.retired, store.retires)
 	}
@@ -251,7 +251,7 @@ func TestRetireSupersededRetiresThroughTheLedger(t *testing.T) {
 	store = newRotationStore(secretstore.BackendVault, vaultLocator)
 	backend = &rotationBackend{retireErr: secretstore.Errorf(secretstore.ErrUnavailable, secretstore.OpRetire, "down")}
 	newRotator(t, store, backend, &passLedger{}).
-		RetireSuperseded(context.Background(), superseded(secretstore.BackendVault, vaultLocator, 3), "200")
+		RetireSuperseded(context.Background(), superseded(secretstore.BackendVault, vaultLocator, 3), "00000000-0000-0000-0000-000000000200")
 	if len(store.retires) != 1 || store.retires[0].Outcome != repos.SecretRetireFailed {
 		t.Fatalf("audit %+v", store.retires)
 	}
@@ -259,13 +259,13 @@ func TestRetireSupersededRetiresThroughTheLedger(t *testing.T) {
 	// A backend this Main has no store for is audited, not guessed.
 	store = newRotationStore(secretstore.BackendVault, vaultLocator)
 	rotator = newRotator(t, store, &rotationBackend{}, &passLedger{})
-	rotator.RetireSuperseded(context.Background(), superseded(secretstore.BackendPGVault, "governed_x", 1), "200")
+	rotator.RetireSuperseded(context.Background(), superseded(secretstore.BackendPGVault, "governed_x", 1), "00000000-0000-0000-0000-000000000200")
 	if len(store.retires) != 1 || store.retires[0].Outcome != repos.SecretRetireNoBackend {
 		t.Fatalf("audit %+v", store.retires)
 	}
 
 	// Nothing superseded: nothing retired, nothing audited.
-	rotator.RetireSuperseded(context.Background(), newRotationStore(secretstore.BackendVault, vaultLocator).rec, "200")
+	rotator.RetireSuperseded(context.Background(), newRotationStore(secretstore.BackendVault, vaultLocator).rec, "00000000-0000-0000-0000-000000000200")
 	if len(store.retires) != 1 {
 		t.Fatalf("audit %+v", store.retires)
 	}
@@ -360,7 +360,7 @@ func TestRotateRouteShowsThePendingRotation(t *testing.T) {
 	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
 		t.Fatal(err)
 	}
-	if got.PendingRotation == nil || got.PendingRotation.Locator != "governed_new" || got.PendingRotation.StagedBy != "100" ||
+	if got.PendingRotation == nil || got.PendingRotation.Locator != "governed_new" || got.PendingRotation.StagedBy != "00000000-0000-0000-0000-000000000100" ||
 		got.Locator != "governed_old" {
 		t.Fatalf("view %+v", got)
 	}
@@ -413,7 +413,7 @@ func (s *supersedingStore) Transition(_ context.Context, _ string, action repos.
 	if action == repos.CredentialReferenceRetire {
 		rec.State = credentialgrant.ReferenceRetired
 		// A row written before retire cleared it must still not show.
-		rec.Rotation = &repos.PendingRotation{Locator: "governed_new", Generation: 1, StagedBy: "100"}
+		rec.Rotation = &repos.PendingRotation{Locator: "governed_new", Generation: 1, StagedBy: "00000000-0000-0000-0000-000000000100"}
 	}
 	rec.Superseded = &repos.SupersededSecret{Locator: "governed_new", Generation: 1, Reason: string(action)}
 	return rec, nil

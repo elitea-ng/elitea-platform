@@ -71,24 +71,24 @@ CREATE SCHEMA centry;
 CREATE TABLE centry.project (
     id uuid PRIMARY KEY,
     name varchar(256) NOT NULL,
-    owner_id integer NOT NULL,
+    owner_id uuid NOT NULL,
     plugins text[],
     keycloak_groups json NOT NULL,
     create_success boolean NOT NULL,
     suspended boolean NOT NULL DEFAULT false
 );
-CREATE TABLE centry.project_group (id integer PRIMARY KEY, name varchar(256) NOT NULL UNIQUE);
-CREATE TABLE centry.project_group_association (project_id uuid, group_id integer);
+CREATE TABLE centry.project_group (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), name varchar(256) NOT NULL UNIQUE);
+CREATE TABLE centry.project_group_association (project_id uuid, group_id uuid);
 CREATE TABLE public.auth_core__project_role (
-    id integer PRIMARY KEY,
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
     project_id uuid NOT NULL,
     name text NOT NULL
 );
 CREATE TABLE public.auth_core__project_user_role (
     id integer PRIMARY KEY,
     project_id uuid NOT NULL,
-    user_id integer,
-    role_id integer
+    user_id uuid,
+    role_id uuid
 );
 
 INSERT INTO centry.project (id, name, owner_id, plugins, keycloak_groups, create_success, suspended) VALUES

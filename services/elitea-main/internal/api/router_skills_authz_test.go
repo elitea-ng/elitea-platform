@@ -180,10 +180,10 @@ func TestSkillsPackageRoutes_AuthorizationMatrix(t *testing.T) {
 		Auth:               AuthDeps{SessionStore: sessionManager},
 		ProjectPermissionResolver: skillsAuthzPermissionResolver{
 			perms: map[string]map[string][]string{
-				"101": {projectOf(7).String(): allPerms},
-				"102": {projectOf(7).String(): {"models.applications.skills.details"}},
-				"103": {projectOf(8).String(): allPerms},
-				"104": {},
+				"00000000-0000-0000-0000-000000000101": {projectOf(7).String(): allPerms},
+				"00000000-0000-0000-0000-000000000102": {projectOf(7).String(): {"models.applications.skills.details"}},
+				"00000000-0000-0000-0000-000000000103": {projectOf(8).String(): allPerms},
+				"00000000-0000-0000-0000-000000000104": {},
 			},
 		},
 	})

@@ -100,7 +100,7 @@ func TestCSVExportStreamsQuotedRowsAndIsAudited(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, records, 3)
 	require.Equal(t, "Smith, \"J\"\nJr", records[1][2]) // a reader folds CRLF in a field
-	require.Equal(t, []string{"7", "a@x.io", "Smith", "true", "platform", "administration",
+	require.Equal(t, []string{"00000000-0000-0000-0000-000000000007", "a@x.io", "Smith", "true", "platform", "administration",
 		"Platform (administration)", "", "true", "viewer", "", "", "role"}, records[2])
 
 	require.Equal(t, []repos.EntitlementExportAudit{{UserID: objectids.UserIDFromTestNumber(1), Actor: "ops@x.io", Format: "csv", Rows: 2, Route: AdminPath}},
@@ -123,7 +123,7 @@ func TestJSONExportPagesAndIsAudited(t *testing.T) {
 	require.Equal(t, []string{}, body.Rows[1].Permissions)
 	require.Equal(t, 2, store.limit)
 	require.Equal(t, 4, store.offset)
-	require.Equal(t, int64(7), store.filter.UserID)
+	require.Equal(t, objectids.UserIDFromTestNumber(7), store.filter.UserID)
 	require.Equal(t, "json", store.audits[0].Format)
 	require.Equal(t, 2, store.audits[0].Rows)
 }

@@ -61,16 +61,16 @@ func TestConfigurationAdmissionSnapshotKeepsAnIDTheColumnHolds(t *testing.T) {
 	}
 }
 
-// The author does not identify the row, so an author id the column cannot hold
-// is left out rather than refused. Refusing would drop the status_ok decision
+// The author does not identify the row, so an author id that is not set is left
+// out rather than refused. Refusing would drop the status_ok decision
 // for the whole row, and a row with no decision is invisible to the LLM
 // gateway (#457).
-func TestConfigurationAdmissionSnapshotDropsAnAuthorTheColumnCannotHold(t *testing.T) {
+func TestConfigurationAdmissionSnapshotDropsAnAuthorThatIsNotSet(t *testing.T) {
 	t.Parallel()
 
-	for _, author := range []objectids.UserID{objectids.UserIDFromTestNumber(uint64(math.MaxInt32 + 1)), {}, {}} {
+	for _, author := range []*objectids.UserID{nil, {}} {
 		snapshot, ok := configurationAdmissionSnapshot(
-			7, "u", objectids.ProjectIDFromTestNumber(3), "t", "open_ai", "ai_credentials", nil, &author,
+			7, "u", objectids.ProjectIDFromTestNumber(3), "t", "open_ai", "ai_credentials", nil, author,
 		)
 		if !ok {
 			t.Fatalf("author %s dropped the whole admission decision", author)

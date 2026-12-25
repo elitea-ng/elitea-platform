@@ -121,7 +121,7 @@ func TestCurrentApplicationStartRouteDecidesWhoAnswersFromTheMentionsAndAddresse
 		{name: "people only, with a sticky participant", extra: `"user_ids":["00000000-0000-0000-0000-000000000012"],`, wantPosted: true},
 		{name: "camelCase mention list", extra: `"userIds":["00000000-0000-0000-0000-000000000012"],`, wantPosted: true},
 		{name: "everyone", extra: `"is_mentioning_everyone":true,`, wantPosted: true},
-		{name: "people and an addressed agent", extra: `"user_ids":["00000000-0000-0000-0000-000000000012"],"addressed_to":[21],`, wantTurn: true},
+		{name: "people and an addressed agent", extra: `"user_ids":["00000000-0000-0000-0000-000000000012"],"addressed_to":["00000000-0000-0000-0000-000000000021"],`, wantTurn: true},
 		{name: "no mention", extra: ``, wantTurn: true},
 		{name: "an empty mention list", extra: `"user_ids":[],`, wantTurn: true},
 	} {

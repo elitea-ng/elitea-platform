@@ -229,7 +229,7 @@ func seedAuditEvents(t *testing.T, pool *pgxpool.Pool, spans []seedSpan) {
 		}
 		_, err := pool.Exec(ctx, `
 INSERT INTO centry.audit_events
-  (timestamp, user_id, user_email, project_guid, event_type, action, http_method,
+  (timestamp, user_guid, user_email, project_guid, event_type, action, http_method,
    status_code, duration_ms, is_error, tool_name, trace_id, span_id, parent_span_id)
 VALUES ($1, $13, $2, $3, $4, $5, 'GET', $6, $7, $8, $9, $10, $11, $12)`,
 			baseInstant.Add(span.offset), span.userEmail, auditProject(span.projectID), span.eventType,
@@ -1006,7 +1006,7 @@ func TestAuditReadsDefaultToThirtyDaysAndStateTheWindow(t *testing.T) {
 		at     time.Time
 	}{{"recent", now.Add(-24 * time.Hour)}, {"old", now.Add(-40 * 24 * time.Hour)}} {
 		if _, err := pool.Exec(context.Background(), `
-INSERT INTO centry.audit_events (timestamp, user_id, project_guid, event_type, action, is_error)
+INSERT INTO centry.audit_events (timestamp, user_guid, project_guid, event_type, action, is_error)
 VALUES ($1, 7, $3, 'api', $2, false)`, row.at, row.action, projectOf(8801)); err != nil {
 			t.Fatal(err)
 		}
@@ -1153,9 +1153,9 @@ func TestTheActivityReadsUseTheCompositeIndexes(t *testing.T) {
 		t.Fatal(err)
 	}
 	if _, err := seed.Exec(ctx, `
-INSERT INTO centry.audit_events (timestamp, user_id, project_guid, event_type, action, is_error, duration_ms)
+INSERT INTO centry.audit_events (timestamp, user_guid, project_guid, event_type, action, is_error, duration_ms)
 SELECT now() - (g % 365) * interval '1 day' - (g % 86400) * interval '1 second',
-       1 + g % 500, ('00000000-0000-0000-0000-' || lpad((1 + g % 50)::text, 12, '0'))::uuid, 'api', 'seeded', false, 3
+       ('00000000-0000-0000-0000-' || lpad((1 + g % 500)::text, 12, '0'))::uuid, ('00000000-0000-0000-0000-' || lpad((1 + g % 50)::text, 12, '0'))::uuid, 'api', 'seeded', false, 3
   FROM generate_series(1, 200000) AS g`); err != nil {
 		t.Fatal(err)
 	}
@@ -1183,7 +1183,7 @@ SELECT now() - (g % 365) * interval '1 day' - (g % 86400) * interval '1 second',
 	}{
 		{"/elitea_core/project_user_activity/administration?project_id=" + projectOf(7).String(), "audit_events_project_guid_ix"},
 		{"/elitea_core/audit/administration?limit=50&project_id=" + projectOf(7).String(), "audit_events_project_guid_ix"},
-		{"/elitea_core/audit/administration?limit=50&user_id=00000000-0000-0000-0000-000000000042", "ix_audit_events_user_ts"},
+		{"/elitea_core/audit/administration?limit=50&user_id=00000000-0000-0000-0000-000000000042", "audit_events_user_guid_ix"},
 	} {
 		if recorder := auditGet(t, router, read.path); recorder.Code != http.StatusOK {
 			t.Fatalf("%s: status %d", read.path, recorder.Code)
@@ -1231,7 +1231,7 @@ func TestAuditReadsReturnNoEmailOfADeletedUser(t *testing.T) {
 		{keeper, "keeper@autotest.local", "user", gone, email},
 	} {
 		if _, err := pool.Exec(ctx, `
-INSERT INTO centry.audit_events (timestamp, user_id, user_email, project_guid, event_type, action, is_error,
+INSERT INTO centry.audit_events (timestamp, user_guid, user_email, project_guid, event_type, action, is_error,
                                  entity_type, entity_id, entity_name, trace_id)
 VALUES ($1, $2, $3, '00000000-0000-0000-0000-000000008801', 'api', 'act', false, nullif($4, ''), $5, nullif($6, ''), $7)`,
 			now.Add(-time.Duration(i)*time.Minute), row.userID, row.userEmail, row.entityType, row.entityID,
@@ -1390,7 +1390,7 @@ func TestAuditTrailTotalIsCapped(t *testing.T) {
 	pool := newAuditPool(t)
 	router := auditRouter(eliteacore.NewHandler(pool))
 	if _, err := pool.Exec(context.Background(), `
-INSERT INTO centry.audit_events (timestamp, user_id, event_type, action, http_method, status_code, duration_ms, is_error)
+INSERT INTO centry.audit_events (timestamp, user_guid, event_type, action, http_method, status_code, duration_ms, is_error)
 SELECT $1::timestamptz + n * interval '1 millisecond', 7, 'api', 'capped_' || n, 'GET', 200, 1, false
   FROM generate_series(1, 10005) AS n`, baseInstant); err != nil {
 		t.Fatal(err)

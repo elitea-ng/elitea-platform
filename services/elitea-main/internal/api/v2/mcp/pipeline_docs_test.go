@@ -16,8 +16,8 @@ import (
 
 func TestGetPipelineDocsAndBuilderRefRegistration(t *testing.T) {
 	perms := &rolePermissionResolver{permsByUser: map[string][]string{
-		"41": {"models.applications.applications.list"},
-		"42": {"models.applications.applications.list"},
+		"00000000-0000-0000-0000-000000000041": {"models.applications.applications.list"},
+		"00000000-0000-0000-0000-000000000042": {"models.applications.applications.list"},
 	}}
 	h := NewHandler(nil, nil, nil, perms)
 

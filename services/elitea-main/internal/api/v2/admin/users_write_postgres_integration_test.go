@@ -31,7 +31,6 @@ import (
 	"time"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/testpg"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5"
@@ -40,12 +39,9 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/admin"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/audit"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
-	dbschema "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/db/schema"
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db"
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/migrate"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/dbtest"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/repos"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal"
-	migrations "github.com/elitea-ng/elitea-platform/services/elitea-main/migrations"
 )
 
 /* ── harness ───────────────────────────────────────────────────────────── */
@@ -369,7 +365,7 @@ func TestAuthUsersDeleteRemovesTheDeadLettersThatNameTheUser(t *testing.T) {
 
 	// An active legal hold on the person does not keep the dead letters.
 	if _, err := pool.Exec(context.Background(), `
-INSERT INTO elitea_runtime.legal_holds (scope, user_id, reason, created_by) VALUES ('user', $1, 'case 1', '00000000-0000-0000-0000-000000000001')`, id); err != nil {
+INSERT INTO elitea_runtime.legal_holds (scope, user_guid, reason, created_by) VALUES ('user', $1, 'case 1', '00000000-0000-0000-0000-000000000001')`, id); err != nil {
 		t.Fatalf("place the hold: %v", err)
 	}
 
@@ -895,82 +891,10 @@ func prepareAdminUsersFixture(t *testing.T, pool *pgxpool.Pool) {
 
 func newAdminUsersPool(t *testing.T) *pgxpool.Pool {
 	t.Helper()
-	const environment = "ELITEA_TEST_DATABASE_URL"
-	databaseURL := testpg.DSN(os.Getenv(environment))
-	if databaseURL == "" {
-		t.Skipf("set %s to run the PostgreSQL service-integration test", environment)
-	}
-
-	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
-	defer cancel()
-	adminConfig, err := pgxpool.ParseConfig(databaseURL)
-	if err != nil {
-		t.Fatalf("parse %s: %v", environment, err)
-	}
-	adminConfig.MaxConns = 2
-	adminPool, err := pgxpool.NewWithConfig(ctx, adminConfig)
-	if err != nil {
-		t.Fatalf("open PostgreSQL admin pool: %v", err)
-	}
-	if err := adminPool.Ping(ctx); err != nil {
-		adminPool.Close()
-		t.Fatalf("ping PostgreSQL: %v", err)
-	}
-
-	databaseName := fmt.Sprintf("elitea_admin_users_it_%d_%d", os.Getpid(), time.Now().UnixNano())
-	quotedDatabase := pgx.Identifier{databaseName}.Sanitize()
-	if _, err := adminPool.Exec(ctx, "CREATE DATABASE "+quotedDatabase); err != nil {
-		adminPool.Close()
-		t.Fatalf("create isolated PostgreSQL integration database: %v", err)
-	}
-
-	testConfig := adminConfig.Copy()
-	testConfig.ConnConfig.Database = databaseName
-	testConfig.MaxConns = 4
-	pool, err := pgxpool.NewWithConfig(ctx, testConfig)
-	if err != nil {
-		if _, dropErr := adminPool.Exec(context.Background(), "DROP DATABASE "+quotedDatabase+" WITH (FORCE)"); dropErr != nil {
-			t.Errorf("drop database after pool open failure: %v", dropErr)
-		}
-		adminPool.Close()
-		t.Fatalf("open isolated PostgreSQL integration database: %v", err)
-	}
-	t.Cleanup(func() {
-		pool.Close()
-		// 120 s, not the old 20 s to 30 s. This DROP queues behind the
-		// CREATE DATABASE calls of every package that `go test ./...` runs at
-		// the same time, so the wait is server load and not a hang. Two full
-		// runs failed here with "drop isolated ... database: timeout" (#409).
-		dropCtx, dropCancel := context.WithTimeout(context.Background(), 120*time.Second)
-		defer dropCancel()
-		if _, err := adminPool.Exec(dropCtx, "DROP DATABASE "+quotedDatabase+" WITH (FORCE)"); err != nil {
-			t.Errorf("drop isolated PostgreSQL integration database: %v", err)
-		}
-		adminPool.Close()
-	})
-
-	if _, err := pool.Exec(ctx, dbschema.AuthCoreBaselineSQLCProjection); err != nil {
-		t.Fatalf("apply auth_core baseline projection: %v", err)
-	}
-	// A suspension revokes the account's browser sessions and native device
-	// sessions in the same transaction (ADR-0025 WP3): the real migrations,
-	// not a copy of them.
-	for _, migration := range []string{"0117_browser_sessions.sql", "0200_browser_session_lifecycle.sql",
-		"0368_browser_session_id_hash.sql", "0141_native_auth.sql",
-		"0333_native_device_assembler_keys.sql",
-		// ... and the person's Form sessions (ADR-0058 E10.3b).
-		"0153_form_auth_state.sql", "0266_form_session_ref.sql", "0340_form_session_lifecycle.sql"} {
-		file := filepath.Join("..", "..", "..", "..", "migrations", "shared", migration)
-		sql, err := os.ReadFile(file)
-		if err != nil {
-			t.Fatalf("read %s: %v", file, err)
-		}
-		if _, err := pool.Exec(ctx, string(sql)); err != nil {
-			t.Fatalf("apply %s: %v", file, err)
-		}
-	}
-	applySecurityAuditOutbox(t, ctx, pool)
-	return pool
+	// A suspension revokes the account's browser sessions, native device
+	// sessions and Form sessions in the same transaction (ADR-0025 WP3,
+	// ADR-0058 E10.3b): the real tables, not a copy of them.
+	return dbtest.NewBare(t).Pool
 }
 
 // Deleting an account removes the person from the approval ledger in the
@@ -1029,120 +953,31 @@ VALUES ($3, 'exec-erase', $1, 'root', 'decision', 'rejected', 'user', $2, gen_ra
 
 /* ── audit email erasure (ADR-0058 E11.1c, issue 2710) ───────────────────── */
 
-// newLegacyHistoryPool is an isolated database built the way a deployment
-// before the switch was: the bootstrap schema and the whole shared migration
-// history, with number-keyed tables and no conversion. The tests of the chain
-// forms v1 to v3 of the audit trail replay the single migrations that made them
-// (0206, 0276, 0336, 0345) and so need that history; a converted database has
-// them applied already and its chain is the v5 form (guide: tests of history
-// stay legacy).
-func newLegacyHistoryPool(t *testing.T) *pgxpool.Pool {
-	t.Helper()
-	const environment = "ELITEA_TEST_DATABASE_URL"
-	databaseURL := testpg.DSN(os.Getenv(environment))
-	if databaseURL == "" {
-		t.Skipf("set %s to run the PostgreSQL service-integration test", environment)
-	}
-
-	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
-	defer cancel()
-
-	adminConfig, err := pgxpool.ParseConfig(databaseURL)
-	if err != nil {
-		t.Fatalf("parse %s: %v", environment, err)
-	}
-	adminConfig.MaxConns = 2
-	adminPool, err := pgxpool.NewWithConfig(ctx, adminConfig)
-	if err != nil {
-		t.Fatalf("open PostgreSQL admin pool: %v", err)
-	}
-
-	databaseName := fmt.Sprintf("elitea_admin_history_it_%d_%d", os.Getpid(), time.Now().UnixNano())
-	quotedDatabase := pgx.Identifier{databaseName}.Sanitize()
-	if _, err := adminPool.Exec(ctx, "CREATE DATABASE "+quotedDatabase); err != nil {
-		adminPool.Close()
-		t.Fatalf("create isolated integration database: %v", err)
-	}
-
-	testConfig := adminConfig.Copy()
-	testConfig.ConnConfig.Database = databaseName
-	testConfig.MaxConns = 4
-	pool, err := pgxpool.NewWithConfig(ctx, testConfig)
-	if err != nil {
-		if _, dropErr := adminPool.Exec(context.Background(), "DROP DATABASE "+quotedDatabase+" WITH (FORCE)"); dropErr != nil {
-			t.Errorf("drop database after pool open failure: %v", dropErr)
-		}
-		adminPool.Close()
-		t.Fatalf("open isolated integration database: %v", err)
-	}
-	t.Cleanup(func() {
-		pool.Close()
-		dropCtx, dropCancel := context.WithTimeout(context.Background(), 120*time.Second)
-		defer dropCancel()
-		if _, err := adminPool.Exec(dropCtx, "DROP DATABASE "+quotedDatabase+" WITH (FORCE)"); err != nil {
-			t.Errorf("drop isolated integration database: %v", err)
-		}
-		adminPool.Close()
-	})
-
-	if err := db.RunMigrations(ctx, pool); err != nil {
-		t.Fatalf("apply the bootstrap schema: %v", err)
-	}
-	if err := migrate.New(pool, migrations.Files).ApplyShared(ctx); err != nil {
-		t.Fatalf("apply shared migrations: %v", err)
-	}
-	return pool
-}
-
-// applyCorpusFile runs one embedded shared migration file again.
-func applyCorpusFile(t *testing.T, pool *pgxpool.Pool, file string) {
-	t.Helper()
-	body, err := migrations.Files.ReadFile("shared/" + file)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := pool.Exec(context.Background(), string(body)); err != nil {
-		t.Fatalf("apply %s: %v", file, err)
-	}
-}
-
-// seedAuditFormsRows writes audit rows hashed in chain form v1 (the chain
-// rebuilt as it was before 0276, as internal/audit's chain tests do), then
-// re-applies 0276, 0336 and 0345 and writes rows hashed in v3. Every row
-// but one names the person `email` (id `person`) somewhere: as the actor,
-// as the target, or inside an entity name. One row names another person
-// only. Seven rows: six name the person.
+// seedAuditFormsRows writes the audit rows of the tests below. Every row but one
+// names the person `email` (id `person`) somewhere: as the actor, as the target,
+// or inside an entity name. One row names another person only. Seven rows: six
+// name the person. The rows of the older chain forms, which hold the number of
+// the person, are covered by the erasure tests of internal/audit.
 func seedAuditFormsRows(t *testing.T, pool *pgxpool.Pool, person objectids.UserID, other objectids.UserID, email, otherEmail string) {
 	t.Helper()
-	ctx := context.Background()
-	insert := func(action string, userID objectids.UserID, userEmail, entityType string, entityID objectids.UserID, entityName string) {
+	insert := func(action string, user objectids.UserID, userEmail, entityType string, entity *objectids.UserID, entityName string) {
 		t.Helper()
-		if _, err := pool.Exec(ctx, `
-INSERT INTO centry.audit_events (timestamp, event_type, action, is_error, user_id, user_email,
-                                 entity_type, entity_id, entity_name)
-VALUES (now(), 'api', $1, false, $2, nullif($3, ''), nullif($4, ''), nullif($5::bigint, 0), nullif($6, ''))`,
-			action, userID, userEmail, entityType, entityID, entityName); err != nil {
+		if _, err := pool.Exec(context.Background(), `
+INSERT INTO centry.audit_events (timestamp, event_type, action, is_error, user_guid, user_email,
+                                 entity_type, entity_guid, entity_name)
+VALUES (now(), 'api', $1, false, $2, nullif($3, ''), nullif($4, ''), $5, nullif($6, ''))`,
+			action, user, userEmail, entityType, entity, entityName); err != nil {
 			t.Fatalf("insert %s: %v", action, err)
 		}
 	}
-	applyCorpusFile(t, pool, "0206_audit_events_chain.sql")
-	if _, err := pool.Exec(ctx, `DROP TABLE elitea_runtime.audit_events_chain_forms`); err != nil {
-		t.Fatal(err)
-	}
-	insert("v1 own", person, strings.ToUpper(email[:1])+email[1:], "", objectids.UserID{}, "")
-	insert("v1 target", other, otherEmail, "user", person, email)
-	insert("v1 invite", other, otherEmail, "invitation", objectids.UserIDFromTestNumber(99), "invited "+email)
-	insert("v1 other", other, otherEmail, "", objectids.UserID{}, "")
-	for _, file := range []string{
-		"0276_audit_events_chain_form_v2.sql",
-		"0336_audit_events_chain_form_v3.sql",
-		"0345_audit_events_erasure_and_indexes.sql",
-	} {
-		applyCorpusFile(t, pool, file)
-	}
-	insert("v2 own", person, email, "", objectids.UserID{}, "")
-	insert("v3 own", person, email, "", objectids.UserID{}, "")
-	insert("v3 target", other, "", "user", person, email)
+	invitation := objectids.UserIDFromTestNumber(99)
+	insert("own 1", person, strings.ToUpper(email[:1])+email[1:], "", nil, "")
+	insert("target 1", other, otherEmail, "user", &person, email)
+	insert("invite", other, otherEmail, "invitation", &invitation, "invited "+email)
+	insert("other", other, otherEmail, "", nil, "")
+	insert("own 2", person, email, "", nil, "")
+	insert("own 3", person, email, "", nil, "")
+	insert("target 2", other, "", "user", &person, email)
 }
 
 // auditRowsNaming counts the audit rows that hold s in any text column.
@@ -1171,11 +1006,10 @@ func verifyAuditChainSQL(t *testing.T, pool *pgxpool.Pool) audit.ChainReport {
 	return report
 }
 
-// Deleting a user leaves no audit row that holds the user's email, in rows
-// of every chain form, including the rows where the user is the target, and
+// Deleting a user leaves no audit row that holds the user's email, including the rows where the user is the target, and
 // the chain still verifies with the erased rows counted apart.
 func TestAuthUsersDeleteErasesTheEmailFromTheAuditTrail(t *testing.T) {
-	pool := newLegacyHistoryPool(t)
+	pool := newAdminUsersPool(t)
 	ctx := context.Background()
 	const (
 		keep   = "a14-admin@autotest.local"
@@ -1201,7 +1035,7 @@ INSERT INTO public.auth_core__user (email, name) VALUES ($1, 'A14 Admin'), ($2, 
 	}
 	// The other person's email stays on their own rows.
 	if got := auditRowsNaming(t, pool, keep); got != 3 {
-		t.Fatalf("the other person's email is on %d rows, want their 3 v1 rows", got)
+		t.Fatalf("the other person's email is on %d rows, want their 3 rows", got)
 	}
 	// The rows themselves stay: the evidence is kept, the address is not.
 	var rows int
@@ -1211,11 +1045,11 @@ INSERT INTO public.auth_core__user (email, name) VALUES ($1, 'A14 Admin'), ($2, 
 	if rows != 7 {
 		t.Fatalf("%d audit rows after the delete, want all 7", rows)
 	}
-	// v1 own, v1 target, v1 invite, v2 own and v3 target changed what their
-	// form hashes; v3 own's email was outside its hash.
+	// The two target rows and the invitation changed what the chain hashes; the
+	// email of the actor is outside the hash.
 	report := verifyAuditChainSQL(t, pool)
-	if report.Break != nil || report.Erased != 5 || report.Checked != 2 {
-		t.Fatalf("chain after the delete: %+v (break %+v), want 2 checked and 5 erased", report, report.Break)
+	if report.Break != nil || report.Erased != 3 || report.Checked != 4 {
+		t.Fatalf("chain after the delete: %+v (break %+v), want 4 checked and 3 erased", report, report.Break)
 	}
 }
 
@@ -1223,7 +1057,7 @@ INSERT INTO public.auth_core__user (email, name) VALUES ($1, 'A14 Admin'), ($2, 
 // rows keep the email; releasing the last hold that names the person
 // performs the erasure.
 func TestAuthUsersDeleteUnderAUserHoldErasesOnRelease(t *testing.T) {
-	pool := newLegacyHistoryPool(t)
+	pool := newAdminUsersPool(t)
 	ctx := context.Background()
 	const (
 		keep   = "a14-admin@autotest.local"
@@ -1238,7 +1072,7 @@ INSERT INTO public.auth_core__user (email, name) VALUES ($1, 'A14 Admin'), ($2, 
 	holds := make([]objectids.ObjectID, 2)
 	for i := range holds {
 		if err := pool.QueryRow(ctx, `
-INSERT INTO elitea_runtime.legal_holds (scope, user_id, reason, created_by) VALUES ('user', $1, 'litigation', $2)
+INSERT INTO elitea_runtime.legal_holds (scope, user_guid, reason, created_by) VALUES ('user', $1, 'litigation', $2)
 RETURNING id`, person, other).Scan(&holds[i]); err != nil {
 			t.Fatal(err)
 		}
@@ -1274,13 +1108,13 @@ RETURNING id`, person, other).Scan(&holds[i]); err != nil {
 		t.Fatalf("after the last release %d audit row(s) still hold the email", got)
 	}
 	var pending int
-	if err := pool.QueryRow(ctx, `SELECT count(*) FROM elitea_runtime.audit_events_erasure_pending`).Scan(&pending); err != nil {
+	if err := pool.QueryRow(ctx, `SELECT count(*) FROM elitea_runtime.audit_events_erasure_pending_guid`).Scan(&pending); err != nil {
 		t.Fatal(err)
 	}
 	if pending != 0 {
 		t.Fatalf("%d pending erasure row(s) left after the release", pending)
 	}
-	if report := verifyAuditChainSQL(t, pool); report.Break != nil || report.Erased != 5 {
+	if report := verifyAuditChainSQL(t, pool); report.Break != nil || report.Erased != 3 {
 		t.Fatalf("chain after the deferred erasure: %+v (break %+v)", report, report.Break)
 	}
 }
@@ -1291,7 +1125,7 @@ RETURNING id`, person, other).Scan(&holds[i]); err != nil {
 // path, so the chain records the erasure; a person an active `user` hold
 // names is skipped; a second run finds nothing.
 func TestTheErasureCatchUpErasesAnAccountDeletedTheOldWay(t *testing.T) {
-	pool := newLegacyHistoryPool(t)
+	pool := newAdminUsersPool(t)
 	ctx := context.Background()
 	const (
 		keep   = "a14-admin@autotest.local"
@@ -1306,12 +1140,12 @@ INSERT INTO public.auth_core__user (email, name) VALUES ($1, 'A14 Admin'), ($2, 
 	other, person, heldPerson := userID(t, pool, keep), userID(t, pool, victim), userID(t, pool, held)
 	seedAuditFormsRows(t, pool, person, other, victim, keep)
 	if _, err := pool.Exec(ctx, `
-INSERT INTO centry.audit_events (timestamp, event_type, action, is_error, user_id, user_email)
+INSERT INTO centry.audit_events (timestamp, event_type, action, is_error, user_guid, user_email)
 VALUES (now(), 'api', 'held own', false, $1, $2)`, heldPerson, held); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := pool.Exec(ctx, `
-INSERT INTO elitea_runtime.legal_holds (scope, user_id, reason, created_by) VALUES ('user', $1, 'litigation', $2)`,
+INSERT INTO elitea_runtime.legal_holds (scope, user_guid, reason, created_by) VALUES ('user', $1, 'litigation', $2)`,
 		heldPerson, other); err != nil {
 		t.Fatal(err)
 	}
@@ -1338,7 +1172,7 @@ INSERT INTO elitea_runtime.legal_holds (scope, user_id, reason, created_by) VALU
 		t.Fatalf("%d audit row(s) still hold the deleted user's email after the catch-up", got)
 	}
 	if got := auditRowsNaming(t, pool, keep); got != 3 {
-		t.Fatalf("the other person's email is on %d rows, want their 3 v1 rows", got)
+		t.Fatalf("the other person's email is on %d rows, want their 3 rows", got)
 	}
 	if got := auditRowsNaming(t, pool, held); got != 1 {
 		t.Fatalf("a hold must keep the email: %d rows name the held person, want 1", got)
@@ -1349,8 +1183,8 @@ INSERT INTO elitea_runtime.legal_holds (scope, user_id, reason, created_by) VALU
 	}
 	// The chain records the erasure the same way the account delete does.
 	report := verifyAuditChainSQL(t, pool)
-	if report.Break != nil || report.Erased != 5 {
-		t.Fatalf("chain after the catch-up: %+v (break %+v), want 5 erased", report, report.Break)
+	if report.Break != nil || report.Erased != 3 {
+		t.Fatalf("chain after the catch-up: %+v (break %+v), want 3 erased", report, report.Break)
 	}
 
 	// Another replica's pass inside the same moment does nothing.
@@ -1372,7 +1206,7 @@ INSERT INTO elitea_runtime.legal_holds (scope, user_id, reason, created_by) VALU
 // rows by id, and matches the address by value nowhere, so the new
 // account's trail keeps it.
 func TestTheErasureCatchUpLeavesAReRegisteredAddressAlone(t *testing.T) {
-	pool := newLegacyHistoryPool(t)
+	pool := newAdminUsersPool(t)
 	ctx := context.Background()
 	const (
 		keep   = "a14-admin@autotest.local"
@@ -1392,7 +1226,7 @@ INSERT INTO public.auth_core__user (email, name) VALUES ($1, 'A14 Admin'), ($2, 
 	}
 	newcomer := userID(t, pool, victim)
 	if _, err := pool.Exec(ctx, `
-INSERT INTO centry.audit_events (timestamp, event_type, action, is_error, user_id, user_email)
+INSERT INTO centry.audit_events (timestamp, event_type, action, is_error, user_guid, user_email)
 VALUES (now(), 'api', 'newcomer own', false, $1, $2)`, newcomer, victim); err != nil {
 		t.Fatal(err)
 	}
@@ -1406,7 +1240,7 @@ VALUES (now(), 'api', 'newcomer own', false, $1, $2)`, newcomer, victim); err !=
 		Scan(&locked, &people, &erased); err != nil {
 		t.Fatal(err)
 	}
-	// v1 own, v2 own, v3 own by user id; v1 target and v3 target by target id.
+	// The three own rows by user id, the two target rows by target id.
 	if !locked || people != 1 || erased != 5 {
 		t.Fatalf("catch-up: locked %v, people %d, erased %d; want true, 1, 5", locked, people, erased)
 	}

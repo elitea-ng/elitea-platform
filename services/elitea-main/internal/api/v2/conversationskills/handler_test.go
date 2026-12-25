@@ -61,7 +61,7 @@ func (stub *repoStub) List(_ context.Context, projectID, conversationID string) 
 func (stub *repoStub) PinSkill(_ context.Context, _ string, _ string, skillID objectids.SkillID) (Pin, bool, error) {
 	stub.pinned = append(stub.pinned, "skill")
 	id := skillID
-	return Pin{ID: 11, Kind: KindProject, SkillID: &id, Name: "Triage"}, stub.created, stub.err
+	return Pin{ID: 11, Kind: KindProject, SkillID: &id, Name: "Triage", PinnedBy: objectids.UserIDFromTestNumber(7)}, stub.created, stub.err
 }
 
 func (stub *repoStub) PinListing(_ context.Context, _ string, _ string, listingID int64, versionID objectids.SkillVersionID) (Pin, bool, error) {
@@ -96,7 +96,7 @@ func do(handler http.Handler, method, target, body string) *httptest.ResponseRec
 }
 
 func TestListAnswersThePinsAndTheLimit(t *testing.T) {
-	repo := &repoStub{pins: []Pin{{ID: 1, Kind: KindProject, Name: "Triage"}}}
+	repo := &repoStub{pins: []Pin{{ID: 1, Kind: KindProject, Name: "Triage", PinnedBy: objectids.UserIDFromTestNumber(7)}}}
 	response := do(router(repo, allow, allow), http.MethodGet, "/conversation_skills/prompt_lib/"+project5+"/"+testConversation.String(), "")
 	if response.Code != http.StatusOK {
 		t.Fatalf("status = %d body=%s", response.Code, response.Body.String())
@@ -197,7 +197,7 @@ func TestUnpinTakesAPositiveId(t *testing.T) {
 // A setting that cannot be read does not fail the list: it answers off, what a
 // turn then applies (ADR-0050 amendment 3).
 func TestListAnswersOffWhenTheSettingCannotBeRead(t *testing.T) {
-	repo := &repoStub{pins: []Pin{{ID: 1, Kind: KindProject, Name: "Triage"}}, settingErr: errors.New("relation does not exist")}
+	repo := &repoStub{pins: []Pin{{ID: 1, Kind: KindProject, Name: "Triage", PinnedBy: objectids.UserIDFromTestNumber(7)}}, settingErr: errors.New("relation does not exist")}
 	response := do(router(repo, allow, allow), http.MethodGet, "/conversation_skills/prompt_lib/"+project5+"/"+testConversation.String(), "")
 	if response.Code != http.StatusOK || !strings.Contains(response.Body.String(), `"model_skills":false`) || !strings.Contains(response.Body.String(), "Triage") {
 		t.Fatalf("status = %d body=%s", response.Code, response.Body.String())

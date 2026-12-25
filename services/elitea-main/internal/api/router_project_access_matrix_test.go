@@ -413,7 +413,7 @@ func TestProjectScopedReadsAndPinsRefuseAMalformedProject(t *testing.T) {
 func TestProjectlessRoutesStayReachableToAnyAuthenticatedCaller(t *testing.T) {
 	for _, tc := range []struct{ target, touches string }{
 		{"/api/v2/elitea_core/platform_settings/prompt_lib", "platform_config"},
-		{"/api/v2/elitea_core/author/prompt_lib/2", "auth_core__user"},
+		{"/api/v2/elitea_core/author/prompt_lib/00000000-0000-0000-0000-000000000002", "auth_core__user"},
 	} {
 		t.Run(tc.target, func(t *testing.T) {
 			members := accessMatrixMembers()
@@ -435,7 +435,7 @@ func TestProjectlessRoutesStayReachableToAnyAuthenticatedCaller(t *testing.T) {
 	}
 	t.Run("author lookup refuses a token with no owning user before any query", func(t *testing.T) {
 		router, db := newAccessMatrixRouter(t, accessMatrixMembers())
-		request := httptest.NewRequest(http.MethodGet, "/api/v2/elitea_core/author/prompt_lib/2", nil)
+		request := httptest.NewRequest(http.MethodGet, "/api/v2/elitea_core/author/prompt_lib/00000000-0000-0000-0000-000000000002", nil)
 		request.Header.Set("Authorization", "Bearer pat-orphan")
 		recorder := httptest.NewRecorder()
 		router.ServeHTTP(recorder, request)
@@ -446,7 +446,7 @@ func TestProjectlessRoutesStayReachableToAnyAuthenticatedCaller(t *testing.T) {
 	t.Run("author lookup refuses an unauthenticated request", func(t *testing.T) {
 		router, db := newAccessMatrixRouter(t, accessMatrixMembers())
 		recorder := httptest.NewRecorder()
-		router.ServeHTTP(recorder, httptest.NewRequest(http.MethodGet, "/api/v2/elitea_core/author/prompt_lib/2", nil))
+		router.ServeHTTP(recorder, httptest.NewRequest(http.MethodGet, "/api/v2/elitea_core/author/prompt_lib/00000000-0000-0000-0000-000000000002", nil))
 		if hits := db.sent("auth_core__"); recorder.Code != http.StatusUnauthorized || len(hits) != 0 {
 			t.Fatalf("status %d, statements %q; want 401 and none", recorder.Code, hits)
 		}

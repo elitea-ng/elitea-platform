@@ -162,9 +162,6 @@ func newGroupsEnvironment(t *testing.T) (*pgxpool.Pool, chi.Router) {
 			VALUES ('%s', 'alpha-team', '00000000-0000-0000-0000-000000000001', '{}', true), ('%s', 'beta-team', '00000000-0000-0000-0000-000000000001', '{}', true)`,
 			groupProjectID, groupOtherProjectID),
 		`INSERT INTO centry.project_group (id, name) VALUES ('00000000-0000-0000-0000-000000000001', 'existing')`,
-		// The seed sets ids explicitly, so the sequence has to be moved past
-		// them or the first generated id collides with 'existing'.
-		`SELECT setval('centry.project_group_id_seq', 100, false)`,
 		fmt.Sprintf(`INSERT INTO centry.project_group_association (project_id, group_id)
 			VALUES ('%s', '00000000-0000-0000-0000-000000000001')`, groupProjectID),
 	} {

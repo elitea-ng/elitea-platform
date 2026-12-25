@@ -288,7 +288,7 @@ func TestRefusedChoicesWriteNothing(t *testing.T) {
 	if _, err := pool.Exec(t.Context(), `
 		CREATE TABLE p_00000000000000000000000000000001.entity_folders (id INTEGER PRIMARY KEY, entity_type VARCHAR(32) NOT NULL);
 		CREATE TABLE p_00000000000000000000000000000001.social_folder_items (id INTEGER PRIMARY KEY, folder_id INTEGER NOT NULL, entity VARCHAR(32) NOT NULL, entity_id UUID NOT NULL);
-		CREATE TABLE p_00000000000000000000000000000001.folder_access_overrides (id INTEGER PRIMARY KEY, folder_id INTEGER NOT NULL, user_id INTEGER NOT NULL, access_level VARCHAR(16) NOT NULL);
+		CREATE TABLE p_00000000000000000000000000000001.folder_access_overrides (id INTEGER PRIMARY KEY, folder_id INTEGER NOT NULL, user_id UUID NOT NULL, access_level VARCHAR(16) NOT NULL);
 		INSERT INTO p_00000000000000000000000000000001.entity_folders VALUES (1, 'toolkit');
 		INSERT INTO p_00000000000000000000000000000001.social_folder_items VALUES (1, 1, 'toolkit', '`+hidden.String()+`');
 		INSERT INTO p_00000000000000000000000000000001.folder_access_overrides VALUES (1, 1, `+importLinkPrincipal.String()+`, 'no_access');`); err != nil {
@@ -615,7 +615,7 @@ func TestToolkitImportCheck(t *testing.T) {
 		if _, err := pool.Exec(t.Context(), `
 			CREATE TABLE p_00000000000000000000000000000001.entity_folders (id INTEGER PRIMARY KEY, entity_type VARCHAR(32) NOT NULL);
 			CREATE TABLE p_00000000000000000000000000000001.social_folder_items (id INTEGER PRIMARY KEY, folder_id INTEGER NOT NULL, entity VARCHAR(32) NOT NULL, entity_id UUID NOT NULL);
-			CREATE TABLE p_00000000000000000000000000000001.folder_access_overrides (id INTEGER PRIMARY KEY, folder_id INTEGER NOT NULL, user_id INTEGER NOT NULL, access_level VARCHAR(16) NOT NULL);
+			CREATE TABLE p_00000000000000000000000000000001.folder_access_overrides (id INTEGER PRIMARY KEY, folder_id INTEGER NOT NULL, user_id UUID NOT NULL, access_level VARCHAR(16) NOT NULL);
 			INSERT INTO p_00000000000000000000000000000001.entity_folders VALUES (1, 'toolkit');
 			INSERT INTO p_00000000000000000000000000000001.social_folder_items VALUES (1, 1, 'toolkit', '`+same.String()+`');
 			INSERT INTO p_00000000000000000000000000000001.folder_access_overrides VALUES (1, 1, `+importLinkPrincipal.String()+`, 'no_access');`); err != nil {

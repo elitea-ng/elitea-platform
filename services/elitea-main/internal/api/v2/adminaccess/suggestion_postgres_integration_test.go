@@ -44,7 +44,7 @@ func seedAuditRow(t *testing.T, pool *pgxpool.Pool, user objectids.UserID, metho
 	}
 	if _, err := pool.Exec(t.Context(), `
 INSERT INTO centry.audit_events
-    (timestamp, user_id, event_type, action, http_method, http_route, status_code, acting_roles)
+    (timestamp, user_guid, event_type, action, http_method, http_route, status_code, acting_roles)
 VALUES (now() - make_interval(days => $1), $2, 'api', $3 || ' ' || $4, $3, $4, $5, $6)`,
 		ageDays, user, method, route, status, acting); err != nil {
 		t.Fatalf("seed an audit row: %v", err)
@@ -115,7 +115,7 @@ func TestTheSuggestionReadsTheRecentAdministrationRows(t *testing.T) {
 		person, _ := seedAccount(t, pool, registry.RoleAdmin)
 		if _, err := pool.Exec(t.Context(), `
 INSERT INTO centry.audit_events
-    (timestamp, user_id, event_type, action, http_method, http_route, status_code, acting_roles)
+    (timestamp, user_guid, event_type, action, http_method, http_route, status_code, acting_roles)
 SELECT now() - make_interval(secs => n), $1, 'api', 'POST /api/v2/admin/gateway/providers',
        'POST', '/api/v2/admin/gateway/providers', 201, ARRAY['admin']
 FROM generate_series(1, 5001) AS n`, person); err != nil {

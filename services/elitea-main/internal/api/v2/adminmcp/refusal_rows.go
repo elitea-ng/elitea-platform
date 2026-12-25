@@ -39,7 +39,7 @@ func (p *PostgresRefusals) Refusal(ctx context.Context, requestID string, person
 	err := p.pool.QueryRow(ctx, `
 SELECT timestamp, status_code, http_method, http_route, entity_type, entity_name, tool
 FROM centry.audit_events
-WHERE trace_id = $1 AND entity_type = $4 AND is_error AND ($3::boolean IS NOT TRUE OR user_id = $2)
+WHERE trace_id = $1 AND entity_type = $4 AND is_error AND ($3::boolean IS NOT TRUE OR user_guid = $2)
 ORDER BY timestamp DESC
 LIMIT 1`, requestID, person, ownerOnly, steprunner.EntityTypeRefusal).Scan(&row.At, &status, &method, &route, &entityType, &entityName, &tool)
 	if errors.Is(err, pgx.ErrNoRows) {

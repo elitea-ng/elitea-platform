@@ -174,7 +174,7 @@ func TestBuilderProposeRefusesRawSecretsAndCyclesAndPreservesVaultRefs(t *testin
 	auditRec := &recordingBuilderAudit{}
 	apps := &stubBuilderAppExecutor{}
 	perms := &rolePermissionResolver{permsByUser: map[string][]string{
-		"41": {
+		"00000000-0000-0000-0000-000000000041": {
 			"models.applications.applications.list",
 			"models.applications.application.details",
 			"models.applications.applications.create",
@@ -283,7 +283,7 @@ func TestBuilderApplyConcurrentDoubleClaimAndAuthzMatrix(t *testing.T) {
 	apps := &stubBuilderAppExecutor{}
 	perms := &rolePermissionResolver{permsByUser: map[string][]string{
 		// 41: owner (all builder rights)
-		"41": {
+		"00000000-0000-0000-0000-000000000041": {
 			"models.applications.applications.list",
 			"models.applications.application.details",
 			"models.applications.applications.create",
@@ -291,12 +291,12 @@ func TestBuilderApplyConcurrentDoubleClaimAndAuthzMatrix(t *testing.T) {
 			"models.applications.applications.delete",
 		},
 		// 42: read-only member / viewer
-		"42": {
+		"00000000-0000-0000-0000-000000000042": {
 			"models.applications.applications.list",
 			"models.applications.application.details",
 		},
 		// 43: other user in same project with build perms (cannot apply 41's changeset!)
-		"43": {
+		"00000000-0000-0000-0000-000000000043": {
 			"models.applications.applications.list",
 			"models.applications.application.details",
 			"models.applications.applications.create",
@@ -445,7 +445,7 @@ func TestBuilderUpdateOptimisticLockPlaybookAndOBO(t *testing.T) {
 	auditRec := &recordingBuilderAudit{}
 	apps := &stubBuilderAppExecutor{}
 	perms := &rolePermissionResolver{permsByUser: map[string][]string{
-		"41": {
+		"00000000-0000-0000-0000-000000000041": {
 			"models.applications.applications.list",
 			"models.applications.application.details",
 			"models.applications.version.update",
@@ -638,7 +638,7 @@ func TestBuilderTwoPhaseLeaseConfirmSkillUpdateAndProjectContextLock(t *testing.
 
 	perms := &rolePermissionResolver{permsByUser: map[string][]string{
 		// 41: full owner
-		"41": {
+		"00000000-0000-0000-0000-000000000041": {
 			"models.applications.applications.list",
 			"models.applications.application.details",
 			"models.applications.application.update",
@@ -650,13 +650,13 @@ func TestBuilderTwoPhaseLeaseConfirmSkillUpdateAndProjectContextLock(t *testing.
 			"models.project_context.edit",
 		},
 		// 42: skill-only author (NO models.applications.* permissions!)
-		"42": {
+		"00000000-0000-0000-0000-000000000042": {
 			"models.applications.skills.list",
 			"models.applications.skills.details",
 			"models.applications.skills.update",
 		},
 		// 43: version editor WITHOUT application.update
-		"43": {
+		"00000000-0000-0000-0000-000000000043": {
 			"models.applications.applications.list",
 			"models.applications.application.details",
 			"models.applications.version.update",

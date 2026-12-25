@@ -92,7 +92,7 @@ func TestCurrentProjectInfoRoutePreservesExactCurrentContract(t *testing.T) {
 		"/api/v2/elitea_core/project_info/prompt_lib/00000000-0000-0000-0000-000000000007/project-info",
 		true,
 		"10.0.0.8:43120",
-		"11",
+		"00000000-0000-0000-0000-000000000011",
 	))
 
 	want := "{\"teammates_count\":6,\"icon_meta\":" +
@@ -254,7 +254,7 @@ func TestCurrentProjectInfoRouteAuthenticatesAndAuthorizesBeforeRead(t *testing.
 				test.path,
 				test.authenticated,
 				test.remoteAddr,
-				"11",
+				"00000000-0000-0000-0000-000000000011",
 			))
 			if response.Code != test.wantStatus || reader.calls != 0 {
 				t.Fatalf(
@@ -299,7 +299,7 @@ func TestCurrentProjectInfoRoutePreservesNullIconAndSafeGenericFailure(t *testin
 		"/api/v2/elitea_core/project_info/prompt_lib/00000000-0000-0000-0000-000000000007/project-info",
 		true,
 		"10.0.0.8:43120",
-		"11",
+		"00000000-0000-0000-0000-000000000011",
 	))
 	if response.Code != http.StatusOK ||
 		response.Body.String() != "{\"teammates_count\":0,\"icon_meta\":null}\n" {
@@ -316,7 +316,7 @@ func TestCurrentProjectInfoRoutePreservesNullIconAndSafeGenericFailure(t *testin
 		"/api/v2/elitea_core/project_info/prompt_lib/00000000-0000-0000-0000-000000000007/project-info",
 		true,
 		"10.0.0.8:43120",
-		"11",
+		"00000000-0000-0000-0000-000000000011",
 	))
 	if response.Code != http.StatusInternalServerError ||
 		response.Body.String() != "{\"error\":\"Failed to get project info\"}\n" ||

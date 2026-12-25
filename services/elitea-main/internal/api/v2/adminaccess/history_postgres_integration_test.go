@@ -113,7 +113,7 @@ func (h historyHarness) overrideAt(t *testing.T, writer objectids.UserID, overri
 	var id int64
 	if err := h.pool.QueryRow(t.Context(), `
 INSERT INTO centry.audit_events
-    (timestamp, user_id, project_guid, event_type, action, http_method, http_route, status_code,
+    (timestamp, user_guid, project_guid, event_type, action, http_method, http_route, status_code,
      credential_kind, central_override, reason_code, reason)
 VALUES ($1, $2, $4, 'api', 'member.add', 'POST', '/api/v2/admin/project_members/{mode}/{projectID}', 200,
         'token', $3, 'incident', 'OVERRIDE-REASON-TEXT') RETURNING id`, at, writer, override,

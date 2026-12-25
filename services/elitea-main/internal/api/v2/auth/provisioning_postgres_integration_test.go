@@ -218,14 +218,15 @@ func newProvisioningPool(t *testing.T) *pgxpool.Pool {
 	// resolution path touches.
 	_, err = pool.Exec(ctx, `
 		CREATE TABLE auth_core__user (
-			id SERIAL PRIMARY KEY,
+			id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+			seq BIGSERIAL,
 			email TEXT UNIQUE,
 			name TEXT,
 			last_login TIMESTAMP,
 			suspended BOOLEAN NOT NULL DEFAULT false
 		);
 		CREATE TABLE auth_core__user_provider (
-			user_id INTEGER REFERENCES auth_core__user(id) ON DELETE CASCADE,
+			user_id UUID REFERENCES auth_core__user(id) ON DELETE CASCADE,
 			provider_ref TEXT UNIQUE,
 			PRIMARY KEY (user_id, provider_ref)
 		)`)

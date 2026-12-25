@@ -145,11 +145,11 @@ func serve(t *testing.T, h http.Handler, method, path, body string) *httptest.Re
 // Two-person rule: the stager's own activation is 403; another user's
 // succeeds; the actor always comes from the principal.
 func TestActivateIsTwoPerson(t *testing.T) {
-	store := &fakeStore{stagedBy: "100", state: credentialgrant.ReferenceStaged}
-	if got := serve(t, router(t, store, "100"), http.MethodPost, "/credential_references/"+refID+":activate", "{}").Code; got != http.StatusForbidden {
+	store := &fakeStore{stagedBy: "00000000-0000-0000-0000-000000000100", state: credentialgrant.ReferenceStaged}
+	if got := serve(t, router(t, store, "00000000-0000-0000-0000-000000000100"), http.MethodPost, "/credential_references/"+refID+":activate", "{}").Code; got != http.StatusForbidden {
 		t.Fatalf("stager activates = %d, want 403", got)
 	}
-	rec := serve(t, router(t, store, "200"), http.MethodPost, "/credential_references/"+refID+":activate", "")
+	rec := serve(t, router(t, store, "00000000-0000-0000-0000-000000000200"), http.MethodPost, "/credential_references/"+refID+":activate", "")
 	if rec.Code != http.StatusOK {
 		t.Fatalf("second person activates = %d, want 200: %s", rec.Code, rec.Body)
 	}
@@ -157,18 +157,18 @@ func TestActivateIsTwoPerson(t *testing.T) {
 	if err := json.Unmarshal(rec.Body.Bytes(), &view); err != nil || view.State != "active" {
 		t.Fatalf("view = %+v, %v", view, err)
 	}
-	if got := serve(t, router(t, store, "300"), http.MethodPost, "/credential_references/"+refID+":activate", "{}").Code; got != http.StatusConflict {
+	if got := serve(t, router(t, store, "00000000-0000-0000-0000-000000000300"), http.MethodPost, "/credential_references/"+refID+":activate", "{}").Code; got != http.StatusConflict {
 		t.Fatalf("activating an active reference = %d, want 409", got)
 	}
-	if strings.Join(store.actors, ",") != "100,200,300" {
+	if strings.Join(store.actors, ",") != "00000000-0000-0000-0000-000000000100,00000000-0000-0000-0000-000000000200,00000000-0000-0000-0000-000000000300" {
 		t.Fatalf("actors = %v", store.actors)
 	}
 }
 
 // No body field can name the actor or an approver.
 func TestTransitionBodyCannotNameTheActor(t *testing.T) {
-	store := &fakeStore{stagedBy: "100", state: credentialgrant.ReferenceStaged}
-	if got := serve(t, router(t, store, "100"), http.MethodPost, "/credential_references/"+refID+":activate", `{"activated_by":"200"}`).Code; got != http.StatusBadRequest {
+	store := &fakeStore{stagedBy: "00000000-0000-0000-0000-000000000100", state: credentialgrant.ReferenceStaged}
+	if got := serve(t, router(t, store, "00000000-0000-0000-0000-000000000100"), http.MethodPost, "/credential_references/"+refID+":activate", `{"activated_by":"00000000-0000-0000-0000-000000000200"}`).Code; got != http.StatusBadRequest {
 		t.Fatalf("a body naming an actor = %d, want 400", got)
 	}
 	if len(store.actors) != 0 {
@@ -177,14 +177,14 @@ func TestTransitionBodyCannotNameTheActor(t *testing.T) {
 }
 
 func TestCallerWithoutResolvedUserIsRefused(t *testing.T) {
-	store := &fakeStore{stagedBy: "100", state: credentialgrant.ReferenceStaged}
+	store := &fakeStore{stagedBy: "00000000-0000-0000-0000-000000000100", state: credentialgrant.ReferenceStaged}
 	if got := serve(t, router(t, store, ""), http.MethodPost, "/credential_references/"+refID+":retire", "{}").Code; got != http.StatusForbidden {
 		t.Fatalf("no resolved user id = %d, want 403", got)
 	}
 }
 
 func TestListNeedsAProject(t *testing.T) {
-	h := router(t, &fakeStore{state: credentialgrant.ReferenceStaged}, "200")
+	h := router(t, &fakeStore{state: credentialgrant.ReferenceStaged}, "00000000-0000-0000-0000-000000000200")
 	if got := serve(t, h, http.MethodGet, "/credential_references", "").Code; got != http.StatusBadRequest {
 		t.Fatalf("list without project_id = %d, want 400", got)
 	}
@@ -202,7 +202,7 @@ func TestListNeedsAProject(t *testing.T) {
 
 func TestAttachAndPinReadTheirTargets(t *testing.T) {
 	store := &fakeStore{}
-	h := router(t, store, "200")
+	h := router(t, store, "00000000-0000-0000-0000-000000000200")
 	if got := serve(t, h, http.MethodPost, "/credential_references/"+refID+":attach", `{"project_id":"00000000-0000-0000-0000-000000000007"}`).Code; got != http.StatusBadRequest {
 		t.Fatalf("attach without toolkit_id = %d, want 400", got)
 	}

@@ -124,7 +124,7 @@ func decodeView(t *testing.T, body []byte) routeView {
 func storedRow(t *testing.T, pool *pgxpool.Pool, id string) (path, decision, level string, approver objectids.UserID) {
 	t.Helper()
 	if err := pool.QueryRow(t.Context(), `
-SELECT path, COALESCE(decision, ''), COALESCE(level, ''), COALESCE(approver_user_id, 0)
+SELECT path, COALESCE(decision, ''), COALESCE(level, ''), COALESCE(approver_user_id, '00000000-0000-0000-0000-000000000000'::uuid)
 FROM elitea_auth.admin_elevations WHERE id = $1::uuid`, id).Scan(&path, &decision, &level, &approver); err != nil {
 		t.Fatal(err)
 	}

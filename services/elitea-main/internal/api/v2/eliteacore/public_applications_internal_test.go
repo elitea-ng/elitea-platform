@@ -160,7 +160,7 @@ func TestPublicApplicationsWhereBindsEveryCallerValue(t *testing.T) {
 	if args.values[2] != "%100% sure%" {
 		t.Errorf("search pattern = %v", args.values[2])
 	}
-	if args.values[3] != 42 {
+	if args.values[3] != objectids.UserIDFromTestNumber(42) {
 		t.Errorf("my_liked bound %v, want the caller's user id", args.values[3])
 	}
 	if !strings.Contains(where, `COALESCE(av.agent_type, '') != 'pipeline'`) {

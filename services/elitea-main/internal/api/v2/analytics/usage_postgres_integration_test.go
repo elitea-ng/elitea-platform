@@ -443,7 +443,7 @@ func TestAdoptionIgnoresACollidingCentralRoleGrant(t *testing.T) {
 	// The central table, holding a grant for a NON-member whose role id is one
 	// of this project's role ids. This is the row the old join counted.
 	if _, err := pool.Exec(ctx, `CREATE TABLE IF NOT EXISTS public.auth_core__user_role (
-		id SERIAL PRIMARY KEY, user_id INTEGER NOT NULL, role_id INTEGER NOT NULL)`); err != nil {
+		id SERIAL PRIMARY KEY, user_id UUID NOT NULL, role_id UUID NOT NULL)`); err != nil {
 		t.Fatalf("create central role table: %v", err)
 	}
 	if _, err := pool.Exec(ctx, `INSERT INTO public.auth_core__user (id, email, name)
@@ -654,7 +654,7 @@ func plantToolCallRecords(t *testing.T, pool *pgxpool.Pool, recordingSince time.
 			id BIGSERIAL PRIMARY KEY, project_id BIGINT NOT NULL, source TEXT NOT NULL,
 			source_ref TEXT NOT NULL, toolkit_id BIGINT, toolkit_name TEXT, toolkit_type TEXT,
 			tool_name TEXT NOT NULL, started_at TIMESTAMPTZ NOT NULL, finished_at TIMESTAMPTZ,
-			is_error BOOLEAN NOT NULL DEFAULT false, actor_user_id BIGINT, execution_id TEXT)`,
+			is_error BOOLEAN NOT NULL DEFAULT false, actor_user_id UUID, execution_id TEXT)`,
 	} {
 		if _, err := pool.Exec(ctx, ddl); err != nil {
 			t.Fatalf("create tool-call table: %v", err)

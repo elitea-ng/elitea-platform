@@ -183,8 +183,8 @@ func TestANativeSessionOfAnAdminKeepsOnlyTheInApplicationChecks(t *testing.T) {
 	scoped := auth.User{ID: "00000000-0000-0000-0000-000000000001", UserID: "00000000-0000-0000-0000-000000000001", TokenID: "00000000-0000-0000-0000-000000000006", AuthType: "token", CredentialKind: auth.CredentialKindToken}
 	none := auth.User{ID: "00000000-0000-0000-0000-000000000001", UserID: "00000000-0000-0000-0000-000000000001", TokenID: "00000000-0000-0000-0000-000000000007", AuthType: "token", CredentialKind: auth.CredentialKindToken}
 	access := map[string]legacyrbac.TokenAdminAccess{
-		"6": {Access: legacyrbac.TokenAdminAccessScoped, Scopes: []string{adminaccess.IdentitySSOView}},
-		"7": {Access: legacyrbac.TokenAdminAccessNone},
+		"00000000-0000-0000-0000-000000000006": {Access: legacyrbac.TokenAdminAccessScoped, Scopes: []string{adminaccess.IdentitySSOView}},
+		"00000000-0000-0000-0000-000000000007": {Access: legacyrbac.TokenAdminAccessNone},
 	}
 
 	serve := func(principal auth.User, method, path string) (*httptest.ResponseRecorder, []auth.User) {

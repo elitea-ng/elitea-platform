@@ -101,7 +101,7 @@ func (h *reviewHarness) auditRow(t *testing.T, id *uuid.UUID, flagged bool, minu
 	var row int64
 	if err := h.pool.QueryRow(t.Context(), `
 INSERT INTO centry.audit_events
-    (timestamp, user_id, event_type, action, http_method, http_route, status_code, elevation_id, elevation_flagged)
+    (timestamp, user_guid, event_type, action, http_method, http_route, status_code, elevation_id, elevation_flagged)
 VALUES ($1, $2, 'api', 'gateway.provider.update', 'PUT', '/api/v2/admin/gateway/providers/administration/{providerID}',
         200, $3, $4)
 RETURNING id`, ledgerClock.Add(time.Duration(minute)*time.Minute), h.holder, id, flagged).Scan(&row); err != nil {

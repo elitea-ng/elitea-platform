@@ -29,7 +29,7 @@ type grantRow struct {
 func grantHistory(t *testing.T, pool *pgxpool.Pool, userID objectids.UserID) []grantRow {
 	t.Helper()
 	rows, err := pool.Query(context.Background(), `
-SELECT user_id, COALESCE(actor_user_id, 0), role_name, role_mode, action, source
+SELECT user_id, COALESCE(actor_user_id, '00000000-0000-0000-0000-000000000000'::uuid), role_name, role_mode, action, source
 FROM elitea_auth.admin_role_grants
 WHERE user_id = $1
 ORDER BY id`, userID)

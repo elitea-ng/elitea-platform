@@ -70,7 +70,7 @@ const NativeClientID = "adminsurface-native-client"
 
 // Principal is the synthetic principal every driven request carries.
 func Principal() auth.User {
-	return auth.User{ID: "1", UserID: "1", Email: "adminsurface@test.local", AuthType: "token"}
+	return auth.User{ID: "00000000-0000-0000-0000-000000000001", UserID: "00000000-0000-0000-0000-000000000001", Email: "adminsurface@test.local", AuthType: "token"}
 }
 
 // NativePrincipal is Principal signed in through a native device session: the

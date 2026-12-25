@@ -284,7 +284,7 @@ func TestASecurityAuditorExportsTheAccessReviewAndNothingChanges(t *testing.T) {
 		t.Fatalf("source counts moved: %v, was %v", after, before)
 	}
 	rows, err := pool.Query(context.Background(), `
-SELECT user_id, entity_type, action, acting_roles, credential_kind FROM centry.audit_events
+SELECT user_guid, entity_type, action, acting_roles, credential_kind FROM centry.audit_events
 ORDER BY id DESC LIMIT 5`)
 	if err != nil {
 		t.Fatalf("read audit rows: %v", err)

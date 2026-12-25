@@ -142,7 +142,7 @@ WHERE role.mode = 'administration' AND role.name = 'admin'`); err != nil {
 	}
 	response := httptest.NewRecorder()
 	request := testAuthHeader(httptest.NewRequest(
-		http.MethodPut, "/api/v2/admin/user_suspend/administration/1",
+		http.MethodPut, "/api/v2/admin/user_suspend/administration/00000000-0000-0000-0000-000000000001",
 		strings.NewReader(`{"suspended":true}`)))
 	request.Header.Set("Content-Type", "application/json")
 	router.ServeHTTP(response, request)
@@ -191,7 +191,7 @@ WHERE role.mode = 'administration' AND role.name = 'admin'`); err != nil {
 	var current string
 	if err := pool.QueryRow(t.Context(), `
 SELECT e.user_email, u.email FROM centry.audit_events e
-JOIN public.auth_core__user u ON u.id = e.user_id WHERE e.id = $1`, row.ID).Scan(&stored, &current); err != nil {
+JOIN public.auth_core__user u ON u.id = e.user_guid WHERE e.id = $1`, row.ID).Scan(&stored, &current); err != nil {
 		t.Fatalf("read the stored and the account email: %v", err)
 	}
 	if stored != nil {
@@ -263,7 +263,7 @@ func TestRefusedAdministrativeRequestIsRecorded(t *testing.T) {
 
 	response := httptest.NewRecorder()
 	request := testAuthHeader(httptest.NewRequest(
-		http.MethodPut, "/api/v2/admin/user_suspend/administration/1",
+		http.MethodPut, "/api/v2/admin/user_suspend/administration/00000000-0000-0000-0000-000000000001",
 		strings.NewReader(`{"suspended":true}`)))
 	router.ServeHTTP(response, request)
 	if response.Code != http.StatusForbidden {
