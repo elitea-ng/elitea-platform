@@ -68,9 +68,17 @@ fn single_quoted_values(text: &str) -> String {
 
 /// The JSON a model answered — an array, or an object with something in
 /// it — or `None` when nothing repairs it into one.
+///
+/// Text without an opening bracket is not JSON, cut off or not. The repair
+/// would make a list of the parts of a sentence (`Sorry, I cannot do that.`
+/// has two), and the caller would take it for an answer with no records and
+/// not ask again.
 #[must_use]
 pub fn parse_model_json(text: &str) -> Option<Value> {
     let raw = fenced(text);
+    if !raw.contains(['{', '[']) {
+        return None;
+    }
     let value = serde_json::from_str(raw).ok().or_else(|| {
         jsonrepair::repair_to_value(&single_quoted_values(raw), &jsonrepair::Options::default())
             .ok()
@@ -79,51 +87,5 @@ pub fn parse_model_json(text: &str) -> Option<Value> {
         Value::Array(_) => Some(value),
         Value::Object(fields) if !fields.is_empty() => Some(value),
         _ => None,
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use serde_json::json;
-
-    #[test]
-    fn answers_parse_as_the_python_parser_read_them() {
-        for (text, expected) in [
-            ("[{\"a\": 1}]", json!([{"a": 1}])),
-            ("  ```json\n[{\"a\": 1}]\n```  ", json!([{"a": 1}])),
-            (
-                "Here you go:\n```\n{\"a\": [1, 2]}\n```\nDone.",
-                json!({"a": [1, 2]}),
-            ),
-            (
-                "[{\"a\": \"line one\nline two\"}]",
-                json!([{"a": "line one\nline two"}]),
-            ),
-            (
-                "[{\"a\": 1}, {\"b\": \"cut",
-                json!([{"a": 1}, {"b": "cut"}]),
-            ),
-            ("[{\"a\": 1},", json!([{"a": 1}])),
-            ("```json\n[{\"a\": 1}", json!([{"a": 1}])),
-            (
-                "[{\"selector\": '[role=\"dialog\"]', \"n\": 1}]",
-                json!([{"selector": "[role=\"dialog\"]", "n": 1}]),
-            ),
-            (
-                "[{'name': 'X', 'ok': True, 'none': None}]",
-                json!([{"name": "X", "ok": true, "none": null}]),
-            ),
-            ("Sure! [{\"a\": 1}] Hope it helps.", json!([{"a": 1}])),
-        ] {
-            assert_eq!(parse_model_json(text), Some(expected), "{text:?}");
-        }
-        assert_eq!(parse_model_json("I could not find anything."), None);
-        assert_eq!(parse_model_json(""), None);
-        assert_eq!(
-            parse_model_json("[{\"note\": \"x: 'y'\"}]"),
-            Some(json!([{"note": "x: 'y'"}])),
-            "valid JSON is never re-quoted"
-        );
     }
 }

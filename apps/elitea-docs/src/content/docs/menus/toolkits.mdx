@@ -28,6 +28,8 @@ Advanced users can switch a toolkit's configuration to **Raw JSON** editing from
 
 A value in a field the toolkit type marks secret is moved into the project vault when you save. Save refuses a toolkit whose type is not in the catalogue (`unknown toolkit type`), and a credential in a field the type does not declare: the error names the field. Enter the credential in a secret field or select a **Credential** instead. See [Credentials in plain text](/deployment/configuration#credentials-in-plain-text).
 
+When you replace or clear a secret value, or delete the toolkit, the vault secret that held the earlier value is deleted with it, unless something else still uses it: another toolkit, a saved credential, a copy of the toolkit, an agent version or any other saved setting. When the platform cannot tell, the secret is kept. A run that started before the change and still waits, in the queue or for an approval, cannot use the earlier value any more: its calls to this toolkit fail, so start it again.
+
 ### Edit a toolkit with saved credentials
 
 The form says when a value is saved, and does not show the value. Raw JSON and the header list show the mark `{{secret.withheld_on_export}}` in its place. Leave the field or the mark as it is to keep the saved value, or type a new one. To remove a saved value in Raw JSON, set it to an empty text; Save refuses settings that leave the field out.

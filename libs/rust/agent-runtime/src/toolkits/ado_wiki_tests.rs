@@ -51,9 +51,13 @@ async fn get_wiki_formats_the_sdk_fields_and_uses_the_default_identifier() {
         })
     );
     let none = FixtureTransport::new(|_, _| panic!("no request without a wiki"));
+    let refusal = wiki(none, None)
+        .get_wiki(None)
+        .await
+        .expect_err("a call without a wiki is an error, not a text result");
     assert_eq!(
-        wiki(none, None).get_wiki(None).await.expect("text"),
-        json!(
+        refusal.model_visible_message(),
+        Some(
             "Error during the attempt to extract wiki: Wiki identifier must be provided either as a parameter or configured as default in toolkit settings. Please either pass 'wiki_identified' parameter or configure 'default_wiki_identifier' in the toolkit."
         )
     );

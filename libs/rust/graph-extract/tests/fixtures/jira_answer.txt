@@ -1,0 +1,14 @@
+```json
+{"entities": [
+  {"name": "PAY-412", "type": "Issue", "description": "Refunds fail for partial captures."},
+  {"name": "PAY-430", "type": "ticket", "description": "A ticket that PAY-412 blocks."},
+  {"name": "Tomas Berg", "type": "person", "description": "Assignee of PAY-412."},
+  {"name": "Ledger API", "type": "service", "description": "Rejects partial refunds."}
+],
+"relations": [
+  {"source": "PAY-412", "target": "PAY-430", "type": "blocks", "description": "PAY-412 blocks PAY-430.", "weight": 9},
+  {"source": "Tomas Berg", "target": "PAY-412", "type": "assigned_to", "description": "Tomas Berg is the assignee.", "weight": 9}
+],
+"claims": [
+  {"text": "The Ledger API rejects a refund that is lower than the captured amount.", "subject": "Ledger API"},
+  {"text": "The fix is planned for release 4

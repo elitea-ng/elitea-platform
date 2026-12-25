@@ -1,0 +1,5 @@
+PAY-412: Refunds fail for partial captures
+
+Status: In Progress. Assignee: Tomas Berg. Reporter: Maria Lopez. Blocks PAY-430.
+
+The Ledger API rejects a refund when the amount is lower than the captured amount. Customers see an error in the Checkout Service. Fix is planned for release 4.2.
