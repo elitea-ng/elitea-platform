@@ -302,10 +302,10 @@ func (s digestsStep) settle(ctx context.Context, tx pgx.Tx, table string) (map[s
 		return nil, errors.Join(err, errors.New("guidswitch: the digest audit is missing; it is written before the first change"))
 	}
 	// The audit is from before the change: it names a release by its number, which
-	// is in seq now.
+	// is in seq now (a table without the column still has the number in id).
 	auditKey := `t.id::text`
 	if table == releasesTable {
-		auditKey = `t.seq::text`
+		auditKey = `COALESCE(to_jsonb(t) ->> 'seq', t.id::text)`
 	}
 	rows, err := tx.Query(ctx, `
 SELECT t.id::text, t.tenant_project_id::text, t.application_id::text, t.application_version_id::text, t.definition_digest, COALESCE(a.valid, false), a.relation IS NULL

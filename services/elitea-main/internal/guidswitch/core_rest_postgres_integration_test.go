@@ -153,30 +153,32 @@ func TestSwitchOfTheMarketplaceAndTheRestOfTheCore(t *testing.T) {
 	hiredVersion := guid(`SELECT uuid::text FROM p_1.application_versions WHERE id = 2`)
 	group1 := guid(`SELECT uuid::text FROM p_1.chat_message_group WHERE conversation_id = 1`)
 
+	listings := column(t, pool, `SELECT uuid::text FROM elitea_marketplace.listings ORDER BY id`)
+
 	// The public project is not named: it is the one that holds the twins.
 	options := runCore(t, pool, 0)
 
 	// The entity of a listing is read by the kind of the row, in the project that
 	// has it: the twin in the public project, the source in the source project, a
 	// team in the shared schema.
-	require.Equal(t, []string{twinApp, twinSkill}, column(t, pool, `SELECT entity_id::text FROM elitea_marketplace.listings WHERE entity_id IS NOT NULL ORDER BY id`))
-	require.Equal(t, []string{app1p1, skill1p1, team1}, column(t, pool, `SELECT source_entity_id::text FROM elitea_marketplace.listings WHERE id <= 3 ORDER BY id`))
+	require.Equal(t, []string{twinApp, twinSkill}, column(t, pool, `SELECT entity_id::text FROM elitea_marketplace.listings WHERE entity_id IS NOT NULL ORDER BY seq`))
+	require.Equal(t, []string{app1p1, skill1p1, team1}, column(t, pool, `SELECT source_entity_id::text FROM elitea_marketplace.listings WHERE seq <= 3 ORDER BY seq`))
 	// The listing of a source that is gone stays, and so does its install: the
 	// source has a GUID that no object has.
-	gone := guid(`SELECT source_entity_id::text FROM elitea_marketplace.listings WHERE id = 4`)
+	gone := guid(`SELECT source_entity_id::text FROM elitea_marketplace.listings WHERE seq = 4`)
 	require.NotContains(t, []string{app1p1, app2p1, twinApp}, gone)
-	require.Equal(t, 1, scalar[int](t, pool, `SELECT count(*) FROM elitea_marketplace.listing_versions WHERE listing_id = 4`))
+	require.Equal(t, 1, scalar[int](t, pool, `SELECT count(*) FROM elitea_marketplace.listing_versions WHERE listing_id = $1::uuid`, listings[3]))
 
 	// A version of an agent or skill keeps the GUID it had. A version of a team
 	// has a GUID of its own, one for each counter, and the counter is kept.
-	versions := column(t, pool, `SELECT version_id::text FROM elitea_marketplace.listing_versions ORDER BY listing_id, COALESCE(version_number, 0)`)
+	versions := column(t, pool, `SELECT v.version_id::text FROM elitea_marketplace.listing_versions v JOIN elitea_marketplace.listings l ON l.id = v.listing_id ORDER BY l.seq, COALESCE(v.version_number, 0)`)
 	require.Len(t, versions, 5)
 	require.Equal(t, twinAppVersion, versions[0], "the number 1 is also an agent version of project 1; the public project decides")
 	require.Equal(t, twinSkillVersion, versions[1])
 	require.NotEqual(t, versions[2], versions[3], "each counter of a team has its own GUID")
 	require.NotContains(t, []string{twinAppVersion, twinSkillVersion}, versions[2])
-	require.Equal(t, []string{"1", "2"}, column(t, pool, `SELECT version_number::text FROM elitea_marketplace.listing_versions WHERE listing_id = 3 ORDER BY version_number`))
-	require.Zero(t, scalar[int](t, pool, `SELECT count(*) FROM elitea_marketplace.listing_versions WHERE listing_id <> 3 AND version_number IS NOT NULL`))
+	require.Equal(t, []string{"1", "2"}, column(t, pool, `SELECT version_number::text FROM elitea_marketplace.listing_versions WHERE listing_id = $1::uuid ORDER BY version_number`, listings[2]))
+	require.Zero(t, scalar[int](t, pool, `SELECT count(*) FROM elitea_marketplace.listing_versions WHERE listing_id <> $1::uuid AND version_number IS NOT NULL`, listings[2]))
 
 	p1 := schemaOf(t, project1)
 	// The metadata of a chat names its objects by GUID, and the kind of the participant decides what an id is.
@@ -193,11 +195,12 @@ func TestSwitchOfTheMarketplaceAndTheRestOfTheCore(t *testing.T) {
 	// The toolkits of a narrowing, and the listing version of a hire in its evidence.
 	require.JSONEq(t, fmt.Sprintf(`{"remove_toolkit_ids": [%q]}`, tool1p1), guid(`SELECT narrowing::text FROM elitea_lifecycle.agent_workforce_proposals WHERE kind = 'demote'`), "toolkit 99 does not exist")
 	require.JSONEq(t, fmt.Sprintf(`{"narrowing": {"remove_toolkit_ids": [%q]}}`, tool1p1), guid(`SELECT applied::text FROM elitea_lifecycle.agent_workforce_proposals WHERE kind = 'demote'`))
-	require.JSONEq(t, fmt.Sprintf(`{"listing_id": 1, "version_id": %q}`, twinAppVersion), guid(`SELECT evidence::text FROM elitea_lifecycle.agent_workforce_proposals WHERE kind = 'hire_listing'`), "the listing version keeps the GUID of its twin; the listing keeps its number")
+	require.JSONEq(t, fmt.Sprintf(`{"listing_id": %q, "version_id": %q}`, listings[0], twinAppVersion), guid(`SELECT evidence::text FROM elitea_lifecycle.agent_workforce_proposals WHERE kind = 'hire_listing'`), "the listing version keeps the GUID of its twin, and the listing has the GUID of its row")
 
 	// Installs, reviews and signals follow the version. An installed team finds its
 	// listing version, and the version number is the one people saw.
 	require.Equal(t, []string{app2p1, skill1p1, team2}, column(t, pool, `SELECT entity_id::text FROM elitea_marketplace.installs ORDER BY entity_kind`))
+	require.Equal(t, []string{listings[0], listings[1], listings[2]}, column(t, pool, `SELECT listing_id::text FROM elitea_marketplace.installs ORDER BY entity_kind`))
 	require.Equal(t, 3, scalar[int](t, pool, `SELECT count(*) FROM elitea_marketplace.installs i JOIN elitea_marketplace.listing_versions v USING (listing_id, version_id)`))
 	require.Equal(t, 3, scalar[int](t, pool, `SELECT count(*) FROM elitea_marketplace.listing_feedback f JOIN elitea_marketplace.listing_versions v USING (listing_id, version_id)`))
 	require.Equal(t, 2, scalar[int](t, pool, `SELECT v.version_number FROM elitea_marketplace.installs i JOIN elitea_marketplace.listing_versions v USING (listing_id, version_id) WHERE i.entity_kind = 'team'`))
@@ -205,6 +208,8 @@ func TestSwitchOfTheMarketplaceAndTheRestOfTheCore(t *testing.T) {
 	require.Equal(t, 1, scalar[int](t, pool, `SELECT count(*) FROM elitea_marketplace.listing_signals_daily s JOIN elitea_marketplace.listing_versions v USING (listing_id, version_id)`))
 	// The version that a conversation pinned, and the origin of a hired agent.
 	require.Equal(t, twinSkillVersion, guid(`SELECT listing_version_id::text FROM `+schemaOf(t, project1)+`.conversation_skills`))
+	require.Equal(t, listings[1], guid(`SELECT listing_id::text FROM `+schemaOf(t, project1)+`.conversation_skills`))
+	require.Equal(t, listings[0], guid(`SELECT meta ->> 'origin_listing_id' FROM `+schemaOf(t, project1)+`.application_versions WHERE id = $1`, hiredVersion))
 	require.Equal(t, twinAppVersion, guid(`SELECT meta ->> 'origin_version_id' FROM `+schemaOf(t, project1)+`.application_versions WHERE id = $1`, hiredVersion))
 
 	// The key of a catalogue is not an id. A mention names an agent.
