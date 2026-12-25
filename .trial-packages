@@ -1,0 +1,12 @@
+services/elitea-main/internal/api/v2/pipelinetriggers
+services/elitea-main/internal/infra/db/repos
+services/elitea-main/migrations
+services/elitea-main/internal/application/notifications
+services/elitea-main/internal/application/agentexecution
+services/elitea-main/internal/application/unattended
+services/elitea-main/internal/domain/webhookgrant
+services/elitea-main/internal/runtimecomposition
+services/elitea-main/internal/api
+services/elitea-main/internal/api/clientcontract
+services/elitea-main/internal/api/v2/admin
+services/elitea-main/internal/platformconfig
