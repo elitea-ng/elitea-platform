@@ -71,7 +71,7 @@ func TestRuntimeProposeAgentStoresADraftAtTierLowWithTheRuntimeDigest(t *testing
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got.Status != agentproposal.OutcomeProposed || got.ProposalID != "5" || got.SchemaVersion != RuntimeProposeAgentSchemaVersion {
+	if got.Status != agentproposal.OutcomeProposed || got.ProposalID != "00000000-0000-4000-8000-000000000005" || got.SchemaVersion != RuntimeProposeAgentSchemaVersion {
 		t.Fatalf("result %+v", got)
 	}
 	if len(sink.writes) != 1 {
