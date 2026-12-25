@@ -13,13 +13,13 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
-	"strconv"
 	"strings"
 	"sync"
 	"time"
 
 	"github.com/go-chi/chi/v5"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth/browsersession"
 
@@ -78,7 +78,7 @@ type BrowserSessions interface {
 // EmailLookup reads one user's address. *pgxpool.Pool does not satisfy it
 // directly; the composition root adapts a pool, and a nil value is legal.
 type EmailLookup interface {
-	UserEmail(ctx context.Context, userID int64) (string, error)
+	UserEmail(ctx context.Context, userID objectids.UserID) (string, error)
 }
 
 type Handler struct {
@@ -209,7 +209,7 @@ func (h *Handler) ServeSPA(w http.ResponseWriter, r *http.Request) {
 	//     sealed session counts as absent here too.
 	if userID, access, ok := h.sealedSession(r); ok {
 		cfg.Access = access
-		if userID > 0 {
+		if userID.Valid() {
 			cfg.UserID = userID
 			if email := h.lookupEmail(r.Context(), userID); email != "" {
 				cfg.UserEmail = email
@@ -222,7 +222,7 @@ func (h *Handler) ServeSPA(w http.ResponseWriter, r *http.Request) {
 		// is real and active, never before.
 		userID, access := h.resolveFormSession(r.Context(), principal)
 		cfg.Access = access
-		if userID > 0 {
+		if userID.Valid() {
 			cfg.UserID = userID
 			if email := h.lookupEmail(r.Context(), userID); email != "" {
 				cfg.UserEmail = email
@@ -248,7 +248,7 @@ func (h *Handler) ServeSPA(w http.ResponseWriter, r *http.Request) {
 			// handler_injection_test.go drives — and dropping the address
 			// because the id claim is missing would change what that test
 			// guards for no reason.
-			if userID > 0 {
+			if userID.Valid() {
 				cfg.UserID = userID
 				cfg.Access = h.resolveAccess(r.Context(), userID, ref)
 			}
@@ -399,14 +399,14 @@ const cspReportingEndpoints = `csp="/api/v2/telemetry/csp"`
 // the server-side row's reference, 0 for the legacy signed cookie): since
 // ADR-0059 R1.2a the credential decides the administration set, and a
 // principal without a kind resolves none.
-func (h *Handler) resolveAccess(ctx context.Context, userID, sessionRef int64) string {
+func (h *Handler) resolveAccess(ctx context.Context, userID objectids.UserID, sessionRef int64) string {
 	if h.cfg.Resolver == nil {
 		return accessUnavailable
 	}
 	resolution, err := h.cfg.Resolver.ResolvePermissions(
 		ctx,
 		auth.User{
-			UserID:            strconv.FormatInt(userID, 10),
+			UserID:            userID.String(),
 			CredentialKind:    auth.CredentialKindSession,
 			BrowserSessionRef: sessionRef,
 		},
@@ -426,24 +426,24 @@ func (h *Handler) resolveAccess(ctx context.Context, userID, sessionRef int64) s
 // a live sealed session: the other sources decide then. A store that did not
 // answer is ok with the access "unavailable", never a fall-through to another
 // session the person did not choose for the console.
-func (h *Handler) sealedSession(r *http.Request) (int64, string, bool) {
+func (h *Handler) sealedSession(r *http.Request) (objectids.UserID, string, bool) {
 	cookie, err := r.Cookie(browsersession.SealedCookieName)
 	if err != nil || cookie.Value == "" {
-		return 0, "", false
+		return objectids.UserID{}, "", false
 	}
 	sealed, ok := h.cfg.Sessions.(apimw.SealedSessionValidator)
 	if !ok || sealed == nil {
-		return 0, "", false
+		return objectids.UserID{}, "", false
 	}
 	session, err := sealed.ValidateSealed(r.Context(), cookie.Value)
 	if err != nil {
 		if errors.Is(err, browsersession.ErrNotFound) || errors.Is(err, browsersession.ErrRevoked) ||
 			errors.Is(err, browsersession.ErrExpired) || errors.Is(err, browsersession.ErrIdle) ||
 			errors.Is(err, browsersession.ErrMalformedCookie) || errors.Is(err, browsersession.ErrSealedUnavailable) {
-			return 0, "", false
+			return objectids.UserID{}, "", false
 		}
 		slog.WarnContext(r.Context(), "admin ui: sealed session store failed", "error", err)
-		return 0, accessUnavailable, true
+		return objectids.UserID{}, accessUnavailable, true
 	}
 	principal := session.User()
 	principal.BrowserSessionProvider = browsersession.ProviderSealed
@@ -477,9 +477,9 @@ func (h *Handler) formSessionPrincipal(r *http.Request) (auth.User, bool) {
 // The returned user ID is 0 whenever the resolver refused or failed — an
 // absent, suspended or unmatched principal — and the caller then injects no
 // identity, not a partial one. The second value is the Access reason.
-func (h *Handler) resolveFormSession(ctx context.Context, principal auth.User) (int64, string) {
+func (h *Handler) resolveFormSession(ctx context.Context, principal auth.User) (objectids.UserID, string) {
 	if h.cfg.Resolver == nil {
-		return 0, accessUnavailable
+		return objectids.UserID{}, accessUnavailable
 	}
 	resolution, err := h.cfg.Resolver.ResolvePermissions(
 		ctx, principal, auth.PermissionModeAdministration, "",
@@ -489,10 +489,10 @@ func (h *Handler) resolveFormSession(ctx context.Context, principal auth.User) (
 		// user, and the line only has to say that this branch refused.
 		slog.DebugContext(ctx, "admin ui: Form session permission resolution refused or failed",
 			"error", err)
-		return 0, classifyResolverError(err)
+		return objectids.UserID{}, classifyResolverError(err)
 	}
-	if resolution.UserID <= 0 {
-		return 0, accessDenied
+	if !resolution.UserID.Valid() {
+		return objectids.UserID{}, accessDenied
 	}
 	return resolution.UserID, accessFor(resolution.Permissions)
 }
@@ -500,7 +500,7 @@ func (h *Handler) resolveFormSession(ctx context.Context, principal auth.User) (
 // lookupEmail returns the operator's address, or "" when there is no lookup
 // configured or the read fails. An empty result is not an error path for the
 // page: the SPA falls back to the generic word "Admin" for the footer.
-func (h *Handler) lookupEmail(ctx context.Context, userID int64) string {
+func (h *Handler) lookupEmail(ctx context.Context, userID objectids.UserID) string {
 	if h.cfg.Emails == nil {
 		return ""
 	}
@@ -517,20 +517,14 @@ func (h *Handler) lookupEmail(ctx context.Context, userID int64) string {
 	return email
 }
 
-// sessionClaimUserID reads the `uid` claim of the session cookie. It accepts
-// the string and the number form, because encoding/json decodes a JSON number
-// as float64. It mirrors the reader in internal/api/v2/auth/session.go.
-func sessionClaimUserID(claims map[string]any) (int64, bool) {
-	switch value := claims["uid"].(type) {
-	case string:
-		id, err := strconv.ParseInt(value, 10, 64)
-		return id, err == nil && id > 0
-	case float64:
-		id := int64(value)
-		return id, value == float64(id) && id > 0
-	default:
-		return 0, false
+// sessionClaimUserID reads the `uid` claim of the session cookie: the GUID of
+// the user, as text. It mirrors the reader in internal/api/v2/auth/session.go.
+func sessionClaimUserID(claims map[string]any) (objectids.UserID, bool) {
+	value, isText := claims["uid"].(string)
+	if !isText {
+		return objectids.UserID{}, false
 	}
+	return objectids.Param[objectids.UserID](value)
 }
 
 // sessionIdentity reads whichever of the two cookie formats arrived.
@@ -548,22 +542,22 @@ func sessionClaimUserID(claims map[string]any) (int64, bool) {
 // The third value is "" when a session was read, and otherwise the Access
 // reason: a session the store answered is gone (missing, revoked, expired,
 // idle, malformed) is unauthenticated; a store fault is unavailable.
-func (h *Handler) sessionIdentity(r *http.Request, value string) (int64, int64, string, string) {
+func (h *Handler) sessionIdentity(r *http.Request, value string) (objectids.UserID, int64, string, string) {
 	if h.cfg.Sessions != nil && browsersession.LooksServerSide(value) {
 		session, err := h.cfg.Sessions.Validate(r.Context(), value)
 		if err != nil {
 			if errors.Is(err, browsersession.ErrNotFound) || errors.Is(err, browsersession.ErrRevoked) ||
 				errors.Is(err, browsersession.ErrExpired) || errors.Is(err, browsersession.ErrIdle) ||
 				errors.Is(err, browsersession.ErrMalformedCookie) {
-				return 0, 0, "", accessUnauthenticated
+				return objectids.UserID{}, 0, "", accessUnauthenticated
 			}
 			slog.WarnContext(r.Context(), "admin ui: browser session store failed", "error", err)
-			return 0, 0, "", accessUnavailable
+			return objectids.UserID{}, 0, "", accessUnavailable
 		}
 		return session.UserID, session.Ref, session.Email, ""
 	}
 	if h.cfg.SecretKey == "" || h.cfg.RejectLegacySessionCookies {
-		return 0, 0, "", accessUnauthenticated
+		return objectids.UserID{}, 0, "", accessUnauthenticated
 	}
 	claims := h.verifySession(h.cfg.SecretKey, value)
 	for _, previous := range h.cfg.PreviousSecretKeys {
@@ -573,7 +567,7 @@ func (h *Handler) sessionIdentity(r *http.Request, value string) (int64, int64, 
 		claims = h.verifySession(previous, value)
 	}
 	if claims == nil {
-		return 0, 0, "", accessUnauthenticated
+		return objectids.UserID{}, 0, "", accessUnauthenticated
 	}
 	// The minting code writes the claim as `uid`. The old code read `user_id`,
 	// so window.admin_ui_config.user_id was null on every page load. See

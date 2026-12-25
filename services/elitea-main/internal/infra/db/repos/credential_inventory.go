@@ -1046,12 +1046,12 @@ func reviewReasons(request RevokeRequest) []string {
 }
 
 func (s *CredentialReview) revokePAT(ctx context.Context, request RevokeRequest) (RevokeResult, error) {
-	id, err := strconv.ParseInt(request.CredentialID, 10, 32)
-	if err != nil || id <= 0 {
+	id, parsed := objectids.Param[objectids.TokenID](request.CredentialID)
+	if !parsed {
 		return RevokeResult{}, ErrCredentialNotFound
 	}
 	var result RevokeResult
-	err = pgx.BeginTxFunc(ctx, s.pool, pgx.TxOptions{IsoLevel: pgx.ReadCommitted}, func(tx pgx.Tx) error {
+	err := pgx.BeginTxFunc(ctx, s.pool, pgx.TxOptions{IsoLevel: pgx.ReadCommitted}, func(tx pgx.Tx) error {
 		var owner *int32
 		var project *objectids.ProjectID
 		err := tx.QueryRow(ctx, `
@@ -1059,7 +1059,7 @@ SELECT token.user_id, binding.project_id
 FROM public.auth_core__token AS token
 LEFT JOIN elitea_identity.token_project_binding AS binding ON binding.token_id = token.id
 WHERE token.id = $1 AND token.uuid IS NOT NULL
-FOR UPDATE OF token`, int32(id)).Scan(&owner, &project)
+FOR UPDATE OF token`, id).Scan(&owner, &project)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return ErrCredentialNotFound
 		}
@@ -1069,10 +1069,10 @@ FOR UPDATE OF token`, int32(id)).Scan(&owner, &project)
 		// The owner's own delete (auth tokens.go DeleteOwned): the binding
 		// explicitly, then the token, in one transaction.
 		queries := sqlcgen.New(tx)
-		if err := queries.DeleteTokenProjectBinding(ctx, int32(id)); err != nil {
+		if err := queries.DeleteTokenProjectBinding(ctx, id); err != nil {
 			return err
 		}
-		deleted, err := queries.DeletePATByID(ctx, int32(id))
+		deleted, err := queries.DeletePATByID(ctx, id)
 		if err != nil {
 			return err
 		}
