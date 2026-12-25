@@ -119,7 +119,7 @@ WHERE kind = 'feedback_report' AND stage = 'watch'`); err != nil {
 	}
 	if _, err := pool.Exec(ctx, `
 UPDATE elitea_lifecycle.agent_workforce_proposals SET status = 'approved', decided_at = now(), decided_by_user_id = '00000000-0000-0000-0000-000000000007'
-WHERE kind = 'hire_listing' AND listing_id = 56`); err != nil {
+WHERE kind = 'hire_listing' AND listing_id = $1`, objectids.V4FromTestNumber[objectids.ListingID](56)); err != nil {
 		t.Fatal(err)
 	}
 	if err := insertProposal(pool, "hire_listing", nil, nil, "workforce_manager", objectids.V4FromTestNumber[objectids.ListingID](56)); err != nil {

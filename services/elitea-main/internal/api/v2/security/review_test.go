@@ -227,7 +227,7 @@ func TestAReviewWritesItsRowAndAnnotatesWithoutTheNote(t *testing.T) {
 			t.Fatalf("%s: answer %+v", state, got)
 		}
 		if annotation.Action != AuditActionReviewed || annotation.EntityType != "security_signal" ||
-			annotation.EntityID == nil || *annotation.EntityID != 9001 ||
+			annotation.EntityGUID == nil || annotation.EntityGUID.String() != reviewedEventID ||
 			!strings.Contains(annotation.EntityName, reviewedEventID) || !strings.Contains(annotation.EntityName, "state:"+state) ||
 			annotation.ReasonCode != "test_traffic" || annotation.ProjectID == nil || *annotation.ProjectID != objectids.ProjectIDFromTestNumber(uint64(7)) {
 			t.Fatalf("%s: annotation %+v", state, annotation)
@@ -256,7 +256,7 @@ func TestEachActionWritesARowAndAnAuditAnnotationWithTheSignalID(t *testing.T) {
 		if rec.Code != http.StatusOK {
 			t.Fatalf("%s: status %d (%s)", action, rec.Code, rec.Body)
 		}
-		if annotation.Action != AuditActionPrefix+action || annotation.EntityID == nil || *annotation.EntityID != 9001 ||
+		if annotation.Action != AuditActionPrefix+action || annotation.EntityGUID == nil || annotation.EntityGUID.String() != reviewedEventID ||
 			!strings.Contains(annotation.EntityName, reviewedEventID) {
 			t.Fatalf("%s: annotation %+v", action, annotation)
 		}

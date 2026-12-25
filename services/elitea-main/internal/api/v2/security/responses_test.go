@@ -90,10 +90,10 @@ func TestResponsesListNamesThePersonBySurrogate(t *testing.T) {
 func TestEndAResponseOnceAndAnnotateIt(t *testing.T) {
 	store := &fakeResponses{}
 	h := responsesRouter(store)
-	path := "/security_signal_responses/41:end"
+	path := "/security_signal_responses/" + objectids.V4FromTestNumber[objectids.ObjectID](41).String() + ":end"
 	rec, annotation := serveRule(t, h, ruleCall{method: http.MethodPost, path: path, user: reviewerUser,
 		permissions: []string{PermissionReview}})
-	if rec.Code != http.StatusOK || len(store.ended) != 2 || store.ended[0] != "41" || store.ended[1] != objectids.UserIDFromTestNumber(42).String() {
+	if rec.Code != http.StatusOK || len(store.ended) != 2 || store.ended[0] != objectids.V4FromTestNumber[objectids.ObjectID](41).String() || store.ended[1] != objectids.UserIDFromTestNumber(42).String() {
 		t.Fatalf("status %d (%s), ended %v", rec.Code, rec.Body, store.ended)
 	}
 	var view ResponseView
@@ -101,7 +101,7 @@ func TestEndAResponseOnceAndAnnotateIt(t *testing.T) {
 		*view.Subject != "3b7c9e2a-1d4f-4a6b-8c0e-2f5a7d9b1c3e" || view.State != ResponseEnded {
 		t.Fatalf("ended view %s (%v): the person must stay named until erased", rec.Body, err)
 	}
-	if annotation.Action != "security_signal_response.ended" || annotation.EntityID == nil || *annotation.EntityID != 41 ||
+	if annotation.Action != "security_signal_response.ended" || annotation.EntityGUID == nil || annotation.EntityGUID.String() != objectids.V4FromTestNumber[objectids.ObjectID](41).String() ||
 		!strings.Contains(annotation.EntityName, "ended_by:operator") {
 		t.Fatalf("annotation %+v", annotation)
 	}

@@ -23,8 +23,8 @@ SELECT 1, 1, 1, 'r' || n, decode(repeat(lpad(to_hex(n), 2, '0'), 32), 'hex'), '{
 INSERT INTO elitea_chat.agent_teams (project_id, name, created_by) VALUES (1, 'team-p1', 1);
 INSERT INTO elitea_lifecycle.application_release_heads (tenant_project_id, application_id, release_id, cause) VALUES (1, 1, 12, 'publish');
 INSERT INTO elitea_lifecycle.release_gates (tenant_project_id, application_id, kind, candidate_version_id, current_release_id) VALUES (1, 1, 'change', 1, 11);
-INSERT INTO elitea_lifecycle.change_requests (tenant_project_id, application_id, kind, risk_tier, proposed_by, summary, release_id, gate_id, current_release_id, candidate_version_id, version_name)
-  VALUES (1, 1, 'release', 'low', 1, 'publish it', 12, 1, 11, 1, 'v1');
+INSERT INTO elitea_lifecycle.change_requests (tenant_project_id, application_id, kind, risk_tier, proposed_by, summary, candidate_version_id, version_name, release_id, gate_id, current_release_id)
+  VALUES (1, 1, 'release', 'low', 1, 'publish it', 1, 'v1', 12, 1, 11);
 INSERT INTO elitea_lifecycle.change_request_approvals (change_request_id, proposed_by, approver_id) VALUES (1, 1, 2);
 INSERT INTO elitea_lifecycle.monitoring_consents (tenant_project_id, state, decided_by) VALUES (1, 'granted', 1);
 -- The consent of an old row whose seq is not its number: the table refuses an update.

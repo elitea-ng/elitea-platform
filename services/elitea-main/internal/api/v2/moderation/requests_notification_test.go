@@ -62,9 +62,9 @@ func TestDecisionNotificationBindsUUIDAndIsSeen(t *testing.T) {
 	}
 
 	columns := tx.sql[strings.Index(tx.sql, "(") : strings.Index(tx.sql, ")")+1]
-	for _, column := range []string{"uuid", "is_seen"} {
+	for _, column := range []string{"id", "is_seen"} {
 		if !strings.Contains(columns, column) {
-			t.Fatalf("column list %q does not bind %q; the platform schema has no default for it", columns, column)
+			t.Fatalf("column list %q does not bind %q", columns, column)
 		}
 	}
 

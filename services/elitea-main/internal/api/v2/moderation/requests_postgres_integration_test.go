@@ -747,7 +747,7 @@ func TestDecisionOnAMissingRequestIsNotFound(t *testing.T) {
 	router := moderationRouter(moderation.NewHandler(pool), grace)
 
 	recorder := moderationDo(t, router, http.MethodPut, decisionURL,
-		map[string]any{"id": 999999, "status": "approved"})
+		map[string]any{"id": objectids.V4FromTestNumber[objectids.ObjectID](999999), "status": "approved"})
 	if recorder.Code != http.StatusNotFound {
 		t.Fatalf("decision on a missing id status = %d, want 404", recorder.Code)
 	}

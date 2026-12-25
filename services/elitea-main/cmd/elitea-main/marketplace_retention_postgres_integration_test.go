@@ -38,7 +38,7 @@ func TestMarketplaceRetentionRoutinePurgesWithdrawnSnapshotsNobodyHolds(t *testi
 	ctx := context.Background()
 	logger := slog.New(slog.NewTextHandler(os.Stderr, nil))
 	seed := func(entity int, held bool) {
-		var listing int64
+		var listing objectids.ListingID
 		if err := pool.QueryRow(ctx, `
 INSERT INTO elitea_marketplace.listings (kind, source_project_id, source_entity_id, name, state)
 VALUES ('agent', $2, $1, 'L', 'delisted') RETURNING id`, objectids.ObjectIDFromTestNumber(uint64(entity)), marketplaceSourceProject).Scan(&listing); err != nil {
@@ -101,7 +101,7 @@ func TestMarketplaceSignalsRoutineWritesTheDailyRows(t *testing.T) {
 	pool := newMarketplaceRetentionPool(t)
 	ctx := context.Background()
 	logger := slog.New(slog.NewTextHandler(os.Stderr, nil))
-	var listing int64
+	var listing objectids.ListingID
 	if err := pool.QueryRow(ctx, `
 INSERT INTO elitea_marketplace.listings (kind, source_project_id, source_entity_id, name)
 VALUES ('agent', $1, $2, 'L') RETURNING id`, marketplaceSourceProject, objectids.ObjectIDFromTestNumber(1)).Scan(&listing); err != nil {

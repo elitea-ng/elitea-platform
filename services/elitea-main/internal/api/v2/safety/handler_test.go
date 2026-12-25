@@ -88,7 +88,7 @@ func TestAdminCreateAnnotatesTheAuditRecordAndPassesTheConfirmation(t *testing.T
 		t.Fatalf("actor = %+v, request = %+v", service.actors[0], service.requests[0])
 	}
 	if annotation.Action != AuditActionCreated || annotation.EntityType != "execution_suspension" ||
-		annotation.EntityID == nil || *annotation.EntityID != 5 || annotation.EntityName != "platform" {
+		annotation.EntityGUID == nil || annotation.EntityGUID.String() != objectids.V4FromTestNumber[objectids.ObjectID](5).String() || annotation.EntityName != "platform" {
 		t.Fatalf("annotation = %+v", annotation)
 	}
 	var body Suspension
@@ -141,7 +141,7 @@ func TestErrorsMapToTypedAnswers(t *testing.T) {
 	}
 	for _, tc := range cases {
 		recorder, annotation := do(t, router(t, &fakeService{err: tc.err}), http.MethodPost,
-			"/admin/execution_suspensions/9:resume", `{"reason":"fixed"}`)
+			"/admin/execution_suspensions/"+objectids.V4FromTestNumber[objectids.ObjectID](9).String()+":resume", `{"reason":"fixed"}`)
 		if recorder.Code != tc.status {
 			t.Errorf("%v: status = %d, want %d", tc.err, recorder.Code, tc.status)
 		}
@@ -152,7 +152,7 @@ func TestErrorsMapToTypedAnswers(t *testing.T) {
 			t.Errorf("%v: a refused resume must not be annotated as a resume", tc.err)
 		}
 	}
-	recorder, annotation := do(t, router(t, &fakeService{}), http.MethodPost, "/admin/execution_suspensions/9:resume", "")
+	recorder, annotation := do(t, router(t, &fakeService{}), http.MethodPost, "/admin/execution_suspensions/"+objectids.V4FromTestNumber[objectids.ObjectID](9).String()+":resume", "")
 	if recorder.Code != http.StatusOK || annotation.Action != AuditActionResumed {
 		t.Fatalf("resume with no body: %d %+v", recorder.Code, annotation)
 	}
@@ -251,7 +251,7 @@ func (a *approvingService) Resume(_ context.Context, _ safetyapp.Actor, request 
 func TestResumeOfASystemTwoPersonStop(t *testing.T) {
 	t.Parallel()
 	recorder, annotation := do(t, router(t, &approvingService{err: safetyapp.ErrResumeApprovalRecorded}),
-		http.MethodPost, "/admin/execution_suspensions/9:resume", "")
+		http.MethodPost, "/admin/execution_suspensions/"+objectids.V4FromTestNumber[objectids.ObjectID](9).String()+":resume", "")
 	if recorder.Code != http.StatusAccepted || annotation.Action != AuditActionResumeApproved {
 		t.Fatalf("first approval: %d %+v %s", recorder.Code, annotation, recorder.Body)
 	}
@@ -265,7 +265,7 @@ func TestResumeOfASystemTwoPersonStop(t *testing.T) {
 		t.Fatalf("a stop of the circuit breaker names a person: %s", recorder.Body)
 	}
 	recorder, annotation = do(t, router(t, &approvingService{err: safetyapp.ErrSecondPersonRequired}),
-		http.MethodPost, "/admin/execution_suspensions/9:resume", "")
+		http.MethodPost, "/admin/execution_suspensions/"+objectids.V4FromTestNumber[objectids.ObjectID](9).String()+":resume", "")
 	if recorder.Code != http.StatusForbidden || !strings.Contains(recorder.Body.String(), `"code":"second_person_required"`) ||
 		annotation.Action != "" {
 		t.Fatalf("same administrator again: %d %+v %s", recorder.Code, annotation, recorder.Body)

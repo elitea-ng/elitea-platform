@@ -159,7 +159,7 @@ VALUES ('6b0f9e4c-2a1d-4c3b-9e8f-1585a0470009'::uuid, '00000000-0000-4000-8000-0
 	}
 	// A turn's uploads are counted from the conversation's attachment rows
 	// named after it: another turn's, and another bucket type's, are not.
-	var bucket int64
+	var bucket objectids.ObjectID
 	if err := pool.QueryRow(ctx, `
 INSERT INTO elitea_storage.buckets (project_id, name, display_name, bucket_type)
 VALUES ('00000000-0000-4000-8000-000000000001', 'chat-attachments', 'chat-attachments', 'system') RETURNING id`).Scan(&bucket); err != nil {
@@ -172,7 +172,7 @@ VALUES ('00000000-0000-4000-8000-000000000001', 'chat-attachments', 'chat-attach
 		fixture.conversationUUID + "/notes.txt":                                                 9,
 	} {
 		if _, err := pool.Exec(ctx, `
-INSERT INTO elitea_storage.objects (bucket_id, key, byte_length) VALUES ($1::bigint, $2::text, $3::bigint)`,
+INSERT INTO elitea_storage.objects (bucket_id, key, byte_length) VALUES ($1::uuid, $2::text, $3::bigint)`,
 			bucket, key, size); err != nil {
 			t.Fatal(err)
 		}
