@@ -32,7 +32,7 @@ ALTER TABLE elitea_lifecycle.monitoring_consents DISABLE TRIGGER USER;
 UPDATE elitea_lifecycle.monitoring_consents SET seq = 500;
 ALTER TABLE elitea_lifecycle.monitoring_consents ENABLE TRIGGER USER;
 INSERT INTO elitea_runtime.agent_heartbeats (wake_id, project_id, application_id, release_id, version_id, owner_user_id, outcome)
-  VALUES (gen_random_uuid(), 1, 1, 12, 1, 1, 'ok');
+  VALUES (gen_random_uuid(), 1, 1, 12, 1, 1, 'no_op');
 INSERT INTO p_1.delegation_grants (project_id, caller_entity_id, callee_entity_id, edge_kind, callee_version_id, requested_set, requested_digest, grant_set, digest, state) VALUES
   (1, 1, 2, 'sub_agent', 2, '[]', repeat('a', 64), '[]', repeat('a', 64), 'superseded'),
   (1, 1, 2, 'sub_agent', 2, '[]', repeat('b', 64), '[]', repeat('b', 64), 'pending');
