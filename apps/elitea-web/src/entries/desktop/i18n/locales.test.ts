@@ -14,6 +14,8 @@ import { registerDesktopCatalogue } from './registerDesktopCatalogue';
 
 type Catalogue = Record<string, string>;
 
+const MAX_MENU_LABEL = 80;
+
 const FILES = import.meta.glob<Catalogue>('../../../**/i18n/*.json', { import: 'default', eager: true });
 
 function split(path: string): { dir: string; locale: string; rest: string } {
@@ -51,6 +53,16 @@ describe('translated catalogues', () => {
     expect(Object.keys(translated).filter((key) => !Object.hasOwn(en, key))).toEqual([]);
     const broken = Object.entries(translated).filter(([key, value]) => typeof value !== 'string' || tokens(value) !== tokens(en[key] ?? ''));
     expect(broken.map(([key]) => key)).toEqual([]);
+  });
+
+  // The host refuses the whole menu when one label breaks this rule
+  // (`apps/elitea-desktop/src-tauri/src/labels.rs`, `validate`).
+  it.each(TRANSLATIONS)('%s keeps the labels of the native menus short, with their placeholders', (path, _locale, source) => {
+    const en = FILES[source] ?? {};
+    const labels = Object.entries(FILES[path] ?? {}).filter(([key]) => key.startsWith('desktop.nativeMenu.'));
+    const names = (value: string): string => [...value.matchAll(/\{\w+\}/g)].map(([name]) => name).sort().join();
+    const broken = labels.filter(([key, value]) => [...value].length > MAX_MENU_LABEL || names(value) !== names(en[key] ?? ''));
+    expect(broken).toEqual([]);
   });
 });
 

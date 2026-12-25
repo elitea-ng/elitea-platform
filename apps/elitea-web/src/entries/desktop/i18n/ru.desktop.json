@@ -1143,7 +1143,7 @@
   "desktop.nativeMenu.activityAwake": "Компьютер не переходит в спящий режим",
   "desktop.nativeMenu.quitRunningCancel": "Продолжить работу",
   "desktop.nativeMenu.quitRunningConfirm": "Выйти",
-  "desktop.nativeMenu.quitRunningMessage": "Ход выполняется. Если выйти, он остановится, пока вы снова не откроете {product}.",
+  "desktop.nativeMenu.quitRunningMessage": "Идёт ход. Выход остановит его, пока вы снова не откроете {product}.",
   "desktop.nativeMenu.quitRunningTitle": "Выйти из {product}?",
   "desktop.shell.newWorktreeThread": "Новая цепочка в worktree",
   "workspace.workIn.failed": "Не удалось создать worktree.",

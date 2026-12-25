@@ -1143,7 +1143,7 @@
   "desktop.nativeMenu.activityAwake": "L’ordinateur reste éveillé",
   "desktop.nativeMenu.quitRunningCancel": "Laisser en cours",
   "desktop.nativeMenu.quitRunningConfirm": "Quitter",
-  "desktop.nativeMenu.quitRunningMessage": "Un tour est en cours. Quitter l’arrête jusqu’à la prochaine ouverture de {product}.",
+  "desktop.nativeMenu.quitRunningMessage": "Un tour est en cours. Quitter l’arrête jusqu’à la réouverture de {product}.",
   "desktop.nativeMenu.quitRunningTitle": "Quitter {product} ?",
   "desktop.shell.newWorktreeThread": "Nouveau fil dans un worktree",
   "workspace.workIn.failed": "Le worktree n’a pas pu être créé.",

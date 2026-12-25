@@ -1143,7 +1143,7 @@
   "desktop.nativeMenu.activityAwake": "نگه داشتن رایانه بیدار",
   "desktop.nativeMenu.quitRunningCancel": "ادامه اجرا",
   "desktop.nativeMenu.quitRunningConfirm": "خروج",
-  "desktop.nativeMenu.quitRunningMessage": "یک نوبت در حال اجراست. خروج آن را متوقف می‌کند تا زمانی که دوباره {product} را باز کنید.",
+  "desktop.nativeMenu.quitRunningMessage": "یک نوبت در حال اجراست. خروج آن را تا باز کردن دوباره {product} متوقف می‌کند.",
   "desktop.nativeMenu.quitRunningTitle": "از {product} خارج می‌شوید؟",
   "desktop.shell.newWorktreeThread": "رشته جدید در یک worktree",
   "workspace.workIn.failed": "worktree ساخته نشد.",

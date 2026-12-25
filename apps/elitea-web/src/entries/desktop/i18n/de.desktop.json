@@ -1143,7 +1143,7 @@
   "desktop.nativeMenu.activityAwake": "Computer wird wachgehalten",
   "desktop.nativeMenu.quitRunningCancel": "Weiterlaufen lassen",
   "desktop.nativeMenu.quitRunningConfirm": "Beenden",
-  "desktop.nativeMenu.quitRunningMessage": "Ein Durchlauf läuft. Beim Beenden wird er gestoppt, bis Sie {product} erneut öffnen.",
+  "desktop.nativeMenu.quitRunningMessage": "Ein Durchlauf läuft. Beenden stoppt ihn, bis Sie {product} wieder öffnen.",
   "desktop.nativeMenu.quitRunningTitle": "{product} beenden?",
   "desktop.shell.newWorktreeThread": "Neuer Thread in einem Worktree",
   "workspace.workIn.failed": "Der Worktree konnte nicht erstellt werden.",

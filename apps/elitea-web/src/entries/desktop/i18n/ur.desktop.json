@@ -1143,7 +1143,7 @@
   "desktop.nativeMenu.activityAwake": "کمپیوٹر کو جاگتا رکھا جا رہا ہے",
   "desktop.nativeMenu.quitRunningCancel": "چلتا رہنے دیں",
   "desktop.nativeMenu.quitRunningConfirm": "چھوڑیں",
-  "desktop.nativeMenu.quitRunningMessage": "ایک ٹرن چل رہا ہے۔ چھوڑنے پر وہ رک جائے گا، جب تک آپ {product} دوبارہ نہ کھولیں۔",
+  "desktop.nativeMenu.quitRunningMessage": "ایک ٹرن چل رہا ہے۔ بند کرنے پر وہ {product} دوبارہ کھولنے تک رک جائے گا۔",
   "desktop.nativeMenu.quitRunningTitle": "{product} چھوڑیں؟",
   "desktop.shell.newWorktreeThread": "ورک ٹری میں نیا تھریڈ",
   "workspace.workIn.failed": "ورک ٹری نہیں بن سکا۔",

@@ -1143,7 +1143,7 @@
   "desktop.nativeMenu.activityAwake": "Mantendo o computador ativo",
   "desktop.nativeMenu.quitRunningCancel": "Continuar em execução",
   "desktop.nativeMenu.quitRunningConfirm": "Sair",
-  "desktop.nativeMenu.quitRunningMessage": "Há um turno em execução. Sair o interrompe até você abrir o {product} novamente.",
+  "desktop.nativeMenu.quitRunningMessage": "Há um turno em execução. Sair o interrompe até você reabrir o {product}.",
   "desktop.nativeMenu.quitRunningTitle": "Sair do {product}?",
   "desktop.shell.newWorktreeThread": "Novo thread em um worktree",
   "workspace.workIn.failed": "Não foi possível criar o worktree.",
