@@ -72,7 +72,7 @@ func TestUpdateLeavesOmittedColumnsAlone(t *testing.T) {
 	if len(args) != 6 {
 		t.Fatalf("bound %d arguments, want 6: %v", len(args), args)
 	}
-	if args[len(args)-1] != "12" {
+	if args[len(args)-1] != objectids.ConfigurationIDFromTestNumber(12) {
 		t.Fatalf("the last argument is %v, want the configuration id", args[len(args)-1])
 	}
 	if args[4] != true {

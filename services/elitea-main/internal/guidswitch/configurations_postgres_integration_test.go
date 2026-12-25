@@ -61,9 +61,9 @@ INSERT INTO p_1.elitea_tools (name, type, owner_id, author_id, settings) VALUES
   ('foreign', 'x', 1, 1, '{"sources": [5], "code_toolkit": 8}');
 
 INSERT INTO elitea_runtime.configuration_lifecycle_outbox
- (event_id, resource_project_id, configuration_uuid, revision, operation, actor_id, sanitized_snapshot, snapshot_digest, state, attempt_count, last_attempt_at, delivered_at) 
+ (event_id, resource_project_id, configuration_uuid, revision, operation, actor_id, sanitized_snapshot, snapshot_digest, state, attempt_count, created_at, last_attempt_at, delivered_at)
 SELECT event::uuid, 1, 'c0000000-0000-4000-8000-000000000008', revision, 'configuration_updated', actor, snapshot::json, sha256(convert_to(snapshot, 'UTF8')), state,
-       CASE state WHEN 'PENDING' THEN 0 ELSE 1 END, CASE state WHEN 'PENDING' THEN NULL ELSE clock_timestamp() END, CASE state WHEN 'DELIVERED' THEN clock_timestamp() END
+       CASE state WHEN 'PENDING' THEN 0 ELSE 1 END, '2026-01-01', CASE state WHEN 'PENDING' THEN NULL ELSE clock_timestamp() END, CASE state WHEN 'DELIVERED' THEN clock_timestamp() END
   FROM (VALUES ('10000000-0000-4000-8000-000000000001', 1, 1, 'PENDING'), ('10000000-0000-4000-8000-000000000002', 2, 1, 'DELIVERED'),
                ('10000000-0000-4000-8000-000000000003', 3, 9999, 'PENDING')) AS e(event, revision, actor, state),
        LATERAL (SELECT '{"schema_version":1,"operation":"configuration_updated","actor_id":' || actor

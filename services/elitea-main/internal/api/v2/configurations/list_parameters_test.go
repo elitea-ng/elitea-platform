@@ -147,7 +147,7 @@ func TestSortByIsWhitelistedAndNeverReachesSQL(t *testing.T) {
 	if strings.Contains(clause, "DROP") {
 		t.Fatalf("ORDER BY = %q", clause)
 	}
-	if clause != "ORDER BY created_at DESC, id ASC" {
+	if clause != "ORDER BY created_at DESC, seq ASC" {
 		t.Fatalf("default ORDER BY = %q, want the stable created_at page", clause)
 	}
 	for _, column := range []string{"id", "elitea_title", "type", "section", "updated_at"} {
@@ -156,7 +156,7 @@ func TestSortByIsWhitelistedAndNeverReachesSQL(t *testing.T) {
 		}
 	}
 	// A nullable column keeps the NULLS LAST the reviewed query gives it.
-	if got := configurationOrderBy("label", "asc"); got != "ORDER BY label ASC NULLS LAST, id ASC" {
+	if got := configurationOrderBy("label", "asc"); got != "ORDER BY label ASC NULLS LAST, seq ASC" {
 		t.Fatalf("ORDER BY label asc = %q", got)
 	}
 }

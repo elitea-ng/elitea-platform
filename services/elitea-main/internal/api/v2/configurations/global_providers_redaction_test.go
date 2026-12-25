@@ -103,7 +103,7 @@ func TestACatalogueViewHolderNeverReadsACredentialValue(t *testing.T) {
 	}{
 		{"/gateway/providers", true, "r03_marker_provider"},
 		{"/gateway/platform_models", true, "r03_marker_model"},
-		{fmt.Sprintf("/gateway/platform_models/%d/default_usage", modelID), false, ""},
+		{fmt.Sprintf("/gateway/platform_models/%s/default_usage", modelID), false, ""},
 		{"/gateway/default_model?section=llm", false, ""},
 	}
 	for _, read := range reads {
@@ -121,7 +121,7 @@ func TestACatalogueViewHolderNeverReadsACredentialValue(t *testing.T) {
 
 	// The calls that use the stored credential are writes: refused.
 	for _, call := range []string{"check", "revalidate", "models"} {
-		target := fmt.Sprintf("/gateway/providers/%d/%s", providerID, call)
+		target := fmt.Sprintf("/gateway/providers/%s/%s", providerID, call)
 		if rec := serve(http.MethodPost, target); rec.Code != http.StatusForbidden {
 			t.Errorf("POST %s = %d, want 403 for a catalogue view holder", target, rec.Code)
 		}

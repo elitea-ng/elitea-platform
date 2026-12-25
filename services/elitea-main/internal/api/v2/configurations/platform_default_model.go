@@ -268,14 +268,14 @@ func (row deletedModelRow) modelRow(owner objectids.ProjectID) configurationapp.
 // lookupModelRow reads the identity of one configuration row. A test replaces
 // it through modelRowLookup.
 func (h *Handler) lookupModelRow(ctx context.Context, projectID objectids.ProjectID, configID objectids.ConfigurationID) (deletedModelRow, bool, error) {
+	if configID.IsZero() {
+		return deletedModelRow{}, false, nil
+	}
 	if h.modelRowLookup != nil {
 		return h.modelRowLookup(ctx, projectID, configID)
 	}
 	if h.pool == nil {
 		return deletedModelRow{}, false, errors.New("the configuration store is not available")
-	}
-	if configID.IsZero() {
-		return deletedModelRow{}, false, nil
 	}
 	schema := tenantschema.QuoteOrInvalid(projectID.String())
 	var id objectids.ConfigurationID
