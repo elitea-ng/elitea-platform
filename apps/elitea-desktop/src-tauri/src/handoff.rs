@@ -44,7 +44,7 @@
 //!   [`take_back_mode`] picks apply or a worktree, and a native notice says
 //!   which.
 
-use elitea_object_ids::ProjectId;
+use elitea_object_ids::{MessageId, ProjectId};
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -232,7 +232,7 @@ struct RestRecord {
     /// `C'_k`: the take-back's replayed commit of turn `k`.
     replayed: String,
     /// The message groups the take-back left out of the agent's seed.
-    skipped_groups: Vec<i64>,
+    skipped_groups: Vec<MessageId>,
 }
 
 /// The server keeps the remaining turns of a partial take-back.
@@ -2506,7 +2506,7 @@ impl HandoffHost {
         record: &ThreadRecord,
         chain: &[String],
         up_to_turn: usize,
-    ) -> Vec<i64> {
+    ) -> Vec<MessageId> {
         let path = format!(
             "/api/v2/elitea_core/conversation/prompt_lib/{}/{}?messages_limit=1000&sort_order=asc",
             record.project_id, record.conversation_uuid
@@ -2523,9 +2523,9 @@ impl HandoffHost {
         };
         let groups = message_groups(&detail);
         let bound = taken_bound(&groups, chain, up_to_turn);
-        let later: Vec<i64> = groups[bound..]
+        let later: Vec<MessageId> = groups[bound..]
             .iter()
-            .filter_map(|group| group.get("id").and_then(Value::as_i64))
+            .filter_map(|group| MessageId::from_field(group, "id"))
             .collect();
         if !later.is_empty() {
             self.deps
@@ -3391,9 +3391,9 @@ fn cloud_turns(detail: &Value, from: u64, to: u64, preflight: &Preflight) -> Vec
         0 => 0,
         k => taken_bound(&groups, &chain, k),
     };
-    let by_id: BTreeMap<i64, &Value> = groups
+    let by_id: BTreeMap<MessageId, &Value> = groups
         .iter()
-        .filter_map(|group| Some((group.get("id")?.as_i64()?, *group)))
+        .filter_map(|group| Some((MessageId::from_field(group, "id")?, *group)))
         .collect();
     let mut out = Vec::new();
     for (index, group) in groups.iter().enumerate().take(bound).skip(start) {
@@ -3408,9 +3408,7 @@ fn cloud_turns(detail: &Value, from: u64, to: u64, preflight: &Preflight) -> Vec
         if epoch < from || epoch > to {
             continue;
         }
-        let question = group
-            .get("reply_to_id")
-            .and_then(Value::as_i64)
+        let question = MessageId::from_field(group, "reply_to_id")
             .and_then(|id| by_id.get(&id).copied())
             .or_else(|| index.checked_sub(1).and_then(|i| groups.get(i).copied()));
         let answer_uuid = group

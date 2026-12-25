@@ -59,7 +59,7 @@ async fn a_thread_member_answers_a_consult_locally() {
     let asked = event_of(&h, "consult_started", Some(&started.turn_id)).await;
     assert_eq!(
         asked.payload,
-        json!({"caller": 77, "callee": 99, "callee_name": "Linter",
+        json!({"caller": guid_text(77), "callee": guid_text(99), "callee_name": "Linter",
                "question_excerpt": "Lint the patch", "local": true})
     );
     let answered = event_of(&h, "consult_finished", Some(&started.turn_id)).await;
@@ -87,7 +87,7 @@ async fn a_thread_member_answers_a_consult_locally() {
 
     assert_eq!(
         commit(&h)["consults"],
-        json!([{"participant_id": 99, "question": "Lint the patch", "reply": "Lint clean."}])
+        json!([{"participant_id": guid_text(99), "question": "Lint the patch", "reply": "Lint clean."}])
     );
 }
 
@@ -175,7 +175,10 @@ async fn a_member_consult_goes_with_the_next_hand_off() {
             "/api/v2/elitea_core/local_turn_hand_floor/prompt_lib/00000000-0000-0000-0000-000000000001/{EXECUTION}"
         ),
     );
-    assert_eq!(hand[0]["consults"], json!([{"from": 77, "to": 99}]));
+    assert_eq!(
+        hand[0]["consults"],
+        json!([{"from": guid_text(77), "to": guid_text(99)}])
+    );
 }
 
 /// Threat model (decision 5f): the person chose Bypass in a trusted folder;
@@ -252,7 +255,7 @@ async fn a_cloud_member_is_consulted_in_the_cloud() {
     assert_eq!(child[0]["application_id"], guid_text(6));
     let asked = event_of(&h, "consult_started", Some(&started.turn_id)).await;
     assert_eq!(asked.payload["local"], false);
-    assert_eq!(asked.payload["callee"], 88);
+    assert_eq!(asked.payload["callee"], guid_text(88));
     // Only the caller asked the model: the callee never ran here.
     assert_eq!(bodies(&h.server, "/llm/v1/chat/completions").len(), 2);
     assert!(commit(&h).get("consults").is_none());

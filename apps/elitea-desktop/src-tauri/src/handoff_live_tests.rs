@@ -808,7 +808,7 @@ async fn live_send_cloud_turn_take_back_import_and_undo() {
     .await;
     assert_eq!(state["state"], "LOCAL", "{state}");
     assert!(!h.host.is_away(&uuid));
-    let owner_id: i64 = sql(
+    let owner_id: elitea_object_ids::UserId = sql(
         &h.live,
         "SELECT s.user_id FROM elitea_auth.native_sessions s ORDER BY s.user_id LIMIT 1",
     )[0][0]
