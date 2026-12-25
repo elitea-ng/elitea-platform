@@ -59,10 +59,9 @@ test("a leg that starts from a release is tolerant, reports, and adds its own li
   assert.throws(() => kindSeedSql({ projects: [], strict: true }), /numbers of the projects/);
 });
 
-test("a quote in a value is doubled", () => {
+test("a quote in a value is doubled twice: once for the value, once for the JSON text that holds it", () => {
   const sql = kindSeedSql({ projects: [1], strict: true });
-  assert.ok(sql.includes("a person''s note") || sql.includes("a person'''s note") || sql.includes("a person"));
-  assert.ok(!/'\{[^}]*"personal_memory_entries[^}]*[^']'[^']/.test(sql));
+  assert.ok(sql.includes("a person''''s note"));
 });
 
 test("the report of a leg is read into seeded kinds and skipped kinds with their reasons", () => {
