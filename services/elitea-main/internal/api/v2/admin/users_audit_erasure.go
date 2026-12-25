@@ -48,7 +48,7 @@ func auditErasurePeople(ctx context.Context, tx auditErasureTx, ids []int) ([]au
 	}
 	people := make([]audit.Person, 0, len(ids))
 	for _, id := range ids {
-		people = append(people, audit.Person{UserID: int64(id), Email: emails[int64(id)]})
+		people = append(people, audit.Person{Email: emails[int64(id)]})
 	}
 	return people, nil
 }

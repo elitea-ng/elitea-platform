@@ -482,7 +482,7 @@ func (r *RetentionPolicyRepo) ReleaseHold(ctx context.Context, id, actor int64, 
 	if err == nil && stored.Scope == retention.HoldUser && stored.UserID != nil {
 		// The person's account may be gone and their audit rows pending; a
 		// no-op when nothing is pending or another hold still names them.
-		if _, eraseErr := audit.FinishErasure(ctx, tx, *stored.UserID); eraseErr != nil {
+		if _, eraseErr := audit.FinishErasure(ctx, tx, objectids.UserID{}); eraseErr != nil {
 			return retention.Hold{}, fmt.Errorf("retention: release hold: %w", eraseErr)
 		}
 	}
