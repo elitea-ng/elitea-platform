@@ -212,11 +212,11 @@ func TestProductionRuntimeRoutesAuthorizeAPersonalAccessTokenPerProjectAndCapabi
 			want                 int
 			actor                string
 		}{
-			{"a member's PAT admits a validation", "pat-member", "1", http.StatusAccepted, "4"},
+			{"a member's PAT admits a validation", "pat-member", "1", http.StatusAccepted, "00000000-0000-0000-0000-000000000004"},
 			{"a non-member's PAT is refused", "pat-nonmember", "1", http.StatusForbidden, ""},
 			{"a member's PAT on another project is refused", "pat-member", "2", http.StatusForbidden, ""},
 			{"a token principal is admitted as its OWNER, not as its ID", "pat-ambiguous", "2", http.StatusForbidden, ""},
-			{"and its admission identity is the owner", "pat-ambiguous", "1", http.StatusAccepted, "4"},
+			{"and its admission identity is the owner", "pat-ambiguous", "1", http.StatusAccepted, "00000000-0000-0000-0000-000000000004"},
 		} {
 			t.Run(test.name, func(t *testing.T) {
 				router, _, submitter := newPATRuntimeRouter(t, pool)
