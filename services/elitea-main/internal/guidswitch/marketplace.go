@@ -112,10 +112,10 @@ func marketplaceRules() Rules {
 	return rules
 }
 
-// chatSyncRules settles the tombstones of the chat sync. The entity of a
-// tombstone of a message group is the number of a group, which is not an id
-// that moves: the group has its uuid beside it, and the rows are removed (the
-// clients read all chats again after the switch).
+// chatSyncRules settles the tombstones of the chat sync. The message of a
+// tombstone is gone, so nothing gives the GUID for its number but the tombstone
+// itself, and the rows are removed: the clients read all chats again after the
+// switch.
 func chatSyncRules() Rules {
 	return Rules{Kind: map[string]string{
 		"project chat_sync_tombstones.entity_id": `CASE kind WHEN 'message_group' THEN NULL ELSE 'chat' END`,

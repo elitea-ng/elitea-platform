@@ -49,6 +49,14 @@ func DefaultRules() Rules {
 			Key:      key,
 		}
 	}
+	// The participants of a run are those of its chat, and the chat is in the
+	// projection project: the project where the run is shown.
+	chatOfRun := ScopeVia{
+		Name:     "execution_projection_project",
+		Table:    "elitea_runtime.execution_jobs",
+		Snapshot: `SELECT execution_id || '/' || generation::text, projection_project_id FROM elitea_runtime.execution_jobs`,
+		Key:      executionKey,
+	}
 	// One agent of a project: the project of the row is the one project that the
 	// same section names.
 	platform := func(name, key string) ScopeVia {
@@ -138,6 +146,8 @@ UNION ALL SELECT credential_id, project_id FROM elitea_identity.credential_revie
 		Via: map[string]ScopeVia{
 			"shared elitea_lifecycle.release_gate_runs.application_version_id": gate,
 			"shared elitea_runtime.agent_execution_jobs.application_id":        execution(executionKey),
+			"shared elitea_runtime.agent_execution_jobs.participant_id":        chatOfRun,
+			"shared elitea_runtime.agent_execution_jobs.addressed_to":          chatOfRun,
 			"shared elitea_runtime.index_ingest_jobs.toolkit_id":               execution(executionKey),
 			"shared elitea_runtime.code_platform_toolkit_children.toolkit_id":  execution(`child_execution_id || '/' || child_generation::text`),
 			"shared public.pipeline_runs.application_id":                       pipelineRun,

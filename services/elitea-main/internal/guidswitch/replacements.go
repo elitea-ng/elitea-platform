@@ -20,6 +20,19 @@ func DefaultReplacements() map[string]string {
     OR (scope = 'project' AND project_id IS NOT NULL AND scope_key = project_id::text)
     OR (scope = 'agent' AND project_id IS NOT NULL AND scope_key ~ ` + guidTextPattern + `)
     OR (scope = 'toolkit_type' AND project_id IS NULL AND scope_key ~ '^[a-z0-9]+$'))`,
+		// An older frame has a smaller number. A GUID has no order, so what is left to
+		// check is that a frame is not its own base; the writer takes the base from the
+		// newest frame of the reader.
+		"check:chat_message_context_view_frames:chat_message_context_view_frames_base_older": `ALTER TABLE {schema}.chat_message_context_view_frames ADD CONSTRAINT chat_message_context_view_frames_base_older CHECK (base_frame_id IS NULL OR base_frame_id <> id)`,
+		// The lists of participants hold GUIDs.
+		"check:chat_message_group:chat_message_group_addressed_to": `ALTER TABLE {schema}.chat_message_group ADD CONSTRAINT chat_message_group_addressed_to CHECK (cardinality(addressed_to) <= 64 AND array_position(addressed_to, NULL::uuid) IS NULL)`,
+		"check:local_turn_executions:local_turn_executions_floor": `ALTER TABLE {schema}.local_turn_executions ADD CONSTRAINT local_turn_executions_floor CHECK (
+    cardinality(floor_targets) <= 16
+    AND array_position(floor_targets, NULL::uuid) IS NULL
+    AND ((floor_question_id IS NULL AND cardinality(floor_targets) = 0 AND floor_position = 0)
+         OR (floor_question_id IS NOT NULL
+             AND floor_position >= 0 AND floor_position < cardinality(floor_targets)
+             AND floor_targets[floor_position + 1] = target_participant_id)))`,
 	}
 	// The ids of the poller of Inventory sources are text, and a check tests them for
 	// digits. After the switch they are GUIDs; the cursor of the scan is a GUID or

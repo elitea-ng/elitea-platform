@@ -66,15 +66,13 @@ var functionRewrites = map[string][]rewrite{
 	},
 	"p_*.chat_sync_conversation_changed": {{`OLD.uuid`, `OLD.id`}, {`NEW.uuid`, `NEW.id`}},
 	"p_*.chat_sync_mapping_changed":      {{`c.uuid`, `c.id`}},
-	// The number of a message group is not an id that moves: group_id keeps it. The
-	// tombstone names the group by its uuid, which the group keeps, in entity_id.
-	"p_*.chat_sync_group_changed": {{
-		`VALUES ('message_group', OLD.id, OLD.uuid, OLD.conversation_id, OLD.id)`,
-		`VALUES ('message_group', COALESCE(OLD.uuid, gen_random_uuid()), OLD.uuid, OLD.conversation_id, OLD.id)`,
-	}},
+	// The own uuid column of a message goes: the id is that uuid. The tombstone
+	// names the message by it.
+	"p_*.chat_sync_group_changed": {{`OLD.uuid`, `OLD.id`}},
 	// The id of a chat is a uuid: the function takes one. The function with the
 	// number stays until the new one exists, and goes after it.
 	"p_*.chat_sync_bump_conversation": {{`(target integer)`, `(target uuid)`}},
+	"p_*.chat_sync_bump_group":        {{`(target integer)`, `(target uuid)`}},
 }
 
 // retypedFunctions are the functions that the rewrite gives other parameter
@@ -83,6 +81,7 @@ var functionRewrites = map[string][]rewrite{
 // landed.
 var retypedFunctions = map[string]string{
 	"p_*.chat_sync_bump_conversation": "target integer",
+	"p_*.chat_sync_bump_group":        "target integer",
 }
 
 const deadLetterProject = `elitea_runtime.audit_export_dead_letter_project`

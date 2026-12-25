@@ -53,6 +53,9 @@ func (mapStep) Units(ctx context.Context, env *Env) ([]Unit, error) {
 	units = append(units, Unit{Key: "marketplace", Group: groupProject + 1, Run: func(ctx context.Context, tx pgx.Tx) (map[string]any, error) {
 		return mapMarketplace(ctx, tx, env.Options.PublicProject)
 	}})
+	units = append(units, Unit{Key: "participants that are gone", Group: groupProject + 1, Run: func(ctx context.Context, tx pgx.Tx) (map[string]any, error) {
+		return mapGoneParticipants(ctx, tx, env.Plan, projects)
+	}})
 	return units, nil
 }
 
@@ -259,12 +262,16 @@ func dropTable(ctx context.Context, tx pgx.Tx, schema string, t *Table) (map[str
 		return map[string]any{"dropped": 0}, err
 	}
 	var names []string
+	ownGUID := ""
 	for _, c := range t.Columns {
 		if holdsDefinitions(c) {
 			names = append(names, c.Column)
 		}
+		if c.Own {
+			ownGUID = guidColumnOf(c.Kind)
+		}
 	}
-	n, err := captureAndDrop(ctx, tx, schema, t.Name, names)
+	n, err := captureAndDrop(ctx, tx, schema, t.Name, names, ownGUID)
 	return map[string]any{"dropped": n}, err
 }
 

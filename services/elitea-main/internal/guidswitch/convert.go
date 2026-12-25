@@ -142,6 +142,10 @@ func convertTableColumns(ctx context.Context, tx pgx.Tx, env *Env, t *Table, sch
 	}
 	sc := sqlCtx{project: project, schema: schema, shared: t.Scope == ScopeShared}
 	detail := map[string]any{}
+	dropLookups, err := prepareLookups(ctx, tx, t, sc)
+	if err != nil {
+		return nil, err
+	}
 	var alters, defaults, sequences, identities []string
 	var own *Column
 	for _, c := range t.Columns {
@@ -184,13 +188,10 @@ func convertTableColumns(ctx context.Context, tx pgx.Tx, env *Env, t *Table, sch
 			for k, v := range counts {
 				detail[c.Column+" "+k] = v
 			}
-			fn, self := "guid_of", ident
+			using := c.guidSQL(sc, ident)
 			if c.Class == ClassArray {
-				// A list of projects: guids_of reads the project of each element
-				// from the element itself.
-				fn, self = "guids_of", "0::bigint"
+				using = c.guidsSQL(sc, ident)
 			}
-			using := fmt.Sprintf(`elitea_switch.%[1]s(%[2]s, %[3]s, %[4]s)`, fn, c.kindSQL(), c.scopeSQL(sc, self), ident)
 			if notNull && c.Class == ClassScalar {
 				// 0 means "no object". A column that cannot be NULL gets the empty GUID.
 				using = fmt.Sprintf(`COALESCE(%s, CASE WHEN %s = 0 THEN %s END)`, using, ident, nilGUID)
@@ -222,7 +223,7 @@ func convertTableColumns(ctx context.Context, tx pgx.Tx, env *Env, t *Table, sch
 		}
 	}
 	if len(alters) == 0 {
-		return detail, nil
+		return detail, dropAll(ctx, tx, dropLookups)
 	}
 	for _, ident := range identities {
 		if _, err := tx.Exec(ctx, fmt.Sprintf(`ALTER TABLE %s ALTER COLUMN %s DROP IDENTITY IF EXISTS`, qualified, ident)); err != nil {
@@ -248,7 +249,16 @@ func convertTableColumns(ctx context.Context, tx pgx.Tx, env *Env, t *Table, sch
 			return nil, fmt.Errorf("drop the uuid column of %s: %w", qualified, err)
 		}
 	}
-	return detail, nil
+	return detail, dropAll(ctx, tx, dropLookups)
+}
+
+func dropAll(ctx context.Context, tx pgx.Tx, statements []string) error {
+	for _, statement := range statements {
+		if _, err := tx.Exec(ctx, statement); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // keepSeq keeps the old number of an object in the internal column seq, before
@@ -348,12 +358,12 @@ func handleOrphans(ctx context.Context, tx pgx.Tx, qualified string, c *Column, 
 	counts := map[string]int64{}
 	var cond string
 	if c.Class == ClassArray {
-		cond = fmt.Sprintf(`%[1]s IS NOT NULL AND EXISTS (SELECT 1 FROM unnest(%[1]s) AS element WHERE elitea_switch.guid_of(%[2]s, %[3]s, element) IS NULL)`,
-			ident, c.kindSQL(), c.scopeSQL(sc, "element"))
+		cond = fmt.Sprintf(`%[1]s IS NOT NULL AND EXISTS (SELECT 1 FROM unnest(%[1]s) AS element WHERE %[2]s IS NULL)`,
+			ident, c.guidSQL(sc, "element"))
 	} else {
 		// 0 is "no object" (the platform, all versions): it becomes NULL and is not
 		// a number without an object.
-		cond = fmt.Sprintf(`%[1]s IS NOT NULL AND %[1]s <> 0 AND elitea_switch.guid_of(%[2]s, %[3]s, %[1]s) IS NULL`, ident, c.kindSQL(), c.scopeSQL(sc, ident))
+		cond = fmt.Sprintf(`%[1]s IS NOT NULL AND %[1]s <> 0 AND %[2]s IS NULL`, ident, c.guidSQL(sc, ident))
 	}
 	var orphans int64
 	if err := tx.QueryRow(ctx, fmt.Sprintf(`SELECT count(*) FROM %s WHERE %s`, qualified, cond)).Scan(&orphans); err != nil {
@@ -383,7 +393,7 @@ func handleOrphans(ctx context.Context, tx pgx.Tx, qualified string, c *Column, 
 			break
 		}
 		statement = fmt.Sprintf(`UPDATE %[1]s SET %[2]s = ARRAY(SELECT u.element FROM unnest(%[2]s) WITH ORDINALITY AS u(element, position)
- WHERE elitea_switch.guid_of(%[3]s, %[4]s, u.element) IS NOT NULL ORDER BY u.position) WHERE %[5]s`, qualified, ident, c.kindSQL(), c.scopeSQL(sc, "u.element"), cond)
+ WHERE %[3]s IS NOT NULL ORDER BY u.position) WHERE %[4]s`, qualified, ident, c.guidSQL(sc, "u.element"), cond)
 		counts["rows with an element removed"] = orphans
 	default:
 		return nil, fmt.Errorf("%w: %s.%s holds numbers that name no object in %d rows, and the list says %q", ErrNumberLeft, qualified, c.Column, orphans, c.OnDeleted)
@@ -410,6 +420,17 @@ func newMemo(ctx context.Context, tx pgx.Tx) *memo {
 }
 
 func (m *memo) guid(kind string, project, number int64) (string, bool, error) {
+	if spec, ok := lookupKind(kind); ok && !spec.InMap && spec.Parent == "" {
+		// Too many for the map (lookup.go): one number at a time.
+		var guid *string
+		if err := m.tx.QueryRow(m.ctx, `SELECT elitea_switch.guid_in_table($1, $2, $3, $4)::text`, project, spec.Table, guidColumnOf(kind), number).Scan(&guid); err != nil {
+			return "", false, err
+		}
+		if guid == nil {
+			return "", false, nil
+		}
+		return *guid, true, nil
+	}
 	key := kind + ":" + strconv.FormatInt(project, 10)
 	query, args := `SELECT old_id, guid::text FROM elitea_switch.guid_map WHERE kind = $1 AND project_id = $2`, []any{kind, project}
 	if spec, ok := lookupKind(kind); ok && spec.Global {
@@ -554,7 +575,7 @@ func rewriteText(ctx context.Context, tx pgx.Tx, env *Env, qualified string, c *
 		// A row whose kind is NULL holds no id of an object.
 		isNumber += ` AND ` + c.kindSQL() + ` IS NOT NULL`
 	}
-	cond := fmt.Sprintf(`%s AND elitea_switch.guid_of(%s, %s, %s) IS NULL`, isNumber, c.kindSQL(), c.scopeSQL(sc, number), number)
+	cond := fmt.Sprintf(`%s AND %s IS NULL`, isNumber, c.guidSQL(sc, number))
 	var orphans int64
 	if err := tx.QueryRow(ctx, fmt.Sprintf(`SELECT count(*) FROM %s WHERE %s`, qualified, cond)).Scan(&orphans); err != nil {
 		return nil, err
@@ -577,8 +598,8 @@ func rewriteText(ctx context.Context, tx pgx.Tx, env *Env, qualified string, c *
 			return nil, err
 		}
 	}
-	tag, err := tx.Exec(ctx, fmt.Sprintf(`UPDATE %s SET %s = elitea_switch.guid_of(%s, %s, %s)::text WHERE %s`,
-		qualified, ident, c.kindSQL(), c.scopeSQL(sc, number), number, isNumber))
+	tag, err := tx.Exec(ctx, fmt.Sprintf(`UPDATE %s SET %s = %s::text WHERE %s`,
+		qualified, ident, c.guidSQL(sc, number), isNumber))
 	if err != nil {
 		return nil, err
 	}
@@ -608,72 +629,82 @@ func rewriteText(ctx context.Context, tx pgx.Tx, env *Env, qualified string, c *
 	if scoped != nil {
 		scopeExpr = "(" + c.scopeSQL(sc, "NULL::bigint") + ")::bigint"
 	}
-	rows, err := tx.Query(ctx, fmt.Sprintf(`SELECT ctid::text, %s, %s FROM %s WHERE %s`, ident, scopeExpr, qualified, other))
-	if err != nil {
-		return nil, err
+	// The rows are read in pages, so the size of the table does not matter.
+	const cursor = "guid_text"
+	if _, err := tx.Exec(ctx, fmt.Sprintf(`DECLARE %s NO SCROLL CURSOR FOR SELECT ctid::text, %s, %s FROM %s WHERE %s`, cursor, ident, scopeExpr, qualified, other)); err != nil {
+		return nil, fmt.Errorf("read %s.%s: %w", qualified, c.Column, err)
 	}
+	defer func() { _, _ = tx.Exec(context.WithoutCancel(ctx), "CLOSE "+cursor) }()
 	type textRow struct {
 		ctid, value string
 		project     *int64
 	}
-	batch, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (textRow, error) {
-		var v textRow
-		err := r.Scan(&v.ctid, &v.value, &v.project)
-		return v, err
-	})
-	if err != nil {
-		return nil, err
-	}
-	for _, r := range batch {
-		var next string
-		if scoped != nil {
-			var project int64
-			if r.project != nil {
-				project = *r.project
-			}
-			next, err = scoped(r.value, project, r.project != nil, m.guid)
-		} else {
-			next, err = rewrite(r.value, m.guid)
-		}
-		if errors.Is(err, ErrNoObject) {
-			// The key names an object that is gone: the rule of the column decides.
-			switch c.OnDeleted {
-			case OnRemoveRow:
-				if _, err := tx.Exec(ctx, fmt.Sprintf(`DELETE FROM %s WHERE ctid = $1::tid`, qualified), r.ctid); err != nil {
-					return nil, err
-				}
-				counts["rows removed"]++
-			case OnSetEmpty, OnRemoveElement:
-				empty, err := emptyText(ctx, tx, qualified, c.Column)
-				if err != nil {
-					return nil, err
-				}
-				if empty != "NULL" {
-					// Keep the prefix of the key: "user:<empty GUID>" is a person that is gone.
-					head := r.value[:strings.LastIndex(r.value, ":")+1]
-					empty = "'" + strings.ReplaceAll(head, "'", "''") + NilGUID + "'"
-				}
-				if _, err := tx.Exec(ctx, fmt.Sprintf(`UPDATE %s SET %s = %s WHERE ctid = $1::tid`, qualified, ident, empty), r.ctid); err != nil {
-					return nil, err
-				}
-				counts["set empty"]++
-			default:
-				return nil, fmt.Errorf("%w: %s.%s holds the key %q, which names an object that does not exist, and the list says %q", ErrNumberLeft, qualified, c.Column, r.value, c.OnDeleted)
-			}
-			continue
-		}
+	for {
+		rows, err := tx.Query(ctx, "FETCH 500 FROM "+cursor)
 		if err != nil {
-			return nil, fmt.Errorf("%s.%s: %w", qualified, c.Column, err)
-		}
-		if next == r.value {
-			continue
-		}
-		if _, err := tx.Exec(ctx, fmt.Sprintf(`UPDATE %s SET %s = $1 WHERE ctid = $2::tid`, qualified, ident), next, r.ctid); err != nil {
 			return nil, err
 		}
-		counts["keys rewritten"]++
+		batch, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (textRow, error) {
+			var v textRow
+			err := r.Scan(&v.ctid, &v.value, &v.project)
+			return v, err
+		})
+		if err != nil {
+			return nil, err
+		}
+		if len(batch) == 0 {
+			return counts, nil
+		}
+		for _, r := range batch {
+			var next string
+			if scoped != nil {
+				var project int64
+				if r.project != nil {
+					project = *r.project
+				}
+				next, err = scoped(r.value, project, r.project != nil, m.guid)
+			} else {
+				next, err = rewrite(r.value, m.guid)
+			}
+			if errors.Is(err, ErrNoObject) {
+				// The key names an object that is gone: the rule of the column decides.
+				switch c.OnDeleted {
+				case OnRemoveRow:
+					if _, err := tx.Exec(ctx, fmt.Sprintf(`DELETE FROM %s WHERE ctid = $1::tid`, qualified), r.ctid); err != nil {
+						return nil, err
+					}
+					counts["rows removed"]++
+				case OnSetEmpty, OnRemoveElement:
+					empty, err := emptyText(ctx, tx, qualified, c.Column)
+					if err != nil {
+						return nil, err
+					}
+					if empty != "NULL" {
+						// Keep the prefix of the key: "user:<empty GUID>" is a person that is gone.
+						head := r.value[:strings.LastIndex(r.value, ":")+1]
+						empty = "'" + strings.ReplaceAll(head, "'", "''") + NilGUID + "'"
+					}
+					if _, err := tx.Exec(ctx, fmt.Sprintf(`UPDATE %s SET %s = %s WHERE ctid = $1::tid`, qualified, ident, empty), r.ctid); err != nil {
+						return nil, err
+					}
+					counts["set empty"]++
+				default:
+					return nil, fmt.Errorf("%w: %s.%s holds the key %q, which names an object that does not exist, and the list says %q", ErrNumberLeft, qualified, c.Column, r.value, c.OnDeleted)
+				}
+				continue
+			}
+			if err != nil {
+				return nil, fmt.Errorf("%s.%s: %w", qualified, c.Column, err)
+			}
+			if next == r.value {
+				continue
+			}
+			if _, err := tx.Exec(ctx, fmt.Sprintf(`UPDATE %s SET %s = $1 WHERE ctid = $2::tid`, qualified, ident), next, r.ctid); err != nil {
+				return nil, err
+			}
+			counts["keys rewritten"]++
+		}
 	}
-	return counts, nil
 }
 
 // emptyText is the SQL value that "no object" has in a text column: NULL, or

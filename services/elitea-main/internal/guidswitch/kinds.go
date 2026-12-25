@@ -24,6 +24,21 @@ const (
 	KindLegalHold           = "legal_hold"
 )
 
+// The kinds of a chat (story #4679).
+const (
+	KindMessageGroup    = "message_group"
+	KindMessageItem     = "message_item"
+	KindCanvasItem      = "canvas_item"
+	KindCanvasVersion   = "canvas_version"
+	KindParticipant     = "participant"
+	KindChatFolder      = "chat_folder"
+	KindTraceStep       = "trace_step"
+	KindContextFrame    = "context_frame"
+	KindMessageFeedback = "message_feedback"
+	KindSharedChatLink  = "shared_chat_link"
+	KindChatTemplate    = "chat_template"
+)
+
 // KindSpec says what the engine needs to know about one kind of object. The
 // table kindTable is the only place that lists kinds: the plan, the map, the
 // conversion, the check and the stable GUIDs all read it.
@@ -47,7 +62,9 @@ type KindSpec struct {
 	ProjectColumn string
 	// InMap: the rows go to the map (elitea_switch.guid_map), and so to the CSV
 	// file and to elitea_audit.guid_number_map. A kind that is not in the map
-	// has no old number to keep: nothing outside the database quoted it.
+	// has no old number to keep: nothing outside the database quoted it. A column
+	// that refers to such a kind is converted through the table of the kind
+	// (lookup.go), which needs KeepSeq.
 	InMap bool
 	// Parent is the kind whose primary key the table shares (the payload tables
 	// of a message item have the id of the item). The rows of such a table are not
@@ -118,6 +135,22 @@ var kindTable = []KindSpec{
 	{Name: KindIdentityProvider, Global: true, Table: "elitea_auth.identity_providers", Shared: true, InMap: true, Optional: true},
 	{Name: KindNativeAuthorization, Global: true, Table: "elitea_auth.native_authorizations", Shared: true, InMap: true, Optional: true},
 	{Name: KindLegalHold, Global: true, Table: "elitea_runtime.legal_holds", Shared: true, InMap: true, Optional: true},
+
+	// The objects of a chat, story #4679. The order of messages, items, steps,
+	// participants, canvas versions and context frames is read from seq. Messages,
+	// items, steps, canvas versions and frames are too many for the map (lookup.go).
+	{Name: KindParticipant, Table: "chat_participants", InMap: true, KeepSeq: true},
+	{Name: KindChatFolder, Table: "chat_conversation_folders", InMap: true},
+	{Name: KindMessageFeedback, Table: "chat_message_feedback", InMap: true},
+	{Name: KindMessageGroup, Table: "chat_message_group", KeepSeq: true},
+	{Name: KindMessageItem, Table: "chat_message_items", KeepSeq: true},
+	{Name: KindTraceStep, Table: "chat_message_trace_step", KeepSeq: true},
+	{Name: KindCanvasVersion, Table: "chat_canvas_versions", KeepSeq: true},
+	{Name: KindContextFrame, Table: "chat_message_context_view_frames", KeepSeq: true},
+	// The payload tables share the primary key of the item. A canvas is one of them.
+	{Name: KindCanvasItem, Table: "chat_messages_canvas", Parent: KindMessageItem},
+	{Name: KindSharedChatLink, Global: true, Table: "elitea_chat.shared_chat_links", Shared: true, InMap: true, Optional: true},
+	{Name: KindChatTemplate, Global: true, Table: "elitea_chat.chat_templates", Shared: true, InMap: true, Optional: true},
 }
 
 // lookupKind finds a kind by its name.
