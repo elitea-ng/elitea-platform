@@ -1996,10 +1996,7 @@ mod tests {
             ConversationId::from_field(&json!({"id": guid_text(42)}), "id"),
             Some(guid(42))
         );
-        assert_eq!(
-            ConversationId::from_field(&json!({"id": guid_text(42)}), "id"),
-            None
-        );
+        assert_eq!(ConversationId::from_field(&json!({"id": 42}), "id"), None);
         assert_eq!(ConversationId::from_field(&json!({"id": "42"}), "id"), None);
     }
 

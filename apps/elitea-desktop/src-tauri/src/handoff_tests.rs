@@ -1356,7 +1356,7 @@ async fn a_retried_release_marks_the_session_for_reseeding() {
     let info = h
         .sessions
         .store()
-        .info(&origin, 7, CONVERSATION)
+        .info(&origin, guid(7), CONVERSATION)
         .await
         .unwrap()
         .unwrap();
@@ -2390,7 +2390,7 @@ async fn a_take_back_makes_the_next_local_turn_see_the_cloud_turns() {
     let info = h
         .sessions
         .store()
-        .info(&origin, 7, CONVERSATION)
+        .info(&origin, guid(7), CONVERSATION)
         .await
         .unwrap()
         .unwrap();

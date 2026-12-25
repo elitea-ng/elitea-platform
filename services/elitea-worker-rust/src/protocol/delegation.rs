@@ -381,7 +381,10 @@ mod tests {
             callee: ApplicationId::from_test_number(6),
             kind: EdgeKind::AgentTool,
         };
-        assert_eq!(on.grant(&edge).map(DelegationGrant::id), Some(9));
+        assert_eq!(
+            on.grant(&edge).map(DelegationGrant::id),
+            Some(DelegationGrantId::from_test_number(9))
+        );
     }
 
     #[test]
