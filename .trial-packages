@@ -1,0 +1,7 @@
+../elitea-scheduler/internal/authstateretention
+../elitea-scheduler/internal/syncretention
+../elitea-scheduler/internal/securitysignalretention
+../elitea-scheduler/internal/nativeauthretention
+../elitea-scheduler/internal/auditretention
+../elitea-scheduler/internal/budgetwriteback
+../elitea-scheduler/internal/deadletterretention
