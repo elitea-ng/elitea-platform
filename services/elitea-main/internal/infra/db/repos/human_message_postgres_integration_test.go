@@ -43,7 +43,7 @@ SELECT id FROM participant`, conversationID).Scan(&sender); err != nil {
 	}
 
 	message := agentexecutionapp.HumanMessage{
-		ProjectID: objectids.ProjectIDFromTestNumber(1), AuthorUserID: 42, ConversationUUID: conversationUUID,
+		ProjectID: objectids.ProjectIDFromTestNumber(1), AuthorUserID: objectids.UserIDFromTestNumber(42), ConversationUUID: conversationUUID,
 		QuestionID:     "ee92ccbd-3312-4c72-b20b-fddf224e7c0e",
 		QuestionItemID: "31df012a-300d-4722-9be2-521d987c63a8",
 		UserInput:      "@Aksana can you see this?",
@@ -92,7 +92,7 @@ WHERE g.uuid = $1::uuid`, message.QuestionID).Scan(&author, &sentTo, &kind, &add
 
 	// Somebody who is not in the conversation cannot post to it.
 	stranger := message
-	stranger.AuthorUserID = 99
+	stranger.AuthorUserID = objectids.UserIDFromTestNumber(99)
 	stranger.QuestionID = "5d1e9c42-0d8b-4f55-8d63-8b0f0c1a2b3c"
 	stranger.QuestionItemID = "6e2f0d53-1e9c-4a66-9e74-9c1a1d2b3c4d"
 	if _, err := repo.PostHumanMessage(ctx, stranger); !errors.Is(err, agentexecutionapp.ErrUnsupportedCurrentAgentStart) {
@@ -134,7 +134,7 @@ SELECT $1, participant.id, '{}'::jsonb, now() AT TIME ZONE 'UTC' FROM participan
 	secondUUID := conversation("second")
 
 	message := agentexecutionapp.HumanMessage{
-		ProjectID: objectids.ProjectIDFromTestNumber(1), AuthorUserID: 42, ConversationUUID: firstUUID,
+		ProjectID: objectids.ProjectIDFromTestNumber(1), AuthorUserID: objectids.UserIDFromTestNumber(42), ConversationUUID: firstUUID,
 		QuestionID:     "ee92ccbd-3312-4c72-b20b-fddf224e7c0e",
 		QuestionItemID: "31df012a-300d-4722-9be2-521d987c63a8",
 		UserInput:      "hello people",

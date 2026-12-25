@@ -602,7 +602,7 @@ func nestedApplicationVersionRawRequest(
 
 type nestedVersionProjectContextStub struct{}
 
-func (nestedVersionProjectContextStub) ResolveCurrentAgentProjectContext(context.Context, objectids.ProjectID, int32) (agentexecutionapp.CurrentAgentProjectContext, error) {
+func (nestedVersionProjectContextStub) ResolveCurrentAgentProjectContext(context.Context, objectids.ProjectID, objectids.UserID) (agentexecutionapp.CurrentAgentProjectContext, error) {
 	return agentexecutionapp.CurrentAgentProjectContext{ID: 9, Enabled: true, Content: "Nested project rules", ActivationDescription: "When needed"}, nil
 }
 

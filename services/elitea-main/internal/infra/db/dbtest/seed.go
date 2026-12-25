@@ -34,7 +34,7 @@ func seedContext() (context.Context, context.CancelFunc) {
 
 // SeedUser adds a user and returns the number of the user. Users, like
 // messages and participants, keep number ids.
-func (d *Database) SeedUser(t testing.TB, email, name string) int64 {
+func (d *Database) SeedUser(t testing.TB, email, name string) objectids.UserID {
 	t.Helper()
 	ctx, cancel := seedContext()
 	defer cancel()

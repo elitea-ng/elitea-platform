@@ -49,7 +49,7 @@ func TestRetentionWritesCallTheCheckWithTheirMove(t *testing.T) {
 	class := retention.ClassConversation
 	if _, err := store.SetPlatformPolicy(ctx, retention.Policy{
 		Class: class, MinAgeDays: 30, MaxAgeDays: ptrInt(365), AllowProjectOverride: true,
-	}, 1, nil); err != nil {
+	}, objectids.UserIDFromTestNumber(1), nil); err != nil {
 		t.Fatal(err)
 	}
 
@@ -58,7 +58,7 @@ func TestRetentionWritesCallTheCheckWithTheirMove(t *testing.T) {
 	platform := &recordingCheck{refuse: true}
 	_, err := store.SetPlatformPolicy(ctx, retention.Policy{
 		Class: class, MinAgeDays: 30, MaxAgeDays: ptrInt(90), AllowProjectOverride: true,
-	}, 1, platform.check)
+	}, objectids.UserIDFromTestNumber(1), platform.check)
 	if !errors.Is(err, errCheckRefused) {
 		t.Fatalf("refused platform save = %v, want the check's error", err)
 	}
@@ -74,7 +74,7 @@ func TestRetentionWritesCallTheCheckWithTheirMove(t *testing.T) {
 	override := &recordingCheck{}
 	if _, err := store.SetProjectOverride(ctx, retention.Policy{
 		Class: class, ProjectID: ptrID(objectids.ProjectIDFromTestNumber(1)), MaxAgeDays: ptrInt(90),
-	}, 1, override.check); err != nil {
+	}, objectids.UserIDFromTestNumber(1), override.check); err != nil {
 		t.Fatal(err)
 	}
 	if maxOf(override.before) != 365 || maxOf(override.after) != 90 {
@@ -83,7 +83,7 @@ func TestRetentionWritesCallTheCheckWithTheirMove(t *testing.T) {
 	refusedOverride := &recordingCheck{refuse: true}
 	if _, err := store.SetProjectOverride(ctx, retention.Policy{
 		Class: class, ProjectID: ptrID(objectids.ProjectIDFromTestNumber(1)), MaxAgeDays: ptrInt(60),
-	}, 1, refusedOverride.check); !errors.Is(err, errCheckRefused) {
+	}, objectids.UserIDFromTestNumber(1), refusedOverride.check); !errors.Is(err, errCheckRefused) {
 		t.Fatalf("refused override save = %v", err)
 	}
 	if maxOf(refusedOverride.before) != 90 || maxOf(refusedOverride.after) != 60 {

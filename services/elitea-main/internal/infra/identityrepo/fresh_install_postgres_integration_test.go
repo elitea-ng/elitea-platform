@@ -65,7 +65,7 @@ func TestPostgresIdentityProvisioningFreshInstallNewUser(t *testing.T) {
 		t.Fatalf("repeated login: %v", err)
 	}
 	if repeated.UserID != result.UserID {
-		t.Fatalf("repeated = %+v, want existing user %d", repeated, result.UserID)
+		t.Fatalf("repeated = %+v, want existing user %s", repeated, result.UserID)
 	}
 }
 

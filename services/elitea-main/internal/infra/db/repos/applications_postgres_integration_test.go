@@ -13,6 +13,7 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/applicationcomposition"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/applications"
@@ -283,7 +284,7 @@ func TestApplicationsRepoPostgres_CreateRollsBackWhenTheInitialVersionFails(t *t
 	_, err := repo.Create(ctx, applications.CreateRequest{
 		ProjectID:      testProjectID,
 		Name:           "half-created",
-		AuthorID:       1,
+		AuthorID:       ownership.NewUserID(objectids.UserIDFromTestNumber(1)),
 		InitialVersion: &applications.Version{Name: strings.Repeat("v", 129)},
 	})
 	if err == nil {
@@ -334,7 +335,7 @@ func TestApplicationsRepoPostgres_NonNumericProjectIDNeverReachesSQL(t *testing.
 				}(),
 				"Get": func() error { _, err := repo.Get(ctx, projectID, "1"); return err }(),
 				"Create": func() error {
-					_, err := repo.Create(ctx, applications.CreateRequest{ProjectID: projectID, Name: "x", AuthorID: 1})
+					_, err := repo.Create(ctx, applications.CreateRequest{ProjectID: projectID, Name: "x", AuthorID: ownership.NewUserID(objectids.UserIDFromTestNumber(1))})
 					return err
 				}(),
 				"Update": func() error {
@@ -348,7 +349,7 @@ func TestApplicationsRepoPostgres_NonNumericProjectIDNeverReachesSQL(t *testing.
 					return err
 				}(),
 				"CreateVersion": func() error {
-					_, err := repo.CreateVersion(ctx, projectID, "1", applications.Version{Name: "v", AuthorID: 1})
+					_, err := repo.CreateVersion(ctx, projectID, "1", applications.Version{Name: "v", AuthorID: objectids.UserIDFromTestNumber(1)})
 					return err
 				}(),
 				"UpdateVersion": func() error {
@@ -544,7 +545,7 @@ func TestApplicationsRepoPostgres_UpdateWritesOnlySuppliedFields(t *testing.T) {
 	seedUser(t, pool, 1, "one@elitea.ai")
 
 	app, err := repo.Create(ctx, applications.CreateRequest{
-		ProjectID: testProjectID, Name: "before", Description: "keep me", Icon: "icon-a", AuthorID: 1,
+		ProjectID: testProjectID, Name: "before", Description: "keep me", Icon: "icon-a", AuthorID: ownership.NewUserID(objectids.UserIDFromTestNumber(1)),
 	})
 	if err != nil {
 		t.Fatalf("create: %v", err)
@@ -691,7 +692,7 @@ func TestApplicationsRepoPostgres_CreateVersionPersistsEveryColumn(t *testing.T)
 
 	created, err := repo.CreateVersion(ctx, testProjectID, app.ID, applications.Version{
 		Name:                 "v2",
-		AuthorID:             3,
+		AuthorID:             objectids.UserIDFromTestNumber(3),
 		AgentType:            "react",
 		Instructions:         "Do the thing.",
 		WelcomeMessage:       "welcome",
@@ -705,8 +706,8 @@ func TestApplicationsRepoPostgres_CreateVersionPersistsEveryColumn(t *testing.T)
 	if created.Status != "draft" {
 		t.Errorf("status = %q, want draft", created.Status)
 	}
-	if created.AuthorID != 3 {
-		t.Errorf("author_id = %d, want 3", created.AuthorID)
+	if created.AuthorID != objectids.UserIDFromTestNumber(3) {
+		t.Errorf("author_id = %s, want 3", created.AuthorID)
 	}
 
 	// Every field must be on the row, not just on the response object.
@@ -734,7 +735,7 @@ func TestApplicationsRepoPostgres_CreateVersionPersistsEveryColumn(t *testing.T)
 	}
 
 	// Defaults when the caller supplies nothing.
-	bare, err := repo.CreateVersion(ctx, testProjectID, app.ID, applications.Version{AuthorID: 3})
+	bare, err := repo.CreateVersion(ctx, testProjectID, app.ID, applications.Version{AuthorID: objectids.UserIDFromTestNumber(3)})
 	if err != nil {
 		t.Fatalf("create bare version: %v", err)
 	}
@@ -886,7 +887,7 @@ func TestApplicationsRepoPostgres_ListVersionsIsNewestFirstAndScopedToTheApplica
 	seedUser(t, pool, 1, "one@elitea.ai")
 
 	app := createTestApplication(t, repo, "many-versions", 1, &applications.Version{Name: "base"})
-	second, err := repo.CreateVersion(ctx, testProjectID, app.ID, applications.Version{Name: "v2", AuthorID: 1})
+	second, err := repo.CreateVersion(ctx, testProjectID, app.ID, applications.Version{Name: "v2", AuthorID: objectids.UserIDFromTestNumber(1)})
 	if err != nil {
 		t.Fatalf("create version: %v", err)
 	}
@@ -942,7 +943,7 @@ func TestApplicationsRepoPostgres_DeleteVersionRemovesOnlyThatVersion(t *testing
 	seedUser(t, pool, 1, "one@elitea.ai")
 
 	app := createTestApplication(t, repo, "prunable", 1, &applications.Version{Name: "base"})
-	extra, err := repo.CreateVersion(ctx, testProjectID, app.ID, applications.Version{Name: "v2", AuthorID: 1})
+	extra, err := repo.CreateVersion(ctx, testProjectID, app.ID, applications.Version{Name: "v2", AuthorID: objectids.UserIDFromTestNumber(1)})
 	if err != nil {
 		t.Fatalf("create version: %v", err)
 	}
@@ -969,7 +970,7 @@ func TestApplicationsRepoPostgres_SetDefaultVersionRoundTripsThroughApplicationM
 	seedUser(t, pool, 1, "one@elitea.ai")
 
 	app := createTestApplication(t, repo, "defaulted", 1, &applications.Version{Name: "base"})
-	second, err := repo.CreateVersion(ctx, testProjectID, app.ID, applications.Version{Name: "v2", AuthorID: 1})
+	second, err := repo.CreateVersion(ctx, testProjectID, app.ID, applications.Version{Name: "v2", AuthorID: objectids.UserIDFromTestNumber(1)})
 	if err != nil {
 		t.Fatalf("create version: %v", err)
 	}
@@ -1058,7 +1059,7 @@ func TestApplicationsRepoPostgres_BatchReplaceVersionRemapsToolsAndOptionallyDel
 
 	app := createTestApplication(t, repo, "remap", 1, &applications.Version{Name: "base"})
 	oldVersion := app.Versions[0]
-	newVersion, err := repo.CreateVersion(ctx, testProjectID, app.ID, applications.Version{Name: "v2", AuthorID: 1})
+	newVersion, err := repo.CreateVersion(ctx, testProjectID, app.ID, applications.Version{Name: "v2", AuthorID: objectids.UserIDFromTestNumber(1)})
 	if err != nil {
 		t.Fatalf("create version: %v", err)
 	}
@@ -1124,7 +1125,7 @@ func TestApplicationsRepoPostgres_WritingTheDerivedVersionConfigIsRejected(t *te
 	for label, cfg := range configs {
 		t.Run(label, func(t *testing.T) {
 			_, err := repo.CreateVersion(ctx, testProjectID, app.ID,
-				applications.Version{Name: "cfg-" + label, AuthorID: 1, Config: cfg})
+				applications.Version{Name: "cfg-" + label, AuthorID: objectids.UserIDFromTestNumber(1), Config: cfg})
 			if err == nil {
 				t.Fatal("CreateVersion silently accepted a derived config field")
 			}
@@ -1138,7 +1139,7 @@ func TestApplicationsRepoPostgres_WritingTheDerivedVersionConfigIsRejected(t *te
 			}
 
 			if _, err := repo.Create(ctx, applications.CreateRequest{
-				ProjectID: testProjectID, Name: "cfg-app-" + label, AuthorID: 1, Config: &cfg,
+				ProjectID: testProjectID, Name: "cfg-app-" + label, AuthorID: ownership.NewUserID(objectids.UserIDFromTestNumber(1)), Config: &cfg,
 			}); err == nil {
 				t.Fatal("Create silently accepted a derived config field")
 			}
@@ -1177,7 +1178,7 @@ func TestApplicationsRepoPostgres_CreateVersionCopiesToolBindingsFromTheSameAppl
 	}
 
 	copied, err := repo.CreateVersion(ctx, testProjectID, app.ID, applications.Version{
-		Name: "with-tools", AuthorID: 1, CopyToolsFromVersionID: mustVersionID(t, app.Versions[0].ID),
+		Name: "with-tools", AuthorID: objectids.UserIDFromTestNumber(1), CopyToolsFromVersionID: mustVersionID(t, app.Versions[0].ID),
 	})
 	if err != nil {
 		t.Fatalf("create version: %v", err)
@@ -1195,7 +1196,7 @@ func TestApplicationsRepoPostgres_CreateVersionCopiesToolBindingsFromTheSameAppl
 
 	// A source of ANOTHER application matches nothing: ownership is the join.
 	foreign, err := repo.CreateVersion(ctx, testProjectID, app.ID, applications.Version{
-		Name: "foreign", AuthorID: 1, CopyToolsFromVersionID: mustVersionID(t, other.Versions[0].ID),
+		Name: "foreign", AuthorID: objectids.UserIDFromTestNumber(1), CopyToolsFromVersionID: mustVersionID(t, other.Versions[0].ID),
 	})
 	if err != nil {
 		t.Fatalf("create version: %v", err)
@@ -1247,7 +1248,7 @@ func TestApplicationsRepoPostgres_CreateVersionCopiesToolsOntoTheProductionMappi
 	}
 
 	copied, err := repo.CreateVersion(ctx, testProjectID, app.ID, applications.Version{
-		Name: "with-tools", AuthorID: 1, CopyToolsFromVersionID: mustVersionID(t, app.Versions[0].ID),
+		Name: "with-tools", AuthorID: objectids.UserIDFromTestNumber(1), CopyToolsFromVersionID: mustVersionID(t, app.Versions[0].ID),
 	})
 	if err != nil {
 		t.Fatalf("create version with copied tools: %v", err)
@@ -1312,7 +1313,7 @@ func TestApplicationsRepoPostgres_CreateVersionRefusesCopiedToolsPastTheNestingL
 	source := mustVersionID(t, pipeline.Versions[0].ID)
 
 	_, err := repo.CreateVersion(ctx, testProjectID, pipeline.ID, applications.Version{
-		Name: "as-agent", AgentType: "openai", Instructions: "orchestrate", AuthorID: 1, CopyToolsFromVersionID: source,
+		Name: "as-agent", AgentType: "openai", Instructions: "orchestrate", AuthorID: objectids.UserIDFromTestNumber(1), CopyToolsFromVersionID: source,
 	})
 	var apiErr *apierr.APIError
 	if !errors.As(err, &apiErr) || apiErr.Status != 400 || apiErr.Code != applicationcomposition.Code {
@@ -1331,7 +1332,7 @@ func TestApplicationsRepoPostgres_CreateVersionRefusesCopiedToolsPastTheNestingL
 	}
 
 	if _, err := repo.CreateVersion(ctx, testProjectID, pipeline.ID, applications.Version{
-		Name: "as-pipeline", AgentType: "pipeline", Instructions: singleLLMPipeline, AuthorID: 1, CopyToolsFromVersionID: source,
+		Name: "as-pipeline", AgentType: "pipeline", Instructions: singleLLMPipeline, AuthorID: objectids.UserIDFromTestNumber(1), CopyToolsFromVersionID: source,
 	}); err != nil {
 		t.Fatalf("a pipeline copy within the limit was refused: %v", err)
 	}

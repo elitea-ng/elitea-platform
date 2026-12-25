@@ -12,7 +12,6 @@ package projectaccess_test
 
 import (
 	"slices"
-	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -69,7 +68,7 @@ VALUES ($1, $2, 'oidc', now() + interval '1 day', 0) RETURNING ref`,
 		t.Fatalf("start the elevation: %v", err)
 	}
 
-	id := strconv.FormatInt(holder, 10)
+	id := holder.String()
 	resolution, err := legacyrbac.NewPostgresResolver(pool).ResolvePermissions(ctx,
 		auth.User{ID: id, UserID: id, CredentialKind: auth.CredentialKindSession, BrowserSessionRef: session},
 		auth.PermissionModeAdministration, "")
@@ -86,7 +85,7 @@ VALUES ($1, $2, 'oidc', now() + interval '1 day', 0) RETURNING ref`,
 	}
 }
 
-func member(t *testing.T, pool *pgxpool.Pool, userID int64) bool {
+func member(t *testing.T, pool *pgxpool.Pool, userID objectids.UserID) bool {
 	t.Helper()
 	var passes bool
 	if err := pool.QueryRow(t.Context(), `SELECT `+projectaccess.Membership(1, 2),
@@ -96,9 +95,9 @@ func member(t *testing.T, pool *pgxpool.Pool, userID int64) bool {
 	return passes
 }
 
-func seedMembershipPerson(t *testing.T, pool *pgxpool.Pool, role string) int64 {
+func seedMembershipPerson(t *testing.T, pool *pgxpool.Pool, role string) objectids.UserID {
 	t.Helper()
-	var id int64
+	var id objectids.UserID
 	if err := pool.QueryRow(t.Context(), `
 INSERT INTO public.auth_core__user (email, name) VALUES ($1, 'R2.1b') RETURNING id`,
 		"r21b-"+uuid.NewString()+"@autotest.local").Scan(&id); err != nil {

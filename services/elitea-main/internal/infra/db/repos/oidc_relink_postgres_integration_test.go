@@ -14,6 +14,8 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 func TestRelinkOIDCIdentity(t *testing.T) {
@@ -88,7 +90,7 @@ WHERE event_type = 'ai.elitea.security.v1.identity.link.changed' AND event->'dat
 
 	t.Run("a plan writes nothing", func(t *testing.T) {
 		plan, err := relink(OIDCRelinkRequest{User: "recreated@example.com", NewSubject: "new-sub"})
-		if err != nil || plan.UserID != 910001 || plan.Remove != "old-sub" || plan.Add != "new-sub" || plan.Applied {
+		if err != nil || plan.UserID != objectids.UserIDFromTestNumber(910001) || plan.Remove != "old-sub" || plan.Add != "new-sub" || plan.Applied {
 			t.Fatalf("plan = %+v, err = %v", plan, err)
 		}
 		if got := links(910001); got != "oidc:old-sub" {

@@ -29,7 +29,7 @@ func TestApprovalRejectedSignal(t *testing.T) {
 		t.Fatal("no signal")
 	}
 	if in.Type != TypeApprovalRejected || in.Disposition != DispositionRejected || in.ProjectID != objectids.ProjectIDFromTestNumber(uint64(4)) ||
-		in.Actor != (InputActor{Type: "user", UserID: 42, Role: "subject"}) || in.ExecutionID != "exec-1" || in.Origin != OriginServer {
+		in.Actor != (InputActor{Type: "user", UserID: objectids.UserIDFromTestNumber(42), Role: "subject"}) || in.ExecutionID != "exec-1" || in.Origin != OriginServer {
 		t.Fatalf("signal = %+v", in)
 	}
 	want := []string{"path:root", "trigger_origin:schedule", "guardrail:sensitive_tool", "tool:delete_rows", "toolkit:crm"}
@@ -103,12 +103,12 @@ func TestSuspensionSignal(t *testing.T) {
 		t.Fatalf("labels = %v", start.Labels)
 	}
 	assertNoPlanted(t, start)
-	end, _ := DeriveSuspensionSignal(safety.SuspensionChange{Phase: safety.SuspensionEnd, Suspension: agent, ActorID: 8})
-	if end.Disposition != DispositionObserved || end.Actor.UserID != 8 || end.EventID == start.EventID {
+	end, _ := DeriveSuspensionSignal(safety.SuspensionChange{Phase: safety.SuspensionEnd, Suspension: agent, ActorID: objectids.UserIDFromTestNumber(8)})
+	if end.Disposition != DispositionObserved || end.Actor.UserID != objectids.UserIDFromTestNumber(8) || end.EventID == start.EventID {
 		t.Fatalf("end = %+v", end)
 	}
 	toolkit := safety.Suspension{ID: 6, Target: safety.Target{Scope: safety.ScopeToolkitType, ToolkitType: "github"}, Source: safety.SourceManual}
-	if in, _ := DeriveSuspensionSignal(safety.SuspensionChange{Phase: safety.SuspensionStart, Suspension: toolkit, ActorID: 7}); in.ProjectID != objectids.ProjectIDFromTestNumber(uint64(0)) || in.Target != nil || in.Actor.UserID != 7 {
+	if in, _ := DeriveSuspensionSignal(safety.SuspensionChange{Phase: safety.SuspensionStart, Suspension: toolkit, ActorID: objectids.UserIDFromTestNumber(7)}); in.ProjectID != objectids.ProjectIDFromTestNumber(uint64(0)) || in.Target != nil || in.Actor.UserID != objectids.UserIDFromTestNumber(7) {
 		t.Fatalf("toolkit scope = %+v", in)
 	}
 }

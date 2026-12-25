@@ -12,7 +12,7 @@ import (
 )
 
 func TestArtifactRetentionNotificationRepositoryResolvesProjectOwner(t *testing.T) {
-	queries := &artifactRetentionNotificationQueriesStub{ownerID: 42}
+	queries := &artifactRetentionNotificationQueriesStub{ownerID: objectids.UserIDFromTestNumber(42)}
 	repository, err := newArtifactRetentionNotificationRepository(queries)
 	if err != nil {
 		t.Fatal(err)
@@ -21,8 +21,8 @@ func TestArtifactRetentionNotificationRepositoryResolvesProjectOwner(t *testing.
 	if err != nil {
 		t.Fatal(err)
 	}
-	if ownerID != 42 {
-		t.Fatalf("ownerID = %d, want 42", ownerID)
+	if ownerID != objectids.UserIDFromTestNumber(42) {
+		t.Fatalf("ownerID = %s, want 42", ownerID)
 	}
 	if queries.getOwnerCalls != 1 || queries.getOwnerArg != objectids.ProjectIDFromTestNumber(7) {
 		t.Fatalf("calls=%d arg=%s", queries.getOwnerCalls, queries.getOwnerArg)
@@ -47,10 +47,10 @@ func TestArtifactRetentionNotificationRepositoryInsertsExpectedShape(t *testing.
 		t.Fatal(err)
 	}
 	expiresAt := time.Date(2026, 8, 5, 0, 0, 0, 0, time.UTC)
-	if err := repository.NotifyBucketExpiring(context.Background(), objectids.ProjectIDFromTestNumber(7), 42, 99, expiresAt); err != nil {
+	if err := repository.NotifyBucketExpiring(context.Background(), objectids.ProjectIDFromTestNumber(7), objectids.UserIDFromTestNumber(42), 99, expiresAt); err != nil {
 		t.Fatal(err)
 	}
-	if queries.insertCalls != 1 || queries.insertArg.ProjectID == nil || *queries.insertArg.ProjectID != objectids.ProjectIDFromTestNumber(7) || queries.insertArg.UserID != 42 {
+	if queries.insertCalls != 1 || queries.insertArg.ProjectID == nil || *queries.insertArg.ProjectID != objectids.ProjectIDFromTestNumber(7) || queries.insertArg.UserID != objectids.UserIDFromTestNumber(42) {
 		t.Fatalf("calls=%d arg=%+v", queries.insertCalls, queries.insertArg)
 	}
 	var metadata map[string]any
@@ -104,7 +104,7 @@ func TestArtifactRetentionNotificationUUIDStableWithinCycleDistinctAcrossCycles(
 type artifactRetentionNotificationQueriesStub struct {
 	getOwnerCalls int
 	getOwnerArg   objectids.ProjectID
-	ownerID       int32
+	ownerID       objectids.UserID
 
 	insertCalls int
 	insertArg   sqlcgen.InsertArtifactBucketExpiryNotificationParams
@@ -116,7 +116,7 @@ type artifactRetentionNotificationQueriesStub struct {
 func (stub *artifactRetentionNotificationQueriesStub) GetArtifactBucketOwningProjectUserID(
 	_ context.Context,
 	id objectids.ProjectID,
-) (int32, error) {
+) (objectids.UserID, error) {
 	stub.getOwnerCalls++
 	stub.getOwnerArg = id
 	return stub.ownerID, stub.err

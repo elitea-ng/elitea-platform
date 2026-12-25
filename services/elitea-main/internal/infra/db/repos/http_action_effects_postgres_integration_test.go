@@ -17,6 +17,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	app "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/httpaction"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -27,8 +28,10 @@ const (
 	httpWorldClaim     = "00000000000000000000000000000011"
 	httpWorldClaim2    = "00000000000000000000000000000012"
 	httpWorldConfig    = int32(77)
-	httpWorldActor     = int64(11)
+	
 )
+
+var httpWorldActor = objectids.UserIDFromTestNumber(11)
 
 type httpWorld struct {
 	*effectsWorld

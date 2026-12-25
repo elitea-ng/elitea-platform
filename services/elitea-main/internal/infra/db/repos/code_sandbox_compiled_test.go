@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	runtimev1 "github.com/elitea-ng/elitea-platform/libs/proto/gen/go/elitea/runtime/v1"
 	code "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/codesandbox"
 	scope "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/executionchildscope"
@@ -81,11 +82,11 @@ func newOriginalCompiledCodeFixture(t *testing.T) originalCompiledCodeFixture {
 	configuration := []byte(`{"id":"run","type":"code","language":"rust","code":{"type":"fixed","value":"fn main(){}"},"input":[],"output":["answer"],"structured_output":false,"debug":false,"platform_client":true,"transition":"END"}`)
 	f.prepared = []byte(`{"revision":1,"language":"rust","source":"fn main(){}","input":{"count":7,"input":"start"},"image_digest":"sha256:` + strings.Repeat("9", 64) + `","policy_revision":"cargo-broker-execute-v1","timeout_seconds":10}`)
 	sourceVersion, _ := json.Marshal(map[string]any{"instructions": instructions, "agent_type": "pipeline"})
-	wire, err := scope.NewSourceWire(g7Project(7), 11, g7App(17), g7Version(19), sourceVersion)
+	wire, err := scope.NewSourceWire(g7Project(7), objectids.UserIDFromTestNumber(11), g7App(17), g7Version(19), sourceVersion)
 	if err != nil {
 		t.Fatal(err)
 	}
-	f.source, err = scope.DecodeSourceWire(wire.CanonicalBytes(), sourceVersion, wire.Reference(), g7Project(7), 11)
+	f.source, err = scope.DecodeSourceWire(wire.CanonicalBytes(), sourceVersion, wire.Reference(), g7Project(7), objectids.UserIDFromTestNumber(11))
 	if err != nil {
 		t.Fatal(err)
 	}

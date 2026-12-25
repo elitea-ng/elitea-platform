@@ -4,6 +4,7 @@ package plans_test
 // 3823): the MCP endpoint, the plan store and the state rows over PostgreSQL.
 
 import (
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -46,7 +47,7 @@ func (h *harness) endpoint() *endpoint {
 	on := func(context.Context) bool { return true }
 	runner := steprunner.New(steprunner.Config{
 		Resolver: legacyrbac.NewPostgresResolver(h.pool), Audit: h.audit,
-		Elevation:    func(context.Context, int64, time.Time) (bool, error) { return h.elevated.Load(), nil },
+		Elevation:    func(context.Context, objectids.UserID, time.Time) (bool, error) { return h.elevated.Load(), nil },
 		ReadsPerHour: func(context.Context) int { return 600 },
 	})
 	tools, err := adminmcp.NewTools(adminmcp.PlanVerbTools(adminmcp.PlanDeps{

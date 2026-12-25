@@ -188,7 +188,7 @@ func TestDelegationMigrationDoesNotReproposeARejectedLegacyEdge(t *testing.T) {
 		t.Fatal(err)
 	}
 	grant := edgeRows(t, store)[[2]objectids.ApplicationID{na(32), na(31)}]
-	if _, err := store.Revoke(ctx, pn(1), grant.ID, 9); err != nil {
+	if _, err := store.Revoke(ctx, pn(1), grant.ID, objectids.UserIDFromTestNumber(9)); err != nil {
 		t.Fatal(err)
 	}
 	report, err := edges.ScanAll(ctx)
@@ -216,17 +216,17 @@ func TestDelegationScanFindsAnEdgeWithNoActiveGrant(t *testing.T) {
 	}
 	// 36 is a pipeline created AFTER the upgrade: its YAML defines the edge.
 	edgeCaller(t, pool, na(36), nv(46), tn(56), "pipeline", edgePipelineYAML, "spec")
-	result, err := edges.Run(ctx, pn(1), DelegationEdgeOptions{Origin: dg.OriginAttach, Actor: 9})
+	result, err := edges.Run(ctx, pn(1), DelegationEdgeOptions{Origin: dg.OriginAttach, Actor: objectids.UserIDFromTestNumber(9)})
 	if err != nil || result.Created != 1 || result.Contained != 1 {
 		t.Fatalf("sync: %+v %v", result, err)
 	}
 	grant := edgeRows(t, store)[[2]objectids.ApplicationID{na(36), na(31)}]
 	if grant.State != dg.StatePending || grant.Legacy || grant.Origin != dg.OriginAttach || grant.Edge.Kind != dg.EdgePipelineNode ||
-		grant.ProposedBy == nil || *grant.ProposedBy != 9 {
+		grant.ProposedBy == nil || *grant.ProposedBy != objectids.UserIDFromTestNumber(9) {
 		t.Fatalf("a YAML edge created after the upgrade: %+v", grant)
 	}
 	// The sync is idempotent too.
-	if again, err := edges.Run(ctx, pn(1), DelegationEdgeOptions{Origin: dg.OriginAttach, Actor: 9}); err != nil || again.Created != 0 {
+	if again, err := edges.Run(ctx, pn(1), DelegationEdgeOptions{Origin: dg.OriginAttach, Actor: objectids.UserIDFromTestNumber(9)}); err != nil || again.Created != 0 {
 		t.Fatalf("sync again: %+v %v", again, err)
 	}
 	// And a sync names its proposer.
@@ -257,7 +257,7 @@ func TestDelegationMigrationRespectsTheGovernedProfile(t *testing.T) {
 	for caller, grant := range map[objectids.ApplicationID]dg.Grant{
 		na(32): edgeRows(t, store)[[2]objectids.ApplicationID{na(32), na(31)}], na(34): edgeRows(t, store)[[2]objectids.ApplicationID{na(34), na(31)}], na(35): edgeRows(t, store)[[2]objectids.ApplicationID{na(35), na(31)}],
 	} {
-		if !grant.Governed || grant.State != dg.StatePending || !grant.Legacy || grant.ProposedBy == nil || *grant.ProposedBy != 12 || grant.ApprovedBy != nil {
+		if !grant.Governed || grant.State != dg.StatePending || !grant.Legacy || grant.ProposedBy == nil || *grant.ProposedBy != objectids.UserIDFromTestNumber(12) || grant.ApprovedBy != nil {
 			t.Fatalf("caller %s: %+v, want a pending governed legacy grant proposed by 12", caller, grant)
 		}
 		change, found, err := lifecycle.DelegationChangeForGrant(ctx, pn(1), grant.ID)
@@ -267,7 +267,7 @@ func TestDelegationMigrationRespectsTheGovernedProfile(t *testing.T) {
 	}
 	// The maker (12) cannot approve it; the table says so too.
 	grant := edgeRows(t, store)[[2]objectids.ApplicationID{na(32), na(31)}]
-	if _, err := store.Approve(ctx, pn(1), grant.ID, 12, nil, holdsFixtureToolkit); err == nil {
+	if _, err := store.Approve(ctx, pn(1), grant.ID, objectids.UserIDFromTestNumber(12), nil, holdsFixtureToolkit); err == nil {
 		t.Fatal("the proposer approved a governed grant")
 	}
 	if n := approvedCount(t, pool); n != 0 {
@@ -297,7 +297,7 @@ func TestDelegationReviewQueueCountsPendingAndStalePerProject(t *testing.T) {
 	}
 	// Approving one clears it from the queue.
 	grant := edgeRows(t, store)[[2]objectids.ApplicationID{na(32), na(31)}]
-	if _, err := store.Approve(ctx, pn(1), grant.ID, 8, nil, holdsFixtureToolkit); err != nil {
+	if _, err := store.Approve(ctx, pn(1), grant.ID, objectids.UserIDFromTestNumber(8), nil, holdsFixtureToolkit); err != nil {
 		t.Fatal(err)
 	}
 	queue, err = store.ReviewQueue(ctx)

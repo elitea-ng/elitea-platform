@@ -47,7 +47,7 @@ func severityOf(t *testing.T, in Input) Severity {
 func TestDeriveBreakGlassSignals(t *testing.T) {
 	started := func(path string) securityaudit.SecurityEvent {
 		return elevationEvent(securityaudit.ElevationStarted, securityaudit.ElevationChange{
-			ElevationID: testElevationID, UserID: 9, Level: "super_admin", Path: path, ReasonCode: "incident",
+			ElevationID: testElevationID, UserID: objectids.UserIDFromTestNumber(9), Level: "super_admin", Path: path, ReasonCode: "incident",
 		})
 	}
 	cases := []struct {
@@ -66,15 +66,15 @@ func TestDeriveBreakGlassSignals(t *testing.T) {
 		{"sealed activation", started("sealed"), TypeBreakGlassActivated, RatingDefault, SeverityCritical,
 			[]string{LabelPath + "sealed", LabelApprover + "none"}, nil},
 		{"denied request", elevationEvent(securityaudit.ElevationDenied, securityaudit.ElevationChange{
-			ElevationID: testElevationID, UserID: 9, Level: "admin", Path: "approved",
+			ElevationID: testElevationID, UserID: objectids.UserIDFromTestNumber(9), Level: "admin", Path: "approved",
 		}, "denial_reason:not_justified"), TypeBreakGlassRefused, RatingDefault, SeverityHigh,
 			[]string{LabelCause + CauseDenied, LabelDenialReason + "not_justified", LabelElevation + testElevationID}, nil},
 		{"move to unreviewed_no_reviewer", elevationEvent(securityaudit.ElevationUnreviewed, securityaudit.ElevationChange{
-			ElevationID: testElevationID, UserID: 9, Level: "admin", Path: "self", Source: securityaudit.ElevationSourceSystem,
+			ElevationID: testElevationID, UserID: objectids.UserIDFromTestNumber(9), Level: "admin", Path: "self", Source: securityaudit.ElevationSourceSystem,
 		}), TypeBreakGlassReviewOverdue, RatingTerminal, SeverityCritical,
 			[]string{LabelRating + RatingTerminal, LabelElevation + testElevationID, LabelSource + "system"}, nil},
 		{"Form sign-in of an administrator", elevationEvent(securityaudit.ElevationLocalAdminSignin, securityaudit.ElevationChange{
-			UserID: 9,
+			UserID: objectids.UserIDFromTestNumber(9),
 		}), TypeAdminLocalSignin, RatingDefault, SeverityHigh, []string{LabelRating + RatingDefault}, nil},
 		{"refused sealed sign-in", sealedRefusalEvent("verifier_mismatch", strings.Repeat("a", 32), testElevationID),
 			TypeBreakGlassRefused, RatingDefault, SeverityHigh,
@@ -122,7 +122,7 @@ func TestDeriveBreakGlassSignals(t *testing.T) {
 // client digest only as its client key.
 func TestBreakGlassSignalsCarryNoCallerText(t *testing.T) {
 	in, _ := DeriveSignal(elevationEvent(securityaudit.ElevationStarted, securityaudit.ElevationChange{
-		ElevationID: testElevationID, UserID: 9, Level: "admin", Path: "self", ReasonCode: "incident",
+		ElevationID: testElevationID, UserID: objectids.UserIDFromTestNumber(9), Level: "admin", Path: "self", ReasonCode: "incident",
 	}))
 	for _, label := range in.Labels {
 		if strings.Contains(label, "incident") {
@@ -131,7 +131,7 @@ func TestBreakGlassSignalsCarryNoCallerText(t *testing.T) {
 	}
 	client := strings.Repeat("b", 32)
 	in, _ = DeriveSignal(sealedRefusalEvent("malformed", client, ""))
-	if in.Actor.Type != "unknown" || in.Actor.UserID != 0 || in.ClientKey != client || in.AccountIdentifier != "" {
+	if in.Actor.Type != "unknown" || !in.Actor.UserID.IsZero() || in.ClientKey != client || in.AccountIdentifier != "" {
 		t.Fatalf("refused sign-in %+v", in)
 	}
 	for _, label := range in.Labels {
@@ -161,7 +161,7 @@ func TestARefusalWithoutAClientDigestIsStillRaised(t *testing.T) {
 func TestApproverNoneOnlyForThePathsWithoutAnApprover(t *testing.T) {
 	for path, want := range map[string]bool{"approved": false, "self": true, "sealed": true, "": false, "future": false} {
 		in, _ := DeriveSignal(elevationEvent(securityaudit.ElevationStarted, securityaudit.ElevationChange{
-			ElevationID: testElevationID, UserID: 9, Path: path,
+			ElevationID: testElevationID, UserID: objectids.UserIDFromTestNumber(9), Path: path,
 		}))
 		if got := slices.Contains(in.Labels, LabelApprover+"none"); got != want {
 			t.Errorf("path %q: approver:none %v, want %v", path, got, want)
@@ -171,11 +171,11 @@ func TestApproverNoneOnlyForThePathsWithoutAnApprover(t *testing.T) {
 
 func TestDeriveBreakGlassSignalGivesNone(t *testing.T) {
 	for name, e := range map[string]securityaudit.SecurityEvent{
-		"requested": elevationEvent(securityaudit.ElevationRequested, securityaudit.ElevationChange{ElevationID: testElevationID, UserID: 9}),
-		"approved":  elevationEvent(securityaudit.ElevationApproved, securityaudit.ElevationChange{ElevationID: testElevationID, UserID: 9}),
-		"ended":     elevationEvent(securityaudit.ElevationEnded, securityaudit.ElevationChange{ElevationID: testElevationID, UserID: 9, EndReason: "holder"}),
+		"requested": elevationEvent(securityaudit.ElevationRequested, securityaudit.ElevationChange{ElevationID: testElevationID, UserID: objectids.UserIDFromTestNumber(9)}),
+		"approved":  elevationEvent(securityaudit.ElevationApproved, securityaudit.ElevationChange{ElevationID: testElevationID, UserID: objectids.UserIDFromTestNumber(9)}),
+		"ended":     elevationEvent(securityaudit.ElevationEnded, securityaudit.ElevationChange{ElevationID: testElevationID, UserID: objectids.UserIDFromTestNumber(9), EndReason: "holder"}),
 		"credential used (the started event raises the activation)": elevationEvent(securityaudit.ElevationCredentialUsed,
-			securityaudit.ElevationChange{UserID: 9, CredentialID: testElevationID, Path: "sealed"}),
+			securityaudit.ElevationChange{UserID: objectids.UserIDFromTestNumber(9), CredentialID: testElevationID, Path: "sealed"}),
 		"another decision": {Type: securityaudit.TypeDecision, Action: "authz.check", Effect: securityaudit.EffectDeny,
 			Reasons: []string{"client:" + strings.Repeat("a", 32)}},
 		"a Form sign-in that names nobody": elevationEvent(securityaudit.ElevationLocalAdminSignin, securityaudit.ElevationChange{}),
@@ -205,7 +205,7 @@ func TestObservesOnlyTheRefusedSealedSignInAmongDecisions(t *testing.T) {
 }
 
 func TestBreakGlassSignalIDsAreStable(t *testing.T) {
-	e := elevationEvent(securityaudit.ElevationStarted, securityaudit.ElevationChange{ElevationID: testElevationID, UserID: 9, Path: "self"})
+	e := elevationEvent(securityaudit.ElevationStarted, securityaudit.ElevationChange{ElevationID: testElevationID, UserID: objectids.UserIDFromTestNumber(9), Path: "self"})
 	a, _ := DeriveSignal(e)
 	b, _ := DeriveSignal(e)
 	if a.EventID != b.EventID || a.EventID == testAuditEventID {
@@ -223,7 +223,7 @@ func TestReviewOverdueRaiseIDIsPerElevationPerDay(t *testing.T) {
 	id := uuid.MustParse(testElevationID)
 	at := time.Date(2026, 12, 3, 1, 0, 0, 0, time.UTC)
 	raise := func(at time.Time) Input {
-		return DeriveReviewOverdue(ReviewOverdue{ElevationID: id, UserID: 9, Level: "admin", Path: "sealed", At: at})
+		return DeriveReviewOverdue(ReviewOverdue{ElevationID: id, UserID: objectids.UserIDFromTestNumber(9), Level: "admin", Path: "sealed", At: at})
 	}
 	first := raise(at)
 	if first.Type != TypeBreakGlassReviewOverdue || first.AttributeValue != RatingDefault || severityOf(t, first) != SeverityHigh {
@@ -238,7 +238,7 @@ func TestReviewOverdueRaiseIDIsPerElevationPerDay(t *testing.T) {
 	if raise(at.Add(23*time.Hour)).EventID == first.EventID {
 		t.Fatal("the next day's raise reuses the id")
 	}
-	other := DeriveReviewOverdue(ReviewOverdue{ElevationID: uuid.New(), UserID: 9, At: at})
+	other := DeriveReviewOverdue(ReviewOverdue{ElevationID: uuid.New(), UserID: objectids.UserIDFromTestNumber(9), At: at})
 	if other.EventID == first.EventID {
 		t.Fatal("two elevations share an id")
 	}

@@ -25,7 +25,7 @@ func TestCurrentConfigurationsMaterializerPassesLeftOutToolkitThrough(t *testing
 	if err != nil {
 		t.Fatal(err)
 	}
-	materialized, err := materializer.MaterializeCurrentApplicationVersion(context.Background(), objectids.ProjectIDFromTestNumber(1), 7, objectids.ApplicationIDFromTestNumber(31), objectids.ApplicationVersionIDFromTestNumber(41), source)
+	materialized, err := materializer.MaterializeCurrentApplicationVersion(context.Background(), objectids.ProjectIDFromTestNumber(1), objectids.UserIDFromTestNumber(7), objectids.ApplicationIDFromTestNumber(31), objectids.ApplicationVersionIDFromTestNumber(41), source)
 	if err != nil {
 		t.Fatalf("MaterializeCurrentApplicationVersion: %v", err)
 	}

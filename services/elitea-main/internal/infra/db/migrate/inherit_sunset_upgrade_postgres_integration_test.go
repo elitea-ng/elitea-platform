@@ -25,6 +25,7 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/migrate"
 	bootstrapschema "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/migrations"
 	platformmigrations "github.com/elitea-ng/elitea-platform/services/elitea-main/migrations"
@@ -62,7 +63,7 @@ func writeAccess(t *testing.T, pool *pgxpool.Pool, tokenID int32, access string,
 }
 
 type inheritFixture struct {
-	administrator int32
+	administrator objectids.UserID
 	inherit       int32
 	inheritTwo    int32
 	scoped        int32

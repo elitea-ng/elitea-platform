@@ -95,7 +95,7 @@ func newStore(t *testing.T, pool *pgxpool.Pool) *Store {
 	return store
 }
 
-var admin = Actor{UserID: 7}
+var admin = Actor{UserID: objectids.UserIDFromTestNumber(7)}
 
 func secretPtr(s string) *string { return &s }
 

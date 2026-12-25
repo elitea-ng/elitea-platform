@@ -809,7 +809,7 @@ func TestAGroupChangeAddsAndRemovesTheAdministrationRoleWithHistory(t *testing.T
 		SELECT array_agg(COALESCE(event->'data'->'access'->>'locked_roles', 'none') ORDER BY seq)
 		  FROM elitea_runtime.security_audit_outbox
 		 WHERE event_type = 'ai.elitea.security.v1.admin.access.changed'
-		   AND event->>'subject' = $1`, fmt.Sprintf("user/%d", alice)).Scan(&locked))
+		   AND event->>'subject' = $1`, fmt.Sprintf("user/%s", alice)).Scan(&locked))
 	require.Equal(t, []string{`["llm_manager"]`, `["llm_manager"]`}, locked)
 }
 
@@ -981,7 +981,7 @@ func accessEvents(t *testing.T, pool *pgxpool.Pool, userID objectids.UserID) int
 		SELECT count(*) FROM elitea_runtime.security_audit_outbox
 		 WHERE event_type = 'ai.elitea.security.v1.admin.access.changed'
 		   AND event::text LIKE '%"source": "scim"%'
-		   AND event::text LIKE '%' || $1 || '%'`, fmt.Sprintf(`"user/%d"`, userID)).Scan(&count))
+		   AND event::text LIKE '%' || $1 || '%'`, fmt.Sprintf(`"user/%s"`, userID)).Scan(&count))
 	return count
 }
 

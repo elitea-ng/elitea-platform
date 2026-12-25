@@ -96,7 +96,7 @@ func hasLabel(s storedSignal, label string) bool {
 	return false
 }
 
-func roleAssignment(actor int64, roles []string, elevation string) securityaudit.AdminAccessChanged {
+func roleAssignment(actor objectids.UserID, roles []string, elevation string) securityaudit.AdminAccessChanged {
 	return securityaudit.AdminAccessChanged{
 		ActorUserID: actor, SubjectType: "user", SubjectID: "9",
 		Change: securityaudit.AccessChange{
@@ -106,7 +106,7 @@ func roleAssignment(actor int64, roles []string, elevation string) securityaudit
 	}
 }
 
-func membership(actor, project int64, facts securityaudit.MembershipFacts, elevation string) securityaudit.AdminAccessChanged {
+func membership(actor objectids.UserID, project int64, facts securityaudit.MembershipFacts, elevation string) securityaudit.AdminAccessChanged {
 	return securityaudit.AdminAccessChanged{
 		ActorUserID: actor, SubjectType: "user", SubjectID: "9", TenantProjectID: objectids.V4FromTestNumber[objectids.ProjectID](uint64(project)),
 		Change: securityaudit.AccessChange{
@@ -115,7 +115,7 @@ func membership(actor, project int64, facts securityaudit.MembershipFacts, eleva
 	}
 }
 
-func providerRoute(actor int64, elevation string) securityaudit.AdminAccessChanged {
+func providerRoute(actor objectids.UserID, elevation string) securityaudit.AdminAccessChanged {
 	return securityaudit.AdminAccessChanged{
 		ActorUserID: actor, SubjectType: "global_provider", SubjectID: "5",
 		Change: securityaudit.AccessChange{
@@ -124,7 +124,7 @@ func providerRoute(actor int64, elevation string) securityaudit.AdminAccessChang
 	}
 }
 
-func reidentifyAdded(actor int64, elevation string) securityaudit.AdminAccessChanged {
+func reidentifyAdded(actor objectids.UserID, elevation string) securityaudit.AdminAccessChanged {
 	return securityaudit.AdminAccessChanged{
 		ActorUserID: actor, SubjectType: "role", SubjectID: "administration:investigators",
 		Change: securityaudit.AccessChange{
@@ -138,7 +138,7 @@ func reidentifyAdded(actor int64, elevation string) securityaudit.AdminAccessCha
 func TestAssigningAdminGivesOneHighSignalThatNamesTheAuditEvent(t *testing.T) {
 	pool := newLedgerPool(t, 4)
 	installTestProducer(t)
-	id := appendAccessChange(t, pool, roleAssignment(7, []string{"admin"}, ""))
+	id := appendAccessChange(t, pool, roleAssignment(objectids.UserIDFromTestNumber(7), []string{"admin"}, ""))
 	got := adminSignals(t, pool)
 	if len(got) != 1 {
 		t.Fatalf("%d signals, want 1", len(got))
@@ -156,7 +156,7 @@ func TestCentralMembershipSignals(t *testing.T) {
 	pool := newLedgerPool(t, 4)
 	installTestProducer(t)
 
-	appendAccessChange(t, pool, membership(7, 42, securityaudit.MembershipFacts{}, ""))
+	appendAccessChange(t, pool, membership(objectids.UserIDFromTestNumber(7), 42, securityaudit.MembershipFacts{}, ""))
 	got := adminSignals(t, pool)
 	if len(got) != 1 || got[0].Type != TypeAdminMembershipGranted || got[0].Severity != SeverityMedium || got[0].ProjectID != 42 {
 		t.Fatalf("a non-member adding a person with no administration role: %+v", got)
@@ -166,7 +166,7 @@ func TestCentralMembershipSignals(t *testing.T) {
 	var member string
 	if err := pgx.BeginFunc(context.Background(), pool, func(tx pgx.Tx) error {
 		var err error
-		member, err = SurrogateFor(context.Background(), tx, 9)
+		member, err = SurrogateFor(context.Background(), tx, objectids.UserIDFromTestNumber(9))
 		return err
 	}); err != nil {
 		t.Fatal(err)
@@ -175,13 +175,13 @@ func TestCentralMembershipSignals(t *testing.T) {
 		t.Fatalf("membership target %+v, want the member's surrogate", tg)
 	}
 
-	appendAccessChange(t, pool, membership(7, 42, securityaudit.MembershipFacts{MemberHoldsAdminRole: true}, ""))
+	appendAccessChange(t, pool, membership(objectids.UserIDFromTestNumber(7), 42, securityaudit.MembershipFacts{MemberHoldsAdminRole: true}, ""))
 	got = adminSignals(t, pool)
 	if len(got) != 2 || got[1].Severity != SeverityHigh {
 		t.Fatalf("adding a holder of an administration role: %+v", got)
 	}
 
-	appendAccessChange(t, pool, membership(7, 42, securityaudit.MembershipFacts{ActorIsMember: true, MemberHoldsAdminRole: true}, ""))
+	appendAccessChange(t, pool, membership(objectids.UserIDFromTestNumber(7), 42, securityaudit.MembershipFacts{ActorIsMember: true, MemberHoldsAdminRole: true}, ""))
 	if got = adminSignals(t, pool); len(got) != 2 {
 		t.Fatalf("a member of the project adding someone gave a signal: %+v", got)
 	}
@@ -193,7 +193,7 @@ func TestCentralMembershipSignals(t *testing.T) {
 func TestProviderRouteChangeGivesOneSignal(t *testing.T) {
 	pool := newLedgerPool(t, 4)
 	installTestProducer(t)
-	appendAccessChange(t, pool, providerRoute(7, ""))
+	appendAccessChange(t, pool, providerRoute(objectids.UserIDFromTestNumber(7), ""))
 	got := adminSignals(t, pool)
 	if len(got) != 1 || got[0].Type != TypeLLMRouteChanged || got[0].Severity != SeverityHigh || got[0].ProjectID != 0 {
 		t.Fatalf("signals %+v", got)
@@ -203,7 +203,7 @@ func TestProviderRouteChangeGivesOneSignal(t *testing.T) {
 func TestAddingReidentifyToACustomRoleIsHigh(t *testing.T) {
 	pool := newLedgerPool(t, 4)
 	installTestProducer(t)
-	appendAccessChange(t, pool, reidentifyAdded(7, ""))
+	appendAccessChange(t, pool, reidentifyAdded(objectids.UserIDFromTestNumber(7), ""))
 	got := adminSignals(t, pool)
 	if len(got) != 1 || got[0].Type != TypeAdminRoleChanged || got[0].Severity != SeverityHigh {
 		t.Fatalf("signals %+v", got)
@@ -214,10 +214,10 @@ func TestChangesUnderAnElevationAreCritical(t *testing.T) {
 	pool := newLedgerPool(t, 4)
 	installTestProducer(t)
 	const elevation = "0193a3f1-0000-7000-8000-000000000001"
-	appendAccessChange(t, pool, roleAssignment(7, []string{"helpdesk"}, elevation))
-	appendAccessChange(t, pool, membership(7, 42, securityaudit.MembershipFacts{}, elevation))
-	appendAccessChange(t, pool, providerRoute(7, elevation))
-	appendAccessChange(t, pool, reidentifyAdded(7, elevation))
+	appendAccessChange(t, pool, roleAssignment(objectids.UserIDFromTestNumber(7), []string{"helpdesk"}, elevation))
+	appendAccessChange(t, pool, membership(objectids.UserIDFromTestNumber(7), 42, securityaudit.MembershipFacts{}, elevation))
+	appendAccessChange(t, pool, providerRoute(objectids.UserIDFromTestNumber(7), elevation))
+	appendAccessChange(t, pool, reidentifyAdded(objectids.UserIDFromTestNumber(7), elevation))
 	got := adminSignals(t, pool)
 	if len(got) != 4 {
 		t.Fatalf("%d signals, want 4", len(got))
@@ -268,7 +268,7 @@ func TestAProducerFailureNeverFailsTheAdminChange(t *testing.T) {
 			// The change and its event share the transaction; a row written
 			// after the append must commit too, so the transaction is usable.
 			if err := pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
-				if err := appender.Append(ctx, tx, securityaudit.NewAdminAccessChanged(roleAssignment(7, []string{"admin"}, ""))); err != nil {
+				if err := appender.Append(ctx, tx, securityaudit.NewAdminAccessChanged(roleAssignment(objectids.UserIDFromTestNumber(7), []string{"admin"}, ""))); err != nil {
 					return err
 				}
 				_, err := tx.Exec(ctx, `CREATE TABLE public.r16_after_append (id int)`)
@@ -301,7 +301,7 @@ func TestARolledBackChangeLeavesNoSignal(t *testing.T) {
 	ctx := context.Background()
 	rollback := errors.New("rollback")
 	err = pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
-		if err := appender.Append(ctx, tx, securityaudit.NewAdminAccessChanged(providerRoute(7, ""))); err != nil {
+		if err := appender.Append(ctx, tx, securityaudit.NewAdminAccessChanged(providerRoute(objectids.UserIDFromTestNumber(7), ""))); err != nil {
 			return err
 		}
 		return rollback
@@ -323,7 +323,7 @@ func TestAnObserverSeesOnlyTheTypesItNamed(t *testing.T) {
 		seen = append(seen, e.Type)
 		return nil
 	}, securityaudit.TypeAdminAccessChanged))
-	appendAccessChange(t, pool, providerRoute(7, ""))
+	appendAccessChange(t, pool, providerRoute(objectids.UserIDFromTestNumber(7), ""))
 	appender, err := securityaudit.NewPostgresAppender("elitea-main/test")
 	if err != nil {
 		t.Fatal(err)
@@ -348,7 +348,7 @@ func TestAnObserverPanicIsLogged(t *testing.T) {
 	t.Cleanup(securityaudit.InstallAppendObserver(func(context.Context, pgx.Tx, securityaudit.SecurityEvent) error {
 		panic("producer bug")
 	}, securityaudit.TypeAdminAccessChanged))
-	id := appendAccessChange(t, pool, providerRoute(7, ""))
+	id := appendAccessChange(t, pool, providerRoute(objectids.UserIDFromTestNumber(7), ""))
 	if got := out.String(); !strings.Contains(got, "append observer failed") || !strings.Contains(got, "panicked") || !strings.Contains(got, id) {
 		t.Fatalf("log %q does not report the panic of event %s", got, id)
 	}

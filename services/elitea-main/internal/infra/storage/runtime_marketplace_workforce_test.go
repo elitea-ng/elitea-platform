@@ -38,7 +38,7 @@ func marketplaceService(t *testing.T, sink *fakeMarketplaceSink) *RuntimeMarketp
 }
 
 func managerRun() ProposeDismissalRun {
-	return ProposeDismissalRun{ProjectID: objectids.ProjectIDFromTestNumber(7), ExecutionID: "e-1", ConversationUUID: "c-1", ApplicationID: objectids.ApplicationIDFromTestNumber(11), ActorID: 3, IsWorkforceManager: true}
+	return ProposeDismissalRun{ProjectID: objectids.ProjectIDFromTestNumber(7), ExecutionID: "e-1", ConversationUUID: "c-1", ApplicationID: objectids.ApplicationIDFromTestNumber(11), ActorID: objectids.UserIDFromTestNumber(3), IsWorkforceManager: true}
 }
 
 func TestMarketplaceWorkforceRunsEachToolForAWorkforceManager(t *testing.T) {
@@ -94,7 +94,7 @@ func TestMarketplaceWorkforceTakesTheRunFromTheClaimNotTheWorker(t *testing.T) {
 	for name, mutate := range map[string]func(*ProposeDismissalRun){
 		"another project":      func(run *ProposeDismissalRun) { run.ProjectID = objectids.ProjectIDFromTestNumber(8) },
 		"another conversation": func(run *ProposeDismissalRun) { run.ConversationUUID = "c-2" },
-		"another person":       func(run *ProposeDismissalRun) { run.ActorID = 4 },
+		"another person":       func(run *ProposeDismissalRun) { run.ActorID = objectids.UserIDFromTestNumber(4) },
 	} {
 		t.Run(name, func(t *testing.T) {
 			run := managerRun()

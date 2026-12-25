@@ -90,7 +90,7 @@ VALUES ('00000000-0000-0000-0000-000000000031', '00000000-0000-0000-0000-0000000
 		t.Fatal(err)
 	}
 	f.target, err = startRepo.ResolveCurrentRegeneration(t.Context(), agentexecutionapp.CurrentRegenerationResolveRequest{
-		ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: 11, ResponseMessageID: regenCanvasResponse,
+		ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: objectids.UserIDFromTestNumber(11), ResponseMessageID: regenCanvasResponse,
 	})
 	if err != nil {
 		t.Fatal(err)

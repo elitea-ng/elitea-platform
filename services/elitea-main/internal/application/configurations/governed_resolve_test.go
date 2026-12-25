@@ -180,7 +180,7 @@ func TestGovernedResolverNeverLeavesTheRunsTenant(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	userID := int32(5)
+	userID := objectids.UserIDFromTestNumber(5)
 	_, err = legacy.Expand(ctx, CurrentExpansionRequest{
 		Payload:          map[string]any{"elitea_title": "jira-prod", "private": true},
 		CurrentProjectID: objectids.ProjectIDFromTestNumber(governedTenant), UserID: &userID,

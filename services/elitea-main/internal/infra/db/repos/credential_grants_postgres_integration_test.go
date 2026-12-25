@@ -193,14 +193,16 @@ func TestCredentialGrantEntityAccessRequiresMembershipAndTheApplication(t *testi
 	access := NewCredentialGrantEntityAccess(pool)
 	for _, tc := range []struct {
 		name               string
-		user, project, app int64
+		user objectids.UserID
+project int64
+app int64
 		want               bool
 	}{
-		{"member", 41, 7, 3, true},
-		{"non-member", 42, 7, 3, false},
-		{"missing application", 41, 7, 4, false},
-		{"project without a tenant schema", 41, 8, 3, false},
-		{"no user", 0, 7, 3, false},
+		{"member", objectids.UserIDFromTestNumber(41), 7, 3, true},
+		{"non-member", objectids.UserIDFromTestNumber(42), 7, 3, false},
+		{"missing application", objectids.UserIDFromTestNumber(41), 7, 4, false},
+		{"project without a tenant schema", objectids.UserIDFromTestNumber(41), 8, 3, false},
+		{"no user", objectids.UserID{}, 7, 3, false},
 	} {
 		ok, err := access.AgentAccessible(t.Context(), tc.user, identityTenant(uint64(tc.project)), objectids.ApplicationIDFromTestNumber(uint64(tc.app)))
 		require.NoError(t, err, tc.name)

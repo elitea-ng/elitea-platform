@@ -50,7 +50,7 @@ ORDER BY id`, runfinished.EventType, root)
 }
 
 // startCloudChain starts a cloud chain with a manual trigger.
-func startCloudChain(t *testing.T, pool *pgxpool.Pool, root string, owner int64) {
+func startCloudChain(t *testing.T, pool *pgxpool.Pool, root string, owner objectids.UserID) {
 	t.Helper()
 	ctx := t.Context()
 	if err := pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
@@ -73,7 +73,7 @@ func TestPostgresRunFinishedChainEnd(t *testing.T) {
 	pool := newMigratedPostgresIntegrationPool(t)
 	ctx := t.Context()
 	chains := NewRunChainsRepository(pool)
-	const owner int64 = 4701
+	var owner = objectids.UserIDFromTestNumber(4701)
 
 	cases := []struct {
 		name, state, limit string
@@ -128,11 +128,11 @@ UPDATE elitea_runtime.run_chains SET created_at = created_at - $2::interval WHER
 			t.Fatalf("%s: replay rows = %d", test.name, len(again))
 		}
 	}
-	var user int64
+	var user objectids.UserID
 	if err := pool.QueryRow(ctx, `
 SELECT user_id FROM centry.notifications WHERE event_type = $1 LIMIT 1`, runfinished.EventType).Scan(&user); err != nil ||
 		user != owner {
-		t.Fatalf("owner = %d, %v", user, err)
+		t.Fatalf("owner = %s, %v", user, err)
 	}
 }
 
@@ -142,7 +142,7 @@ func TestPostgresRunFinishedHandedOffCloudChain(t *testing.T) {
 	pool := newMigratedPostgresIntegrationPool(t)
 	ctx := t.Context()
 	root := strings.Repeat("f", 32)
-	startCloudChain(t, pool, root, 4702)
+	startCloudChain(t, pool, root, objectids.UserIDFromTestNumber(4702))
 	if _, err := pool.Exec(ctx, `
 INSERT INTO elitea_runtime.workspace_handoffs (project_id, conversation_uuid, handoff_id, state, epoch, owner_user_id,
     has_upstream)
@@ -162,7 +162,7 @@ VALUES ('00000000-0000-0000-0000-000000000001', '7c1e2d3f-4a5b-4c6d-8e7f-9a0b1c2
 func TestPostgresRunFinishedDesktopCommit(t *testing.T) {
 	pool := newMigratedPostgresIntegrationPool(t)
 	ctx := t.Context()
-	const user int64 = 4703
+	var user = objectids.UserIDFromTestNumber(4703)
 	conversation := seedLocalTurnConversation(t, pool, user)
 	service := newUnattendedLocalTurnService(t, pool, "b7")
 	started, err := service.Start(ctx, localturn.StartRequest{
@@ -218,8 +218,8 @@ CREATE TRIGGER refuse_run_finished BEFORE INSERT ON centry.notifications
 	chains := NewRunChainsRepository(pool)
 	ended := strings.Repeat("1", 32)
 	swept := strings.Repeat("2", 32)
-	startCloudChain(t, pool, ended, 4708)
-	startCloudChain(t, pool, swept, 4708)
+	startCloudChain(t, pool, ended, objectids.UserIDFromTestNumber(4708))
+	startCloudChain(t, pool, swept, objectids.UserIDFromTestNumber(4708))
 	if ok, err := chains.EndChain(ctx, ended, unattended.EndFailed, ""); err != nil || !ok {
 		t.Fatalf("end = %v, %v", ok, err)
 	}
@@ -254,7 +254,7 @@ func TestPostgresRunFinishedSweep(t *testing.T) {
 	pool := newMigratedPostgresIntegrationPool(t)
 	ctx := t.Context()
 	root := strings.Repeat("9", 32)
-	startCloudChain(t, pool, root, 4704)
+	startCloudChain(t, pool, root, objectids.UserIDFromTestNumber(4704))
 	if _, err := pool.Exec(ctx, `
 UPDATE elitea_runtime.run_chains SET deadline = created_at WHERE root_execution_id = $1`, root); err != nil {
 		t.Fatal(err)

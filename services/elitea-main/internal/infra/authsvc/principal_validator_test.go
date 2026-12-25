@@ -154,7 +154,7 @@ func TestPrincipalValidatorUsesAuthoritativeActiveUserAttributes(t *testing.T) {
 	validator := &PrincipalValidator{queries: principalQueriesStub{
 		activeUser: func(_ context.Context, userID objectids.UserID) (sqlcgen.GetActiveUserPrincipalByIDRow, error) {
 			if userID != objectids.UserIDFromTestNumber(7) {
-				t.Fatalf("user ID = %d, want 7", userID)
+				t.Fatalf("user ID = %s, want 7", userID)
 			}
 			return sqlcgen.GetActiveUserPrincipalByIDRow{
 				UserID: objectids.UserIDFromTestNumber(7),

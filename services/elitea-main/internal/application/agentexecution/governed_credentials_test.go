@@ -198,7 +198,7 @@ func governedSubmit(t *testing.T, toolkitIDs ...objectids.ToolkitID) SubmitReque
 		SIOEvent:        "chat_predict",
 		Input:           input,
 		CurrentTurn: &CurrentApplicationTurn{
-			ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: 19, ConversationUUID: conversation, TargetParticipantID: 21,
+			ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: objectids.UserIDFromTestNumber(19), ConversationUUID: conversation, TargetParticipantID: 21,
 			ApplicationID: objectids.ApplicationIDFromTestNumber(3), ApplicationVersionID: objectids.ApplicationVersionIDFromTestNumber(4), QuestionID: question,
 			QuestionItemID: "3d3f33b7-e629-4db7-b4ee-c2914067897a", ResponseMessageID: response,
 			QuestionMeta: []byte(`{}`), UserInput: "hello",

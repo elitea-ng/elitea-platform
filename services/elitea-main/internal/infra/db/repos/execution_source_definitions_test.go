@@ -19,8 +19,8 @@ import (
 
 func rootCaptureFixture(t *testing.T) (app.RootSourceCaptureRequest, scope.SourceWire) {
 	t.Helper()
-	request := app.RootSourceCaptureRequest{ProjectID: g7Project(7), ActorID: 11, ApplicationID: objectids.ApplicationIDFromTestNumber(31), VersionID: objectids.ApplicationVersionIDFromTestNumber(41), VersionDetails: json.RawMessage(`{"id":41,"application_id":31,"agent_type":"pipeline","instructions":"Original YAML","meta":{"debug":false},"request":184467440737095516170000000000000001}`)}
-	wire, err := scope.NewSourceWire(g7Project(7), 11, g7App(31), g7Version(41), request.VersionDetails)
+	request := app.RootSourceCaptureRequest{ProjectID: g7Project(7), ActorID: objectids.UserIDFromTestNumber(11), ApplicationID: objectids.ApplicationIDFromTestNumber(31), VersionID: objectids.ApplicationVersionIDFromTestNumber(41), VersionDetails: json.RawMessage(`{"id":41,"application_id":31,"agent_type":"pipeline","instructions":"Original YAML","meta":{"debug":false},"request":184467440737095516170000000000000001}`)}
+	wire, err := scope.NewSourceWire(g7Project(7), objectids.UserIDFromTestNumber(11), g7App(31), g7Version(41), request.VersionDetails)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -66,10 +66,10 @@ func TestOriginalRootSourceReadUsesProtectedOriginalInputAndTrustedOwnerAccess(t
 	payload := protectedRootInput(t, wire.Reference())
 	for _, name := range []string{"valid", "foreign actor", "foreign project", "wrong ref", "missing marker", "editable version marker"} {
 		t.Run(name, func(t *testing.T) {
-			original := storage.HTTPActionInput{ProjectID: g7Project(7), ActorID: 11, Payload: bytes.Clone(payload)}
+			original := storage.HTTPActionInput{ProjectID: g7Project(7), ActorID: objectids.UserIDFromTestNumber(11), Payload: bytes.Clone(payload)}
 			switch name {
 			case "foreign actor":
-				original.ActorID = 12
+				original.ActorID = objectids.UserIDFromTestNumber(12)
 			case "foreign project":
 				original.ProjectID = g7Project(8)
 			case "wrong ref":
@@ -175,7 +175,7 @@ func TestOriginalRootContinueLookupClosesLockedRowsAndRefusesRelationDrift(t *te
 			e := &sourceTrackedExecutor{scriptedExecutor: &scriptedExecutor{rowsResult: &scriptedRows{rows: inputs}, rowResults: []scriptedRow{{values: []any{wire.CanonicalBytes(), []byte(request.VersionDetails)}}}}}
 			store := &sourceTrackedStore{sourceTrackedExecutor: e}
 			repo := &ExecutionChildScopesRepository{store: store}
-			result, err := repo.RestoreOriginalRootSource(t.Context(), app.RootSourceRestoreRequest{ProjectID: g7Project(7), ActorID: 11, ConversationID: "8bc66e50-46c4-4e2c-94ec-daec6c596ac0", ResponseMessageID: "30e0913e-10d4-43db-b8d0-c7b79480935a", ExecutionGeneration: "9fba0a08-5049-42bb-9019-c2f3df686010"})
+			result, err := repo.RestoreOriginalRootSource(t.Context(), app.RootSourceRestoreRequest{ProjectID: g7Project(7), ActorID: objectids.UserIDFromTestNumber(11), ConversationID: "8bc66e50-46c4-4e2c-94ec-daec6c596ac0", ResponseMessageID: "30e0913e-10d4-43db-b8d0-c7b79480935a", ExecutionGeneration: "9fba0a08-5049-42bb-9019-c2f3df686010"})
 			if name == "exact original" {
 				if err != nil || result.Reference != wire.Reference() || !store.committed || !e.active.closed || store.options.IsoLevel != pgx.Serializable {
 					t.Fatal(result, err)
@@ -199,7 +199,7 @@ func TestOriginalRootContinuationOwnerProjectsOnlyOriginalApplicationHandles(t *
 	payload, _ := proto.Marshal(&runtimev1.AgentExecutionInputV1{Application: application, ExecutionGeneration: stringPointerSourceTest("9fba0a08-5049-42bb-9019-c2f3df686010")})
 	e := &sourceTrackedExecutor{scriptedExecutor: &scriptedExecutor{rowsResult: &scriptedRows{rows: []scriptedRow{{values: []any{payload}}}}, rowResults: []scriptedRow{{values: []any{wire.CanonicalBytes(), []byte(request.VersionDetails)}}}}}
 	repo := &ExecutionChildScopesRepository{store: &sourceTrackedStore{sourceTrackedExecutor: e}}
-	original, err := repo.RestoreOriginalRootContinuation(t.Context(), app.RootSourceRestoreRequest{ProjectID: g7Project(7), ActorID: 11, ConversationID: "conversation", ResponseMessageID: "response", ExecutionGeneration: "9fba0a08-5049-42bb-9019-c2f3df686010"})
+	original, err := repo.RestoreOriginalRootContinuation(t.Context(), app.RootSourceRestoreRequest{ProjectID: g7Project(7), ActorID: objectids.UserIDFromTestNumber(11), ConversationID: "conversation", ResponseMessageID: "response", ExecutionGeneration: "9fba0a08-5049-42bb-9019-c2f3df686010"})
 	if err != nil || !bytes.Contains(original.ApplicationTools, []byte("Original skill")) || bytes.Contains(original.ApplicationTools, []byte("never-copy")) || bytes.Contains(original.ApplicationTools, []byte("runtime-added")) || !bytes.Equal(original.Source.PreRedemptionVersion, request.VersionDetails) || !e.active.closed {
 		t.Fatalf("original=%+v err=%v", original, err)
 	}

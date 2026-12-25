@@ -37,7 +37,7 @@ VALUES ($1, $2, jsonb_build_object('version_id', $3::text), now() AT TIME ZONE '
 }
 
 // commitLocalTurn records a committed local turn of the thread on target.
-func commitLocalTurn(t *testing.T, pool *pgxpool.Pool, owner int64, conversationUUID string, target int64) {
+func commitLocalTurn(t *testing.T, pool *pgxpool.Pool, owner objectids.UserID, conversationUUID string, target int64) {
 	t.Helper()
 	if _, err := pool.Exec(context.Background(), `
 INSERT INTO elitea_runtime.local_turn_executions (execution_id, project_id, actor_id, token_id, native_client_id,
@@ -45,7 +45,7 @@ INSERT INTO elitea_runtime.local_turn_executions (execution_id, project_id, acto
     committed_at, commit_digest)
 VALUES (replace(gen_random_uuid()::text, '-', ''), '00000000-0000-0000-0000-000000000001', $1::text, '91', 'ai.elitea.desktop', $2::uuid, gen_random_uuid(),
         gen_random_uuid(), $3, 0, clock_timestamp() + interval '1 hour', clock_timestamp(), sha256('x'::bytea))`,
-		strconv.FormatInt(owner, 10), conversationUUID, target); err != nil {
+		owner.String(), conversationUUID, target); err != nil {
 		t.Fatalf("seed local turn: %v", err)
 	}
 }
@@ -69,7 +69,7 @@ func TestPostgresTeamWorkThreadContinuesOnTheFloorsTarget(t *testing.T) {
 	}
 
 	t.Run("a lead thread continues on the lead", func(t *testing.T) {
-		const owner int64 = 5601
+		var owner = objectids.UserIDFromTestNumber(5601)
 		f := newHandoffContinueFixture(t, pool, owner)
 		conversation := f.thread.thread.ConversationUUID
 		coder := addThreadAgent(t, pool, f.thread.conversationID, 5, 31, "Coder")
@@ -89,7 +89,7 @@ func TestPostgresTeamWorkThreadContinuesOnTheFloorsTarget(t *testing.T) {
 	})
 
 	t.Run("an addressed thread continues on the last local turn's agent", func(t *testing.T) {
-		const owner int64 = 5602
+		var owner = objectids.UserIDFromTestNumber(5602)
 		f := newHandoffContinueFixture(t, pool, owner)
 		conversation := f.thread.thread.ConversationUUID
 		addThreadAgent(t, pool, f.thread.conversationID, 5, 31, "Coder")
@@ -104,7 +104,7 @@ func TestPostgresTeamWorkThreadContinuesOnTheFloorsTarget(t *testing.T) {
 	})
 
 	t.Run("a lead that left the thread does not strand it", func(t *testing.T) {
-		const owner int64 = 5603
+		var owner = objectids.UserIDFromTestNumber(5603)
 		f := newHandoffContinueFixture(t, pool, owner)
 		conversation := f.thread.thread.ConversationUUID
 		coder := addThreadAgent(t, pool, f.thread.conversationID, 5, 31, "Coder")
@@ -119,7 +119,7 @@ func TestPostgresTeamWorkThreadContinuesOnTheFloorsTarget(t *testing.T) {
 	})
 
 	t.Run("a malformed floor reads as the default floor", func(t *testing.T) {
-		const owner int64 = 5604
+		var owner = objectids.UserIDFromTestNumber(5604)
 		f := newHandoffContinueFixture(t, pool, owner)
 		conversation := f.thread.thread.ConversationUUID
 		addThreadAgent(t, pool, f.thread.conversationID, 5, 31, "Coder")
@@ -134,7 +134,7 @@ func TestPostgresTeamWorkThreadContinuesOnTheFloorsTarget(t *testing.T) {
 	})
 
 	t.Run("a thread of one agent and the model is unchanged", func(t *testing.T) {
-		const owner int64 = 5605
+		var owner = objectids.UserIDFromTestNumber(5605)
 		f := newHandoffContinueFixture(t, pool, owner)
 		// No agent: the model participant, as before.
 		target, err := repo.HandoffContinueTarget(ctx, objectids.ProjectIDFromTestNumber(1), f.handoffID, owner)

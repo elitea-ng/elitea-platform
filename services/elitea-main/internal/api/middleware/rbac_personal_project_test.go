@@ -53,7 +53,7 @@ func serveSettingsWrite(
 	)).Put("/{projectID}", func(w http.ResponseWriter, r *http.Request) {
 		user, _ := auth.UserFromContext(r.Context())
 		if owner, ok := user.OwningUserID(); !ok || owner != objectids.UserIDFromTestNumber(42) {
-			t.Fatalf("resolved owner = (%d, %v), want (42, true)", owner, ok)
+			t.Fatalf("resolved owner = (%s, %v), want (42, true)", owner, ok)
 		}
 		w.WriteHeader(http.StatusNoContent)
 	})

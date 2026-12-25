@@ -39,7 +39,7 @@ func TestCSVQuotesAndDefusesFormulas(t *testing.T) {
 		t.Fatal(err)
 	}
 	if err := writer.Write(Grant{
-		UserID: 1, UserName: "a@x.io", DisplayName: "=HYPERLINK(\"x\")", UserActive: true,
+		UserID: objectids.UserIDFromTestNumber(1), UserName: "a@x.io", DisplayName: "=HYPERLINK(\"x\")", UserActive: true,
 		ScopeType: ScopeProject, ScopeID: "00000000-0000-0000-0000-000000000002", ScopeName: "A, \"B\"\nC", ProjectID: objectids.ProjectIDFromTestNumber(2), ScopeActive: false,
 		Role: "admin", Capability: string(PublishAgents), Permissions: []string{"p.one", "p.two"}, GrantedVia: ViaRole,
 	}); err != nil {

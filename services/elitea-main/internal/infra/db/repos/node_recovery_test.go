@@ -49,12 +49,12 @@ func recoveryFixture(t *testing.T) (domain.Receipt, []byte, []byte) {
 	return r, raw, d[:]
 }
 func recoverySubmission() app.Submission {
-	return app.Submission{Selector: app.Selector{ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: 11, ResponseMessageID: "10000000-0000-4000-8000-000000000043"}, Request: domain.Request{RequestID: strings.Repeat("2", 64), ExecutionID: "0123456789abcdef0123456789abcdef", Generation: 1, ActivationID: strings.Repeat("1", 64), ExpectedRevision: 3, Action: "retry"}}
+	return app.Submission{Selector: app.Selector{ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: objectids.UserIDFromTestNumber(11), ResponseMessageID: "10000000-0000-4000-8000-000000000043"}, Request: domain.Request{RequestID: strings.Repeat("2", 64), ExecutionID: "0123456789abcdef0123456789abcdef", Generation: 1, ActivationID: strings.Repeat("1", 64), ExpectedRevision: 3, Action: "retry"}}
 }
 func recoveryRepo(t *testing.T, s *recoveryTxStore) *NodeRecoveryRepository {
 	t.Helper()
 	return &NodeRecoveryRepository{projects: s, shared: s, permissions: func(_ context.Context, tx sqlExecutor, selector app.Selector, permission string) error {
-		if !s.entered || tx != s.scriptedExecutor || selector.ProjectID != objectids.ProjectIDFromTestNumber(7) || selector.ActorUserID != 11 || (permission != "models.chat.messages.create" && permission != "models.applications.task.get") {
+		if !s.entered || tx != s.scriptedExecutor || selector.ProjectID != objectids.ProjectIDFromTestNumber(7) || selector.ActorUserID != objectids.UserIDFromTestNumber(11) || (permission != "models.chat.messages.create" && permission != "models.applications.task.get") {
 			t.Fatal("authorization not inside exact transaction")
 		}
 		return nil

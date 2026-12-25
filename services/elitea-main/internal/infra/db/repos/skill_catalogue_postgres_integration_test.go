@@ -72,11 +72,11 @@ INSERT INTO p_00000000000000000000000000000001.folder_access_overrides (id, fold
 		t.Fatalf("seed a folder: %v", err)
 	}
 	repo := NewProjectSkillsRepo(pool)
-	names := func(person int64) map[string]bool {
+	names := func(person objectids.UserID) map[string]bool {
 		t.Helper()
 		listed, err := repo.ListActorVisibleProjectSkills(ctx, objectids.ProjectIDFromTestNumber(1), person, 64)
 		if err != nil {
-			t.Fatalf("list for %d: %v", person, err)
+			t.Fatalf("list for %s: %v", person, err)
 		}
 		out := map[string]bool{}
 		for _, skill := range listed {
@@ -84,15 +84,15 @@ INSERT INTO p_00000000000000000000000000000001.folder_access_overrides (id, fold
 		}
 		return out
 	}
-	owner := names(7)
+	owner := names(objectids.UserIDFromTestNumber(7))
 	if !owner["Open"] || !owner["Foldered"] || owner["PeopleOnly"] {
 		t.Fatalf("person 7 = %v", owner)
 	}
-	holder := names(55)
+	holder := names(objectids.UserIDFromTestNumber(55))
 	if !holder["Open"] || holder["Foldered"] || holder["PeopleOnly"] {
 		t.Fatalf("person 55 (no access to the folder) = %v", holder)
 	}
-	if none := names(0); len(none) != 0 {
+	if none := names(objectids.UserID{}); len(none) != 0 {
 		t.Fatalf("nobody = %v", none)
 	}
 }

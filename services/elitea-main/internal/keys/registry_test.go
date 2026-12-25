@@ -342,7 +342,7 @@ func rotatingSigner(t *testing.T, purpose *keys.Purpose) *runtoken.Signer {
 
 func testBinding() runtoken.Binding {
 	return runtoken.Binding{ExecutionID: "exec-1", Generation: 1, ClaimID: "claim-1",
-		FenceToken: bytes.Repeat([]byte{1}, 32), ProjectID: objectids.ProjectIDFromTestNumber(7), UserID: 3, TokenID: 9}
+		FenceToken: bytes.Repeat([]byte{1}, 32), ProjectID: objectids.ProjectIDFromTestNumber(7), UserID: objectids.UserIDFromTestNumber(3), TokenID: 9}
 }
 
 // Under the fallback kid a token carries no kid tag, so its form is the one

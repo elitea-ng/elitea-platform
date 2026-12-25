@@ -80,7 +80,7 @@ func TestCurrentConfigurationsRepositoryPostgresParity(t *testing.T) {
 
 	label := "project-two-github"
 	statusLogs := "validated"
-	authorID := int32(42)
+	authorID := objectids.UserIDFromTestNumber(42)
 	created, err := repository.Create(ctx, configurationapp.CurrentConfigurationCreate{
 		UUID:        "00000000-0000-0000-0000-000000000201",
 		ProjectID:   objectids.ProjectIDFromTestNumber(2),

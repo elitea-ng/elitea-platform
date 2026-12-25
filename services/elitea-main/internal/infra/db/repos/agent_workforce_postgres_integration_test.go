@@ -34,11 +34,15 @@ import (
 // p_00000000000040008000000000000001.
 var wfProject = auditedProject
 
-const (
-	wfOwner    int64 = 4
-	wfManager  int64 = 7
-	wfManager2 int64 = 8
+var (
+	
+	wfManager = objectids.UserIDFromTestNumber(7)
+	
 )
+
+var wfManager2 = objectids.UserIDFromTestNumber(8)
+
+var wfOwner = objectids.UserIDFromTestNumber(4)
 
 // The tests name an agent, a version or a toolkit by a number; the database
 // holds the GUID of that test number. wfApp, wfVer and wfNumber are the two
@@ -91,7 +95,7 @@ ON CONFLICT (tenant_project_id, application_id) DO UPDATE SET risk_tier = EXCLUD
 	return published, draft
 }
 
-func managerActor(id int64) WorkforceActor { return WorkforceActor{UserID: id, Manager: true} }
+func managerActor(id objectids.UserID) WorkforceActor { return WorkforceActor{UserID: id, Manager: true} }
 
 func propose(t *testing.T, store *AgentWorkforce, app int64, stage agentworkforce.Stage, narrowing agentworkforce.Narrowing) WorkforceProposal {
 	t.Helper()
@@ -142,7 +146,7 @@ func TestWorkforceWatchStageAndRejection(t *testing.T) {
 		Input: agentworkforce.ProposalInput{Stage: agentworkforce.StageRetire, Rationale: "again"}}); refusalCode(err) != agentworkforce.OpenProposalCode {
 		t.Fatalf("second open proposal: %v", err)
 	}
-	if _, err := store.Reject(ctx, Decision{ProjectID: wfProject, ProposalID: first.ID, Actor: WorkforceActor{UserID: 99}}); refusalCode(err) != agentworkforce.ForbiddenCode {
+	if _, err := store.Reject(ctx, Decision{ProjectID: wfProject, ProposalID: first.ID, Actor: WorkforceActor{UserID: objectids.UserIDFromTestNumber(99)}}); refusalCode(err) != agentworkforce.ForbiddenCode {
 		t.Fatalf("a stranger decided: %v", err)
 	}
 	rejected, err := store.Reject(ctx, Decision{ProjectID: wfProject, ProposalID: first.ID, Actor: managerActor(wfManager)})
@@ -283,7 +287,7 @@ FROM p_00000000000040008000000000000001.application_versions WHERE id = $2`, wfV
 	var (
 		wideState, narrowedState, definition, pins string
 		releaseVersion, releaseSource              objectids.ApplicationVersionID
-		publishedBy                                int64
+		publishedBy                                objectids.UserID
 	)
 	_ = pool.QueryRow(ctx, `SELECT state FROM elitea_lifecycle.application_releases WHERE id = $1`, wide).Scan(&wideState)
 	if err := pool.QueryRow(ctx, `
@@ -293,7 +297,7 @@ FROM elitea_lifecycle.application_releases WHERE id = $1`, narrowed).Scan(
 		t.Fatal(err)
 	}
 	if wideState != "withdrawn" || narrowedState != "published" || releaseVersion != wfVer(published) || releaseSource != wfVer(published) || publishedBy != wfManager {
-		t.Fatalf("releases: wide %s, narrowed %s version=%s source=%s by=%d", wideState, narrowedState, releaseVersion, releaseSource, publishedBy)
+		t.Fatalf("releases: wide %s, narrowed %s version=%s source=%s by=%s", wideState, narrowedState, releaseVersion, releaseSource, publishedBy)
 	}
 	if strings.Contains(definition, "can_review_agents") || !strings.Contains(definition, `"review"`) ||
 		strings.Contains(pins, objectids.ToolkitIDFromTestNumber(9917021).String()) || !strings.Contains(pins, objectids.ToolkitIDFromTestNumber(9917022).String()) {
@@ -780,7 +784,7 @@ VALUES ('00000000-0000-4000-8000-000000000001', $1, 4, 'exec-hire', 'a_0000abcd'
 	seedManagerRun(t, pool, "exec-wfm-1616", wfm, true)
 	seedManagerRun(t, pool, "exec-plain-1616", plain, false)
 	run, err := store.ResolveProposeDismissalRun(ctx, wfProject, "exec-wfm-1616", 1)
-	if err != nil || !run.IsWorkforceManager || run.ApplicationID != wfApp(wfm) || run.ActorID != 4 {
+	if err != nil || !run.IsWorkforceManager || run.ApplicationID != wfApp(wfm) || run.ActorID != objectids.UserIDFromTestNumber(4) {
 		t.Fatalf("run = %+v %v", run, err)
 	}
 	notManager, err := store.ResolveProposeDismissalRun(ctx, wfProject, "exec-plain-1616", 1)

@@ -205,9 +205,9 @@ func newFixture(t *testing.T) *fixture {
 }
 
 // user makes one account and answers its id.
-func (f *fixture) user(email string) int64 {
+func (f *fixture) user(email string) objectids.UserID {
 	f.t.Helper()
-	var id int64
+	var id objectids.UserID
 	if err := f.pool.QueryRow(context.Background(),
 		`INSERT INTO public.auth_core__user (email, name) VALUES ($1, NULL) RETURNING id`, email).Scan(&id); err != nil {
 		f.t.Fatal(err)
@@ -227,7 +227,7 @@ ON CONFLICT (rule_id) DO UPDATE SET responses = EXCLUDED.responses`, fixtureRule
 
 // denied ingests one access.authz_denied of userID with origin, and
 // answers its event id.
-func (f *fixture) denied(userID int64, origin, route string) string {
+func (f *fixture) denied(userID objectids.UserID, origin, route string) string {
 	f.t.Helper()
 	in := securitysignal.Input{
 		EventID: uuid.NewString(), Time: f.clock.Now(), ProjectID: objectids.V4FromTestNumber[objectids.ProjectID](7),
@@ -250,7 +250,7 @@ func (f *fixture) denied(userID int64, origin, route string) string {
 
 // fire ingests threshold signals of userID with the given origins; the
 // last one fires the rule.
-func (f *fixture) fire(userID int64, origins ...string) {
+func (f *fixture) fire(userID objectids.UserID, origins ...string) {
 	f.t.Helper()
 	for i, origin := range origins {
 		f.denied(userID, origin, fmt.Sprintf("/api/v2/route_%d", i))
@@ -307,7 +307,7 @@ func (f *fixture) responses() []response.View {
 }
 
 // governanceRows counts the governance entries that name userID.
-func (f *fixture) governanceRows(userID int64) int {
+func (f *fixture) governanceRows(userID objectids.UserID) int {
 	return f.count(`SELECT count(*) FROM gateway.governance_config
 	                 WHERE type = 'rate_limit' AND data->'scope'->'user_ids' @> to_jsonb(ARRAY[$1::bigint])`, userID)
 }

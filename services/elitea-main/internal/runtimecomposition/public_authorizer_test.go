@@ -93,7 +93,7 @@ func (r *authorizationPermissionResolver) ResolvePermissions(
 func indexEventPermissions() *authorizationPermissionResolver {
 	return &authorizationPermissionResolver{
 		resolution: auth.PermissionResolution{
-			UserID:      17,
+			UserID:      objectids.UserIDFromTestNumber(17),
 			Permissions: []string{"models.applications.tool.patch"},
 		},
 	}
@@ -118,7 +118,7 @@ func TestPublicAuthorizerDerivesPhaseOneIdentityFromVerifiedMembership(t *testin
 	if identity.TenantID != project42 || identity.ResourceProjectID != project42 || identity.ProjectionProjectID != project42 || identity.ActorID != "17" {
 		t.Fatalf("unexpected admission identity: %+v", identity)
 	}
-	if store.calls != 1 || store.admissionParams.ProjectID != objectids.ProjectIDFromTestNumber(42) || store.admissionParams.UserID != 17 {
+	if store.calls != 1 || store.admissionParams.ProjectID != objectids.ProjectIDFromTestNumber(42) || store.admissionParams.UserID != objectids.UserIDFromTestNumber(17) {
 		t.Fatalf("authorization query params = %+v calls=%d", store.admissionParams, store.calls)
 	}
 }
@@ -221,7 +221,7 @@ func TestPublicAuthorizerRequiresIndexObservationPermission(t *testing.T) {
 	store := &authorizationStore{row: authorizationRow{capabilityID: "index.ingest.v1"}}
 	permissions := &authorizationPermissionResolver{
 		resolution: auth.PermissionResolution{
-			UserID:      17,
+			UserID:      objectids.UserIDFromTestNumber(17),
 			Permissions: []string{"models.applications.tool.get"},
 		},
 	}
@@ -257,7 +257,7 @@ func TestPublicAuthorizerRequiresChatPermissionForBothAgentCapabilities(t *testi
 	} {
 		store := &authorizationStore{row: authorizationRow{capabilityID: capabilityID}}
 		permissions := &authorizationPermissionResolver{resolution: auth.PermissionResolution{
-			UserID: 17, Permissions: []string{"models.chat.messages.create"},
+			UserID: objectids.UserIDFromTestNumber(17), Permissions: []string{"models.chat.messages.create"},
 		}}
 		authorizer, err := newPostgresPublicAuthorizer(
 			&authorizationStore{row: authorizationRow{active: true}},
@@ -296,7 +296,7 @@ func TestPublicAuthorizerBindsAgentEventsToTheExecutionObserver(t *testing.T) {
 			&authorizationStore{row: authorizationRow{active: true}},
 			&authorizationStore{row: authorizationRow{capabilityID: capabilityID}},
 			&authorizationPermissionResolver{resolution: auth.PermissionResolution{
-				UserID: 17, Permissions: []string{"models.chat.messages.create"},
+				UserID: objectids.UserIDFromTestNumber(17), Permissions: []string{"models.chat.messages.create"},
 			}},
 			observers,
 		)
@@ -401,7 +401,7 @@ func TestPublicAuthorizerAuthorizesValidationEventsOnMembershipNotPermissionCoun
 			output := &authorizationStore{row: authorizationRow{capabilityID: "configuration.validate.v1"}}
 			permissions := &authorizationPermissionResolver{
 				resolution: auth.PermissionResolution{
-					UserID:      17,
+					UserID:      objectids.UserIDFromTestNumber(17),
 					Permissions: testCase.permissions,
 				},
 			}
@@ -421,7 +421,7 @@ func TestPublicAuthorizerAuthorizesValidationEventsOnMembershipNotPermissionCoun
 			if admission.calls != 1 {
 				t.Fatalf("membership query calls = %d, want 1", admission.calls)
 			}
-			if admission.admissionParams.ProjectID != objectids.ProjectIDFromTestNumber(42) || admission.admissionParams.UserID != 17 {
+			if admission.admissionParams.ProjectID != objectids.ProjectIDFromTestNumber(42) || admission.admissionParams.UserID != objectids.UserIDFromTestNumber(17) {
 				t.Fatalf("membership query params = %+v", admission.admissionParams)
 			}
 		})
@@ -457,7 +457,7 @@ func TestPublicAuthorizerRefusesValidationEventsWhenMembershipQueryFails(t *test
 	authorizer, err := newPostgresPublicAuthorizer(
 		&authorizationStore{row: authorizationRow{active: true, err: errors.New("connection reset")}},
 		&authorizationStore{row: authorizationRow{capabilityID: "configuration.validate.v1"}},
-		&authorizationPermissionResolver{resolution: auth.PermissionResolution{UserID: 17}},
+		&authorizationPermissionResolver{resolution: auth.PermissionResolution{UserID: objectids.UserIDFromTestNumber(17)}},
 		allowObservers{},
 	)
 	if err != nil {
@@ -487,7 +487,7 @@ func TestPublicAuthorizerKeepsNamedPermissionBranchesIndependentOfMembership(t *
 			admission := &authorizationStore{row: authorizationRow{active: true}}
 			permissions := &authorizationPermissionResolver{
 				resolution: auth.PermissionResolution{
-					UserID:      17,
+					UserID:      objectids.UserIDFromTestNumber(17),
 					Permissions: []string{"models.project_context.view"},
 				},
 			}

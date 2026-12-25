@@ -22,8 +22,10 @@ var flightProject = objectids.ProjectIDFromTestNumber(7)
 
 const (
 	flightThread = "0b6f9a52-1c2d-4e5f-8a9b-0c1d2e3f4a5b"
-	flightOwner  = int64(11)
+	
 )
+
+var flightOwner = objectids.UserIDFromTestNumber(11)
 
 // flightRepo is the publish half of the repository. The other methods are
 // not called by Publish; the embedded nil interface panics if one is.

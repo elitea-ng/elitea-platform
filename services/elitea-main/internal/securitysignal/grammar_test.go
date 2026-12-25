@@ -504,13 +504,13 @@ func TestClientProvenanceIsClaimedAndNamesNoAuthor(t *testing.T) {
 		in := validInput()
 		in.Origin = origin
 		self := true
-		in.Provenance = &InputProvenance{Kind: "attachment", SourceRecordID: "5", AuthorUserID: 12, SelfSupplied: &self, Toolkit: "local-files"}
+		in.Provenance = &InputProvenance{Kind: "attachment", SourceRecordID: "5", AuthorUserID: objectids.UserIDFromTestNumber(12), SelfSupplied: &self, Toolkit: "local-files"}
 		p, err := ing.prepare(context.Background(), &recordingTx{}, in)
 		if err != nil {
 			t.Fatal(err)
 		}
 		pv := p.in.Provenance
-		if pv.Claimed == nil || !*pv.Claimed || pv.SourceRecordID != "" || pv.AuthorUserID != 0 || pv.SelfSupplied != nil || pv.Toolkit != "local-files" {
+		if pv.Claimed == nil || !*pv.Claimed || pv.SourceRecordID != "" || !pv.AuthorUserID.IsZero() || pv.SelfSupplied != nil || pv.Toolkit != "local-files" {
 			t.Fatalf("%s provenance: %+v", origin, pv)
 		}
 		if in.Provenance.SourceRecordID != "5" {
@@ -532,10 +532,10 @@ type fakeAccounts struct {
 	seen  []string
 }
 
-func (f *fakeAccounts) ResolveAccount(_ context.Context, _ pgx.Tx, identifier string) (int64, bool, error) {
+func (f *fakeAccounts) ResolveAccount(_ context.Context, _ pgx.Tx, identifier string) (objectids.UserID, bool, error) {
 	f.seen = append(f.seen, identifier)
 	if f.err != nil {
-		return 0, false, f.err
+		return objectids.UserID{}, false, f.err
 	}
 	id, ok := f.match[identifier]
 	return id, ok, nil
@@ -567,7 +567,7 @@ func TestAnAccountIdentifierThatMatchedNoAccountIsDropped(t *testing.T) {
 	}
 	// An account identifier for an actor ingest already knows is a
 	// producer fault.
-	in.Actor = InputActor{Type: "user", UserID: 11}
+	in.Actor = InputActor{Type: "user", UserID: objectids.UserIDFromTestNumber(11)}
 	if _, err := ing.prepare(context.Background(), &recordingTx{}, in); !errors.Is(err, ErrInvalidEntry) {
 		t.Fatalf("an account identifier beside a person actor: %v", err)
 	}
@@ -678,14 +678,14 @@ func TestRefusedValuesAreNeverEchoed(t *testing.T) {
 
 type pgErrorAccounts struct{ code string }
 
-func (p pgErrorAccounts) ResolveAccount(context.Context, pgx.Tx, string) (int64, bool, error) {
-	return 0, false, &pgconn.PgError{Code: p.code}
+func (p pgErrorAccounts) ResolveAccount(context.Context, pgx.Tx, string) (objectids.UserID, bool, error) {
+	return objectids.UserID{}, false, &pgconn.PgError{Code: p.code}
 }
 
 type failingAuthors struct{}
 
-func (failingAuthors) ResolveAuthor(context.Context, pgx.Tx, objectids.ProjectID, SourceRecord) (int64, bool, error) {
-	return 0, false, errors.New("database unavailable")
+func (failingAuthors) ResolveAuthor(context.Context, pgx.Tx, objectids.ProjectID, SourceRecord) (objectids.UserID, bool, error) {
+	return objectids.UserID{}, false, errors.New("database unavailable")
 }
 
 func TestLookupFailuresCostTheFieldNotTheSignal(t *testing.T) {
@@ -710,7 +710,7 @@ func TestLookupFailuresCostTheFieldNotTheSignal(t *testing.T) {
 	ing = NewIngester(IngesterConfig{Keys: testKeys(), Authors: map[string]AuthorResolver{"attachment": failingAuthors{}}})
 	in = unknownActor()
 	self := true
-	in.Provenance = &InputProvenance{Kind: "attachment", SourceRecordID: "5", AuthorUserID: 21, SelfSupplied: &self}
+	in.Provenance = &InputProvenance{Kind: "attachment", SourceRecordID: "5", AuthorUserID: objectids.UserIDFromTestNumber(21), SelfSupplied: &self}
 	p, err = ing.prepare(ctx, &recordingTx{}, in)
 	if err != nil {
 		t.Fatal(err)

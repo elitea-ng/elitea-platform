@@ -29,9 +29,9 @@ var (
 // costs no query on the request path (spec-llm-project-scope §5).
 type refusingMembershipChecker struct{ t *testing.T }
 
-func (c refusingMembershipChecker) IsProjectMember(_ context.Context, userID int64, projectID objectids.ProjectID) (bool, error) {
+func (c refusingMembershipChecker) IsProjectMember(_ context.Context, userID objectids.UserID, projectID objectids.ProjectID) (bool, error) {
 	c.t.Helper()
-	c.t.Errorf("the edge ran a membership query for a bound token (user %d, project %s)", userID, projectID)
+	c.t.Errorf("the edge ran a membership query for a bound token (user %s, project %s)", userID, projectID)
 	return false, nil
 }
 

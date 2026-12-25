@@ -624,7 +624,7 @@ func currentLifecycleEffectsTestSnapshot(
 	section string,
 	title string,
 ) CurrentConfigurationLifecycleSnapshot {
-	authorID := int32(13)
+	authorID := objectids.UserIDFromTestNumber(13)
 	return CurrentConfigurationLifecycleSnapshot{
 		ID: 9, UUID: "configuration-uuid", ProjectID: objectids.ProjectIDFromTestNumber(7),
 		EliteaTitle: title, Type: typeName, Section: section,
@@ -654,7 +654,7 @@ func currentLifecycleEffectsTestIntent(
 	}
 	event := CurrentConfigurationLifecycleEvent{
 		EventID: "event-1", ProjectID: snapshot.ProjectID, ConfigurationUUID: snapshot.UUID,
-		Revision: 4, Operation: operation, ActorID: 13, AttemptCount: 1,
+		Revision: 4, Operation: operation, ActorID: objectids.UserIDFromTestNumber(13), AttemptCount: 1,
 	}
 	return event, CurrentConfigurationLifecycleIntent{
 		ID: event.EventID, Operation: operation, ActorID: event.ActorID, Before: before, After: after,

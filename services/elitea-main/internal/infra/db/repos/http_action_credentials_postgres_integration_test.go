@@ -116,7 +116,7 @@ func TestHTTPCredentialsLiveAuthorityPostgres(t *testing.T) {
 	wPriv := newHTTPWorld(t, "GET")
 	privCreds, _ := NewHTTPActionCredentials(wPriv.pool, mapUnsecreter{"k": "v"}, http.DefaultTransport)
 	foreignWriter := wPriv.admission(httpWorldClaim, 1)
-	foreignWriter.RuleUpdatedBy = 12
+	foreignWriter.RuleUpdatedBy = objectids.UserIDFromTestNumber(12)
 	if _, err := privCreds.Resolve(t.Context(), foreignWriter, httpWorldConfig); app.FailureCode(err) != app.CodePolicyDenied {
 		t.Fatalf("private config with foreign rule writer resolved: %v", err)
 	}

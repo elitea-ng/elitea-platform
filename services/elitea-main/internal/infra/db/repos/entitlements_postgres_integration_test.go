@@ -8,7 +8,6 @@ import (
 	"bytes"
 	"context"
 	"slices"
-	"strconv"
 	"strings"
 	"testing"
 
@@ -148,7 +147,7 @@ func TestEntitlements_CSVRowsAreExact(t *testing.T) {
 	}
 
 	// The filters narrow to one account and to one project.
-	alice, _ := streamCSV(t, store, EntitlementFilter{UserID: 101})
+	alice, _ := streamCSV(t, store, EntitlementFilter{UserID: objectids.UserIDFromTestNumber(101)})
 	if strings.Count(alice, "\r\n") != 1+7 {
 		t.Fatalf("user filter: %q", alice)
 	}
@@ -158,7 +157,7 @@ func TestEntitlements_CSVRowsAreExact(t *testing.T) {
 	}
 
 	// JSON pages are the same rows.
-	page, total, err := store.Page(context.Background(), EntitlementFilter{UserID: 101}, 3, 2)
+	page, total, err := store.Page(context.Background(), EntitlementFilter{UserID: objectids.UserIDFromTestNumber(101)}, 3, 2)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -179,9 +178,10 @@ func TestEntitlements_AgreeWithTheResolver(t *testing.T) {
 
 	_, _ = pool.Exec(ctx, `UPDATE centry.project SET suspended = false WHERE id = '00000000-0000-0000-0000-000000000202'`)
 	for _, check := range []struct {
-		user, project int64
+		user objectids.UserID
+project int64
 		mode          string
-	}{{101, 201, auth.PermissionModeDefault}, {105, 202, auth.PermissionModeDefault}, {101, 0, auth.PermissionModeAdministration}} {
+	}{{objectids.UserIDFromTestNumber(101), 201, auth.PermissionModeDefault}, {objectids.UserIDFromTestNumber(105), 202, auth.PermissionModeDefault}, {objectids.UserIDFromTestNumber(101), 0, auth.PermissionModeAdministration}} {
 		id := entitlementID(check.user)
 		resolution, err := resolver.ResolvePermissions(ctx, auth.User{ID: id, UserID: id, CredentialKind: auth.CredentialKindSession}, check.mode, entitlementProjectID(check.project))
 		if err != nil {
@@ -224,11 +224,11 @@ func entitlementProjectID(value int64) string {
 	return objectids.ProjectIDFromTestNumber(uint64(value)).String()
 }
 
-func entitlementID(value int64) string {
-	if value == 0 {
+func entitlementID(value objectids.UserID) string {
+	if value.IsZero() {
 		return ""
 	}
-	return strconv.FormatInt(value, 10)
+	return value.String()
 }
 
 func TestEntitlements_SCIMUsersPagingAndFilter(t *testing.T) {
@@ -245,7 +245,7 @@ func TestEntitlements_SCIMUsersPagingAndFilter(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if total != 1 || len(users) != 1 || users[0].UserID != 101 || len(users[0].Grants) != 7 {
+	if total != 1 || len(users) != 1 || users[0].UserID != objectids.UserIDFromTestNumber(101) || len(users[0].Grants) != 7 {
 		t.Fatalf("filter: total=%d users=%+v", total, users)
 	}
 	if users[0].Grants[6].ScopeName != "Support Bot" || users[0].Grants[6].GrantedVia != entitlements.ViaOwner {
@@ -261,7 +261,7 @@ func TestEntitlements_SCIMUsersPagingAndFilter(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if total != 5 || len(users) != 2 || users[0].UserID != 102 || users[1].UserID != 103 {
+	if total != 5 || len(users) != 2 || users[0].UserID != objectids.UserIDFromTestNumber(102) || users[1].UserID != objectids.UserIDFromTestNumber(103) {
 		t.Fatalf("paging: total=%d users=%+v", total, users)
 	}
 	if !slices.Equal([]string{users[1].Grants[0].Capability}, []string{"read_run_evidence"}) || users[1].Active {
@@ -276,11 +276,11 @@ func TestEntitlements_SCIMUsersPagingAndFilter(t *testing.T) {
 	if _, err := pool.Exec(ctx, `INSERT INTO auth_core__user (id, email, name) VALUES (106, 'frank@example.com', 'Frank')`); err != nil {
 		t.Fatal(err)
 	}
-	frank, err := store.GetUser(ctx, 106)
+	frank, err := store.GetUser(ctx, objectids.UserIDFromTestNumber(106))
 	if err != nil || len(frank.Grants) != 0 || frank.UserName != "frank@example.com" {
 		t.Fatalf("frank: %+v %v", frank, err)
 	}
-	if _, err := store.GetUser(ctx, 999); err != ErrEntitlementNotFound {
+	if _, err := store.GetUser(ctx, objectids.UserIDFromTestNumber(999)); err != ErrEntitlementNotFound {
 		t.Fatalf("missing user: %v", err)
 	}
 }
@@ -303,7 +303,7 @@ func TestEntitlements_SCIMGroups(t *testing.T) {
 		t.Fatalf("groups: %d %+v", total, groups)
 	}
 	admin := groups[0]
-	if admin.ID != "project-role-301" || admin.ProjectID != objectids.ProjectIDFromTestNumber(201) || len(admin.Members) != 1 || admin.Members[0].UserID != 101 ||
+	if admin.ID != "project-role-301" || admin.ProjectID != objectids.ProjectIDFromTestNumber(201) || len(admin.Members) != 1 || admin.Members[0].UserID != objectids.UserIDFromTestNumber(101) ||
 		!slices.Equal(admin.Capabilities, []string{"approve_change_requests", "edit_agent_registry", "override_release_gates", "publish_agents"}) ||
 		!slices.Equal(admin.Permissions, []string{"models.applications.governance", "models.applications.publish.post", "models.chat.messages.list"}) {
 		t.Fatalf("admin group: %+v", admin)
@@ -343,7 +343,7 @@ func TestEntitlements_ExportIsAudited(t *testing.T) {
 	store := NewEntitlements(pool)
 	ctx := context.Background()
 	for _, record := range []EntitlementExportAudit{
-		{UserID: 1, Actor: "dev@elitea.ai", Format: "csv", Rows: 13, Route: "/api/v2/admin/entitlements"},
+		{UserID: objectids.UserIDFromTestNumber(1), Actor: "dev@elitea.ai", Format: "csv", Rows: 13, Route: "/api/v2/admin/entitlements"},
 		{Actor: "scim:sailpoint", Format: "scim", Rows: 2, Route: "/api/v2/scim/v2/entitlements/Users"},
 	} {
 		if err := store.RecordExport(ctx, record); err != nil {
@@ -360,7 +360,7 @@ FROM centry.audit_events WHERE entity_type = 'entitlements' ORDER BY id`)
 	var got []string
 	for rows.Next() {
 		var (
-			user                                 int64
+			user                                 objectids.UserID
 			email, action, entity, format, route string
 		)
 		if err := rows.Scan(&user, &email, &action, &entity, &format, &route); err != nil {

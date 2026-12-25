@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"reflect"
-	"strconv"
 	"strings"
 	"testing"
 
@@ -35,14 +34,14 @@ func TestCurrentIndexSchedulePatchRepositoryLocksAndMutatesOnlyTargetSchedule(t 
 	}
 
 	result, err := repository.Patch(context.Background(), indexscheduleapp.Mutation{
-		ProjectID: g7Project(7), ActorUserID: 11, ToolkitID: g7Toolkit(19), IndexMetaID: "docs",
+		ProjectID: g7Project(7), ActorUserID: objectids.UserIDFromTestNumber(11), ToolkitID: g7Toolkit(19), IndexMetaID: "docs",
 		RequestedUserID: -1,
 		Schedule: indexscheduleapp.Schedule{
 			Cron: "0 3 * * *", Enabled: true,
 			Credentials: &indexscheduleapp.Credentials{
 				Private: boolPointer(true), EliteaTitle: "personal-github",
 			},
-			CreatedBy: 11, Timezone: "Europe/Kyiv",
+			CreatedBy: objectids.UserIDFromTestNumber(11), Timezone: "Europe/Kyiv",
 			LastRun: "2026-07-27T09:34:56.123456+00:00",
 		},
 	})
@@ -54,8 +53,8 @@ func TestCurrentIndexSchedulePatchRepositoryLocksAndMutatesOnlyTargetSchedule(t 
 		projects.options.AccessMode != pgx.ReadWrite {
 		t.Fatalf("project=%s options=%+v", projects.projectID, projects.options)
 	}
-	if result.EffectiveUserID != 11 {
-		t.Fatalf("effective user=%d", result.EffectiveUserID)
+	if result.EffectiveUserID != objectids.UserIDFromTestNumber(11) {
+		t.Fatalf("effective user=%s", result.EffectiveUserID)
 	}
 	if !reflect.DeepEqual(queries.lockToolkitIDs, []objectids.ToolkitID{g7Toolkit(19)}) {
 		t.Fatalf("lock toolkit IDs=%+v", queries.lockToolkitIDs)
@@ -103,14 +102,14 @@ func TestCurrentIndexSchedulePatchRepositoryPreservesTeamAndCredentialRules(t *t
 	t.Parallel()
 
 	schedule := indexscheduleapp.Schedule{
-		Cron: "0 3 * * *", CreatedBy: 11, Timezone: "UTC",
+		Cron: "0 3 * * *", CreatedBy: objectids.UserIDFromTestNumber(11), Timezone: "UTC",
 		LastRun: "2026-07-27T09:34:56+00:00",
 	}
 	for _, test := range []struct {
 		name        string
 		privateTool bool
 		credentials *indexscheduleapp.Credentials
-		wantUser    int64
+		wantUser    objectids.UserID
 	}{
 		{
 			name: "public toolkit keeps project schedule",
@@ -125,7 +124,7 @@ func TestCurrentIndexSchedulePatchRepositoryPreservesTeamAndCredentialRules(t *t
 			credentials: &indexscheduleapp.Credentials{
 				Private: boolPointer(true), EliteaTitle: "personal-github",
 			},
-			wantUser: 11,
+			wantUser: objectids.UserIDFromTestNumber(11),
 		},
 		{
 			name: "public toolkit preserves private creator credential",
@@ -163,7 +162,7 @@ func TestCurrentIndexSchedulePatchRepositoryPreservesTeamAndCredentialRules(t *t
 			mutationSchedule := schedule
 			mutationSchedule.Credentials = test.credentials
 			result, err := repository.Patch(context.Background(), indexscheduleapp.Mutation{
-				ProjectID: g7Project(7), ActorUserID: 11, ToolkitID: g7Toolkit(19), IndexMetaID: "docs",
+				ProjectID: g7Project(7), ActorUserID: objectids.UserIDFromTestNumber(11), ToolkitID: g7Toolkit(19), IndexMetaID: "docs",
 				RequestedUserID: -1, Schedule: mutationSchedule,
 			})
 			if err != nil {
@@ -173,7 +172,7 @@ func TestCurrentIndexSchedulePatchRepositoryPreservesTeamAndCredentialRules(t *t
 				t.Fatalf("updates=%d", len(queries.updateParams))
 			}
 			if result.EffectiveUserID != test.wantUser {
-				t.Fatalf("effective user=%d want=%d", result.EffectiveUserID, test.wantUser)
+				t.Fatalf("effective user=%s want=%s", result.EffectiveUserID, test.wantUser)
 			}
 			persisted, err := decodeCurrentScheduleObject(
 				queries.updateParams[0].Meta,
@@ -182,7 +181,7 @@ func TestCurrentIndexSchedulePatchRepositoryPreservesTeamAndCredentialRules(t *t
 				t.Fatal(err)
 			}
 			indexes := persisted["indexes_meta"].(map[string]any)
-			saved := indexes["docs"].(map[string]any)["schedules"].(map[string]any)[strconv.FormatInt(test.wantUser, 10)].(map[string]any)
+			saved := indexes["docs"].(map[string]any)["schedules"].(map[string]any)[test.wantUser.String()].(map[string]any)
 			credentials := saved["credentials"].(map[string]any)
 			if credentials["private"] != *test.credentials.Private ||
 				credentials["elitea_title"] != test.credentials.EliteaTitle {
@@ -244,10 +243,10 @@ func TestCurrentIndexSchedulePatchRepositoryBoundsAndRedactsFailures(t *testing.
 				t.Fatal(err)
 			}
 			_, err = repository.Patch(context.Background(), indexscheduleapp.Mutation{
-				ProjectID: g7Project(7), ActorUserID: 11, ToolkitID: g7Toolkit(19), IndexMetaID: "docs",
+				ProjectID: g7Project(7), ActorUserID: objectids.UserIDFromTestNumber(11), ToolkitID: g7Toolkit(19), IndexMetaID: "docs",
 				RequestedUserID: -1,
 				Schedule: indexscheduleapp.Schedule{
-					Cron: "0 3 * * *", CreatedBy: 11, Timezone: "UTC",
+					Cron: "0 3 * * *", CreatedBy: objectids.UserIDFromTestNumber(11), Timezone: "UTC",
 					LastRun: "2026-07-27T09:34:56+00:00",
 				},
 			})
@@ -352,9 +351,9 @@ func TestRegistryScheduleEffectiveUserIgnoresTheRetiredPgvectorConfiguration(t *
 		"malformed reference": {"pgvector_configuration": map[string]any{"private": "yes"}},
 		"no reference":        {},
 	} {
-		got, err := currentScheduleEffectiveUser(settings, -1, 42, true)
+		got, err := currentScheduleEffectiveUser(settings, -1, objectids.UserIDFromTestNumber(42), true)
 		if err != nil || got != -1 {
-			t.Fatalf("%s: user=%d err=%v, want the requested -1", name, got, err)
+			t.Fatalf("%s: user=%s err=%v, want the requested -1", name, got, err)
 		}
 	}
 }

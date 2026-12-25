@@ -333,7 +333,7 @@ func TestEntityFoldersRepoPostgres_ItemIDsDropDeletedAndRekindedEntities(t *test
 	if _, err := pool.Exec(ctx, `DELETE FROM p_00000000000000000000000000000001.applications WHERE id = $1`, num(gone.ID)); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := apps.CreateVersion(ctx, entityTestProject, becomes.ID, applications.Version{Name: "flow", AgentType: "pipeline", AuthorID: 1}); err != nil {
+	if _, err := apps.CreateVersion(ctx, entityTestProject, becomes.ID, applications.Version{Name: "flow", AgentType: "pipeline", AuthorID: objectids.UserIDFromTestNumber(1)}); err != nil {
 		t.Fatal(err)
 	}
 	listed, err := repo.List(ctx, entityTestProject, entityfolders.KindAgent)

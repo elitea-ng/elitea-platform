@@ -26,7 +26,7 @@ func (s *resultStore) ReadToolkitCallToolResultBinding(context.Context, ResultRe
 	return executiondomain.ToolkitCallToolBinding{ToolkitID: objectids.ToolkitIDFromTestNumber(19), ToolkitType: "github"}, s.state, nil
 }
 func TestReadToolRunDoesNotAdmitOrDispatch(t *testing.T) {
-	request := ResultRequest{ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: 7, ToolkitID: objectids.ToolkitIDFromTestNumber(19), ExecutionID: "execution"}
+	request := ResultRequest{ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: objectids.UserIDFromTestNumber(7), ToolkitID: objectids.ToolkitIDFromTestNumber(19), ExecutionID: "execution"}
 	for _, state := range []string{"PENDING", "DISPATCHED", "CLAIMED", "RUNNING", "SETTLING"} {
 		t.Run(state, func(t *testing.T) {
 			store := &resultStore{state: state}
@@ -60,7 +60,7 @@ func (s *resultStore) ReadToolkitCallToolAuthorizationRequest(context.Context, R
 	return AuthorizationRetry{ToolName: "list_issues", ToolParams: json.RawMessage(`{"original":true}`)}, nil
 }
 func TestReadToolRunRestoresAuthorizationInputOnlyForChallenge(t *testing.T) {
-	request := ResultRequest{ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: 7, ToolkitID: objectids.ToolkitIDFromTestNumber(19), ExecutionID: "execution"}
+	request := ResultRequest{ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: objectids.UserIDFromTestNumber(7), ToolkitID: objectids.ToolkitIDFromTestNumber(19), ExecutionID: "execution"}
 	payload, err := proto.Marshal(&runtimev1.ToolkitCallToolResultV1{ResultSummary: &runtimev1.ToolkitCallToolSummaryV1{
 		Status:                runtimev1.ToolkitCallToolStatusV1_TOOLKIT_CALL_TOOL_STATUS_V1_AUTHORIZATION_REQUIRED,
 		ErrorMessage:          executiondomain.ToolkitAuthorizationMessage,

@@ -458,7 +458,7 @@ func seedFormSession(t *testing.T, pool *pgxpool.Pool, userID objectids.UserID) 
 	if err := pool.QueryRow(t.Context(), `
 INSERT INTO elitea_auth.form_sessions (id_hash, record, expires_at)
 VALUES (encode(sha256(convert_to($1, 'UTF8')), 'hex'),
-        convert_to(json_build_object('schema_version', 1, 'done', true, 'user_id', $2::bigint)::text, 'UTF8'),
+        convert_to(json_build_object('schema_version', 1, 'done', true, 'user_id', $2::uuid)::text, 'UTF8'),
         $3::timestamptz + interval '1 day')
 RETURNING ref`, sessionID(), userID, elevationClock).Scan(&ref); err != nil {
 		t.Fatalf("seed a Form session: %v", err)

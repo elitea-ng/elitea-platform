@@ -67,7 +67,7 @@ func TestPostgresDirectPipelineHITLHistoryAtomicSegments(t *testing.T) {
 				want = value
 			}
 			decisions, _ := json.Marshal([]agentexecutionapp.CurrentHITLDecision{{InterruptID: "review-1", Action: action, Value: value}})
-			turn := agentexecutionapp.CurrentContinueTurn{ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: 11, ConversationUUID: conversation, TargetParticipantID: 21,
+			turn := agentexecutionapp.CurrentContinueTurn{ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: objectids.UserIDFromTestNumber(11), ConversationUUID: conversation, TargetParticipantID: 21,
 				Kind: agentexecutionapp.CurrentRegenerationApplication, ApplicationID: objectids.ApplicationIDFromTestNumber(31), ApplicationVersionID: objectids.ApplicationVersionIDFromTestNumber(41),
 				QuestionID: question, ResponseMessageID: response, ExecutionGeneration: question, ThreadID: "pipeline-thread", InterruptID: "review-1", Action: action, HITLDecisions: decisions,
 				PipelineHITLReview: &agentexecutionapp.CurrentPipelineHITLReview{InterruptID: "review-1", NodeName: "review", Message: review}}
@@ -172,7 +172,7 @@ func TestPostgresDirectPipelineHITLHistoryCompetingDecisions(t *testing.T) {
 			if err := setup.Commit(ctx); err != nil {
 				t.Fatal(err)
 			}
-			turn := agentexecutionapp.CurrentContinueTurn{ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: 11, ConversationUUID: conversation, TargetParticipantID: 21,
+			turn := agentexecutionapp.CurrentContinueTurn{ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: objectids.UserIDFromTestNumber(11), ConversationUUID: conversation, TargetParticipantID: 21,
 				Kind: agentexecutionapp.CurrentRegenerationApplication, ApplicationID: objectids.ApplicationIDFromTestNumber(31), ApplicationVersionID: objectids.ApplicationVersionIDFromTestNumber(41),
 				QuestionID: question, ResponseMessageID: response, ExecutionGeneration: question, ThreadID: "pipeline-thread", InterruptID: "review-1",
 				Action: "approve", HITLDecisions: json.RawMessage(`[{"interrupt_id":"review-1","action":"approve","value":""}]`),

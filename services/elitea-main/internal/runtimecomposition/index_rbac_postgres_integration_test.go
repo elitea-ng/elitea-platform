@@ -314,7 +314,7 @@ func TestIndexRoutesPostgresRBACAndTenantMatrix(t *testing.T) {
 					(spies.metaDelete.request.ProjectID.String() != indexRBACProject(test.projectID) ||
 						fmt.Sprint(spies.metaDelete.request.ActorUserID) != test.userID) {
 					t.Fatalf(
-						"metadata delete identity project=%s actor=%d want project=%s actor=%s",
+						"metadata delete identity project=%s actor=%s want project=%s actor=%s",
 						spies.metaDelete.request.ProjectID,
 						spies.metaDelete.request.ActorUserID,
 						indexRBACProject(test.projectID),

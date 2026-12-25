@@ -18,8 +18,8 @@ func TestTheCallbackServerVerifiesCallbacksAndNoClaims(t *testing.T) {
 	server, err := NewCallbackServer(
 		fakeValidator{"deepwiki": user("1", 7, true), "inventory": user("2", 8, true), "pat": user("3", 7, true)},
 		fakeFacts{
-			1: {UserID: 5, ProjectID: objectids.ProjectIDFromTestNumber(7), ExpiresAt: expires, Provider: "deepwiki"},
-			2: {UserID: 5, ProjectID: objectids.ProjectIDFromTestNumber(8), ExpiresAt: expires, Provider: "inventory"},
+			1: {UserID: objectids.UserIDFromTestNumber(5), ProjectID: objectids.ProjectIDFromTestNumber(7), ExpiresAt: expires, Provider: "deepwiki"},
+			2: {UserID: objectids.UserIDFromTestNumber(5), ProjectID: objectids.ProjectIDFromTestNumber(8), ExpiresAt: expires, Provider: "inventory"},
 		},
 		[]string{"dns:elitea-vector"}, nil)
 	if err != nil {

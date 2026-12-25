@@ -203,7 +203,7 @@ type legacyScopeStub struct{}
 func (legacyScopeStub) PublicProjectID(context.Context) (objectids.ProjectID, error) {
 	return objectids.ProjectIDFromTestNumber(1), nil
 }
-func (legacyScopeStub) PersonalProjectID(context.Context, int32) (objectids.ProjectID, error) {
+func (legacyScopeStub) PersonalProjectID(context.Context, objectids.UserID) (objectids.ProjectID, error) {
 	return objectids.ProjectIDFromTestNumber(2), nil
 }
 

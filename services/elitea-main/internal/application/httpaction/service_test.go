@@ -145,7 +145,7 @@ func newHarness(t *testing.T, method, request string) *serviceHarness {
 	rule := Rule{ID: 4, ProjectID: objectids.ProjectIDFromTestNumber(9), Revision: 2, Name: "tracker.item", Origin: "https://api.example.com", PathTemplate: "/items/{item}", Method: method, ConfigurationID: 7, Toolkit: "tracker", Tool: "item", OutputBucket: "http-results", Enabled: true}
 	rule.Normalize()
 	h := &serviceHarness{
-		admit:       &fakeAdmitter{admission: Admission{ExecutionID: "exec", Generation: 1, ProjectID: objectids.ProjectIDFromTestNumber(9), ActorID: 5, ClaimID: "claim", LeaseEpoch: 1, Deadline: time.Now().Add(time.Minute), Template: node.Template, Tools: allowTools(true)}},
+		admit:       &fakeAdmitter{admission: Admission{ExecutionID: "exec", Generation: 1, ProjectID: objectids.ProjectIDFromTestNumber(9), ActorID: objectids.UserIDFromTestNumber(5), ClaimID: "claim", LeaseEpoch: 1, Deadline: time.Now().Add(time.Minute), Template: node.Template, Tools: allowTools(true)}},
 		rules:       &fakeRules{rule: rule},
 		effects:     &fakeEffects{},
 		credentials: &fakeCredentials{headers: http.Header{"Authorization": {"Bearer sentinel-secret"}}},

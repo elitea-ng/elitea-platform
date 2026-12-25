@@ -137,7 +137,7 @@ func (s bindingsStub) LoadCurrentIndexMetaTerminalBinding(context.Context, strin
 
 func registryBinding() CurrentIndexMetaTerminalBinding {
 	return CurrentIndexMetaTerminalBinding{
-		ResourceProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: 11, ToolkitID: objectids.ToolkitIDFromTestNumber(19), IndexName: "docs",
+		ResourceProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: objectids.UserIDFromTestNumber(11), ToolkitID: objectids.ToolkitIDFromTestNumber(19), IndexName: "docs",
 		MetaID: "meta-1", ExecutionID: "exec-1", Generation: 1, IndexGeneration: 3,
 		ToolkitConfiguration: json.RawMessage(`{"id":"00000000-0000-0000-0000-000000000019"}`),
 	}

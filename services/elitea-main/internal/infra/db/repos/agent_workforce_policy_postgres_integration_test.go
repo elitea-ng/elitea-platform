@@ -101,10 +101,10 @@ func actionsOf(t *testing.T, store *AgentWorkforce, filter ActionFilter) []Autom
 // wfMember makes the person a member of the workforce project (the user, the
 // project's viewer role, and the membership). An agent whose owners are not
 // members is an orphan; the converted catalogue has the membership tables.
-func wfMember(t *testing.T, pool *pgxpool.Pool, user int64) {
+func wfMember(t *testing.T, pool *pgxpool.Pool, user objectids.UserID) {
 	t.Helper()
 	wfExec(t, pool, `INSERT INTO public.auth_core__user (id, email, name) VALUES ($1, $2, 'Member')
-ON CONFLICT (id) DO NOTHING`, user, fmt.Sprintf("wf-member-%d@example.test", user))
+ON CONFLICT (id) DO NOTHING`, user, fmt.Sprintf("wf-member-%s@example.test", user))
 	wfExec(t, pool, `INSERT INTO public.auth_core__project_role (project_id, name) VALUES ($1, 'viewer') ON CONFLICT DO NOTHING`, wfProject)
 	wfExec(t, pool, `INSERT INTO public.auth_core__project_user_role (project_id, user_id, role_id)
 SELECT $1, $2, id FROM public.auth_core__project_role WHERE project_id = $1 AND name = 'viewer'`, wfProject, user)
@@ -387,7 +387,7 @@ WHERE source <> 'policy' OR stage NOT IN ('watch', 'suspend', 'retire') OR decid
 	if !notice.CanObject || notice.DueAt == nil || notice.DueAt.Sub(now).Round(time.Hour) != 7*24*time.Hour {
 		t.Fatalf("notice: %+v", notice)
 	}
-	if _, err := store.ObjectToAction(ctx, wfProject, notice.ID, WorkforceActor{UserID: 99}, ""); refusalCode(err) != agentworkforce.ForbiddenCode {
+	if _, err := store.ObjectToAction(ctx, wfProject, notice.ID, WorkforceActor{UserID: objectids.UserIDFromTestNumber(99)}, ""); refusalCode(err) != agentworkforce.ForbiddenCode {
 		t.Fatalf("a stranger objected: %v", err)
 	}
 	if obj, err := store.ObjectToAction(ctx, wfProject, notice.ID, WorkforceActor{UserID: wfOwner}, "Seasonal agent."); err != nil || obj.Status != agentworkforce.ActionObjected {
@@ -533,7 +533,7 @@ func TestWorkforceOrphanIsFlaggedThenWatchedNeverRetired(t *testing.T) {
 	seedWorkforceAgent(t, pool, orphan, "medium", `{}`)
 	seedWorkforceAgent(t, pool, owned, "medium", `{}`)
 	// Person 4 owns both; only 991771's owner is a member: give it owner 5.
-	wfMember(t, pool, 5)
+	wfMember(t, pool, objectids.UserIDFromTestNumber(5))
 	wfExec(t, pool, `UPDATE elitea_lifecycle.agent_registry SET business_owner_id = 5, technical_owner_id = 5 WHERE application_id = $1`, wfApp(owned))
 
 	summary, err := store.WorkforcePolicyPass(ctx)

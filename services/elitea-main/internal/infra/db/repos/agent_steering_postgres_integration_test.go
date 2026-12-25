@@ -60,7 +60,7 @@ func newSteeringIntegrationRepository(t *testing.T) (*SteeringRepository, *pgxpo
 }
 
 func steeringTarget(response string) agentexecutionapp.SteeringTarget {
-	return agentexecutionapp.SteeringTarget{ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: 11, ResponseMessageID: response}
+	return agentexecutionapp.SteeringTarget{ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: objectids.UserIDFromTestNumber(11), ResponseMessageID: response}
 }
 
 func TestPostgresSteeringQueueEditRemoveAndReplay(t *testing.T) {
@@ -101,7 +101,7 @@ func TestPostgresSteeringQueueEditRemoveAndReplay(t *testing.T) {
 
 	// Another user is not a participant: the queue refuses and the list is empty.
 	stranger := target
-	stranger.ActorUserID = 12
+	stranger.ActorUserID = objectids.UserIDFromTestNumber(12)
 	if _, _, err := repository.QueueSteering(t.Context(), agentexecutionapp.SteeringQueueRequest{
 		SteeringTarget: stranger, IdempotencyKey: "key-2", Content: "hello",
 	}); !errors.Is(err, agentexecutionapp.ErrSteeringTurnNotRunning) {
@@ -502,7 +502,7 @@ INSERT INTO chat_message_trace_step (message_group_id, kind, run_id, parent_agen
 
 	// Foreign actor refused.
 	foreign := steeringTarget(response)
-	foreign.ActorUserID = 12
+	foreign.ActorUserID = objectids.UserIDFromTestNumber(12)
 	foreign.TargetCallID = "a_11223344"
 	if _, _, err := repository.QueueSteering(t.Context(), agentexecutionapp.SteeringQueueRequest{
 		SteeringTarget: foreign, IdempotencyKey: "sub-foreign", Content: "hi",
@@ -616,7 +616,7 @@ INSERT INTO elitea_runtime.execution_claims (
 		t.Fatalf("filteredSaved=%+v err=%v", filteredSaved, err)
 	}
 	foreignListTarget := conflictTarget
-	foreignListTarget.ActorUserID = 9999
+	foreignListTarget.ActorUserID = objectids.UserIDFromTestNumber(9999)
 	foreignListed, err := repository.ListSteering(t.Context(), foreignListTarget)
 	if err != nil || len(foreignListed) != 0 {
 		t.Fatalf("foreignListed=%+v err=%v", foreignListed, err)

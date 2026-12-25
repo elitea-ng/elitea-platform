@@ -112,13 +112,13 @@ func TestDBActionRulesRepoPostgres_CreateListGetUpdateAndAudit(t *testing.T) {
 	repo, pool := newDBActionRulesTestRepo(t)
 	ctx := dbActionRuleContext(t)
 
-	second, err := repo.Create(ctx, objectids.ProjectIDFromTestNumber(1), 7, testDBActionRule("zeta.query"), testDBActionRuleTarget)
+	second, err := repo.Create(ctx, objectids.ProjectIDFromTestNumber(1), objectids.UserIDFromTestNumber(7), testDBActionRule("zeta.query"), testDBActionRuleTarget)
 	if err != nil {
 		t.Fatalf("create: %v", err)
 	}
 	firstRule := testDBActionRule("alpha.load")
 	firstRule.Mode = dbaction.ModeWrite
-	first, err := repo.Create(ctx, objectids.ProjectIDFromTestNumber(1), 7, firstRule, testDBActionRuleTarget)
+	first, err := repo.Create(ctx, objectids.ProjectIDFromTestNumber(1), objectids.UserIDFromTestNumber(7), firstRule, testDBActionRuleTarget)
 	if err != nil {
 		t.Fatalf("create write rule: %v", err)
 	}
@@ -151,7 +151,7 @@ func TestDBActionRulesRepoPostgres_CreateListGetUpdateAndAudit(t *testing.T) {
 	edit.Enabled = false
 	edit.Mode = dbaction.ModeWrite
 	edit.MarkerTable = "public.etl_markers"
-	updated, err := repo.Update(ctx, objectids.ProjectIDFromTestNumber(1), second.ID, 9, edit, 1, testDBActionRuleTarget)
+	updated, err := repo.Update(ctx, objectids.ProjectIDFromTestNumber(1), second.ID, objectids.UserIDFromTestNumber(9), edit, 1, testDBActionRuleTarget)
 	if err != nil {
 		t.Fatalf("update: %v", err)
 	}
@@ -184,14 +184,14 @@ INSERT INTO p_00000000000000000000000000000001.configuration (id,uuid,project_id
 		t.Fatal(err)
 	}
 
-	created, err := repo.Create(ctx, objectids.ProjectIDFromTestNumber(1), 7, testDBActionRule("same.name"), testDBActionRuleTarget)
+	created, err := repo.Create(ctx, objectids.ProjectIDFromTestNumber(1), objectids.UserIDFromTestNumber(7), testDBActionRule("same.name"), testDBActionRuleTarget)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := repo.Create(ctx, objectids.ProjectIDFromTestNumber(1), 7, testDBActionRule("same.name"), testDBActionRuleTarget); !errors.Is(err, ErrDBActionRuleNameTaken) {
+	if _, err := repo.Create(ctx, objectids.ProjectIDFromTestNumber(1), objectids.UserIDFromTestNumber(7), testDBActionRule("same.name"), testDBActionRuleTarget); !errors.Is(err, ErrDBActionRuleNameTaken) {
 		t.Fatalf("duplicate create = %v, want name taken", err)
 	}
-	if _, err := repo.Update(ctx, objectids.ProjectIDFromTestNumber(1), created.ID, 7, testDBActionRule("same.name"), 99, testDBActionRuleTarget); !errors.Is(err, ErrDBActionRuleStale) {
+	if _, err := repo.Update(ctx, objectids.ProjectIDFromTestNumber(1), created.ID, objectids.UserIDFromTestNumber(7), testDBActionRule("same.name"), 99, testDBActionRuleTarget); !errors.Is(err, ErrDBActionRuleStale) {
 		t.Fatalf("stale update = %v, want stale", err)
 	}
 	if _, err := repo.Get(ctx, objectids.ProjectIDFromTestNumber(2), created.ID); !errors.Is(err, ErrDBActionRuleNotFound) {
@@ -200,21 +200,21 @@ INSERT INTO p_00000000000000000000000000000001.configuration (id,uuid,project_id
 
 	// SEC-5E2-03: target drift between LookupConfigurationTarget and FOR SHARE write fails closed.
 	driftedTarget := DBActionConfigurationTarget{Host: "other.example.com", Port: 5432}
-	if _, err := repo.Create(ctx, objectids.ProjectIDFromTestNumber(1), 7, testDBActionRule("drifted.create"), driftedTarget); !errors.Is(err, ErrDBActionRuleConfigurationInvalid) {
+	if _, err := repo.Create(ctx, objectids.ProjectIDFromTestNumber(1), objectids.UserIDFromTestNumber(7), testDBActionRule("drifted.create"), driftedTarget); !errors.Is(err, ErrDBActionRuleConfigurationInvalid) {
 		t.Fatalf("drifted create = %v, want ErrDBActionRuleConfigurationInvalid", err)
 	}
-	if _, err := repo.Update(ctx, objectids.ProjectIDFromTestNumber(1), created.ID, 7, testDBActionRule("same.name"), created.Revision, driftedTarget); !errors.Is(err, ErrDBActionRuleConfigurationInvalid) {
+	if _, err := repo.Update(ctx, objectids.ProjectIDFromTestNumber(1), created.ID, objectids.UserIDFromTestNumber(7), testDBActionRule("same.name"), created.Revision, driftedTarget); !errors.Is(err, ErrDBActionRuleConfigurationInvalid) {
 		t.Fatalf("drifted update = %v, want ErrDBActionRuleConfigurationInvalid", err)
 	}
 
 	// Own private SQL config accepted; default port 5432 resolved.
 	own := testDBActionRule("own.private")
 	own.ConfigurationID = 730
-	target, err := repo.LookupConfigurationTarget(ctx, objectids.ProjectIDFromTestNumber(1), 7, 730, dbaction.DialectPostgres)
+	target, err := repo.LookupConfigurationTarget(ctx, objectids.ProjectIDFromTestNumber(1), objectids.UserIDFromTestNumber(7), 730, dbaction.DialectPostgres)
 	if err != nil || target.Host != "priv.example.com" || target.Port != 5432 {
 		t.Fatalf("LookupConfigurationTarget = %+v, %v", target, err)
 	}
-	if _, err := repo.Create(ctx, objectids.ProjectIDFromTestNumber(1), 7, own, target); err != nil {
+	if _, err := repo.Create(ctx, objectids.ProjectIDFromTestNumber(1), objectids.UserIDFromTestNumber(7), own, target); err != nil {
 		t.Fatalf("own private SQL config refused: %v", err)
 	}
 
@@ -233,11 +233,11 @@ INSERT INTO p_00000000000000000000000000000001.configuration (id,uuid,project_id
 	} {
 		rule := testDBActionRule(tc.ruleName)
 		rule.ConfigurationID = tc.cfgID
-		if _, err := repo.Create(ctx, objectids.ProjectIDFromTestNumber(1), 7, rule, testDBActionRuleTarget); !errors.Is(err, ErrDBActionRuleConfigurationInvalid) {
+		if _, err := repo.Create(ctx, objectids.ProjectIDFromTestNumber(1), objectids.UserIDFromTestNumber(7), rule, testDBActionRuleTarget); !errors.Is(err, ErrDBActionRuleConfigurationInvalid) {
 			t.Errorf("%s: err = %v, want ErrDBActionRuleConfigurationInvalid", tc.label, err)
 		}
 	}
-	if _, err := repo.Create(ctx, objectids.ProjectIDFromTestNumber(2), 7, testDBActionRule("foreign.cfg"), testDBActionRuleTarget); !errors.Is(err, ErrDBActionRuleConfigurationInvalid) {
+	if _, err := repo.Create(ctx, objectids.ProjectIDFromTestNumber(2), objectids.UserIDFromTestNumber(7), testDBActionRule("foreign.cfg"), testDBActionRuleTarget); !errors.Is(err, ErrDBActionRuleConfigurationInvalid) {
 		t.Fatalf("foreign project config err = %v, want ErrDBActionRuleConfigurationInvalid", err)
 	}
 }
@@ -259,7 +259,7 @@ func TestDBActionRulesRepoPostgres_ConcurrentBurstNeverExceedsTheLimit(t *testin
 		go func(i int) {
 			defer wg.Done()
 			<-start
-			_, err := repo.Create(ctx, objectids.ProjectIDFromTestNumber(1), 7, testDBActionRule(fmt.Sprintf("burst_%03d", i)), testDBActionRuleTarget)
+			_, err := repo.Create(ctx, objectids.ProjectIDFromTestNumber(1), objectids.UserIDFromTestNumber(7), testDBActionRule(fmt.Sprintf("burst_%03d", i)), testDBActionRuleTarget)
 			mu.Lock()
 			defer mu.Unlock()
 			switch {
@@ -339,13 +339,13 @@ VALUES (739,'60000000-0000-4000-8000-000000000739','00000000-0000-0000-0000-0000
 		t.Fatal(err)
 	}
 
-	created, err := repo.Create(ctx, objectids.ProjectIDFromTestNumber(1), 7, testDBActionRule("warehouse.analytics"), testDBActionRuleTarget)
+	created, err := repo.Create(ctx, objectids.ProjectIDFromTestNumber(1), objectids.UserIDFromTestNumber(7), testDBActionRule("warehouse.analytics"), testDBActionRuleTarget)
 	if err != nil {
 		t.Fatal(err)
 	}
 	unsealedRule := testDBActionRule("warehouse.unsealed")
 	unsealedRule.ConfigurationID = 739
-	if _, err := repo.Create(ctx, objectids.ProjectIDFromTestNumber(1), 7, unsealedRule, testDBActionRuleTarget); err != nil {
+	if _, err := repo.Create(ctx, objectids.ProjectIDFromTestNumber(1), objectids.UserIDFromTestNumber(7), unsealedRule, testDBActionRuleTarget); err != nil {
 		t.Fatal(err)
 	}
 
@@ -357,7 +357,7 @@ VALUES (739,'60000000-0000-4000-8000-000000000739','00000000-0000-0000-0000-0000
 	}
 
 	// Authorized actor freezes sealed snapshot cleanly.
-	snap, err := dbaction.FreezeSnapshot(ctx, objectids.ProjectIDFromTestNumber(1), 7, objectids.ApplicationIDFromTestNumber(31), objectids.ApplicationVersionIDFromTestNumber(41), []string{created.Name}, creds)
+	snap, err := dbaction.FreezeSnapshot(ctx, objectids.ProjectIDFromTestNumber(1), objectids.UserIDFromTestNumber(7), objectids.ApplicationIDFromTestNumber(31), objectids.ApplicationVersionIDFromTestNumber(41), []string{created.Name}, creds)
 	if err != nil || snap == nil || len(snap.Rules) != 1 {
 		t.Fatalf("FreezeSnapshot = %+v, %v", snap, err)
 	}
@@ -368,19 +368,19 @@ VALUES (739,'60000000-0000-4000-8000-000000000739','00000000-0000-0000-0000-0000
 	}
 
 	// SEC-5E2-02: unsealed legacy plaintext password is refused at freeze time.
-	if _, err := dbaction.FreezeSnapshot(ctx, objectids.ProjectIDFromTestNumber(1), 7, objectids.ApplicationIDFromTestNumber(31), objectids.ApplicationVersionIDFromTestNumber(41), []string{unsealedRule.Name}, creds); !errors.Is(err, dbaction.ErrPolicyDenied) {
+	if _, err := dbaction.FreezeSnapshot(ctx, objectids.ProjectIDFromTestNumber(1), objectids.UserIDFromTestNumber(7), objectids.ApplicationIDFromTestNumber(31), objectids.ApplicationVersionIDFromTestNumber(41), []string{unsealedRule.Name}, creds); !errors.Is(err, dbaction.ErrPolicyDenied) {
 		t.Fatalf("unsealed password FreezeSnapshot err = %v, want ErrPolicyDenied", err)
 	}
 
 	// Outsider without configurations.configuration.details is refused.
-	if _, err := dbaction.FreezeSnapshot(ctx, objectids.ProjectIDFromTestNumber(1), 8, objectids.ApplicationIDFromTestNumber(31), objectids.ApplicationVersionIDFromTestNumber(41), []string{created.Name}, creds); !errors.Is(err, dbaction.ErrPolicyDenied) {
+	if _, err := dbaction.FreezeSnapshot(ctx, objectids.ProjectIDFromTestNumber(1), objectids.UserIDFromTestNumber(8), objectids.ApplicationIDFromTestNumber(31), objectids.ApplicationVersionIDFromTestNumber(41), []string{created.Name}, creds); !errors.Is(err, dbaction.ErrPolicyDenied) {
 		t.Fatalf("outsider FreezeSnapshot err = %v, want ErrPolicyDenied", err)
 	}
 
 	// BUG-5E2-01: canceled context is preserved rather than masked as ErrUnavailable.
 	canceledCtx, cancel := context.WithCancel(ctx)
 	cancel()
-	if _, err := creds.LoadFrozenRule(canceledCtx, objectids.ProjectIDFromTestNumber(1), 7, created.Name); !errors.Is(err, context.Canceled) {
+	if _, err := creds.LoadFrozenRule(canceledCtx, objectids.ProjectIDFromTestNumber(1), objectids.UserIDFromTestNumber(7), created.Name); !errors.Is(err, context.Canceled) {
 		t.Fatalf("canceled LoadFrozenRule err = %v, want context.Canceled", err)
 	}
 
@@ -397,10 +397,10 @@ VALUES (739,'60000000-0000-4000-8000-000000000739','00000000-0000-0000-0000-0000
 	// Disabled rule is refused at freeze time.
 	disabled := testDBActionRule("warehouse.analytics")
 	disabled.Enabled = false
-	if _, err := repo.Update(ctx, objectids.ProjectIDFromTestNumber(1), created.ID, 7, disabled, created.Revision, testDBActionRuleTarget); err != nil {
+	if _, err := repo.Update(ctx, objectids.ProjectIDFromTestNumber(1), created.ID, objectids.UserIDFromTestNumber(7), disabled, created.Revision, testDBActionRuleTarget); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := dbaction.FreezeSnapshot(ctx, objectids.ProjectIDFromTestNumber(1), 7, objectids.ApplicationIDFromTestNumber(31), objectids.ApplicationVersionIDFromTestNumber(41), []string{created.Name}, creds); !errors.Is(err, dbaction.ErrPolicyDenied) {
+	if _, err := dbaction.FreezeSnapshot(ctx, objectids.ProjectIDFromTestNumber(1), objectids.UserIDFromTestNumber(7), objectids.ApplicationIDFromTestNumber(31), objectids.ApplicationVersionIDFromTestNumber(41), []string{created.Name}, creds); !errors.Is(err, dbaction.ErrPolicyDenied) {
 		t.Fatalf("disabled rule FreezeSnapshot err = %v, want ErrPolicyDenied", err)
 	}
 }

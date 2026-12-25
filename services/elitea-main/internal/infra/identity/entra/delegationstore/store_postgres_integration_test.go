@@ -123,7 +123,7 @@ func newTestStore(t *testing.T, pool *pgxpool.Pool) *Store {
 
 func signInFor(session string) SignIn {
 	return SignIn{
-		SessionID: session, UserID: 42, Issuer: "https://login.example/" + custodyTenant + "/v2.0",
+		SessionID: session, UserID: objectids.UserIDFromTestNumber(42), Issuer: "https://login.example/" + custodyTenant + "/v2.0",
 		TenantID: custodyTenant, ObjectID: custodyUser, Audience: middleTier, Scopes: []string{"access_as_user"},
 		Token: "header.payload-for-" + session + ".signature", ExpiresAt: time.Now().Add(time.Hour),
 	}
@@ -131,7 +131,7 @@ func signInFor(session string) SignIn {
 
 func delegateFor(session string) DelegateRequest {
 	return DelegateRequest{
-		SessionID: session, UserID: 42, TenantProjectID: objectids.V4FromTestNumber[objectids.ProjectID](7), AgentBindingID: custodyBinding,
+		SessionID: session, UserID: objectids.UserIDFromTestNumber(42), TenantProjectID: objectids.V4FromTestNumber[objectids.ProjectID](7), AgentBindingID: custodyBinding,
 		Audience: middleTier, Scopes: []string{"https://graph.microsoft.com/Sites.Selected"},
 	}
 }
@@ -181,7 +181,7 @@ func TestSignInAssertionBecomesALoadableDelegation(t *testing.T) {
 	// Another session, user or audience has no assertion to delegate.
 	for _, request := range []DelegateRequest{
 		delegateFor("session-2"),
-		func() DelegateRequest { r := delegateFor("session-1"); r.UserID = 43; return r }(),
+		func() DelegateRequest { r := delegateFor("session-1"); r.UserID = objectids.UserIDFromTestNumber(43); return r }(),
 		func() DelegateRequest {
 			r := delegateFor("session-1")
 			r.Audience = "api://blueprint/access_agent"
@@ -374,7 +374,7 @@ func TestAuthorizationRequirementRoundTrip(t *testing.T) {
 	answer, err := store.Delegate(ctx, delegateFor("session-2"))
 	require.NoError(t, err)
 	requirement := Requirement{
-		TenantProjectID: objectids.V4FromTestNumber[objectids.ProjectID](7), ActorUserID: 42,
+		TenantProjectID: objectids.V4FromTestNumber[objectids.ProjectID](7), ActorUserID: objectids.UserIDFromTestNumber(42),
 		ConversationUUID: "0192f5e2-7c3a-7b1e-8a9d-0000000000c1", ResponseMessageID: "0192f5e2-7c3a-7b1e-8a9d-0000000000c2",
 		ExecutionID: "exec-1", ExecutionGeneration: "3", DelegationID: paused.ID,
 		Scopes: []string{"https://graph.microsoft.com/Sites.Selected"}, Reason: ReasonClaimsChallenge,
@@ -384,24 +384,24 @@ func TestAuthorizationRequirementRoundTrip(t *testing.T) {
 	require.NoError(t, err)
 	require.NotEmpty(t, recorded.Reference)
 
-	_, err = store.RequirementFor(ctx, recorded.Reference, objectids.V4FromTestNumber[objectids.ProjectID](7), 43)
+	_, err = store.RequirementFor(ctx, recorded.Reference, objectids.V4FromTestNumber[objectids.ProjectID](7), objectids.UserIDFromTestNumber(43))
 	require.ErrorIs(t, err, ErrRequirementNotFound, "another user cannot read it")
 
 	// A delegation that does not exist, or no longer authorizes, is no answer.
-	_, err = store.ResolveRequirement(ctx, recorded.Reference, objectids.V4FromTestNumber[objectids.ProjectID](7), 42, "0192f5e2-7c3a-7b1e-8a9d-0000000000d9")
+	_, err = store.ResolveRequirement(ctx, recorded.Reference, objectids.V4FromTestNumber[objectids.ProjectID](7), objectids.UserIDFromTestNumber(42), "0192f5e2-7c3a-7b1e-8a9d-0000000000d9")
 	require.ErrorIs(t, err, ErrInvalid)
 	_, err = store.RevokeSession(ctx, "session-1")
 	require.NoError(t, err)
-	_, err = store.ResolveRequirement(ctx, recorded.Reference, objectids.V4FromTestNumber[objectids.ProjectID](7), 42, paused.ID)
+	_, err = store.ResolveRequirement(ctx, recorded.Reference, objectids.V4FromTestNumber[objectids.ProjectID](7), objectids.UserIDFromTestNumber(42), paused.ID)
 	require.ErrorIs(t, err, ErrInvalid, "a revoked delegation does not resolve the pause")
 
-	resolved, err := store.ResolveRequirement(ctx, recorded.Reference, objectids.V4FromTestNumber[objectids.ProjectID](7), 42, answer.ID)
+	resolved, err := store.ResolveRequirement(ctx, recorded.Reference, objectids.V4FromTestNumber[objectids.ProjectID](7), objectids.UserIDFromTestNumber(42), answer.ID)
 	require.NoError(t, err)
 	require.True(t, resolved.Resolved)
 	// A retry of the same answer (its continuation failed) resolves again.
-	again, err := store.ResolveRequirement(ctx, recorded.Reference, objectids.V4FromTestNumber[objectids.ProjectID](7), 42, answer.ID)
+	again, err := store.ResolveRequirement(ctx, recorded.Reference, objectids.V4FromTestNumber[objectids.ProjectID](7), objectids.UserIDFromTestNumber(42), answer.ID)
 	require.NoError(t, err)
 	require.Equal(t, answer.ID, again.ResolvedDelegationID)
-	_, err = store.ResolveRequirement(ctx, recorded.Reference, objectids.V4FromTestNumber[objectids.ProjectID](7), 42, paused.ID)
+	_, err = store.ResolveRequirement(ctx, recorded.Reference, objectids.V4FromTestNumber[objectids.ProjectID](7), objectids.UserIDFromTestNumber(42), paused.ID)
 	require.True(t, errors.Is(err, ErrRequirementResolved), "a second, different answer is refused")
 }

@@ -22,11 +22,11 @@ import (
 // countingMinter counts its mints: a refused model must leave none behind.
 type countingMinter struct{ mints int }
 
-func (m *countingMinter) Mint(context.Context, int64, objectids.ProjectID, string, time.Duration) (Grant, error) {
+func (m *countingMinter) Mint(context.Context, objectids.UserID, objectids.ProjectID, string, time.Duration) (Grant, error) {
 	m.mints++
 	return Grant{Bearer: "b", UUID: "u"}, nil
 }
-func (*countingMinter) Revoke(context.Context, int64, string) error { return nil }
+func (*countingMinter) Revoke(context.Context, objectids.UserID, string) error { return nil }
 
 // availabilityStub answers from a fixed set and counts its reads.
 type availabilityStub struct {
@@ -98,7 +98,7 @@ func TestSettleNamesTheModelTheEngineAnswersWith(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			minter := &countingMinter{}
 			rewrite := CallbackOnly("inventory", minter, tc.catalogue, PlatformRouteBase, time.Minute)
-			rewritten, _, err := rewrite(context.Background(), strings.NewReader(configured+tc.tool+"}"), objectids.ProjectIDFromTestNumber(7), 3)
+			rewritten, _, err := rewrite(context.Background(), strings.NewReader(configured+tc.tool+"}"), objectids.ProjectIDFromTestNumber(7), objectids.UserIDFromTestNumber(3))
 			if tc.wantErr != nil {
 				if !errors.Is(err, tc.wantErr) {
 					t.Fatalf("err = %v, want %v", err, tc.wantErr)
@@ -146,7 +146,7 @@ func TestTheSecondModelKeyIsCheckedToo(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			catalogue := &availabilityStub{models: map[string]bool{"chosen": true}}
 			rewrite := CallbackOnly("inventory", &countingMinter{}, catalogue, PlatformRouteBase, time.Minute)
-			rewritten, _, err := rewrite(context.Background(), strings.NewReader(tc.body), objectids.ProjectIDFromTestNumber(7), 3)
+			rewritten, _, err := rewrite(context.Background(), strings.NewReader(tc.body), objectids.ProjectIDFromTestNumber(7), objectids.UserIDFromTestNumber(3))
 			switch {
 			case tc.wantErr != nil:
 				if !errors.Is(err, tc.wantErr) {
@@ -177,11 +177,11 @@ func TestNoCatalogueAdmitsNoChosenModel(t *testing.T) {
 	minter := &countingMinter{}
 	rewrite := CallbackOnly("inventory", minter, nil, PlatformRouteBase, time.Minute)
 	body := `{"configuration":{"parameters":{"llm_model":"toolkit-model"}},"parameters":{"llm_model":"chosen"}}`
-	if _, _, err := rewrite(context.Background(), strings.NewReader(body), objectids.ProjectIDFromTestNumber(7), 3); !errors.Is(err, ErrSourceUnavailable) {
+	if _, _, err := rewrite(context.Background(), strings.NewReader(body), objectids.ProjectIDFromTestNumber(7), objectids.UserIDFromTestNumber(3)); !errors.Is(err, ErrSourceUnavailable) {
 		t.Fatalf("err = %v, want ErrSourceUnavailable", err)
 	}
 	body = `{"configuration":{"parameters":{"llm_model":"toolkit-model"}},"parameters":{}}`
-	rewritten, _, err := rewrite(context.Background(), strings.NewReader(body), objectids.ProjectIDFromTestNumber(7), 3)
+	rewritten, _, err := rewrite(context.Background(), strings.NewReader(body), objectids.ProjectIDFromTestNumber(7), objectids.UserIDFromTestNumber(3))
 	if err != nil || settledModel(t, rewritten) != "toolkit-model" || minter.mints != 1 {
 		t.Fatalf("(%s, %v), mints %d", rewritten, err, minter.mints)
 	}
@@ -198,7 +198,7 @@ func TestTheCarriedCatalogueChecksTheChosenModel(t *testing.T) {
 	rewrite := CallbackOnly("inventory", minter, nil, PlatformRouteBase, time.Minute)
 	for model, admitted := range map[string]bool{"shared": true, "own": true, "missing": false} {
 		body := `{"configuration":{"parameters":{"llm_model":"toolkit-model"}},"parameters":{"llm_model":"` + model + `"}}`
-		rewritten, _, err := rewrite(context.Background(), strings.NewReader(body), objectids.ProjectIDFromTestNumber(7), 3)
+		rewritten, _, err := rewrite(context.Background(), strings.NewReader(body), objectids.ProjectIDFromTestNumber(7), objectids.UserIDFromTestNumber(3))
 		switch {
 		case admitted && (err != nil || settledModel(t, rewritten) != model):
 			t.Errorf("%s: (%s, %v), want it admitted", model, rewritten, err)
@@ -209,7 +209,7 @@ func TestTheCarriedCatalogueChecksTheChosenModel(t *testing.T) {
 	// A reader without availability is no catalogue.
 	rewrite = CallbackOnly("inventory", WithModelReasoning(&countingMinter{}, &reasoningStub{}), nil, PlatformRouteBase, time.Minute)
 	body := `{"configuration":{"parameters":{"llm_model":"toolkit-model"}},"parameters":{"llm_model":"chosen"}}`
-	if _, _, err := rewrite(context.Background(), strings.NewReader(body), objectids.ProjectIDFromTestNumber(7), 3); !errors.Is(err, ErrSourceUnavailable) {
+	if _, _, err := rewrite(context.Background(), strings.NewReader(body), objectids.ProjectIDFromTestNumber(7), objectids.UserIDFromTestNumber(3)); !errors.Is(err, ErrSourceUnavailable) {
 		t.Fatalf("err = %v, want ErrSourceUnavailable", err)
 	}
 }

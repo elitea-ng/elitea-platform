@@ -4,6 +4,8 @@ import (
 	"encoding/json"
 	"reflect"
 	"testing"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 // The ids of a saved application in the project: GUIDs (ADR-0068).
@@ -18,7 +20,7 @@ func testConversation() Conversation {
 	return Conversation{Source: EditorTestSource, Participants: []Participant{{EntityName: "application", EntityMeta: map[string]any{"id": editorTestApplication, "project_id": editorTestProject}, EntitySettings: map[string]any{"version_id": editorTestVersion}}}}
 }
 func TestEditorTestIdentityServerAuthority(t *testing.T) {
-	identity, err := EditorTestIdentity(testConversation(), 41, editorTestProject)
+	identity, err := EditorTestIdentity(testConversation(), objectids.UserIDFromTestNumber(41), editorTestProject)
 	if err != nil || identity.ActorID != "41" || identity.ProjectID != editorTestProject || identity.ApplicationID != editorTestApplication || identity.ApplicationVersionID != editorTestVersion {
 		t.Fatalf("identity=%+v err=%v", identity, err)
 	}
@@ -35,7 +37,7 @@ func TestEditorTestIdentityServerAuthority(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			c := testConversation()
 			change(&c)
-			if _, err := EditorTestIdentity(c, 41, editorTestProject); err == nil {
+			if _, err := EditorTestIdentity(c, objectids.UserIDFromTestNumber(41), editorTestProject); err == nil {
 				t.Fatal("accepted invalid identity")
 			}
 		})
@@ -43,7 +45,7 @@ func TestEditorTestIdentityServerAuthority(t *testing.T) {
 }
 func TestEditorTestIdentityImmutableUpdate(t *testing.T) {
 	current := testConversation()
-	identity, _ := EditorTestIdentity(current, 41, editorTestProject)
+	identity, _ := EditorTestIdentity(current, objectids.UserIDFromTestNumber(41), editorTestProject)
 	encoded, _ := json.Marshal(identity)
 	var decoded any
 	_ = json.Unmarshal(encoded, &decoded)

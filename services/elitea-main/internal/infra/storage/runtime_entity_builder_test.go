@@ -23,7 +23,7 @@ import (
 
 type builderSkillSinkFunc func(context.Context, objectids.ProjectID, int64, string, string, string) (RuntimeSkillRecord, error)
 
-func (f builderSkillSinkFunc) UpsertRuntimeSkillByName(ctx context.Context, projectID objectids.ProjectID, actorID int64, name string, description string, instructions string) (RuntimeSkillRecord, error) {
+func (f builderSkillSinkFunc) UpsertRuntimeSkillByName(ctx context.Context, projectID objectids.ProjectID, actorID objectids.UserID, name string, description string, instructions string) (RuntimeSkillRecord, error) {
 	return f(ctx, projectID, actorID, name, description, instructions)
 }
 

@@ -37,7 +37,7 @@ VALUES ($1, 'preference', 'Prefers 100% short answers', 7, 'active', 'agent'),
 	})
 
 	store := &AgentMemory{pool: pool}
-	manager := AgentMemoryViewer{UserID: 1, Manager: true}
+	manager := AgentMemoryViewer{UserID: objectids.UserIDFromTestNumber(1), Manager: true}
 
 	rows, total, err := store.ListMemory(ctx, project, application, manager, AgentMemoryFilter{})
 	require.NoError(t, err)
@@ -59,7 +59,7 @@ VALUES ($1, 'preference', 'Prefers 100% short answers', 7, 'active', 'agent'),
 	require.Equal(t, "Uses Go", rows[0].Content)
 
 	// A person who is not a manager does not see a note about someone else.
-	_, total, err = store.ListMemory(ctx, project, application, AgentMemoryViewer{UserID: 3}, AgentMemoryFilter{})
+	_, total, err = store.ListMemory(ctx, project, application, AgentMemoryViewer{UserID: objectids.UserIDFromTestNumber(3)}, AgentMemoryFilter{})
 	require.NoError(t, err)
 	require.Equal(t, 1, total)
 }
@@ -169,12 +169,12 @@ func TestPostgresNestedAgentMemoryIsolationAndOptOut(t *testing.T) {
 		ProjectID:                  project,
 		ApplicationID:              nestedApp,
 		DelegatedFromApplicationID: rootApp,
-		ActorID:                    7,
+		ActorID:                    objectids.UserIDFromTestNumber(7),
 		ConversationUUID:           "11111111-1111-4111-8111-111111111111",
 		ExecutionID:                "exec-fu353-iso",
 		Settings:                   agentmemory.DefaultNew,
 		Attended:                   false,
-		Present:                    map[int64]string{7: "Dana"},
+		Present:                    map[objectids.UserID]string{objectids.UserIDFromTestNumber(7): "Dana"},
 	}
 	id, err := store.InsertAgentMemory(ctx, run, storage.AgentMemoryWrite{
 		Kind: agentmemory.KindFact, Content: "nested only fact", Status: agentmemory.StatusActive,
@@ -204,7 +204,7 @@ func TestPostgresNestedAgentMemoryIsolationAndOptOut(t *testing.T) {
 	_, err = pool.Exec(ctx, `INSERT INTO p_00000000000000000000000000000001.agent_memory_subject_optouts (application_id, user_id) VALUES ($1, $2)`, nestedApp, 7)
 	require.NoError(t, err)
 	_, err = store.InsertAgentMemory(ctx, run, storage.AgentMemoryWrite{
-		Kind: agentmemory.KindPreference, Content: "prefers yaml", SubjectUserID: 7, Status: agentmemory.StatusPending,
+		Kind: agentmemory.KindPreference, Content: "prefers yaml", SubjectUserID: objectids.UserIDFromTestNumber(7), Status: agentmemory.StatusPending,
 	})
 	require.ErrorIs(t, err, storage.ErrAgentMemorySubjectOptedOut)
 

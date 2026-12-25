@@ -148,7 +148,7 @@ func TestReleaseGateStorePostgres(t *testing.T) {
 	fixture := newReleaseGateFixture(t)
 	ctx := context.Background()
 	gate, store := fixture.gate, fixture.store
-	actor := int64(11)
+	actor := objectids.UserIDFromTestNumber(11)
 
 	// Suite config: one regression suite per agent.
 	threshold := 50.0

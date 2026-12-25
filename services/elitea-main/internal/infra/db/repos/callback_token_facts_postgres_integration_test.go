@@ -32,7 +32,7 @@ CREATE TABLE IF NOT EXISTS public.auth_core__token (
 )`)
 	require.NoError(t, err)
 	require.NoError(t, dbtest.ApplyPATSecretHash(ctx, pool))
-	var owner int64
+	var owner objectids.UserID
 	require.NoError(t, pool.QueryRow(ctx, `
 INSERT INTO auth_core__user (email, name) VALUES ('facts-owner@autotest.local', 'Owner') RETURNING id`).Scan(&owner))
 	project := objectids.ProjectIDFromTestNumber(20)
@@ -94,7 +94,7 @@ CREATE TABLE IF NOT EXISTS public.auth_core__token (
 )`)
 	require.NoError(t, err)
 	require.NoError(t, dbtest.ApplyPATSecretHash(ctx, pool))
-	var owner int64
+	var owner objectids.UserID
 	require.NoError(t, pool.QueryRow(ctx, `
 INSERT INTO auth_core__user (email, name) VALUES ('invocation-owner@autotest.local', 'Owner') RETURNING id`).Scan(&owner))
 	project := objectids.ProjectIDFromTestNumber(30)

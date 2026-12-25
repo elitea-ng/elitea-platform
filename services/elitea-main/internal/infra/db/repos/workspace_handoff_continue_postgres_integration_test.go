@@ -38,7 +38,7 @@ type handoffContinueFixture struct {
 	snapshotSHA string
 }
 
-func newHandoffContinueFixture(t *testing.T, pool *pgxpool.Pool, owner int64) handoffContinueFixture {
+func newHandoffContinueFixture(t *testing.T, pool *pgxpool.Pool, owner objectids.UserID) handoffContinueFixture {
 	t.Helper()
 	ctx := context.Background()
 	h := newHandoffHarness(t, pool)
@@ -61,13 +61,13 @@ WHERE m.conversation_id = $1 AND p.entity_name = 'dummy'`, thread.conversationID
 
 // submit is the continue turn's admission, as the start use case builds it
 // for a model participant.
-func (f handoffContinueFixture) submit(owner int64, sha string, chain *agentapp.UnattendedAdmission) agentapp.SubmitRequest {
+func (f handoffContinueFixture) submit(owner objectids.UserID, sha string, chain *agentapp.UnattendedAdmission) agentapp.SubmitRequest {
 	question := agentapp.HandoffContinueQuestionID(f.handoffID, f.epoch)
 	response := agentapp.HandoffContinueResponseID(question)
 	input := agentCapacityInput(question)
 	input.UserInput = []byte(`"Finish the migration."`)
 	input.ExecutionGeneration = proto.String(question)
-	actor := strconv.FormatInt(owner, 10)
+	actor := owner.String()
 	return agentapp.SubmitRequest{
 		Identity:       executionapp.AdmissionIdentity{TenantID: objectids.ProjectIDFromTestNumber(1).String(), ResourceProjectID: objectids.ProjectIDFromTestNumber(1).String(), ProjectionProjectID: objectids.ProjectIDFromTestNumber(1).String(), ActorID: actor},
 		IdempotencyKey: question, CapabilityID: executiondomain.AgentAdhocCapability,
@@ -167,7 +167,7 @@ func TestPostgresHandoffContinueCommitsTheSendAndTheTurnTogether(t *testing.T) {
 	pool := newMigratedPostgresIntegrationPool(t)
 	seedHandoffContinueSchema(t, pool)
 	ctx := context.Background()
-	const owner int64 = 5401
+	var owner = objectids.UserIDFromTestNumber(5401)
 	f := newHandoffContinueFixture(t, pool, owner)
 	admissions := handoffContinueAdmissions(t, pool)
 
@@ -307,7 +307,7 @@ SELECT take_back_when_done FROM elitea_runtime.workspace_handoffs WHERE project_
 
 // seedDesktopChain starts a desktop chain whose root is a local turn of the
 // thread.
-func seedDesktopChain(t *testing.T, pool *pgxpool.Pool, f handoffContinueFixture, owner int64, maxContinuations int) unattended.Chain {
+func seedDesktopChain(t *testing.T, pool *pgxpool.Pool, f handoffContinueFixture, owner objectids.UserID, maxContinuations int) unattended.Chain {
 	t.Helper()
 	ctx := context.Background()
 	root := uuidHex32()
@@ -339,7 +339,7 @@ func uuidHex32() string {
 
 // handoffContinuation is the chain admission the start use case builds for
 // a handoff link (unattendedContinuationGrant).
-func handoffContinuation(chain unattended.Chain, f handoffContinueFixture, owner int64) *agentapp.UnattendedAdmission {
+func handoffContinuation(chain unattended.Chain, f handoffContinueFixture, owner objectids.UserID) *agentapp.UnattendedAdmission {
 	question := agentapp.HandoffContinueQuestionID(f.handoffID, f.epoch)
 	response := agentapp.HandoffContinueResponseID(question)
 	return &agentapp.UnattendedAdmission{
@@ -357,7 +357,7 @@ func TestPostgresHandoffContinueCarriesTheDesktopChainIntoTheCloud(t *testing.T)
 	pool := newMigratedPostgresIntegrationPool(t)
 	seedHandoffContinueSchema(t, pool)
 	ctx := context.Background()
-	const owner int64 = 5402
+	var owner = objectids.UserIDFromTestNumber(5402)
 	admissions := handoffContinueAdmissions(t, pool)
 
 	// A chain at its limit refuses the turn, and the send stays HANDING_OFF.
@@ -430,7 +430,7 @@ WHERE project_id = '00000000-0000-0000-0000-000000000001' AND conversation_uuid 
 
 // completeStopped completes the fixture's send without `continue`, naming
 // the stopped chain.
-func (f handoffContinueFixture) completeStopped(t *testing.T, owner int64, root string) workspacehandoff.Handoff {
+func (f handoffContinueFixture) completeStopped(t *testing.T, owner objectids.UserID, root string) workspacehandoff.Handoff {
 	t.Helper()
 	handoff, err := f.harness.service.Complete(context.Background(), workspacehandoff.CompleteRequest{
 		ProjectID: objectids.ProjectIDFromTestNumber(1), HandoffID: f.handoffID, ActorUserID: owner, Epoch: f.epoch,
@@ -467,7 +467,7 @@ func TestPostgresHandoffCompleteEndsTheStoppedChainAsWaiting(t *testing.T) {
 	pool := newMigratedPostgresIntegrationPool(t)
 	seedHandoffContinueSchema(t, pool)
 	ctx := context.Background()
-	const owner int64 = 5403
+	var owner = objectids.UserIDFromTestNumber(5403)
 
 	f := newHandoffContinueFixture(t, pool, owner)
 	chain := seedDesktopChain(t, pool, f, owner, 3)

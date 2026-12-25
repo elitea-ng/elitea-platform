@@ -84,8 +84,8 @@ func TestPrincipalName_ForeignProjectIsRefused(t *testing.T) {
 	if len(queries.calls) != 1 {
 		t.Fatalf("membership queries = %d, want 1", len(queries.calls))
 	}
-	if queries.calls[0].UserID != 11 || queries.calls[0].ProjectID != namedForeignProject {
-		t.Errorf("membership asked for user %d project %s, want user 11 project %s",
+	if queries.calls[0].UserID != (objectids.UserIDFromTestNumber(11)) || queries.calls[0].ProjectID != namedForeignProject {
+		t.Errorf("membership asked for user %s project %s, want user 11 project %s",
 			queries.calls[0].UserID, queries.calls[0].ProjectID, namedForeignProject)
 	}
 }

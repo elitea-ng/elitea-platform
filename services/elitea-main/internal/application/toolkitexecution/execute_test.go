@@ -176,7 +176,7 @@ func validExecuteCurrentReadToolRequest(arguments map[string]any) ExecuteCurrent
 			TenantID: objectids.ProjectIDFromTestNumber(17).String(), ResourceProjectID: objectids.ProjectIDFromTestNumber(17).String(), ProjectionProjectID: objectids.ProjectIDFromTestNumber(17).String(), ActorID: "7",
 		},
 		IdempotencyKey: "mcp-call-1",
-		ProjectID:      objectids.ProjectIDFromTestNumber(17), ActorID: 7, ToolkitID: objectids.ToolkitIDFromTestNumber(73),
+		ProjectID:      objectids.ProjectIDFromTestNumber(17), ActorID: objectids.UserIDFromTestNumber(7), ToolkitID: objectids.ToolkitIDFromTestNumber(73),
 		ToolName: "get_issue", Arguments: arguments,
 	}
 }

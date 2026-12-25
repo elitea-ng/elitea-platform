@@ -68,10 +68,10 @@ func (s *removeStore) PurgeDeleted(_ context.Context, indexID string) error {
 
 type removeToolkits struct {
 	found bool
-	calls []int32
+	calls []objectids.UserID
 }
 
-func (t *removeToolkits) GetCurrentToolkit(_ context.Context, _ objectids.ProjectID, actorID int32, toolkitID objectids.ToolkitID) (indexingapp.CurrentToolkitSnapshot, bool, error) {
+func (t *removeToolkits) GetCurrentToolkit(_ context.Context, _ objectids.ProjectID, actorID objectids.UserID, toolkitID objectids.ToolkitID) (indexingapp.CurrentToolkitSnapshot, bool, error) {
 	t.calls = append(t.calls, actorID)
 	if !t.found {
 		return indexingapp.CurrentToolkitSnapshot{}, false, nil
@@ -120,9 +120,9 @@ type removePermissions struct {
 	asked   []string
 }
 
-func (p *removePermissions) HasProjectPermission(_ context.Context, userID int64, projectID objectids.ProjectID, permission string) (bool, error) {
+func (p *removePermissions) HasProjectPermission(_ context.Context, userID objectids.UserID, projectID objectids.ProjectID, permission string) (bool, error) {
 	p.asked = append(p.asked, permission)
-	if userID != 11 || projectID != objectids.ProjectIDFromTestNumber(7) {
+	if userID != objectids.UserIDFromTestNumber(11) || projectID != objectids.ProjectIDFromTestNumber(7) {
 		return false, nil
 	}
 	return p.allowed, p.err
@@ -196,8 +196,8 @@ func TestClaimRemoverRunsTheDeleteFlowAsTheRunsPrincipal(t *testing.T) {
 	}
 	// The toolkit is read as the run's user (Find and Delete each check it).
 	for _, actor := range f.toolkits.calls {
-		if actor != 11 {
-			t.Fatalf("toolkit read as actor %d, not the run's user", actor)
+		if actor != objectids.UserIDFromTestNumber(11) {
+			t.Fatalf("toolkit read as actor %s, not the run's user", actor)
 		}
 	}
 	if len(f.store.deleted) != 1 || f.store.deleted[0] != removeTestIndexID {

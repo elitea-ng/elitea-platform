@@ -26,7 +26,7 @@ func TestCurrentQuestionMetaCarriesMentions(t *testing.T) {
 	if got := string(currentQuestionMeta("", nil, false)); got != `{}` {
 		t.Fatalf("an ordinary message's meta = %s, want {}", got)
 	}
-	meta := decodeQuestionMeta(t, currentQuestionMeta("31df012a-300d-4722-9be2-521d987c63a8", []int64{12, 99}, true))
+	meta := decodeQuestionMeta(t, currentQuestionMeta("31df012a-300d-4722-9be2-521d987c63a8", []objectids.UserID{objectids.UserIDFromTestNumber(12), objectids.UserIDFromTestNumber(99)}, true))
 	if meta["interaction_uuid"] != "31df012a-300d-4722-9be2-521d987c63a8" || meta["mentions_everyone"] != true {
 		t.Fatalf("meta = %v", meta)
 	}
@@ -54,7 +54,7 @@ func TestCurrentApplicationStartStoresMentionsOnTheQuestion(t *testing.T) {
 		t.Fatal(err)
 	}
 	request := validCurrentApplicationStartRequest()
-	request.MentionedUserIDs = []int64{12, 13}
+	request.MentionedUserIDs = []objectids.UserID{objectids.UserIDFromTestNumber(12), objectids.UserIDFromTestNumber(13)}
 
 	if _, err := service.StartCurrentApplication(context.Background(), request); err != nil {
 		t.Fatalf("StartCurrentApplication() error = %v", err)

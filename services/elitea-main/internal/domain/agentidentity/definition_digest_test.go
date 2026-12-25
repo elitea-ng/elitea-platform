@@ -41,7 +41,7 @@ func TestVersionDefinitionDigestIsTheFrozenDefinitionFraming(t *testing.T) {
 	if want := hash.Sum(nil); hex.EncodeToString(got[:]) != hex.EncodeToString(want) {
 		t.Fatalf("digest %x, want %x", got, want)
 	}
-	source, err := scope.NewSourceWire(proj(7), 5, app(31), ver(41), definition)
+	source, err := scope.NewSourceWire(proj(7), objectids.UserIDFromTestNumber(5), app(31), ver(41), definition)
 	if err != nil {
 		t.Fatal(err)
 	}

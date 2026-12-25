@@ -162,7 +162,7 @@ func TestPostgresAdhocChatHistoryLabelsAnAgentParticipantsAnswer(t *testing.T) {
 	target, err := queries.ResolveCurrentAdhocTurn(
 		t.Context(),
 		sqlcgen.ResolveCurrentAdhocTurnParams{
-			ActorUserID: 11, TargetParticipantID: 0, ProjectID: objectids.PG(objectids.ProjectIDFromTestNumber(1)),
+			ActorUserID: objectids.PG(objectids.UserIDFromTestNumber(11)), TargetParticipantID: 0, ProjectID: objectids.PG(objectids.ProjectIDFromTestNumber(1)),
 			QuestionID:     mustCurrentPGUUID(t, "50000000-0000-4000-8000-000000001611"),
 			ConversationID: pgConversationID(mustCurrentPGUUID(t, "10000000-0000-4000-8000-000000000032")),
 		},
@@ -219,7 +219,7 @@ WHERE id IN (1603021, 1603023, 1603025)`); err != nil {
 		t.Fatal(err)
 	}
 	target, err := queries.ResolveCurrentApplicationTurn(t.Context(), sqlcgen.ResolveCurrentApplicationTurnParams{
-		ActorUserID: 11, TargetParticipantID: 21, ProjectID: objectids.PG(objectids.ProjectIDFromTestNumber(1)),
+		ActorUserID: objectids.PG(objectids.UserIDFromTestNumber(11)), TargetParticipantID: 21, ProjectID: objectids.PG(objectids.ProjectIDFromTestNumber(1)),
 		QuestionID:     mustCurrentPGUUID(t, "50000000-0000-4000-8000-000000001604"),
 		ConversationID: pgConversationID(mustCurrentPGUUID(t, "10000000-0000-4000-8000-000000000031")),
 	})
@@ -288,7 +288,7 @@ UPDATE chat_message_group SET visibility = 'side', addressed_to = '{28}' WHERE i
 		t.Fatal(err)
 	}
 	target, err := queries.ResolveCurrentApplicationTurn(t.Context(), sqlcgen.ResolveCurrentApplicationTurnParams{
-		ActorUserID: 11, TargetParticipantID: 21, ProjectID: objectids.PG(objectids.ProjectIDFromTestNumber(1)),
+		ActorUserID: objectids.PG(objectids.UserIDFromTestNumber(11)), TargetParticipantID: 21, ProjectID: objectids.PG(objectids.ProjectIDFromTestNumber(1)),
 		QuestionID:     mustCurrentPGUUID(t, "50000000-0000-4000-8000-000000001609"),
 		ConversationID: pgConversationID(mustCurrentPGUUID(t, "10000000-0000-4000-8000-000000000031")),
 	})

@@ -19,6 +19,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/tags"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/applications"
@@ -121,7 +122,7 @@ func TestTagsRepoPostgres_DeleteRemovesTheRowAndItsVersionLinks(t *testing.T) {
 	seedUser(t, pool, 1, "one@elitea.ai")
 
 	app := createTestApplication(t, appsRepo, "autotest_tagged_agent", 1,
-		&applications.Version{Name: "base", AuthorID: 1, AgentType: "openai"})
+		&applications.Version{Name: "base", AuthorID: objectids.UserIDFromTestNumber(1), AgentType: "openai"})
 	stored, err := repo.Create(ctx, testProjectID, tags.Tag{Name: "autotest_tag_deleted"})
 	if err != nil {
 		t.Fatalf("create: %v", err)
@@ -169,9 +170,9 @@ func TestTagsRepoPostgres_EntityCoverageNarrowsTheList(t *testing.T) {
 	seedUser(t, pool, 1, "one@elitea.ai")
 
 	agent := createTestApplication(t, appsRepo, "autotest_coverage_agent", 1,
-		&applications.Version{Name: "base", AuthorID: 1, AgentType: "openai"})
+		&applications.Version{Name: "base", AuthorID: objectids.UserIDFromTestNumber(1), AgentType: "openai"})
 	pipeline := createTestApplication(t, appsRepo, "autotest_coverage_pipeline", 1,
-		&applications.Version{Name: "base", AuthorID: 1, AgentType: "pipeline"})
+		&applications.Version{Name: "base", AuthorID: objectids.UserIDFromTestNumber(1), AgentType: "pipeline"})
 
 	attach := func(versionID, name string) {
 		t.Helper()

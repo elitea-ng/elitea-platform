@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/predict"
 )
 
@@ -38,7 +39,7 @@ func TestOrchestratorAttributesTheAgentTurnAndTheJudgeCall(t *testing.T) {
 	t.Parallel()
 
 	repo, _ := twoCaseRun()
-	createdBy := 42
+	createdBy := objectids.UserIDFromTestNumber(42)
 	repo.mu.Lock()
 	repo.runs["1"].CreatedBy = &createdBy
 	repo.mu.Unlock()

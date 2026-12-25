@@ -62,7 +62,7 @@ func sweeperOver(t *testing.T, settings *stubSettings, consents *stubConsents, s
 }
 
 func granted() *stubConsents {
-	return &stubConsents{found: true, record: ConsentRecord{ID: 3, State: "granted", DecidedBy: 7, DecidedAt: testNow.Add(-time.Hour)}}
+	return &stubConsents{found: true, record: ConsentRecord{ID: 3, State: "granted", DecidedBy: objectids.UserIDFromTestNumber(7), DecidedAt: testNow.Add(-time.Hour)}}
 }
 
 // A withdrawn consent, and a platform switch that went off, erase the text of

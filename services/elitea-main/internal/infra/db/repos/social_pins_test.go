@@ -65,8 +65,8 @@ func TestSocialPinUsesTokenOwnerAndCurrentEntityTypes(t *testing.T) {
 	wantEntity := objectids.FromTestNumber[objectids.ObjectID](2)
 	for _, entity := range []string{"prompt", "collection", "datasource", "application", "toolkit", "configuration", "conversation", "skill", "agent", "pipeline", "mcp"} {
 		project, id, actor, err := validateSocialPin(ctx, wantProject.String(), entity, wantEntity.String())
-		if err != nil || project != wantProject || id != wantEntity || actor != 8 {
-			t.Fatalf("entity %s: project=%s id=%s actor=%d error=%v", entity, project, id, actor, err)
+		if err != nil || project != wantProject || id != wantEntity || actor != objectids.UserIDFromTestNumber(8) {
+			t.Fatalf("entity %s: project=%s id=%s actor=%s error=%v", entity, project, id, actor, err)
 		}
 	}
 	// A text that is not a GUID reads as the zero id, which no row carries.

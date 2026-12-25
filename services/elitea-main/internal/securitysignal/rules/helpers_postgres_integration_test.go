@@ -238,7 +238,7 @@ func setOf(t *testing.T, rs ...rules.Rule) *rules.Set {
 func attack(run string, detector string) securitysignal.Input {
 	return securitysignal.Input{
 		EventID: uuid.NewString(), Time: time.Date(2026, 12, 3, 9, 0, 0, 0, time.UTC), ProjectID: objectids.ProjectIDFromTestNumber(7),
-		Actor:       securitysignal.InputActor{Type: "user", UserID: 11, Role: "subject"},
+		Actor:       securitysignal.InputActor{Type: "user", UserID: objectids.UserIDFromTestNumber(11), Role: "subject"},
 		ExecutionID: run, Type: "content.jailbreak", Disposition: securitysignal.DispositionBlocked,
 		Detector: &securitysignal.SignalDetector{Component: detectorComponent, Name: detector, Type: "classifier"},
 	}
@@ -310,7 +310,7 @@ func counterRows(t *testing.T, pool *pgxpool.Pool, ruleID string) int {
 	return n
 }
 
-func surrogateOf(t *testing.T, pool *pgxpool.Pool, userID int64) string {
+func surrogateOf(t *testing.T, pool *pgxpool.Pool, userID objectids.UserID) string {
 	t.Helper()
 	var s string
 	if err := pgx.BeginFunc(context.Background(), pool, func(tx pgx.Tx) error {

@@ -29,7 +29,7 @@ func TestPostgresCurrentAdhocStartWithoutTargetRefusedWithSeveralAgents(t *testi
 	// (24) and one agent (30).
 	request := func(target int64, question string) agentexecutionapp.CurrentAdhocStartRequest {
 		return agentexecutionapp.CurrentAdhocStartRequest{
-			ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: 11,
+			ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: objectids.UserIDFromTestNumber(11),
 			ConversationUUID:    "10000000-0000-4000-8000-000000000032",
 			TargetParticipantID: target,
 			QuestionID:          question,

@@ -580,7 +580,7 @@ VALUES ('00000000-0000-0000-0000-000000000005'::uuid, '00000000-0000-0000-0000-0
 		go func() {
 			defer wg.Done()
 			<-start
-			_, _, _ = watch.AppendConsent(ctx, projectID, "revoked", 1, "", time.Time{})
+			_, _, _ = watch.AppendConsent(ctx, projectID, "revoked", objectids.UserIDFromTestNumber(1), "", time.Time{})
 		}()
 		go func() {
 			defer wg.Done()

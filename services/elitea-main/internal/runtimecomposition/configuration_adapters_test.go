@@ -18,7 +18,7 @@ type currentToolkitStoreStub struct {
 	calls     int
 	mcpCalls  int
 	projectID objectids.ProjectID
-	actorID   int32
+	actorID   objectids.UserID
 	toolkitID objectids.ToolkitID
 }
 
@@ -33,7 +33,7 @@ func (s *currentToolkitStoreStub) Get(
 	return s.get(ctx, projectID, toolkitID)
 }
 
-func (s *currentToolkitStoreStub) GetMCPVisible(ctx context.Context, projectID objectids.ProjectID, actorID int32, toolkitID objectids.ToolkitID) (repos.CurrentToolkit, error) {
+func (s *currentToolkitStoreStub) GetMCPVisible(ctx context.Context, projectID objectids.ProjectID, actorID objectids.UserID, toolkitID objectids.ToolkitID) (repos.CurrentToolkit, error) {
 	s.mcpCalls++
 	s.projectID = projectID
 	s.actorID = actorID
@@ -56,7 +56,7 @@ func TestCurrentToolkitReaderAdapterProjectsCurrentRow(t *testing.T) {
 		}, nil
 	}}
 	names := &currentToolkitNameDeriverStub{derive: func(_ context.Context, input CurrentToolkitNameInput) (string, error) {
-		if input.ProjectID != objectids.ProjectIDFromTestNumber(7) || input.UserID != 11 || input.ToolkitType != "github" || input.StoredName == nil || *input.StoredName != name {
+		if input.ProjectID != objectids.ProjectIDFromTestNumber(7) || input.UserID != objectids.UserIDFromTestNumber(11) || input.ToolkitType != "github" || input.StoredName == nil || *input.StoredName != name {
 			t.Fatalf("unexpected name input: %+v", input)
 		}
 		return "Team_repo_v2", nil
@@ -66,7 +66,7 @@ func TestCurrentToolkitReaderAdapterProjectsCurrentRow(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	snapshot, found, err := reader.GetCurrentToolkit(context.Background(), objectids.ProjectIDFromTestNumber(7), 11, objectids.ToolkitIDFromTestNumber(19))
+	snapshot, found, err := reader.GetCurrentToolkit(context.Background(), objectids.ProjectIDFromTestNumber(7), objectids.UserIDFromTestNumber(11), objectids.ToolkitIDFromTestNumber(19))
 	if err != nil || !found {
 		t.Fatalf("indexing snapshot found=%t err=%v", found, err)
 	}
@@ -102,7 +102,7 @@ func TestCurrentToolkitReaderAdapterMapsNotFoundAndPreservesFailures(t *testing.
 			if err != nil {
 				t.Fatal(err)
 			}
-			_, found, err := reader.GetCurrentToolkit(context.Background(), objectids.ProjectIDFromTestNumber(7), 11, objectids.ToolkitIDFromTestNumber(19))
+			_, found, err := reader.GetCurrentToolkit(context.Background(), objectids.ProjectIDFromTestNumber(7), objectids.UserIDFromTestNumber(11), objectids.ToolkitIDFromTestNumber(19))
 			if found != test.found || !errors.Is(err, test.wantErr) {
 				t.Fatalf("found=%t err=%v", found, err)
 			}
@@ -118,7 +118,7 @@ func TestCurrentToolkitReaderAdapterRejectsNonObjectSettings(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, found, err := reader.GetCurrentToolkit(context.Background(), objectids.ProjectIDFromTestNumber(7), 11, objectids.ToolkitIDFromTestNumber(19)); found || !errors.Is(err, errInvalidCurrentToolkitAdapterRow) {
+	if _, found, err := reader.GetCurrentToolkit(context.Background(), objectids.ProjectIDFromTestNumber(7), objectids.UserIDFromTestNumber(11), objectids.ToolkitIDFromTestNumber(19)); found || !errors.Is(err, errInvalidCurrentToolkitAdapterRow) {
 		t.Fatalf("indexing invalid row found=%t err=%v", found, err)
 	}
 }
@@ -173,11 +173,11 @@ func TestCurrentNestedToolkitReaderRequiresAndUsesExactNameDeriver(t *testing.T)
 			Type:      "github",
 			Name:      &storedName,
 			Settings:  settings,
-			AuthorID:  41,
+			AuthorID:  objectids.UserIDFromTestNumber(41),
 		}, nil
 	}}
 	names := &currentToolkitNameDeriverStub{derive: func(_ context.Context, input CurrentToolkitNameInput) (string, error) {
-		if input.ProjectID != objectids.ProjectIDFromTestNumber(7) || input.UserID != 11 || input.ToolkitType != "github" ||
+		if input.ProjectID != objectids.ProjectIDFromTestNumber(7) || input.UserID != objectids.UserIDFromTestNumber(11) || input.ToolkitType != "github" ||
 			input.StoredName == nil || *input.StoredName != storedName || input.Settings["repository"] != "EliteaAI/elitea" {
 			t.Fatalf("unexpected name input: %+v", input)
 		}
@@ -188,14 +188,14 @@ func TestCurrentNestedToolkitReaderRequiresAndUsesExactNameDeriver(t *testing.T)
 		t.Fatal(err)
 	}
 
-	nested, found, err := reader.GetCurrentNestedToolkit(context.Background(), objectids.ProjectIDFromTestNumber(7), 11, objectids.ToolkitIDFromTestNumber(19))
+	nested, found, err := reader.GetCurrentNestedToolkit(context.Background(), objectids.ProjectIDFromTestNumber(7), objectids.UserIDFromTestNumber(11), objectids.ToolkitIDFromTestNumber(19))
 	if err != nil || !found {
 		t.Fatalf("found=%t err=%v", found, err)
 	}
 	if nested.ID != objectids.ToolkitIDFromTestNumber(19) || nested.Type != "github" || nested.ToolkitName != "EliteaAI_elitea" {
 		t.Fatalf("unexpected nested toolkit: %+v", nested)
 	}
-	if nested.AuthorID == nil || *nested.AuthorID != 41 {
+	if nested.AuthorID == nil || *nested.AuthorID != objectids.UserIDFromTestNumber(41) {
 		t.Fatalf("nested author = %v", nested.AuthorID)
 	}
 	if nested.CreatedAt == nil || *nested.CreatedAt != "2026-07-22T09:08:07.123456" {
@@ -216,7 +216,7 @@ func TestCurrentToolkitReaderProjectsMCPMetadataThroughGeneratedRepository(t *te
 		}, nil
 	}}
 	names := &currentToolkitNameDeriverStub{derive: func(_ context.Context, input CurrentToolkitNameInput) (string, error) {
-		if input.ProjectID != objectids.ProjectIDFromTestNumber(7) || input.UserID != 11 || input.ToolkitType != "github" ||
+		if input.ProjectID != objectids.ProjectIDFromTestNumber(7) || input.UserID != objectids.UserIDFromTestNumber(11) || input.ToolkitType != "github" ||
 			input.StoredName == nil || *input.StoredName != storedName {
 			t.Fatalf("unexpected name input: %+v", input)
 		}
@@ -227,7 +227,7 @@ func TestCurrentToolkitReaderProjectsMCPMetadataThroughGeneratedRepository(t *te
 		t.Fatal(err)
 	}
 
-	toolkit, found, err := reader.GetCurrentMCPToolkit(context.Background(), objectids.ProjectIDFromTestNumber(7), 11, objectids.ToolkitIDFromTestNumber(19))
+	toolkit, found, err := reader.GetCurrentMCPToolkit(context.Background(), objectids.ProjectIDFromTestNumber(7), objectids.UserIDFromTestNumber(11), objectids.ToolkitIDFromTestNumber(19))
 	if err != nil || !found {
 		t.Fatalf("found=%t err=%v", found, err)
 	}
@@ -236,8 +236,8 @@ func TestCurrentToolkitReaderProjectsMCPMetadataThroughGeneratedRepository(t *te
 		t.Fatalf("unexpected MCP toolkit projection: %+v", toolkit)
 	}
 	if store.calls != 0 || store.mcpCalls != 1 || store.projectID != objectids.ProjectIDFromTestNumber(7) ||
-		store.actorID != 11 || store.toolkitID != objectids.ToolkitIDFromTestNumber(19) {
-		t.Fatalf("MCP repository calls=%d ordinary=%d project=%d actor=%d toolkit=%d",
+		store.actorID != objectids.UserIDFromTestNumber(11) || store.toolkitID != objectids.ToolkitIDFromTestNumber(19) {
+		t.Fatalf("MCP repository calls=%d ordinary=%d project=%d actor=%s toolkit=%d",
 			store.mcpCalls, store.calls, store.projectID, store.actorID, store.toolkitID)
 	}
 }
@@ -257,7 +257,7 @@ func TestCurrentNestedToolkitReaderDoesNotFallbackWhenNameDerivationFails(t *tes
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, found, err := reader.GetCurrentNestedToolkit(context.Background(), objectids.ProjectIDFromTestNumber(7), 11, objectids.ToolkitIDFromTestNumber(19))
+	_, found, err := reader.GetCurrentNestedToolkit(context.Background(), objectids.ProjectIDFromTestNumber(7), objectids.UserIDFromTestNumber(11), objectids.ToolkitIDFromTestNumber(19))
 	if found || !errors.Is(err, dependencyErr) {
 		t.Fatalf("found=%t err=%v", found, err)
 	}
@@ -275,7 +275,7 @@ func TestCurrentNestedToolkitReaderMapsNotFoundBeforeNameDerivation(t *testing.T
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, found, err := reader.GetCurrentNestedToolkit(context.Background(), objectids.ProjectIDFromTestNumber(7), 11, objectids.ToolkitIDFromTestNumber(19))
+	_, found, err := reader.GetCurrentNestedToolkit(context.Background(), objectids.ProjectIDFromTestNumber(7), objectids.UserIDFromTestNumber(11), objectids.ToolkitIDFromTestNumber(19))
 	if err != nil || found || names.calls != 0 {
 		t.Fatalf("found=%t err=%v name calls=%d", found, err, names.calls)
 	}

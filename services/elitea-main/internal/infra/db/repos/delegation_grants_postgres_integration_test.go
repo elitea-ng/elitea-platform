@@ -43,7 +43,7 @@ func newDelegationGrantStore(t *testing.T, pool *pgxpool.Pool) *DelegationGrants
 
 type noChangeRecorder struct{}
 
-func (noChangeRecorder) WithdrawDelegationChangeTx(context.Context, pgx.Tx, objectids.ProjectID, int64, int64) error {
+func (noChangeRecorder) WithdrawDelegationChangeTx(context.Context, pgx.Tx, objectids.ProjectID, int64, objectids.UserID) error {
 	return nil
 }
 
@@ -82,7 +82,7 @@ func gitSet() dg.GrantSet {
 	}
 }
 
-func grantUser(v int64) *int64 { return &v }
+func grantUser(v objectids.UserID) *objectids.UserID { return &v }
 
 func TestDelegationGrantLifecycleAndAudit(t *testing.T) {
 	pool := newMigratedPostgresIntegrationPool(t)
@@ -96,7 +96,7 @@ func TestDelegationGrantLifecycleAndAudit(t *testing.T) {
 	}
 
 	proposed, err := store.Propose(ctx, ProposeInput{
-		ProjectID: pn(1), Edge: edge, CalleeVersionID: nv(5), Requested: gitSet(), Origin: dg.OriginAttach, ProposedBy: grantUser(7),
+		ProjectID: pn(1), Edge: edge, CalleeVersionID: nv(5), Requested: gitSet(), Origin: dg.OriginAttach, ProposedBy: grantUser(objectids.UserIDFromTestNumber(7)),
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -106,28 +106,28 @@ func TestDelegationGrantLifecycleAndAudit(t *testing.T) {
 	}
 	// The attach path retries: the same pending grant comes back, with no second row or event.
 	again, err := store.Propose(ctx, ProposeInput{
-		ProjectID: pn(1), Edge: edge, CalleeVersionID: nv(5), Requested: gitSet(), Origin: dg.OriginAttach, ProposedBy: grantUser(7),
+		ProjectID: pn(1), Edge: edge, CalleeVersionID: nv(5), Requested: gitSet(), Origin: dg.OriginAttach, ProposedBy: grantUser(objectids.UserIDFromTestNumber(7)),
 	})
 	if err != nil || again.ID != proposed.ID {
 		t.Fatalf("retry: %+v %v", again, err)
 	}
 	// A different set for the same edge cannot take the slot.
 	if _, err := store.Propose(ctx, ProposeInput{
-		ProjectID: pn(1), Edge: edge, CalleeVersionID: nv(6), Requested: dg.GrantSet{EgressHosts: []string{"x.test"}}, Origin: dg.OriginAttach, ProposedBy: grantUser(7),
+		ProjectID: pn(1), Edge: edge, CalleeVersionID: nv(6), Requested: dg.GrantSet{EgressHosts: []string{"x.test"}}, Origin: dg.OriginAttach, ProposedBy: grantUser(objectids.UserIDFromTestNumber(7)),
 	}); !errors.Is(err, dg.ErrActiveEdgeExists) {
 		t.Fatalf("a second active grant for the edge: %v", err)
 	}
 
 	// Outside the governed profile the proposer may approve their own grant.
-	approved, err := store.Approve(ctx, pn(1), proposed.ID, 7, nil, all)
+	approved, err := store.Approve(ctx, pn(1), proposed.ID, objectids.UserIDFromTestNumber(7), nil, all)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if approved.State != dg.StateApproved || approved.ApprovedBy == nil || *approved.ApprovedBy != 7 || approved.ApprovedAt == nil ||
+	if approved.State != dg.StateApproved || approved.ApprovedBy == nil || *approved.ApprovedBy != objectids.UserIDFromTestNumber(7) || approved.ApprovedAt == nil ||
 		approved.Digest != gitSet().Digest() || len(approved.Omitted) != 0 || !approved.State.Consumable() {
 		t.Fatalf("approved: %+v", approved)
 	}
-	if _, err := store.Approve(ctx, pn(1), proposed.ID, 7, nil, all); !errors.Is(err, dg.ErrWrongState) {
+	if _, err := store.Approve(ctx, pn(1), proposed.ID, objectids.UserIDFromTestNumber(7), nil, all); !errors.Is(err, dg.ErrWrongState) {
 		t.Fatalf("approving twice: %v", err)
 	}
 
@@ -137,16 +137,16 @@ func TestDelegationGrantLifecycleAndAudit(t *testing.T) {
 		t.Fatalf("stored digest %q vs set %q: %v", stored, approved.GrantSet.Digest(), err)
 	}
 
-	revoked, err := store.Revoke(ctx, pn(1), approved.ID, 8)
-	if err != nil || revoked.State != dg.StateRevoked || revoked.RevokedBy == nil || *revoked.RevokedBy != 8 || revoked.RevokedAt == nil {
+	revoked, err := store.Revoke(ctx, pn(1), approved.ID, objectids.UserIDFromTestNumber(8))
+	if err != nil || revoked.State != dg.StateRevoked || revoked.RevokedBy == nil || *revoked.RevokedBy != objectids.UserIDFromTestNumber(8) || revoked.RevokedAt == nil {
 		t.Fatalf("revoked: %+v %v", revoked, err)
 	}
-	if _, err := store.Revoke(ctx, pn(1), approved.ID, 8); !errors.Is(err, dg.ErrWrongState) {
+	if _, err := store.Revoke(ctx, pn(1), approved.ID, objectids.UserIDFromTestNumber(8)); !errors.Is(err, dg.ErrWrongState) {
 		t.Fatalf("revoking twice: %v", err)
 	}
 	// The edge is free again: a detach then an attach is a new grant, the old row stays as history.
 	next, err := store.Propose(ctx, ProposeInput{
-		ProjectID: pn(1), Edge: edge, CalleeVersionID: nv(5), Requested: gitSet(), Origin: dg.OriginAttach, ProposedBy: grantUser(7),
+		ProjectID: pn(1), Edge: edge, CalleeVersionID: nv(5), Requested: gitSet(), Origin: dg.OriginAttach, ProposedBy: grantUser(objectids.UserIDFromTestNumber(7)),
 	})
 	if err != nil || next.ID == proposed.ID {
 		t.Fatalf("re-attach: %+v %v", next, err)
@@ -164,10 +164,10 @@ func TestDelegationGrantLifecycleAndAudit(t *testing.T) {
 	}
 
 	// The RevokeEdge path is the detach.
-	if ok, err := store.RevokeEdge(ctx, pn(1), edge, 7); err != nil || !ok {
+	if ok, err := store.RevokeEdge(ctx, pn(1), edge, objectids.UserIDFromTestNumber(7)); err != nil || !ok {
 		t.Fatalf("detach: %v %v", ok, err)
 	}
-	if ok, err := store.RevokeEdge(ctx, pn(1), edge, 7); err != nil || ok {
+	if ok, err := store.RevokeEdge(ctx, pn(1), edge, objectids.UserIDFromTestNumber(7)); err != nil || ok {
 		t.Fatalf("detach with no grant: %v %v", ok, err)
 	}
 
@@ -188,13 +188,13 @@ func TestDelegationGrantMakerCheckerInCodeAndInTheTable(t *testing.T) {
 	}
 	grant, err := store.Propose(ctx, ProposeInput{
 		ProjectID: pn(1), Edge: dg.Edge{CallerEntityID: na(2), CalleeEntityID: na(1), Kind: dg.EdgeAgentTool}, CalleeVersionID: nv(5),
-		Requested: gitSet(), Origin: dg.OriginAttach, Governed: true, ProposedBy: grantUser(7),
+		Requested: gitSet(), Origin: dg.OriginAttach, Governed: true, ProposedBy: grantUser(objectids.UserIDFromTestNumber(7)),
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
 	// Code: the proposer cannot approve a governed grant.
-	if _, err := store.Approve(ctx, pn(1), grant.ID, 7, nil, all); !errors.Is(err, dg.ErrSelfApproval) {
+	if _, err := store.Approve(ctx, pn(1), grant.ID, objectids.UserIDFromTestNumber(7), nil, all); !errors.Is(err, dg.ErrSelfApproval) {
 		t.Fatalf("same-person approval: %v", err)
 	}
 	if got, _ := store.Get(ctx, pn(1), grant.ID); got.State != dg.StatePending {
@@ -209,7 +209,7 @@ func TestDelegationGrantMakerCheckerInCodeAndInTheTable(t *testing.T) {
 		t.Fatalf("the CHECK maps to %v (raw %v)", mapped, err)
 	}
 	// A second person approves.
-	approved, err := store.Approve(ctx, pn(1), grant.ID, 8, nil, all)
+	approved, err := store.Approve(ctx, pn(1), grant.ID, objectids.UserIDFromTestNumber(8), nil, all)
 	if err != nil || approved.State != dg.StateApproved || !approved.Governed {
 		t.Fatalf("second approver: %+v %v", approved, err)
 	}
@@ -235,13 +235,13 @@ func TestDelegationGrantPartialApprovalByAnApproverWithoutAccess(t *testing.T) {
 	defer cancel()
 	grant, err := store.Propose(ctx, ProposeInput{
 		ProjectID: pn(1), Edge: dg.Edge{CallerEntityID: na(2), CalleeEntityID: na(1), Kind: dg.EdgePipelineChild}, CalleeVersionID: nv(5),
-		Requested: gitSet(), Origin: dg.OriginAttach, ProposedBy: grantUser(7),
+		Requested: gitSet(), Origin: dg.OriginAttach, ProposedBy: grantUser(objectids.UserIDFromTestNumber(7)),
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
 	// The approver holds toolkit 12 only, not the git toolkit or its credential.
-	approved, err := store.Approve(ctx, pn(1), grant.ID, 9, nil, holdsAccess{toolkits: map[string]bool{"toolkit:12": true}})
+	approved, err := store.Approve(ctx, pn(1), grant.ID, objectids.UserIDFromTestNumber(9), nil, holdsAccess{toolkits: map[string]bool{"toolkit:12": true}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -270,12 +270,12 @@ func TestDelegationGrantPartialApprovalByAnApproverWithoutAccess(t *testing.T) {
 	// An approver who holds nothing approves nothing; the grant stays pending.
 	second, err := store.Propose(ctx, ProposeInput{
 		ProjectID: pn(1), Edge: dg.Edge{CallerEntityID: na(4), CalleeEntityID: na(1), Kind: dg.EdgeSubAgent}, CalleeVersionID: nv(5),
-		Requested: dg.GrantSet{Toolkits: gitSet().Toolkits[:1]}, Origin: dg.OriginAttach, ProposedBy: grantUser(7),
+		Requested: dg.GrantSet{Toolkits: gitSet().Toolkits[:1]}, Origin: dg.OriginAttach, ProposedBy: grantUser(objectids.UserIDFromTestNumber(7)),
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := store.Approve(ctx, pn(1), second.ID, 9, nil, holdsAccess{}); !errors.Is(err, dg.ErrNothingToApprove) {
+	if _, err := store.Approve(ctx, pn(1), second.ID, objectids.UserIDFromTestNumber(9), nil, holdsAccess{}); !errors.Is(err, dg.ErrNothingToApprove) {
 		t.Fatalf("holding nothing: %v", err)
 	}
 	if got, _ := store.Get(ctx, pn(1), second.ID); got.State != dg.StatePending {
@@ -293,7 +293,7 @@ func TestDelegationGrantDriftReapprovalAndConsumption(t *testing.T) {
 		toolkits:    map[string]bool{"toolkit:11": true, "toolkit:12": true, "toolkit:13": true},
 		credentials: map[string]bool{"ref-git": true},
 	}
-	pending, err := store.Propose(ctx, ProposeInput{ProjectID: pn(1), Edge: edge, CalleeVersionID: nv(5), Requested: gitSet(), Origin: dg.OriginAttach, ProposedBy: grantUser(7)})
+	pending, err := store.Propose(ctx, ProposeInput{ProjectID: pn(1), Edge: edge, CalleeVersionID: nv(5), Requested: gitSet(), Origin: dg.OriginAttach, ProposedBy: grantUser(objectids.UserIDFromTestNumber(7))})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -301,7 +301,7 @@ func TestDelegationGrantDriftReapprovalAndConsumption(t *testing.T) {
 	if got, err := store.ConsumableForCallee(ctx, pn(1), []objectids.ApplicationID{na(1)}); err != nil || len(got) != 0 {
 		t.Fatalf("pending is not consumable: %+v %v", got, err)
 	}
-	approved, err := store.Approve(ctx, pn(1), pending.ID, 7, nil, all)
+	approved, err := store.Approve(ctx, pn(1), pending.ID, objectids.UserIDFromTestNumber(7), nil, all)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -333,7 +333,7 @@ func TestDelegationGrantDriftReapprovalAndConsumption(t *testing.T) {
 	// Re-approval keeps the old row as superseded and the edge has one active grant.
 	fresh, err := store.Reapprove(ctx, ReapproveInput{
 		ProjectID: pn(1), GrantID: stale.ID, CalleeVersionID: nv(6), Requested: grown, Access: all, Origin: dg.OriginAttach,
-		ProposedBy: grantUser(7), ApprovedBy: 8,
+		ProposedBy: grantUser(objectids.UserIDFromTestNumber(7)), ApprovedBy: objectids.UserIDFromTestNumber(8),
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -348,7 +348,7 @@ func TestDelegationGrantDriftReapprovalAndConsumption(t *testing.T) {
 	if active, found, err := store.ActiveForEdge(ctx, pn(1), edge); err != nil || !found || active.ID != fresh.ID {
 		t.Fatalf("active: %+v %v %v", active, found, err)
 	}
-	if _, err := store.Reapprove(ctx, ReapproveInput{ProjectID: pn(1), GrantID: stale.ID, CalleeVersionID: nv(6), Requested: grown, Access: all, Origin: dg.OriginAttach, ApprovedBy: 8}); !errors.Is(err, dg.ErrWrongState) {
+	if _, err := store.Reapprove(ctx, ReapproveInput{ProjectID: pn(1), GrantID: stale.ID, CalleeVersionID: nv(6), Requested: grown, Access: all, Origin: dg.OriginAttach, ApprovedBy: objectids.UserIDFromTestNumber(8)}); !errors.Is(err, dg.ErrWrongState) {
 		t.Fatalf("re-approving a superseded grant: %v", err)
 	}
 
@@ -388,28 +388,28 @@ func TestDelegationGrantReapprovalKeepsMakerCheckerAndStaleCanRecover(t *testing
 		toolkits:    map[string]bool{"toolkit:11": true, "toolkit:12": true},
 		credentials: map[string]bool{"ref-git": true},
 	}
-	pending, err := store.Propose(ctx, ProposeInput{ProjectID: pn(1), Edge: edge, CalleeVersionID: nv(5), Requested: gitSet(), Origin: dg.OriginAttach, Governed: true, ProposedBy: grantUser(7)})
+	pending, err := store.Propose(ctx, ProposeInput{ProjectID: pn(1), Edge: edge, CalleeVersionID: nv(5), Requested: gitSet(), Origin: dg.OriginAttach, Governed: true, ProposedBy: grantUser(objectids.UserIDFromTestNumber(7))})
 	if err != nil {
 		t.Fatal(err)
 	}
-	approved, err := store.Approve(ctx, pn(1), pending.ID, 8, nil, all)
+	approved, err := store.Approve(ctx, pn(1), pending.ID, objectids.UserIDFromTestNumber(8), nil, all)
 	if err != nil {
 		t.Fatal(err)
 	}
 	// A caller that drops the governed flag still meets maker-checker: the edge stays governed.
-	if _, err := store.Reapprove(ctx, ReapproveInput{ProjectID: pn(1), GrantID: approved.ID, CalleeVersionID: nv(6), Requested: gitSet(), Access: all, Origin: dg.OriginAttach, Governed: false, ProposedBy: grantUser(7), ApprovedBy: 7}); !errors.Is(err, dg.ErrSelfApproval) {
+	if _, err := store.Reapprove(ctx, ReapproveInput{ProjectID: pn(1), GrantID: approved.ID, CalleeVersionID: nv(6), Requested: gitSet(), Access: all, Origin: dg.OriginAttach, Governed: false, ProposedBy: grantUser(objectids.UserIDFromTestNumber(7)), ApprovedBy: objectids.UserIDFromTestNumber(7)}); !errors.Is(err, dg.ErrSelfApproval) {
 		t.Fatalf("self re-approval of a governed edge: %v", err)
 	}
-	if _, err := store.Reapprove(ctx, ReapproveInput{ProjectID: pn(1), GrantID: approved.ID, CalleeVersionID: nv(6), Requested: gitSet(), Access: all, Origin: dg.OriginAttach, ApprovedBy: 9}); !errors.Is(err, dg.ErrInvalid) {
+	if _, err := store.Reapprove(ctx, ReapproveInput{ProjectID: pn(1), GrantID: approved.ID, CalleeVersionID: nv(6), Requested: gitSet(), Access: all, Origin: dg.OriginAttach, ApprovedBy: objectids.UserIDFromTestNumber(9)}); !errors.Is(err, dg.ErrInvalid) {
 		t.Fatalf("a governed re-approval with no proposer: %v", err)
 	}
-	if _, err := store.Reapprove(ctx, ReapproveInput{ProjectID: pn(1), GrantID: approved.ID, CalleeVersionID: objectids.ApplicationVersionID{}, Requested: gitSet(), Access: all, Origin: dg.OriginAttach, ApprovedBy: 9}); !errors.Is(err, dg.ErrInvalid) {
+	if _, err := store.Reapprove(ctx, ReapproveInput{ProjectID: pn(1), GrantID: approved.ID, CalleeVersionID: objectids.ApplicationVersionID{}, Requested: gitSet(), Access: all, Origin: dg.OriginAttach, ApprovedBy: objectids.UserIDFromTestNumber(9)}); !errors.Is(err, dg.ErrInvalid) {
 		t.Fatalf("no callee version: %v", err)
 	}
-	if _, err := store.Reapprove(ctx, ReapproveInput{ProjectID: pn(1), GrantID: approved.ID, CalleeVersionID: nv(6), Requested: gitSet(), Origin: dg.OriginAttach, ApprovedBy: 9, ProposedBy: grantUser(7)}); !errors.Is(err, dg.ErrInvalid) {
+	if _, err := store.Reapprove(ctx, ReapproveInput{ProjectID: pn(1), GrantID: approved.ID, CalleeVersionID: nv(6), Requested: gitSet(), Origin: dg.OriginAttach, ApprovedBy: objectids.UserIDFromTestNumber(9), ProposedBy: grantUser(objectids.UserIDFromTestNumber(7))}); !errors.Is(err, dg.ErrInvalid) {
 		t.Fatalf("no access: %v", err)
 	}
-	fresh, err := store.Reapprove(ctx, ReapproveInput{ProjectID: pn(1), GrantID: approved.ID, CalleeVersionID: nv(6), Requested: gitSet(), Access: all, Origin: dg.OriginAttach, ApprovedBy: 9, ProposedBy: grantUser(7)})
+	fresh, err := store.Reapprove(ctx, ReapproveInput{ProjectID: pn(1), GrantID: approved.ID, CalleeVersionID: nv(6), Requested: gitSet(), Access: all, Origin: dg.OriginAttach, ApprovedBy: objectids.UserIDFromTestNumber(9), ProposedBy: grantUser(objectids.UserIDFromTestNumber(7))})
 	if err != nil || !fresh.Governed {
 		t.Fatalf("a second person re-approves: %+v %v", fresh, err)
 	}
@@ -428,7 +428,7 @@ func TestDelegationGrantReapprovalKeepsMakerCheckerAndStaleCanRecover(t *testing
 		t.Fatalf("recovered: %+v %v %v", back, changed, err)
 	}
 	// A detach revokes the live grant.
-	if ok, err := store.RevokeEdge(ctx, pn(1), edge, 9); err != nil || !ok {
+	if ok, err := store.RevokeEdge(ctx, pn(1), edge, objectids.UserIDFromTestNumber(9)); err != nil || !ok {
 		t.Fatalf("detach: %v %v", ok, err)
 	}
 	if _, found, _ := store.ActiveForEdge(ctx, pn(1), edge); found {
@@ -450,7 +450,7 @@ func TestDelegationGrantConcurrentProposalsReturnOneGrant(t *testing.T) {
 	results := make(chan result, workers)
 	for range workers {
 		go func() {
-			grant, err := store.Propose(ctx, ProposeInput{ProjectID: pn(1), Edge: edge, CalleeVersionID: nv(5), Requested: gitSet(), Origin: dg.OriginAttach, ProposedBy: grantUser(7)})
+			grant, err := store.Propose(ctx, ProposeInput{ProjectID: pn(1), Edge: edge, CalleeVersionID: nv(5), Requested: gitSet(), Origin: dg.OriginAttach, ProposedBy: grantUser(objectids.UserIDFromTestNumber(7))})
 			results <- result{grant.ID, err}
 		}()
 	}
@@ -473,12 +473,12 @@ func TestDelegationGrantPartialApprovalKeepsDataClasses(t *testing.T) {
 	store := newDelegationGrantStore(t, pool)
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
-	grant, err := store.Propose(ctx, ProposeInput{ProjectID: pn(1), Edge: dg.Edge{CallerEntityID: na(2), CalleeEntityID: na(1), Kind: dg.EdgeSubAgent}, CalleeVersionID: nv(5), Requested: gitSet(), Origin: dg.OriginAttach, ProposedBy: grantUser(7)})
+	grant, err := store.Propose(ctx, ProposeInput{ProjectID: pn(1), Edge: dg.Edge{CallerEntityID: na(2), CalleeEntityID: na(1), Kind: dg.EdgeSubAgent}, CalleeVersionID: nv(5), Requested: gitSet(), Origin: dg.OriginAttach, ProposedBy: grantUser(objectids.UserIDFromTestNumber(7))})
 	if err != nil {
 		t.Fatal(err)
 	}
 	// The approver keeps only toolkit 12: the data class bound stays, whatever they uncheck.
-	approved, err := store.Approve(ctx, pn(1), grant.ID, 7, []dg.Item{{Kind: dg.ItemToolkit, Name: "toolkit:12"}},
+	approved, err := store.Approve(ctx, pn(1), grant.ID, objectids.UserIDFromTestNumber(7), []dg.Item{{Kind: dg.ItemToolkit, Name: "toolkit:12"}},
 		holdsAccess{toolkits: map[string]bool{"toolkit:11": true, "toolkit:12": true}, credentials: map[string]bool{"ref-git": true}})
 	if err != nil {
 		t.Fatal(err)

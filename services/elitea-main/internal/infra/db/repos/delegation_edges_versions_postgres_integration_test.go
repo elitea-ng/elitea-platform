@@ -72,12 +72,12 @@ func TestDelegationSyncProposesAsTheMakerUnderTheGovernedProfile(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	result, err := edges.Run(ctx, pn(1), DelegationEdgeOptions{Origin: dg.OriginAttach, Actor: 9})
+	result, err := edges.Run(ctx, pn(1), DelegationEdgeOptions{Origin: dg.OriginAttach, Actor: objectids.UserIDFromTestNumber(9)})
 	if err != nil || result.Created != 1 {
 		t.Fatalf("sync: %+v %v", result, err)
 	}
 	grant := edgeRows(t, store)[[2]objectids.ApplicationID{na(32), na(31)}]
-	if !grant.Governed || grant.ProposedBy == nil || *grant.ProposedBy != 12 {
+	if !grant.Governed || grant.ProposedBy == nil || *grant.ProposedBy != objectids.UserIDFromTestNumber(12) {
 		t.Fatalf("grant = %+v, want proposed by the caller's last author (12), not the actor (9)", grant)
 	}
 }

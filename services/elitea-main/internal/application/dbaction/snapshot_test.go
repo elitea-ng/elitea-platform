@@ -16,7 +16,7 @@ type stubRuleLoader struct {
 	err   error
 }
 
-func (s stubRuleLoader) LoadFrozenRule(_ context.Context, _ objectids.ProjectID, _ int64, ruleName string) (FrozenRule, error) {
+func (s stubRuleLoader) LoadFrozenRule(_ context.Context, _ objectids.ProjectID, _ objectids.UserID, ruleName string) (FrozenRule, error) {
 	if s.err != nil {
 		return FrozenRule{}, s.err
 	}
@@ -59,12 +59,12 @@ func TestFreezeSnapshotSortsDeduplicatesAndVerifies(t *testing.T) {
 	}}
 
 	// Empty rule list returns nil snapshot.
-	empty, err := FreezeSnapshot(context.Background(), objectids.ProjectIDFromTestNumber(1), 7, objectids.ApplicationIDFromTestNumber(31), objectids.ApplicationVersionIDFromTestNumber(41), nil, loader)
+	empty, err := FreezeSnapshot(context.Background(), objectids.ProjectIDFromTestNumber(1), objectids.UserIDFromTestNumber(7), objectids.ApplicationIDFromTestNumber(31), objectids.ApplicationVersionIDFromTestNumber(41), nil, loader)
 	if err != nil || empty != nil {
 		t.Fatalf("empty snapshot = %+v, %v", empty, err)
 	}
 
-	snap, err := FreezeSnapshot(context.Background(), objectids.ProjectIDFromTestNumber(1), 7, objectids.ApplicationIDFromTestNumber(31), objectids.ApplicationVersionIDFromTestNumber(41), []string{r1.Name, r2.Name, r1.Name}, loader)
+	snap, err := FreezeSnapshot(context.Background(), objectids.ProjectIDFromTestNumber(1), objectids.UserIDFromTestNumber(7), objectids.ApplicationIDFromTestNumber(31), objectids.ApplicationVersionIDFromTestNumber(41), []string{r1.Name, r2.Name, r1.Name}, loader)
 	if err != nil {
 		t.Fatalf("FreezeSnapshot: %v", err)
 	}
@@ -115,7 +115,7 @@ func TestFreezeSnapshotRefusesOverLimitAndMismatchedPolicyDigest(t *testing.T) {
 	for i := range names {
 		names[i] = fmt.Sprintf("rule_%03d", i)
 	}
-	if _, err := FreezeSnapshot(context.Background(), objectids.ProjectIDFromTestNumber(1), 7, objectids.ApplicationIDFromTestNumber(31), objectids.ApplicationVersionIDFromTestNumber(41), names, stubRuleLoader{}); !errors.Is(err, ErrInvalid) {
+	if _, err := FreezeSnapshot(context.Background(), objectids.ProjectIDFromTestNumber(1), objectids.UserIDFromTestNumber(7), objectids.ApplicationIDFromTestNumber(31), objectids.ApplicationVersionIDFromTestNumber(41), names, stubRuleLoader{}); !errors.Is(err, ErrInvalid) {
 		t.Fatalf("over-limit snapshot err = %v, want ErrInvalid", err)
 	}
 
@@ -133,7 +133,7 @@ func TestFreezeSnapshotRefusesOverLimitAndMismatchedPolicyDigest(t *testing.T) {
 			PolicyDigest:     r1.PolicyDigest(),
 		},
 	}}
-	if _, err := FreezeSnapshot(context.Background(), objectids.ProjectIDFromTestNumber(1), 7, objectids.ApplicationIDFromTestNumber(31), objectids.ApplicationVersionIDFromTestNumber(41), []string{r1.Name}, badLoader); !errors.Is(err, ErrPolicyDenied) {
+	if _, err := FreezeSnapshot(context.Background(), objectids.ProjectIDFromTestNumber(1), objectids.UserIDFromTestNumber(7), objectids.ApplicationIDFromTestNumber(31), objectids.ApplicationVersionIDFromTestNumber(41), []string{r1.Name}, badLoader); !errors.Is(err, ErrPolicyDenied) {
 		t.Fatalf("mismatched PolicyDigest at FreezeSnapshot err = %v, want ErrPolicyDenied", err)
 	}
 }

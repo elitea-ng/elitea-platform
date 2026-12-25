@@ -159,7 +159,7 @@ FROM p_00000000000000000000000000000001.chat_participant_mapping m WHERE m.conve
 RETURNING id`, conversation.ID).Scan(&groupID); err != nil {
 		t.Fatalf("seed message group: %v", err)
 	}
-	const mentionRecipient int64 = 9301
+	var mentionRecipient = objectids.UserIDFromTestNumber(9301)
 
 	cases := []naiveWriterCase{
 		{
@@ -188,7 +188,7 @@ RETURNING id`, conversation.ID).Scan(&groupID); err != nil {
 				repo := NewChatMentionNotificationRepo(pool)
 				if err := repo.WriteChatMentionNotifications(ctx, []agentexecutionapp.MentionNotification{{
 					ProjectID: objectids.ProjectIDFromTestNumber(1), UserID: mentionRecipient, ConversationUUID: conversation.UUID,
-					MessageID: "naive-utc", SenderUserID: 1,
+					MessageID: "naive-utc", SenderUserID: objectids.UserIDFromTestNumber(1),
 				}}); err != nil {
 					t.Fatalf("write mention: %v", err)
 				}

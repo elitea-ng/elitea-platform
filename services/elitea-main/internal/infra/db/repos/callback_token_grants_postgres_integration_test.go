@@ -33,7 +33,8 @@ CREATE TABLE IF NOT EXISTS public.auth_core__token (
 )`)
 	require.NoError(t, err)
 	require.NoError(t, dbtest.ApplyPATSecretHash(ctx, pool))
-	var owner, stranger int64
+	var owner objectids.UserID
+var stranger objectids.UserID
 	require.NoError(t, pool.QueryRow(ctx, `
 INSERT INTO auth_core__user (email, name) VALUES ('grant-owner@autotest.local', 'Owner') RETURNING id`).Scan(&owner))
 	require.NoError(t, pool.QueryRow(ctx, `
@@ -81,7 +82,9 @@ INSERT INTO elitea_identity.token_project_binding (token_id, project_id) VALUES 
 	cases := []struct {
 		name              string
 		project           objectids.ProjectID
-		user, token, tool int64
+		user objectids.UserID
+token int64
+tool int64
 		toolName          string
 		want              bool
 	}{

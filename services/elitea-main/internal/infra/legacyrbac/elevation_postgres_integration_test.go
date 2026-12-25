@@ -81,7 +81,7 @@ func newElevationFixture(t *testing.T) elevationFixture {
 			SELECT id, '` + elevationTestDeveloper + `' FROM public.auth_core__role
 			WHERE name = '` + elevationTestDevRole + `' AND mode = 'developer'`,
 		fmt.Sprintf(`INSERT INTO public.auth_core__user_role (user_id, role_id)
-			SELECT %d, id FROM public.auth_core__role WHERE name = '%s' AND mode = 'developer'`,
+			SELECT %s, id FROM public.auth_core__role WHERE name = '%s' AND mode = 'developer'`,
 			f.holder, elevationTestDevRole),
 	} {
 		if _, err := pool.Exec(t.Context(), statement); err != nil {
@@ -449,7 +449,7 @@ func seedElevationFormSession(t *testing.T, pool *pgxpool.Pool, userID objectids
 	if err := pool.QueryRow(t.Context(), `
 INSERT INTO elitea_auth.form_sessions (id_hash, record, expires_at)
 VALUES (encode(sha256(convert_to($1, 'UTF8')), 'hex'),
-        convert_to(json_build_object('schema_version', 1, 'done', true, 'user_id', $2::bigint)::text, 'UTF8'),
+        convert_to(json_build_object('schema_version', 1, 'done', true, 'user_id', $2::uuid)::text, 'UTF8'),
         $3::timestamptz + interval '1 day')
 RETURNING ref`, elevationSessionID(), userID, elevationTestStart).Scan(&ref); err != nil {
 		t.Fatalf("seed a Form session: %v", err)

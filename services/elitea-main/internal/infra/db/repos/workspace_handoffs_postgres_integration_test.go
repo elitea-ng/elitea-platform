@@ -53,7 +53,7 @@ type recordingCanceller struct {
 	cancelled []string
 }
 
-func (c *recordingCanceller) CancelCloudTurn(_ context.Context, _ objectids.ProjectID, _ int64, responseMessageID string) error {
+func (c *recordingCanceller) CancelCloudTurn(_ context.Context, _ objectids.ProjectID, _ objectids.UserID, responseMessageID string) error {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	c.cancelled = append(c.cancelled, responseMessageID)
@@ -89,7 +89,7 @@ func newHandoffHarness(t *testing.T, pool *pgxpool.Pool) handoffHarness {
 		canceller: canceller, recorder: recorder}
 }
 
-func beginRequest(thread workspacestore.Thread, owner int64) workspacehandoff.BeginRequest {
+func beginRequest(thread workspacestore.Thread, owner objectids.UserID) workspacehandoff.BeginRequest {
 	return workspacehandoff.BeginRequest{
 		Thread: thread, ActorUserID: owner, TokenID: "91", DeviceID: "device-1", HistoryMode: "none",
 		Stats: workspacehandoff.Stats{Files: 42, Bytes: 1234, UnpackedBytes: 5555, Excluded: []string{"./.env", "id_rsa"}},
@@ -98,7 +98,7 @@ func beginRequest(thread workspacestore.Thread, owner int64) workspacehandoff.Be
 }
 
 // publishSnapshot uploads and publishes base + handoff/1 for a HANDING_OFF thread.
-func (h handoffHarness) publishSnapshot(t *testing.T, thread workspacestore.Thread, owner, epoch int64, seed string) string {
+func (h handoffHarness) publishSnapshot(t *testing.T, thread workspacestore.Thread, owner objectids.UserID, epoch int64, seed string) string {
 	t.Helper()
 	content := []byte("snapshot " + seed)
 	sha := uploadSegment(t, h.store, thread, content, time.Now())
@@ -311,7 +311,7 @@ WHERE execution_id = 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'`); err != nil {
 func TestPostgresWorkspaceHandoffConcurrentSendsOneWinner(t *testing.T) {
 	pool := newMigratedPostgresIntegrationPool(t)
 	ctx := context.Background()
-	const owner int64 = 5211
+	var owner = objectids.UserIDFromTestNumber(5211)
 	h := newHandoffHarness(t, pool)
 	thread := seedLocalWorkThread(t, pool, owner, "local_work").thread
 	for round := 0; round < 3; round++ {
@@ -418,7 +418,7 @@ func TestPostgresWorkspaceHandoffEraseCancelsRunningTurn(t *testing.T) {
 func TestPostgresWorkspaceHandoffSweeperTimedTransitions(t *testing.T) {
 	pool := newMigratedPostgresIntegrationPool(t)
 	ctx := context.Background()
-	const owner int64 = 5231
+	var owner = objectids.UserIDFromTestNumber(5231)
 	h := newHandoffHarness(t, pool)
 
 	// HANDING_OFF past 15 minutes → LOCAL.
@@ -535,7 +535,7 @@ WHERE event_type = 'workspace_idle_expiring' AND user_id = $1 AND meta->>'conver
 func TestPostgresWorkspaceHandoffTransitionTable(t *testing.T) {
 	pool := newMigratedPostgresIntegrationPool(t)
 	ctx := context.Background()
-	const owner int64 = 5241
+	var owner = objectids.UserIDFromTestNumber(5241)
 	const response = "6d5a8c0e-3f4b-4a2b-9c1d-0e2f3a4b5c6d"
 	h := newHandoffHarness(t, pool)
 	type result struct {
@@ -631,7 +631,7 @@ func TestPostgresWorkspaceHandoffTransitionTable(t *testing.T) {
 func TestPostgresWorkspaceHandoffCancelSend(t *testing.T) {
 	pool := newMigratedPostgresIntegrationPool(t)
 	ctx := context.Background()
-	const owner int64 = 5251
+	var owner = objectids.UserIDFromTestNumber(5251)
 	h := newHandoffHarness(t, pool)
 	thread := seedLocalWorkThread(t, pool, owner, "local_work").thread
 	if _, err := h.service.Begin(ctx, beginRequest(thread, owner)); err != nil {
@@ -735,7 +735,7 @@ func TestPostgresWorkspaceHandoffReleaseAfterEraseIsRefused(t *testing.T) {
 	pool := newMigratedPostgresIntegrationPool(t)
 	ctx := context.Background()
 	h := newHandoffHarness(t, pool)
-	const owner int64 = 5295
+	var owner = objectids.UserIDFromTestNumber(5295)
 	erasedFirst := seedLocalWorkThread(t, pool, owner, "local_work")
 	seedHandoffRow(t, pool, erasedFirst.thread, owner, workspacestore.StateReclaiming, 3, false, "")
 	if _, err := h.service.Erase(ctx, workspacehandoff.EraseRequest{Thread: erasedFirst.thread, ActorUserID: owner}); err != nil {

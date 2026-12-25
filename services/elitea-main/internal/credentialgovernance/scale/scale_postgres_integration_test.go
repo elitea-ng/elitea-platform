@@ -206,7 +206,7 @@ func agentAdmission(t *testing.T, a *Agent, suffix string) agentexecutionapp.Adm
 	bundle, binding, err := factory.Build(context.Background(), admissionInput("gen-"+suffix), "stream-"+suffix, "message-"+suffix, "chat_predict")
 	require.NoError(t, err)
 	tenant := a.TenantProjectID.String()
-	actor := strconv.FormatInt(a.SubjectUserID, 10)
+	actor := a.SubjectUserID.String()
 	now := time.Now().UTC()
 	record := executiondomain.Admission{
 		IdempotencyScope: "scale/" + tenant + "/" + actor, IdempotencyKey: "request-" + suffix,

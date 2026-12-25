@@ -62,7 +62,7 @@ func (f *floorHarness) admitExchange(questionID string, first int64, queued ...i
 		return admitFloor(f.t.Context(), tx, agentexecutionapp.CurrentApplicationTurn{
 			ProjectID: objectids.ProjectIDFromTestNumber(1), ConversationUUID: f.conversation, TargetParticipantID: first,
 		}, &agentexecutionapp.FloorAdmission{Exchange: &agentexecutionapp.FloorExchange{
-			QuestionID: questionID, OwnerUserID: 8, TriggerOrigin: "manual", FirstParticipantID: first, Queued: queued,
+			QuestionID: questionID, OwnerUserID: objectids.UserIDFromTestNumber(8), TriggerOrigin: "manual", FirstParticipantID: first, Queued: queued,
 		}}, "")
 	})
 	if err != nil {
@@ -171,7 +171,7 @@ func TestAgentFloorHandQueuesThenTheGuardStops(t *testing.T) {
 	view, found, err := f.floors.FloorSettle(t.Context(), run.ExecutionID)
 	if err != nil || !found || view.Next == nil || view.Next.ToParticipantID != f.agents[1] ||
 		view.Next.FromParticipantID != f.agents[0] || view.Next.Message != "over to you" ||
-		view.Next.Cause != turntaking.CauseAgentMention || view.OwnerUserID != 8 {
+		view.Next.Cause != turntaking.CauseAgentMention || view.OwnerUserID != objectids.UserIDFromTestNumber(8) {
 		t.Fatalf("view=%+v next=%+v found=%v err=%v", view, view.Next, found, err)
 	}
 	// Bo's turn runs and hands back; Ada hands to Bo again: Bo's third turn

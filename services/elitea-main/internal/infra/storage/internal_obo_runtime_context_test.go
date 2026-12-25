@@ -21,7 +21,7 @@ func (a oboTestAuthorizer) AuthorizeRuntimeContext(context.Context, ContentClaim
 
 type oboTestIssuer struct{}
 
-func (oboTestIssuer) MintActorToken(context.Context, int64) (string, error) {
+func (oboTestIssuer) MintActorToken(context.Context, objectids.UserID) (string, error) {
 	return "pat_user_41", nil
 }
 
@@ -39,21 +39,21 @@ func (oboTestSecretsHeader) ResolveProjectSecretsHeaderValue(context.Context, ob
 
 type recordingOBOIssuer struct {
 	calls     int
-	lastActor int64
+	lastActor objectids.UserID
 	lastProj  objectids.ProjectID
 	lastExec  string
 	lastGen   uint64
 	lastLease time.Time
 }
 
-func (r *recordingOBOIssuer) MintForClaim(_ context.Context, actorUserID int64, projectID objectids.ProjectID, executionID string, generation uint64, leaseExp time.Time) (string, error) {
+func (r *recordingOBOIssuer) MintForClaim(_ context.Context, actorUserID objectids.UserID, projectID objectids.ProjectID, executionID string, generation uint64, leaseExp time.Time) (string, error) {
 	r.calls++
 	r.lastActor = actorUserID
 	r.lastProj = projectID
 	r.lastExec = executionID
 	r.lastGen = generation
 	r.lastLease = leaseExp
-	return fmt.Sprintf("eio1.u%d.p%s.%s.%d", actorUserID, projectID, executionID, generation), nil
+	return fmt.Sprintf("eio1.u%s.p%s.%s.%d", actorUserID, projectID, executionID, generation), nil
 }
 
 func TestResolveAcceptingMintsInternalOBORunTokenOnlyWhenAccepted(t *testing.T) {
@@ -99,8 +99,8 @@ func TestResolveAcceptingMintsInternalOBORunTokenOnlyWhenAccepted(t *testing.T) 
 	if !strings.HasPrefix(withOBO.InternalRunToken, "eio1.") || issuer.calls != 1 {
 		t.Fatalf("expected eio1. internal_run_token and 1 call, got %q calls=%d", withOBO.InternalRunToken, issuer.calls)
 	}
-	if issuer.lastActor != 41 || issuer.lastProj != objectids.ProjectIDFromTestNumber(7) || issuer.lastExec != "exec-1" || issuer.lastGen != 3 || !issuer.lastLease.Equal(lease) {
-		t.Fatalf("unexpected bound OBO mint args: actor=%d proj=%d exec=%q gen=%d lease=%v",
+	if issuer.lastActor != objectids.UserIDFromTestNumber(41) || issuer.lastProj != objectids.ProjectIDFromTestNumber(7) || issuer.lastExec != "exec-1" || issuer.lastGen != 3 || !issuer.lastLease.Equal(lease) {
+		t.Fatalf("unexpected bound OBO mint args: actor=%s proj=%d exec=%q gen=%d lease=%v",
 			issuer.lastActor, issuer.lastProj, issuer.lastExec, issuer.lastGen, issuer.lastLease)
 	}
 }

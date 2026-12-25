@@ -67,7 +67,7 @@ func grantTestTarget(request *unattended.Request) unattendedTarget {
 	return unattendedTarget{
 		request: request, capabilityID: executiondomain.AgentAdhocCapability,
 		input:     &runtimev1.AgentExecutionInputV1{Tools: []byte(grantTestTools)},
-		projectID: objectids.ProjectIDFromTestNumber(1), actorUserID: 7, applicationID: objectids.ApplicationIDFromTestNumber(3),
+		projectID: objectids.ProjectIDFromTestNumber(1), actorUserID: objectids.UserIDFromTestNumber(7), applicationID: objectids.ApplicationIDFromTestNumber(3),
 		conversationUUID: "3c5e7a9b-1d2f-4a6b-8c0d-2e4f6a8b0c1d", grantKey: "question-1",
 		responseMessageID: "4d6f8b0c-2e3a-4b7c-9d1e-3f5a7b9c1d2e", questionID: "question-1",
 		start: &unattended.CloudStart{Contract: CloudStartContractAdhoc, ParticipantID: 5},
@@ -177,7 +177,7 @@ func TestAdmitUnattendedGrantIsDeterministic(t *testing.T) {
 func TestUnattendedContinuationGrant(t *testing.T) {
 	chain := unattended.Chain{
 		RootExecutionID: "0123456789abcdef0123456789abcdef", ExecutionID: "fedcba9876543210fedcba9876543210",
-		ContinuationIndex: 2, ProjectID: objectids.ProjectIDFromTestNumber(1), OwnerUserID: 7, ConversationUUID: "3c5e7a9b-1d2f-4a6b-8c0d-2e4f6a8b0c1d",
+		ContinuationIndex: 2, ProjectID: objectids.ProjectIDFromTestNumber(1), OwnerUserID: objectids.UserIDFromTestNumber(7), ConversationUUID: "3c5e7a9b-1d2f-4a6b-8c0d-2e4f6a8b0c1d",
 		Origin: unattended.OriginCloud, GrantID: "5e7a9c1d-3f4b-4c8d-8e2f-4a6b8c0d2e3f",
 		Grant:      unattended.Grant{GrantID: "5e7a9c1d-3f4b-4c8d-8e2f-4a6b8c0d2e3f", ContinueStepLimit: true},
 		Limits:     unattended.Limits{MaxContinuations: 5},
@@ -197,7 +197,7 @@ func TestUnattendedContinuationGrant(t *testing.T) {
 		t.Fatalf("admission = %+v", admission)
 	}
 	other := target
-	other.actorUserID = 8
+	other.actorUserID = objectids.UserIDFromTestNumber(8)
 	if _, _, err := grantTestService("low").admitUnattended(t.Context(), other); err == nil {
 		t.Fatal("another person's continuation was admitted")
 	}

@@ -7,6 +7,8 @@ import (
 	"context"
 	"strings"
 	"testing"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 func TestDecodeTheSelfSuppliedClaim(t *testing.T) {
@@ -59,7 +61,7 @@ func TestAClaimWithoutATransactionIsRefused(t *testing.T) {
 	in := validInput()
 	in.producer = "gateway"
 	in.Type, in.Origin, in.authorClaim = TypeJailbreak, OriginServer, true
-	in.Actor = InputActor{Type: "user", UserID: 42, Role: "subject"}
+	in.Actor = InputActor{Type: "user", UserID: objectids.UserIDFromTestNumber(42), Role: "subject"}
 	in.Labels = []string{"found_in:self_supplied"}
 	self := true
 	in.Provenance = &InputProvenance{Kind: "attachment", SourceRecordID: "812", SelfSupplied: &self}

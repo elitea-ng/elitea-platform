@@ -51,8 +51,8 @@ func newEditorLifecycleFixture(t *testing.T, pool *pgxpool.Pool) editorLifecycle
 	appRepo := NewApplicationsRepo(pool)
 	ctx := editorLifecycleContext(t.Context(), "1")
 	app, err := appRepo.Create(ctx, applications.CreateRequest{
-		ProjectID: editorProject, Name: prefix, Type: "pipeline", AuthorID: ownership.UserID(1),
-		InitialVersion: &applications.Version{Name: "saved-first", AuthorID: 1, AgentType: "pipeline", Instructions: "version one", LLMSettings: map[string]any{}},
+		ProjectID: editorProject, Name: prefix, Type: "pipeline", AuthorID: ownership.NewUserID(objectids.UserIDFromTestNumber(1)),
+		InitialVersion: &applications.Version{Name: "saved-first", AuthorID: objectids.UserIDFromTestNumber(1), AgentType: "pipeline", Instructions: "version one", LLMSettings: map[string]any{}},
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -60,7 +60,7 @@ func newEditorLifecycleFixture(t *testing.T, pool *pgxpool.Pool) editorLifecycle
 	if len(app.Versions) != 1 {
 		t.Fatalf("initial saved versions=%d", len(app.Versions))
 	}
-	second, err := appRepo.CreateVersion(ctx, editorProject, app.ID, applications.Version{Name: "saved-second", AuthorID: 1, AgentType: "pipeline", Instructions: "version two", LLMSettings: map[string]any{}})
+	second, err := appRepo.CreateVersion(ctx, editorProject, app.ID, applications.Version{Name: "saved-second", AuthorID: objectids.UserIDFromTestNumber(1), AgentType: "pipeline", Instructions: "version two", LLMSettings: map[string]any{}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -152,7 +152,7 @@ func (f editorLifecycleFixture) submitRequest(t *testing.T, c conversations.Conv
 		Identity:       executionapp.AdmissionIdentity{TenantID: editorProject, ResourceProjectID: editorProject, ProjectionProjectID: editorProject, ActorID: "1"},
 		IdempotencyKey: question, CapabilityID: executiondomain.AgentApplicationCapability,
 		ClientStreamID: c.UUID, ClientMessageID: response, SIOEvent: "chat_predict", Input: input,
-		CurrentTurn: &agentapp.CurrentApplicationTurn{ProjectID: editorProjectID, ActorUserID: 1, ConversationUUID: c.UUID, TargetParticipantID: target, ApplicationID: appID, ApplicationVersionID: versionID, QuestionID: question, QuestionItemID: item, ResponseMessageID: response, QuestionMeta: []byte(`{}`), UserInput: "fixture request"},
+		CurrentTurn: &agentapp.CurrentApplicationTurn{ProjectID: editorProjectID, ActorUserID: objectids.UserIDFromTestNumber(1), ConversationUUID: c.UUID, TargetParticipantID: target, ApplicationID: appID, ApplicationVersionID: versionID, QuestionID: question, QuestionItemID: item, ResponseMessageID: response, QuestionMeta: []byte(`{}`), UserInput: "fixture request"},
 	}
 }
 
@@ -237,7 +237,7 @@ func TestEditorLifecyclePostgres(t *testing.T) {
 		}
 		for _, scope := range []conversations.Conversation{c, savedSecond} {
 			request := f.submitRequest(t, scope)
-			target, err := resolver.ResolveCurrentApplication(t.Context(), agentapp.CurrentApplicationStartRequest{ProjectID: editorProjectID, ActorUserID: 1, ConversationUUID: scope.UUID, TargetParticipantID: request.CurrentTurn.TargetParticipantID, QuestionID: request.CurrentTurn.QuestionID, UserInput: "fixture request"})
+			target, err := resolver.ResolveCurrentApplication(t.Context(), agentapp.CurrentApplicationStartRequest{ProjectID: editorProjectID, ActorUserID: objectids.UserIDFromTestNumber(1), ConversationUUID: scope.UUID, TargetParticipantID: request.CurrentTurn.TargetParticipantID, QuestionID: request.CurrentTurn.QuestionID, UserInput: "fixture request"})
 			if err != nil || target.ApplicationVersionID != request.CurrentTurn.ApplicationVersionID {
 				t.Fatalf("saved version isolation target=%+v err=%v", target, err)
 			}
@@ -565,7 +565,7 @@ WHERE uuid=$1::uuid`, request.ClientMessageID, outcome.ExecutionID, request.Curr
 		if err != nil {
 			t.Fatal(err)
 		}
-		_, err = cancelRepo.CancelCurrentAgent(t.Context(), agentapp.CurrentAgentCancelRequest{ProjectID: editorProjectID, ActorUserID: 2, ResponseMessageID: run.ResponseMessageID})
+		_, err = cancelRepo.CancelCurrentAgent(t.Context(), agentapp.CurrentAgentCancelRequest{ProjectID: editorProjectID, ActorUserID: objectids.UserIDFromTestNumber(2), ResponseMessageID: run.ResponseMessageID})
 		if !errors.Is(err, agentapp.ErrCurrentAgentCancelNotAllowed) {
 			t.Fatalf("foreign Stop allowed: %v", err)
 		}

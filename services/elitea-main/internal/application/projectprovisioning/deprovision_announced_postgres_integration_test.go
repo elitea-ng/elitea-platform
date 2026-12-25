@@ -34,9 +34,9 @@ func (refusingAppender) Append(context.Context, pgx.Tx, securityaudit.SecurityEv
 	return errors.New("the security audit outbox is unavailable")
 }
 
-func seedAdministrator(t *testing.T, pool *pgxpool.Pool, roles ...string) int64 {
+func seedAdministrator(t *testing.T, pool *pgxpool.Pool, roles ...string) objectids.UserID {
 	t.Helper()
-	var id int64
+	var id objectids.UserID
 	if err := pool.QueryRow(t.Context(), `
 INSERT INTO public.auth_core__user (email, name) VALUES ($1, 'Elevation test') RETURNING id`,
 		"elevation-"+uuid.NewString()+"@autotest.local").Scan(&id); err != nil {

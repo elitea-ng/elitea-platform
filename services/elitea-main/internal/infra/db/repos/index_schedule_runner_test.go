@@ -73,7 +73,7 @@ func TestCurrentIndexScheduleCatalogUsesGeneratedQueryInterfaces(t *testing.T) {
 		len(toolkits) != 1 ||
 		toolkits[0].ToolkitID != objectids.ToolkitIDFromTestNumber(19) ||
 		len(toolkits[0].Candidates) != 1 ||
-		toolkits[0].Candidates[0].ScheduleUserID != 11 {
+		toolkits[0].Candidates[0].ScheduleUserID != objectids.UserIDFromTestNumber(11) {
 		t.Fatalf("toolkits=%+v project=%s", toolkits, projectStore.projectID)
 	}
 	if !reflect.DeepEqual(
@@ -130,8 +130,8 @@ func TestCurrentToolkitScheduleCandidatesAreDeterministicAndPreserveInvalidRows(
 	}
 	if len(first) != 3 ||
 		first[0].IndexMetaID != "docs" || first[0].ScheduleUserID != -1 ||
-		first[1].IndexMetaID != "docs" || first[1].ScheduleUserID != 0 ||
-		first[2].IndexMetaID != "wiki" || first[2].ScheduleUserID != 12 {
+		first[1].IndexMetaID != "docs" || !first[1].ScheduleUserID.IsZero() ||
+		first[2].IndexMetaID != "wiki" || first[2].ScheduleUserID != objectids.UserIDFromTestNumber(12) {
 		t.Fatalf("unexpected candidates: %+v", first)
 	}
 	if first[2].Schedule.Credentials == nil ||
@@ -186,7 +186,7 @@ func (*scriptedCurrentIndexScheduleProjectQueries) UpdateCurrentIndexScheduleToo
 func TestSameCurrentScheduleComparesNullableCredentialsByValue(t *testing.T) {
 	private := true
 	left := indexscheduleapp.Schedule{
-		Cron: "0 3 * * *", Enabled: true, CreatedBy: 11, Timezone: "UTC",
+		Cron: "0 3 * * *", Enabled: true, CreatedBy: objectids.UserIDFromTestNumber(11), Timezone: "UTC",
 		LastRun: "2026-07-27T03:00:00+00:00",
 		Credentials: &indexscheduleapp.Credentials{
 			Private: &private, EliteaTitle: "github",
@@ -221,7 +221,7 @@ func TestStoredScheduleWithATextCreatorIsRunnable(t *testing.T) {
 	if err != nil || len(candidates) != 1 {
 		t.Fatalf("candidates=%+v err=%v", candidates, err)
 	}
-	if candidates[0].Schedule.CreatedBy != 35 || candidates[0].ScheduleUserID != -1 {
+	if candidates[0].Schedule.CreatedBy != objectids.UserIDFromTestNumber(35) || candidates[0].ScheduleUserID != -1 {
 		t.Fatalf("candidate=%+v", candidates[0])
 	}
 	// 13:32 in Kyiv is 11:32 UTC in winter.

@@ -47,7 +47,7 @@ SELECT count(*) FROM information_schema.columns
 	}
 }
 
-func review(t *testing.T, pool *pgxpool.Pool, signalID, reviewer int64, note string) int64 {
+func review(t *testing.T, pool *pgxpool.Pool, signalID int64, reviewer objectids.UserID, note string) int64 {
 	t.Helper()
 	var id int64
 	if err := pool.QueryRow(context.Background(), `
@@ -76,9 +76,9 @@ SELECT note, reviewer_user_id, reviewer_surrogate::text FROM elitea_runtime.secu
 	return r
 }
 
-func createUser(t *testing.T, pool *pgxpool.Pool, email string) int64 {
+func createUser(t *testing.T, pool *pgxpool.Pool, email string) objectids.UserID {
 	t.Helper()
-	var id int64
+	var id objectids.UserID
 	if err := pool.QueryRow(context.Background(),
 		`INSERT INTO public.auth_core__user (email, name) VALUES ($1, $1) RETURNING id`, email).Scan(&id); err != nil {
 		t.Fatalf("create user %s: %v", email, err)
@@ -86,7 +86,7 @@ func createUser(t *testing.T, pool *pgxpool.Pool, email string) int64 {
 	return id
 }
 
-func surrogateOf(t *testing.T, pool *pgxpool.Pool, userID int64) string {
+func surrogateOf(t *testing.T, pool *pgxpool.Pool, userID objectids.UserID) string {
 	t.Helper()
 	var s string
 	if err := pgx.BeginFunc(context.Background(), pool, func(tx pgx.Tx) error {
@@ -101,11 +101,11 @@ func surrogateOf(t *testing.T, pool *pgxpool.Pool, userID int64) string {
 
 // deleteThroughAdmin runs the admin bulk delete with the eraser wired as
 // the composition root wires it, as the account callerID.
-func deleteThroughAdmin(t *testing.T, pool *pgxpool.Pool, eraser admin.SignalEraser, callerID int64, ids ...int64) int {
+func deleteThroughAdmin(t *testing.T, pool *pgxpool.Pool, eraser admin.SignalEraser, callerID objectids.UserID, ids ...objectids.UserID) int {
 	t.Helper()
 	handler := admin.NewHandler(pool, admin.WithSignalEraser(eraser))
 	router := chi.NewRouter()
-	caller := strconv.FormatInt(callerID, 10)
+	caller := callerID.String()
 	router.Use(func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			next.ServeHTTP(w, r.WithContext(auth.ContextWithUser(r.Context(), auth.User{ID: caller, UserID: caller})))
@@ -124,7 +124,7 @@ func deleteThroughAdmin(t *testing.T, pool *pgxpool.Pool, eraser admin.SignalEra
 	return recorder.Code
 }
 
-func userExists(t *testing.T, pool *pgxpool.Pool, id int64) bool {
+func userExists(t *testing.T, pool *pgxpool.Pool, id objectids.UserID) bool {
 	t.Helper()
 	var n int
 	if err := pool.QueryRow(context.Background(), `SELECT count(*) FROM public.auth_core__user WHERE id = $1`, id).Scan(&n); err != nil {
@@ -134,7 +134,7 @@ func userExists(t *testing.T, pool *pgxpool.Pool, id int64) bool {
 }
 
 // mapping reads the mapping row of a user: present, and erasure_pending.
-func mapping(t *testing.T, pool *pgxpool.Pool, userID int64) (bool, bool) {
+func mapping(t *testing.T, pool *pgxpool.Pool, userID objectids.UserID) (bool, bool) {
 	t.Helper()
 	var pending bool
 	err := pool.QueryRow(context.Background(),
@@ -158,7 +158,7 @@ func clientKey(t *testing.T, pool *pgxpool.Pool, row securitysignal.Row) *string
 	return key
 }
 
-func placeHold(t *testing.T, pool *pgxpool.Pool, scope string, projectID, agentID, userID int64) int64 {
+func placeHold(t *testing.T, pool *pgxpool.Pool, scope string, projectID int64, agentID int64, userID objectids.UserID) int64 {
 	t.Helper()
 	// A hold names its project and agent by GUID, its person by number.
 	var project, agent, user any
@@ -168,7 +168,7 @@ func placeHold(t *testing.T, pool *pgxpool.Pool, scope string, projectID, agentI
 	if agentID != 0 {
 		agent = objectids.ApplicationIDFromTestNumber(uint64(agentID))
 	}
-	if userID != 0 {
+	if !userID.IsZero() {
 		user = userID
 	}
 	var id int64
@@ -267,7 +267,7 @@ func TestDeletingAUserWithNoHoldErasesTheirSignals(t *testing.T) {
 		t.Fatal("another person's client key was nulled")
 	}
 	if id, err := securitysignal.Resolve(ctx, pool, otherSurrogate, securitysignal.PurposeExport); err != nil || id != other {
-		t.Fatalf("another person no longer resolves: %d %v", id, err)
+		t.Fatalf("another person no longer resolves: %s %v", id, err)
 	}
 	chainVerifies(t, pool, strconv.Itoa(erasureProject))
 }
@@ -305,7 +305,7 @@ func TestDeletingAHeldUserKeepsTheMappingForTheHoldOnly(t *testing.T) {
 		}
 	}
 	if id, err := securitysignal.Resolve(ctx, pool, surrogate, securitysignal.ConsoleForHold(hold)); err != nil || id != victim {
-		t.Fatalf("console naming the hold: %d %v, want the person", id, err)
+		t.Fatalf("console naming the hold: %s %v, want the person", id, err)
 	}
 	if _, err := securitysignal.Resolve(ctx, pool, surrogate, securitysignal.ConsoleForHold(otherHold)); !errors.Is(err, securitysignal.ErrSubjectNotFound) {
 		t.Fatalf("console naming another person's hold: %v", err)
@@ -333,8 +333,8 @@ func TestAProjectOrAgentHoldDoesNotDelayErasure(t *testing.T) {
 	victim := createUser(t, pool, "project-hold-victim@example.com")
 	surrogate := surrogateOf(t, pool, victim)
 	row := securitysignal.AppendNamingForTest(t, pool, erasureProject, 1, surrogate, "198.51.100.4", false)
-	placeHold(t, pool, "project", erasureProject, 0, 0)
-	placeHold(t, pool, "agent", erasureProject, 42, 0)
+	placeHold(t, pool, "project", erasureProject, 0, objectids.UserID{})
+	placeHold(t, pool, "agent", erasureProject, 42, objectids.UserID{})
 
 	if code := deleteThroughAdmin(t, pool, securitysignal.NewEraser(securitysignal.ErasureConfig{}), caller, victim); code != http.StatusOK {
 		t.Fatalf("bulk delete status %d", code)
@@ -361,7 +361,7 @@ func TestNotesClearingIsANoOpWithoutTheReviewsTable(t *testing.T) {
 	var got securitysignal.Erasure
 	if err := pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
 		var err error
-		got, err = securitysignal.NewEraser(securitysignal.ErasureConfig{}).EraseUsers(ctx, tx, []int64{victim})
+		got, err = securitysignal.NewEraser(securitysignal.ErasureConfig{}).EraseUsers(ctx, tx, []objectids.UserID{victim})
 		return err
 	}); err != nil {
 		t.Fatalf("EraseUsers without the reviews table: %v", err)
@@ -433,7 +433,7 @@ INSERT INTO elitea_runtime.security_signal_rules (rule_id, enabled, updated_by) 
 	var got securitysignal.Erasure
 	if err := pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
 		var err error
-		got, err = securitysignal.NewEraser(securitysignal.ErasureConfig{}).EraseUsers(ctx, tx, []int64{victim})
+		got, err = securitysignal.NewEraser(securitysignal.ErasureConfig{}).EraseUsers(ctx, tx, []objectids.UserID{victim})
 		return err
 	}); err != nil {
 		t.Fatalf("EraseUsers: %v", err)

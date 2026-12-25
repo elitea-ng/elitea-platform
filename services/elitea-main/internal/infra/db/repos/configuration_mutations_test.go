@@ -66,7 +66,7 @@ func TestCurrentConfigurationMutationRepositoryCommitsSanitizedAtomicCreate(t *t
 		return store.AppendLifecycleIntent(context.Background(), configurationapp.CurrentConfigurationLifecycleIntent{
 			ID:        "11111111-1111-4111-8111-111111111111",
 			Operation: configurationapp.CurrentConfigurationCreated,
-			ActorID:   42,
+			ActorID:   objectids.UserIDFromTestNumber(42),
 			After:     currentMutationLifecycleSnapshot(created, created.Data),
 		})
 	})
@@ -78,7 +78,7 @@ func TestCurrentConfigurationMutationRepositoryCommitsSanitizedAtomicCreate(t *t
 	}
 	if queries.insertEvent.ProjectID != g7Project(7) || queries.insertEvent.ConfigurationUuid != row.ConfigurationUuid ||
 		queries.insertEvent.Revision != 1 || queries.insertEvent.Operation != string(configurationapp.CurrentConfigurationCreated) ||
-		queries.insertEvent.ActorID != 42 {
+		queries.insertEvent.ActorID != objectids.UserIDFromTestNumber(42) {
 		t.Fatalf("lifecycle event=%#v", queries.insertEvent)
 	}
 	if bytes.Contains(queries.insertEvent.SanitizedSnapshot, []byte("plaintext-must-not-be-durable")) ||
@@ -135,7 +135,7 @@ func TestCurrentConfigurationMutationRepositoryRollsBackIncompleteAndRedactsFail
 				return store.AppendLifecycleIntent(context.Background(), configurationapp.CurrentConfigurationLifecycleIntent{
 					ID:        "22222222-2222-4222-8222-222222222222",
 					Operation: configurationapp.CurrentConfigurationCreated,
-					ActorID:   42,
+					ActorID:   objectids.UserIDFromTestNumber(42),
 					After:     currentMutationLifecycleSnapshot(created, created.Data),
 				})
 			},
@@ -204,7 +204,7 @@ func TestCurrentConfigurationMutationRepositoryOrdersUpdateAndDeleteRevisions(t 
 					return err
 				}
 				return store.AppendLifecycleIntent(ctx, configurationapp.CurrentConfigurationLifecycleIntent{
-					ID: "44444444-4444-4444-8444-444444444444", Operation: configurationapp.CurrentConfigurationUpdated, ActorID: 42,
+					ID: "44444444-4444-4444-8444-444444444444", Operation: configurationapp.CurrentConfigurationUpdated, ActorID: objectids.UserIDFromTestNumber(42),
 					Before: currentMutationLifecycleSnapshot(existing, existing.Data), After: currentMutationLifecycleSnapshot(updated, updated.Data),
 				})
 			},
@@ -223,7 +223,7 @@ func TestCurrentConfigurationMutationRepositoryOrdersUpdateAndDeleteRevisions(t 
 					return err
 				}
 				return store.AppendLifecycleIntent(ctx, configurationapp.CurrentConfigurationLifecycleIntent{
-					ID: "55555555-5555-4555-9555-555555555555", Operation: configurationapp.CurrentConfigurationDeleted, ActorID: 42,
+					ID: "55555555-5555-4555-9555-555555555555", Operation: configurationapp.CurrentConfigurationDeleted, ActorID: objectids.UserIDFromTestNumber(42),
 					Before: currentMutationLifecycleSnapshot(existing, nil),
 				})
 			},
@@ -292,7 +292,7 @@ func TestCurrentConfigurationMutationRepositoryKeepsHistoricalRawDataOutOfUpdate
 			return err
 		}
 		return store.AppendLifecycleIntent(context.Background(), configurationapp.CurrentConfigurationLifecycleIntent{
-			ID: "66666666-6666-4666-a666-666666666666", Operation: configurationapp.CurrentConfigurationUpdated, ActorID: 42,
+			ID: "66666666-6666-4666-a666-666666666666", Operation: configurationapp.CurrentConfigurationUpdated, ActorID: objectids.UserIDFromTestNumber(42),
 			Before: currentMutationLifecycleSnapshot(existing, nil),
 			After:  currentMutationLifecycleSnapshot(updated, nil),
 		})
@@ -346,7 +346,7 @@ func TestCurrentLifecycleSnapshotKeepsAdmittedPromptBounded(t *testing.T) {
 	prompt := strings.Repeat("<", 1024*1024-4096)
 	encoded, err := configurationapp.EncodeCurrentConfigurationLifecycleIntent(configurationapp.CurrentConfigurationLifecycleIntent{
 		Operation: configurationapp.CurrentConfigurationUpdated,
-		ActorID:   42,
+		ActorID:   objectids.UserIDFromTestNumber(42),
 		After: &configurationapp.CurrentConfigurationLifecycleSnapshot{
 			ID: 1, UUID: "00000000-0000-0000-0000-000000000001", ProjectID: objectids.ProjectIDFromTestNumber(7),
 			EliteaTitle: "service_prompt", Type: "service_prompt", Section: "settings", Source: "user",

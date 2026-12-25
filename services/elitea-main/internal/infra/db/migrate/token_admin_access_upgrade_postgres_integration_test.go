@@ -35,6 +35,7 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	v2secrets "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/secrets"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/projectprovisioning"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
@@ -192,9 +193,9 @@ func mustExec(t *testing.T, pool *pgxpool.Pool, sql string, args ...any) {
 }
 
 // newUser inserts an account and assigns it the named administration roles.
-func newUser(t *testing.T, pool *pgxpool.Pool, email string, adminRoles ...string) int32 {
+func newUser(t *testing.T, pool *pgxpool.Pool, email string, adminRoles ...string) objectids.UserID {
 	t.Helper()
-	var id int32
+	var id objectids.UserID
 	if err := pool.QueryRow(context.Background(),
 		`INSERT INTO public.auth_core__user (email, name) VALUES ($1, $1) RETURNING id`, email,
 	).Scan(&id); err != nil {
@@ -206,7 +207,7 @@ func newUser(t *testing.T, pool *pgxpool.Pool, email string, adminRoles ...strin
 	return id
 }
 
-func assignAdminRole(t *testing.T, pool *pgxpool.Pool, userID int32, role string) {
+func assignAdminRole(t *testing.T, pool *pgxpool.Pool, userID objectids.UserID, role string) {
 	t.Helper()
 	tag, err := pool.Exec(context.Background(), `
 		INSERT INTO public.auth_core__user_role (user_id, role_id)
@@ -214,13 +215,13 @@ func assignAdminRole(t *testing.T, pool *pgxpool.Pool, userID int32, role string
 		WHERE role.name = $2 AND role.mode = 'administration'
 		ON CONFLICT (user_id, role_id) DO NOTHING`, userID, role)
 	if err != nil || tag.RowsAffected() != 1 {
-		t.Fatalf("assign the administration role %s to %d: %v (rows %d)", role, userID, err, tag.RowsAffected())
+		t.Fatalf("assign the administration role %s to %s: %v (rows %d)", role, userID, err, tag.RowsAffected())
 	}
 }
 
 // createPAT is the personal access token insert site (auth_pat.sql,
 // CreatePATForActiveUser), as the token handler and the actor PAT call it.
-func createPAT(t *testing.T, pool *pgxpool.Pool, userID int32, name string) sqlcgen.CreatePATForActiveUserRow {
+func createPAT(t *testing.T, pool *pgxpool.Pool, userID objectids.UserID, name string) sqlcgen.CreatePATForActiveUserRow {
 	t.Helper()
 	row, err := sqlcgen.New(pool).CreatePATForActiveUser(context.Background(), sqlcgen.CreatePATForActiveUserParams{
 		Uuid:   uuid.NewString(),
@@ -228,7 +229,7 @@ func createPAT(t *testing.T, pool *pgxpool.Pool, userID int32, name string) sqlc
 		Name:   &name,
 	})
 	if err != nil {
-		t.Fatalf("create a personal access token for %d: %v", userID, err)
+		t.Fatalf("create a personal access token for %s: %v", userID, err)
 	}
 	return row
 }
@@ -237,16 +238,16 @@ func createPAT(t *testing.T, pool *pgxpool.Pool, userID int32, name string) sqlc
 // release before 0265: CreatePATForActiveUser as it was, which names no
 // administration column and returns none (the current query returns them,
 // so it cannot run before the upgrade).
-func createPreviousReleasePAT(t *testing.T, pool *pgxpool.Pool, userID int32, name string) int32 {
+func createPreviousReleasePAT(t *testing.T, pool *pgxpool.Pool, userID objectids.UserID, name string) int32 {
 	t.Helper()
 	var id int32
 	if err := pool.QueryRow(context.Background(), `
 		INSERT INTO public.auth_core__token (uuid, expires, user_id, name)
 		SELECT $1::varchar(36), NULL, owner.id, $3::text
 		FROM public.auth_core__user AS owner
-		WHERE owner.id = $2::integer AND owner.suspended = false
+		WHERE owner.id = $2::uuid AND owner.suspended = false
 		RETURNING id`, uuid.NewString(), userID, name).Scan(&id); err != nil {
-		t.Fatalf("create a personal access token for %d: %v", userID, err)
+		t.Fatalf("create a personal access token for %s: %v", userID, err)
 	}
 	return id
 }
@@ -254,7 +255,7 @@ func createPreviousReleasePAT(t *testing.T, pool *pgxpool.Pool, userID int32, na
 // createPreviousReleaseNativeSession is the device anchor and session insert of
 // the releases before 0403, as they were: the current store writes columns that
 // 0403 adds, so it cannot run before the upgrade. It returns the anchor id.
-func createPreviousReleaseNativeSession(t *testing.T, pool *pgxpool.Pool, userID int32) int32 {
+func createPreviousReleaseNativeSession(t *testing.T, pool *pgxpool.Pool, userID objectids.UserID) int32 {
 	t.Helper()
 	var anchor int32
 	if err := pool.QueryRow(context.Background(), `
@@ -269,14 +270,14 @@ func createPreviousReleaseNativeSession(t *testing.T, pool *pgxpool.Pool, userID
 		SELECT $1, id, 'token-admin-access-test', 'test device', 'ios', '1.0.0', now(), now(), now(), 86400
 		FROM anchor
 		RETURNING token_id`, userID).Scan(&anchor); err != nil {
-		t.Fatalf("create a native session for %d: %v", userID, err)
+		t.Fatalf("create a native session for %s: %v", userID, err)
 	}
 	return anchor
 }
 
 // createNativeSession runs the native authorization code flow (ADR-0025) and
 // returns the id of the device anchor row it wrote on auth_core__token.
-func createNativeSession(t *testing.T, pool *pgxpool.Pool, userID int32) int32 {
+func createNativeSession(t *testing.T, pool *pgxpool.Pool, userID objectids.UserID) int32 {
 	t.Helper()
 	ctx := context.Background()
 	store := nativeauth.NewStore(pool, nativeauth.Config{})
@@ -302,7 +303,7 @@ func createNativeSession(t *testing.T, pool *pgxpool.Pool, userID int32) int32 {
 	if err != nil {
 		t.Fatalf("read the native authorization: %v", err)
 	}
-	decision, err := store.Decide(ctx, authorization.ID, true, int64(userID))
+	decision, err := store.Decide(ctx, authorization.ID, true, userID)
 	if err != nil {
 		t.Fatalf("approve the native authorization: %v", err)
 	}
@@ -352,11 +353,11 @@ func assertNone(t *testing.T, pool *pgxpool.Pool, what string, tokenID int32) {
 // resolveAdministration is the resolver over a personal access token
 // principal (credential kind `token`, ADR-0059 R1.2a). It reads admin_access,
 // so it runs only after 0265.
-func resolveAdministration(t *testing.T, pool *pgxpool.Pool, tokenID, userID int32) []string {
+func resolveAdministration(t *testing.T, pool *pgxpool.Pool, tokenID int32, userID objectids.UserID) []string {
 	t.Helper()
 	resolution, err := legacyrbac.NewPostgresResolver(pool).ResolvePermissions(context.Background(), auth.User{
 		TokenID:        strconv.Itoa(int(tokenID)),
-		UserID:         strconv.Itoa(int(userID)),
+		UserID:         userID.String(),
 		AuthType:       "token",
 		CredentialKind: auth.CredentialKindToken,
 	}, auth.PermissionModeAdministration, "")
@@ -369,14 +370,14 @@ func resolveAdministration(t *testing.T, pool *pgxpool.Pool, tokenID, userID int
 // resolvePreviousRelease is what the previous release resolved for a token:
 // its resolver ignored the credential, so a token resolved its owner's whole
 // administration set, the set a browser session of the owner resolves now.
-func resolvePreviousRelease(t *testing.T, pool *pgxpool.Pool, userID int32) []string {
+func resolvePreviousRelease(t *testing.T, pool *pgxpool.Pool, userID objectids.UserID) []string {
 	t.Helper()
-	id := strconv.Itoa(int(userID))
+	id := userID.String()
 	resolution, err := legacyrbac.NewPostgresResolver(pool).ResolvePermissions(context.Background(), auth.User{
 		ID: id, UserID: id, AuthType: "session", CredentialKind: auth.CredentialKindSession,
 	}, auth.PermissionModeAdministration, "")
 	if err != nil {
-		t.Fatalf("resolve the administration set of user %d: %v", userID, err)
+		t.Fatalf("resolve the administration set of user %s: %v", userID, err)
 	}
 	return resolution.Permissions
 }
@@ -398,7 +399,7 @@ func TestTokenAdminAccessBackfillKeepsWhatEveryTokenResolves(t *testing.T) {
 	type token struct {
 		what  string
 		id    int32
-		owner int32
+		owner objectids.UserID
 		want  string
 	}
 	tokens := []token{
@@ -494,7 +495,7 @@ func TestTokenAdminAccessNewRowsDefaultToNone(t *testing.T) {
 	defer cancel()
 	result, err := provisioner.Provision(provisionCtx, projectprovisioning.Request{
 		Name:    "Token admin access",
-		OwnerID: 1,
+		OwnerID: objectids.UserIDFromTestNumber(1),
 		Plugins: []string{"configuration", "models"},
 		Limits:  projectprovisioning.DefaultLimits(),
 	})

@@ -23,7 +23,7 @@ func (s *recoveryStore) FindToolkitCallToolExecution(_ context.Context, scope, k
 func TestRecoverToolRunBeforeExecutionIDReceipt(t *testing.T) {
 	store := &recoveryStore{executionID: "accepted-execution", resultStore: resultStore{state: "RUNNING"}}
 	service := &RunService{settlements: store}
-	request := ResultRequest{ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: 7, ToolkitID: objectids.ToolkitIDFromTestNumber(19), RequestKey: "browser-request"}
+	request := ResultRequest{ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: objectids.UserIDFromTestNumber(7), ToolkitID: objectids.ToolkitIDFromTestNumber(19), RequestKey: "browser-request"}
 	result, pending, err := service.ReadToolRun(context.Background(), request)
 	if err != nil || !pending || result.ExecutionID != store.executionID {
 		t.Fatalf("result=%+v pending=%v err=%v", result, pending, err)
@@ -80,7 +80,7 @@ func TestRecoverableKeySeparatesOwnershipAndKeepsInputConflictIdentity(t *testin
 			t.Fatalf("accepted invalid key %q", key)
 		}
 	}
-	if (ResultRequest{ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: 7, ToolkitID: objectids.ToolkitIDFromTestNumber(19), ExecutionID: "execution", RequestKey: "key"}).Validate() == nil {
+	if (ResultRequest{ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: objectids.UserIDFromTestNumber(7), ToolkitID: objectids.ToolkitIDFromTestNumber(19), ExecutionID: "execution", RequestKey: "key"}).Validate() == nil {
 		t.Fatal("accepted two lookup identities")
 	}
 }

@@ -23,6 +23,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auditexport"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securityaudit"
 )
@@ -83,7 +84,7 @@ func recordChange(t *testing.T, ctx context.Context, tx pgx.Tx, sinkID string, a
 	before := auditexport.SinkState{ID: sinkID, Name: "roles_release", Origin: "operator", Type: "webhook", Enabled: true}
 	changed := before
 	changed.Enabled = after
-	if _, err := auditexport.RaiseSinkChange(ctx, tx, nil, auditexport.SinkActor{UserID: 1}, &before, &changed, true); err != nil {
+	if _, err := auditexport.RaiseSinkChange(ctx, tx, nil, auditexport.SinkActor{UserID: objectids.UserIDFromTestNumber(1)}, &before, &changed, true); err != nil {
 		t.Fatalf("write the sink change event: %v", err)
 	}
 }
@@ -95,7 +96,7 @@ func recordTargetChange(t *testing.T, ctx context.Context, tx pgx.Tx, sinkID str
 	before := auditexport.SinkState{ID: sinkID, Name: "roles_release", Origin: "operator", Type: "webhook", Enabled: true, Target: "https://a.example"}
 	changed := before
 	changed.Target = "https://b.example"
-	if _, err := auditexport.RaiseSinkChange(ctx, tx, nil, auditexport.SinkActor{UserID: 1}, &before, &changed, true); err != nil {
+	if _, err := auditexport.RaiseSinkChange(ctx, tx, nil, auditexport.SinkActor{UserID: objectids.UserIDFromTestNumber(1)}, &before, &changed, true); err != nil {
 		t.Fatalf("write the sink change event: %v", err)
 	}
 }

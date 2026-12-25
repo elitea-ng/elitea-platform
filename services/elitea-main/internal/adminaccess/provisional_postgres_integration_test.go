@@ -194,7 +194,7 @@ WHERE user_id = $1 AND role_name = $2 AND action = 'granted'`, grantee, adminacc
 		t.Fatalf("read the grant history: %v", err)
 	}
 	if actor != auditor || source != "review" || ref != grants[0].ID.String() {
-		t.Fatalf("history = (%d, %s, %s), want the reviewer %d, review, the grant", actor, source, ref, auditor)
+		t.Fatalf("history = (%s, %s, %s), want the reviewer %s, review, the grant", actor, source, ref, auditor)
 	}
 	if confirmed := grantsOf(t, pool, ended.ID); confirmed[0].ConfirmedBy != auditor || confirmed[0].ConfirmedAt.IsZero() {
 		t.Fatalf("the grant is not marked confirmed: %+v", confirmed[0])
@@ -208,7 +208,7 @@ WHERE user_id = $1 AND role_name = $2 AND action = 'granted'`, grantee, adminacc
 	}
 	events := confirmationEvents(t, pool, grantee)
 	if len(events) != 1 || !strings.Contains(events[0], `"role_assignment"`) ||
-		!strings.Contains(events[0], ended.ID.String()) || !strings.Contains(events[0], fmt.Sprintf(`"user:%d"`, auditor)) {
+		!strings.Contains(events[0], ended.ID.String()) || !strings.Contains(events[0], fmt.Sprintf(`"user:%s"`, auditor)) {
 		t.Fatalf("the confirmation's access events = %v, want one role_assignment by the reviewer under the elevation", events)
 	}
 	// admin is built-in, so the confirmation names it locked (the fact R1.6

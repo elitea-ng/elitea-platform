@@ -66,7 +66,8 @@ func TestDevBootstrapBuildsTokenProjectBindingForPATValidation(t *testing.T) {
 			"dumpGuardExemptMigrations in migrate.go, the way 0067 is.")
 	}
 
-	var userID, tokenID int32
+	var userID objectids.UserID
+var tokenID int32
 	if err := pool.QueryRow(ctx, `
 INSERT INTO auth_core__user (email, name) VALUES ('dev-bootstrap@autotest.local', 'Bootstrap')
 RETURNING id`).Scan(&userID); err != nil {
@@ -86,7 +87,7 @@ RETURNING id`, devBootstrapTokenUUID, userID).Scan(&tokenID); err != nil {
 			t.Fatalf("PAT validation on a dev-bootstrapped database: %v", err)
 		}
 		if principal.UserID != userID || principal.Email != "dev-bootstrap@autotest.local" {
-			t.Fatalf("principal = %+v, want user %d", principal, userID)
+			t.Fatalf("principal = %+v, want user %s", principal, userID)
 		}
 		// The validator's row carries the administration access of shared
 		// 0265, which the dev bootstrap applies (dumpGuardExemptMigrations).

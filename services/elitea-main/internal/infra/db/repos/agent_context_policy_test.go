@@ -31,19 +31,20 @@ func TestPostgresContinuationContextPolicyUsesExactAdmittedInput(t *testing.T) {
 		request.Input.Llm = []byte(`{"kwargs":{"model":"original-model","model_project_id":"00000000-0000-0000-0000-000000000001"}}`)
 	})
 	repository := NewCurrentAgentContextPolicyRepository(pool)
-	policy, err := repository.ContinuationContextPolicy(t.Context(), objectids.ProjectIDFromTestNumber(1), 7, conversation, response, generation)
+	policy, err := repository.ContinuationContextPolicy(t.Context(), objectids.ProjectIDFromTestNumber(1), objectids.UserIDFromTestNumber(7), conversation, response, generation)
 	if err != nil || string(policy.Settings) != `{"enabled":true,"budget_mode":"balanced","preserve_recent_messages":9}` || !proto.Equal(policy.SummaryModel, want) || string(policy.TaskLLM) != `{"kwargs":{"model":"original-model","model_project_id":"00000000-0000-0000-0000-000000000001"}}` {
 		t.Fatalf("frozen policy changed: %+v, %v", policy, err)
 	}
 	for _, tc := range []struct {
-		project, actor                     int64
+		project int64
+actor objectids.UserID
 		conversation, response, generation string
 	}{
-		{2, 7, conversation, response, generation},
-		{1, 8, conversation, response, generation},
-		{1, 7, other, response, generation},
-		{1, 7, conversation, other, generation},
-		{1, 7, conversation, response, other},
+		{2, objectids.UserIDFromTestNumber(7), conversation, response, generation},
+		{1, objectids.UserIDFromTestNumber(8), conversation, response, generation},
+		{1, objectids.UserIDFromTestNumber(7), other, response, generation},
+		{1, objectids.UserIDFromTestNumber(7), conversation, other, generation},
+		{1, objectids.UserIDFromTestNumber(7), conversation, response, other},
 	} {
 		if _, err := repository.ContinuationContextPolicy(t.Context(), objectids.ProjectIDFromTestNumber(uint64(tc.project)), tc.actor, tc.conversation, tc.response, tc.generation); !errors.Is(err, pgx.ErrNoRows) {
 			t.Fatalf("foreign policy was returned: %+v, %v", tc, err)
@@ -52,7 +53,7 @@ func TestPostgresContinuationContextPolicyUsesExactAdmittedInput(t *testing.T) {
 	if _, err := pool.Exec(t.Context(), `UPDATE elitea_runtime.input_bundle_entries SET content_digest = $1 WHERE input_bundle_id = 'bundle-agent'`, make([]byte, 32)); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := repository.ContinuationContextPolicy(t.Context(), objectids.ProjectIDFromTestNumber(1), 7, conversation, response, generation); err == nil {
+	if _, err := repository.ContinuationContextPolicy(t.Context(), objectids.ProjectIDFromTestNumber(1), objectids.UserIDFromTestNumber(7), conversation, response, generation); err == nil {
 		t.Fatal("corrupted input passed digest verification")
 	}
 }

@@ -23,7 +23,7 @@ func TestCurrentSocialFeedbacksRepositoryInsertsIntoSharedCentryTable(t *testing
 
 	id, err := repository.CreateCurrentFeedback(
 		context.Background(),
-		41,
+		objectids.UserIDFromTestNumber(41),
 		objectids.ProjectIDFromTestNumber(7),
 		"current feedback",
 		5,
@@ -72,7 +72,7 @@ func TestCurrentSocialFeedbacksRepositoryPreservesOptionalReferrerAndErrors(t *t
 
 	if _, err := repository.CreateCurrentFeedback(
 		context.Background(),
-		41,
+		objectids.UserIDFromTestNumber(41),
 		objectids.ProjectIDFromTestNumber(7),
 		"",
 		0,
@@ -87,7 +87,7 @@ func TestCurrentSocialFeedbacksRepositoryPreservesOptionalReferrerAndErrors(t *t
 
 	if _, err := repository.CreateCurrentFeedback(
 		context.Background(),
-		41,
+		objectids.UserIDFromTestNumber(41),
 		objectids.ProjectIDFromTestNumber(7),
 		"",
 		0,
@@ -101,16 +101,16 @@ func TestCurrentSocialFeedbacksRepositoryPreservesOptionalReferrerAndErrors(t *t
 func TestCurrentSocialFeedbacksRepositoryRejectsInvalidInputsBeforeSQL(t *testing.T) {
 	for name, test := range map[string]struct {
 		ctx       context.Context
-		userID    int64
+		userID    objectids.UserID
 		projectID int64
 		rating    int
 	}{
-		"nil context":       {userID: 41, projectID: 7, rating: 5},
+		"nil context":       {userID: objectids.UserIDFromTestNumber(41), projectID: 7, rating: 5},
 		"invalid user":      {ctx: context.Background(), projectID: 7, rating: 5},
-		"invalid project":   {ctx: context.Background(), userID: 41, rating: 5},
-		"rating below zero": {ctx: context.Background(), userID: 41, projectID: 7, rating: -1},
-		"rating above five": {ctx: context.Background(), userID: 41, projectID: 7, rating: 6},
-		"canceled context":  {ctx: canceledCurrentFeedbackContext(), userID: 41, projectID: 7, rating: 5},
+		"invalid project":   {ctx: context.Background(), userID: objectids.UserIDFromTestNumber(41), rating: 5},
+		"rating below zero": {ctx: context.Background(), userID: objectids.UserIDFromTestNumber(41), projectID: 7, rating: -1},
+		"rating above five": {ctx: context.Background(), userID: objectids.UserIDFromTestNumber(41), projectID: 7, rating: 6},
+		"canceled context":  {ctx: canceledCurrentFeedbackContext(), userID: objectids.UserIDFromTestNumber(41), projectID: 7, rating: 5},
 	} {
 		t.Run(name, func(t *testing.T) {
 			executor := &scriptedExecutor{}
@@ -150,7 +150,7 @@ func TestCurrentSocialFeedbacksRepositoryMapsNoRowToForbidden(t *testing.T) {
 		t.Fatal(err)
 	}
 	if _, err := repository.CreateCurrentFeedback(
-		context.Background(), 41, objectids.ProjectIDFromTestNumber(7), "feedback", 5, nil, "",
+		context.Background(), objectids.UserIDFromTestNumber(41), objectids.ProjectIDFromTestNumber(7), "feedback", 5, nil, "",
 	); !errors.Is(err, ErrSocialFeedbackForbidden) {
 		t.Fatalf("non-member insert error=%v", err)
 	}
@@ -174,7 +174,7 @@ func TestCurrentSocialFeedbacksRepositoryListUsesOneConstantOrderedStatement(t *
 		if err != nil {
 			t.Fatal(err)
 		}
-		list, err := repository.ListCurrentFeedback(context.Background(), 41, objectids.ProjectIDFromTestNumber(7), true, test.page)
+		list, err := repository.ListCurrentFeedback(context.Background(), objectids.UserIDFromTestNumber(41), objectids.ProjectIDFromTestNumber(7), true, test.page)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -204,7 +204,7 @@ func TestCurrentSocialFeedbacksRepositoryListRefusesNonMemberAndBadInput(t *test
 		t.Fatal(err)
 	}
 	page := FeedbackPage{Limit: 10, SortBy: "id"}
-	if _, err := repository.ListCurrentFeedback(context.Background(), 41, objectids.ProjectIDFromTestNumber(7), false, page); !errors.Is(err, ErrSocialFeedbackForbidden) {
+	if _, err := repository.ListCurrentFeedback(context.Background(), objectids.UserIDFromTestNumber(41), objectids.ProjectIDFromTestNumber(7), false, page); !errors.Is(err, ErrSocialFeedbackForbidden) {
 		t.Fatalf("non-member list error=%v", err)
 	}
 
@@ -217,14 +217,14 @@ func TestCurrentSocialFeedbacksRepositoryListRefusesNonMemberAndBadInput(t *test
 		"offset too big":  {Limit: 1, Offset: MaxFeedbackPageOffset + 1, SortBy: "id"},
 		"sort from text":  {Limit: 1, SortBy: "id; DROP TABLE x"},
 	} {
-		if _, err := repository.ListCurrentFeedback(context.Background(), 41, objectids.ProjectIDFromTestNumber(7), false, bad); err == nil {
+		if _, err := repository.ListCurrentFeedback(context.Background(), objectids.UserIDFromTestNumber(41), objectids.ProjectIDFromTestNumber(7), false, bad); err == nil {
 			t.Fatalf("%s accepted", name)
 		}
 	}
-	if _, err := repository.ListCurrentFeedback(context.Background(), 0, objectids.ProjectIDFromTestNumber(7), false, page); err == nil {
+	if _, err := repository.ListCurrentFeedback(context.Background(), objectids.UserID{}, objectids.ProjectIDFromTestNumber(7), false, page); err == nil {
 		t.Fatal("invalid caller accepted")
 	}
-	if _, err := repository.ListCurrentFeedback(context.Background(), 41, objectids.ProjectIDFromTestNumber(0), false, page); err == nil {
+	if _, err := repository.ListCurrentFeedback(context.Background(), objectids.UserIDFromTestNumber(41), objectids.ProjectIDFromTestNumber(0), false, page); err == nil {
 		t.Fatal("invalid project accepted")
 	}
 	if len(executor.rowCalls) != 0 {

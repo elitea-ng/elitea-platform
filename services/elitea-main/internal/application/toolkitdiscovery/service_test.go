@@ -25,8 +25,8 @@ type savedReader struct {
 	seen  Request
 }
 
-func (r *savedReader) GetCurrentToolkit(_ context.Context, p objectids.ProjectID, a int32, k objectids.ToolkitID) (indexing.CurrentToolkitSnapshot, bool, error) {
-	r.seen = Request{ProjectID: p, ActorUserID: int64(a), ToolkitID: k}
+func (r *savedReader) GetCurrentToolkit(_ context.Context, p objectids.ProjectID, a objectids.UserID, k objectids.ToolkitID) (indexing.CurrentToolkitSnapshot, bool, error) {
+	r.seen = Request{ProjectID: p, ActorUserID: a, ToolkitID: k}
 	return indexing.CurrentToolkitSnapshot{ID: k, Type: "github", Name: "saved", Settings: map[string]any{"project": "saved-project"}}, r.found, nil
 }
 
@@ -52,7 +52,7 @@ func TestSavedDiscoveryUsesActorAndReferenceSettings(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	request := Request{ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: 42, ToolkitID: objectids.ToolkitIDFromTestNumber(19)}
+	request := Request{ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: objectids.UserIDFromTestNumber(42), ToolkitID: objectids.ToolkitIDFromTestNumber(19)}
 	inputs, err := resolver.Resolve(context.Background(), request)
 	if err != nil {
 		t.Fatal(err)
@@ -172,7 +172,7 @@ func TestDiscoveryWaitConsumesArtifactOnlyAfterSettlement(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			result, err := service.AvailableTools(context.Background(), Request{ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: 42, ToolkitID: objectids.ToolkitIDFromTestNumber(19)})
+			result, err := service.AvailableTools(context.Background(), Request{ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: objectids.UserIDFromTestNumber(42), ToolkitID: objectids.ToolkitIDFromTestNumber(19)})
 			if success {
 				if err != nil || len(result.Tools) != 1 || store.calls != 1 {
 					t.Fatalf("result=%+v err=%v", result, err)
@@ -212,7 +212,7 @@ func TestDiscoveryAuthorizationBindsToolkitAndExcludesTools(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			result, err := service.AvailableTools(context.Background(), Request{ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: 42, ToolkitID: objectids.ToolkitIDFromTestNumber(19)})
+			result, err := service.AvailableTools(context.Background(), Request{ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: objectids.UserIDFromTestNumber(42), ToolkitID: objectids.ToolkitIDFromTestNumber(19)})
 			if (err == nil) != tc.valid {
 				t.Fatalf("valid=%v error=%v", tc.valid, err)
 			}
@@ -224,7 +224,7 @@ func TestDiscoveryAuthorizationBindsToolkitAndExcludesTools(t *testing.T) {
 }
 
 func TestDiscoveryRejectsMalformedAuthorizationReference(t *testing.T) {
-	request := Request{ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: 42, ToolkitID: objectids.ToolkitIDFromTestNumber(19), MCPAuthorizationReference: "not-a-server-reference"}
+	request := Request{ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: objectids.UserIDFromTestNumber(42), ToolkitID: objectids.ToolkitIDFromTestNumber(19), MCPAuthorizationReference: "not-a-server-reference"}
 	if request.Validate() == nil {
 		t.Fatal("invalid authorization reference accepted")
 	}

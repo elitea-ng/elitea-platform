@@ -46,7 +46,7 @@ func TestTheReviewersAreRecordedOnEveryEndPath(t *testing.T) {
 		got := reviewersOf(t, pool, e)
 		if !slices.Contains(got, auditor) || slices.Contains(got, suspended) ||
 			slices.Contains(got, e.UserID) || slices.Contains(got, e.ApproverUserID) {
-			t.Fatalf("reviewers of %s = %v, want the auditor %d and neither the holder nor the approver", e.EndReason, got, auditor)
+			t.Fatalf("reviewers of %s = %v, want the auditor %s and neither the holder nor the approver", e.EndReason, got, auditor)
 		}
 	}
 

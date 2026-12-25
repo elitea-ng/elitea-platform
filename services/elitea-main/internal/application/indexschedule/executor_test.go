@@ -18,16 +18,11 @@ type scheduledToolkitReaderStub struct {
 	toolkit indexingapp.CurrentToolkitSnapshot
 	found   bool
 	err     error
-	userID  int32
+	userID  objectids.UserID
 	calls   int
 }
 
-func (stub *scheduledToolkitReaderStub) GetCurrentToolkit(
-	_ context.Context,
-	_ objectids.ProjectID,
-	userID int32,
-	_ objectids.ToolkitID,
-) (indexingapp.CurrentToolkitSnapshot, bool, error) {
+func (stub *scheduledToolkitReaderStub) GetCurrentToolkit(_ context.Context, _ objectids.ProjectID, userID objectids.UserID, _ objectids.ToolkitID) (indexingapp.CurrentToolkitSnapshot, bool, error) {
 	stub.calls++
 	stub.userID = userID
 	return stub.toolkit, stub.found, stub.err
@@ -66,17 +61,12 @@ type scheduledIndexInspectorStub struct {
 	index   ScheduledIndex
 	found   bool
 	err     error
-	user    int64
+	user    objectids.UserID
 	toolkit indexingapp.CurrentToolkitSnapshot
 	calls   int
 }
 
-func (stub *scheduledIndexInspectorStub) InspectScheduledIndex(
-	_ context.Context,
-	_ Candidate,
-	userID int64,
-	toolkit indexingapp.CurrentToolkitSnapshot,
-) (ScheduledIndex, bool, error) {
+func (stub *scheduledIndexInspectorStub) InspectScheduledIndex(_ context.Context, _ Candidate, userID objectids.UserID, toolkit indexingapp.CurrentToolkitSnapshot) (ScheduledIndex, bool, error) {
 	stub.calls++
 	stub.user = userID
 	stub.toolkit = toolkit
@@ -120,7 +110,7 @@ func (stub *scheduledStarterStub) StartScheduledIndexData(
 
 func TestCurrentExecutorPreservesPersonalCredentialAndAttributionRules(t *testing.T) {
 	private := true
-	candidate := scheduledExecutorCandidate(17)
+	candidate := scheduledExecutorCandidate(objectids.UserIDFromTestNumber(17))
 	candidate.Schedule.Credentials = &Credentials{
 		Private:     &private,
 		EliteaTitle: "personal-github",
@@ -186,11 +176,11 @@ func TestCurrentExecutorPreservesPersonalCredentialAndAttributionRules(t *testin
 		t.Fatal(err)
 	}
 	if outcome.Disposition != ExecutionAdmitted ||
-		toolkits.userID != 17 ||
-		inspector.user != 17 ||
+		toolkits.userID != objectids.UserIDFromTestNumber(17) ||
+		inspector.user != objectids.UserIDFromTestNumber(17) ||
 		system.projectID != objectids.ProjectIDFromTestNumber(42) {
 		t.Fatalf(
-			"outcome=%+v toolkit user=%d inspect user=%d system project=%d",
+			"outcome=%+v toolkit user=%s inspect user=%s system project=%d",
 			outcome,
 			toolkits.userID,
 			inspector.user,
@@ -199,7 +189,7 @@ func TestCurrentExecutorPreservesPersonalCredentialAndAttributionRules(t *testin
 	}
 	if len(settings.calls) != 1 ||
 		settings.calls[0].Mode != configurationapp.CurrentToolkitSettingsClaimMode ||
-		settings.calls[0].UserID != 17 {
+		settings.calls[0].UserID != objectids.UserIDFromTestNumber(17) {
 		t.Fatalf("preflight calls=%+v", settings.calls)
 	}
 	credential := settings.calls[0].Settings["github_configuration"].(map[string]any)
@@ -217,11 +207,11 @@ func TestCurrentExecutorPreservesPersonalCredentialAndAttributionRules(t *testin
 		containsBytes(encodedToolkit, []byte("transient-plaintext-canary")) {
 		t.Fatalf("transient preflight escaped into frozen settings: %s", encodedToolkit)
 	}
-	if inputs.request.ActorUserID != 17 ||
+	if inputs.request.ActorUserID != objectids.UserIDFromTestNumber(17) ||
 		string(inputs.request.ToolParameters) != `{"index_name":"docs","reindex":true}` {
 		t.Fatalf("scheduled input request=%+v", inputs.request)
 	}
-	if start.request.AttributionActorUserID != 17 ||
+	if start.request.AttributionActorUserID != objectids.UserIDFromTestNumber(17) ||
 		start.request.IdempotencyKey != "index-schedule-v1:stable" ||
 		start.request.CorrelationID != "index-schedule-v1:stable" {
 		t.Fatalf("scheduled start=%+v", start.request)
@@ -229,7 +219,7 @@ func TestCurrentExecutorPreservesPersonalCredentialAndAttributionRules(t *testin
 }
 
 func TestCurrentExecutorAcceptsNullableCredentialPrivateLikeCurrentRuntime(t *testing.T) {
-	candidate := scheduledExecutorCandidate(17)
+	candidate := scheduledExecutorCandidate(objectids.UserIDFromTestNumber(17))
 	candidate.Schedule.Credentials = &Credentials{
 		EliteaTitle: "public-github",
 	}
@@ -270,10 +260,10 @@ func TestCurrentExecutorUsesCreatorForTeamScheduleWithoutCredentialOverride(t *t
 		t.Fatal(err)
 	}
 	if outcome.Disposition != ExecutionAdmitted ||
-		dependencies.toolkits.userID != 99 ||
-		dependencies.inspector.user != 99 {
+		dependencies.toolkits.userID != objectids.UserIDFromTestNumber(99) ||
+		dependencies.inspector.user != objectids.UserIDFromTestNumber(99) {
 		t.Fatalf(
-			"outcome=%+v toolkit user=%d inspect user=%d",
+			"outcome=%+v toolkit user=%s inspect user=%s",
 			outcome,
 			dependencies.toolkits.userID,
 			dependencies.inspector.user,
@@ -288,7 +278,7 @@ func TestCurrentExecutorUsesCreatorForTeamScheduleWithoutCredentialOverride(t *t
 }
 
 func TestCurrentExecutorNeedsNoCredentialWhenToolkitHasNoMatchingConfigurationField(t *testing.T) {
-	candidate := scheduledExecutorCandidate(17)
+	candidate := scheduledExecutorCandidate(objectids.UserIDFromTestNumber(17))
 	executor, dependencies := validCurrentExecutor(t, candidate)
 	delete(
 		dependencies.toolkits.toolkit.Settings,
@@ -318,7 +308,7 @@ func TestCurrentExecutorNeedsNoCredentialWhenToolkitHasNoMatchingConfigurationFi
 
 /* elitea_issues: #6527, #6472 — a schedule's explicitly chosen credential is never silently discarded when the toolkit type's settings key does not match the naive "{type}_configuration" derivation (e.g. ado_wiki/ado_repos store theirs under a shared group key). #6472 is the same root cause reported against ado_wiki/ado_repos/artifact/application specifically; one fix, one test, both issues. */
 func TestCurrentExecutorFailsRatherThanDiscardingCredentialWhenConfigurationKeyMismatches(t *testing.T) {
-	candidate := scheduledExecutorCandidate(17)
+	candidate := scheduledExecutorCandidate(objectids.UserIDFromTestNumber(17))
 	private := false
 	candidate.Schedule.Credentials = &Credentials{
 		Private:     &private,
@@ -349,7 +339,7 @@ func TestCurrentExecutorFailsRatherThanDiscardingCredentialWhenConfigurationKeyM
 }
 
 func TestCurrentExecutorCredentialAndSystemPATFailuresAreTypedForHistory(t *testing.T) {
-	personal := scheduledExecutorCandidate(17)
+	personal := scheduledExecutorCandidate(objectids.UserIDFromTestNumber(17))
 	tests := []struct {
 		name       string
 		mutate     func(*currentExecutorDependencies)
@@ -617,9 +607,9 @@ func newCurrentExecutorForTest(
 	return executor
 }
 
-func scheduledExecutorCandidate(userID int64) Candidate {
-	createdBy := int64(99)
-	if userID > 0 {
+func scheduledExecutorCandidate(userID objectids.UserID) Candidate {
+	createdBy := objectids.UserIDFromTestNumber(99)
+	if userID.Valid() {
 		createdBy = userID
 	}
 	return Candidate{

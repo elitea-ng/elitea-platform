@@ -20,6 +20,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/conversations"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 )
@@ -33,7 +34,7 @@ type internalToolsFixture struct {
 func newInternalToolsFixture(t *testing.T) *internalToolsFixture {
 	t.Helper()
 	pool := newMigratedPostgresIntegrationPool(t)
-	grantPinMembership(t, pool, 1, 7)
+	grantPinMembership(t, pool, 1, objectids.UserIDFromTestNumber(7))
 	repo := NewConversationsRepo(pool)
 	_, uuid, _ := seedConversationWithParticipant(t, repo, "hello")
 	if _, err := pool.Exec(context.Background(),

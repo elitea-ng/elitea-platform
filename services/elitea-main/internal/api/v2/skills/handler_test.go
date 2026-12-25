@@ -1456,7 +1456,7 @@ func TestSkillCreateUsesAuthenticatedAuthorAndRejectsMissingPrincipal(t *testing
 	req := httptest.NewRequest(http.MethodPost, "/api/v2/projects/proj-1/skills/", strings.NewReader(`{"name":"reviewer","description":"Review rules","author_id":999}`))
 	response := httptest.NewRecorder()
 	router.ServeHTTP(response, req)
-	if response.Code != http.StatusCreated || len(repo.skills) != 1 || repo.skills[0].AuthorID != 41 {
+	if response.Code != http.StatusCreated || len(repo.skills) != 1 || repo.skills[0].AuthorID != objectids.UserIDFromTestNumber(41) {
 		t.Fatalf("create status=%d skills=%+v", response.Code, repo.skills)
 	}
 	anonymous := httptest.NewRecorder()

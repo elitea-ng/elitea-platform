@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	subappv1 "github.com/elitea-ng/elitea-platform/libs/proto/gen/go/elitea/subapp/v1"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/providerhost/tokenstream"
 )
@@ -65,7 +66,7 @@ func token(text string) *subappv1.InvokeEvent {
 	return &subappv1.InvokeEvent{Status: "InProgress", Token: &subappv1.TokenDelta{Text: text}}
 }
 
-var target = tokenstream.Target{ProjectID: "7", UserID: 11, InvocationID: "invocation_a"}
+var target = tokenstream.Target{ProjectID: "7", UserID: objectids.UserIDFromTestNumber(11), InvocationID: "invocation_a"}
 
 // One stream, end to end: the fragments arrive as frames of the invoking
 // user's audience on the project's provider token channel, joined in order,

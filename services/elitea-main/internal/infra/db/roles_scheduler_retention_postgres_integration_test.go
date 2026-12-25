@@ -23,6 +23,7 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/audit"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/retention"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/migrate"
@@ -162,12 +163,12 @@ ON CONFLICT (data_class) WHERE scope = 'platform' DO UPDATE SET max_age_days = 9
 	t.Run("elitea-main saves the admin_audit row on the owner pool", func(t *testing.T) {
 		maxDays := 400
 		policy := retention.Policy{Class: retention.ClassAdminAudit, MaxAgeDays: &maxDays}
-		_, err := repos.NewRetentionPolicyRepo(d.app).SetPlatformPolicy(ctx, policy, 1, nil)
+		_, err := repos.NewRetentionPolicyRepo(d.app).SetPlatformPolicy(ctx, policy, objectids.UserIDFromTestNumber(1), nil)
 		var apiErr *apierr.APIError
 		if !errors.As(err, &apiErr) || apiErr.Code != "conflict" {
 			t.Errorf("save on the app pool alone: err = %v; want the owner-only conflict", err)
 		}
-		saved, err := repos.NewRetentionPolicyRepo(d.app).WithAuditPolicyOwner(d.owner).SetPlatformPolicy(ctx, policy, 1, nil)
+		saved, err := repos.NewRetentionPolicyRepo(d.app).WithAuditPolicyOwner(d.owner).SetPlatformPolicy(ctx, policy, objectids.UserIDFromTestNumber(1), nil)
 		if err != nil || saved.MaxAgeDays == nil || *saved.MaxAgeDays != 400 {
 			t.Fatalf("save on the owner pool: %+v, %v; want 400 days", saved, err)
 		}
@@ -237,7 +238,7 @@ func TestTheErasureRunsOnlyForADeletedAccount(t *testing.T) {
 	migrateAsOwner(t, ctx, d)
 
 	email := "living-person@example.test"
-	var userID int64
+	var userID objectids.UserID
 	if err := d.app.QueryRow(ctx, `INSERT INTO public.auth_core__user (email, name) VALUES ($1, $1) RETURNING id`,
 		email).Scan(&userID); err != nil {
 		t.Fatalf("create the account: %v", err)

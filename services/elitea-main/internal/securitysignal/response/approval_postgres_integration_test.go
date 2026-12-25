@@ -60,7 +60,7 @@ func (a admittedAt) AnyEscalated(ctx context.Context, execution string) (bool, e
 	return a.escalations.CoveredAt(ctx, a.at[execution])
 }
 
-func (a admittedAt) ApprovalEscalated(ctx context.Context, userID int64, execution string) (bool, error) {
+func (a admittedAt) ApprovalEscalated(ctx context.Context, userID objectids.UserID, execution string) (bool, error) {
 	return a.escalations.EscalatedAt(ctx, userID, a.at[execution])
 }
 

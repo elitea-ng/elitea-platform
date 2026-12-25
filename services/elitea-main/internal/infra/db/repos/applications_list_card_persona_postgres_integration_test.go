@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"testing"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/applications"
 )
 
@@ -58,7 +59,7 @@ func TestApplicationsRepoPostgres_ListTakesThePersonaFromTheDefaultVersion(t *te
 	app := createTestApplication(t, repo, "persona-on-a-later-version", 42, &applications.Version{Name: "base"})
 	later, err := repo.CreateVersion(ctx, testProjectID, app.ID, applications.Version{
 		Name:     "v2",
-		AuthorID: 42,
+		AuthorID: objectids.UserIDFromTestNumber(42),
 		Soul:     json.RawMessage(`{"schema":"elitea.soul/v1","role":"Release manager"}`),
 	})
 	if err != nil {

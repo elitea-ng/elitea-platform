@@ -145,7 +145,7 @@ type stubHiddenMemoryToolkits struct {
 	appErr     error
 }
 
-func (s stubHiddenMemoryToolkits) HiddenToolkits(_ context.Context, _ objectids.ProjectID, _ int64, _ []objectids.ToolkitID) ([]objectids.ToolkitID, error) {
+func (s stubHiddenMemoryToolkits) HiddenToolkits(_ context.Context, _ objectids.ProjectID, _ objectids.UserID, _ []objectids.ToolkitID) ([]objectids.ToolkitID, error) {
 	return s.hidden, s.err
 }
 

@@ -37,7 +37,7 @@ func freezeVersionForRuntimeProfileTest(t *testing.T, versionDetails string) map
 	}
 	result, err := service.FreezeCurrentApplicationVersion(
 		context.Background(), CurrentApplicationVersionFreezeRequest{
-			ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: 11,
+			ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: objectids.UserIDFromTestNumber(11),
 			VersionDetails: json.RawMessage(versionDetails),
 		},
 	)

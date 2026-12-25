@@ -13,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/changesync"
 )
 
@@ -41,14 +42,14 @@ func TestNotificationChangesArePerUserAndCarryMarkSeenAndDeletes(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	first, err := repository.ListChanges(ctx, 42, "", 1)
+	first, err := repository.ListChanges(ctx, objectids.UserIDFromTestNumber(42), "", 1)
 	if err != nil {
 		t.Fatalf("ListChanges: %v", err)
 	}
 	if len(first.Rows) != 1 || int64(first.Rows[0].ID) != mineOld || !first.HasMore {
 		t.Fatalf("first page = %+v, want the old notification alone and has_more", first)
 	}
-	second, err := repository.ListChanges(ctx, 42, first.NextCursor, 10)
+	second, err := repository.ListChanges(ctx, objectids.UserIDFromTestNumber(42), first.NextCursor, 10)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -60,16 +61,16 @@ func TestNotificationChangesArePerUserAndCarryMarkSeenAndDeletes(t *testing.T) {
 	// delete never reaches this user.
 	cursor := second.NextCursor
 	backdate(t, pool, "centry.notifications", mineNew, time.Hour)
-	if _, err := repository.MarkSeen(ctx, 42, mineOld); err != nil {
+	if _, err := repository.MarkSeen(ctx, objectids.UserIDFromTestNumber(42), mineOld); err != nil {
 		t.Fatal(err)
 	}
-	if err := repository.Delete(ctx, 42, mineNew); err != nil {
+	if err := repository.Delete(ctx, objectids.UserIDFromTestNumber(42), mineNew); err != nil {
 		t.Fatal(err)
 	}
-	if err := repository.Delete(ctx, 99, theirs); err != nil {
+	if err := repository.Delete(ctx, objectids.UserIDFromTestNumber(99), theirs); err != nil {
 		t.Fatal(err)
 	}
-	third, err := repository.ListChanges(ctx, 42, cursor, 10)
+	third, err := repository.ListChanges(ctx, objectids.UserIDFromTestNumber(42), cursor, 10)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -80,7 +81,7 @@ func TestNotificationChangesArePerUserAndCarryMarkSeenAndDeletes(t *testing.T) {
 		t.Fatalf("tombstones = %+v, want exactly user 42's deleted notification", third.Tombstones)
 	}
 
-	theirsPage, err := repository.ListChanges(ctx, 99, "", 10)
+	theirsPage, err := repository.ListChanges(ctx, objectids.UserIDFromTestNumber(99), "", 10)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -89,7 +90,7 @@ func TestNotificationChangesArePerUserAndCarryMarkSeenAndDeletes(t *testing.T) {
 	}
 
 	// Another user's cursor is refused; a back-dated one expires.
-	if _, err := repository.ListChanges(ctx, 99, cursor, 10); !errors.Is(err, changesync.ErrInvalidCursor) {
+	if _, err := repository.ListChanges(ctx, objectids.UserIDFromTestNumber(99), cursor, 10); !errors.Is(err, changesync.ErrInvalidCursor) {
 		t.Fatalf("user 42's cursor presented by user 99: err = %v", err)
 	}
 	var now time.Time
@@ -100,7 +101,7 @@ func TestNotificationChangesArePerUserAndCarryMarkSeenAndDeletes(t *testing.T) {
 		Stream: changesync.StreamNotifications, Scope: strconv.Itoa(42),
 		Tombs: changesync.Position{At: now.Add(-changesync.TombstoneRetention - time.Minute)},
 	})
-	if _, err := repository.ListChanges(ctx, 42, expired, 10); !errors.Is(err, changesync.ErrCursorExpired) {
+	if _, err := repository.ListChanges(ctx, objectids.UserIDFromTestNumber(42), expired, 10); !errors.Is(err, changesync.ErrCursorExpired) {
 		t.Fatalf("back-dated cursor: err = %v, want ErrCursorExpired", err)
 	}
 }
@@ -130,7 +131,7 @@ func TestNotificationBulkDeleteReachesTheDeltaAsTombstones(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	full, err := repository.ListChanges(ctx, 42, "", 100)
+	full, err := repository.ListChanges(ctx, objectids.UserIDFromTestNumber(42), "", 100)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -138,14 +139,14 @@ func TestNotificationBulkDeleteReachesTheDeltaAsTombstones(t *testing.T) {
 		t.Fatalf("full sync rows = %+v, want user 42's three notifications", full.Rows)
 	}
 
-	deleted, err := repository.BulkDelete(ctx, 42, []int64{first, second, theirs})
+	deleted, err := repository.BulkDelete(ctx, objectids.UserIDFromTestNumber(42), []int64{first, second, theirs})
 	if err != nil {
 		t.Fatal(err)
 	}
 	if deleted != 2 {
 		t.Fatalf("bulk delete removed %d rows, want 2 (another user's id is skipped)", deleted)
 	}
-	delta, err := repository.ListChanges(ctx, 42, full.NextCursor, 100)
+	delta, err := repository.ListChanges(ctx, objectids.UserIDFromTestNumber(42), full.NextCursor, 100)
 	if err != nil {
 		t.Fatal(err)
 	}

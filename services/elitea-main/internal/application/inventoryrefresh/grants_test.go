@@ -54,10 +54,10 @@ var grantKey = Key{ProjectID: pid(7), ToolkitID: tid(40), SourceID: tid(41)}
 // The person who switches it on is the one it runs as, from the server.
 func TestTheWriterWhoSwitchesItOnIsTheActor(t *testing.T) {
 	recorder, store := newRecorder()
-	if err := recorder.Record(context.Background(), pid(7), tid(40), 100, inventorySettings(map[string]any{"auto_refresh": true})); err != nil {
+	if err := recorder.Record(context.Background(), pid(7), tid(40), objectids.UserIDFromTestNumber(100), inventorySettings(map[string]any{"auto_refresh": true})); err != nil {
 		t.Fatal(err)
 	}
-	if got := store.grants[grantKey]; got.ActorUserID != 100 || got.Fingerprint == "" || got.ScopeHash == "" {
+	if got := store.grants[grantKey]; got.ActorUserID != objectids.UserIDFromTestNumber(100) || got.Fingerprint == "" || got.ScopeHash == "" {
 		t.Fatalf("grant %+v", got)
 	}
 }
@@ -68,27 +68,27 @@ func TestTheWriterWhoSwitchesItOnIsTheActor(t *testing.T) {
 func TestAnotherPersonsChangeOfWhatIsReadMovesTheAuthorityToThem(t *testing.T) {
 	cases := map[string]struct {
 		entry map[string]any
-		want  int64
+		want  objectids.UserID
 	}{
-		"unchanged":              {map[string]any{"auto_refresh": true}, 100},
-		"a note is not a change": {map[string]any{"auto_refresh": true, "auto_refresh_reason": "up_to_date", "auto_refresh_checked_at": "2026-12-23T00:00:00Z"}, 100},
-		"another branch":         {map[string]any{"auto_refresh": true, "branch": "secrets"}, 200},
-		"a file pattern":         {map[string]any{"auto_refresh": true, "file_patterns": "*.env"}, 200},
-		"an exclude":             {map[string]any{"auto_refresh": true, "exclude_patterns": "docs"}, 200},
-		"another interval":       {map[string]any{"auto_refresh": true, "min_interval_minutes": float64(15)}, 200},
+		"unchanged":              {map[string]any{"auto_refresh": true}, objectids.UserIDFromTestNumber(100)},
+		"a note is not a change": {map[string]any{"auto_refresh": true, "auto_refresh_reason": "up_to_date", "auto_refresh_checked_at": "2026-12-23T00:00:00Z"}, objectids.UserIDFromTestNumber(100)},
+		"another branch":         {map[string]any{"auto_refresh": true, "branch": "secrets"}, objectids.UserIDFromTestNumber(200)},
+		"a file pattern":         {map[string]any{"auto_refresh": true, "file_patterns": "*.env"}, objectids.UserIDFromTestNumber(200)},
+		"an exclude":             {map[string]any{"auto_refresh": true, "exclude_patterns": "docs"}, objectids.UserIDFromTestNumber(200)},
+		"another interval":       {map[string]any{"auto_refresh": true, "min_interval_minutes": float64(15)}, objectids.UserIDFromTestNumber(200)},
 	}
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {
 			recorder, store := newRecorder()
 			ctx := context.Background()
-			if err := recorder.Record(ctx, pid(7), tid(40), 100, inventorySettings(map[string]any{"auto_refresh": true})); err != nil {
+			if err := recorder.Record(ctx, pid(7), tid(40), objectids.UserIDFromTestNumber(100), inventorySettings(map[string]any{"auto_refresh": true})); err != nil {
 				t.Fatal(err)
 			}
-			if err := recorder.Record(ctx, pid(7), tid(40), 200, inventorySettings(tc.entry)); err != nil {
+			if err := recorder.Record(ctx, pid(7), tid(40), objectids.UserIDFromTestNumber(200), inventorySettings(tc.entry)); err != nil {
 				t.Fatal(err)
 			}
 			if got := store.grants[grantKey].ActorUserID; got != tc.want {
-				t.Fatalf("runs as %d, want %d", got, tc.want)
+				t.Fatalf("runs as %s, want %s", got, tc.want)
 			}
 		})
 	}
@@ -99,14 +99,14 @@ func TestAnotherPersonsChangeOfWhatIsReadMovesTheAuthorityToThem(t *testing.T) {
 func TestSwitchingOffForgetsTheConfirmation(t *testing.T) {
 	recorder, store := newRecorder()
 	ctx := context.Background()
-	_ = recorder.Record(ctx, pid(7), tid(40), 100, inventorySettings(map[string]any{"auto_refresh": true}))
-	_ = recorder.Record(ctx, pid(7), tid(40), 200, inventorySettings(map[string]any{"auto_refresh": false}))
+	_ = recorder.Record(ctx, pid(7), tid(40), objectids.UserIDFromTestNumber(100), inventorySettings(map[string]any{"auto_refresh": true}))
+	_ = recorder.Record(ctx, pid(7), tid(40), objectids.UserIDFromTestNumber(200), inventorySettings(map[string]any{"auto_refresh": false}))
 	if _, ok := store.grants[grantKey]; ok {
 		t.Fatal("a source switched off kept its confirmation")
 	}
-	_ = recorder.Record(ctx, pid(7), tid(40), 300, inventorySettings(map[string]any{"auto_refresh": true}))
-	if got := store.grants[grantKey].ActorUserID; got != 300 {
-		t.Fatalf("runs as %d, want 300", got)
+	_ = recorder.Record(ctx, pid(7), tid(40), objectids.UserIDFromTestNumber(300), inventorySettings(map[string]any{"auto_refresh": true}))
+	if got := store.grants[grantKey].ActorUserID; got != objectids.UserIDFromTestNumber(300) {
+		t.Fatalf("runs as %s, want 300", got)
 	}
 }
 

@@ -496,7 +496,7 @@ func TestRegisterSavedChildScopeRPC(t *testing.T) {
 		TenantID:            "tenant-a",
 		ResourceProjectID:   objectids.ProjectIDFromTestNumber(7),
 		ProjectionProjectID: objectids.ProjectIDFromTestNumber(7),
-		ActorID:             9,
+		ActorID:             objectids.UserIDFromTestNumber(9),
 		RootInputSHA256:     scope.Digest([]byte("input")),
 		Family:              reg.Family,
 		Selected:            reg.Selected,
@@ -651,7 +651,7 @@ nodes:
 	input := HTTPActionInput{
 		Payload:             payload,
 		ProjectID:           objectids.ProjectIDFromTestNumber(7),
-		ActorID:             9,
+		ActorID:             objectids.UserIDFromTestNumber(9),
 		TenantID:            "tenant-a",
 		ProjectionProjectID: objectids.ProjectIDFromTestNumber(7),
 		ClaimID:             "claim-1",
@@ -692,7 +692,7 @@ nodes:
 		RootInputSHA256:      scope.Digest(input.Payload),
 		ThreadID:             childThread,
 		ResourceProjectID:    objectids.ProjectIDFromTestNumber(7),
-		ActorID:              9,
+		ActorID:              objectids.UserIDFromTestNumber(9),
 		ApplicationID:        objectids.ApplicationIDFromTestNumber(11),
 		VersionID:            objectids.ApplicationVersionIDFromTestNumber(12),
 		Instructions:         rootParallelYAML,
@@ -727,7 +727,7 @@ nodes:
 
 	// 5. Foreign actor, foreign project, wrong thread, disallowed node -> policy_denied!
 	for name, badOwner := range map[string]scope.OwningDefinition{
-		"foreign actor": func() scope.OwningDefinition { o := directOwner; o.ActorID = 999; return o }(),
+		"foreign actor": func() scope.OwningDefinition { o := directOwner; o.ActorID = objectids.UserIDFromTestNumber(999); return o }(),
 		"foreign project": func() scope.OwningDefinition {
 			o := directOwner
 			o.ResourceProjectID = objectids.ProjectIDFromTestNumber(888)
@@ -765,7 +765,7 @@ nodes:
 		RootInputSHA256:      scope.Digest(input.Payload),
 		ThreadID:             savedChildThread,
 		ResourceProjectID:    objectids.ProjectIDFromTestNumber(7),
-		ActorID:              9,
+		ActorID:              objectids.UserIDFromTestNumber(9),
 		ApplicationID:        objectids.ApplicationIDFromTestNumber(31),
 		VersionID:            objectids.ApplicationVersionIDFromTestNumber(41),
 		Instructions:         savedChildHTTPYAML,

@@ -86,7 +86,7 @@ func parkChain(t *testing.T, pool *pgxpool.Pool, root, response, taskID, meta st
 	ctx := t.Context()
 	if err := pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
 		return startRunChain(ctx, tx, unattended.ChainStart{
-			RootExecutionID: root, ProjectID: objectids.ProjectIDFromTestNumber(1), OwnerUserID: 4711,
+			RootExecutionID: root, ProjectID: objectids.ProjectIDFromTestNumber(1), OwnerUserID: objectids.UserIDFromTestNumber(4711),
 			ConversationUUID: "8a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d", Origin: unattended.OriginCloud,
 			TriggerOrigin: "manual", ResponseMessageID: response,
 			Grant: unattended.Grant{

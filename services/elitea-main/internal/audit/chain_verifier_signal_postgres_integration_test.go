@@ -17,6 +17,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/audit"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal"
 )
@@ -94,7 +95,7 @@ func TestTheScheduledVerifierRaisesNothingForAnErasedAuditTrailRow(t *testing.T)
 	if err != nil {
 		t.Fatal(err)
 	}
-	result, err := audit.ErasePerson(ctx, tx, 7, "ana@example.com")
+	result, err := audit.ErasePerson(ctx, tx, objectids.UserIDFromTestNumber(7), "ana@example.com")
 	if err != nil {
 		t.Fatal(err)
 	}

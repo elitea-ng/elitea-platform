@@ -82,7 +82,7 @@ func TestPinningASkillStoresARowAndNoText(t *testing.T) {
 		t.Fatalf("PinSkill: created=%v err=%v", created, err)
 	}
 	if pin.Kind != conversationskills.KindProject || pin.SkillID == nil || *pin.SkillID != objectids.SkillIDFromTestNumber(901) || pin.Name != "Triage" ||
-		pin.PinnedBy != 7 || pin.Trust.State != "trusted" {
+		pin.PinnedBy != objectids.UserIDFromTestNumber(7) || pin.Trust.State != "trusted" {
 		t.Fatalf("pin = %+v", pin)
 	}
 	// The uuid form of the conversation addresses the same row, and pinning again answers the pin.

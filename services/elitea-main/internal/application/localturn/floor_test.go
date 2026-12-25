@@ -77,7 +77,7 @@ type countingMemories struct {
 	recalls *int
 }
 
-func (m countingMemories) ResolveCurrentMemoryRecall(ctx context.Context, projectID objectids.ProjectID, userID int64, input string) (agentexecutionapp.CurrentMemoryRecall, error) {
+func (m countingMemories) ResolveCurrentMemoryRecall(ctx context.Context, projectID objectids.ProjectID, userID objectids.UserID, input string) (agentexecutionapp.CurrentMemoryRecall, error) {
 	*m.recalls++
 	return agentexecutionapp.CurrentMemoryRecall{Text: "recalled", Count: 2, IDs: []string{"a", "b"}}, nil
 }
@@ -127,7 +127,7 @@ func TestStartRoutesBeforeTheRecall(t *testing.T) {
 
 func floorStart() StartRequest {
 	return StartRequest{
-		ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: 2, TokenID: "70",
+		ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: objectids.UserIDFromTestNumber(2), TokenID: "70",
 		ConversationUUID: "00000000-0000-4000-8000-000000000001",
 		QuestionID:       "00000000-0000-4000-8000-000000000002",
 		UserInput:        "review this",

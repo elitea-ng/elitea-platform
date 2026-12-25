@@ -34,7 +34,7 @@ func TestPipelineHITLContinuationBindsNewResponseOnlyForDirectReview(t *testing.
 			if err != nil {
 				t.Fatal(err)
 			}
-			request := CurrentContinuationRequest{ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: 11,
+			request := CurrentContinuationRequest{ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: objectids.UserIDFromTestNumber(11),
 				ConversationUUID:  "8bc66e50-46c4-4e2c-94ec-daec6c596ac0",
 				ResponseMessageID: "30e0913e-10d4-43db-b8d0-c7b79480935a",
 				ThreadID:          target.ThreadID, Action: "approve"}
@@ -102,7 +102,7 @@ func TestPipelineHITLAdmissionPreservesReviewAndDecision(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			turn := &CurrentContinueTurn{ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: 11, TargetParticipantID: 21,
+			turn := &CurrentContinueTurn{ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: objectids.UserIDFromTestNumber(11), TargetParticipantID: 21,
 				ConversationUUID: "8bc66e50-46c4-4e2c-94ec-daec6c596ac0", QuestionID: target.QuestionID,
 				ResponseMessageID: "30e0913e-10d4-43db-b8d0-c7b79480935a", ExecutionGeneration: target.ExecutionGeneration, ThreadID: target.ThreadID,
 				Kind: CurrentRegenerationApplication, ApplicationID: objectids.ApplicationIDFromTestNumber(31), ApplicationVersionID: objectids.ApplicationVersionIDFromTestNumber(41),

@@ -14,6 +14,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/delegationdrift"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/agentlifecycle"
 	dg "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/delegationgrant"
@@ -88,11 +89,11 @@ func newDriftDetector(t *testing.T, pool *pgxpool.Pool, store *DelegationGrants)
 func approvedFixtureGrant(t *testing.T, pool *pgxpool.Pool, store *DelegationGrants) dg.Grant {
 	t.Helper()
 	edge := dg.Edge{CallerEntityID: na(32), CalleeEntityID: na(31), Kind: dg.EdgeAgentTool}
-	grant, err := store.ProposeGrant(t.Context(), pn(1), edge, nv(41), calleeSet(t, pool), dg.OriginAttach, false, 7)
+	grant, err := store.ProposeGrant(t.Context(), pn(1), edge, nv(41), calleeSet(t, pool), dg.OriginAttach, false, objectids.UserIDFromTestNumber(7))
 	if err != nil {
 		t.Fatal(err)
 	}
-	approved, err := store.Approve(t.Context(), pn(1), grant.ID, 8, nil, holdsFixtureToolkit)
+	approved, err := store.Approve(t.Context(), pn(1), grant.ID, objectids.UserIDFromTestNumber(8), nil, holdsFixtureToolkit)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -174,7 +175,7 @@ func TestDriftWiderCalleeMarksStaleAndNotifiesOnceAndReapprovalRestores(t *testi
 
 	// Re-approval replaces the grant, keeps the old one as superseded, and the
 	// new grant lists what the callee holds now.
-	reapproved, err := store.ReapproveStale(ctx, pn(1), grant.ID, 8, nil, holdsFixtureToolkit)
+	reapproved, err := store.ReapproveStale(ctx, pn(1), grant.ID, objectids.UserIDFromTestNumber(8), nil, holdsFixtureToolkit)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -189,7 +190,7 @@ func TestDriftWiderCalleeMarksStaleAndNotifiesOnceAndReapprovalRestores(t *testi
 		t.Fatalf("after re-approval the callee is within its grant: %+v %v", result, err)
 	}
 	// An approved grant cannot be re-approved through the stale route.
-	if _, err := store.ReapproveStale(ctx, pn(1), reapproved.ID, 8, nil, holdsFixtureToolkit); !errors.Is(err, dg.ErrWrongState) {
+	if _, err := store.ReapproveStale(ctx, pn(1), reapproved.ID, objectids.UserIDFromTestNumber(8), nil, holdsFixtureToolkit); !errors.Is(err, dg.ErrWrongState) {
 		t.Fatalf("re-approving an approved grant: %v", err)
 	}
 }
@@ -201,11 +202,11 @@ func TestDriftOfAPartialApprovalIsMeasuredAgainstWhatTheCalleeHeldNotWhatWasAppr
 	defer cancel()
 	edge := dg.Edge{CallerEntityID: na(32), CalleeEntityID: na(31), Kind: dg.EdgeAgentTool}
 	setCalleeTools(t, pool, "list_products", "list_features")
-	grant, err := store.ProposeGrant(ctx, pn(1), edge, nv(41), calleeSet(t, pool), dg.OriginAttach, false, 7)
+	grant, err := store.ProposeGrant(ctx, pn(1), edge, nv(41), calleeSet(t, pool), dg.OriginAttach, false, objectids.UserIDFromTestNumber(7))
 	if err != nil {
 		t.Fatal(err)
 	}
-	partial, err := store.Approve(ctx, pn(1), grant.ID, 8, []dg.Item{
+	partial, err := store.Approve(ctx, pn(1), grant.ID, objectids.UserIDFromTestNumber(8), []dg.Item{
 		{Kind: dg.ItemToolkit, Name: toolkitKey(51)}, {Kind: dg.ItemTool, Name: "list_products", Toolkit: toolkitKey(51)},
 	}, holdsFixtureToolkit)
 	if err != nil || len(partial.Omitted) != 1 {
@@ -234,11 +235,11 @@ func TestClosureGrowthNotifiesWithoutChangingState(t *testing.T) {
 	// The callee (31) gains an approved edge of its own: the closure of the
 	// approved edge 32 -> 31 grew.
 	below, err := store.ProposeGrant(ctx, pn(1), dg.Edge{CallerEntityID: na(31), CalleeEntityID: na(33), Kind: dg.EdgeAgentTool}, nv(41),
-		dg.GrantSet{EgressHosts: []string{"db.example.com"}}, dg.OriginAttach, false, 7)
+		dg.GrantSet{EgressHosts: []string{"db.example.com"}}, dg.OriginAttach, false, objectids.UserIDFromTestNumber(7))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := store.Approve(ctx, pn(1), below.ID, 8, nil, holdsFixtureToolkit); err != nil {
+	if _, err := store.Approve(ctx, pn(1), below.ID, objectids.UserIDFromTestNumber(8), nil, holdsFixtureToolkit); err != nil {
 		t.Fatal(err)
 	}
 	result, err := detector.CheckProject(ctx, pn(1))
@@ -264,12 +265,12 @@ func TestGovernedStaleGrantIsReapprovedThroughAChangeRequest(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 90*time.Second)
 	defer cancel()
 	edge := dg.Edge{CallerEntityID: na(32), CalleeEntityID: na(31), Kind: dg.EdgeAgentTool}
-	grant, err := store.ProposeGrant(ctx, pn(1), edge, nv(41), calleeSet(t, pool), dg.OriginAttach, true, 7)
+	grant, err := store.ProposeGrant(ctx, pn(1), edge, nv(41), calleeSet(t, pool), dg.OriginAttach, true, objectids.UserIDFromTestNumber(7))
 	if err != nil {
 		t.Fatal(err)
 	}
 	first, _, _ := lifecycle.DelegationChangeForGrant(ctx, pn(1), grant.ID)
-	if _, err := lifecycle.ApproveChangeRequest(ctx, Approval{ProjectID: pn(1), ApplicationID: na(32), ChangeID: first.ID, ApproverID: 8}); err != nil {
+	if _, err := lifecycle.ApproveChangeRequest(ctx, Approval{ProjectID: pn(1), ApplicationID: na(32), ChangeID: first.ID, ApproverID: objectids.UserIDFromTestNumber(8)}); err != nil {
 		t.Fatal(err)
 	}
 	setCalleeTools(t, pool, "list_products", "list_releases")
@@ -277,22 +278,22 @@ func TestGovernedStaleGrantIsReapprovedThroughAChangeRequest(t *testing.T) {
 		t.Fatalf("stale: %+v %v", result, err)
 	}
 
-	created, err := store.RequestReapproval(ctx, pn(1), grant.ID, 9)
+	created, err := store.RequestReapproval(ctx, pn(1), grant.ID, objectids.UserIDFromTestNumber(9))
 	if err != nil || !created {
 		t.Fatalf("request re-approval: %v %v", created, err)
 	}
-	if again, err := store.RequestReapproval(ctx, pn(1), grant.ID, 9); err != nil || again {
+	if again, err := store.RequestReapproval(ctx, pn(1), grant.ID, objectids.UserIDFromTestNumber(9)); err != nil || again {
 		t.Fatalf("an open request is not recorded twice: %v %v", again, err)
 	}
 	change, found, err := lifecycle.DelegationChangeForGrant(ctx, pn(1), grant.ID)
-	if err != nil || !found || change.ID == first.ID || change.State != agentlifecycle.ChangeSubmitted || change.ProposedBy != 9 {
+	if err != nil || !found || change.ID == first.ID || change.State != agentlifecycle.ChangeSubmitted || change.ProposedBy != objectids.UserIDFromTestNumber(9) {
 		t.Fatalf("re-approval change request: %+v found=%v err=%v", change, found, err)
 	}
 	// Maker-checker: the proposer cannot approve it.
-	if _, err := lifecycle.ApproveChangeRequest(ctx, Approval{ProjectID: pn(1), ApplicationID: na(32), ChangeID: change.ID, ApproverID: 9}); err == nil {
+	if _, err := lifecycle.ApproveChangeRequest(ctx, Approval{ProjectID: pn(1), ApplicationID: na(32), ChangeID: change.ID, ApproverID: objectids.UserIDFromTestNumber(9)}); err == nil {
 		t.Fatal("the proposer approved a governed re-approval")
 	}
-	if _, err := lifecycle.ApproveChangeRequest(ctx, Approval{ProjectID: pn(1), ApplicationID: na(32), ChangeID: change.ID, ApproverID: 8}); err != nil {
+	if _, err := lifecycle.ApproveChangeRequest(ctx, Approval{ProjectID: pn(1), ApplicationID: na(32), ChangeID: change.ID, ApproverID: objectids.UserIDFromTestNumber(8)}); err != nil {
 		t.Fatal(err)
 	}
 	active, found, err := store.ActiveForEdge(ctx, pn(1), edge)
@@ -315,7 +316,7 @@ func TestMarketplaceChangeApprovesAndReapprovesTheInternalEdges(t *testing.T) {
 	if versions, err := callees.AttachedVersions(ctx, pn(1), na(32), na(31)); err != nil || len(versions) != 1 || versions[0] != nv(41) {
 		t.Fatalf("attached versions: %v %v", versions, err)
 	}
-	reconcile := func(approvers ...int64) {
+	reconcile := func(approvers ...objectids.UserID) {
 		t.Helper()
 		tx, err := pool.Begin(ctx)
 		if err != nil {
@@ -323,7 +324,7 @@ func TestMarketplaceChangeApprovesAndReapprovesTheInternalEdges(t *testing.T) {
 		}
 		defer func() { _ = tx.Rollback(context.WithoutCancel(t.Context())) }()
 		if err := store.ReconcileCompositionTx(ctx, tx, CompositionApproval{
-			ProjectID: pn(1), RootApplicationID: na(32), Origin: dg.OriginMarketplaceUpgrade, ProposerID: 7, ApproverIDs: approvers,
+			ProjectID: pn(1), RootApplicationID: na(32), Origin: dg.OriginMarketplaceUpgrade, ProposerID: objectids.UserIDFromTestNumber(7), ApproverIDs: approvers,
 		}); err != nil {
 			_ = tx.Rollback(ctx)
 			t.Fatal(err)
@@ -336,16 +337,16 @@ func TestMarketplaceChangeApprovesAndReapprovesTheInternalEdges(t *testing.T) {
 
 	// A grant for an edge whose agent an upgrade removed is revoked.
 	orphan, err := store.ProposeGrant(ctx, pn(1), dg.Edge{CallerEntityID: na(32), CalleeEntityID: na(9999), Kind: dg.EdgeAgentTool}, nv(41),
-		dg.GrantSet{EgressHosts: []string{"gone.example.com"}}, dg.OriginAttach, false, 7)
+		dg.GrantSet{EgressHosts: []string{"gone.example.com"}}, dg.OriginAttach, false, objectids.UserIDFromTestNumber(7))
 	if err != nil {
 		t.Fatal(err)
 	}
 
 	// The change creates and approves the edge's grant.
-	reconcile(8)
+	reconcile(objectids.UserIDFromTestNumber(8))
 	grant, found, err := store.ActiveForEdge(ctx, pn(1), edge)
 	if err != nil || !found || grant.State != dg.StateApproved || grant.Origin != dg.OriginMarketplaceUpgrade ||
-		grant.ApprovedBy == nil || *grant.ApprovedBy != 8 {
+		grant.ApprovedBy == nil || *grant.ApprovedBy != objectids.UserIDFromTestNumber(8) {
 		t.Fatalf("the change approves its internal edge: %+v found=%v err=%v", grant, found, err)
 	}
 	if got, _ := store.Get(ctx, pn(1), orphan.ID); got.State != dg.StateRevoked {
@@ -353,14 +354,14 @@ func TestMarketplaceChangeApprovesAndReapprovesTheInternalEdges(t *testing.T) {
 	}
 
 	// Applying it again changes nothing: the callee is within its grant.
-	reconcile(8)
+	reconcile(objectids.UserIDFromTestNumber(8))
 	if again, _, _ := store.ActiveForEdge(ctx, pn(1), edge); again.ID != grant.ID {
 		t.Fatalf("an unchanged edge keeps its grant: %+v", again)
 	}
 
 	// The callee widens; the next change re-approves the edge.
 	setCalleeTools(t, pool, "list_products", "list_releases")
-	reconcile(8)
+	reconcile(objectids.UserIDFromTestNumber(8))
 	next, _, _ := store.ActiveForEdge(ctx, pn(1), edge)
 	if next.ID == grant.ID || next.State != dg.StateApproved || len(next.GrantSet.Toolkits[0].Tools.Names) != 2 {
 		t.Fatalf("a widened edge is re-approved: %+v", next)
@@ -385,7 +386,7 @@ func TestMarketplaceChangeApprovesAndReapprovesTheInternalEdges(t *testing.T) {
 	}
 	tx, _ := pool.Begin(ctx)
 	if err := store2.ReconcileCompositionTx(ctx, tx, CompositionApproval{
-		ProjectID: pn(1), RootApplicationID: na(32), Origin: dg.OriginMarketplaceHire, ProposerID: 7, ApproverIDs: []int64{8},
+		ProjectID: pn(1), RootApplicationID: na(32), Origin: dg.OriginMarketplaceHire, ProposerID: objectids.UserIDFromTestNumber(7), ApproverIDs: []objectids.UserID{objectids.UserIDFromTestNumber(8)},
 	}); err != nil {
 		t.Fatal(err)
 	}

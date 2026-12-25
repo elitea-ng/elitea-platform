@@ -23,7 +23,7 @@ import (
 
 type fixedAccessResolver struct{ access dg.Access }
 
-func (r fixedAccessResolver) AccessFor(context.Context, objectids.ProjectID, int64) (dg.Access, error) {
+func (r fixedAccessResolver) AccessFor(context.Context, objectids.ProjectID, objectids.UserID) (dg.Access, error) {
 	return r.access, nil
 }
 
@@ -97,35 +97,35 @@ func TestGovernedDelegationIsApprovedThroughItsChangeRequest(t *testing.T) {
 	defer cancel()
 	edge := dg.Edge{CallerEntityID: na(32), CalleeEntityID: na(31), Kind: dg.EdgeAgentTool}
 
-	grant, err := store.ProposeGrant(ctx, pn(1), edge, nv(41), calleeSet(t, pool), dg.OriginAttach, true, 7)
+	grant, err := store.ProposeGrant(ctx, pn(1), edge, nv(41), calleeSet(t, pool), dg.OriginAttach, true, objectids.UserIDFromTestNumber(7))
 	if err != nil {
 		t.Fatal(err)
 	}
 	change, found, err := lifecycle.DelegationChangeForGrant(ctx, pn(1), grant.ID)
 	if err != nil || !found || change.Kind != agentlifecycle.KindDelegation || change.State != agentlifecycle.ChangeSubmitted ||
-		change.ApplicationID != na(32) || change.ProposedBy != 7 || change.RequiredApprovals < 1 {
+		change.ApplicationID != na(32) || change.ProposedBy != objectids.UserIDFromTestNumber(7) || change.RequiredApprovals < 1 {
 		t.Fatalf("change request: %+v found=%v err=%v", change, found, err)
 	}
 	// A delegation request is beside the agent's one open request, not in its way.
 	if _, err := lifecycle.CreateChangeRequest(ctx, agentlifecycle.NewChangeRequest{
-		ProjectID: pn(1), ApplicationID: na(32), Kind: agentlifecycle.KindRecertification, ProposedBy: 7, Summary: "x"}); err != nil {
+		ProjectID: pn(1), ApplicationID: na(32), Kind: agentlifecycle.KindRecertification, ProposedBy: objectids.UserIDFromTestNumber(7), Summary: "x"}); err != nil {
 		if refusal, ok := agentlifecycle.AsRefusal(err); ok && refusal.Code == agentlifecycle.OpenChangeCode {
 			t.Fatalf("an open delegation request blocked the agent's own change request: %v", err)
 		}
 	}
 
 	// Maker-checker: the proposer cannot approve, in code (the lifecycle refuses)...
-	_, err = lifecycle.ApproveChangeRequest(ctx, Approval{ProjectID: pn(1), ApplicationID: na(32), ChangeID: change.ID, ApproverID: 7})
+	_, err = lifecycle.ApproveChangeRequest(ctx, Approval{ProjectID: pn(1), ApplicationID: na(32), ChangeID: change.ID, ApproverID: objectids.UserIDFromTestNumber(7)})
 	requireRefusal(t, err, agentlifecycle.SelfApprovalCode)
 	if got, _ := store.Get(ctx, pn(1), grant.ID); got.State != dg.StatePending {
 		t.Fatalf("a refused approval must not approve: %+v", got)
 	}
 	// ... and the direct route is closed for a governed grant (the grant's own CHECK is the second line).
-	if _, err := store.Approve(ctx, pn(1), grant.ID, 7, nil, all); !errors.Is(err, dg.ErrSelfApproval) {
+	if _, err := store.Approve(ctx, pn(1), grant.ID, objectids.UserIDFromTestNumber(7), nil, all); !errors.Is(err, dg.ErrSelfApproval) {
 		t.Fatalf("the proposer approving directly: %v", err)
 	}
 
-	outcome, err := lifecycle.ApproveChangeRequest(ctx, Approval{ProjectID: pn(1), ApplicationID: na(32), ChangeID: change.ID, ApproverID: 8})
+	outcome, err := lifecycle.ApproveChangeRequest(ctx, Approval{ProjectID: pn(1), ApplicationID: na(32), ChangeID: change.ID, ApproverID: objectids.UserIDFromTestNumber(8)})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -133,7 +133,7 @@ func TestGovernedDelegationIsApprovedThroughItsChangeRequest(t *testing.T) {
 		t.Fatalf("outcome: %+v", outcome)
 	}
 	approved, _ := store.Get(ctx, pn(1), grant.ID)
-	if approved.State != dg.StateApproved || approved.ApprovedBy == nil || *approved.ApprovedBy != 8 || !approved.Governed ||
+	if approved.State != dg.StateApproved || approved.ApprovedBy == nil || *approved.ApprovedBy != objectids.UserIDFromTestNumber(8) || !approved.Governed ||
 		approved.Digest != calleeSet(t, pool).Digest() {
 		t.Fatalf("approved grant: %+v", approved)
 	}
@@ -144,12 +144,12 @@ func TestGovernedDelegationApprovesOnlyWhatTheApproversHold(t *testing.T) {
 	lifecycle, store := newGovernedDelegationStores(t, pool, true, holdsAccess{}) // holds no toolkit
 	ctx, cancel := context.WithTimeout(t.Context(), 60*time.Second)
 	defer cancel()
-	grant, err := store.ProposeGrant(ctx, pn(1), dg.Edge{CallerEntityID: na(32), CalleeEntityID: na(31), Kind: dg.EdgeAgentTool}, nv(41), calleeSet(t, pool), dg.OriginAttach, true, 7)
+	grant, err := store.ProposeGrant(ctx, pn(1), dg.Edge{CallerEntityID: na(32), CalleeEntityID: na(31), Kind: dg.EdgeAgentTool}, nv(41), calleeSet(t, pool), dg.OriginAttach, true, objectids.UserIDFromTestNumber(7))
 	if err != nil {
 		t.Fatal(err)
 	}
 	change, _, _ := lifecycle.DelegationChangeForGrant(ctx, pn(1), grant.ID)
-	_, err = lifecycle.ApproveChangeRequest(ctx, Approval{ProjectID: pn(1), ApplicationID: na(32), ChangeID: change.ID, ApproverID: 8})
+	_, err = lifecycle.ApproveChangeRequest(ctx, Approval{ProjectID: pn(1), ApplicationID: na(32), ChangeID: change.ID, ApproverID: objectids.UserIDFromTestNumber(8)})
 	requireRefusal(t, err, agentlifecycle.InvalidCode)
 	if got, _ := store.Get(ctx, pn(1), grant.ID); got.State != dg.StatePending {
 		t.Fatalf("nothing approved: %+v", got)
@@ -162,30 +162,30 @@ func TestRejectedDelegationRevokesItsGrant(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 60*time.Second)
 	defer cancel()
 	set := calleeSet(t, pool)
-	one, err := store.ProposeGrant(ctx, pn(1), dg.Edge{CallerEntityID: na(32), CalleeEntityID: na(31), Kind: dg.EdgeAgentTool}, nv(41), set, dg.OriginAttach, true, 7)
+	one, err := store.ProposeGrant(ctx, pn(1), dg.Edge{CallerEntityID: na(32), CalleeEntityID: na(31), Kind: dg.EdgeAgentTool}, nv(41), set, dg.OriginAttach, true, objectids.UserIDFromTestNumber(7))
 	if err != nil {
 		t.Fatal(err)
 	}
-	two, err := store.ProposeGrant(ctx, pn(1), dg.Edge{CallerEntityID: na(33), CalleeEntityID: na(31), Kind: dg.EdgeAgentTool}, nv(41), set, dg.OriginAttach, true, 7)
+	two, err := store.ProposeGrant(ctx, pn(1), dg.Edge{CallerEntityID: na(33), CalleeEntityID: na(31), Kind: dg.EdgeAgentTool}, nv(41), set, dg.OriginAttach, true, objectids.UserIDFromTestNumber(7))
 	if err != nil {
 		t.Fatal(err) // a second open delegation request on another caller, and on the same callee
 	}
 	changeOne, _, _ := lifecycle.DelegationChangeForGrant(ctx, pn(1), one.ID)
-	if _, err := lifecycle.RejectChangeRequest(ctx, pn(1), na(32), changeOne.ID, 8, "not needed"); err != nil {
+	if _, err := lifecycle.RejectChangeRequest(ctx, pn(1), na(32), changeOne.ID, objectids.UserIDFromTestNumber(8), "not needed"); err != nil {
 		t.Fatal(err)
 	}
 	if got, _ := store.Get(ctx, pn(1), one.ID); got.State != dg.StateRevoked {
 		t.Fatalf("rejected: %+v", got)
 	}
 	changeTwo, _, _ := lifecycle.DelegationChangeForGrant(ctx, pn(1), two.ID)
-	if _, err := lifecycle.WithdrawChangeRequest(ctx, pn(1), na(33), changeTwo.ID, 7, false, "changed my mind"); err != nil {
+	if _, err := lifecycle.WithdrawChangeRequest(ctx, pn(1), na(33), changeTwo.ID, objectids.UserIDFromTestNumber(7), false, "changed my mind"); err != nil {
 		t.Fatal(err)
 	}
 	if got, _ := store.Get(ctx, pn(1), two.ID); got.State != dg.StateRevoked {
 		t.Fatalf("withdrawn: %+v", got)
 	}
 	// The edge is free again.
-	if _, err := store.ProposeGrant(ctx, pn(1), dg.Edge{CallerEntityID: na(32), CalleeEntityID: na(31), Kind: dg.EdgeAgentTool}, nv(41), set, dg.OriginAttach, true, 7); err != nil {
+	if _, err := store.ProposeGrant(ctx, pn(1), dg.Edge{CallerEntityID: na(32), CalleeEntityID: na(31), Kind: dg.EdgeAgentTool}, nv(41), set, dg.OriginAttach, true, objectids.UserIDFromTestNumber(7)); err != nil {
 		t.Fatalf("re-propose: %v", err)
 	}
 }
@@ -195,11 +195,11 @@ func TestRevokingAGovernedGrantClosesItsOpenChangeRequest(t *testing.T) {
 	lifecycle, store := newGovernedDelegationStores(t, pool, true, holdsAccess{toolkits: map[string]bool{toolkitKey(51): true}})
 	ctx, cancel := context.WithTimeout(t.Context(), 60*time.Second)
 	defer cancel()
-	grant, err := store.ProposeGrant(ctx, pn(1), dg.Edge{CallerEntityID: na(32), CalleeEntityID: na(31), Kind: dg.EdgeAgentTool}, nv(41), calleeSet(t, pool), dg.OriginAttach, true, 7)
+	grant, err := store.ProposeGrant(ctx, pn(1), dg.Edge{CallerEntityID: na(32), CalleeEntityID: na(31), Kind: dg.EdgeAgentTool}, nv(41), calleeSet(t, pool), dg.OriginAttach, true, objectids.UserIDFromTestNumber(7))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := store.Revoke(ctx, pn(1), grant.ID, 7); err != nil {
+	if _, err := store.Revoke(ctx, pn(1), grant.ID, objectids.UserIDFromTestNumber(7)); err != nil {
 		t.Fatal(err)
 	}
 	change, found, err := lifecycle.DelegationChangeForGrant(ctx, pn(1), grant.ID)
@@ -207,7 +207,7 @@ func TestRevokingAGovernedGrantClosesItsOpenChangeRequest(t *testing.T) {
 		t.Fatalf("the request must be withdrawn with its grant: %+v %v %v", change, found, err)
 	}
 	// And nobody can approve it afterwards.
-	if _, err := lifecycle.ApproveChangeRequest(ctx, Approval{ProjectID: pn(1), ApplicationID: na(32), ChangeID: change.ID, ApproverID: 8}); err == nil {
+	if _, err := lifecycle.ApproveChangeRequest(ctx, Approval{ProjectID: pn(1), ApplicationID: na(32), ChangeID: change.ID, ApproverID: objectids.UserIDFromTestNumber(8)}); err == nil {
 		t.Fatal("a withdrawn request was approved")
 	}
 }
@@ -237,7 +237,7 @@ func TestConsumableFromCallersListsApprovedAndStaleEdgesOnly(t *testing.T) {
 	defer cancel()
 	set := calleeSet(t, pool)
 	propose := func(caller objectids.ApplicationID) dg.Grant {
-		g, err := store.ProposeGrant(ctx, pn(1), dg.Edge{CallerEntityID: caller, CalleeEntityID: na(31), Kind: dg.EdgeAgentTool}, nv(41), set, dg.OriginAttach, false, 7)
+		g, err := store.ProposeGrant(ctx, pn(1), dg.Edge{CallerEntityID: caller, CalleeEntityID: na(31), Kind: dg.EdgeAgentTool}, nv(41), set, dg.OriginAttach, false, objectids.UserIDFromTestNumber(7))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -245,7 +245,7 @@ func TestConsumableFromCallersListsApprovedAndStaleEdgesOnly(t *testing.T) {
 	}
 	pending := propose(na(32))
 	ok := propose(na(33))
-	if _, err := store.Approve(ctx, pn(1), ok.ID, 7, nil, holds); err != nil {
+	if _, err := store.Approve(ctx, pn(1), ok.ID, objectids.UserIDFromTestNumber(7), nil, holds); err != nil {
 		t.Fatal(err)
 	}
 	got, err := store.ConsumableFromCallers(ctx, pn(1), []objectids.ApplicationID{na(32), na(33), na(99)})
@@ -268,7 +268,7 @@ func TestAttachProposesAndDetachRevokesInTheRelationTransaction(t *testing.T) {
 	_, store := newGovernedDelegationStores(t, pool, false, holdsAccess{})
 	ctx, cancel := context.WithTimeout(t.Context(), 60*time.Second)
 	defer cancel()
-	attach := DelegationAttach{ProjectID: pn(1), CallerID: na(32), CalleeID: na(31), CalleeVersionID: nv(41), Actor: 7}
+	attach := DelegationAttach{ProjectID: pn(1), CallerID: na(32), CalleeID: na(31), CalleeVersionID: nv(41), Actor: objectids.UserIDFromTestNumber(7)}
 	tx, err := pool.Begin(ctx)
 	if err != nil {
 		t.Fatal(err)
@@ -325,7 +325,7 @@ func TestAttachProposesAndDetachRevokesInTheRelationTransaction(t *testing.T) {
 
 	// No signed-in user, no grant.
 	anon := attach
-	anon.Actor = 0
+	anon.Actor = objectids.UserID{}
 	anon.CallerID = na(33)
 	tx, _ = pool.Begin(ctx)
 	if err := store.AttachTx(ctx, tx, anon); err != nil {

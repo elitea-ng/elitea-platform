@@ -78,8 +78,8 @@ func listCandidates(t *testing.T, router http.Handler, actor, conversationID str
 	return page
 }
 
-func candidateIDs(page candidatesPage) []int64 {
-	ids := make([]int64, 0, len(page.Rows))
+func candidateIDs(page candidatesPage) []objectids.UserID {
+	ids := make([]objectids.UserID, 0, len(page.Rows))
 	for _, row := range page.Rows {
 		ids = append(ids, row.UserID)
 	}
@@ -101,7 +101,7 @@ func TestParticipantCandidatesOfferProjectMembersOnly(t *testing.T) {
 	}
 	// The author is already a participant; nobody else is.
 	for _, row := range page.Rows {
-		if row.AlreadyParticipant != (row.UserID == 7) {
+		if row.AlreadyParticipant != (row.UserID == objectids.UserIDFromTestNumber(7)) {
 			t.Fatalf("row %+v: already_participant wrong", row)
 		}
 	}
@@ -111,7 +111,7 @@ func TestParticipantCandidatesOfferProjectMembersOnly(t *testing.T) {
 		fmt.Sprintf("/00000000-0000-0000-0000-000000000001/conversations/%s/participants", conversationID),
 		`{"entity_name":"user","entity_meta":{"id":8,"user_name":"Bob Jones"}}`, http.StatusOK)
 	page = listCandidates(t, router, "7", conversationID, url.Values{"q": {"bob"}}, http.StatusOK)
-	if len(page.Rows) != 1 || page.Rows[0].UserID != 8 || !page.Rows[0].AlreadyParticipant {
+	if len(page.Rows) != 1 || page.Rows[0].UserID != objectids.UserIDFromTestNumber(8) || !page.Rows[0].AlreadyParticipant {
 		t.Fatalf("after adding Bob, q=bob answered %+v", page.Rows)
 	}
 }
@@ -137,7 +137,7 @@ func TestParticipantCandidatesFilterByNameOrEmail(t *testing.T) {
 func TestParticipantCandidatesPageStably(t *testing.T) {
 	_, router, conversationID := candidatesFixture(t)
 
-	var seen []int64
+	var seen []objectids.UserID
 	cursor := ""
 	for pages := 0; ; pages++ {
 		if pages > 5 {

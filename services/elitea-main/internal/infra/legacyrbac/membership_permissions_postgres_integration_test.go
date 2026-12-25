@@ -48,7 +48,7 @@ func TestMembershipPermissionsSeeAProjectTheCallerIsNotAskedAbout(t *testing.T) 
 		t.Fatal(err)
 	}
 	if resolution.UserID != objectids.UserIDFromTestNumber(9) {
-		t.Fatalf("resolved user = %d, want 9", resolution.UserID)
+		t.Fatalf("resolved user = %s, want 9", resolution.UserID)
 	}
 	if len(resolution.Permissions) != 1 || resolution.Permissions[0] != "projects.projects.project.view" {
 		t.Fatalf("membership permissions = %v, want [projects.projects.project.view]", resolution.Permissions)

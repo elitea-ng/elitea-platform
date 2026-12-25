@@ -66,8 +66,8 @@ type localTurnFixture struct {
 func TestPostgresLocalTurnStartCommitAndDelta(t *testing.T) {
 	pool := newLocalTurnPool(t)
 	ctx := context.Background()
-	const user int64 = 4501
-	const stranger int64 = 4502
+	var user = objectids.UserIDFromTestNumber(4501)
+	var stranger = objectids.UserIDFromTestNumber(4502)
 
 	var fixture localTurnFixture
 	if err := pool.QueryRow(ctx, `
@@ -79,7 +79,7 @@ RETURNING id, id::text`, user).Scan(&fixture.conversationID, &fixture.conversati
 	for _, participant := range []struct {
 		entity string
 		meta   string
-	}{{"user", `{"id": ` + strconv.FormatInt(user, 10) + `}`}, {"dummy", `{}`}} {
+	}{{"user", `{"id": ` + user.String() + `}`}, {"dummy", `{}`}} {
 		var id int
 		if err := pool.QueryRow(ctx, `
 INSERT INTO p_00000000000040008000000000000001.chat_participants (uuid, entity_name, entity_meta, meta)
@@ -97,7 +97,7 @@ INSERT INTO p_00000000000040008000000000000001.chat_participant_mapping (convers
 	}
 
 	memoriesRepo := NewMemoriesRepo(pool)
-	if _, err := memoriesRepo.Create(ctx, localTurnProject.String(), strconv.FormatInt(user, 10), memories.MemoryEntry{
+	if _, err := memoriesRepo.Create(ctx, localTurnProject.String(), user.String(), memories.MemoryEntry{
 		Content: "Prefers tabs over spaces.", Enabled: true,
 	}); err != nil {
 		t.Fatalf("seed memory: %v", err)
@@ -145,7 +145,7 @@ INSERT INTO p_00000000000040008000000000000001.chat_participant_mapping (convers
 	if _, err := pool.Exec(ctx, `
 INSERT INTO p_00000000000040008000000000000001.configuration (uuid, project_id, label, elitea_title, type, section, data, meta, shared, status_ok, source, author_id, created_at)
 VALUES ('6b0f9e4c-2a1d-4c3b-9e8f-1585a0470009'::uuid, '00000000-0000-4000-8000-000000000001', 'Computer use', 'computer_use', 'computer_use', 'project_settings',
-        '{"upload_screenshots": true}'::jsonb, '{}'::jsonb, false, true, 'user', $1::integer, now() AT TIME ZONE 'UTC')`, user); err != nil {
+        '{"upload_screenshots": true}'::jsonb, '{}'::jsonb, false, true, 'user', $1::uuid, now() AT TIME ZONE 'UTC')`, user); err != nil {
 		t.Fatal(err)
 	}
 	if on, err := repo.UploadScreenshots(ctx, localTurnProject); err != nil || !on {
@@ -200,18 +200,18 @@ INSERT INTO elitea_storage.objects (bucket_id, key, byte_length) VALUES ($1::big
 		t.Helper()
 		verifyWith(project, userID, "77", "ai.elitea.desktop", want)
 	}
-	assertVerified(localTurnProject.String(), strconv.FormatInt(user, 10), true)
-	assertVerified(localTurnProject.String(), strconv.FormatInt(stranger, 10), false)
+	assertVerified(localTurnProject.String(), user.String(), true)
+	assertVerified(localTurnProject.String(), stranger.String(), false)
 	// Only the credential family that started the turn: not another device
 	// of the same user, not one of their PATs, not a principal without one.
-	verifyWith(localTurnProject.String(), strconv.FormatInt(user, 10), "78", "ai.elitea.desktop", false)
-	verifyWith(localTurnProject.String(), strconv.FormatInt(user, 10), "77", "", false)
-	verifyWith(localTurnProject.String(), strconv.FormatInt(user, 10), "", "", false)
+	verifyWith(localTurnProject.String(), user.String(), "78", "ai.elitea.desktop", false)
+	verifyWith(localTurnProject.String(), user.String(), "77", "", false)
+	verifyWith(localTurnProject.String(), user.String(), "", "", false)
 
 	// Turning local work off stops a turn already started: /llm no longer
 	// attributes it, and the commit is refused until the policy is back.
 	policy.allowed = false
-	assertVerified(localTurnProject.String(), strconv.FormatInt(user, 10), false)
+	assertVerified(localTurnProject.String(), user.String(), false)
 	if _, err := service.Commit(ctx, localturn.CommitRequest{
 		ProjectID: localTurnProject, ActorUserID: user, Credential: desktop, ExecutionID: started.ExecutionID,
 		UserMessage: "Fix the failing test", AssistantMessage: "x",
@@ -219,11 +219,11 @@ INSERT INTO elitea_storage.objects (bucket_id, key, byte_length) VALUES ($1::big
 		t.Fatalf("commit with local work off = %v, want ErrLocalWorkDisabled", err)
 	}
 	// A verifier built without a policy never attributes a local turn.
-	if got, err := NewExecutionAttributionVerifier(pool).VerifyExecution(ctx, localTurnProject.String(), strconv.FormatInt(user, 10), "77", "ai.elitea.desktop", started.ExecutionID); err != nil || got {
+	if got, err := NewExecutionAttributionVerifier(pool).VerifyExecution(ctx, localTurnProject.String(), user.String(), "77", "ai.elitea.desktop", started.ExecutionID); err != nil || got {
 		t.Fatalf("policy-less verifier = %v, %v; want false", got, err)
 	}
 	policy.allowed = true
-	assertVerified(localTurnProject.String(), strconv.FormatInt(user, 10), true)
+	assertVerified(localTurnProject.String(), user.String(), true)
 
 	// The same question from another device of the user is a conflict, not a
 	// replay of this device's turn.
@@ -397,7 +397,7 @@ FROM elitea_runtime.run_steps WHERE run_id = $1::text AND kind = 'tool_call'`, s
 func TestPostgresLocalTurnExpiresLikeAnAbandonedRun(t *testing.T) {
 	pool := newLocalTurnPool(t)
 	ctx := context.Background()
-	const user int64 = 4511
+	var user = objectids.UserIDFromTestNumber(4511)
 	var conversationID objectids.ConversationID
 	var conversationUUID string
 	if err := pool.QueryRow(ctx, `
@@ -465,7 +465,7 @@ WHERE execution_id = $1`, started.ExecutionID); err != nil {
 func TestPostgresLocalTurnMemorySavedDuringTurnIsRecalledNextTurn(t *testing.T) {
 	pool := newLocalTurnPool(t)
 	ctx := context.Background()
-	const user int64 = 4521
+	var user = objectids.UserIDFromTestNumber(4521)
 	var conversationID objectids.ConversationID
 	var conversationUUID string
 	if err := pool.QueryRow(ctx, `
@@ -488,7 +488,7 @@ INSERT INTO p_00000000000040008000000000000001.chat_participant_mapping (convers
 	memoriesRepo := NewMemoriesRepo(pool)
 	long := strings.Repeat("restaurant dinner booking preference detail ", 7)
 	for i := 0; i < 8; i++ {
-		created, err := memoriesRepo.Create(ctx, localTurnProject.String(), strconv.FormatInt(user, 10), memories.MemoryEntry{
+		created, err := memoriesRepo.Create(ctx, localTurnProject.String(), user.String(), memories.MemoryEntry{
 			Content: strconv.Itoa(i) + " " + long, Enabled: true,
 		})
 		if err != nil {
@@ -519,7 +519,7 @@ UPDATE p_00000000000040008000000000000001.personal_memory_entries SET created_at
 		t.Fatalf("start turn N: %v", err)
 	}
 	// Saved while turn N runs, from the web; no word in common with the input.
-	fresh, err := memoriesRepo.Create(ctx, localTurnProject.String(), strconv.FormatInt(user, 10), memories.MemoryEntry{
+	fresh, err := memoriesRepo.Create(ctx, localTurnProject.String(), user.String(), memories.MemoryEntry{
 		Content: "Prefers dark mode in every editor.", Enabled: true,
 	})
 	if err != nil {
@@ -578,7 +578,7 @@ WHERE q.uuid = $1::uuid AND a.uuid = $2::uuid`, "21111111-2222-4333-8444-5555555
 func TestPostgresLocalTurnBindingNamesTheTurnsAgent(t *testing.T) {
 	pool := newLocalTurnPool(t)
 	ctx := context.Background()
-	const user int64 = 4511
+	var user = objectids.UserIDFromTestNumber(4511)
 	repo := NewLocalTurnsRepo(pool)
 
 	var conversationID objectids.ConversationID
@@ -678,7 +678,7 @@ WHERE conversation_id = $1 AND participant_id = $2`, conversationID, participant
 func TestPostgresLocalTurnConfirmationIsSingleUse(t *testing.T) {
 	pool := newLocalTurnPool(t)
 	ctx := context.Background()
-	const user int64 = 4531
+	var user = objectids.UserIDFromTestNumber(4531)
 	repo := NewLocalTurnsRepo(pool)
 	var conversationID objectids.ConversationID
 	var conversationUUID string

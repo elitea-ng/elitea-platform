@@ -35,7 +35,7 @@ func (f *failingRequirementsStore) RecordRequirement(context.Context, delegation
 	return delegationstore.Requirement{}, f.err
 }
 
-func (f *failingRequirementsStore) ResolveRequirement(context.Context, string, objectids.ProjectID, int64, string) (delegationstore.Requirement, error) {
+func (f *failingRequirementsStore) ResolveRequirement(context.Context, string, objectids.ProjectID, objectids.UserID, string) (delegationstore.Requirement, error) {
 	return delegationstore.Requirement{}, f.err
 }
 
@@ -59,7 +59,7 @@ func TestExecutionLifecycleFaultLoggingAndNoPromptLeakage(t *testing.T) {
 		ctx := faults.WithSupportRef(t.Context(), "sr-launch-00112233")
 		_, err = service.StartCurrentApplication(ctx, CurrentApplicationStartRequest{
 			ProjectID:           objectids.ProjectIDFromTestNumber(7),
-			ActorUserID:         11,
+			ActorUserID:         objectids.UserIDFromTestNumber(11),
 			ConversationUUID:    "8bc66e50-46c4-4e2c-94ec-daec6c596ac0",
 			TargetParticipantID: 21,
 			QuestionID:          "ee92ccbd-3312-4c72-b20b-fddf224e7c0e",
@@ -98,7 +98,7 @@ func TestExecutionLifecycleFaultLoggingAndNoPromptLeakage(t *testing.T) {
 		ctx := faults.WithSupportRef(t.Context(), "sr-resume-00112233")
 		_, err = service.ContinueCurrentAgent(ctx, CurrentContinuationRequest{
 			ProjectID:         objectids.ProjectIDFromTestNumber(7),
-			ActorUserID:       11,
+			ActorUserID:       objectids.UserIDFromTestNumber(11),
 			ConversationUUID:  "8bc66e50-46c4-4e2c-94ec-daec6c596ac0",
 			ResponseMessageID: "30e0913e-10d4-43db-b8d0-c7b79480935a",
 			Kind:              CurrentContinuationHITL,
@@ -163,7 +163,7 @@ func TestExecutionLifecycleFaultLoggingAndNoPromptLeakage(t *testing.T) {
 		ctx := faults.WithSupportRef(t.Context(), "sr-cancel-00112233")
 		_, err = service.Cancel(ctx, CurrentAgentCancelRequest{
 			ProjectID:         objectids.ProjectIDFromTestNumber(7),
-			ActorUserID:       11,
+			ActorUserID:       objectids.UserIDFromTestNumber(11),
 			ResponseMessageID: "10000000-0000-4000-8000-000000000021",
 		})
 		if !errors.Is(err, ErrCurrentAgentCancelFailed) {
@@ -233,7 +233,7 @@ func TestExecutionLifecycleNarrativeActionLogsAndNoSecretLeakage(t *testing.T) {
 	}
 	if _, err := cancelSvc.Cancel(faults.WithSupportRef(t.Context(), "sr-cancel-narrative"), CurrentAgentCancelRequest{
 		ProjectID:         objectids.ProjectIDFromTestNumber(7),
-		ActorUserID:       11,
+		ActorUserID:       objectids.UserIDFromTestNumber(11),
 		ResponseMessageID: "10000000-0000-4000-8000-000000000021",
 	}); err != nil {
 		t.Fatalf("Cancel() error = %v", err)

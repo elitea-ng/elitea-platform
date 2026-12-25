@@ -45,7 +45,7 @@ func idleTestTarget(t *testing.T, mutate func(*runtimev1.AgentExecutionInputV1))
 	}
 	digest := sha256.Sum256(encoded)
 	return IdleCompactionTarget{
-		Turn: CurrentIdleCompactionTurn{ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: 8, ConversationUUID: "10000000-0000-4000-8000-000000000001",
+		Turn: CurrentIdleCompactionTurn{ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: objectids.UserIDFromTestNumber(8), ConversationUUID: "10000000-0000-4000-8000-000000000001",
 			ResponseMessageID: "10000000-0000-4000-8000-000000000002", ParticipantID: 5,
 			SourceExecutionID: strings.Repeat("b", 32), SourceGeneration: 1, ExecutionGeneration: wakeTestGeneration,
 			ThreadID: "thread-1", ApplicationID: objectids.ApplicationIDFromTestNumber(7), ApplicationVersionID: objectids.ApplicationVersionIDFromTestNumber(9)},
@@ -435,7 +435,7 @@ type fakeSummaryDefaultsStub struct {
 	err      error
 }
 
-func (s *fakeSummaryDefaultsStub) DefaultSummaryLLMSettings(_ context.Context, _ int64) (map[string]any, error) {
+func (s *fakeSummaryDefaultsStub) DefaultSummaryLLMSettings(_ context.Context, _ objectids.UserID) (map[string]any, error) {
 	return s.settings, s.err
 }
 

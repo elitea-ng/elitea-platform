@@ -19,7 +19,7 @@ func TestSignalMetricsHandlerServesTheSeries(t *testing.T) {
 	r := metricsRegistry(t)
 	ing := NewIngester(IngesterConfig{Registry: r, Keys: testKeys(), Logger: slog.New(slog.DiscardHandler)})
 	in := metricInput("high", "high-det")
-	in.ProjectID, in.Actor = objectids.ProjectIDFromTestNumber(uint64(4242)), InputActor{Type: "user", UserID: 777, Role: "subject"}
+	in.ProjectID, in.Actor = objectids.ProjectIDFromTestNumber(uint64(4242)), InputActor{Type: "user", UserID: objectids.UserIDFromTestNumber(777), Role: "subject"}
 	in.Target = &Target{Type: "application", ID: "31337"}
 	countAccepted(t, ing, in, Outcome{})
 	ing.Metrics().AddDropped(DropBufferFullAuthed, 1)

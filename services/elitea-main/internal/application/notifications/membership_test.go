@@ -8,12 +8,12 @@ import (
 
 func TestChatAudienceDropsTheActorNobodyAndRepeats(t *testing.T) {
 	rows := []ChatUserAdded{
-		{ProjectID: objectids.ProjectIDFromTestNumber(7), RecipientUserID: 2, ActorUserID: 1},
-		{ProjectID: objectids.ProjectIDFromTestNumber(7), RecipientUserID: 1, ActorUserID: 1},
-		{ProjectID: objectids.ProjectIDFromTestNumber(7), RecipientUserID: 0, ActorUserID: 1},
-		{ProjectID: objectids.ProjectIDFromTestNumber(0), RecipientUserID: 3, ActorUserID: 1},
-		{ProjectID: objectids.ProjectIDFromTestNumber(7), RecipientUserID: 2, ActorUserID: 1},
-		{ProjectID: objectids.ProjectIDFromTestNumber(7), RecipientUserID: 4, ActorUserID: 1},
+		{ProjectID: objectids.ProjectIDFromTestNumber(7), RecipientUserID: objectids.UserIDFromTestNumber(2), ActorUserID: objectids.UserIDFromTestNumber(1)},
+		{ProjectID: objectids.ProjectIDFromTestNumber(7), RecipientUserID: objectids.UserIDFromTestNumber(1), ActorUserID: objectids.UserIDFromTestNumber(1)},
+		{ProjectID: objectids.ProjectIDFromTestNumber(7), RecipientUserID: objectids.UserID{}, ActorUserID: objectids.UserIDFromTestNumber(1)},
+		{ProjectID: objectids.ProjectIDFromTestNumber(0), RecipientUserID: objectids.UserIDFromTestNumber(3), ActorUserID: objectids.UserIDFromTestNumber(1)},
+		{ProjectID: objectids.ProjectIDFromTestNumber(7), RecipientUserID: objectids.UserIDFromTestNumber(2), ActorUserID: objectids.UserIDFromTestNumber(1)},
+		{ProjectID: objectids.ProjectIDFromTestNumber(7), RecipientUserID: objectids.UserIDFromTestNumber(4), ActorUserID: objectids.UserIDFromTestNumber(1)},
 	}
 	got := ChatAudience(rows)
 	want := []ChatUserAdded{rows[0], rows[5]}
@@ -24,10 +24,10 @@ func TestChatAudienceDropsTheActorNobodyAndRepeats(t *testing.T) {
 
 func TestProjectAudienceKeepsOneRowPerProjectAndPerson(t *testing.T) {
 	rows := []UserAddedToProject{
-		{ProjectID: objectids.ProjectIDFromTestNumber(7), RecipientUserID: 2, ActorUserID: 1},
-		{ProjectID: objectids.ProjectIDFromTestNumber(8), RecipientUserID: 2, ActorUserID: 1},
-		{ProjectID: objectids.ProjectIDFromTestNumber(7), RecipientUserID: 2, ActorUserID: 1},
-		{ProjectID: objectids.ProjectIDFromTestNumber(7), RecipientUserID: 1, ActorUserID: 1},
+		{ProjectID: objectids.ProjectIDFromTestNumber(7), RecipientUserID: objectids.UserIDFromTestNumber(2), ActorUserID: objectids.UserIDFromTestNumber(1)},
+		{ProjectID: objectids.ProjectIDFromTestNumber(8), RecipientUserID: objectids.UserIDFromTestNumber(2), ActorUserID: objectids.UserIDFromTestNumber(1)},
+		{ProjectID: objectids.ProjectIDFromTestNumber(7), RecipientUserID: objectids.UserIDFromTestNumber(2), ActorUserID: objectids.UserIDFromTestNumber(1)},
+		{ProjectID: objectids.ProjectIDFromTestNumber(7), RecipientUserID: objectids.UserIDFromTestNumber(1), ActorUserID: objectids.UserIDFromTestNumber(1)},
 	}
 	got := ProjectAudience(rows)
 	want := []UserAddedToProject{rows[0], rows[1]}

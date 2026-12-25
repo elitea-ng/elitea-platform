@@ -3,7 +3,6 @@ package repos
 import (
 	"context"
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
-	"strconv"
 	"testing"
 	"time"
 
@@ -17,7 +16,7 @@ func TestRuntimeEntityBuilderPostgresSkillCreateAndUpdateKeepOwnerAndAuthorSepar
 	repo, err := NewCurrentRuntimeEntityBuilderRepository(pool)
 	require.NoError(t, err)
 
-	created, err := repo.UpsertRuntimeSkillByName(ctx, objectids.ProjectIDFromTestNumber(1), 11, "Runtime Skill", "Initial description", "Initial instructions")
+	created, err := repo.UpsertRuntimeSkillByName(ctx, objectids.ProjectIDFromTestNumber(1), objectids.UserIDFromTestNumber(11), "Runtime Skill", "Initial description", "Initial instructions")
 	require.NoError(t, err)
 	require.True(t, created.Created)
 	require.NotEmpty(t, created.SkillID)
@@ -30,7 +29,7 @@ func TestRuntimeEntityBuilderPostgresSkillCreateAndUpdateKeepOwnerAndAuthorSepar
 		SELECT sv.id, tag.id FROM p_00000000000000000000000000000001.skill_versions sv, tag
 		WHERE sv.skill_id = $1 AND sv.name = 'base'`, created.SkillID)
 	require.NoError(t, err)
-	updated, err := repo.UpsertRuntimeSkillByName(ctx, objectids.ProjectIDFromTestNumber(1), 17, "Runtime Skill", "Updated description", "Updated instructions")
+	updated, err := repo.UpsertRuntimeSkillByName(ctx, objectids.ProjectIDFromTestNumber(1), objectids.UserIDFromTestNumber(17), "Runtime Skill", "Updated description", "Updated instructions")
 	require.NoError(t, err)
 	require.False(t, updated.Created)
 	require.Equal(t, created.SkillID, updated.SkillID)
@@ -72,8 +71,8 @@ func assertRuntimeSkillAuthor(
 
 func TestRuntimeEntityBuilderRejectsInvalidSkillAuthorBeforeOpeningStorage(t *testing.T) {
 	t.Parallel()
-	for _, actorID := range []int64{0, -1, 1 << 31} {
-		t.Run(strconv.FormatInt(actorID, 10), func(t *testing.T) {
+	for _, actorID := range []objectids.UserID{objectids.UserID{}, -1, 1 << 31} {
+		t.Run(actorID.String(), func(t *testing.T) {
 			t.Parallel()
 			repo := &CurrentRuntimeEntityBuilderRepository{}
 			_, err := repo.UpsertRuntimeSkillByName(t.Context(), objectids.ProjectIDFromTestNumber(1), actorID, "Name", "Description", "Instructions")

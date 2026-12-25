@@ -4,6 +4,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securityaudit"
 )
 
@@ -31,7 +32,7 @@ func TestAdminAccessChangedIsExportedWithItsSets(t *testing.T) {
 		t.Run(string(change.Kind), func(t *testing.T) {
 			record := securityRecord(t, securityaudit.TypeAdminAccessChanged, func(e *securityaudit.SecurityEvent) {
 				built := securityaudit.NewAdminAccessChanged(securityaudit.AdminAccessChanged{
-					ActorUserID: 7, SubjectType: "user", SubjectID: "42", Change: change,
+					ActorUserID: objectids.UserIDFromTestNumber(7), SubjectType: "user", SubjectID: "42", Change: change,
 				})
 				built.ID, built.Source, built.Time = e.ID, e.Source, e.Time
 				*e = built

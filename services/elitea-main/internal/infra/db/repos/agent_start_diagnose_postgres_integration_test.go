@@ -31,38 +31,38 @@ func TestPostgresDiagnoseCurrentApplicationTurnNamesTheFailedCondition(t *testin
 		name         string
 		mutate       string
 		conversation string
-		actor        int64
+		actor        objectids.UserID
 		target       int32
 		want         string
 	}{
-		{name: "conversation missing", conversation: unknownConversation, actor: 11, target: 21, want: "does not exist in this project"},
-		{name: "caller not in conversation", conversation: healthyConversation, actor: 999, target: 21, want: "this conversation does not exist in this project"},
-		{name: "agent not in conversation", conversation: healthyConversation, actor: 11, target: 999, want: "is not part of this conversation"},
-		{name: "participant is not an agent", conversation: healthyConversation, actor: 11, target: 20, want: "is not an agent"},
+		{name: "conversation missing", conversation: unknownConversation, actor: objectids.UserIDFromTestNumber(11), target: 21, want: "does not exist in this project"},
+		{name: "caller not in conversation", conversation: healthyConversation, actor: objectids.UserIDFromTestNumber(999), target: 21, want: "this conversation does not exist in this project"},
+		{name: "agent not in conversation", conversation: healthyConversation, actor: objectids.UserIDFromTestNumber(11), target: 999, want: "is not part of this conversation"},
+		{name: "participant is not an agent", conversation: healthyConversation, actor: objectids.UserIDFromTestNumber(11), target: 20, want: "is not an agent"},
 		{
 			name:         "agent of another project",
 			mutate:       tq(`UPDATE p_00000000000000000000000000000001.chat_participants SET entity_meta = '{"id":"00000000-0000-0000-0000-000000000031","project_id":"00000000-0000-0000-0000-000000000007"}'::jsonb WHERE id = 21`),
-			conversation: healthyConversation, actor: 11, target: 21, want: "belongs to another project",
+			conversation: healthyConversation, actor: objectids.UserIDFromTestNumber(11), target: 21, want: "belongs to another project",
 		},
 		{
 			name:         "saved version gone",
 			mutate:       tq(`UPDATE p_00000000000000000000000000000001.chat_participant_mapping SET entity_settings = '{"version_id":"00000000-0000-0000-0000-000000000999"}'::jsonb WHERE participant_id = 21`),
-			conversation: healthyConversation, actor: 11, target: 21, want: "no longer exists",
+			conversation: healthyConversation, actor: objectids.UserIDFromTestNumber(11), target: 21, want: "no longer exists",
 		},
 		{
 			name:         "conversation internal tool unknown",
 			mutate:       tq(`UPDATE p_00000000000000000000000000000001.chat_conversations SET meta = '{"internal_tools":["bogus"]}'::jsonb WHERE id = '10000000-0000-4000-8000-000000000031'`),
-			conversation: healthyConversation, actor: 11, target: 21, want: "this conversation enables an internal tool",
+			conversation: healthyConversation, actor: objectids.UserIDFromTestNumber(11), target: 21, want: "this conversation enables an internal tool",
 		},
 		{
 			name:         "agent internal tool unknown",
 			mutate:       tq(`UPDATE p_00000000000000000000000000000001.application_versions SET meta = '{"internal_tools":["bogus"]}'::jsonb WHERE id = '00000000-0000-0000-0000-000000000041'`),
-			conversation: healthyConversation, actor: 11, target: 21, want: "the agent enables an internal tool",
+			conversation: healthyConversation, actor: objectids.UserIDFromTestNumber(11), target: 21, want: "the agent enables an internal tool",
 		},
 		{
 			name:         "conversation summarized",
 			mutate:       tq(`UPDATE p_00000000000000000000000000000001.chat_conversations SET meta = '{"context_analytics":{"last_summarization":{"summary_content":"earlier"}}}'::jsonb WHERE id = '10000000-0000-4000-8000-000000000031'`),
-			conversation: healthyConversation, actor: 11, target: 21, want: "was summarized",
+			conversation: healthyConversation, actor: objectids.UserIDFromTestNumber(11), target: 21, want: "was summarized",
 		},
 		// #3535: a toolkit participant no longer refuses an agent turn; one
 		// of another project does, by name. A deleted toolkit refuses nothing
@@ -70,14 +70,14 @@ func TestPostgresDiagnoseCurrentApplicationTurnNamesTheFailedCondition(t *testin
 		{
 			name:         "toolkit participant whose toolkit is gone",
 			mutate:       tq(`DELETE FROM p_00000000000000000000000000000001.elitea_tools WHERE id = '00000000-0000-0000-0000-000000000051'`),
-			conversation: toolkitConversation, actor: 11, target: 30, want: "could not be matched",
+			conversation: toolkitConversation, actor: objectids.UserIDFromTestNumber(11), target: 30, want: "could not be matched",
 		},
 		{
 			name:         "toolkit participant of another project",
 			mutate:       tq(`UPDATE p_00000000000000000000000000000001.chat_participants SET entity_meta = '{"id":"00000000-0000-0000-0000-000000000051","project_id":"00000000-0000-0000-0000-000000000007"}'::jsonb WHERE id = 24`),
-			conversation: toolkitConversation, actor: 11, target: 30, want: "is not a toolkit of this project",
+			conversation: toolkitConversation, actor: objectids.UserIDFromTestNumber(11), target: 30, want: "is not a toolkit of this project",
 		},
-		{name: "nothing failing", conversation: healthyConversation, actor: 11, target: 21, want: "could not be matched"},
+		{name: "nothing failing", conversation: healthyConversation, actor: objectids.UserIDFromTestNumber(11), target: 21, want: "could not be matched"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -129,7 +129,7 @@ func TestPostgresDiagnoseFailureLeavesTheTransactionUsable(t *testing.T) {
 	defer func() { _ = tx.Rollback(t.Context()) }()
 	refusal := currentApplicationTurnRefusal(
 		t.Context(), brokenDiagnosis{pgxExecutor{queryer: tx}},
-		mustCurrentPGUUID(t, "10000000-0000-4000-8000-000000000031"), 11, 21, objectids.ProjectIDFromTestNumber(1), objectids.ProjectIDFromTestNumber(2),
+		mustCurrentPGUUID(t, "10000000-0000-4000-8000-000000000031"), objectids.UserIDFromTestNumber(11), 21, objectids.ProjectIDFromTestNumber(1), objectids.ProjectIDFromTestNumber(2),
 		mustCurrentPGUUID(t, "20000000-0000-4000-8000-000000000031"),
 	)
 	reasons := agentexecutionapp.UnsupportedReasons(refusal)
@@ -165,11 +165,11 @@ func TestPostgresDiagnoseAdhocAndRegenerationNonEnumeration(t *testing.T) {
 
 		missingRefusal := diagnoseAdhocNoRow(
 			t.Context(), pgxExecutor{queryer: tx},
-			mustCurrentPGUUID(t, unknownConversation), 999, 23, objectids.ProjectIDFromTestNumber(1), mustCurrentPGUUID(t, questionID),
+			mustCurrentPGUUID(t, unknownConversation), objectids.UserIDFromTestNumber(999), 23, objectids.ProjectIDFromTestNumber(1), mustCurrentPGUUID(t, questionID),
 		)
 		nonParticipantRefusal := diagnoseAdhocNoRow(
 			t.Context(), pgxExecutor{queryer: tx},
-			mustCurrentPGUUID(t, adhocConversation), 999, 23, objectids.ProjectIDFromTestNumber(1), mustCurrentPGUUID(t, questionID),
+			mustCurrentPGUUID(t, adhocConversation), objectids.UserIDFromTestNumber(999), 23, objectids.ProjectIDFromTestNumber(1), mustCurrentPGUUID(t, questionID),
 		)
 		if missingRefusal.Error() != nonParticipantRefusal.Error() {
 			t.Fatalf("non-participant refusal %q differs from missing refusal %q", nonParticipantRefusal, missingRefusal)
@@ -213,7 +213,7 @@ func TestPostgresDiagnoseAdhocAndRegenerationNonEnumeration(t *testing.T) {
 
 		refusal := diagnoseAdhocNoRow(
 			t.Context(), pgxExecutor{queryer: tx},
-			mustCurrentPGUUID(t, adhocConversation), 11, 23, objectids.ProjectIDFromTestNumber(1), mustCurrentPGUUID(t, questionID),
+			mustCurrentPGUUID(t, adhocConversation), objectids.UserIDFromTestNumber(11), 23, objectids.ProjectIDFromTestNumber(1), mustCurrentPGUUID(t, questionID),
 		)
 		if strings.Contains(strings.Join(agentexecutionapp.UnsupportedReasons(refusal), " "), "context message") {
 			t.Fatalf("support_assistant_context should be exempted, got %v", refusal)
@@ -224,7 +224,7 @@ func TestPostgresDiagnoseAdhocAndRegenerationNonEnumeration(t *testing.T) {
 		}
 		nonExemptRefusal := diagnoseAdhocNoRow(
 			t.Context(), pgxExecutor{queryer: tx},
-			mustCurrentPGUUID(t, adhocConversation), 11, 23, objectids.ProjectIDFromTestNumber(1), mustCurrentPGUUID(t, questionID),
+			mustCurrentPGUUID(t, adhocConversation), objectids.UserIDFromTestNumber(11), 23, objectids.ProjectIDFromTestNumber(1), mustCurrentPGUUID(t, questionID),
 		)
 		if !strings.Contains(strings.Join(agentexecutionapp.UnsupportedReasons(nonExemptRefusal), " "), "context message") {
 			t.Fatalf("non-exempt context_message should report context_message refusal, got %v", nonExemptRefusal)
@@ -262,7 +262,7 @@ func TestPostgresDiagnoseAdhocAndRegenerationNonEnumeration(t *testing.T) {
 
 		refusal := diagnoseAdhocNoRow(
 			t.Context(), pgxExecutor{queryer: tx},
-			mustCurrentPGUUID(t, adhocConversation), 11, 23, objectids.ProjectIDFromTestNumber(1), mustCurrentPGUUID(t, questionID),
+			mustCurrentPGUUID(t, adhocConversation), objectids.UserIDFromTestNumber(11), 23, objectids.ProjectIDFromTestNumber(1), mustCurrentPGUUID(t, questionID),
 		)
 		codes := agentexecutionapp.UnsupportedRefusalCodes(refusal)
 		if len(codes) != 1 || codes[0] != agentexecutionapp.RefusalModelParticipant {
@@ -274,11 +274,11 @@ func TestPostgresDiagnoseAdhocAndRegenerationNonEnumeration(t *testing.T) {
 		targeted := map[string]error{
 			"adhoc": diagnoseAdhocNoRow(
 				t.Context(), pgxExecutor{queryer: tx},
-				mustCurrentPGUUID(t, adhocConversation), 11, 90, objectids.ProjectIDFromTestNumber(1), mustCurrentPGUUID(t, questionID),
+				mustCurrentPGUUID(t, adhocConversation), objectids.UserIDFromTestNumber(11), 90, objectids.ProjectIDFromTestNumber(1), mustCurrentPGUUID(t, questionID),
 			),
 			"application": currentApplicationTurnRefusal(
 				t.Context(), pgxExecutor{queryer: tx},
-				mustCurrentPGUUID(t, adhocConversation), 11, 90, objectids.ProjectIDFromTestNumber(1), objectids.ProjectIDFromTestNumber(2), mustCurrentPGUUID(t, questionID),
+				mustCurrentPGUUID(t, adhocConversation), objectids.UserIDFromTestNumber(11), 90, objectids.ProjectIDFromTestNumber(1), objectids.ProjectIDFromTestNumber(2), mustCurrentPGUUID(t, questionID),
 			),
 		}
 		for path, targetedRefusal := range targeted {
@@ -309,11 +309,11 @@ func TestPostgresDiagnoseAdhocAndRegenerationNonEnumeration(t *testing.T) {
 
 		missingRefusal := diagnoseRegenerationNoRow(
 			t.Context(), pgxExecutor{queryer: tx},
-			mustCurrentPGUUID(t, unknownResponse), 999, objectids.ProjectIDFromTestNumber(1),
+			mustCurrentPGUUID(t, unknownResponse), objectids.UserIDFromTestNumber(999), objectids.ProjectIDFromTestNumber(1),
 		)
 		nonParticipantRefusal := diagnoseRegenerationNoRow(
 			t.Context(), pgxExecutor{queryer: tx},
-			mustCurrentPGUUID(t, responseID), 999, objectids.ProjectIDFromTestNumber(1),
+			mustCurrentPGUUID(t, responseID), objectids.UserIDFromTestNumber(999), objectids.ProjectIDFromTestNumber(1),
 		)
 		if missingRefusal.Error() != nonParticipantRefusal.Error() {
 			t.Fatalf("non-participant regen refusal %q differs from missing refusal %q", nonParticipantRefusal, missingRefusal)
@@ -346,7 +346,7 @@ func TestPostgresDiagnoseAdhocAndRegenerationNonEnumeration(t *testing.T) {
 		}
 		foreignRefusal := diagnoseRegenerationNoRow(
 			t.Context(), pgxExecutor{queryer: tx},
-			mustCurrentPGUUID(t, responseID), 11, objectids.ProjectIDFromTestNumber(1),
+			mustCurrentPGUUID(t, responseID), objectids.UserIDFromTestNumber(11), objectids.ProjectIDFromTestNumber(1),
 		)
 		reasons := agentexecutionapp.UnsupportedReasons(foreignRefusal)
 		if len(reasons) != 1 || !strings.Contains(reasons[0], "belongs to another project") {

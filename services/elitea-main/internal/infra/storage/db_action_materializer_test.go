@@ -230,7 +230,7 @@ type stubDBActionRuleLoader struct {
 	calls int
 }
 
-func (l *stubDBActionRuleLoader) LoadFrozenRule(_ context.Context, projectID objectids.ProjectID, actorID int64, ruleName string) (dbaction.FrozenRule, error) {
+func (l *stubDBActionRuleLoader) LoadFrozenRule(_ context.Context, projectID objectids.ProjectID, actorID objectids.UserID, ruleName string) (dbaction.FrozenRule, error) {
 	l.calls++
 	if l.err != nil {
 		return dbaction.FrozenRule{}, l.err
@@ -239,7 +239,7 @@ func (l *stubDBActionRuleLoader) LoadFrozenRule(_ context.Context, projectID obj
 	if !ok {
 		return dbaction.FrozenRule{}, dbaction.ErrPolicyDenied
 	}
-	if projectID != objectids.ProjectIDFromTestNumber(1) || actorID != 7 {
+	if projectID != objectids.ProjectIDFromTestNumber(1) || actorID != objectids.UserIDFromTestNumber(7) {
 		return dbaction.FrozenRule{}, dbaction.ErrPolicyDenied
 	}
 	return rule, nil
@@ -265,7 +265,7 @@ func TestCurrentConfigurationsMaterializerApplicationVersionDBSnapshot(t *testin
 		t.Fatal(err)
 	}
 
-	materialized, err := materializer.MaterializeCurrentApplicationVersion(context.Background(), objectids.ProjectIDFromTestNumber(1), 7, objectids.ApplicationIDFromTestNumber(31), objectids.ApplicationVersionIDFromTestNumber(41), source)
+	materialized, err := materializer.MaterializeCurrentApplicationVersion(context.Background(), objectids.ProjectIDFromTestNumber(1), objectids.UserIDFromTestNumber(7), objectids.ApplicationIDFromTestNumber(31), objectids.ApplicationVersionIDFromTestNumber(41), source)
 	if err != nil {
 		t.Fatalf("MaterializeCurrentApplicationVersion: %v", err)
 	}
@@ -280,13 +280,13 @@ func TestCurrentConfigurationsMaterializerApplicationVersionDBSnapshot(t *testin
 	}
 
 	// Foreign project, mismatched appID/versionID, and tampered snapshot fail closed.
-	if _, err := materializer.MaterializeCurrentApplicationVersion(context.Background(), objectids.ProjectIDFromTestNumber(2), 7, objectids.ApplicationIDFromTestNumber(31), objectids.ApplicationVersionIDFromTestNumber(41), source); err == nil {
+	if _, err := materializer.MaterializeCurrentApplicationVersion(context.Background(), objectids.ProjectIDFromTestNumber(2), objectids.UserIDFromTestNumber(7), objectids.ApplicationIDFromTestNumber(31), objectids.ApplicationVersionIDFromTestNumber(41), source); err == nil {
 		t.Fatal("foreign project child DB snapshot was materialized")
 	}
-	if _, err := materializer.MaterializeCurrentApplicationVersion(context.Background(), objectids.ProjectIDFromTestNumber(1), 7, objectids.ApplicationIDFromTestNumber(99), objectids.ApplicationVersionIDFromTestNumber(41), source); err == nil {
+	if _, err := materializer.MaterializeCurrentApplicationVersion(context.Background(), objectids.ProjectIDFromTestNumber(1), objectids.UserIDFromTestNumber(7), objectids.ApplicationIDFromTestNumber(99), objectids.ApplicationVersionIDFromTestNumber(41), source); err == nil {
 		t.Fatal("mismatched applicationID child DB snapshot was materialized")
 	}
-	if _, err := materializer.MaterializeCurrentApplicationVersion(context.Background(), objectids.ProjectIDFromTestNumber(1), 7, objectids.ApplicationIDFromTestNumber(31), objectids.ApplicationVersionIDFromTestNumber(99), source); err == nil {
+	if _, err := materializer.MaterializeCurrentApplicationVersion(context.Background(), objectids.ProjectIDFromTestNumber(1), objectids.UserIDFromTestNumber(7), objectids.ApplicationIDFromTestNumber(31), objectids.ApplicationVersionIDFromTestNumber(99), source); err == nil {
 		t.Fatal("mismatched versionID child DB snapshot was materialized")
 	}
 }

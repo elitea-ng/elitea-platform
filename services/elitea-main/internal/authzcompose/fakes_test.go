@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
-	"strconv"
 	"testing"
 	"time"
 
@@ -21,7 +20,7 @@ import (
 var errBackend = errors.New("backend unavailable")
 
 const (
-	testUser       = int64(5)
+	
 	testBindingID  = "0192f5e2-7c3a-7b1e-8a9d-2b4c6d8e0f01"
 	testMandateID  = "0192f5e2-7c3a-7b1e-8a9d-2b4c6d8e0f02"
 	testCredential = "0192f5e2-7c3a-7b1e-8a9d-2b4c6d8e0f03"
@@ -33,6 +32,8 @@ const (
 	testRevision   = "2026-10-r1"
 	testOperation  = credentialgrant.OperationID("jira.issue.read")
 )
+
+var testUser = objectids.UserIDFromTestNumber(5)
 
 var (
 	testTenant           = objectids.ProjectIDFromTestNumber(7)
@@ -46,7 +47,7 @@ var (
 )
 
 type fakeResolver struct {
-	perms map[int64][]string
+	perms map[objectids.UserID][]string
 	err   error
 }
 
@@ -57,7 +58,7 @@ func (f *fakeResolver) ResolvePermissions(_ context.Context, principal auth.User
 	if mode != auth.PermissionModeDefault || projectID != testTenant.String() {
 		return auth.PermissionResolution{}, auth.ErrPermissionDenied
 	}
-	id, _ := strconv.ParseInt(principal.UserID, 10, 64)
+	id, _ := objectids.ParseUserID(principal.UserID)
 	return auth.PermissionResolution{UserID: objectids.UserIDFromTestNumber(uint64(id)), Permissions: f.perms[id]}, nil
 }
 
@@ -66,7 +67,7 @@ type fakeEntityAccess struct {
 	err     error
 }
 
-func (f *fakeEntityAccess) AgentAccessible(context.Context, int64, objectids.ProjectID, objectids.ApplicationID) (bool, error) {
+func (f *fakeEntityAccess) AgentAccessible(context.Context, objectids.UserID, objectids.ProjectID, objectids.ApplicationID) (bool, error) {
 	return f.allowed, f.err
 }
 
@@ -204,7 +205,7 @@ func newWorld() *world {
 	expires := testNow.Add(time.Hour)
 	return &world{
 		authSources: &fakeAuthSources{allow: true},
-		resolver:    &fakeResolver{perms: map[int64][]string{testUser: credentialgrant.Permissions()}},
+		resolver:    &fakeResolver{perms: map[objectids.UserID][]string{testUser: credentialgrant.Permissions()}},
 		entity:      &fakeEntityAccess{allowed: true},
 		bindings: &fakeBindings{binding: agentidentity.AgentIdentityBinding{
 			ID: testBindingID, TenantProjectID: testTenant, ApplicationID: testApplication, ApplicationVersionID: testApplicationVer,

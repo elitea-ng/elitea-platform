@@ -21,7 +21,7 @@ import (
 func TestPostgresLocalTurnRefusedWhileTheCloudOwnsTheThread(t *testing.T) {
 	pool := newMigratedPostgresIntegrationPool(t)
 	ctx := context.Background()
-	const owner int64 = 5301
+	var owner = objectids.UserIDFromTestNumber(5301)
 	fixture := seedLocalWorkThread(t, pool, owner, "local_work")
 	service, err := localturn.NewService(NewLocalTurnsRepo(pool), &localTurnPolicy{allowed: true}, NewMemoriesRepo(pool),
 		&localTurnAudit{}, func() (string, error) { return strings.Repeat("e", 32), nil }, nil)
@@ -71,7 +71,7 @@ func TestPostgresLocalTurnRefusedWhileTheCloudOwnsTheThread(t *testing.T) {
 func TestPostgresLocalWorkFenceAndRegenerationCheckSQL(t *testing.T) {
 	pool := newMigratedPostgresIntegrationPool(t)
 	ctx := context.Background()
-	const owner int64 = 5311
+	var owner = objectids.UserIDFromTestNumber(5311)
 	web := seedLocalWorkThread(t, pool, owner, "elitea")
 	local := seedLocalWorkThread(t, pool, owner, "local_work")
 
@@ -181,7 +181,7 @@ VALUES ($1::uuid, $2, $3, jsonb_build_object('executed_by', $4::text), (now() AT
 func TestPostgresCloudTurnAfterHandoffRecallsTheLastDesktopTurnsMemory(t *testing.T) {
 	pool := newMigratedPostgresIntegrationPool(t)
 	ctx := context.Background()
-	const owner int64 = 5321
+	var owner = objectids.UserIDFromTestNumber(5321)
 	fixture := seedLocalWorkThread(t, pool, owner, "local_work")
 	memoriesRepo := NewMemoriesRepo(pool)
 	// Eight older memories that overlap the input fill every ranked slot, so
@@ -189,7 +189,7 @@ func TestPostgresCloudTurnAfterHandoffRecallsTheLastDesktopTurnsMemory(t *testin
 	// next-turn reservation, which the recall boundary decides.
 	long := strings.Repeat("restaurant dinner booking preference detail ", 7)
 	for i := 0; i < 8; i++ {
-		created, err := memoriesRepo.Create(ctx, projectOneText, strconv.FormatInt(owner, 10), memories.MemoryEntry{
+		created, err := memoriesRepo.Create(ctx, projectOneText, owner.String(), memories.MemoryEntry{
 			Content: strconv.Itoa(i) + " " + long, Enabled: true,
 		})
 		if err != nil {
@@ -214,7 +214,7 @@ UPDATE p_00000000000000000000000000000001.personal_memory_entries SET created_at
 	if err != nil {
 		t.Fatal(err)
 	}
-	fresh, err := memoriesRepo.Create(ctx, projectOneText, strconv.FormatInt(owner, 10), memories.MemoryEntry{
+	fresh, err := memoriesRepo.Create(ctx, projectOneText, owner.String(), memories.MemoryEntry{
 		Content: "Prefers dark mode in every editor.", Enabled: true,
 	})
 	if err != nil {

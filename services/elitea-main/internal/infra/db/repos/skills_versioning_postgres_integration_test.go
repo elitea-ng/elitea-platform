@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/skills"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 )
@@ -23,7 +24,7 @@ import (
 
 func createSkillWithBase(t *testing.T, repo *SkillsRepo, ctx context.Context, name string) skills.Skill {
 	t.Helper()
-	created, err := repo.Create(ctx, skillsProject, skills.Skill{AuthorID: 1,
+	created, err := repo.Create(ctx, skillsProject, skills.Skill{AuthorID: objectids.UserIDFromTestNumber(1),
 		Name: name, Description: "d", Instructions: "base instructions", Tags: []string{"base-tag"},
 	})
 	if err != nil {
@@ -40,7 +41,7 @@ func TestSkillsRepoPostgres_CreateVersionClonesBaseWhenNoContentGiven(t *testing
 
 	sk := createSkillWithBase(t, repo, ctx, "Cloner")
 
-	created, err := repo.CreateVersion(ctx, skillsProject, sk.ID, skills.VersionCreateInput{AuthorID: 1, Name: "v2"})
+	created, err := repo.CreateVersion(ctx, skillsProject, sk.ID, skills.VersionCreateInput{AuthorID: objectids.UserIDFromTestNumber(1), Name: "v2"})
 	if err != nil {
 		t.Fatalf("create version: %v", err)
 	}
@@ -90,7 +91,7 @@ func TestSkillsRepoPostgres_CreateVersionWithExplicitContentAndDuplicateNameConf
 
 	sk := createSkillWithBase(t, repo, ctx, "Explicit Content")
 
-	created, err := repo.CreateVersion(ctx, skillsProject, sk.ID, skills.VersionCreateInput{AuthorID: 1,
+	created, err := repo.CreateVersion(ctx, skillsProject, sk.ID, skills.VersionCreateInput{AuthorID: objectids.UserIDFromTestNumber(1),
 		Name: "release-1", Instructions: "release instructions", Tags: []string{"release"},
 	})
 	if err != nil {
@@ -106,7 +107,7 @@ func TestSkillsRepoPostgres_CreateVersionWithExplicitContentAndDuplicateNameConf
 	}
 
 	// A duplicate name is a 409, not a silent overwrite or a second row.
-	_, err = repo.CreateVersion(ctx, skillsProject, sk.ID, skills.VersionCreateInput{AuthorID: 1,
+	_, err = repo.CreateVersion(ctx, skillsProject, sk.ID, skills.VersionCreateInput{AuthorID: objectids.UserIDFromTestNumber(1),
 		Name: "release-1", Instructions: "different content",
 	})
 	if err == nil {
@@ -149,7 +150,7 @@ func TestSkillsRepoPostgres_CompareTwoVersionsReadsIndependentPersistedContent(t
 	defer cancel()
 
 	sk := createSkillWithBase(t, repo, ctx, "Comparable")
-	v2, err := repo.CreateVersion(ctx, skillsProject, sk.ID, skills.VersionCreateInput{AuthorID: 1,
+	v2, err := repo.CreateVersion(ctx, skillsProject, sk.ID, skills.VersionCreateInput{AuthorID: objectids.UserIDFromTestNumber(1),
 		Name: "v2", Instructions: "v2 instructions", Tags: []string{"v2-tag"},
 	})
 	if err != nil {
@@ -205,13 +206,13 @@ func TestSkillsRepoPostgres_UpdateVersionPersistsAndRefusesPublished(t *testing.
 	defer cancel()
 
 	sk := createSkillWithBase(t, repo, ctx, "Editable Version")
-	created, err := repo.CreateVersion(ctx, skillsProject, sk.ID, skills.VersionCreateInput{AuthorID: 1, Name: "draft-2", Instructions: "v1"})
+	created, err := repo.CreateVersion(ctx, skillsProject, sk.ID, skills.VersionCreateInput{AuthorID: objectids.UserIDFromTestNumber(1), Name: "draft-2", Instructions: "v1"})
 	if err != nil {
 		t.Fatalf("create version: %v", err)
 	}
 	versionID := created.VersionDetails.ID
 
-	updated, err := repo.UpdateVersion(ctx, skillsProject, sk.ID, versionID, skills.Skill{AuthorID: 1,
+	updated, err := repo.UpdateVersion(ctx, skillsProject, sk.ID, versionID, skills.Skill{AuthorID: objectids.UserIDFromTestNumber(1),
 		Name: sk.Name, Description: sk.Description, Instructions: "v2", Tags: []string{"edited"},
 	})
 	if err != nil {
@@ -239,7 +240,7 @@ func TestSkillsRepoPostgres_UpdateVersionPersistsAndRefusesPublished(t *testing.
 	if _, err := pool.Exec(ctx, `UPDATE p_00000000000000000000000000000001.skill_versions SET status = 'published' WHERE id = $1`, versionID); err != nil {
 		t.Fatalf("mark published: %v", err)
 	}
-	_, err = repo.UpdateVersion(ctx, skillsProject, sk.ID, versionID, skills.Skill{AuthorID: 1,
+	_, err = repo.UpdateVersion(ctx, skillsProject, sk.ID, versionID, skills.Skill{AuthorID: objectids.UserIDFromTestNumber(1),
 		Name: sk.Name, Description: sk.Description, Instructions: "v3",
 	})
 	if err == nil {
@@ -278,7 +279,7 @@ func TestSkillsRepoPostgres_DeleteVersionRefusesBaseDefaultAndPublished(t *testi
 	// 2. The current DEFAULT version cannot be deleted until a different one
 	// is set — deleting it would leave a fresh attachment's proposed version
 	// pointing at nothing.
-	named, err := repo.CreateVersion(ctx, skillsProject, sk.ID, skills.VersionCreateInput{AuthorID: 1, Name: "candidate", Instructions: "c"})
+	named, err := repo.CreateVersion(ctx, skillsProject, sk.ID, skills.VersionCreateInput{AuthorID: objectids.UserIDFromTestNumber(1), Name: "candidate", Instructions: "c"})
 	if err != nil {
 		t.Fatalf("create version: %v", err)
 	}
@@ -304,7 +305,7 @@ func TestSkillsRepoPostgres_DeleteVersionRefusesBaseDefaultAndPublished(t *testi
 	}
 
 	// 3. A published version is frozen, same as application_versions.
-	published, err := repo.CreateVersion(ctx, skillsProject, sk.ID, skills.VersionCreateInput{AuthorID: 1, Name: "shipped", Instructions: "s"})
+	published, err := repo.CreateVersion(ctx, skillsProject, sk.ID, skills.VersionCreateInput{AuthorID: objectids.UserIDFromTestNumber(1), Name: "shipped", Instructions: "s"})
 	if err != nil {
 		t.Fatalf("create version: %v", err)
 	}
@@ -334,7 +335,7 @@ func TestSkillsRepoPostgres_RestoreVersionRollsBackBaseWithLineage(t *testing.T)
 	defer cancel()
 
 	sk := createSkillWithBase(t, repo, ctx, "Rollback Target")
-	old, err := repo.CreateVersion(ctx, skillsProject, sk.ID, skills.VersionCreateInput{AuthorID: 1,
+	old, err := repo.CreateVersion(ctx, skillsProject, sk.ID, skills.VersionCreateInput{AuthorID: objectids.UserIDFromTestNumber(1),
 		Name: "v1.0", Instructions: "the good version", Tags: []string{"stable"},
 	})
 	if err != nil {
@@ -343,7 +344,7 @@ func TestSkillsRepoPostgres_RestoreVersionRollsBackBaseWithLineage(t *testing.T)
 	oldID := old.VersionDetails.ID
 
 	// Drift base away from the good version, the way ordinary editing would.
-	if _, err := repo.Update(ctx, skillsProject, sk.ID, skills.Skill{AuthorID: 1,
+	if _, err := repo.Update(ctx, skillsProject, sk.ID, skills.Skill{AuthorID: objectids.UserIDFromTestNumber(1),
 		Name: sk.Name, Description: sk.Description, Instructions: "a broken edit", Tags: []string{"broken"},
 	}); err != nil {
 		t.Fatalf("drift base: %v", err)
@@ -402,7 +403,7 @@ func TestSkillsRepoPostgres_SetDefaultVersionPersistsAndMarksExactlyOneVersion(t
 	defer cancel()
 
 	sk := createSkillWithBase(t, repo, ctx, "Default Pointer")
-	named, err := repo.CreateVersion(ctx, skillsProject, sk.ID, skills.VersionCreateInput{AuthorID: 1, Name: "v2", Instructions: "x"})
+	named, err := repo.CreateVersion(ctx, skillsProject, sk.ID, skills.VersionCreateInput{AuthorID: objectids.UserIDFromTestNumber(1), Name: "v2", Instructions: "x"})
 	if err != nil {
 		t.Fatalf("create version: %v", err)
 	}
@@ -460,7 +461,7 @@ func TestSkillsRepoPostgres_WorkerReadPathUnchangedByVersioning(t *testing.T) {
 	defer cancel()
 
 	sk := createSkillWithBase(t, repo, ctx, "Attached Skill")
-	named, err := repo.CreateVersion(ctx, skillsProject, sk.ID, skills.VersionCreateInput{AuthorID: 1,
+	named, err := repo.CreateVersion(ctx, skillsProject, sk.ID, skills.VersionCreateInput{AuthorID: objectids.UserIDFromTestNumber(1),
 		Name: "pinned", Instructions: "the pinned version's instructions",
 	})
 	if err != nil {
@@ -528,7 +529,7 @@ func TestSkillsRepoPostgres_GetResolvesVersionAuthorFromUserTable(t *testing.T) 
 	}
 
 	sk := createSkillWithBase(t, repo, ctx, "Authored")
-	if _, err := repo.CreateVersion(ctx, skillsProject, sk.ID, skills.VersionCreateInput{AuthorID: 1, Name: "v1"}); err != nil {
+	if _, err := repo.CreateVersion(ctx, skillsProject, sk.ID, skills.VersionCreateInput{AuthorID: objectids.UserIDFromTestNumber(1), Name: "v1"}); err != nil {
 		t.Fatalf("create version: %v", err)
 	}
 

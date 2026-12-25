@@ -10,6 +10,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	agentexecutionapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/agentexecution"
 )
 
@@ -117,7 +118,7 @@ func TestPostgresOrchestratorCapabilitiesRepository(t *testing.T) {
 	ctx := t.Context()
 
 	// 1. Stage 1 list without FolderRestrictions (proves real PG pgx OID 25 text encoding + skill_trust join).
-	entries, err := repo.ListActorVisibleCapabilities(ctx, pn(1), 11)
+	entries, err := repo.ListActorVisibleCapabilities(ctx, pn(1), objectids.UserIDFromTestNumber(11))
 	if err != nil {
 		t.Fatalf("ListActorVisibleCapabilities: %v", err)
 	}
@@ -149,37 +150,37 @@ func TestPostgresOrchestratorCapabilitiesRepository(t *testing.T) {
 
 	// 2. Stage 2 DescribeCapability across agent, pipeline, skill, toolkit, and missing/wrong-kind.
 	agentDesc, err := repo.DescribeCapability(ctx, agentexecutionapp.DescribeCapabilityRequest{
-		ProjectID: pn(1), ActorUserID: 11, Kind: "agent", ID: on(101),
+		ProjectID: pn(1), ActorUserID: objectids.UserIDFromTestNumber(11), Kind: "agent", ID: on(101),
 	})
 	if err != nil || agentDesc.Kind != "agent" || !strings.Contains(string(agentDesc.SpecJSON), `"api_key_ref"`) || strings.Contains(string(agentDesc.SpecJSON), "secret-default") {
 		t.Fatalf("unexpected agent DescribeCapability: out=%+v spec=%s err=%v", agentDesc, string(agentDesc.SpecJSON), err)
 	}
 	pipeDesc, err := repo.DescribeCapability(ctx, agentexecutionapp.DescribeCapabilityRequest{
-		ProjectID: pn(1), ActorUserID: 11, Kind: "pipeline", ID: on(102),
+		ProjectID: pn(1), ActorUserID: objectids.UserIDFromTestNumber(11), Kind: "pipeline", ID: on(102),
 	})
 	if err != nil || !strings.Contains(string(pipeDesc.SpecJSON), `"has_hitl":true`) {
 		t.Fatalf("unexpected pipeline DescribeCapability: out=%+v spec=%s err=%v", pipeDesc, string(pipeDesc.SpecJSON), err)
 	}
 	skillUntrusted, err := repo.DescribeCapability(ctx, agentexecutionapp.DescribeCapabilityRequest{
-		ProjectID: pn(1), ActorUserID: 11, Kind: "skill", ID: on(302),
+		ProjectID: pn(1), ActorUserID: objectids.UserIDFromTestNumber(11), Kind: "skill", ID: on(302),
 	})
 	if err != nil || skillUntrusted.Trust != "untrusted" {
 		t.Fatalf("expected untrusted foreign skill describe, got out=%+v err=%v", skillUntrusted, err)
 	}
 	skillTrusted, err := repo.DescribeCapability(ctx, agentexecutionapp.DescribeCapabilityRequest{
-		ProjectID: pn(1), ActorUserID: 11, Kind: "skill", ID: on(303),
+		ProjectID: pn(1), ActorUserID: objectids.UserIDFromTestNumber(11), Kind: "skill", ID: on(303),
 	})
 	if err != nil || skillTrusted.Trust != "trusted" {
 		t.Fatalf("expected trusted foreign skill describe, got out=%+v err=%v", skillTrusted, err)
 	}
 	toolkitDesc, err := repo.DescribeCapability(ctx, agentexecutionapp.DescribeCapabilityRequest{
-		ProjectID: pn(1), ActorUserID: 11, Kind: "toolkit", ID: on(401),
+		ProjectID: pn(1), ActorUserID: objectids.UserIDFromTestNumber(11), Kind: "toolkit", ID: on(401),
 	})
 	if err != nil || strings.Contains(string(toolkitDesc.SpecJSON), "redacted-test-credential") || !strings.Contains(string(toolkitDesc.SpecJSON), `"get_issue"`) {
 		t.Fatalf("unexpected toolkit DescribeCapability: spec=%s err=%v", string(toolkitDesc.SpecJSON), err)
 	}
 	if _, err := repo.DescribeCapability(ctx, agentexecutionapp.DescribeCapabilityRequest{
-		ProjectID: pn(1), ActorUserID: 11, Kind: "pipeline", ID: on(101),
+		ProjectID: pn(1), ActorUserID: objectids.UserIDFromTestNumber(11), Kind: "pipeline", ID: on(101),
 	}); !errors.Is(err, agentexecutionapp.ErrCapabilityNotFound) {
 		t.Fatalf("expected ErrCapabilityNotFound on kind mismatch, got %v", err)
 	}
@@ -187,7 +188,7 @@ func TestPostgresOrchestratorCapabilitiesRepository(t *testing.T) {
 	// 3. Stage 3 AdmitDelegatedLaunch in real PostgreSQL (FOR UPDATE + atomic used_child_spawns + exhaustion).
 	admitReq := agentexecutionapp.AdmitDelegatedLaunchRequest{
 		ProjectID:         pn(1),
-		ActorUserID:       11,
+		ActorUserID:       objectids.UserIDFromTestNumber(11),
 		ParentExecutionID: "exec-orch-it-1",
 		ParentGeneration:  1,
 		Kind:              "agent",
@@ -226,7 +227,7 @@ INSERT INTO p_00000000000000000000000000000001.folder_access_overrides (id, fold
 		t.Fatalf("seed folder restrictions: %v", err)
 	}
 
-	restrictedEntries, err := repo.ListActorVisibleCapabilities(ctx, pn(1), 11)
+	restrictedEntries, err := repo.ListActorVisibleCapabilities(ctx, pn(1), objectids.UserIDFromTestNumber(11))
 	if err != nil {
 		t.Fatalf("ListActorVisibleCapabilities with FolderRestrictions: %v", err)
 	}
@@ -236,11 +237,11 @@ INSERT INTO p_00000000000000000000000000000001.folder_access_overrides (id, fold
 		}
 	}
 	if _, err := repo.DescribeCapability(ctx, agentexecutionapp.DescribeCapabilityRequest{
-		ProjectID: pn(1), ActorUserID: 11, Kind: "skill", ID: on(301),
+		ProjectID: pn(1), ActorUserID: objectids.UserIDFromTestNumber(11), Kind: "skill", ID: on(301),
 	}); !errors.Is(err, agentexecutionapp.ErrCapabilityNotFound) {
 		t.Fatalf("expected ErrCapabilityNotFound for hidden skill 301, got %v", err)
 	}
-	unrestrictedEntries, err := repo.ListActorVisibleCapabilities(ctx, pn(1), 12)
+	unrestrictedEntries, err := repo.ListActorVisibleCapabilities(ctx, pn(1), objectids.UserIDFromTestNumber(12))
 	if err != nil {
 		t.Fatalf("ListActorVisibleCapabilities for unrestricted actor 12: %v", err)
 	}

@@ -21,7 +21,7 @@ type agentMemoryRecallStub struct {
 	// render, when set, is what the store recalls: rendered with the
 	// request's tag, as the repository does.
 	render []agentmemory.Candidate
-	names  map[int64]string
+	names  map[objectids.UserID]string
 }
 
 func (stub *agentMemoryRecallStub) ResolveAgentMemoryRecall(_ context.Context, request AgentMemoryRecallRequest) (AgentMemoryRecall, error) {
@@ -77,9 +77,9 @@ const memoryAgentVersion = `{"id":"00000000-0000-0000-0000-000000000041","applic
 func TestAgentMemoryRecallStampsTheEntriesIntoTheInput(t *testing.T) {
 	entries := []agentmemory.Candidate{
 		{ID: 7, Kind: agentmemory.KindFact, Content: "the team ships on Fridays"},
-		{ID: 42, Kind: agentmemory.KindPreference, Content: "Dana wants bullets", SubjectUserID: 11},
+		{ID: 42, Kind: agentmemory.KindPreference, Content: "Dana wants bullets", SubjectUserID: objectids.UserIDFromTestNumber(11)},
 	}
-	memory := &agentMemoryRecallStub{render: entries, names: map[int64]string{11: "Dana"}}
+	memory := &agentMemoryRecallStub{render: entries, names: map[objectids.UserID]string{objectids.UserIDFromTestNumber(11): "Dana"}}
 	service, admissions := agentMemoryStartService(t, memoryAgentVersion, memory)
 	if _, err := service.StartCurrentApplication(context.Background(), validCurrentApplicationStartRequest()); err != nil {
 		t.Fatal(err)
@@ -322,7 +322,7 @@ func TestContinuationRecallsTheAgentsNotesForThePausedInput(t *testing.T) {
 	memory := &agentMemoryRecallStub{render: []agentmemory.Candidate{{ID: 7, Kind: agentmemory.KindFact, Content: "ships on Fridays"}}}
 	service.WithAgentMemory(memory)
 	request := CurrentContinuationRequest{
-		ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: 11,
+		ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: objectids.UserIDFromTestNumber(11),
 		ConversationUUID:  "8bc66e50-46c4-4e2c-94ec-daec6c596ac0",
 		ResponseMessageID: "30e0913e-10d4-43db-b8d0-c7b79480935a",
 		ThreadID:          "thread-current-1", Action: "edit", Value: "delete only merged branches",

@@ -238,7 +238,7 @@ ORDER BY message.id`))
 func (h *heartbeatHarness) attachMandate() {
 	h.mandates.PutBinding("binding-1", objectids.ProjectIDFromTestNumber(1), objectids.ApplicationVersionIDFromTestNumber(42))
 	h.exec(tq(`UPDATE p_00000000000000000000000000000001.agent_heartbeat_settings SET mandate_id = '7d1f6a52-0c55-4d5e-9a3e-6f0b1c2d3e4f' WHERE application_id = '00000000-0000-0000-0000-000000000031'`))
-	h.mandates.PutMandate("7d1f6a52-0c55-4d5e-9a3e-6f0b1c2d3e4f", objectids.ProjectIDFromTestNumber(1), mandate.KindDelegatedBackground, "binding-1", 11)
+	h.mandates.PutMandate("7d1f6a52-0c55-4d5e-9a3e-6f0b1c2d3e4f", objectids.ProjectIDFromTestNumber(1), mandate.KindDelegatedBackground, "binding-1", objectids.UserIDFromTestNumber(11))
 }
 
 func TestAgentHeartbeat_NoOpWritesOnlyARow(t *testing.T) {
@@ -260,7 +260,7 @@ func TestAgentHeartbeat_NoOpWritesOnlyARow(t *testing.T) {
 	if !strings.Contains(request.User, "failed nightly build") || !strings.Contains(request.User, "Answer every open question") {
 		t.Fatalf("the digest lost its material: %s", request.User)
 	}
-	if !strings.HasPrefix(request.AttributionID, heartbeat.AttributionPrefix) || request.UserID != 11 {
+	if !strings.HasPrefix(request.AttributionID, heartbeat.AttributionPrefix) || request.UserID != objectids.UserIDFromTestNumber(11) {
 		t.Fatalf("triage request = %+v", request)
 	}
 	settings := h.settings()
@@ -319,11 +319,11 @@ func TestAgentHeartbeat_ActStartsAnUnattendedRunUnderTheOwnersMandate(t *testing
 		t.Fatalf("starts = %d", len(h.starter.requests))
 	}
 	request := h.starter.requests[0]
-	if !request.Heartbeat || request.ReleaseID == 0 || request.Unattended == nil || request.ActorUserID != 11 ||
+	if !request.Heartbeat || request.ReleaseID == 0 || request.Unattended == nil || request.ActorUserID != objectids.UserIDFromTestNumber(11) ||
 		request.ConversationUUID != *row.conversation || !strings.Contains(request.UserInput, "Read the build log") {
 		t.Fatalf("start request = %+v", request)
 	}
-	if h.starter.authority[0].SubjectUserID != 11 || h.starter.authority[0].MandateID == "" {
+	if h.starter.authority[0].SubjectUserID != objectids.UserIDFromTestNumber(11) || h.starter.authority[0].MandateID == "" {
 		t.Fatalf("authority = %+v", h.starter.authority[0])
 	}
 	if n := h.count(`
@@ -358,7 +358,7 @@ func TestAgentHeartbeat_MandateOfAnotherPersonDegrades(t *testing.T) {
 	h := newHeartbeatHarness(t, map[string]any{"mode": "heartbeat"}, true)
 	h.mandates.PutBinding("binding-1", objectids.ProjectIDFromTestNumber(1), objectids.ApplicationVersionIDFromTestNumber(42))
 	id := uuid.NewString()
-	h.mandates.PutMandate(id, objectids.ProjectIDFromTestNumber(1), mandate.KindDelegatedBackground, "binding-1", 99)
+	h.mandates.PutMandate(id, objectids.ProjectIDFromTestNumber(1), mandate.KindDelegatedBackground, "binding-1", objectids.UserIDFromTestNumber(99))
 	h.exec(tq(`UPDATE p_00000000000000000000000000000001.agent_heartbeat_settings SET mandate_id = $1::uuid`), id)
 	h.completer.answer = `{"decision":"act","reason":"r","message":"m"}`
 	h.scan()
@@ -479,7 +479,7 @@ VALUES ('maintenance', 'maintenance_enabled', 'true'::jsonb, now() AT TIME ZONE 
 		t.Fatalf("pass in maintenance = %+v", result)
 	}
 	h.exec(`DELETE FROM centry.platform_config`)
-	if err := h.store.SetProjectEnabled(t.Context(), objectids.ProjectIDFromTestNumber(1), 11, false); err != nil {
+	if err := h.store.SetProjectEnabled(t.Context(), objectids.ProjectIDFromTestNumber(1), objectids.UserIDFromTestNumber(11), false); err != nil {
 		t.Fatal(err)
 	}
 	h.scan()
@@ -513,7 +513,7 @@ VALUES ('00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-0000000
 	if len(h.completer.requests) != 1 {
 		t.Fatalf("a reviewed medium-tier agent did not wake: %+v", h.settings())
 	}
-	governance, err := h.store.HeartbeatGovernanceOf(t.Context(), objectids.ProjectIDFromTestNumber(1), objectids.ApplicationIDFromTestNumber(31), 11)
+	governance, err := h.store.HeartbeatGovernanceOf(t.Context(), objectids.ProjectIDFromTestNumber(1), objectids.ApplicationIDFromTestNumber(31), objectids.UserIDFromTestNumber(11))
 	if err != nil || governance.Tier != "medium" || governance.Personal {
 		t.Fatalf("governance = %+v, %v", governance, err)
 	}
@@ -526,18 +526,18 @@ func TestAgentHeartbeat_HistoryAndSettingsRoundTrip(t *testing.T) {
 	if err != nil || total != 1 || len(entries) != 1 || entries[0].Outcome != heartbeat.OutcomeNoOp {
 		t.Fatalf("history = %+v %d %v", entries, total, err)
 	}
-	saved, err := h.store.SaveHeartbeatSettings(t.Context(), objectids.ProjectIDFromTestNumber(1), objectids.ApplicationIDFromTestNumber(31), HeartbeatSettingsUpdate{Enabled: false, OwnerUserID: 11, ActorID: 11})
+	saved, err := h.store.SaveHeartbeatSettings(t.Context(), objectids.ProjectIDFromTestNumber(1), objectids.ApplicationIDFromTestNumber(31), HeartbeatSettingsUpdate{Enabled: false, OwnerUserID: objectids.UserIDFromTestNumber(11), ActorID: objectids.UserIDFromTestNumber(11)})
 	if err != nil || saved.Enabled {
 		t.Fatalf("disable = %+v %v", saved, err)
 	}
 	mandateID := uuid.NewString()
 	saved, err = h.store.SaveHeartbeatSettings(t.Context(), objectids.ProjectIDFromTestNumber(1), objectids.ApplicationIDFromTestNumber(31), HeartbeatSettingsUpdate{
-		Enabled: true, OwnerUserID: 11, MandateID: &mandateID, ActorID: 11,
+		Enabled: true, OwnerUserID: objectids.UserIDFromTestNumber(11), MandateID: &mandateID, ActorID: objectids.UserIDFromTestNumber(11),
 	})
 	if err != nil || !saved.Enabled || saved.MandateID == nil || *saved.MandateID != mandateID || saved.NextWakeAt.After(time.Now().Add(time.Minute)) {
 		t.Fatalf("enable = %+v %v", saved, err)
 	}
-	saved, err = h.store.SaveHeartbeatSettings(t.Context(), objectids.ProjectIDFromTestNumber(1), objectids.ApplicationIDFromTestNumber(31), HeartbeatSettingsUpdate{Enabled: true, OwnerUserID: 11, ClearMandate: true})
+	saved, err = h.store.SaveHeartbeatSettings(t.Context(), objectids.ProjectIDFromTestNumber(1), objectids.ApplicationIDFromTestNumber(31), HeartbeatSettingsUpdate{Enabled: true, OwnerUserID: objectids.UserIDFromTestNumber(11), ClearMandate: true})
 	if err != nil || saved.MandateID != nil {
 		t.Fatalf("clear mandate = %+v %v", saved, err)
 	}

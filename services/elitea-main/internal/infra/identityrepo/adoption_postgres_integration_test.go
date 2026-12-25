@@ -59,12 +59,12 @@ func TestFormPlaneFirstLoginAppliesTheSharedAdoptionRule(t *testing.T) {
 	// A legacy bare ref does not count as federated: still adoptable.
 	adopted, err := login(identity.ProvisioningPolicy{}, "legacy-form-login", "legacy@corp.com")
 	if err != nil || adopted.UserID != bareRow {
-		t.Fatalf("bare-ref row: result = %+v, err = %v, want adoption of %d", adopted, err, bareRow)
+		t.Fatalf("bare-ref row: result = %+v, err = %v, want adoption of %s", adopted, err, bareRow)
 	}
 
 	// With the setting on, the SCIM-provisioned row is adopted.
 	adopted, err = login(identity.ProvisioningPolicy{AdoptSCIMUsers: true}, "alice", "scim@corp.com")
 	if err != nil || adopted.UserID != scimRow {
-		t.Fatalf("SCIM row with adopt_scim_users on: result = %+v, err = %v, want adoption of %d", adopted, err, scimRow)
+		t.Fatalf("SCIM row with adopt_scim_users on: result = %+v, err = %v, want adoption of %s", adopted, err, scimRow)
 	}
 }

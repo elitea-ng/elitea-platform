@@ -92,8 +92,8 @@ func TestProject_SystemProjectUserName(t *testing.T) {
 	if len(queries.calls) != 1 {
 		t.Fatalf("membership queries = %d, want 1", len(queries.calls))
 	}
-	if queries.calls[0].UserID != 42 || queries.calls[0].ProjectID != pid(7) {
-		t.Errorf("membership asked for user %d project %s, want user 42 project 7",
+	if queries.calls[0].UserID != (objectids.UserIDFromTestNumber(42)) || queries.calls[0].ProjectID != pid(7) {
+		t.Errorf("membership asked for user %s project %s, want user 42 project 7",
 			queries.calls[0].UserID, queries.calls[0].ProjectID)
 	}
 }

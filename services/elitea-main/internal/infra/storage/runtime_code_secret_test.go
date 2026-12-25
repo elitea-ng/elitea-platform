@@ -30,7 +30,7 @@ func (p codeSecretPermissions) ResolvePermissions(_ context.Context, u auth.User
 	if mode != auth.PermissionModeDefault || project != objectids.ProjectIDFromTestNumber(9).String() {
 		return auth.PermissionResolution{}, errors.New("wrong permission scope")
 	}
-	actor, _ := strconv.ParseInt(u.UserID, 10, 64)
+	actor, _ := objectids.ParseUserID(u.UserID)
 	permissions := []string{}
 	if !p.deny {
 		permissions = []string{"configuration.secrets.secret.unsecret"}
@@ -40,7 +40,7 @@ func (p codeSecretPermissions) ResolvePermissions(_ context.Context, u auth.User
 
 type codeSecretScope struct{ err error }
 
-func (s codeSecretScope) PersonalProjectID(_ context.Context, actor int32) (objectids.ProjectID, error) {
+func (s codeSecretScope) PersonalProjectID(_ context.Context, actor objectids.UserID) (objectids.ProjectID, error) {
 	return objectids.ProjectIDFromTestNumber(uint64(actor) + 100), s.err
 }
 

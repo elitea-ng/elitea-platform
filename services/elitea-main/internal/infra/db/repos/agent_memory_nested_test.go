@@ -51,7 +51,7 @@ func (s *stubNestedBatchSource) deps() nestedMemoryTraversalDeps {
 			}
 			return out, nil
 		},
-		hiddenIDs: func(_ context.Context, _ objectids.ProjectID, _ int64, appIDs []objectids.ApplicationID) (map[objectids.ApplicationID]bool, error) {
+		hiddenIDs: func(_ context.Context, _ objectids.ProjectID, _ objectids.UserID, appIDs []objectids.ApplicationID) (map[objectids.ApplicationID]bool, error) {
 			out := map[objectids.ApplicationID]bool{}
 			for _, id := range appIDs {
 				if s.hidden[id] {
@@ -105,7 +105,7 @@ func TestResolveReachableNestedVersionEnforcesCompositionDepthProjectAndCycles(t
 
 	// Depth 1 direct child is reachable, uses 1 batched DB read, and returns [root, child].
 	source.batchCalls = 0
-	meta, chain, err := resolveReachableNestedVersion(ctx, source.deps(), objectids.ProjectIDFromTestNumber(7), 42, objectids.ApplicationIDFromTestNumber(10), rootInput, storage.AgentMemoryTarget{ApplicationID: objectids.ApplicationIDFromTestNumber(20), VersionID: objectids.ApplicationVersionIDFromTestNumber(200)}, 4)
+	meta, chain, err := resolveReachableNestedVersion(ctx, source.deps(), objectids.ProjectIDFromTestNumber(7), objectids.UserIDFromTestNumber(42), objectids.ApplicationIDFromTestNumber(10), rootInput, storage.AgentMemoryTarget{ApplicationID: objectids.ApplicationIDFromTestNumber(20), VersionID: objectids.ApplicationVersionIDFromTestNumber(200)}, 4)
 	if err != nil {
 		t.Fatalf("depth 1 reachable: %v", err)
 	}
@@ -123,7 +123,7 @@ func TestResolveReachableNestedVersionEnforcesCompositionDepthProjectAndCycles(t
 	// Depth 2 grandchild through pipeline intermediate hop: allowed as target (agent_type=="agent"),
 	// returns full ancestor chain [10, 40, 50] for risk-tier capping (FU353-02), and uses 2 batched reads (FU353-06).
 	source.batchCalls = 0
-	meta, chain, err = resolveReachableNestedVersion(ctx, source.deps(), objectids.ProjectIDFromTestNumber(7), 42, objectids.ApplicationIDFromTestNumber(10), rootInput, storage.AgentMemoryTarget{ApplicationID: objectids.ApplicationIDFromTestNumber(50), VersionID: objectids.ApplicationVersionIDFromTestNumber(500)}, 2)
+	meta, chain, err = resolveReachableNestedVersion(ctx, source.deps(), objectids.ProjectIDFromTestNumber(7), objectids.UserIDFromTestNumber(42), objectids.ApplicationIDFromTestNumber(10), rootInput, storage.AgentMemoryTarget{ApplicationID: objectids.ApplicationIDFromTestNumber(50), VersionID: objectids.ApplicationVersionIDFromTestNumber(500)}, 2)
 	if err != nil {
 		t.Fatalf("depth 2 via pipeline reachable: %v", err)
 	}
@@ -138,12 +138,12 @@ func TestResolveReachableNestedVersionEnforcesCompositionDepthProjectAndCycles(t
 	}
 
 	// FU353-03: resolving a pipeline as the memory target fails closed (must be agent_type == "agent").
-	if _, _, err := resolveReachableNestedVersion(ctx, source.deps(), objectids.ProjectIDFromTestNumber(7), 42, objectids.ApplicationIDFromTestNumber(10), rootInput, storage.AgentMemoryTarget{ApplicationID: objectids.ApplicationIDFromTestNumber(40), VersionID: objectids.ApplicationVersionIDFromTestNumber(400)}, 4); !errors.Is(err, storage.ErrContentUnauthorized) {
+	if _, _, err := resolveReachableNestedVersion(ctx, source.deps(), objectids.ProjectIDFromTestNumber(7), objectids.UserIDFromTestNumber(42), objectids.ApplicationIDFromTestNumber(10), rootInput, storage.AgentMemoryTarget{ApplicationID: objectids.ApplicationIDFromTestNumber(40), VersionID: objectids.ApplicationVersionIDFromTestNumber(400)}, 4); !errors.Is(err, storage.ErrContentUnauthorized) {
 		t.Fatalf("FU353-03 pipeline target: want ErrContentUnauthorized, got %v", err)
 	}
 
 	// Depth 2 past maxDepth=1 fails closed.
-	if _, _, err := resolveReachableNestedVersion(ctx, source.deps(), objectids.ProjectIDFromTestNumber(7), 42, objectids.ApplicationIDFromTestNumber(10), rootInput, storage.AgentMemoryTarget{ApplicationID: objectids.ApplicationIDFromTestNumber(30), VersionID: objectids.ApplicationVersionIDFromTestNumber(300)}, 1); !errors.Is(err, storage.ErrContentUnauthorized) {
+	if _, _, err := resolveReachableNestedVersion(ctx, source.deps(), objectids.ProjectIDFromTestNumber(7), objectids.UserIDFromTestNumber(42), objectids.ApplicationIDFromTestNumber(10), rootInput, storage.AgentMemoryTarget{ApplicationID: objectids.ApplicationIDFromTestNumber(30), VersionID: objectids.ApplicationVersionIDFromTestNumber(300)}, 1); !errors.Is(err, storage.ErrContentUnauthorized) {
 		t.Fatalf("depth 2 past maxDepth=1: want ErrContentUnauthorized, got %v", err)
 	}
 
@@ -153,7 +153,7 @@ func TestResolveReachableNestedVersionEnforcesCompositionDepthProjectAndCycles(t
 		{ApplicationID: objectids.ApplicationIDFromTestNumber(20), VersionID: objectids.ApplicationVersionIDFromTestNumber(201)},
 		{ApplicationID: objectids.ApplicationIDFromTestNumber(77), VersionID: objectids.ApplicationVersionIDFromTestNumber(777)},
 	} {
-		if _, _, err := resolveReachableNestedVersion(ctx, source.deps(), objectids.ProjectIDFromTestNumber(7), 42, objectids.ApplicationIDFromTestNumber(10), rootInput, target, 4); !errors.Is(err, storage.ErrContentUnauthorized) {
+		if _, _, err := resolveReachableNestedVersion(ctx, source.deps(), objectids.ProjectIDFromTestNumber(7), objectids.UserIDFromTestNumber(42), objectids.ApplicationIDFromTestNumber(10), rootInput, target, 4); !errors.Is(err, storage.ErrContentUnauthorized) {
 			t.Fatalf("target %+v: want ErrContentUnauthorized, got %v", target, err)
 		}
 	}
@@ -163,7 +163,7 @@ func TestResolveReachableNestedVersionEnforcesCompositionDepthProjectAndCycles(t
 		Application: []byte(`{"instructions":"be concise"}`),
 		Tools:       []byte(`[{"type":"application","project_id":"00000000-0000-0000-0000-000000000007","settings":{"application_id":"00000000-0000-0000-0000-000000000020","application_version_id":"00000000-0000-0000-0000-000000000200"}}]`),
 	}
-	if _, chain, err := resolveReachableNestedVersion(ctx, source.deps(), objectids.ProjectIDFromTestNumber(7), 42, objectids.ApplicationIDFromTestNumber(0), adhocInput, storage.AgentMemoryTarget{ApplicationID: objectids.ApplicationIDFromTestNumber(20), VersionID: objectids.ApplicationVersionIDFromTestNumber(200)}, 4); err != nil || !slices.Equal(chain, []objectids.ApplicationID{objectids.ApplicationIDFromTestNumber(20)}) {
+	if _, chain, err := resolveReachableNestedVersion(ctx, source.deps(), objectids.ProjectIDFromTestNumber(7), objectids.UserIDFromTestNumber(42), objectids.ApplicationIDFromTestNumber(0), adhocInput, storage.AgentMemoryTarget{ApplicationID: objectids.ApplicationIDFromTestNumber(20), VersionID: objectids.ApplicationVersionIDFromTestNumber(200)}, 4); err != nil || !slices.Equal(chain, []objectids.ApplicationID{objectids.ApplicationIDFromTestNumber(20)}) {
 		t.Fatalf("adhoc child reachable = %v, %v", chain, err)
 	}
 
@@ -182,7 +182,7 @@ func TestResolveReachableNestedVersionEnforcesCompositionDepthProjectAndCycles(t
 		Application: []byte(fmt.Sprintf(`{"id":"00000000-0000-0000-0000-000000001000","version_id":"00000000-0000-0000-0000-000000001000","version_details":{"tools":%s}}`, rawMany)),
 	}
 	overSource := &stubNestedBatchSource{projectID: objectids.ProjectIDFromTestNumber(7), nodes: manyNodes}
-	if _, _, err := resolveReachableNestedVersion(ctx, overSource.deps(), objectids.ProjectIDFromTestNumber(7), 42, objectids.ApplicationIDFromTestNumber(1000), overLimitInput, storage.AgentMemoryTarget{
+	if _, _, err := resolveReachableNestedVersion(ctx, overSource.deps(), objectids.ProjectIDFromTestNumber(7), objectids.UserIDFromTestNumber(42), objectids.ApplicationIDFromTestNumber(1000), overLimitInput, storage.AgentMemoryTarget{
 		ApplicationID: objectids.ApplicationIDFromTestNumber(maxNestedAgentMemoryVersions + 1), VersionID: objectids.ApplicationVersionIDFromTestNumber(maxNestedAgentMemoryVersions + 1),
 	}, 4); !errors.Is(err, storage.ErrContentUnauthorized) {
 		t.Fatalf("limit+1 target: want ErrContentUnauthorized, got %v", err)
@@ -211,7 +211,7 @@ func TestResolveReachableNestedVersionBlocksRetiredAndHiddenIntermediateHops(t *
 
 	// Retired intermediate hop blocks target without even reading hop 20's children.
 	retiredSrc := &stubNestedBatchSource{projectID: objectids.ProjectIDFromTestNumber(7), nodes: nodes, retired: map[objectids.ApplicationID]bool{objectids.ApplicationIDFromTestNumber(20): true}}
-	if _, _, err := resolveReachableNestedVersion(ctx, retiredSrc.deps(), objectids.ProjectIDFromTestNumber(7), 42, objectids.ApplicationIDFromTestNumber(10), rootInput, target, 4); !errors.Is(err, storage.ErrContentUnauthorized) {
+	if _, _, err := resolveReachableNestedVersion(ctx, retiredSrc.deps(), objectids.ProjectIDFromTestNumber(7), objectids.UserIDFromTestNumber(42), objectids.ApplicationIDFromTestNumber(10), rootInput, target, 4); !errors.Is(err, storage.ErrContentUnauthorized) {
 		t.Fatalf("retired intermediate hop: want ErrContentUnauthorized, got %v", err)
 	}
 	if retiredSrc.batchCalls != 0 {
@@ -220,7 +220,7 @@ func TestResolveReachableNestedVersionBlocksRetiredAndHiddenIntermediateHops(t *
 
 	// Hidden intermediate hop blocks target without reading hop 20's children.
 	hiddenSrc := &stubNestedBatchSource{projectID: objectids.ProjectIDFromTestNumber(7), nodes: nodes, hidden: map[objectids.ApplicationID]bool{objectids.ApplicationIDFromTestNumber(20): true}}
-	if _, _, err := resolveReachableNestedVersion(ctx, hiddenSrc.deps(), objectids.ProjectIDFromTestNumber(7), 42, objectids.ApplicationIDFromTestNumber(10), rootInput, target, 4); !errors.Is(err, storage.ErrContentUnauthorized) {
+	if _, _, err := resolveReachableNestedVersion(ctx, hiddenSrc.deps(), objectids.ProjectIDFromTestNumber(7), objectids.UserIDFromTestNumber(42), objectids.ApplicationIDFromTestNumber(10), rootInput, target, 4); !errors.Is(err, storage.ErrContentUnauthorized) {
 		t.Fatalf("hidden intermediate hop: want ErrContentUnauthorized, got %v", err)
 	}
 	if hiddenSrc.batchCalls != 0 {
@@ -321,11 +321,11 @@ func TestNestedApplicationChildrenCanonicalProjectIDParity(t *testing.T) {
 // FU353-07: strict actor_id parsing fails closed on malformed non-numeric ids.
 func TestParseStrictAgentMemoryActorID(t *testing.T) {
 	t.Parallel()
-	if id, ok, err := parseStrictAgentMemoryActorID("42"); err != nil || !ok || id != 42 {
-		t.Fatalf("valid actor = (%d, %v, %v)", id, ok, err)
+	if id, ok, err := parseStrictAgentMemoryActorID("42"); err != nil || !ok || id != objectids.UserIDFromTestNumber(42) {
+		t.Fatalf("valid actor = (%s, %v, %v)", id, ok, err)
 	}
-	if id, ok, err := parseStrictAgentMemoryActorID(""); err != nil || ok || id != 0 {
-		t.Fatalf("empty actor = (%d, %v, %v)", id, ok, err)
+	if id, ok, err := parseStrictAgentMemoryActorID(""); err != nil || ok || !id.IsZero() {
+		t.Fatalf("empty actor = (%s, %v, %v)", id, ok, err)
 	}
 	for _, bad := range []string{"0", "-1", "01", " 42 ", "svc-bot", "42abc", "99999999999999999999"} {
 		if _, _, err := parseStrictAgentMemoryActorID(bad); err == nil {
@@ -370,7 +370,7 @@ func TestDelegatedReasonPreservesProvenance(t *testing.T) {
 		t.Fatalf("empty root reasons = %v, want []", got)
 	}
 
-	delegated := buildAgentMemoryAuditEvent(objectids.ProjectIDFromTestNumber(1), "agent.memory.remembered", 0, objectids.ApplicationIDFromTestNumber(990189), 42, objectids.ApplicationIDFromTestNumber(990188), "active", "exec-1")
+	delegated := buildAgentMemoryAuditEvent(objectids.ProjectIDFromTestNumber(1), "agent.memory.remembered", objectids.UserID{}, objectids.ApplicationIDFromTestNumber(990189), 42, objectids.ApplicationIDFromTestNumber(990188), "active", "exec-1")
 	delegated.ID = "11111111-1111-4111-8111-111111111111"
 	delegated.Source = "elitea-main/test"
 	if err := delegated.Validate(); err != nil {
@@ -383,7 +383,7 @@ func TestDelegatedReasonPreservesProvenance(t *testing.T) {
 		t.Fatalf("delegated actor chain = %v, want [agent:<GUID>]", delegated.ActorChain)
 	}
 
-	rootEvent := buildAgentMemoryAuditEvent(objectids.ProjectIDFromTestNumber(1), "agent.memory.remembered", 0, objectids.ApplicationIDFromTestNumber(990188), 43, objectids.ApplicationIDFromTestNumber(0), "active", "exec-2")
+	rootEvent := buildAgentMemoryAuditEvent(objectids.ProjectIDFromTestNumber(1), "agent.memory.remembered", objectids.UserID{}, objectids.ApplicationIDFromTestNumber(990188), 43, objectids.ApplicationIDFromTestNumber(0), "active", "exec-2")
 	rootEvent.ID = "22222222-2222-4222-8222-222222222222"
 	rootEvent.Source = "elitea-main/test"
 	if err := rootEvent.Validate(); err != nil {
@@ -432,11 +432,11 @@ func TestDirectAgentMemoryTargetTypeAndReachabilityOpenAI(t *testing.T) {
 			{"type":"application","settings":{"application_id":"00000000-0000-0000-0000-000000000041","application_version_id":"00000000-0000-0000-0000-000000000401"}}
 		]}}`),
 	}
-	if _, chain, err := resolveReachableNestedVersion(ctx, source.deps(), objectids.ProjectIDFromTestNumber(7), 42, objectids.ApplicationIDFromTestNumber(10), rootInput, storage.AgentMemoryTarget{ApplicationID: objectids.ApplicationIDFromTestNumber(20), VersionID: objectids.ApplicationVersionIDFromTestNumber(200)}, 4); err != nil || !slices.Equal(chain, []objectids.ApplicationID{objectids.ApplicationIDFromTestNumber(10), objectids.ApplicationIDFromTestNumber(20)}) {
+	if _, chain, err := resolveReachableNestedVersion(ctx, source.deps(), objectids.ProjectIDFromTestNumber(7), objectids.UserIDFromTestNumber(42), objectids.ApplicationIDFromTestNumber(10), rootInput, storage.AgentMemoryTarget{ApplicationID: objectids.ApplicationIDFromTestNumber(20), VersionID: objectids.ApplicationVersionIDFromTestNumber(200)}, 4); err != nil || !slices.Equal(chain, []objectids.ApplicationID{objectids.ApplicationIDFromTestNumber(10), objectids.ApplicationIDFromTestNumber(20)}) {
 		t.Fatalf("stored openai direct agent target = (%v, %v), want [10 20], nil", chain, err)
 	}
 	for _, nonAgent := range []storage.AgentMemoryTarget{{ApplicationID: objectids.ApplicationIDFromTestNumber(40), VersionID: objectids.ApplicationVersionIDFromTestNumber(400)}, {ApplicationID: objectids.ApplicationIDFromTestNumber(41), VersionID: objectids.ApplicationVersionIDFromTestNumber(401)}} {
-		if _, _, err := resolveReachableNestedVersion(ctx, source.deps(), objectids.ProjectIDFromTestNumber(7), 42, objectids.ApplicationIDFromTestNumber(10), rootInput, nonAgent, 4); !errors.Is(err, storage.ErrContentUnauthorized) {
+		if _, _, err := resolveReachableNestedVersion(ctx, source.deps(), objectids.ProjectIDFromTestNumber(7), objectids.UserIDFromTestNumber(42), objectids.ApplicationIDFromTestNumber(10), rootInput, nonAgent, 4); !errors.Is(err, storage.ErrContentUnauthorized) {
 			t.Fatalf("non-direct target %+v: want ErrContentUnauthorized, got %v", nonAgent, err)
 		}
 	}

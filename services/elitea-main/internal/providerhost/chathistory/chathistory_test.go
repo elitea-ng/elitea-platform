@@ -149,7 +149,7 @@ func TestObserveRecordsTheQuestionOfAnAcceptedInvoke(t *testing.T) {
 	history := quietHistory(store)
 
 	serveInvoke(history, invokeRequest("chat-1", "00000000-0000-0000-0000-000000000042", askBody), material.Served{
-		ProjectID: objectids.ProjectIDFromTestNumber(7), UserID: 3, ToolkitName: "Wikis", ToolName: "ask",
+		ProjectID: objectids.ProjectIDFromTestNumber(7), UserID: objectids.UserIDFromTestNumber(3), ToolkitName: "Wikis", ToolName: "ask",
 		Request:  []byte(askBody),
 		Response: []byte(`{"invocation_id":"inv-1","status":"Started"}`),
 		Status:   http.StatusOK,
@@ -169,8 +169,8 @@ func TestObserveRecordsTheQuestionOfAnAcceptedInvoke(t *testing.T) {
 	if got.ChatKey != "chat-1" || got.ToolkitID != objectids.ToolkitIDFromTestNumber(42) {
 		t.Errorf("conversation = %q toolkit = %v, want chat-1 and 42", got.ChatKey, got.ToolkitID)
 	}
-	if got.ProjectID != objectids.ProjectIDFromTestNumber(7) || got.UserID != 3 {
-		t.Errorf("project = %v user = %d, want 7 and 3", got.ProjectID, got.UserID)
+	if got.ProjectID != objectids.ProjectIDFromTestNumber(7) || got.UserID != objectids.UserIDFromTestNumber(3) {
+		t.Errorf("project = %v user = %s, want 7 and 3", got.ProjectID, got.UserID)
 	}
 	if got.Capability != "ask" {
 		t.Errorf("capability = %q, want ask", got.Capability)
@@ -182,7 +182,7 @@ func TestObserveRecordsTheQuestionOfAnAcceptedInvoke(t *testing.T) {
 func TestObserveLabelsResearchByItsTool(t *testing.T) {
 	store := newRecordingStore()
 	serveInvoke(quietHistory(store), invokeRequest("chat-1", "00000000-0000-0000-0000-000000000042", askBody), material.Served{
-		ProjectID: objectids.ProjectIDFromTestNumber(7), UserID: 3, ToolkitName: "Wikis", ToolName: "deep_research",
+		ProjectID: objectids.ProjectIDFromTestNumber(7), UserID: objectids.UserIDFromTestNumber(3), ToolkitName: "Wikis", ToolName: "deep_research",
 		Request:  []byte(askBody),
 		Response: []byte(`{"invocation_id":"inv-9"}`),
 		Status:   http.StatusOK,
@@ -211,7 +211,7 @@ func TestWrapInvokeStripsTheDrawersHeadersBeforeTheHop(t *testing.T) {
 func TestObserveRecordsNothingWithoutAConversationKey(t *testing.T) {
 	store := newRecordingStore()
 	serveInvoke(quietHistory(store), invokeRequest("", "00000000-0000-0000-0000-000000000042", askBody), material.Served{
-		ProjectID: objectids.ProjectIDFromTestNumber(7), UserID: 3, ToolName: "ask",
+		ProjectID: objectids.ProjectIDFromTestNumber(7), UserID: objectids.UserIDFromTestNumber(3), ToolName: "ask",
 		Request:  []byte(askBody),
 		Response: []byte(`{"invocation_id":"inv-1"}`),
 		Status:   http.StatusOK,
@@ -224,19 +224,19 @@ func TestObserveRecordsNothingWithoutAConversationKey(t *testing.T) {
 func TestObserveRecordsNothingForARefusedOrUnfollowableInvoke(t *testing.T) {
 	for name, served := range map[string]material.Served{
 		"refused by the provider": {
-			ProjectID: objectids.ProjectIDFromTestNumber(7), UserID: 3, ToolName: "ask", Request: []byte(askBody),
+			ProjectID: objectids.ProjectIDFromTestNumber(7), UserID: objectids.UserIDFromTestNumber(3), ToolName: "ask", Request: []byte(askBody),
 			Response: []byte(`{"error":"nope"}`), Status: http.StatusBadRequest,
 		},
 		"accepted with no invocation id": {
-			ProjectID: objectids.ProjectIDFromTestNumber(7), UserID: 3, ToolName: "ask", Request: []byte(askBody),
+			ProjectID: objectids.ProjectIDFromTestNumber(7), UserID: objectids.UserIDFromTestNumber(3), ToolName: "ask", Request: []byte(askBody),
 			Response: []byte(`{"status":"Started"}`), Status: http.StatusOK,
 		},
 		"a body carrying no question": {
-			ProjectID: objectids.ProjectIDFromTestNumber(7), UserID: 3, ToolName: "ask", Request: []byte(`{"parameters":{}}`),
+			ProjectID: objectids.ProjectIDFromTestNumber(7), UserID: objectids.UserIDFromTestNumber(3), ToolName: "ask", Request: []byte(`{"parameters":{}}`),
 			Response: []byte(`{"invocation_id":"inv-1"}`), Status: http.StatusOK,
 		},
 		"a body too large to capture": {
-			ProjectID: objectids.ProjectIDFromTestNumber(7), UserID: 3, ToolName: "ask", Request: nil,
+			ProjectID: objectids.ProjectIDFromTestNumber(7), UserID: objectids.UserIDFromTestNumber(3), ToolName: "ask", Request: nil,
 			Response: []byte(`{"invocation_id":"inv-1"}`), Status: http.StatusOK,
 		},
 	} {
@@ -328,8 +328,8 @@ func TestPollRecordsTheAnswerOfATerminalPoll(t *testing.T) {
 	if answers[0].IsError {
 		t.Error("a completed answer was recorded as an error")
 	}
-	if answers[0].ProjectID != objectids.ProjectIDFromTestNumber(7) || answers[0].UserID != 3 {
-		t.Errorf("project = %v user = %d, want 7 and 3", answers[0].ProjectID, answers[0].UserID)
+	if answers[0].ProjectID != objectids.ProjectIDFromTestNumber(7) || answers[0].UserID != objectids.UserIDFromTestNumber(3) {
+		t.Errorf("project = %v user = %s, want 7 and 3", answers[0].ProjectID, answers[0].UserID)
 	}
 }
 
@@ -426,7 +426,7 @@ func TestARecordingFailureDoesNotChangeWhatTheCallerReceives(t *testing.T) {
 	history := quietHistory(store)
 
 	serveInvoke(history, invokeRequest("chat-1", "00000000-0000-0000-0000-000000000042", askBody), material.Served{
-		ProjectID: objectids.ProjectIDFromTestNumber(7), UserID: 3, ToolName: "ask",
+		ProjectID: objectids.ProjectIDFromTestNumber(7), UserID: objectids.UserIDFromTestNumber(3), ToolName: "ask",
 		Request: []byte(askBody), Response: []byte(`{"invocation_id":"inv-1"}`),
 		Status: http.StatusOK,
 	})
@@ -445,7 +445,7 @@ const investigateBody = `{"configuration":{"application_id":"00000000-0000-0000-
 
 func investigate(history *chathistory.History, toolkitName, toolName, toolkit, body string) http.Header {
 	return serveInvoke(history, invokeRequestFor(toolkitName, toolName, "ask-1", toolkit, body), material.Served{
-		ProjectID: objectids.ProjectIDFromTestNumber(7), UserID: 3, ToolkitName: toolkitName, ToolName: toolName,
+		ProjectID: objectids.ProjectIDFromTestNumber(7), UserID: objectids.UserIDFromTestNumber(3), ToolkitName: toolkitName, ToolName: toolName,
 		Request:  []byte(body),
 		Response: []byte(`{"invocation_id":"inv-7","status":"Started"}`),
 		Status:   http.StatusOK,
@@ -587,7 +587,7 @@ func TestAMistypedFieldDoesNotLoseTheQuestion(t *testing.T) {
 	store := newRecordingStore()
 	body := `{"configuration":{"application_id":"seven"},"parameters":{"question":"Still here?","llm_model":{"x":1}}}`
 	serveInvoke(quietHistory(store), invokeRequest("chat-1", "00000000-0000-0000-0000-000000000042", body), material.Served{
-		ProjectID: objectids.ProjectIDFromTestNumber(7), UserID: 3, ToolkitName: "Wikis", ToolName: "ask",
+		ProjectID: objectids.ProjectIDFromTestNumber(7), UserID: objectids.UserIDFromTestNumber(3), ToolkitName: "Wikis", ToolName: "ask",
 		Request: []byte(body), Response: []byte(`{"invocation_id":"inv-1"}`), Status: http.StatusOK,
 	})
 	questions, _ := store.recorded()

@@ -58,7 +58,7 @@ func continueService(t *testing.T, row Handoff) (*Service, *completeRepo, *audit
 
 func completeWith(next *Continue, takeBack bool) CompleteRequest {
 	return CompleteRequest{
-		ProjectID: objectids.ProjectIDFromTestNumber(1), HandoffID: continueHandoff, ActorUserID: 7, Epoch: 3, HandoffRef: workspacestore.RefHandoff1,
+		ProjectID: objectids.ProjectIDFromTestNumber(1), HandoffID: continueHandoff, ActorUserID: objectids.UserIDFromTestNumber(7), Epoch: 3, HandoffRef: workspacestore.RefHandoff1,
 		SHA: strings.Repeat("a", 40), AuditRoute: "/complete", TakeBackWhenDone: takeBack, Continue: next,
 	}
 }
@@ -75,7 +75,7 @@ func TestCompleteStoresTakeBackWhenDone(t *testing.T) {
 }
 
 func TestCompleteWithContinueStartsTheCloudTurn(t *testing.T) {
-	running := Handoff{ProjectID: objectids.ProjectIDFromTestNumber(1), ConversationUUID: forgeThread, OwnerUserID: 7,
+	running := Handoff{ProjectID: objectids.ProjectIDFromTestNumber(1), ConversationUUID: forgeThread, OwnerUserID: objectids.UserIDFromTestNumber(7),
 		State: workspacestore.StateCloudRunning, Epoch: 4, TakeBackWhenDone: true}
 	service, repo, recorder, events := continueService(t, running)
 	// Without a starter, nothing changes.

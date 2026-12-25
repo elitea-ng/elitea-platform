@@ -31,7 +31,7 @@ func TestAuthnRefusalsBecomeRegisteredSignals(t *testing.T) {
 	suspended, ok := DeriveAccessRefusalSignal(accesssignal.Refusal{
 		Kind: accesssignal.KindAuthnFailed, Reason: "account_suspended", UserID: 42, AccountIdentifier: "ignored@example.test",
 	})
-	if !ok || suspended.Actor != (InputActor{Type: "user", UserID: 42, Role: "subject"}) ||
+	if !ok || suspended.Actor != (InputActor{Type: "user", UserID: objectids.UserIDFromTestNumber(42), Role: "subject"}) ||
 		suspended.AccountIdentifier != "" || suspended.AccountIsTarget {
 		t.Fatalf("an account that acted = %+v", suspended)
 	}
@@ -122,7 +122,7 @@ func TestAFloodNamingOnePersonIsAggregatedAndNeverNamesThemTheActor(t *testing.T
 		t.Fatalf("stored %d entries for %d signals, want 2 for 1000", len(failures), weightOf(failures))
 	}
 	for _, in := range failures {
-		if in.Actor.Type != "unknown" || in.Actor.UserID != 0 || !in.AccountIsTarget ||
+		if in.Actor.Type != "unknown" || !in.Actor.UserID.IsZero() || !in.AccountIsTarget ||
 			in.AccountIdentifier != "victim@example.test" || in.ClientKey != "203.0.113.7" {
 			t.Fatalf("entry = %+v, want an unknown actor, the person as affected account and the client key", in)
 		}
@@ -137,7 +137,7 @@ func TestAccountIsTargetIsRefusedBesideAnotherTarget(t *testing.T) {
 	if err := checkInputShape(in); err != nil {
 		t.Fatalf("an account target is refused: %v", err)
 	}
-	in.TargetUserID = 5
+	in.TargetUserID = objectids.UserIDFromTestNumber(5)
 	if err := checkInputShape(in); err == nil {
 		t.Fatal("an account target beside a target user id was accepted")
 	}

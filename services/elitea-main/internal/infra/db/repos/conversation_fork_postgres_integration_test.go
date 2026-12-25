@@ -125,7 +125,7 @@ type forkFixture struct {
 func newForkFixture(t *testing.T) *forkFixture {
 	t.Helper()
 	pool := newMigratedPostgresIntegrationPool(t)
-	grantPinMembership(t, pool, 1, 7, 8, 9)
+	grantPinMembership(t, pool, 1, objectids.UserIDFromTestNumber(7), objectids.UserIDFromTestNumber(8), objectids.UserIDFromTestNumber(9))
 	repo := NewConversationsRepo(pool)
 	f := &forkFixture{pool: pool, repo: repo,
 		objects:     &forkObjects{objects: map[string][]byte{}},

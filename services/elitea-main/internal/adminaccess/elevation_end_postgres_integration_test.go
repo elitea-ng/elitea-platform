@@ -279,7 +279,7 @@ func formSessionAt(t *testing.T, pool *pgxpool.Pool, userID objectids.UserID, at
 	var ref int64
 	if err := pool.QueryRow(t.Context(), `
 INSERT INTO elitea_auth.form_sessions (id_hash, record, expires_at)
-VALUES ($1, convert_to(json_build_object('schema_version', 1, 'done', true, 'user_id', $2::bigint)::text, 'UTF8'),
+VALUES ($1, convert_to(json_build_object('schema_version', 1, 'done', true, 'user_id', $2::uuid)::text, 'UTF8'),
         $3::timestamptz + interval '1 day')
 RETURNING ref`, authsession.IDHash(id), userID, at).Scan(&ref); err != nil {
 		t.Fatalf("seed a Form session: %v", err)

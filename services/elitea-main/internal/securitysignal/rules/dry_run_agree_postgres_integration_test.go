@@ -17,6 +17,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal/rules"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal/signaltest"
@@ -58,7 +59,7 @@ func uncoalescedFixture(t *testing.T, c *clock) rulesFixture {
 }
 
 // runOf is an uncoalesced signal of user in one run.
-func runOf(user int64, run string) securitysignal.Input {
+func runOf(user objectids.UserID, run string) securitysignal.Input {
 	in := attack(run, detectorMedium)
 	in.EventID = uuid.NewString()
 	in.Type = uncoalesced
@@ -85,14 +86,14 @@ func TestADryRunFindsTheLiveFiresAndWritesNothing(t *testing.T) {
 	c := newClock(nine)
 	f := uncoalescedFixture(t, c)
 	ctx := context.Background()
-	for user := int64(11); user <= 14; user++ {
+	for user := objectids.UserIDFromTestNumber(11); user <= 14; user++ {
 		for _, run := range []string{"a", "b", "c"} {
 			ingest(t, f.pool, f.replica, runOf(user, run))
 		}
 	}
 	// A fifth person in two runs only: no fire.
-	ingest(t, f.pool, f.replica, runOf(15, "a"))
-	ingest(t, f.pool, f.replica, runOf(15, "b"))
+	ingest(t, f.pool, f.replica, runOf(objectids.UserIDFromTestNumber(15), "a"))
+	ingest(t, f.pool, f.replica, runOf(objectids.UserIDFromTestNumber(15), "b"))
 	live := derivedSignals(t, f.pool, fixtureRunBurst)
 	if len(live) != 4 {
 		t.Fatalf("%d live fires, want 4", len(live))

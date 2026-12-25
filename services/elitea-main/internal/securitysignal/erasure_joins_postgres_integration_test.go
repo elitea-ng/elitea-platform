@@ -27,6 +27,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/egressaudit"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/runevidence"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/repos"
@@ -83,7 +84,7 @@ func pageDays(t *testing.T, row string) int {
 	return n
 }
 
-func resolving(t *testing.T, pool *pgxpool.Pool, signalID, person int64) []string {
+func resolving(t *testing.T, pool *pgxpool.Pool, signalID int64, person objectids.UserID) []string {
 	t.Helper()
 	var stores []string
 	for _, join := range signalJoins {
@@ -92,7 +93,7 @@ func resolving(t *testing.T, pool *pgxpool.Pool, signalID, person int64) []strin
 			t.Fatalf("%s: %v", join.store, err)
 		}
 		for rows.Next() {
-			var id *int64
+			var id *objectids.UserID
 			if err := rows.Scan(&id); err != nil {
 				t.Fatal(err)
 			}

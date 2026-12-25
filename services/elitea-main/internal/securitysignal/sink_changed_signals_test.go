@@ -23,7 +23,7 @@ func TestSinkChangedSignalsNameTheExcerptProject(t *testing.T) {
 	}
 	securityaudit.MarkSinkWidened(&e, SinkChangeExcerptEnabled)
 	got := DeriveSinkChangedSignals(e)
-	if len(got) != 1 || got[0].Type != TypeSinkChanged || got[0].ProjectID != objectids.ProjectIDFromTestNumber(uint64(7)) || got[0].Actor.UserID != 41 {
+	if len(got) != 1 || got[0].Type != TypeSinkChanged || got[0].ProjectID != objectids.ProjectIDFromTestNumber(uint64(7)) || got[0].Actor.UserID != objectids.UserIDFromTestNumber(41) {
 		t.Fatalf("signals = %+v", got)
 	}
 	for _, want := range []string{LabelChange + SinkChangeExcerptEnabled, LabelProject + testProjectGUID(7).String(), LabelResource + "security_signal_project_content:" + testProjectGUID(7).String()} {

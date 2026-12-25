@@ -18,7 +18,7 @@ import (
 
 type definitionMaterializerFunc func(context.Context, objectids.ProjectID, int32, objectids.ApplicationID, objectids.ApplicationVersionID, json.RawMessage) (json.RawMessage, error)
 
-func (function definitionMaterializerFunc) MaterializeCurrentApplicationVersion(ctx context.Context, projectID objectids.ProjectID, actorID int32, applicationID objectids.ApplicationID, versionID objectids.ApplicationVersionID, frozen json.RawMessage) (json.RawMessage, error) {
+func (function definitionMaterializerFunc) MaterializeCurrentApplicationVersion(ctx context.Context, projectID objectids.ProjectID, actorID objectids.UserID, applicationID objectids.ApplicationID, versionID objectids.ApplicationVersionID, frozen json.RawMessage) (json.RawMessage, error) {
 	return function(ctx, projectID, actorID, applicationID, versionID, frozen)
 }
 

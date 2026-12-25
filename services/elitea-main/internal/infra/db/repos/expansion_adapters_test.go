@@ -176,7 +176,7 @@ func TestCurrentExpansionScopeUsesInjectedPublicAndCurrentPersonalResolution(t *
 	if err != nil || publicProjectID != objectids.ProjectIDFromTestNumber(41) {
 		t.Fatalf("public project=%s err=%v", publicProjectID, err)
 	}
-	personalProjectID, err := repository.PersonalProjectID(context.Background(), 100)
+	personalProjectID, err := repository.PersonalProjectID(context.Background(), objectids.UserIDFromTestNumber(100))
 	if err != nil || personalProjectID != objectids.ProjectIDFromTestNumber(73) {
 		t.Fatalf("personal project=%s err=%v", personalProjectID, err)
 	}
@@ -189,15 +189,15 @@ func TestCurrentExpansionScopeAbsenceFailureAndCancellation(t *testing.T) {
 	tests := []struct {
 		name      string
 		ctx       context.Context
-		userID    int32
+		userID    objectids.UserID
 		projectID objectids.ProjectID
 		queryErr  error
 		want      error
 	}{
-		{name: "missing", ctx: context.Background(), userID: 100, queryErr: pgx.ErrNoRows, want: ErrCurrentPersonalProjectNotFound},
-		{name: "invalid user", ctx: context.Background(), userID: 0, want: configurationapp.ErrInvalidCurrentExpansion},
-		{name: "invalid row", ctx: context.Background(), userID: 100, projectID: objectids.ProjectID{}, want: errors.New("invalid row")},
-		{name: "query cancellation", ctx: context.Background(), userID: 100, queryErr: context.DeadlineExceeded, want: context.DeadlineExceeded},
+		{name: "missing", ctx: context.Background(), userID: objectids.UserIDFromTestNumber(100), queryErr: pgx.ErrNoRows, want: ErrCurrentPersonalProjectNotFound},
+		{name: "invalid user", ctx: context.Background(), userID: objectids.UserID{}, want: configurationapp.ErrInvalidCurrentExpansion},
+		{name: "invalid row", ctx: context.Background(), userID: objectids.UserIDFromTestNumber(100), projectID: objectids.ProjectID{}, want: errors.New("invalid row")},
+		{name: "query cancellation", ctx: context.Background(), userID: objectids.UserIDFromTestNumber(100), queryErr: context.DeadlineExceeded, want: context.DeadlineExceeded},
 	}
 
 	for _, test := range tests {
@@ -232,7 +232,7 @@ func TestCurrentExpansionScopeAbsenceFailureAndCancellation(t *testing.T) {
 	if _, err := repository.PublicProjectID(ctx); !errors.Is(err, context.Canceled) {
 		t.Fatalf("public cancellation error=%v", err)
 	}
-	if _, err := repository.PersonalProjectID(ctx, 100); !errors.Is(err, context.Canceled) {
+	if _, err := repository.PersonalProjectID(ctx, objectids.UserIDFromTestNumber(100)); !errors.Is(err, context.Canceled) {
 		t.Fatalf("personal cancellation error=%v", err)
 	}
 }

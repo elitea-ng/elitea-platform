@@ -17,6 +17,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	platformmigrations "github.com/elitea-ng/elitea-platform/services/elitea-main/migrations"
 )
 
@@ -184,7 +185,7 @@ func TestAnErasedV1RowIsReportedAsErasedAndTheChainContinues(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	result, err := ErasePerson(ctx, tx, 7, "ana@example.com")
+	result, err := ErasePerson(ctx, tx, objectids.UserIDFromTestNumber(7), "ana@example.com")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -247,7 +248,7 @@ func TestAForgedHashOfTheErasedRowBreaksAtTheNextRow(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := ErasePerson(ctx, tx, 7, "ana@example.com"); err != nil {
+	if _, err := ErasePerson(ctx, tx, objectids.UserIDFromTestNumber(7), "ana@example.com"); err != nil {
 		t.Fatal(err)
 	}
 	if err := tx.Commit(ctx); err != nil {
@@ -281,7 +282,7 @@ RETURNING id`).Scan(&hold); err != nil {
 			t.Fatal(err)
 		}
 		defer func() { _ = tx.Rollback(ctx) }()
-		result, err := ErasePerson(ctx, tx, 7, "ana@example.com")
+		result, err := ErasePerson(ctx, tx, objectids.UserIDFromTestNumber(7), "ana@example.com")
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -296,7 +297,7 @@ RETURNING id`).Scan(&hold); err != nil {
 			t.Fatal(err)
 		}
 		defer func() { _ = tx.Rollback(ctx) }()
-		n, err := FinishErasure(ctx, tx, 7)
+		n, err := FinishErasure(ctx, tx, objectids.UserIDFromTestNumber(7))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -424,7 +425,7 @@ func TestTheErasureMatchesWholeAddressesOnly(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	result, err := ErasePeople(ctx, tx, []Person{{UserID: 7, Email: "al@x.io"}})
+	result, err := ErasePeople(ctx, tx, []Person{{UserID: objectids.UserIDFromTestNumber(7), Email: "al@x.io"}})
 	if err != nil {
 		t.Fatal(err)
 	}

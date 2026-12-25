@@ -51,7 +51,7 @@ func freezeWithPolicy(
 	encoded, err := service.FreezeCurrentApplicationVersion(
 		context.Background(),
 		CurrentApplicationVersionFreezeRequest{
-			ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: 11,
+			ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: objectids.UserIDFromTestNumber(11),
 			VersionDetails: json.RawMessage(versionDetails),
 		},
 	)
@@ -151,7 +151,7 @@ func TestFreezeFailsWhenThePolicyCannotBeRead(t *testing.T) {
 	_, err = service.FreezeCurrentApplicationVersion(
 		context.Background(),
 		CurrentApplicationVersionFreezeRequest{
-			ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: 11,
+			ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: objectids.UserIDFromTestNumber(11),
 			VersionDetails: json.RawMessage(twoToolkitVersion),
 		},
 	)

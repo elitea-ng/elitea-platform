@@ -27,8 +27,8 @@ import (
 
 const (
 	tTenant      = int64(42)
-	tUser        = int64(7)
-	tApprover    = int64(9)
+	
+	
 	tRevision    = "2026-10-r1"
 	tExecution   = "execution-1"
 	tGeneration  = uint64(3)
@@ -48,6 +48,10 @@ const (
 	tInvocation  = "0192f0aa-0000-7000-8000-0000000000f1"
 	tInvocation2 = "0192f0aa-0000-7000-8000-0000000000f2"
 )
+
+var tApprover = objectids.UserIDFromTestNumber(9)
+
+var tUser = objectids.UserIDFromTestNumber(7)
 
 var (
 	tPolicyDigest  = [32]byte{0xaa}
@@ -106,7 +110,7 @@ func newWorld() *world {
 			SubjectObjectID: "oid-7", AgentBindingID: tBinding, Audiences: []string{"api://middle"}, ExpiresAt: expires,
 			State: mandate.StateActive, RevocationEpoch: 1,
 		}}},
-		resolver:  &fakeResolver{perms: map[int64][]string{tUser: credentialgrant.Permissions(), tApprover: credentialgrant.Permissions()}},
+		resolver:  &fakeResolver{perms: map[objectids.UserID][]string{tUser: credentialgrant.Permissions(), tApprover: credentialgrant.Permissions()}},
 		secrets:   &fakeSecretStore{value: []byte(`{"api_token":"` + tSecretValue + `","unused":"drop-me"}`)},
 		store:     newMemStore(),
 		sessions:  &fakeSessions{},
@@ -118,7 +122,7 @@ func newWorld() *world {
 		}},
 		context: securitycontext.Context{
 			PolicyRevisionID: tRevision, PolicyDigest: runtimedomain.Digest(tPolicyDigest), TenantProjectID: objectids.V4FromTestNumber[objectids.ProjectID](uint64(tTenant)),
-			SubjectPrincipalRef: strconv.FormatInt(tUser, 10), AgentBindingID: tBinding, AgentBindingEpoch: 2,
+			SubjectPrincipalRef: tUser.String(), AgentBindingID: tBinding, AgentBindingEpoch: 2,
 			MandateID: tMandate, MandateEpoch: 5,
 			Caller: securitycontext.Caller{AuthenticationSource: "session"}, DefinitionDigest: runtimedomain.Digest(tDefinition),
 			ActorChain: []securitycontext.ActorLink{{Kind: "user", Ref: "7"}}, IssuedAt: tNow,
@@ -137,7 +141,7 @@ func (w *world) withMandate(kind mandate.Kind) *world {
 	m := mandate.Mandate{
 		ID: tMandate, TenantProjectID: objectids.V4FromTestNumber[objectids.ProjectID](uint64(tTenant)), Kind: kind, AgentBindingID: tBinding, OperationScopes: []string{tOperation},
 		NotBefore: tNow.Add(-time.Hour), ExpiresAt: tNow.Add(time.Hour), State: mandate.StateActive, RevocationEpoch: 5,
-		ApprovedBy: strconv.FormatInt(tApprover, 10),
+		ApprovedBy: tApprover.String(),
 	}
 	if kind == mandate.KindDelegatedBackground {
 		user := tUser
@@ -278,10 +282,10 @@ func (f *fakeDelegations) Delegation(_ context.Context, id string) (mandate.Dele
 	return d, nil
 }
 
-type fakeResolver struct{ perms map[int64][]string }
+type fakeResolver struct{ perms map[objectids.UserID][]string }
 
 func (f *fakeResolver) ResolvePermissions(_ context.Context, user auth.User, _ string, _ string) (auth.PermissionResolution, error) {
-	id, _ := strconv.ParseInt(user.UserID, 10, 64)
+	id, _ := objectids.ParseUserID(user.UserID)
 	perms, ok := f.perms[id]
 	if !ok {
 		return auth.PermissionResolution{}, auth.ErrPermissionDenied
@@ -291,7 +295,7 @@ func (f *fakeResolver) ResolvePermissions(_ context.Context, user auth.User, _ s
 
 type allowEntities struct{}
 
-func (allowEntities) AgentAccessible(context.Context, int64, objectids.ProjectID, objectids.ApplicationID) (bool, error) {
+func (allowEntities) AgentAccessible(context.Context, objectids.UserID, objectids.ProjectID, objectids.ApplicationID) (bool, error) {
 	return true, nil
 }
 

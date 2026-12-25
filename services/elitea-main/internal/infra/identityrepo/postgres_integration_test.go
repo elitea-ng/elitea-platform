@@ -91,7 +91,7 @@ WHERE ur.user_id = $1 AND role.mode = 'administration' AND role.name = 'super_ad
 			t.Fatal(err)
 		}
 		if repeated.UserID != result.UserID {
-			t.Fatalf("repeated user = %d, want %d", repeated.UserID, result.UserID)
+			t.Fatalf("repeated user = %s, want %s", repeated.UserID, result.UserID)
 		}
 		assertUser(t, ctx, pool, result.UserID, "initial-admin@example.test", "Preserved", true, false)
 		assertProjectRoles(t, ctx, pool, result.UserID, objectids.ProjectIDFromTestNumber(7), []string{"public_admin", "viewer"})
@@ -120,7 +120,7 @@ SELECT $1, id FROM public.auth_core__role WHERE name = 'viewer' AND mode = 'defa
 			t.Fatal(err)
 		}
 		if result.UserID != userID {
-			t.Fatalf("user = %d, want existing %d", result.UserID, userID)
+			t.Fatalf("user = %s, want existing %s", result.UserID, userID)
 		}
 		assertUser(t, ctx, pool, userID, "existing@example.com", "Existing Name", true, false)
 		assertCount(t, ctx, pool, 1, `SELECT count(*) FROM public.auth_core__user_provider WHERE user_id = $1 AND provider_ref = 'Existing-Ref'`, userID)
@@ -155,7 +155,7 @@ WHERE ur.user_id = $1 AND role.mode = 'administration' AND role.name = 'super_ad
 			t.Fatal(err)
 		}
 		if result.UserID != mappedID {
-			t.Fatalf("user = %d, want mapped %d", result.UserID, mappedID)
+			t.Fatalf("user = %s, want mapped %s", result.UserID, mappedID)
 		}
 		assertUser(t, ctx, pool, mappedID, "mapped@example.com", "Keep Me", true, false)
 		assertUser(t, ctx, pool, emailCollisionID, "collision@example.com", "Other User", false, false)
@@ -190,7 +190,7 @@ WHERE name = 'viewer' AND mode = 'administration'`, userID)
 			t.Fatal(err)
 		}
 		if result.UserID != userID {
-			t.Fatalf("user = %d, want %d", result.UserID, userID)
+			t.Fatalf("user = %s, want %s", result.UserID, userID)
 		}
 		assertCount(t, ctx, pool, 1, `
 SELECT count(*)
@@ -315,7 +315,7 @@ WHERE ur.user_id = $1 AND role.mode = 'administration' AND role.name = 'super_ad
 				userID = result.UserID
 			}
 			if result.UserID != userID {
-				t.Errorf("user = %d, want converged %d", result.UserID, userID)
+				t.Errorf("user = %s, want converged %s", result.UserID, userID)
 			}
 		}
 		if resultCount != callers {
@@ -375,7 +375,7 @@ WHERE ur.user_id = $1 AND role.mode = 'administration' AND role.name = 'super_ad
 				userID = result.UserID
 			}
 			if result.UserID != userID {
-				t.Errorf("user = %d, want converged %d", result.UserID, userID)
+				t.Errorf("user = %s, want converged %s", result.UserID, userID)
 			}
 		}
 		if resultCount != callers {

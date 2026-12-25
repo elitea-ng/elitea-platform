@@ -139,15 +139,15 @@ func TestInternalSkillFileReadRoute_AuthzMatrixAndManifestVerification(t *testin
 		if projectID != skillTestProject7 {
 			// Actor in project 8 has no access in project 7, or foreign actor in project 7 denied.
 			if projectID == skillTestProject8 && user.UserID == "88" {
-				return auth.PermissionResolution{UserID: 88, Permissions: []string{"models.applications.skills.details"}}, nil
+				return auth.PermissionResolution{UserID: objectids.UserIDFromTestNumber(88), Permissions: []string{"models.applications.skills.details"}}, nil
 			}
 			return auth.PermissionResolution{}, nil
 		}
 		switch user.UserID {
 		case "11", "12":
-			return auth.PermissionResolution{UserID: 11, Permissions: []string{"models.applications.skills.details"}}, nil
+			return auth.PermissionResolution{UserID: objectids.UserIDFromTestNumber(11), Permissions: []string{"models.applications.skills.details"}}, nil
 		case "13":
-			return auth.PermissionResolution{UserID: 13, Permissions: []string{"models.chat.conversations.list"}}, nil
+			return auth.PermissionResolution{UserID: objectids.UserIDFromTestNumber(13), Permissions: []string{"models.chat.conversations.list"}}, nil
 		default:
 			return auth.PermissionResolution{}, nil
 		}

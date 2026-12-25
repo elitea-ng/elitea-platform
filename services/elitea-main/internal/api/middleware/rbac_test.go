@@ -189,7 +189,7 @@ func TestRequireResolvedPermissionsUsesDatabaseResolutionAndPropagatesOwner(t *t
 		}
 		ownerID, ok := user.OwningUserID()
 		if !ok || ownerID != objectids.UserIDFromTestNumber(42) {
-			t.Fatalf("resolved owner = (%d, %v), want (42, true)", ownerID, ok)
+			t.Fatalf("resolved owner = (%s, %v), want (42, true)", ownerID, ok)
 		}
 		w.WriteHeader(http.StatusNoContent)
 	})

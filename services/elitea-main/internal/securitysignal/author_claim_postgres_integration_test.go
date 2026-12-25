@@ -47,7 +47,7 @@ func groupOfAttachment(t *testing.T, pool *pgxpool.Pool, projectID, attachmentID
 // claimWire is a gateway prompt-attack signal of user, as the gateway
 // publishes it: a self-supplied jailbreak when claim, else an injection
 // with the reader affected.
-func claimWire(t *testing.T, user int64, record string, claim bool) Input {
+func claimWire(t *testing.T, user objectids.UserID, record string, claim bool) Input {
 	t.Helper()
 	w := map[string]any{
 		"v": 1, "event_id": uuid.NewString(), "disposition": "blocked", "confidence": "medium",
@@ -79,7 +79,7 @@ func claimWire(t *testing.T, user int64, record string, claim bool) Input {
 // skillClaimWire is claimWire for an untrusted skill version: the record
 // is the decimal skill_version id in the run's project, where the snapshot
 // was read (project_skills.go).
-func skillClaimWire(t *testing.T, user int64, record string) Input {
+func skillClaimWire(t *testing.T, user objectids.UserID, record string) Input {
 	t.Helper()
 	w := map[string]any{
 		"v": 1, "event_id": uuid.NewString(), "disposition": "blocked", "confidence": "medium",
@@ -277,7 +277,7 @@ func TestARedeliveredRefusalIsCountedOnce(t *testing.T) {
 
 // surrogateOrIssue is the person's surrogate, issuing it when the test has
 // not stored a signal of theirs yet.
-func surrogateOrIssue(t *testing.T, pool *pgxpool.Pool, userID int64) string {
+func surrogateOrIssue(t *testing.T, pool *pgxpool.Pool, userID objectids.UserID) string {
 	t.Helper()
 	var s string
 	if err := pgx.BeginFunc(context.Background(), pool, func(tx pgx.Tx) error {

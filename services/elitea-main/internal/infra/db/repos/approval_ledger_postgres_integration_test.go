@@ -20,6 +20,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	agentexecutionapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/agentexecution"
 	outputapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/output"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth/userref"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/db/sqlcgen"
 	domain "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/executioninterrupt"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/tenant"
@@ -32,7 +33,7 @@ const ledgerSecretArgument = "Disk full"
 
 type approvalLedgerRow struct {
 	Path, Phase, Outcome, Action, ActorKind string
-	ActorUserID                             *int64
+	ActorUserID                             *objectids.UserID
 	InterruptID, ToolName, ToolkitName      string
 	Digest, Reason, AuditEventID, Origin    string
 }
@@ -110,7 +111,7 @@ SELECT event_type, event FROM elitea_runtime.security_audit_outbox WHERE event_i
 		}
 		wantPrincipal := "system:elitea-main"
 		if row.ActorUserID != nil {
-			wantPrincipal = fmt.Sprintf("user:%d", *row.ActorUserID)
+			wantPrincipal = userref.Ref(*row.ActorUserID)
 		}
 		if event.Data.PrincipalRef != wantPrincipal {
 			t.Fatalf("principal = %q, want %q", event.Data.PrincipalRef, wantPrincipal)
@@ -598,7 +599,7 @@ func TestApprovalLedgerRootUnattendedSkipQueuesARefusal(t *testing.T) {
 		t.Fatalf("targets=%+v err=%v", targets, err)
 	}
 	target := targets[0]
-	if target.OwnerUserID != 8 || target.ResponseMessageID != response || len(target.Decisions) != 2 {
+	if target.OwnerUserID != objectids.UserIDFromTestNumber(8) || target.ResponseMessageID != response || len(target.Decisions) != 2 {
 		t.Fatalf("target = %+v", target)
 	}
 	for _, decision := range target.Decisions {
@@ -691,7 +692,7 @@ WHERE uuid = $1`, responseID, questionID, rootLedgerPauses); err != nil {
 	}
 
 	turn := agentexecutionapp.CurrentContinueTurn{
-		ProjectID: auditedProject, ActorUserID: 11, ConversationUUID: conversationRaw, TargetParticipantID: 21,
+		ProjectID: auditedProject, ActorUserID: objectids.UserIDFromTestNumber(11), ConversationUUID: conversationRaw, TargetParticipantID: 21,
 		Kind: agentexecutionapp.CurrentRegenerationApplication, ApplicationID: objectids.ApplicationIDFromTestNumber(31), ApplicationVersionID: objectids.ApplicationVersionIDFromTestNumber(41),
 		QuestionID: questionID, ResponseMessageID: responseID, ExecutionGeneration: questionID,
 		ThreadID: "thread-ledger-1",
@@ -743,7 +744,7 @@ WHERE uuid = $1`, responseID, questionID, rootLedgerPauses); err != nil {
 		t.Fatalf("ledger = %v", got)
 	}
 	for _, row := range rows[2:] {
-		if row.ActorUserID == nil || *row.ActorUserID != 11 || row.Path != "root" {
+		if row.ActorUserID == nil || *row.ActorUserID != objectids.UserIDFromTestNumber(11) || row.Path != "root" {
 			t.Fatalf("decision row = %+v", row)
 		}
 	}

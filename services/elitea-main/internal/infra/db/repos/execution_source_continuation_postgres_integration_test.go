@@ -28,12 +28,12 @@ const (
 // pipeline definition is captured once, and the original input names it by a
 // protected receipt. Everything below runs on a real, migrated PostgreSQL: the
 // scripted-store tests cannot see a column-type error in the lookup SQL.
-func seedOriginalRootTurn(t *testing.T, pool *pgxpool.Pool, project objectids.ProjectID, actor int64) (*ExecutionChildScopesRepository, scope.SourceReference) {
+func seedOriginalRootTurn(t *testing.T, pool *pgxpool.Pool, project objectids.ProjectID, actor objectids.UserID) (*ExecutionChildScopesRepository, scope.SourceReference) {
 	t.Helper()
 	return seedOriginalRootTurnVersion(t, pool, project, actor, json.RawMessage(`{"id":145,"application_id":"00000000-0000-0000-0000-000000000138","agent_type":"pipeline","instructions":"entry_point: a\nnodes: []\n","tools":[{"type":"application","id":97,"agent_type":"agent","settings":{"application_id":"00000000-0000-0000-0000-000000000137","application_version_id":"00000000-0000-0000-0000-000000000144"}}]}`))
 }
 
-func seedOriginalRootTurnVersion(t *testing.T, pool *pgxpool.Pool, project objectids.ProjectID, actor int64, version json.RawMessage) (*ExecutionChildScopesRepository, scope.SourceReference) {
+func seedOriginalRootTurnVersion(t *testing.T, pool *pgxpool.Pool, project objectids.ProjectID, actor objectids.UserID, version json.RawMessage) (*ExecutionChildScopesRepository, scope.SourceReference) {
 	t.Helper()
 	repo, err := NewExecutionChildScopesRepository(pool, nil, nil)
 	if err != nil {
@@ -66,7 +66,7 @@ func seedOriginalRootTurnVersion(t *testing.T, pool *pgxpool.Pool, project objec
 	return repo, ref
 }
 
-func continuationRequest(project objectids.ProjectID, actor int64) app.RootSourceRestoreRequest {
+func continuationRequest(project objectids.ProjectID, actor objectids.UserID) app.RootSourceRestoreRequest {
 	return app.RootSourceRestoreRequest{ProjectID: project, ActorID: actor, ConversationID: continuationStream, ResponseMessageID: continuationMessage, ExecutionGeneration: continuationGeneration}
 }
 
@@ -76,13 +76,13 @@ func continuationRequest(project objectids.ProjectID, actor int64) app.RootSourc
 // on every real continuation of a saved pipeline.
 func TestPostgresOriginalRootContinuationRestoresTheAdmittedSavedPipeline(t *testing.T) {
 	pool := newMigratedPostgresIntegrationPool(t)
-	repo, ref := seedOriginalRootTurn(t, pool, objectids.ProjectIDFromTestNumber(1), 11)
+	repo, ref := seedOriginalRootTurn(t, pool, objectids.ProjectIDFromTestNumber(1), objectids.UserIDFromTestNumber(11))
 
-	restored, err := repo.RestoreOriginalRootContinuation(t.Context(), continuationRequest(objectids.ProjectIDFromTestNumber(1), 11))
+	restored, err := repo.RestoreOriginalRootContinuation(t.Context(), continuationRequest(objectids.ProjectIDFromTestNumber(1), objectids.UserIDFromTestNumber(11)))
 	if err != nil {
 		t.Fatalf("restore the admitted original: %v", err)
 	}
-	if restored.Source.Reference != ref || restored.Source.ResourceProjectID != objectids.ProjectIDFromTestNumber(1) || restored.Source.ActorID != 11 {
+	if restored.Source.Reference != ref || restored.Source.ResourceProjectID != objectids.ProjectIDFromTestNumber(1) || restored.Source.ActorID != objectids.UserIDFromTestNumber(11) {
 		t.Fatalf("restored source=%+v", restored.Source)
 	}
 	var handles []map[string]any
@@ -96,13 +96,13 @@ func TestPostgresOriginalRootContinuationRestoresTheAdmittedSavedPipeline(t *tes
 // A refusal is a denial; only an infrastructure failure is "unavailable".
 func TestPostgresOriginalRootContinuationRefusesEveryOtherRelation(t *testing.T) {
 	pool := newMigratedPostgresIntegrationPool(t)
-	repo, _ := seedOriginalRootTurn(t, pool, objectids.ProjectIDFromTestNumber(1), 11)
+	repo, _ := seedOriginalRootTurn(t, pool, objectids.ProjectIDFromTestNumber(1), objectids.UserIDFromTestNumber(11))
 	cases := map[string]app.RootSourceRestoreRequest{
-		"another actor":      continuationRequest(objectids.ProjectIDFromTestNumber(1), 12),
-		"another project":    continuationRequest(objectids.ProjectIDFromTestNumber(2), 11),
-		"another stream":     {ProjectID: objectids.ProjectIDFromTestNumber(1), ActorID: 11, ConversationID: "11111111-1111-4111-8111-111111111111", ResponseMessageID: continuationMessage, ExecutionGeneration: continuationGeneration},
-		"another message":    {ProjectID: objectids.ProjectIDFromTestNumber(1), ActorID: 11, ConversationID: continuationStream, ResponseMessageID: "22222222-2222-4222-8222-222222222222", ExecutionGeneration: continuationGeneration},
-		"another generation": {ProjectID: objectids.ProjectIDFromTestNumber(1), ActorID: 11, ConversationID: continuationStream, ResponseMessageID: continuationMessage, ExecutionGeneration: "different"},
+		"another actor":      continuationRequest(objectids.ProjectIDFromTestNumber(1), objectids.UserIDFromTestNumber(12)),
+		"another project":    continuationRequest(objectids.ProjectIDFromTestNumber(2), objectids.UserIDFromTestNumber(11)),
+		"another stream":     {ProjectID: objectids.ProjectIDFromTestNumber(1), ActorID: objectids.UserIDFromTestNumber(11), ConversationID: "11111111-1111-4111-8111-111111111111", ResponseMessageID: continuationMessage, ExecutionGeneration: continuationGeneration},
+		"another message":    {ProjectID: objectids.ProjectIDFromTestNumber(1), ActorID: objectids.UserIDFromTestNumber(11), ConversationID: continuationStream, ResponseMessageID: "22222222-2222-4222-8222-222222222222", ExecutionGeneration: continuationGeneration},
+		"another generation": {ProjectID: objectids.ProjectIDFromTestNumber(1), ActorID: objectids.UserIDFromTestNumber(11), ConversationID: continuationStream, ResponseMessageID: continuationMessage, ExecutionGeneration: "different"},
 	}
 	for name, request := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -118,11 +118,11 @@ func TestPostgresOriginalRootContinuationRefusesEveryOtherRelation(t *testing.T)
 // part of the error the caller sees.
 func TestPostgresOriginalRootContinuationReportsABrokenLookupAsUnavailable(t *testing.T) {
 	pool := newMigratedPostgresIntegrationPool(t)
-	repo, _ := seedOriginalRootTurn(t, pool, objectids.ProjectIDFromTestNumber(1), 11)
+	repo, _ := seedOriginalRootTurn(t, pool, objectids.ProjectIDFromTestNumber(1), objectids.UserIDFromTestNumber(11))
 	if _, err := pool.Exec(t.Context(), `ALTER TABLE elitea_runtime.agent_execution_jobs RENAME COLUMN client_stream_id TO client_stream_id_moved`); err != nil {
 		t.Fatal(err)
 	}
-	_, err := repo.RestoreOriginalRootContinuation(context.Background(), continuationRequest(objectids.ProjectIDFromTestNumber(1), 11))
+	_, err := repo.RestoreOriginalRootContinuation(context.Background(), continuationRequest(objectids.ProjectIDFromTestNumber(1), objectids.UserIDFromTestNumber(11)))
 	if !errors.Is(err, scope.ErrUnavailable) || errors.Is(err, scope.ErrDenied) || strings.Contains(err.Error(), "client_stream_id") {
 		t.Fatalf("err=%v", err)
 	}
@@ -135,8 +135,8 @@ func TestPostgresOriginalRootContinuationReportsABrokenLookupAsUnavailable(t *te
 func TestPostgresOriginalRootContinuationRestoresAToollessHITLPipeline(t *testing.T) {
 	pool := newMigratedPostgresIntegrationPool(t)
 	version := json.RawMessage(`{"id":145,"application_id":"00000000-0000-0000-0000-000000000138","agent_type":"pipeline","instructions":"entry_point: review\nnodes:\n- id: review\n  type: hitl\n","tools":[]}`)
-	repo, ref := seedOriginalRootTurnVersion(t, pool, objectids.ProjectIDFromTestNumber(1), 11, version)
-	restored, err := repo.RestoreOriginalRootContinuation(t.Context(), continuationRequest(objectids.ProjectIDFromTestNumber(1), 11))
+	repo, ref := seedOriginalRootTurnVersion(t, pool, objectids.ProjectIDFromTestNumber(1), objectids.UserIDFromTestNumber(11), version)
+	restored, err := repo.RestoreOriginalRootContinuation(t.Context(), continuationRequest(objectids.ProjectIDFromTestNumber(1), objectids.UserIDFromTestNumber(11)))
 	if err != nil {
 		t.Fatalf("restore the toolless HITL pipeline: %v", err)
 	}

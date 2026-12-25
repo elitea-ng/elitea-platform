@@ -45,10 +45,12 @@ const (
 	oauthURLEnv    = "ELITEA_TEST_DATABASE_URL"
 	oauthBootstrap = "../infra/db/migrations/001_initial.sql"
 
-	tUser    = int64(11)
+	
 	tBinding = "0192f5e2-7c3a-7b1e-8a9d-2b4c6d8e0f11"
 	tTarget  = "0192f5e2-7c3a-7b1e-8a9d-2b4c6d8e0f22"
 )
+
+var tUser = objectids.UserIDFromTestNumber(11)
 
 var (
 	oauthTemplateOnce sync.Once
@@ -490,7 +492,7 @@ func newTestConsent(t *testing.T, pool *pgxpool.Pool, client *Client) *Consent {
 	return c
 }
 
-func asUser(user int64) Authorize {
+func asUser(user objectids.UserID) Authorize {
 	return func(context.Context, objectids.ProjectID) (int64, error) { return user, nil }
 }
 

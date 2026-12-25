@@ -22,7 +22,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/turntaking"
 )
 
-const teamActor = 7
+var teamActor = objectids.UserIDFromTestNumber(7)
 
 func newAgentTeamsPool(t *testing.T) (*pgxpool.Pool, context.Context) {
 	t.Helper()

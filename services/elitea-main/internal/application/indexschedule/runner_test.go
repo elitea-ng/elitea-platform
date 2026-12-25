@@ -420,12 +420,12 @@ func TestStableIdempotencyKeyIncludesExactScheduleRevision(t *testing.T) {
 
 func TestValidCandidateRejectsAnotherUsersPersonalScope(t *testing.T) {
 	candidate := dueCandidate(7, 9, "docs")
-	candidate.ScheduleUserID = 12
-	candidate.Schedule.CreatedBy = 11
+	candidate.ScheduleUserID = objectids.UserIDFromTestNumber(12)
+	candidate.Schedule.CreatedBy = objectids.UserIDFromTestNumber(11)
 	if validCandidate(candidate) {
 		t.Fatal("candidate selected another user's private scope")
 	}
-	candidate.ScheduleUserID = 11
+	candidate.ScheduleUserID = objectids.UserIDFromTestNumber(11)
 	if !validCandidate(candidate) {
 		t.Fatal("candidate rejected its creator's personal scope")
 	}
@@ -438,7 +438,7 @@ func dueCandidate(projectID, toolkitID uint64, index string) Candidate {
 		ProjectID: objectids.ProjectIDFromTestNumber(projectID), ToolkitID: objectids.ToolkitIDFromTestNumber(toolkitID), ToolkitType: "github",
 		IndexMetaID: index, ScheduleUserID: -1,
 		Schedule: Schedule{
-			Cron: "0 3 * * *", Enabled: true, CreatedBy: 11,
+			Cron: "0 3 * * *", Enabled: true, CreatedBy: objectids.UserIDFromTestNumber(11),
 			Timezone: "UTC", LastRun: "2026-07-27T03:00:00+00:00",
 		},
 	}

@@ -13,20 +13,23 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal/rules"
 )
 
 const burstType = securitysignal.TypeAgentAdminRefusalBurst
 
-const (
-	burstPersonA int64 = 918273701
-	burstPersonB int64 = 918273702
+var (
+	
+	burstPersonB = objectids.UserIDFromTestNumber(918273702)
 )
+
+var burstPersonA = objectids.UserIDFromTestNumber(918273701)
 
 // agentRefusal is one refused administration MCP call of person from client
 // at the clock time.
-func agentRefusal(c *clock, person int64, client string) securitysignal.Input {
+func agentRefusal(c *clock, person objectids.UserID, client string) securitysignal.Input {
 	return securitysignal.Input{
 		EventID: uuid.NewString(), Time: c.Now(),
 		Actor:  securitysignal.InputActor{Type: "user", UserID: person, Role: "subject"},

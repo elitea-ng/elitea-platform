@@ -29,23 +29,23 @@ INSERT INTO centry.notifications (
 	if err != nil {
 		t.Fatal(err)
 	}
-	highWater, err := repository.HighWater(ctx, 42)
+	highWater, err := repository.HighWater(ctx, objectids.UserIDFromTestNumber(42))
 	if err != nil || highWater != 3 {
 		t.Fatalf("creator high water = (%d, %v), want (3, nil)", highWater, err)
 	}
-	events, err := repository.ListAfter(ctx, 42, 1, 100)
+	events, err := repository.ListAfter(ctx, objectids.UserIDFromTestNumber(42), 1, 100)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(events) != 1 || events[0].Cursor != 3 || events[0].UserID != 42 ||
+	if len(events) != 1 || events[0].Cursor != 3 || events[0].UserID != objectids.UserIDFromTestNumber(42) ||
 		(events[0].ProjectID == nil || *events[0].ProjectID != objectids.ProjectIDFromTestNumber(8)) || events[0].EventType != "budget_threshold" {
 		t.Fatalf("creator events after cursor = %+v", events)
 	}
-	otherEvents, err := repository.ListAfter(ctx, 99, 0, 100)
+	otherEvents, err := repository.ListAfter(ctx, objectids.UserIDFromTestNumber(99), 0, 100)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(otherEvents) != 1 || otherEvents[0].Cursor != 2 || otherEvents[0].UserID != 99 {
+	if len(otherEvents) != 1 || otherEvents[0].Cursor != 2 || otherEvents[0].UserID != objectids.UserIDFromTestNumber(99) {
 		t.Fatalf("other team member events = %+v", otherEvents)
 	}
 }

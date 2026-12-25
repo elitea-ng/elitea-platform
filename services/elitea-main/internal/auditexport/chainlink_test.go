@@ -138,10 +138,10 @@ func TestReanchorRefusesBeforeTouchingTheDatabase(t *testing.T) {
 		want error
 	}{
 		"no actor":       {ReanchorRequest{Stream: StreamAdminAudit, Partition: "0", Reason: "x", AcknowledgedSequence: 2}, ErrReanchorNoActor},
-		"no reason":      {ReanchorRequest{Stream: StreamAdminAudit, Partition: "0", Reason: "  ", ActorUserID: 1}, ErrReanchorReasonRequired},
-		"long reason":    {ReanchorRequest{Stream: StreamAdminAudit, Partition: "0", Reason: strings.Repeat("é", 251), ActorUserID: 1}, ErrReanchorReasonTooLong},
-		"unknown stream": {ReanchorRequest{Stream: "nope", Partition: "0", Reason: "x", ActorUserID: 1}, ErrReanchorUnknownStream},
-		"epoch off the ledger": {ReanchorRequest{Stream: StreamAdminAudit, Partition: "0", Reason: "x", ActorUserID: 1,
+		"no reason":      {ReanchorRequest{Stream: StreamAdminAudit, Partition: "0", Reason: "  ", ActorUserID: objectids.UserIDFromTestNumber(1)}, ErrReanchorReasonRequired},
+		"long reason":    {ReanchorRequest{Stream: StreamAdminAudit, Partition: "0", Reason: strings.Repeat("é", 251), ActorUserID: objectids.UserIDFromTestNumber(1)}, ErrReanchorReasonTooLong},
+		"unknown stream": {ReanchorRequest{Stream: "nope", Partition: "0", Reason: "x", ActorUserID: objectids.UserIDFromTestNumber(1)}, ErrReanchorUnknownStream},
+		"epoch off the ledger": {ReanchorRequest{Stream: StreamAdminAudit, Partition: "0", Reason: "x", ActorUserID: objectids.UserIDFromTestNumber(1),
 			AcknowledgedEpoch: 3}, ErrReanchorOutOfRange},
 	} {
 		if _, err := s.Reanchor(ctx, tc.req); !errors.Is(err, tc.want) {

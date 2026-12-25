@@ -171,36 +171,36 @@ func TestAgentLifecycle_RecertificationMakerChecker(t *testing.T) {
 	ctx := t.Context()
 
 	tier := agentlifecycle.TierMedium
-	if _, err := store.UpdateRegistry(ctx, auditedProject, objectids.ApplicationIDFromTestNumber(31), RegistryActor{UserID: 11}, agentlifecycle.RegistryUpdate{Tier: &tier}); err != nil {
+	if _, err := store.UpdateRegistry(ctx, auditedProject, objectids.ApplicationIDFromTestNumber(31), RegistryActor{UserID: objectids.UserIDFromTestNumber(11)}, agentlifecycle.RegistryUpdate{Tier: &tier}); err != nil {
 		t.Fatalf("raise the tier: %v", err)
 	}
 	low := agentlifecycle.TierLow
-	_, err := store.UpdateRegistry(ctx, auditedProject, objectids.ApplicationIDFromTestNumber(31), RegistryActor{UserID: 11}, agentlifecycle.RegistryUpdate{Tier: &low})
+	_, err := store.UpdateRegistry(ctx, auditedProject, objectids.ApplicationIDFromTestNumber(31), RegistryActor{UserID: objectids.UserIDFromTestNumber(11)}, agentlifecycle.RegistryUpdate{Tier: &low})
 	requireRefusal(t, err, agentlifecycle.TierLowerCode)
 	requireRefusal(t, store.CheckDirectPublish(ctx, auditedProject, objectids.ApplicationIDFromTestNumber(31)), agentlifecycle.ChangeRequiredCode)
 
 	change, err := store.CreateChangeRequest(ctx, agentlifecycle.NewChangeRequest{
 		ProjectID: auditedProject, ApplicationID: objectids.ApplicationIDFromTestNumber(31), Kind: agentlifecycle.KindRecertification,
-		Summary: "Annual review.", ProposedBy: 7,
+		Summary: "Annual review.", ProposedBy: objectids.UserIDFromTestNumber(7),
 	})
 	if err != nil {
 		t.Fatalf("create: %v", err)
 	}
 	_, err = store.CreateChangeRequest(ctx, agentlifecycle.NewChangeRequest{
 		ProjectID: auditedProject, ApplicationID: objectids.ApplicationIDFromTestNumber(31), Kind: agentlifecycle.KindRecertification,
-		Summary: "A second one.", ProposedBy: 8,
+		Summary: "A second one.", ProposedBy: objectids.UserIDFromTestNumber(8),
 	})
 	requireRefusal(t, err, agentlifecycle.OpenChangeCode)
-	if _, err := store.SubmitChangeRequest(ctx, auditedProject, objectids.ApplicationIDFromTestNumber(31), change.ID, 8); err == nil {
+	if _, err := store.SubmitChangeRequest(ctx, auditedProject, objectids.ApplicationIDFromTestNumber(31), change.ID, objectids.UserIDFromTestNumber(8)); err == nil {
 		t.Fatal("a non-author submitted the change request")
 	}
-	if _, err := store.SubmitChangeRequest(ctx, auditedProject, objectids.ApplicationIDFromTestNumber(31), change.ID, 7); err != nil {
+	if _, err := store.SubmitChangeRequest(ctx, auditedProject, objectids.ApplicationIDFromTestNumber(31), change.ID, objectids.UserIDFromTestNumber(7)); err != nil {
 		t.Fatalf("submit: %v", err)
 	}
-	_, err = store.ApproveChangeRequest(ctx, Approval{ProjectID: auditedProject, ApplicationID: objectids.ApplicationIDFromTestNumber(31), ChangeID: change.ID, ApproverID: 7})
+	_, err = store.ApproveChangeRequest(ctx, Approval{ProjectID: auditedProject, ApplicationID: objectids.ApplicationIDFromTestNumber(31), ChangeID: change.ID, ApproverID: objectids.UserIDFromTestNumber(7)})
 	requireRefusal(t, err, agentlifecycle.SelfApprovalCode)
 
-	outcome, err := store.ApproveChangeRequest(ctx, Approval{ProjectID: auditedProject, ApplicationID: objectids.ApplicationIDFromTestNumber(31), ChangeID: change.ID, ApproverID: 8})
+	outcome, err := store.ApproveChangeRequest(ctx, Approval{ProjectID: auditedProject, ApplicationID: objectids.ApplicationIDFromTestNumber(31), ChangeID: change.ID, ApproverID: objectids.UserIDFromTestNumber(8)})
 	if err != nil {
 		t.Fatalf("approve: %v", err)
 	}
@@ -393,7 +393,7 @@ func TestAgentLifecycle_LowerTierWithoutCadenceRecertifies(t *testing.T) {
 	policy := agentlifecycle.DefaultPolicy()
 	policy.LapseAction = agentlifecycle.LapseSuspend
 	store := newLifecycleTestStore(t, pool, policy)
-	governance := RegistryActor{UserID: 11, Governance: true}
+	governance := RegistryActor{UserID: objectids.UserIDFromTestNumber(11), Governance: true}
 	medium := agentlifecycle.TierMedium
 	if _, err := store.UpdateRegistry(ctx, auditedProject, objectids.ApplicationIDFromTestNumber(31), governance, agentlifecycle.RegistryUpdate{Tier: &medium}); err != nil {
 		t.Fatal(err)
@@ -444,19 +444,19 @@ WHERE scope = 'agent' AND scope_key = '00000000-0000-0000-0000-000000000031' AND
 	}
 
 	// A due low-tier agent can still be recertified (one approval).
-	if _, err := store.MarkDue(ctx, auditedProject, objectids.ApplicationIDFromTestNumber(31), 11, "External review."); err != nil {
+	if _, err := store.MarkDue(ctx, auditedProject, objectids.ApplicationIDFromTestNumber(31), objectids.UserIDFromTestNumber(11), "External review."); err != nil {
 		t.Fatal(err)
 	}
 	change, err := store.CreateChangeRequest(ctx, agentlifecycle.NewChangeRequest{
-		ProjectID: auditedProject, ApplicationID: objectids.ApplicationIDFromTestNumber(31), Kind: agentlifecycle.KindRecertification, Summary: "Review.", ProposedBy: 7,
+		ProjectID: auditedProject, ApplicationID: objectids.ApplicationIDFromTestNumber(31), Kind: agentlifecycle.KindRecertification, Summary: "Review.", ProposedBy: objectids.UserIDFromTestNumber(7),
 	})
 	if err != nil {
 		t.Fatalf("create at low: %v", err)
 	}
-	if _, err := store.SubmitChangeRequest(ctx, auditedProject, objectids.ApplicationIDFromTestNumber(31), change.ID, 7); err != nil {
+	if _, err := store.SubmitChangeRequest(ctx, auditedProject, objectids.ApplicationIDFromTestNumber(31), change.ID, objectids.UserIDFromTestNumber(7)); err != nil {
 		t.Fatalf("submit at low: %v", err)
 	}
-	outcome, err := store.ApproveChangeRequest(ctx, Approval{ProjectID: auditedProject, ApplicationID: objectids.ApplicationIDFromTestNumber(31), ChangeID: change.ID, ApproverID: 8})
+	outcome, err := store.ApproveChangeRequest(ctx, Approval{ProjectID: auditedProject, ApplicationID: objectids.ApplicationIDFromTestNumber(31), ChangeID: change.ID, ApproverID: objectids.UserIDFromTestNumber(8)})
 	if err != nil || !outcome.Complete {
 		t.Fatalf("approve at low = %+v, %v", outcome, err)
 	}
@@ -489,7 +489,7 @@ SELECT $3, application_id, $2, 'published', author_id, llm_settings, instruction
 FROM p_00000000000040008000000000000001.application_versions WHERE id = $1`, candidate.VersionID, candidate.VersionName, objectids.ApplicationVersionIDFromTestNumber(141)); err != nil {
 		return agentlifecycle.PublishedCandidate{}, err
 	}
-	releaseID, err := p.releases.RecordPublishedTx(ctx, tx, auditedProject, objectids.ApplicationIDFromTestNumber(31), objectids.ApplicationVersionIDFromTestNumber(141), candidate.VersionID, candidate.VersionName, 7)
+	releaseID, err := p.releases.RecordPublishedTx(ctx, tx, auditedProject, objectids.ApplicationIDFromTestNumber(31), objectids.ApplicationVersionIDFromTestNumber(141), candidate.VersionID, candidate.VersionName, objectids.UserIDFromTestNumber(7))
 	if err != nil {
 		return agentlifecycle.PublishedCandidate{}, err
 	}
@@ -503,7 +503,7 @@ func (p *lifecycleTestPublisher) AnnouncePublished(context.Context, objectids.Pr
 func raiseToMedium(t *testing.T, store *AgentLifecycle) {
 	t.Helper()
 	medium := agentlifecycle.TierMedium
-	if _, err := store.UpdateRegistry(t.Context(), auditedProject, objectids.ApplicationIDFromTestNumber(31), RegistryActor{UserID: 11}, agentlifecycle.RegistryUpdate{Tier: &medium}); err != nil {
+	if _, err := store.UpdateRegistry(t.Context(), auditedProject, objectids.ApplicationIDFromTestNumber(31), RegistryActor{UserID: objectids.UserIDFromTestNumber(11)}, agentlifecycle.RegistryUpdate{Tier: &medium}); err != nil {
 		t.Fatalf("raise the tier: %v", err)
 	}
 }
@@ -534,12 +534,12 @@ func TestAgentLifecycle_AttachmentEditAfterSubmitIsStale(t *testing.T) {
 	create := func() agentlifecycle.ChangeRequest {
 		change, err := store.CreateChangeRequest(ctx, agentlifecycle.NewChangeRequest{
 			ProjectID: auditedProject, ApplicationID: objectids.ApplicationIDFromTestNumber(31), Kind: agentlifecycle.KindRelease, CandidateVersionID: objectids.ApplicationVersionIDFromTestNumber(41),
-			VersionName: "v1", Summary: "First release.", ProposedBy: 7,
+			VersionName: "v1", Summary: "First release.", ProposedBy: objectids.UserIDFromTestNumber(7),
 		})
 		if err != nil {
 			t.Fatalf("create: %v", err)
 		}
-		if _, err := store.SubmitChangeRequest(ctx, auditedProject, objectids.ApplicationIDFromTestNumber(31), change.ID, 7); err != nil {
+		if _, err := store.SubmitChangeRequest(ctx, auditedProject, objectids.ApplicationIDFromTestNumber(31), change.ID, objectids.UserIDFromTestNumber(7)); err != nil {
 			t.Fatalf("submit: %v", err)
 		}
 		return change
@@ -551,14 +551,14 @@ func TestAgentLifecycle_AttachmentEditAfterSubmitIsStale(t *testing.T) {
 		t.Fatalf("candidate digest = %x, %v", digest, err)
 	}
 	editAttachment(t, pool)
-	_, err := store.ApproveChangeRequest(ctx, Approval{ProjectID: auditedProject, ApplicationID: objectids.ApplicationIDFromTestNumber(31), ChangeID: change.ID, ApproverID: 8})
+	_, err := store.ApproveChangeRequest(ctx, Approval{ProjectID: auditedProject, ApplicationID: objectids.ApplicationIDFromTestNumber(31), ChangeID: change.ID, ApproverID: objectids.UserIDFromTestNumber(8)})
 	requireRefusal(t, err, agentlifecycle.StaleCode)
 
-	if _, err := store.WithdrawChangeRequest(ctx, auditedProject, objectids.ApplicationIDFromTestNumber(31), change.ID, 7, false, ""); err != nil {
+	if _, err := store.WithdrawChangeRequest(ctx, auditedProject, objectids.ApplicationIDFromTestNumber(31), change.ID, objectids.UserIDFromTestNumber(7), false, ""); err != nil {
 		t.Fatal(err)
 	}
 	change = create()
-	outcome, err := store.ApproveChangeRequest(ctx, Approval{ProjectID: auditedProject, ApplicationID: objectids.ApplicationIDFromTestNumber(31), ChangeID: change.ID, ApproverID: 8})
+	outcome, err := store.ApproveChangeRequest(ctx, Approval{ProjectID: auditedProject, ApplicationID: objectids.ApplicationIDFromTestNumber(31), ChangeID: change.ID, ApproverID: objectids.UserIDFromTestNumber(8)})
 	if err != nil || outcome.Published == nil {
 		t.Fatalf("approve an unchanged candidate = %+v, %v", outcome, err)
 	}
@@ -578,12 +578,12 @@ func TestAgentLifecycle_EditDuringSubmitIsStale(t *testing.T) {
 	raiseToMedium(t, store)
 	change, err := store.CreateChangeRequest(ctx, agentlifecycle.NewChangeRequest{
 		ProjectID: auditedProject, ApplicationID: objectids.ApplicationIDFromTestNumber(31), Kind: agentlifecycle.KindRelease, CandidateVersionID: objectids.ApplicationVersionIDFromTestNumber(41),
-		VersionName: "v1", Summary: "First release.", ProposedBy: 7,
+		VersionName: "v1", Summary: "First release.", ProposedBy: objectids.UserIDFromTestNumber(7),
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, err = store.SubmitChangeRequest(ctx, auditedProject, objectids.ApplicationIDFromTestNumber(31), change.ID, 7)
+	_, err = store.SubmitChangeRequest(ctx, auditedProject, objectids.ApplicationIDFromTestNumber(31), change.ID, objectids.UserIDFromTestNumber(7))
 	requireRefusal(t, err, agentlifecycle.StaleCode)
 	got, err := store.GetChangeRequest(ctx, auditedProject, objectids.ApplicationIDFromTestNumber(31), change.ID)
 	if err != nil || got.State != agentlifecycle.ChangeDraft || got.GateID != 0 {
@@ -603,13 +603,13 @@ func TestAgentLifecycle_RecertificationPinsHeadAtSubmit(t *testing.T) {
 	ctx := t.Context()
 	raiseToMedium(t, store)
 	change, err := store.CreateChangeRequest(ctx, agentlifecycle.NewChangeRequest{
-		ProjectID: auditedProject, ApplicationID: objectids.ApplicationIDFromTestNumber(31), Kind: agentlifecycle.KindRecertification, Summary: "Review.", ProposedBy: 7,
+		ProjectID: auditedProject, ApplicationID: objectids.ApplicationIDFromTestNumber(31), Kind: agentlifecycle.KindRecertification, Summary: "Review.", ProposedBy: objectids.UserIDFromTestNumber(7),
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
 	second := releaseTestPublishIn(t, pool, releases, auditedProject, 41, 142, "v2")
-	submitted, err := store.SubmitChangeRequest(ctx, auditedProject, objectids.ApplicationIDFromTestNumber(31), change.ID, 7)
+	submitted, err := store.SubmitChangeRequest(ctx, auditedProject, objectids.ApplicationIDFromTestNumber(31), change.ID, objectids.UserIDFromTestNumber(7))
 	if err != nil {
 		t.Fatalf("submit: %v", err)
 	}
@@ -617,7 +617,7 @@ func TestAgentLifecycle_RecertificationPinsHeadAtSubmit(t *testing.T) {
 		t.Fatalf("submitted candidate = %d, release %d; want 142, %d",
 			submitted.CandidateVersionID, submitted.CurrentReleaseID, second.ID)
 	}
-	outcome, err := store.ApproveChangeRequest(ctx, Approval{ProjectID: auditedProject, ApplicationID: objectids.ApplicationIDFromTestNumber(31), ChangeID: change.ID, ApproverID: 8})
+	outcome, err := store.ApproveChangeRequest(ctx, Approval{ProjectID: auditedProject, ApplicationID: objectids.ApplicationIDFromTestNumber(31), ChangeID: change.ID, ApproverID: objectids.UserIDFromTestNumber(8)})
 	if err != nil || outcome.Change.ReleaseID != second.ID {
 		t.Fatalf("approve = %+v, %v", outcome, err)
 	}

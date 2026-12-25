@@ -26,9 +26,13 @@ import (
 // user 12 approves.
 
 const (
-	connectorRequester int64 = 11
-	connectorApprover  int64 = 12
+	
+	
 )
+
+var connectorApprover = objectids.UserIDFromTestNumber(12)
+
+var connectorRequester = objectids.UserIDFromTestNumber(11)
 
 func newConnectorTestStore(t *testing.T, pool *pgxpool.Pool, governed bool) (*connectorapproval.Gate, *ConnectorRequests) {
 	t.Helper()
@@ -360,7 +364,7 @@ SELECT (SELECT count(*) FROM centry.toolkit_type_policy WHERE toolkit_type = 'co
 	if err != nil {
 		t.Fatal(err)
 	}
-	if stored.State != connectorapproval.StateSubmitted || stored.DecidedBy != 0 {
+	if stored.State != connectorapproval.StateSubmitted || !stored.DecidedBy.IsZero() {
 		t.Fatalf("a failed approval moved the request: %+v", stored)
 	}
 	if slices.Contains(connectorAuditActions(t, pool)[3:], connectorapproval.ActionApproved) {

@@ -24,6 +24,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auditexport"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/retention"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/repos"
@@ -344,12 +345,12 @@ ON CONFLICT (data_class) WHERE scope = 'platform' DO UPDATE SET max_age_days = 3
 
 	maxDays = 400
 	policy := retention.Policy{Class: retention.ClassSecurityAudit, MaxAgeDays: &maxDays}
-	_, err := repos.NewRetentionPolicyRepo(d.app).SetPlatformPolicy(ctx, policy, 1, nil)
+	_, err := repos.NewRetentionPolicyRepo(d.app).SetPlatformPolicy(ctx, policy, objectids.UserIDFromTestNumber(1), nil)
 	var apiErr *apierr.APIError
 	if !errors.As(err, &apiErr) || apiErr.Code != "conflict" {
 		t.Errorf("save on the app pool alone: err = %v; want the owner-only conflict", err)
 	}
-	saved, err := repos.NewRetentionPolicyRepo(d.app).WithAuditPolicyOwner(d.owner).SetPlatformPolicy(ctx, policy, 1, nil)
+	saved, err := repos.NewRetentionPolicyRepo(d.app).WithAuditPolicyOwner(d.owner).SetPlatformPolicy(ctx, policy, objectids.UserIDFromTestNumber(1), nil)
 	if err != nil || saved.MaxAgeDays == nil || *saved.MaxAgeDays != 400 {
 		t.Fatalf("save on the owner pool: %+v, %v; want 400 days", saved, err)
 	}

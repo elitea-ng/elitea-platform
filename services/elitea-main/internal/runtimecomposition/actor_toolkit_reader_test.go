@@ -17,7 +17,7 @@ type actorReaderStub struct {
 	visible bool
 }
 
-func (s *actorReaderStub) GetCurrentToolkit(context.Context, objectids.ProjectID, int32, objectids.ToolkitID) (indexing.CurrentToolkitSnapshot, bool, error) {
+func (s *actorReaderStub) GetCurrentToolkit(context.Context, objectids.ProjectID, objectids.UserID, objectids.ToolkitID) (indexing.CurrentToolkitSnapshot, bool, error) {
 	panic("project-only read used")
 }
 func (s *actorReaderStub) GetCurrentMCPToolkit(_ context.Context, project objectids.ProjectID, actor int32, toolkit objectids.ToolkitID) (toolkitexecution.CurrentMCPToolkitSnapshot, bool, error) {
@@ -33,7 +33,7 @@ func TestActorToolkitReaderUsesFolderScopedRead(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		result, found, err := reader.GetCurrentToolkit(context.Background(), objectids.ProjectIDFromTestNumber(7), 42, objectids.ToolkitIDFromTestNumber(19))
+		result, found, err := reader.GetCurrentToolkit(context.Background(), objectids.ProjectIDFromTestNumber(7), objectids.UserIDFromTestNumber(42), objectids.ToolkitIDFromTestNumber(19))
 		if err != nil || found != visible || stub.project != objectids.ProjectIDFromTestNumber(7) || stub.actor != 42 || stub.toolkit != objectids.ToolkitIDFromTestNumber(19) {
 			t.Fatal("actor scope changed")
 		}

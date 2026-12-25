@@ -33,7 +33,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/storage"
 )
 
-const localHandsUser int64 = 4532
+var localHandsUser = objectids.UserIDFromTestNumber(4532)
 
 // localHands is one seeded desktop thread with a user and agents.
 type localHands struct {
@@ -59,7 +59,7 @@ VALUES (gen_random_uuid(), 'team', $1, 'local_work', now() AT TIME ZONE 'UTC')
 RETURNING id, id::text`, localHandsUser).Scan(&h.conversation, &h.uuid); err != nil {
 		t.Fatalf("seed conversation: %v", err)
 	}
-	h.seed("user", "user", fmt.Sprintf(`{"id": %d}`, localHandsUser), `{}`)
+	h.seed("user", "user", fmt.Sprintf(`{"id": %s}`, localHandsUser), `{}`)
 	for _, agent := range agents {
 		h.seedAgent(agent[0], agent[1], agent[2])
 	}

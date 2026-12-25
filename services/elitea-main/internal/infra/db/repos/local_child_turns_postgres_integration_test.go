@@ -27,7 +27,7 @@ const childTestParent = "0123456789abcdef0123456789abcdef"
 func prepareChildForTest(t *testing.T, repo *LocalChildTurnsRepo, key string) localturn.ChildConversation {
 	t.Helper()
 	conversation, err := repo.PrepareChildConversation(context.Background(), localturn.ChildConversationRequest{
-		ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: 7, ParentExecutionID: childTestParent, IdempotencyKey: key,
+		ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: objectids.UserIDFromTestNumber(7), ParentExecutionID: childTestParent, IdempotencyKey: key,
 		InputSHA256: "digest", ApplicationID: objectids.ApplicationIDFromTestNumber(21), VersionID: objectids.ApplicationVersionIDFromTestNumber(22), Name: "Jira reader",
 	})
 	if err != nil {
@@ -129,7 +129,7 @@ RETURNING uuid::text`, conversation.ConversationUUID, conversation.ParticipantID
 		t.Fatalf("record start: %v", err)
 	}
 
-	state, err := repo.ReadChildTurn(ctx, objectids.ProjectIDFromTestNumber(1), 7, childTestParent, "child-exec-1")
+	state, err := repo.ReadChildTurn(ctx, objectids.ProjectIDFromTestNumber(1), objectids.UserIDFromTestNumber(7), childTestParent, "child-exec-1")
 	if err != nil {
 		t.Fatalf("read child: %v", err)
 	}
@@ -137,7 +137,7 @@ RETURNING uuid::text`, conversation.ConversationUUID, conversation.ParticipantID
 		state.ConversationUUID != conversation.ConversationUUID || state.ExecutionID != "child-exec-1" {
 		t.Fatalf("state = %+v", state)
 	}
-	if _, err := repo.ReadChildTurn(ctx, objectids.ProjectIDFromTestNumber(1), 8, childTestParent, "child-exec-1"); err != localturn.ErrChildTurnNotFound {
+	if _, err := repo.ReadChildTurn(ctx, objectids.ProjectIDFromTestNumber(1), objectids.UserIDFromTestNumber(8), childTestParent, "child-exec-1"); err != localturn.ErrChildTurnNotFound {
 		t.Fatalf("another caller's read: %v", err)
 	}
 

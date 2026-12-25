@@ -108,7 +108,7 @@ VALUES ($1, $2::uuid, $3, decode(repeat('ab', 32), 'hex'), '{}'::jsonb, $4::time
 	}
 	// Every caller that makes or deletes a version of an installed agent ends
 	// in the repository, which refuses it (ADR-0051 decision 3).
-	if _, err := repo.CreateVersion(ctx, "00000000-0000-0000-0000-000000000001", installed.ID, applications.Version{Name: "second", AuthorID: 1, AgentType: "openai"}); apiStatus(err) != 409 {
+	if _, err := repo.CreateVersion(ctx, "00000000-0000-0000-0000-000000000001", installed.ID, applications.Version{Name: "second", AuthorID: objectids.UserIDFromTestNumber(1), AgentType: "openai"}); apiStatus(err) != 409 {
 		t.Errorf("a new version of an installed agent: %v, want 409", err)
 	}
 	var baseVersion string
@@ -133,11 +133,11 @@ func TestApplicationsRepoPostgres_ListExtendedFiltersAndFolderIsolation(t *testi
 	alpha := tagTestApplication(t, repo, pool, "Alpha", "red")
 	beta := tagTestApplication(t, repo, pool, "Beta", "red")
 	gamma := createTestApplication(t, repo, "Gamma", 1, &applications.Version{Name: "base", AgentType: "openai"})
-	published, err := repo.CreateVersion(ctx, "00000000-0000-0000-0000-000000000001", alpha.ID, applications.Version{Name: "published", Status: "published", AuthorID: 2, AgentType: "openai"})
+	published, err := repo.CreateVersion(ctx, "00000000-0000-0000-0000-000000000001", alpha.ID, applications.Version{Name: "published", Status: "published", AuthorID: objectids.UserIDFromTestNumber(2), AgentType: "openai"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err = repo.CreateVersion(ctx, "00000000-0000-0000-0000-000000000001", gamma.ID, applications.Version{Name: "pipeline", AuthorID: 2, AgentType: "pipeline"}); err != nil {
+	if _, err = repo.CreateVersion(ctx, "00000000-0000-0000-0000-000000000001", gamma.ID, applications.Version{Name: "pipeline", AuthorID: objectids.UserIDFromTestNumber(2), AgentType: "pipeline"}); err != nil {
 		t.Fatal(err)
 	}
 	var blue int
@@ -169,14 +169,14 @@ func TestApplicationsRepoPostgres_ListExtendedFiltersAndFolderIsolation(t *testi
 		{"classic excludes mixed", applications.ListRequest{AgentsType: "classic"}, []string{"Alpha", "Beta"}, 2},
 		{"pipeline includes mixed", applications.ListRequest{AgentsType: "pipeline"}, []string{"Gamma"}, 1},
 		{"AND tags across versions", applications.ListRequest{Tags: "red,blue"}, []string{"Alpha"}, 1},
-		{"author any version", applications.ListRequest{AuthorID: 2}, []string{"Alpha", "Gamma"}, 2},
+		{"author any version", applications.ListRequest{AuthorID: objectids.UserIDFromTestNumber(2)}, []string{"Alpha", "Gamma"}, 2},
 		{"status any version", applications.ListRequest{Statuses: []string{"published"}}, []string{"Alpha"}, 1},
 		{"IDs with page", applications.ListRequest{IDs: []objectids.ApplicationID{mustAppID(t, alpha.ID), mustAppID(t, gamma.ID)}, PageSize: 1}, []string{"Alpha"}, 2},
 		{"exact offset", applications.ListRequest{PageSize: 2, Offset: &offset}, []string{"Beta", "Gamma"}, 3},
 		{"actor likes", applications.ListRequest{MyLiked: true}, []string{"Alpha", "Gamma"}, 2},
 		{"trend period", applications.ListRequest{TrendStart: &start, TrendEnd: &end}, []string{"Alpha"}, 1},
 		{"without tags", applications.ListRequest{WithoutTags: true}, []string{"Gamma"}, 1},
-		{"combined", applications.ListRequest{Tags: "red", AuthorID: 2, Statuses: []string{"published"}, MyLiked: true, TrendStart: &start, TrendEnd: &end}, []string{"Alpha"}, 1},
+		{"combined", applications.ListRequest{Tags: "red", AuthorID: objectids.UserIDFromTestNumber(2), Statuses: []string{"published"}, MyLiked: true, TrendStart: &start, TrendEnd: &end}, []string{"Alpha"}, 1},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			tc.req.ProjectID = testProjectID

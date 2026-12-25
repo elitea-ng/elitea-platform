@@ -351,7 +351,7 @@ func TestProvisionWithoutAdministratorEmailsMakesTheOwnerAnAdministrator(t *test
 
 	// A real account for the owner to resolve to, distinct from the bootstrap
 	// user so the assertion cannot pass on a seeded row.
-	var ownerID int64
+	var ownerID objectids.UserID
 	if err := pool.QueryRow(ctx, `
 INSERT INTO public.auth_core__user (email, name) VALUES ('maker@example.test', 'Maker')
 RETURNING id`).Scan(&ownerID); err != nil {

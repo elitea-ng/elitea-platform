@@ -19,6 +19,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/audit"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auditexport/exporttest"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal"
@@ -262,7 +263,7 @@ func TestNewSinkStartsAtTheHeadAndBackfillIsAudited(t *testing.T) {
 	var recorded int
 	backfills := &BackfillService{DB: h.pool, AdminAudit: countingRecorder{n: &recorded},
 		MaxAge: func() (time.Duration, error) { return 7 * 24 * time.Hour, nil }}
-	actor := SinkActor{UserID: 1}
+	actor := SinkActor{UserID: objectids.UserIDFromTestNumber(1)}
 	var refusal *BackfillError
 	if _, err := backfills.RequestBackfill(ctx, sinkID, time.Now().Add(-3*time.Hour), "  ", actor); !errors.As(err, &refusal) || refusal.Code != BackfillReasonRequired {
 		t.Fatalf("a backfill without a reason: %v", err)
@@ -375,7 +376,7 @@ func TestBackfillNotStartedLockAndLegacyRows(t *testing.T) {
 	}
 	var recorded int
 	backfills := &BackfillService{DB: h.pool, AdminAudit: countingRecorder{n: &recorded}}
-	actor := SinkActor{UserID: 1}
+	actor := SinkActor{UserID: objectids.UserIDFromTestNumber(1)}
 	var refusal *BackfillError
 	if _, err := backfills.RequestBackfill(ctx, sinkID, time.Now().Add(-4*time.Hour), "incident 7", actor); !errors.As(err, &refusal) || refusal.Code != BackfillNotStarted {
 		t.Fatalf("a backfill before the first pass: %v", err)

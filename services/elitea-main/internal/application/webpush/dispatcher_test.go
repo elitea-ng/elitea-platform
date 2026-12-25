@@ -62,7 +62,7 @@ type memoryStore struct {
 }
 
 type memorySubscription struct {
-	userID       int64
+	userID       objectids.UserID
 	endpoint     string
 	p256dh, auth string
 	rejected     int
@@ -258,7 +258,7 @@ func (p *pushService) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(status)
 }
 
-func runFinishedRow(id, user int64, outcome string) Notification {
+func runFinishedRow(id int64, user objectids.UserID, outcome string) Notification {
 	meta, _ := json.Marshal(map[string]any{
 		"outcome": outcome, "project_id": 3, "conversation_uuid": "0b7f5c86-29f4-4c5a-9b0f-5a6f8e0b2c11",
 		"chain_root_execution_id": strings.Repeat("a", 32), "execution_id": strings.Repeat("b", 32),
@@ -295,19 +295,19 @@ func newDispatchFixture(t *testing.T) *dispatchFixture {
 	return f
 }
 
-func (f *dispatchFixture) subscribe(id string, user int64, path string) {
+func (f *dispatchFixture) subscribe(id string, user objectids.UserID, path string) {
 	p256dh, auth := f.push.browser.keys()
 	f.store.subscriptions[id] = memorySubscription{userID: user, endpoint: f.server.URL + path, p256dh: p256dh, auth: auth}
 }
 
 func TestDispatcherSendsAContentFreeDecryptablePayload(t *testing.T) {
 	f := newDispatchFixture(t)
-	f.subscribe("s1", 7, "/a")
-	f.subscribe("s2", 8, "/other-user")
+	f.subscribe("s1", objectids.UserIDFromTestNumber(7), "/a")
+	f.subscribe("s2", objectids.UserIDFromTestNumber(8), "/other-user")
 	f.store.notify(
-		runFinishedRow(1, 7, "waiting"),
-		Notification{ID: 2, UserID: 7, ProjectID: objectids.ProjectIDFromTestNumber(3), EventType: "mention", Meta: json.RawMessage(`{"text":"secret prompt"}`)},
-		Notification{ID: 3, UserID: 7, ProjectID: objectids.ProjectIDFromTestNumber(3), EventType: EventApprovalWaiting, Meta: json.RawMessage(
+		runFinishedRow(1, objectids.UserIDFromTestNumber(7), "waiting"),
+		Notification{ID: 2, UserID: objectids.UserIDFromTestNumber(7), ProjectID: objectids.ProjectIDFromTestNumber(3), EventType: "mention", Meta: json.RawMessage(`{"text":"secret prompt"}`)},
+		Notification{ID: 3, UserID: objectids.UserIDFromTestNumber(7), ProjectID: objectids.ProjectIDFromTestNumber(3), EventType: EventApprovalWaiting, Meta: json.RawMessage(
 			`{"conversation_uuid":"0b7f5c86-29f4-4c5a-9b0f-5a6f8e0b2c11","message_id":"0b7f5c86-29f4-4c5a-9b0f-5a6f8e0b2c12",` +
 				`"execution_id":"` + strings.Repeat("c", 32) + `","tool_name":"delete_repo","message":"A schedule run waits"}`)},
 	)
@@ -349,10 +349,10 @@ func TestDispatcherSendsAContentFreeDecryptablePayload(t *testing.T) {
 func TestDispatcherDeletesAGoneSubscription(t *testing.T) {
 	for _, status := range []int{http.StatusNotFound, http.StatusGone} {
 		f := newDispatchFixture(t)
-		f.subscribe("gone", 7, "/gone")
-		f.subscribe("live", 7, "/live")
+		f.subscribe("gone", objectids.UserIDFromTestNumber(7), "/gone")
+		f.subscribe("live", objectids.UserIDFromTestNumber(7), "/live")
 		f.push.status["/gone"] = status
-		f.store.notify(runFinishedRow(1, 7, "completed"))
+		f.store.notify(runFinishedRow(1, objectids.UserIDFromTestNumber(7), "completed"))
 		if err := f.d.Dispatch(context.Background()); err != nil {
 			t.Fatal(err)
 		}
@@ -367,9 +367,9 @@ func TestDispatcherDeletesAGoneSubscription(t *testing.T) {
 
 func TestDispatcherRetriesWithBackoffInsideTheTTL(t *testing.T) {
 	f := newDispatchFixture(t)
-	f.subscribe("s1", 7, "/flaky")
+	f.subscribe("s1", objectids.UserIDFromTestNumber(7), "/flaky")
 	f.push.status["/flaky"] = http.StatusServiceUnavailable
-	f.store.notify(runFinishedRow(1, 7, "failed"))
+	f.store.notify(runFinishedRow(1, objectids.UserIDFromTestNumber(7), "failed"))
 	var outcome Outcome
 	f.d.client = recordingDoer{next: f.server.Client(), seen: func(*http.Request) {}}
 	if err := f.d.Dispatch(context.Background()); err != nil {
@@ -399,7 +399,7 @@ func TestDispatcherRetriesWithBackoffInsideTheTTL(t *testing.T) {
 
 	// After 24 hours the delivery is dropped, not retried.
 	f.push.status["/flaky"] = http.StatusInternalServerError
-	f.store.notify(runFinishedRow(2, 7, "failed"))
+	f.store.notify(runFinishedRow(2, objectids.UserIDFromTestNumber(7), "failed"))
 	if err := f.d.Dispatch(context.Background()); err != nil {
 		t.Fatal(err)
 	}
@@ -436,9 +436,9 @@ func TestBackoffDoublesToOneHour(t *testing.T) {
 
 func TestDispatcherSkipsWhilePushIsOff(t *testing.T) {
 	f := newDispatchFixture(t)
-	f.subscribe("s1", 7, "/a")
+	f.subscribe("s1", objectids.UserIDFromTestNumber(7), "/a")
 	f.enabled = false
-	f.store.notify(runFinishedRow(1, 7, "completed"))
+	f.store.notify(runFinishedRow(1, objectids.UserIDFromTestNumber(7), "completed"))
 	if err := f.d.Dispatch(context.Background()); err != nil {
 		t.Fatal(err)
 	}
@@ -457,8 +457,8 @@ func TestDispatcherSkipsWhilePushIsOff(t *testing.T) {
 
 func TestDispatcherClaimsUnderALease(t *testing.T) {
 	f := newDispatchFixture(t)
-	f.subscribe("s1", 7, "/a")
-	f.store.notify(runFinishedRow(1, 7, "completed"))
+	f.subscribe("s1", objectids.UserIDFromTestNumber(7), "/a")
+	f.store.notify(runFinishedRow(1, objectids.UserIDFromTestNumber(7), "completed"))
 	if _, err := f.store.FanOut(context.Background(), NotificationBatch, BuildPayload, f.clock.Add(TTL)); err != nil {
 		t.Fatal(err)
 	}
@@ -490,8 +490,8 @@ func TestDispatcherClaimsUnderALease(t *testing.T) {
 
 func TestDispatcherRecordsAgainAfterAFailedWrite(t *testing.T) {
 	f := newDispatchFixture(t)
-	f.subscribe("s1", 7, "/a")
-	f.store.notify(runFinishedRow(1, 7, "completed"))
+	f.subscribe("s1", objectids.UserIDFromTestNumber(7), "/a")
+	f.store.notify(runFinishedRow(1, objectids.UserIDFromTestNumber(7), "completed"))
 	f.store.recordFails = recordAttempts - 1
 	ctx, cancel := context.WithCancel(context.Background())
 	f.d.client = cancelAfterDoer{next: f.server.Client(), cancel: cancel}
@@ -508,10 +508,10 @@ func TestDispatcherRecordsAgainAfterAFailedWrite(t *testing.T) {
 func TestDispatcherRejectedTokenDropsAndThenDeletes(t *testing.T) {
 	for _, status := range []int{http.StatusUnauthorized, http.StatusForbidden} {
 		f := newDispatchFixture(t)
-		f.subscribe("refused", 7, "/refused")
+		f.subscribe("refused", objectids.UserIDFromTestNumber(7), "/refused")
 		f.push.status["/refused"] = status
 		for id := range int64(MaxRejectedSends) {
-			f.store.notify(runFinishedRow(id+1, 7, "failed"))
+			f.store.notify(runFinishedRow(id+1, objectids.UserIDFromTestNumber(7), "failed"))
 			if err := f.d.Dispatch(context.Background()); err != nil {
 				t.Fatal(err)
 			}
@@ -525,13 +525,13 @@ func TestDispatcherRejectedTokenDropsAndThenDeletes(t *testing.T) {
 	}
 	// A success between refusals starts the count again.
 	f := newDispatchFixture(t)
-	f.subscribe("s1", 7, "/flip")
+	f.subscribe("s1", objectids.UserIDFromTestNumber(7), "/flip")
 	for id := range int64(2 * MaxRejectedSends) {
 		f.push.status["/flip"] = http.StatusForbidden
 		if id%2 == 1 {
 			f.push.status["/flip"] = http.StatusCreated
 		}
-		f.store.notify(runFinishedRow(id+1, 7, "failed"))
+		f.store.notify(runFinishedRow(id+1, objectids.UserIDFromTestNumber(7), "failed"))
 		if err := f.d.Dispatch(context.Background()); err != nil {
 			t.Fatal(err)
 		}
@@ -548,10 +548,10 @@ func TestBuildPayloadCopiesIDsOnly(t *testing.T) {
 		ok      bool
 		urgency string
 	}{
-		{"completed", runFinishedRow(1, 7, "completed"), true, "normal"},
-		{"waiting", runFinishedRow(1, 7, "waiting"), true, "high"},
-		{"limit", runFinishedRow(1, 7, "limit_reached"), true, "normal"},
-		{"cancelled is never sent", runFinishedRow(1, 7, "cancelled"), false, ""},
+		{"completed", runFinishedRow(1, objectids.UserIDFromTestNumber(7), "completed"), true, "normal"},
+		{"waiting", runFinishedRow(1, objectids.UserIDFromTestNumber(7), "waiting"), true, "high"},
+		{"limit", runFinishedRow(1, objectids.UserIDFromTestNumber(7), "limit_reached"), true, "normal"},
+		{"cancelled is never sent", runFinishedRow(1, objectids.UserIDFromTestNumber(7), "cancelled"), false, ""},
 		{"other type", Notification{ID: 1, EventType: "mention"}, false, ""},
 		{"approval", Notification{ID: 1, ProjectID: objectids.ProjectIDFromTestNumber(2), EventType: EventApprovalWaiting, Meta: json.RawMessage(`{}`)}, true, "high"},
 	}
@@ -700,7 +700,7 @@ func securitySignalRow(id int64, severity string, channels ...string) Notificati
 		"subject": "Ada Lovelace", "subject_ref": "surrogate-1",
 		"message": "High security signal content.prompt_injection in project 7, involving a person.",
 	})
-	return Notification{ID: id, UserID: 7, ProjectID: objectids.ProjectIDFromTestNumber(7), EventType: EventSecuritySignal, Meta: meta}
+	return Notification{ID: id, UserID: objectids.UserIDFromTestNumber(7), ProjectID: objectids.ProjectIDFromTestNumber(7), EventType: EventSecuritySignal, Meta: meta}
 }
 
 // The push of a security_signal notification has exactly the keys title,
@@ -779,7 +779,7 @@ func TestBuildPayloadOfASecuritySignalIsTitleSeverityAndLinkOnly(t *testing.T) {
 // row of a route without web_push sends nothing.
 func TestDispatcherSendsASecuritySignalOnlyForAWebPushRoute(t *testing.T) {
 	f := newDispatchFixture(t)
-	f.subscribe("s1", 7, "/a")
+	f.subscribe("s1", objectids.UserIDFromTestNumber(7), "/a")
 	f.store.notify(securitySignalRow(51, "critical", "bell", "web_push"), securitySignalRow(52, "critical", "bell"))
 	if err := f.d.Dispatch(context.Background()); err != nil {
 		t.Fatal(err)

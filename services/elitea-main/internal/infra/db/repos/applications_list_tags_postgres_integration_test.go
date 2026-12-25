@@ -17,6 +17,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/applications"
 )
 
@@ -25,7 +26,7 @@ import (
 func tagTestApplication(t *testing.T, repo *ApplicationsRepo, pool *pgxpool.Pool, name string, tags ...string) applications.Application {
 	t.Helper()
 	app := createTestApplication(t, repo, name, 1, &applications.Version{
-		Name: "base", AuthorID: 1, AgentType: "openai",
+		Name: "base", AuthorID: objectids.UserIDFromTestNumber(1), AgentType: "openai",
 	})
 	for _, tag := range tags {
 		var tagID int

@@ -33,7 +33,7 @@ func TestCurrentUserResolverUsesOwningUserAndPreservesNullableFields(t *testing.
 	resolver := &CurrentUserResolver{queries: currentUserQueriesStub{
 		get: func(_ context.Context, userID objectids.UserID) (sqlcgen.GetCurrentActiveAuthUserRow, error) {
 			if userID != objectids.UserIDFromTestNumber(7) {
-				t.Fatalf("user ID = %d, want 7", userID)
+				t.Fatalf("user ID = %s, want 7", userID)
 			}
 			return sqlcgen.GetCurrentActiveAuthUserRow{
 				ID:        objectids.UserIDFromTestNumber(7),

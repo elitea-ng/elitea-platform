@@ -13,6 +13,7 @@ package repos
 import (
 	"testing"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/applications"
 )
 
@@ -21,10 +22,10 @@ func TestApplicationsRepoPostgres_ListReportsThePublishState(t *testing.T) {
 	seedUser(t, pool, 1, "author@example.com")
 
 	createTestApplication(t, repo, "list-status-draft", 1, &applications.Version{
-		Name: "base", AuthorID: 1, AgentType: "openai",
+		Name: "base", AuthorID: objectids.UserIDFromTestNumber(1), AgentType: "openai",
 	})
 	published := createTestApplication(t, repo, "list-status-published", 1, &applications.Version{
-		Name: "base", AuthorID: 1, AgentType: "openai",
+		Name: "base", AuthorID: objectids.UserIDFromTestNumber(1), AgentType: "openai",
 	})
 
 	// The publish handler writes a SECOND version at `published` and leaves the
@@ -62,7 +63,7 @@ func TestApplicationsRepoPostgres_ListDoesNotCallAnEmbeddedClonePublished(t *tes
 	seedUser(t, pool, 1, "author@example.com")
 
 	embedded := createTestApplication(t, repo, "list-status-embedded", 1, &applications.Version{
-		Name: "base", AuthorID: 1, AgentType: "openai",
+		Name: "base", AuthorID: objectids.UserIDFromTestNumber(1), AgentType: "openai",
 	})
 	if _, err := pool.Exec(testContext(t), `
 UPDATE p_00000000000000000000000000000001.application_versions SET status = 'embedded' WHERE application_id = $1`, embedded.ID); err != nil {

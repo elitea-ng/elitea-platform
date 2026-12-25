@@ -39,7 +39,7 @@ func TestFormProvisioningIssuesNoToken(t *testing.T) {
 		first := provisionForm(t, ctx, service, "repeat-login")
 		second := provisionForm(t, ctx, service, "repeat-login")
 		if second.UserID != first.UserID {
-			t.Fatalf("user ids = %d, %d", first.UserID, second.UserID)
+			t.Fatalf("user ids = %s, %s", first.UserID, second.UserID)
 		}
 		if tokens := actorPATRows(t, ctx, pool, first.UserID); len(tokens) != 0 {
 			t.Fatalf("tokens = %+v, want none", tokens)
@@ -62,7 +62,7 @@ VALUES ('own-key-uuid', $1, 'my laptop'), ('earlier-release-uuid', $1, $2)`,
 
 		result := provisionForm(t, ctx, service, "own-key")
 		if result.UserID != userID {
-			t.Fatalf("user id = %d, want %d", result.UserID, userID)
+			t.Fatalf("user id = %s, want %s", result.UserID, userID)
 		}
 		tokens := actorPATRows(t, ctx, pool, result.UserID)
 		if len(tokens) != 2 || tokens[0].name != "my laptop" || tokens[1].name != ActorPATName {

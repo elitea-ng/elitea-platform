@@ -479,7 +479,7 @@ SELECT $1, id FROM public.auth_core__role WHERE name = 'admin' AND mode = 'admin
 	}
 	issued := issueSealed(t, pool, unbound)
 	if issued.UserID != lookalike || issued.ReservedAccountCreated {
-		t.Fatalf("issued to %d (created %v), want the existing account %d", issued.UserID, issued.ReservedAccountCreated, lookalike)
+		t.Fatalf("issued to %s (created %v), want the existing account %s", issued.UserID, issued.ReservedAccountCreated, lookalike)
 	}
 	var accounts int
 	if err := pool.QueryRow(t.Context(), `SELECT count(*) FROM public.auth_core__user WHERE lower(email) = $1`,

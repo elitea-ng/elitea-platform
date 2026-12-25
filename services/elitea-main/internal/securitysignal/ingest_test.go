@@ -91,7 +91,7 @@ func (f fixedOverride) SeverityOverride(context.Context, pgx.Tx, objectids.Proje
 func validInput() Input {
 	return Input{
 		EventID: uuid.NewString(), Time: time.Date(2026, 12, 2, 9, 0, 0, 0, time.UTC), ProjectID: objectids.ProjectIDFromTestNumber(uint64(7)),
-		Actor: InputActor{Type: "user", UserID: 11, Role: "affected"},
+		Actor: InputActor{Type: "user", UserID: objectids.UserIDFromTestNumber(11), Role: "affected"},
 		Type:  "content.prompt_injection", Disposition: DispositionBlocked,
 	}
 }

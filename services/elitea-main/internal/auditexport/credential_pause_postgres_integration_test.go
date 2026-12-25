@@ -20,6 +20,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auditexport/exporttest"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal/signaltest"
@@ -562,7 +563,7 @@ func TestARedriveDeliversTheDeadLettersOnceAndOnlyTheRange(t *testing.T) {
 
 	// The range: only the old dead letter.
 	from, to := old.Add(-time.Hour), old.Add(time.Hour)
-	got, err := svc.RequestRedrive(ctx, sinkID, &from, &to, SinkActor{UserID: 1})
+	got, err := svc.RequestRedrive(ctx, sinkID, &from, &to, SinkActor{UserID: objectids.UserIDFromTestNumber(1)})
 	if err != nil || got.Marked != 1 {
 		t.Fatalf("a re-drive of the range = %+v, %v; want 1 marked", got, err)
 	}
@@ -591,7 +592,7 @@ func TestARedriveDeliversTheDeadLettersOnceAndOnlyTheRange(t *testing.T) {
 
 	// All: the rest, once; a refused one is kept and counted again.
 	intake.Refusals()[eventIDOfRow(t, h.pool, ids[2])] = http.StatusBadRequest
-	got, err = svc.RequestRedrive(ctx, sinkID, nil, nil, SinkActor{UserID: 1})
+	got, err = svc.RequestRedrive(ctx, sinkID, nil, nil, SinkActor{UserID: objectids.UserIDFromTestNumber(1)})
 	if err != nil || got.Marked != 2 {
 		t.Fatalf("a re-drive of all = %+v, %v; want 2 marked", got, err)
 	}
@@ -625,10 +626,10 @@ func TestARedriveDeliversTheDeadLettersOnceAndOnlyTheRange(t *testing.T) {
 	if _, err := svc.RequestRedrive(ctx, sinkID, nil, nil, SinkActor{}); !errors.Is(err, ErrBackfill) {
 		t.Fatalf("no actor: %v", err)
 	}
-	if _, err := svc.RequestRedrive(ctx, sinkID, &to, &from, SinkActor{UserID: 1}); !errors.Is(err, ErrBackfill) {
+	if _, err := svc.RequestRedrive(ctx, sinkID, &to, &from, SinkActor{UserID: objectids.UserIDFromTestNumber(1)}); !errors.Is(err, ErrBackfill) {
 		t.Fatalf("a reversed range: %v", err)
 	}
-	if _, err := svc.RequestRedrive(ctx, "00000000-0000-0000-0000-000000000000", nil, nil, SinkActor{UserID: 1}); !errors.Is(err, ErrBackfill) {
+	if _, err := svc.RequestRedrive(ctx, "00000000-0000-0000-0000-000000000000", nil, nil, SinkActor{UserID: objectids.UserIDFromTestNumber(1)}); !errors.Is(err, ErrBackfill) {
 		t.Fatalf("an unknown sink: %v", err)
 	}
 }
@@ -665,7 +666,7 @@ func TestARedriveToAPseudonymousSinkCarriesNoUserIdentity(t *testing.T) {
 		t.Fatal(err)
 	}
 	svc := &RedriveService{DB: h.pool, AdminAudit: &recordingRecorder{}, Appender: &recordingAppender{}, Streams: adminAuditOnly}
-	if got, err := svc.RequestRedrive(ctx, sinkID, nil, nil, SinkActor{UserID: 1}); err != nil || got.Marked != 1 {
+	if got, err := svc.RequestRedrive(ctx, sinkID, nil, nil, SinkActor{UserID: objectids.UserIDFromTestNumber(1)}); err != nil || got.Marked != 1 {
 		t.Fatalf("re-drive = %+v, %v", got, err)
 	}
 	pass(relay)

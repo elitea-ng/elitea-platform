@@ -185,7 +185,7 @@ func TestCurrentAdhocStartAcceptsCurrentDefaultMaxTokensSentinel(t *testing.T) {
 
 func validCurrentAdhocStartRequest() CurrentAdhocStartRequest {
 	return CurrentAdhocStartRequest{
-		ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: 11,
+		ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: objectids.UserIDFromTestNumber(11),
 		ConversationUUID: "8bc66e50-46c4-4e2c-94ec-daec6c596ac0",
 		QuestionID:       "e35ed323-212a-4b79-a6d4-8fac7cbeb9f6",
 		UserInput:        "follow up",

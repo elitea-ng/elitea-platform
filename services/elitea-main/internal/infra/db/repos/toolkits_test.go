@@ -33,7 +33,7 @@ func TestCurrentToolkitsRepositoryLoadsProviderNeutralCurrentRow(t *testing.T) {
 			"nested":{"id":9007199254740993,"ratio":1.25,"enabled":true,"absent":null},
 			"items":[1,"two"]
 		}`),
-		AuthorID:      29,
+		AuthorID:      objectids.UserIDFromTestNumber(29),
 		SharedOwnerID: &sharedOwnerID,
 		SharedID:      &sharedID,
 		Meta:          []byte(`{"revision":9223372036854775807,"tags":["one"]}`),
@@ -48,7 +48,7 @@ func TestCurrentToolkitsRepositoryLoadsProviderNeutralCurrentRow(t *testing.T) {
 	if toolkit.ID != objectids.ToolkitIDFromTestNumber(19) || !toolkit.CreatedAt.Equal(createdAt) || toolkit.UpdatedAt == nil ||
 		!toolkit.UpdatedAt.Equal(updatedAt) || toolkit.Type != "provider-neutral" ||
 		toolkit.Name == nil || *toolkit.Name != name || toolkit.Description == nil ||
-		*toolkit.Description != description || toolkit.AuthorID != 29 ||
+		*toolkit.Description != description || toolkit.AuthorID != objectids.UserIDFromTestNumber(29) ||
 		toolkit.SharedOwnerID == nil || *toolkit.SharedOwnerID != sharedOwnerID ||
 		toolkit.SharedID == nil || *toolkit.SharedID != sharedID {
 		t.Fatalf("mapped toolkit=%#v", toolkit)
@@ -124,7 +124,7 @@ func TestCurrentToolkitsRepositoryAppliesOptionalMCPFolderAccess(t *testing.T) {
 		}
 		repository := newCurrentToolkitsRepositoryForTest(t, &currentToolkitProjectStore{}, queries)
 
-		toolkit, err := repository.GetMCPVisible(context.Background(), objectids.ProjectIDFromTestNumber(7), 11, objectids.ToolkitIDFromTestNumber(19))
+		toolkit, err := repository.GetMCPVisible(context.Background(), objectids.ProjectIDFromTestNumber(7), objectids.UserIDFromTestNumber(11), objectids.ToolkitIDFromTestNumber(19))
 		if err != nil || toolkit.ID != objectids.ToolkitIDFromTestNumber(19) {
 			t.Fatalf("toolkit=%#v error=%v", toolkit, err)
 		}
@@ -141,18 +141,18 @@ func TestCurrentToolkitsRepositoryAppliesOptionalMCPFolderAccess(t *testing.T) {
 		}
 		repository := newCurrentToolkitsRepositoryForTest(t, &currentToolkitProjectStore{}, queries)
 
-		toolkit, err := repository.GetMCPVisible(context.Background(), objectids.ProjectIDFromTestNumber(7), 11, objectids.ToolkitIDFromTestNumber(19))
+		toolkit, err := repository.GetMCPVisible(context.Background(), objectids.ProjectIDFromTestNumber(7), objectids.UserIDFromTestNumber(11), objectids.ToolkitIDFromTestNumber(19))
 		if err != nil || toolkit.ID != objectids.ToolkitIDFromTestNumber(19) {
 			t.Fatalf("toolkit=%#v error=%v", toolkit, err)
 		}
 		if queries.calls != 0 || queries.visibleCalls != 1 ||
-			queries.visibleParams.ToolkitID != objectids.ToolkitIDFromTestNumber(19) || queries.visibleParams.ActorID != 11 {
+			queries.visibleParams.ToolkitID != objectids.ToolkitIDFromTestNumber(19) || queries.visibleParams.ActorID != objectids.PG(objectids.UserIDFromTestNumber(11)) {
 			t.Fatalf("ordinary=%d visible=%d params=%+v",
 				queries.calls, queries.visibleCalls, queries.visibleParams)
 		}
 
 		queries.visibleErr = pgx.ErrNoRows
-		_, err = repository.GetMCPVisible(context.Background(), objectids.ProjectIDFromTestNumber(7), 11, objectids.ToolkitIDFromTestNumber(19))
+		_, err = repository.GetMCPVisible(context.Background(), objectids.ProjectIDFromTestNumber(7), objectids.UserIDFromTestNumber(11), objectids.ToolkitIDFromTestNumber(19))
 		if !errors.Is(err, ErrCurrentToolkitNotFound) {
 			t.Fatalf("restricted toolkit error=%v", err)
 		}
@@ -162,7 +162,7 @@ func TestCurrentToolkitsRepositoryAppliesOptionalMCPFolderAccess(t *testing.T) {
 		queries := &currentToolkitQueriesStub{accessState: -1}
 		repository := newCurrentToolkitsRepositoryForTest(t, &currentToolkitProjectStore{}, queries)
 
-		_, err := repository.GetMCPVisible(context.Background(), objectids.ProjectIDFromTestNumber(7), 11, objectids.ToolkitIDFromTestNumber(19))
+		_, err := repository.GetMCPVisible(context.Background(), objectids.ProjectIDFromTestNumber(7), objectids.UserIDFromTestNumber(11), objectids.ToolkitIDFromTestNumber(19))
 		if !errors.Is(err, ErrCurrentFolderAccessPartial) {
 			t.Fatalf("partial projection error=%v", err)
 		}
@@ -191,7 +191,7 @@ func TestCurrentToolkitsRepositoryRejectsInvalidRequestsBeforeDatabase(t *testin
 		{ctx: context.Background(), projectID: pn(1), toolkitID: objectids.ToolkitID{}, want: ErrInvalidCurrentToolkitRequest},
 		{ctx: canceled, projectID: pn(1), toolkitID: tn(1), want: context.Canceled},
 	}
-	if _, err := repository.GetMCPVisible(context.Background(), objectids.ProjectIDFromTestNumber(1), 0, objectids.ToolkitIDFromTestNumber(1)); !errors.Is(err, ErrInvalidCurrentToolkitRequest) {
+	if _, err := repository.GetMCPVisible(context.Background(), objectids.ProjectIDFromTestNumber(1), objectids.UserID{}, objectids.ToolkitIDFromTestNumber(1)); !errors.Is(err, ErrInvalidCurrentToolkitRequest) {
 		t.Fatalf("zero actor error=%v", err)
 	}
 	for _, request := range requests {
@@ -282,7 +282,7 @@ func currentToolkitRow(id uint64, settings, meta string) sqlcgen.EliteaTool {
 		CreatedAt: pgtype.Timestamp{Time: time.Date(2026, time.July, 22, 8, 0, 0, 0, time.UTC), Valid: true},
 		Type:      "toolkit",
 		Settings:  []byte(settings),
-		AuthorID:  1,
+		AuthorID:  objectids.UserIDFromTestNumber(1),
 		Meta:      []byte(meta),
 	}
 }

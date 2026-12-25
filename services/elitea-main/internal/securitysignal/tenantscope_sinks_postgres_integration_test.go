@@ -437,7 +437,7 @@ func createTenantScopeAdministratorSink(t *testing.T, pool *pgxpool.Pool, s tsSi
 	if err != nil {
 		t.Fatal(err)
 	}
-	var admin int64
+	var admin objectids.UserID
 	if err := pool.QueryRow(ctx, `INSERT INTO public.auth_core__user (email, name) VALUES ($1, $1) RETURNING id`,
 		"ts-sink-admin@tenant-scope.example").Scan(&admin); err != nil {
 		t.Fatal(err)
@@ -519,7 +519,7 @@ func checkSinkDeliveries(f *tsFixture, x *tsExport) []string {
 			if p.surrogate == "" || seen[p.surrogate] {
 				continue
 			}
-			for _, v := range []string{p.surrogate, strconv.FormatInt(p.userID, 10), p.email} {
+			for _, v := range []string{p.surrogate, p.userID.String(), p.email} {
 				if bytes.Contains(all, []byte(strings.ToLower(v))) {
 					out = append(out, fmt.Sprintf("sink %s holds an identity (%s) of a person in none of its events", s.name, v))
 				}

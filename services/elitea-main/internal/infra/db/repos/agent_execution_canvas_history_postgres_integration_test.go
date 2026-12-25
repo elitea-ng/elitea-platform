@@ -45,7 +45,7 @@ func TestPostgresAnApplicationTurnAfterOpenAsDocumentIsAdmittedAndSeesTheDocumen
 	queries := sqlcgen.New(tx)
 
 	first := agentexecutionapp.CurrentApplicationTurn{
-		ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: 11, TargetParticipantID: 21,
+		ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: objectids.UserIDFromTestNumber(11), TargetParticipantID: 21,
 		ApplicationID: objectids.ApplicationIDFromTestNumber(31), ApplicationVersionID: objectids.ApplicationVersionIDFromTestNumber(41),
 		ConversationUUID:  "10000000-0000-4000-8000-000000000031",
 		QuestionID:        "20000000-0000-4000-8000-000000000071",
@@ -62,7 +62,7 @@ func TestPostgresAnApplicationTurnAfterOpenAsDocumentIsAdmittedAndSeesTheDocumen
 		"# Memo\n\nDraft body.", "# Memo\n\nEdited body.")
 
 	next := agentexecutionapp.CurrentApplicationTurn{
-		ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: 11, TargetParticipantID: 21,
+		ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: objectids.UserIDFromTestNumber(11), TargetParticipantID: 21,
 		ApplicationID: objectids.ApplicationIDFromTestNumber(31), ApplicationVersionID: objectids.ApplicationVersionIDFromTestNumber(41),
 		ConversationUUID:  first.ConversationUUID,
 		QuestionID:        "20000000-0000-4000-8000-000000000072",
@@ -73,7 +73,7 @@ func TestPostgresAnApplicationTurnAfterOpenAsDocumentIsAdmittedAndSeesTheDocumen
 	row, err := queries.ResolveCurrentApplicationTurn(
 		t.Context(),
 		sqlcgen.ResolveCurrentApplicationTurnParams{
-			ActorUserID: 11, TargetParticipantID: 21,
+			ActorUserID: objectids.PG(objectids.UserIDFromTestNumber(11)), TargetParticipantID: 21,
 			QuestionID:     mustCurrentPGUUID(t, next.QuestionID),
 			ConversationID: objectids.ConversationID(mustCurrentPGUUID(t, next.ConversationUUID).Bytes),
 			ProjectID:      objectids.PG(objectids.ProjectIDFromTestNumber(1)),
@@ -100,7 +100,7 @@ func TestPostgresAnAdhocTurnAfterACodeCanvasIsAdmittedAndSeesTheFencedCode(t *te
 	queries := sqlcgen.New(tx)
 
 	first := agentexecutionapp.CurrentAdhocTurn{
-		ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: 11, TargetParticipantID: 23,
+		ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: objectids.UserIDFromTestNumber(11), TargetParticipantID: 23,
 		ConversationUUID:  "10000000-0000-4000-8000-000000000032",
 		QuestionID:        "20000000-0000-4000-8000-000000000073",
 		QuestionItemID:    "30000000-0000-4000-8000-000000000073",
@@ -115,7 +115,7 @@ func TestPostgresAnAdhocTurnAfterACodeCanvasIsAdmittedAndSeesTheFencedCode(t *te
 	carvePostgresResponseIntoCanvas(t, tx, responseID, "python", "print('hello')")
 
 	next := agentexecutionapp.CurrentAdhocTurn{
-		ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: 11, TargetParticipantID: 23,
+		ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: objectids.UserIDFromTestNumber(11), TargetParticipantID: 23,
 		ConversationUUID:  first.ConversationUUID,
 		QuestionID:        "20000000-0000-4000-8000-000000000074",
 		QuestionItemID:    "30000000-0000-4000-8000-000000000074",
@@ -125,7 +125,7 @@ func TestPostgresAnAdhocTurnAfterACodeCanvasIsAdmittedAndSeesTheFencedCode(t *te
 	row, err := queries.ResolveCurrentAdhocTurn(
 		t.Context(),
 		sqlcgen.ResolveCurrentAdhocTurnParams{
-			ActorUserID: 11, TargetParticipantID: 23, ProjectID: objectids.PG(objectids.ProjectIDFromTestNumber(1)),
+			ActorUserID: objectids.PG(objectids.UserIDFromTestNumber(11)), TargetParticipantID: 23, ProjectID: objectids.PG(objectids.ProjectIDFromTestNumber(1)),
 			QuestionID:     mustCurrentPGUUID(t, next.QuestionID),
 			ConversationID: objectids.ConversationID(mustCurrentPGUUID(t, next.ConversationUUID).Bytes),
 		},
@@ -228,7 +228,7 @@ func TestPostgresACanvasHoldingFencesIsWrappedInALongerFence(t *testing.T) {
 	queries := sqlcgen.New(tx)
 
 	first := agentexecutionapp.CurrentAdhocTurn{
-		ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: 11, TargetParticipantID: 23,
+		ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: objectids.UserIDFromTestNumber(11), TargetParticipantID: 23,
 		ConversationUUID:  "10000000-0000-4000-8000-000000000032",
 		QuestionID:        "20000000-0000-4000-8000-000000000075",
 		QuestionItemID:    "30000000-0000-4000-8000-000000000075",
@@ -246,7 +246,7 @@ func TestPostgresACanvasHoldingFencesIsWrappedInALongerFence(t *testing.T) {
 	row, err := queries.ResolveCurrentAdhocTurn(
 		t.Context(),
 		sqlcgen.ResolveCurrentAdhocTurnParams{
-			ActorUserID: 11, TargetParticipantID: 23, ProjectID: objectids.PG(objectids.ProjectIDFromTestNumber(1)),
+			ActorUserID: objectids.PG(objectids.UserIDFromTestNumber(11)), TargetParticipantID: 23, ProjectID: objectids.PG(objectids.ProjectIDFromTestNumber(1)),
 			QuestionID:     mustCurrentPGUUID(t, "20000000-0000-4000-8000-000000000076"),
 			ConversationID: objectids.ConversationID(mustCurrentPGUUID(t, first.ConversationUUID).Bytes),
 		},
@@ -277,7 +277,7 @@ func TestPostgresCanvasHistoryKeepsTheNewestWithinBudgetAndMarksTheRest(t *testi
 	for index, document := range []string{older, newer} {
 		suffix := fmt.Sprintf("%012d", 77+index)
 		turn := agentexecutionapp.CurrentApplicationTurn{
-			ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: 11, TargetParticipantID: 21,
+			ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: objectids.UserIDFromTestNumber(11), TargetParticipantID: 21,
 			ApplicationID: objectids.ApplicationIDFromTestNumber(31), ApplicationVersionID: objectids.ApplicationVersionIDFromTestNumber(41),
 			ConversationUUID:  conversation,
 			QuestionID:        "20000000-0000-4000-8000-" + suffix,
@@ -296,7 +296,7 @@ func TestPostgresCanvasHistoryKeepsTheNewestWithinBudgetAndMarksTheRest(t *testi
 	row, err := queries.ResolveCurrentApplicationTurn(
 		t.Context(),
 		sqlcgen.ResolveCurrentApplicationTurnParams{
-			ActorUserID: 11, TargetParticipantID: 21,
+			ActorUserID: objectids.PG(objectids.UserIDFromTestNumber(11)), TargetParticipantID: 21,
 			QuestionID:     mustCurrentPGUUID(t, "20000000-0000-4000-8000-000000000099"),
 			ConversationID: objectids.ConversationID(mustCurrentPGUUID(t, conversation).Bytes),
 			ProjectID:      objectids.PG(objectids.ProjectIDFromTestNumber(1)),

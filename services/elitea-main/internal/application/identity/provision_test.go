@@ -119,7 +119,7 @@ func TestProvisionDerivesCurrentBaselineCommand(t *testing.T) {
 				t.Fatal(err)
 			}
 			if result.UserID != objectids.UserIDFromTestNumber(42) {
-				t.Fatalf("user ID = %d, want 42", result.UserID)
+				t.Fatalf("user ID = %s, want 42", result.UserID)
 			}
 			if repository.calls != 1 {
 				t.Fatalf("repository calls = %d, want 1", repository.calls)

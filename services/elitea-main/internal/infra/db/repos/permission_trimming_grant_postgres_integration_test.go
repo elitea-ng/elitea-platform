@@ -80,7 +80,7 @@ VALUES ($1::uuid, '00000000-0000-0000-0000-000000000001', $2::uuid, '00000000-00
 	}
 	var refusal *TrimRefusal
 	if _, err := trimming.Remove(ctx, RemoveRequest{ProjectID: objectids.ProjectIDFromTestNumber(1), ApplicationID: objectids.ApplicationIDFromTestNumber(31), Kind: TrimCredentialGrant,
-		Key: key, ActorID: 11}); !errors.As(err, &refusal) || refusal.Code != TrimRefusalTooNew {
+		Key: key, ActorID: objectids.UserIDFromTestNumber(11)}); !errors.As(err, &refusal) || refusal.Code != TrimRefusalTooNew {
 		t.Fatalf("removing a too-new grant = %v, want %s", err, TrimRefusalTooNew)
 	}
 
@@ -94,7 +94,7 @@ VALUES ($1::uuid, '00000000-0000-0000-0000-000000000001', $2::uuid, '00000000-00
 		t.Fatalf("grant unchanged for 40 days = %+v, want a removable candidate", grant)
 	}
 	if _, err := trimming.Remove(ctx, RemoveRequest{ProjectID: objectids.ProjectIDFromTestNumber(1), ApplicationID: objectids.ApplicationIDFromTestNumber(31), Kind: TrimCredentialGrant,
-		Key: key, ActorID: 11}); err != nil {
+		Key: key, ActorID: objectids.UserIDFromTestNumber(11)}); err != nil {
 		t.Fatal(err)
 	}
 	var state string

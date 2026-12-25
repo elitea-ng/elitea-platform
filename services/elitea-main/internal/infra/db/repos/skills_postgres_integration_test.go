@@ -35,7 +35,7 @@ func TestSkillsRepoPostgres_CreateReadRoundTrip(t *testing.T) {
 	ctx, cancel := context.WithTimeout(auth.ContextWithUser(context.Background(), auth.User{UserID: "1"}), 20*time.Second)
 	defer cancel()
 
-	created, err := repo.Create(ctx, skillsProject, skills.Skill{AuthorID: 1,
+	created, err := repo.Create(ctx, skillsProject, skills.Skill{AuthorID: objectids.UserIDFromTestNumber(1),
 		Name:         "Code Reviewer",
 		Description:  "Reviews code for bugs",
 		Instructions: "Always check for security issues.",
@@ -91,7 +91,7 @@ func TestSkillsRepoPostgres_UpdateReplacesTags(t *testing.T) {
 	ctx, cancel := context.WithTimeout(auth.ContextWithUser(context.Background(), auth.User{UserID: "1"}), 20*time.Second)
 	defer cancel()
 
-	created, err := repo.Create(ctx, skillsProject, skills.Skill{AuthorID: 1,
+	created, err := repo.Create(ctx, skillsProject, skills.Skill{AuthorID: objectids.UserIDFromTestNumber(1),
 		Name: "Doc Writer", Description: "Writes docs",
 		Instructions: "Be concise.", Tags: []string{"docs", "writing"},
 	})
@@ -99,7 +99,7 @@ func TestSkillsRepoPostgres_UpdateReplacesTags(t *testing.T) {
 		t.Fatalf("create: %v", err)
 	}
 
-	updated, err := repo.Update(ctx, skillsProject, created.ID, skills.Skill{AuthorID: 1,
+	updated, err := repo.Update(ctx, skillsProject, created.ID, skills.Skill{AuthorID: objectids.UserIDFromTestNumber(1),
 		Name: "Doc Writer", Description: "Writes docs",
 		Instructions: "Be thorough.", Tags: []string{"writing", "clarity"},
 	})
@@ -138,9 +138,9 @@ func TestSkillsRepoPostgres_SearchAndSort(t *testing.T) {
 	defer cancel()
 
 	for _, sk := range []skills.Skill{
-		{AuthorID: 1, Name: "Alpha Reviewer", Description: "reviews things"},
-		{AuthorID: 1, Name: "Beta Helper", Description: "helps with alpha tasks"},
-		{AuthorID: 1, Name: "Gamma Writer", Description: "writes content"},
+		{AuthorID: objectids.UserIDFromTestNumber(1), Name: "Alpha Reviewer", Description: "reviews things"},
+		{AuthorID: objectids.UserIDFromTestNumber(1), Name: "Beta Helper", Description: "helps with alpha tasks"},
+		{AuthorID: objectids.UserIDFromTestNumber(1), Name: "Gamma Writer", Description: "writes content"},
 	} {
 		if _, err := repo.Create(ctx, skillsProject, sk); err != nil {
 			t.Fatalf("create %q: %v", sk.Name, err)
@@ -186,7 +186,7 @@ func TestSkillsRepoPostgres_ListPutsTheCallersPinsFirst(t *testing.T) {
 
 	var gammaID objectids.ObjectID
 	for _, name := range []string{"Alpha", "Beta", "Gamma"} {
-		created, err := repo.Create(ctx, skillsProject, skills.Skill{AuthorID: 1, Name: name})
+		created, err := repo.Create(ctx, skillsProject, skills.Skill{AuthorID: objectids.UserIDFromTestNumber(1), Name: name})
 		if err != nil {
 			t.Fatalf("create %q: %v", name, err)
 		}
@@ -245,7 +245,7 @@ func TestSkillsRepoPostgres_GetByName(t *testing.T) {
 	ctx, cancel := context.WithTimeout(auth.ContextWithUser(context.Background(), auth.User{UserID: "1"}), 20*time.Second)
 	defer cancel()
 
-	if _, err := repo.Create(ctx, skillsProject, skills.Skill{AuthorID: 1, Name: "Unique Skill", Description: "d"}); err != nil {
+	if _, err := repo.Create(ctx, skillsProject, skills.Skill{AuthorID: objectids.UserIDFromTestNumber(1), Name: "Unique Skill", Description: "d"}); err != nil {
 		t.Fatalf("create: %v", err)
 	}
 
@@ -272,7 +272,7 @@ func TestSkillsRepoPostgres_DeleteCascadesVersionsAndTags(t *testing.T) {
 	ctx, cancel := context.WithTimeout(auth.ContextWithUser(context.Background(), auth.User{UserID: "1"}), 20*time.Second)
 	defer cancel()
 
-	created, err := repo.Create(ctx, skillsProject, skills.Skill{AuthorID: 1, Name: "Temp Skill", Description: "d", Instructions: "i", Tags: []string{"x"}})
+	created, err := repo.Create(ctx, skillsProject, skills.Skill{AuthorID: objectids.UserIDFromTestNumber(1), Name: "Temp Skill", Description: "d", Instructions: "i", Tags: []string{"x"}})
 	if err != nil {
 		t.Fatalf("create: %v", err)
 	}
@@ -304,7 +304,7 @@ func TestSkillsRepoPostgres_DeleteRefusesWhilePublished(t *testing.T) {
 	ctx, cancel := context.WithTimeout(auth.ContextWithUser(context.Background(), auth.User{UserID: "1"}), 20*time.Second)
 	defer cancel()
 
-	created, err := repo.Create(ctx, skillsProject, skills.Skill{AuthorID: 1, Name: "Published Skill", Description: "d", Instructions: "i", Tags: []string{"x"}})
+	created, err := repo.Create(ctx, skillsProject, skills.Skill{AuthorID: objectids.UserIDFromTestNumber(1), Name: "Published Skill", Description: "d", Instructions: "i", Tags: []string{"x"}})
 	if err != nil {
 		t.Fatalf("create: %v", err)
 	}
@@ -359,11 +359,11 @@ func TestSkillsRepoPostgres_WritesVersionMetaWithoutDatabaseDefault(t *testing.T
 		t.Fatal(err)
 	}
 	repo := NewSkillsRepo(pool)
-	created, err := repo.Create(ctx, skillsProject, skills.Skill{AuthorID: 1, Name: "UUID compatibility", Instructions: "Use the existing schema."})
+	created, err := repo.Create(ctx, skillsProject, skills.Skill{AuthorID: objectids.UserIDFromTestNumber(1), Name: "UUID compatibility", Instructions: "Use the existing schema."})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := repo.CreateVersion(ctx, skillsProject, created.ID, skills.VersionCreateInput{AuthorID: 1, Name: "next"}); err != nil {
+	if _, err := repo.CreateVersion(ctx, skillsProject, created.ID, skills.VersionCreateInput{AuthorID: objectids.UserIDFromTestNumber(1), Name: "next"}); err != nil {
 		t.Fatal(err)
 	}
 	var versions, identities int

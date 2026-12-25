@@ -40,11 +40,15 @@ const (
 	urlEnv    = "ELITEA_TEST_DATABASE_URL"
 	bootstrap = "../infra/db/migrations/001_initial.sql"
 
-	starter      int64 = 11
-	otherUser    int64 = 12
+	
+	
 	credentialID       = "aaaaaaaa-0000-4000-8000-000000000001"
 	desktopPort        = 49321
 )
+
+var starter = objectids.UserIDFromTestNumber(11)
+
+var otherUser = objectids.UserIDFromTestNumber(12)
 
 var (
 	templateOnce sync.Once
@@ -184,7 +188,7 @@ func (r *rig) finish(res StartResult) Outcome {
 	return r.svc.Callback(context.Background(), CallbackParams{State: state, Code: code})
 }
 
-func (r *rig) redeem(o Outcome, user int64, verifier string) (Redeemed, error) {
+func (r *rig) redeem(o Outcome, user objectids.UserID, verifier string) (Redeemed, error) {
 	return r.svc.Redeem(context.Background(), RedeemRequest{
 		UserID: user, ProjectID: projectID, Handoff: o.Handoff, State: o.State, ClientVerifier: verifier,
 	})

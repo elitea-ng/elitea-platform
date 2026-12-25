@@ -263,13 +263,13 @@ func TestNodeRecoveryFanoutChildVisitRefusesForeignActorAndForeignProject(t *tes
 
 	for _, tc := range []struct {
 		name      string
-		actorID   int64
+		actorID   objectids.UserID
 		projectID int64
 		permDeny  bool
 	}{
-		{name: "foreign actor in same project", actorID: 99, projectID: 7},
-		{name: "foreign project", actorID: 11, projectID: 88},
-		{name: "revoked permission", actorID: 11, projectID: 7, permDeny: true},
+		{name: "foreign actor in same project", actorID: objectids.UserIDFromTestNumber(99), projectID: 7},
+		{name: "foreign project", actorID: objectids.UserIDFromTestNumber(11), projectID: 88},
+		{name: "revoked permission", actorID: objectids.UserIDFromTestNumber(11), projectID: 7, permDeny: true},
 	} {
 		tc := tc
 		t.Run("read/"+tc.name, func(t *testing.T) {

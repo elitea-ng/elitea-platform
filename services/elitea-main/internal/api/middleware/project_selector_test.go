@@ -125,7 +125,7 @@ func TestProjectSelector_MemberProjectIsBilled(t *testing.T) {
 	if len(queries.calls) != 1 {
 		t.Fatalf("membership queries = %d, want 1", len(queries.calls))
 	}
-	if got := queries.calls[0]; got.ProjectID != teamProject || got.UserID != 42 {
+	if got := queries.calls[0]; got.ProjectID != teamProject || got.UserID != (objectids.UserIDFromTestNumber(42)) {
 		t.Errorf("membership asked about %+v, want project %s and user 42", got, teamProject)
 	}
 }
@@ -150,7 +150,7 @@ func TestProjectSelector_NonMemberFallsBackSilently(t *testing.T) {
 	if len(queries.calls) != 1 {
 		t.Fatalf("membership queries = %d, want 1", len(queries.calls))
 	}
-	if got := queries.calls[0]; got.ProjectID != teamProject || got.UserID != 42 {
+	if got := queries.calls[0]; got.ProjectID != teamProject || got.UserID != (objectids.UserIDFromTestNumber(42)) {
 		t.Errorf("membership asked about %+v, want project %s and user 42", got, teamProject)
 	}
 }
@@ -494,13 +494,13 @@ func TestIsProjectMember_OutOfRangeUserRefuses(t *testing.T) {
 	queries := &fakeMemberQuerier{allow: map[objectids.ProjectID]bool{teamProject: true}}
 	checker := NewProjectMembershipWith(queries)
 
-	for _, userID := range []int64{0, -1, math.MaxInt32 + 1} {
+	for _, userID := range []objectids.UserID{objectids.UserID{}, -1, math.MaxInt32 + 1} {
 		member, err := checker.IsProjectMember(context.Background(), userID, teamProject)
 		if err != nil {
-			t.Fatalf("user %d: err = %v, want nil", userID, err)
+			t.Fatalf("user %s: err = %v, want nil", userID, err)
 		}
 		if member {
-			t.Errorf("user %d was admitted as a member", userID)
+			t.Errorf("user %s was admitted as a member", userID)
 		}
 	}
 	if len(queries.calls) != 0 {

@@ -21,10 +21,10 @@ import (
 
 type membershipFixture struct {
 	project  objectids.ProjectID
-	actor    int64
-	member   int64
-	stranger int64
-	system   int64
+	actor    objectids.UserID
+	member   objectids.UserID
+	stranger objectids.UserID
+	system   objectids.UserID
 }
 
 func seedMembershipFixture(t *testing.T, pool *pgxpool.Pool) membershipFixture {
@@ -40,7 +40,7 @@ INSERT INTO public.auth_core__project_role (project_id, name) VALUES ($1, 'membe
 	}
 	for _, seed := range []struct {
 		email, name string
-		into        *int64
+		into        *objectids.UserID
 		member      bool
 	}{
 		{"added-actor@example.test", "Alice Actor", &fixture.actor, true},
@@ -64,7 +64,7 @@ INSERT INTO public.auth_core__project_user_role (project_id, user_id, role_id) V
 }
 
 type writtenNotification struct {
-	userID    int64
+	userID    objectids.UserID
 	eventType string
 	meta      map[string]any
 }
@@ -110,7 +110,7 @@ func TestChatUserAddedNotifiesOnlyTheAddedMembers(t *testing.T) {
 	fixture := seedMembershipFixture(t, pool)
 	repo := NewMembershipNotificationRepo(pool)
 
-	row := func(recipient int64) notifications.ChatUserAdded {
+	row := func(recipient objectids.UserID) notifications.ChatUserAdded {
 		return notifications.ChatUserAdded{
 			ProjectID: fixture.project, RecipientUserID: recipient, ActorUserID: fixture.actor,
 			ConversationUUID: "11111111-2222-3333-4444-555555555555", ConversationName: "Release plan",

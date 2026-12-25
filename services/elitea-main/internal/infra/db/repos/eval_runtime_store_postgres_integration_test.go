@@ -31,7 +31,7 @@ func TestEvalRuntimeStorePreparesAConversationTheTurnResolverCanUse(t *testing.T
 	store, _ := newCaseStore(t)
 	ctx := context.Background()
 
-	conversation, participant, err := store.PrepareConversation(ctx, objectids.ProjectIDFromTestNumber(1), 7, objectids.ApplicationIDFromTestNumber(4001), objectids.ApplicationVersionIDFromTestNumber(4002), "Evaluation run 3, case 21")
+	conversation, participant, err := store.PrepareConversation(ctx, objectids.ProjectIDFromTestNumber(1), objectids.UserIDFromTestNumber(7), objectids.ApplicationIDFromTestNumber(4001), objectids.ApplicationVersionIDFromTestNumber(4002), "Evaluation run 3, case 21")
 	require.NoError(t, err)
 	require.NotEmpty(t, conversation)
 	require.NotZero(t, participant)
@@ -59,7 +59,7 @@ WHERE c.id = $1::uuid AND p.entity_name = 'user' AND p.entity_meta ->> 'id' = '7
 	require.Equal(t, 1, users)
 
 	// A second case of the same agent reuses the participant.
-	_, again, err := store.PrepareConversation(ctx, objectids.ProjectIDFromTestNumber(1), 7, objectids.ApplicationIDFromTestNumber(4001), objectids.ApplicationVersionIDFromTestNumber(4002), "Evaluation run 3, case 22")
+	_, again, err := store.PrepareConversation(ctx, objectids.ProjectIDFromTestNumber(1), objectids.UserIDFromTestNumber(7), objectids.ApplicationIDFromTestNumber(4001), objectids.ApplicationVersionIDFromTestNumber(4002), "Evaluation run 3, case 22")
 	require.NoError(t, err)
 	require.Equal(t, participant, again)
 
@@ -74,7 +74,7 @@ WHERE c.id = $1::uuid AND p.entity_name = 'user' AND p.entity_meta ->> 'id' = '7
 func TestEvalRuntimeStoreReadsTheProjectedTurn(t *testing.T) {
 	store, exec := newCaseStore(t)
 	ctx := context.Background()
-	conversation, participant, err := store.PrepareConversation(ctx, objectids.ProjectIDFromTestNumber(1), 7, objectids.ApplicationIDFromTestNumber(4001), objectids.ApplicationVersionIDFromTestNumber(4002), "case")
+	conversation, participant, err := store.PrepareConversation(ctx, objectids.ProjectIDFromTestNumber(1), objectids.UserIDFromTestNumber(7), objectids.ApplicationIDFromTestNumber(4001), objectids.ApplicationVersionIDFromTestNumber(4002), "case")
 	require.NoError(t, err)
 
 	group := func(uuid, meta string, streaming bool, chunks ...string) {

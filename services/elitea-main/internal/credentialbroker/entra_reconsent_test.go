@@ -9,7 +9,6 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
-	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -43,7 +42,7 @@ func (c *reconsentCustody) RecordRequirement(ctx context.Context, r delegationst
 	return c.w.custody.RecordRequirement(ctx, r)
 }
 
-func (c *reconsentCustody) RequirementFor(_ context.Context, reference string, project objectids.ProjectID, user int64) (delegationstore.Requirement, error) {
+func (c *reconsentCustody) RequirementFor(_ context.Context, reference string, project objectids.ProjectID, user objectids.UserID) (delegationstore.Requirement, error) {
 	for _, r := range c.w.custody.requirements {
 		if r.Reference == reference && r.TenantProjectID == project && r.ActorUserID == user {
 			r.CreatedAt = tNow
@@ -55,7 +54,7 @@ func (c *reconsentCustody) RequirementFor(_ context.Context, reference string, p
 	return delegationstore.Requirement{}, delegationstore.ErrRequirementNotFound
 }
 
-func (c *reconsentCustody) ResolveRequirement(ctx context.Context, reference string, project objectids.ProjectID, user int64, delegationID string) (delegationstore.Requirement, error) {
+func (c *reconsentCustody) ResolveRequirement(ctx context.Context, reference string, project objectids.ProjectID, user objectids.UserID, delegationID string) (delegationstore.Requirement, error) {
 	r, err := c.RequirementFor(ctx, reference, project, user)
 	if err != nil {
 		return delegationstore.Requirement{}, err
@@ -135,12 +134,12 @@ func entraRoutes(t *testing.T, custody *reconsentCustody, continuer *rerunContin
 	return r
 }
 
-func asBrowser(router http.Handler, userID int64, method, target, body string, cookies ...*http.Cookie) *httptest.ResponseRecorder {
+func asBrowser(router http.Handler, userID objectids.UserID, method, target, body string, cookies ...*http.Cookie) *httptest.ResponseRecorder {
 	req := httptest.NewRequest(method, target, strings.NewReader(body))
 	for _, c := range cookies {
 		req.AddCookie(c)
 	}
-	id := strconv.FormatInt(userID, 10)
+	id := userID.String()
 	req = req.WithContext(auth.ContextWithUser(req.Context(), auth.User{ID: id, UserID: id}))
 	rec := httptest.NewRecorder()
 	router.ServeHTTP(rec, req)

@@ -29,10 +29,10 @@ import (
 // recordingEnsurer records the ids it was asked to provision.
 type recordingEnsurer struct {
 	mu       sync.Mutex
-	askedFor []int64
+	askedFor []objectids.UserID
 }
 
-func (e *recordingEnsurer) EnsureAsync(userID int64) {
+func (e *recordingEnsurer) EnsureAsync(userID objectids.UserID) {
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	e.askedFor = append(e.askedFor, userID)

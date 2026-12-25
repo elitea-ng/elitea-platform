@@ -34,14 +34,7 @@ type currentAgentPrebuiltMCPResolverStub struct {
 	calls    int
 }
 
-func (stub *currentAgentPrebuiltMCPResolverStub) ResolveCurrentAgentPrebuiltMCP(
-	_ context.Context,
-	_ objectids.ProjectID,
-	_ int32,
-	toolType string,
-	settings map[string]any,
-	_ func(map[string]any) (map[string]any, error),
-) (map[string]any, bool, error) {
+func (stub *currentAgentPrebuiltMCPResolverStub) ResolveCurrentAgentPrebuiltMCP(_ context.Context, _ objectids.ProjectID, _ objectids.UserID, toolType string, settings map[string]any, _ func(map[string]any) (map[string]any, error)) (map[string]any, bool, error) {
 	stub.calls++
 	stub.toolType = toolType
 	stub.settings = settings

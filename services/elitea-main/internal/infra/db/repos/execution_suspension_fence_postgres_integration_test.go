@@ -80,7 +80,7 @@ func waitForAdvisoryWaiter(t *testing.T, pool *pgxpool.Pool) {
 func projectSuspension(reason string) safety.NewSuspension {
 	return safety.NewSuspension{
 		Target: safety.Target{Scope: safety.ScopeProject, ProjectID: objectids.ProjectIDFromTestNumber(1)},
-		Reason: reason, ActorID: 7, Source: safety.SourceManual, ResumeRequires: safety.ResumeAnyAdmin,
+		Reason: reason, ActorID: objectids.UserIDFromTestNumber(7), Source: safety.SourceManual, ResumeRequires: safety.ResumeAnyAdmin,
 	}
 }
 

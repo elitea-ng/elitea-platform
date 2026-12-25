@@ -93,7 +93,7 @@ func TestSearchParamsValidate(t *testing.T) {
 func TestSearchWhereBindsEveryValue(t *testing.T) {
 	p := SearchParams{
 		Query: "100%_sure \\ done", Categories: []string{"a'; DROP TABLE x;--"}, Tags: []string{"t"},
-		Requires: []string{"github"}, PublisherID: 3, MaxTier: "medium", MinRating: 4, HiredHere: true, ProjectID: objectids.ProjectIDFromTestNumber(9),
+		Requires: []string{"github"}, PublisherID: objectids.UserIDFromTestNumber(3), MaxTier: "medium", MinRating: 4, HiredHere: true, ProjectID: objectids.ProjectIDFromTestNumber(9),
 	}
 	args := &argList{}
 	where := p.where(args, facetNone)

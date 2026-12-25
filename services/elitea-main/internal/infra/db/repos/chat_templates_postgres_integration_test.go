@@ -20,7 +20,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/chattemplates"
 )
 
-const templateActor = 7
+var templateActor = objectids.UserIDFromTestNumber(7)
 
 func newChatTemplatesPool(t *testing.T) (*pgxpool.Pool, context.Context) {
 	t.Helper()
@@ -64,7 +64,7 @@ func TestChatTemplatesStoreIdsAndReadCurrentNames(t *testing.T) {
 	store := NewChatTemplates(pool)
 
 	created, err := store.Create(ctx, objectids.ProjectIDFromTestNumber(1), templateActor, chattemplates.Template{Name: "Everything", Default: true, Participants: everyKind()})
-	if err != nil || created.ID == 0 || !created.Default || created.CreatedBy != 0 && created.CreatedBy != templateActor {
+	if err != nil || created.ID == 0 || !created.Default || !created.CreatedBy.IsZero() && created.CreatedBy != templateActor {
 		t.Fatalf("created = %+v, err = %v", created, err)
 	}
 	names := make([]string, 0, len(created.Participants))

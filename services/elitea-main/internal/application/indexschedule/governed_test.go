@@ -43,7 +43,7 @@ func governedExecutor(t *testing.T, attached string) (*CurrentExecutor, *current
 	executor.start = starter
 	store := runmandatetest.New()
 	store.PutBinding("binding-1", candidate.ProjectID, objectids.ApplicationVersionID{})
-	store.PutMandate("auto", candidate.ProjectID, mandate.KindAutonomous, "binding-1", 0)
+	store.PutMandate("auto", candidate.ProjectID, mandate.KindAutonomous, "binding-1", objectids.UserID{})
 	executor.WithMandates(scheduleMandatesStub{"docs": attached}, store.Service())
 	return executor, dependencies, starter, store
 }
@@ -61,7 +61,7 @@ func TestGovernedIndexScheduleNeverIssuesTheProjectToken(t *testing.T) {
 	if dependencies.system.calls != 0 {
 		t.Fatalf("CheckProjectSystemIdentity called %d times on a governed run", dependencies.system.calls)
 	}
-	if !starter.found || starter.authority.MandateID != "auto" || starter.authority.SubjectUserID != 0 {
+	if !starter.found || starter.authority.MandateID != "auto" || !starter.authority.SubjectUserID.IsZero() {
 		t.Fatalf("admission context authority=%+v found=%v", starter.authority, starter.found)
 	}
 }
@@ -126,7 +126,7 @@ func modeExecutor(t *testing.T, mode profile.Mode, attached string) (*CurrentExe
 	executor.start = starter
 	store := runmandatetest.New()
 	store.PutBinding("binding-1", candidate.ProjectID, objectids.ApplicationVersionID{})
-	store.PutMandate("auto", candidate.ProjectID, mandate.KindAutonomous, "binding-1", 0)
+	store.PutMandate("auto", candidate.ProjectID, mandate.KindAutonomous, "binding-1", objectids.UserID{})
 	executor.WithMandates(scheduleMandatesStub{"docs": attached}, store.ServiceWithModes(fixedIndexMode(mode)))
 	return executor, dependencies, starter, store
 }

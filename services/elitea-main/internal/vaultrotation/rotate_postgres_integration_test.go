@@ -366,7 +366,7 @@ func TestRotationMovesEveryStoreToTheNewKeyID(t *testing.T) {
 	tokens, err := mcpoauth.NewTokens(pool, ringB())
 	require.NoError(t, err)
 	token, err := tokens.Load(ctx, strings.Repeat("t", 43),
-		mcpoauth.TokenBinding{ProjectID: objectids.V4FromTestNumber[objectids.ProjectID](1), ActorID: 2, ToolkitID: objectids.V4FromTestNumber[objectids.ToolkitID](3), Resource: "https://r.example/mcp"})
+		mcpoauth.TokenBinding{ProjectID: objectids.V4FromTestNumber[objectids.ProjectID](1), ActorID: objectids.UserIDFromTestNumber(2), ToolkitID: objectids.V4FromTestNumber[objectids.ToolkitID](3), Resource: "https://r.example/mcp"})
 	require.NoError(t, err, "the production reader opens the re-sealed grant without A")
 	require.Equal(t, "delegated", token.AccessToken)
 

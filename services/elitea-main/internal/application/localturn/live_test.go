@@ -14,7 +14,7 @@ type fakeBindingStore struct {
 	reads   int
 }
 
-func (f *fakeBindingStore) ReadLocalTurnBinding(context.Context, objectids.ProjectID, int64, string) (StoredBinding, error) {
+func (f *fakeBindingStore) ReadLocalTurnBinding(context.Context, objectids.ProjectID, objectids.UserID, string) (StoredBinding, error) {
 	f.reads++
 	return f.binding, f.err
 }
@@ -45,7 +45,7 @@ func TestLiveTurnsAppliesTheStartAndCommitChecks(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			turn, err := live.Live(context.Background(), objectids.ProjectIDFromTestNumber(1), 2, credential, test.id)
+			turn, err := live.Live(context.Background(), objectids.ProjectIDFromTestNumber(1), objectids.UserIDFromTestNumber(2), credential, test.id)
 			if !errors.Is(err, test.want) {
 				t.Fatalf("Live = %v, want %v", err, test.want)
 			}

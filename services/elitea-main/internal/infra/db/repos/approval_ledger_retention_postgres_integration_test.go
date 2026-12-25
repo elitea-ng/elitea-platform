@@ -246,7 +246,7 @@ INSERT INTO elitea_lifecycle.agent_registry (tenant_project_id, application_id, 
 		t.Fatal(err)
 	}
 	defer func() { _ = tx.Rollback(context.WithoutCancel(t.Context())) }()
-	erased, err := EraseApprovalActors(ctx, tx, []int64{7, 12345})
+	erased, err := EraseApprovalActors(ctx, tx, []objectids.UserID{objectids.UserIDFromTestNumber(7), objectids.UserIDFromTestNumber(12345)})
 	if err != nil || erased != 1 {
 		_ = tx.Rollback(ctx)
 		t.Fatalf("erase = %d, %v; want 1", erased, err)
@@ -263,7 +263,7 @@ INSERT INTO elitea_lifecycle.agent_registry (tenant_project_id, application_id, 
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := EraseApprovalActors(ctx, tx, []int64{7}); err != nil {
+	if _, err := EraseApprovalActors(ctx, tx, []objectids.UserID{objectids.UserIDFromTestNumber(7)}); err != nil {
 		_ = tx.Rollback(ctx)
 		t.Fatal(err)
 	}
@@ -374,7 +374,7 @@ INSERT INTO elitea_runtime.legal_holds (scope, user_id, reason, created_by) VALU
 		t.Fatal(err)
 	}
 	defer func() { _ = tx.Rollback(context.WithoutCancel(t.Context())) }()
-	erased, err := EraseApprovalActors(ctx, tx, []int64{heldPerson, freeA, freeB})
+	erased, err := EraseApprovalActors(ctx, tx, []objectids.UserID{heldPerson, freeA, freeB})
 	if err != nil || erased != 2 {
 		_ = tx.Rollback(ctx)
 		t.Fatalf("erase = %d, %v; want the 2 people no hold names", erased, err)

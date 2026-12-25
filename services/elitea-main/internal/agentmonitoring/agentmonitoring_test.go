@@ -30,7 +30,7 @@ func grantedConsent() Consent {
 // fakeSource serves metadata and raw texts from memory and counts its calls.
 type fakeSource struct {
 	candidates_ []candidate
-	texts_      map[int64]rawTurn
+	texts_      map[objectids.UserID]rawTurn
 	calls       int
 	seen        candidateQuery
 }
@@ -57,14 +57,14 @@ func newTestReader(src source, log *slog.Logger) *Reader {
 	return &Reader{src: src, log: log}
 }
 
-func turnsFixture(n int, text func(i int) rawTurn) *fakeSource {
-	src := &fakeSource{texts_: map[int64]rawTurn{}}
-	for i := 1; i <= n; i++ {
-		id := int64(i)
+func turnsFixture(n objectids.UserID, text func(i int) rawTurn) *fakeSource {
+	src := &fakeSource{texts_: map[objectids.UserID]rawTurn{}}
+	for i := objectids.UserIDFromTestNumber(1); i <= n; i++ {
+		id := i
 		src.candidates_ = append(src.candidates_, candidate{
-			conversationID: objectids.ConversationIDFromTestNumber(uint64(id)), conversationUUID: fmt.Sprintf("00000000-0000-4000-8000-%012d", i),
-			questionGroupID: 1000 + id, questionUUID: fmt.Sprintf("00000000-0000-4000-9000-%012d", i),
-			responseGroupID: id, responseUUID: fmt.Sprintf("00000000-0000-4000-a000-%012d", i),
+			conversationID: objectids.ConversationIDFromTestNumber(uint64(id)), conversationUUID: fmt.Sprintf("00000000-0000-4000-8000-%s", i),
+			questionGroupID: 1000 + id, questionUUID: fmt.Sprintf("00000000-0000-4000-9000-%s", i),
+			responseGroupID: id, responseUUID: fmt.Sprintf("00000000-0000-4000-a000-%s", i),
 			createdAt: testNow.Add(-time.Duration(i) * time.Hour), userKey: id, versionID: objectids.ApplicationVersionIDFromTestNumber(9),
 		})
 		src.texts_[id] = text(i)
@@ -97,7 +97,7 @@ func TestReadFailsClosedWithoutConsent(t *testing.T) {
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			src := turnsFixture(5, func(int) rawTurn { return rawTurn{question: "q", answer: "a"} })
+			src := turnsFixture(objectids.UserIDFromTestNumber(5), func(int) rawTurn { return rawTurn{question: "q", answer: "a"} })
 			reader := newTestReader(src, nil)
 			_, err := reader.Read(t.Context(), tc.consent, request(DefaultCaps()))
 			if code, ok := RefusalCode(err); !ok || code != tc.code {
@@ -123,7 +123,7 @@ func TestReadFailsClosedOnCapsOutsideTheirBounds(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			src := turnsFixture(5, func(int) rawTurn { return rawTurn{question: "q", answer: "a"} })
+			src := turnsFixture(objectids.UserIDFromTestNumber(5), func(int) rawTurn { return rawTurn{question: "q", answer: "a"} })
 			_, err := newTestReader(src, nil).Read(t.Context(), grantedConsent(), request(caps))
 			if code, ok := RefusalCode(err); !ok || code != faults.MonitoringCapsInvalid {
 				t.Fatalf("err = %v, want %s", err, faults.MonitoringCapsInvalid)
@@ -161,7 +161,7 @@ func TestTightenOnlyNarrows(t *testing.T) {
 
 func TestReadAppliesTheConsentTimeAndTheLookback(t *testing.T) {
 	t.Parallel()
-	src := turnsFixture(4, func(int) rawTurn { return rawTurn{question: "q", answer: "a"} })
+	src := turnsFixture(objectids.UserIDFromTestNumber(4), func(int) rawTurn { return rawTurn{question: "q", answer: "a"} })
 	if _, err := newTestReader(src, nil).Read(t.Context(), grantedConsent(), request(DefaultCaps())); err != nil {
 		t.Fatal(err)
 	}
@@ -179,9 +179,9 @@ func TestSamplerIsDeterministicAndCapped(t *testing.T) {
 	// Ten users; user 1 has 20 turns over 8 conversations, the others one each.
 	for i := 0; i < 20; i++ {
 		cands = append(cands, candidate{conversationID: objectids.ConversationIDFromTestNumber(uint64(int64(1 + i%8))), responseGroupID: int64(100 + i),
-			createdAt: testNow.Add(-time.Duration(i) * time.Minute), userKey: 1})
+			createdAt: testNow.Add(-time.Duration(i) * time.Minute), userKey: objectids.UserIDFromTestNumber(1)})
 	}
-	for u := int64(2); u <= 10; u++ {
+	for u := objectids.UserIDFromTestNumber(2); u <= 10; u++ {
 		cands = append(cands, candidate{conversationID: objectids.ConversationIDFromTestNumber(uint64(50 + u)), responseGroupID: 200 + u,
 			createdAt: testNow.Add(-time.Duration(u) * time.Hour), userKey: u})
 	}
@@ -199,12 +199,12 @@ func TestSamplerIsDeterministicAndCapped(t *testing.T) {
 	if counts.Eligible != 29 || counts.AfterConversationCap != 29 || counts.AfterUserCap != 3+9 {
 		t.Fatalf("counts = %+v", counts)
 	}
-	perUser := map[int64]int{}
+	perUser := map[objectids.UserID]int{}
 	for _, c := range first {
 		perUser[c.userKey]++
 	}
-	if perUser[1] > caps.UserCap() {
-		t.Fatalf("user 1 has %d turns, cap %d", perUser[1], caps.UserCap())
+	if perUser[objectids.UserIDFromTestNumber(1)] > caps.UserCap() {
+		t.Fatalf("user 1 has %d turns, cap %d", perUser[objectids.UserIDFromTestNumber(1)], caps.UserCap())
 	}
 	if len(first) != 12 || counts.Sampled != 12 {
 		t.Fatalf("sampled %d, want 12", len(first))
@@ -237,7 +237,7 @@ func TestSamplerCapsOneConversation(t *testing.T) {
 
 func TestReadMasksBeforeReturning(t *testing.T) {
 	t.Parallel()
-	src := turnsFixture(5, func(int) rawTurn {
+	src := turnsFixture(objectids.UserIDFromTestNumber(5), func(int) rawTurn {
 		return rawTurn{question: "Question: " + seededText(), answer: "Answer: " + seededText()}
 	})
 	sample, err := newTestReader(src, nil).Read(t.Context(), grantedConsent(), request(DefaultCaps()))
@@ -269,7 +269,7 @@ func TestReadDropsAndCountsUnmaskableTurns(t *testing.T) {
 		4: {question: "ok", answer: "fine"},
 		5: {question: "ok", answer: "fine too"},
 	}
-	src := turnsFixture(5, func(i int) rawTurn { return texts[i] })
+	src := turnsFixture(objectids.UserIDFromTestNumber(5), func(i int) rawTurn { return texts[i] })
 	var logs bytes.Buffer
 	log := slog.New(slog.NewTextHandler(&logs, nil))
 	sample, err := newTestReader(src, log).Read(t.Context(), grantedConsent(), request(DefaultCaps()))
@@ -294,7 +294,7 @@ func TestReadDropsAndCountsUnmaskableTurns(t *testing.T) {
 
 func TestReadReportsATooThinSample(t *testing.T) {
 	t.Parallel()
-	src := turnsFixture(2, func(int) rawTurn { return rawTurn{question: "q", answer: "a"} })
+	src := turnsFixture(objectids.UserIDFromTestNumber(2), func(int) rawTurn { return rawTurn{question: "q", answer: "a"} })
 	sample, err := newTestReader(src, nil).Read(t.Context(), grantedConsent(), request(DefaultCaps()))
 	if code, ok := RefusalCode(err); !ok || code != faults.MonitoringHistoryTooThin {
 		t.Fatalf("err = %v", err)
@@ -306,7 +306,7 @@ func TestReadReportsATooThinSample(t *testing.T) {
 
 func TestReadReturnsAnErrorTurnWithoutText(t *testing.T) {
 	t.Parallel()
-	src := turnsFixture(4, func(int) rawTurn { return rawTurn{question: "q", answer: "answer"} })
+	src := turnsFixture(objectids.UserIDFromTestNumber(4), func(int) rawTurn { return rawTurn{question: "q", answer: "answer"} })
 	src.candidates_[0].isError = true
 	sample, err := newTestReader(src, nil).Read(t.Context(), grantedConsent(), request(DefaultCaps()))
 	if err != nil {
@@ -366,7 +366,7 @@ func (j *captureJudge) Complete(_ context.Context, prompt string) (string, error
 // The repos package repeats it over the stored rows.
 func TestSeededValuesNeverReachTheJudgeTheResultOrTheLog(t *testing.T) {
 	t.Parallel()
-	src := turnsFixture(4, func(int) rawTurn {
+	src := turnsFixture(objectids.UserIDFromTestNumber(4), func(int) rawTurn {
 		return rawTurn{question: seededText(), answer: "Reply that repeats " + seededText()}
 	})
 	var logs bytes.Buffer

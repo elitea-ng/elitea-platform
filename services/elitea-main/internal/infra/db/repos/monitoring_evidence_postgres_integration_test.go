@@ -212,10 +212,10 @@ func TestTheAgeSweepDeletesPastTheMaximumAndSkipsHeldConversations(t *testing.T)
 // that names ids and codes and no content.
 func TestReadsAreAuditedWithIdsAndNoContent(t *testing.T) {
 	f, store, _ := evidenceFixture(t)
-	if err := store.RunRead(t.Context(), agentmonitoring.RunReadEvent{ProjectID: objectids.V4FromTestNumber[objectids.ProjectID](1), RunID: 12, Actor: 7, ConsentID: 3, Mode: "history"}); err != nil {
+	if err := store.RunRead(t.Context(), agentmonitoring.RunReadEvent{ProjectID: objectids.V4FromTestNumber[objectids.ProjectID](1), RunID: 12, Actor: objectids.UserIDFromTestNumber(7), ConsentID: 3, Mode: "history"}); err != nil {
 		t.Fatal(err)
 	}
-	if err := store.TurnViewed(t.Context(), agentmonitoring.TurnViewEvent{ProjectID: objectids.V4FromTestNumber[objectids.ProjectID](1), RunID: 12, Viewer: 9, ConversationUUID: "00000000-0000-4000-8000-000000000001"}); err != nil {
+	if err := store.TurnViewed(t.Context(), agentmonitoring.TurnViewEvent{ProjectID: objectids.V4FromTestNumber[objectids.ProjectID](1), RunID: 12, Viewer: objectids.UserIDFromTestNumber(9), ConversationUUID: "00000000-0000-4000-8000-000000000001"}); err != nil {
 		t.Fatal(err)
 	}
 	var dump string
@@ -243,7 +243,7 @@ func TestWithdrawingConsentDoesNotFailOnTheAuditAndAGrantDoes(t *testing.T) {
 	real := watch.audit
 	watch.audit = failingAudit{}
 
-	record, changed, err := watch.AppendConsent(t.Context(), objectids.V4FromTestNumber[objectids.ProjectID](1), "revoked", 7, "", time.Time{})
+	record, changed, err := watch.AppendConsent(t.Context(), objectids.V4FromTestNumber[objectids.ProjectID](1), "revoked", objectids.UserIDFromTestNumber(7), "", time.Time{})
 	if err != nil || !changed || record.State != "revoked" {
 		t.Fatalf("withdrawal: %+v changed %v err = %v", record, changed, err)
 	}
@@ -259,7 +259,7 @@ func TestWithdrawingConsentDoesNotFailOnTheAuditAndAGrantDoes(t *testing.T) {
 	// A grant is refused, and writes no row.
 	var before int
 	f.scan(&before, `SELECT count(*) FROM elitea_lifecycle.monitoring_consents`)
-	if _, _, err := watch.AppendConsent(t.Context(), objectids.V4FromTestNumber[objectids.ProjectID](1), "granted", 7, "", time.Time{}); err == nil {
+	if _, _, err := watch.AppendConsent(t.Context(), objectids.V4FromTestNumber[objectids.ProjectID](1), "granted", objectids.UserIDFromTestNumber(7), "", time.Time{}); err == nil {
 		t.Fatal("a grant was made without its audit event")
 	}
 	var after int
@@ -402,7 +402,7 @@ VALUES ('00000000-0000-0000-0000-000000000003', '00000000-0000-0000-0000-0000000
 	})
 	if withdrawing {
 		spawn("withdraw", func() error {
-			_, _, err := watch.AppendConsent(ctx, objectids.V4FromTestNumber[objectids.ProjectID](1), "revoked", 7, "", time.Time{})
+			_, _, err := watch.AppendConsent(ctx, objectids.V4FromTestNumber[objectids.ProjectID](1), "revoked", objectids.UserIDFromTestNumber(7), "", time.Time{})
 			return err
 		})
 		spawn("sweep", func() error {

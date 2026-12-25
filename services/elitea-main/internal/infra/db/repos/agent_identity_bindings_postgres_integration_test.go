@@ -138,7 +138,7 @@ func newTestMandate(t *testing.T, id, bindingID string, delegationID *string) ma
 		OperationScopes: []string{"github.issues.read"}, ExpiresAt: now.Add(time.Hour),
 	}
 	if delegationID != nil {
-		subject := int64(5)
+		subject := objectids.UserIDFromTestNumber(5)
 		req.Kind, req.SubjectUserID, req.DelegationID = mandate.KindDelegatedBackground, &subject, delegationID
 	}
 	m, err := mandate.New(id, req, agentIdentityTTL(24*time.Hour), agentIdentityTestRevision, "100", now)

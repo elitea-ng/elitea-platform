@@ -50,7 +50,7 @@ func setProjectOverride(t *testing.T, pool *pgxpool.Pool, projectID int64, entry
 		t.Fatal(err)
 	}
 	return pgx.BeginFunc(t.Context(), pool, func(tx pgx.Tx) error {
-		return signalconfig.SetSecuritySignalProjectOverrideTx(t.Context(), tx, nil, objectids.V4FromTestNumber[objectids.ProjectID](uint64(projectID)), o, 7)
+		return signalconfig.SetSecuritySignalProjectOverrideTx(t.Context(), tx, nil, objectids.V4FromTestNumber[objectids.ProjectID](uint64(projectID)), o, objectids.UserIDFromTestNumber(7))
 	})
 }
 
@@ -137,7 +137,7 @@ VALUES ('security_signals', 'severity_overrides', '["access.authz_denied=high"]'
 		var ok bool
 		err := pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
 			var err error
-			ok, err = signalconfig.DeleteSecuritySignalProjectOverrideTx(ctx, tx, objectids.V4FromTestNumber[objectids.ProjectID](31), "access.authz_denied", "rejected", 7)
+			ok, err = signalconfig.DeleteSecuritySignalProjectOverrideTx(ctx, tx, objectids.V4FromTestNumber[objectids.ProjectID](31), "access.authz_denied", "rejected", objectids.UserIDFromTestNumber(7))
 			return err
 		})
 		return ok, err

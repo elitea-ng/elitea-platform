@@ -107,7 +107,7 @@ type oneCaseRun struct {
 }
 
 func (r *oneCaseRun) run() evaluation.Run {
-	author := 7
+	author := objectids.UserIDFromTestNumber(7)
 	return evaluation.Run{
 		ID: "8", DatasetID: "5", ApplicationID: new(objectids.ApplicationIDFromTestNumber(4)), ApplicationVersionID: new(objectids.ApplicationVersionIDFromTestNumber(9)), CreatedBy: &author,
 		Status: evaluation.RunStatusRunning, ExecutionMode: evaluation.ExecutionModeRuntimePlane,

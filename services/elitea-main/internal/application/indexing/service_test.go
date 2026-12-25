@@ -149,7 +149,7 @@ func TestStartServiceAdmitsScheduleWithCreatedByAttributionAndNoBrowserStream(t 
 		context.Background(),
 		ScheduledStartRequest{
 			ProjectID:              objectids.ProjectIDFromTestNumber(7),
-			AttributionActorUserID: 23,
+			AttributionActorUserID: objectids.UserIDFromTestNumber(23),
 			ToolkitID:              objectids.ToolkitIDFromTestNumber(42),
 			Inputs:                 inputs,
 			IdempotencyKey:         "index-schedule-v1:stable",
@@ -180,7 +180,7 @@ func TestStartServiceAdmitsScheduleWithCreatedByAttributionAndNoBrowserStream(t 
 		context.Background(),
 		ScheduledStartRequest{
 			ProjectID:              objectids.ProjectIDFromTestNumber(7),
-			AttributionActorUserID: 23,
+			AttributionActorUserID: objectids.UserIDFromTestNumber(23),
 			ToolkitID:              objectids.ToolkitIDFromTestNumber(42),
 			Inputs:                 inputs,
 			IdempotencyKey:         "index-schedule-v1:stable",
@@ -195,7 +195,7 @@ func TestStartServiceAdmitsScheduleWithCreatedByAttributionAndNoBrowserStream(t 
 func TestStartServiceRejectsInvalidScheduleBeforeAdmission(t *testing.T) {
 	valid := ScheduledStartRequest{
 		ProjectID:              objectids.ProjectIDFromTestNumber(7),
-		AttributionActorUserID: 23,
+		AttributionActorUserID: objectids.UserIDFromTestNumber(23),
 		ToolkitID:              objectids.ToolkitIDFromTestNumber(42),
 		Inputs:                 validStartServiceInputs(),
 		IdempotencyKey:         "index-schedule-v1:stable",
@@ -203,7 +203,7 @@ func TestStartServiceRejectsInvalidScheduleBeforeAdmission(t *testing.T) {
 	}
 	tests := map[string]func(*ScheduledStartRequest){
 		"project":     func(value *ScheduledStartRequest) { value.ProjectID = objectids.ProjectID{} },
-		"actor":       func(value *ScheduledStartRequest) { value.AttributionActorUserID = 0 },
+		"actor":       func(value *ScheduledStartRequest) { value.AttributionActorUserID = objectids.UserID{} },
 		"idempotency": func(value *ScheduledStartRequest) { value.IdempotencyKey = "" },
 		"correlation": func(value *ScheduledStartRequest) { value.CorrelationID = "" },
 		"inputs": func(value *ScheduledStartRequest) {
@@ -347,7 +347,7 @@ func validStartServiceRequest() StartRequest {
 	model := "gpt-test"
 	return StartRequest{
 		ProjectID:            objectids.ProjectIDFromTestNumber(7),
-		ActorUserID:          11,
+		ActorUserID:          objectids.UserIDFromTestNumber(11),
 		ToolkitID:            objectids.ToolkitIDFromTestNumber(42),
 		ToolParameters:       json.RawMessage(`{"index_name":"docs"}`),
 		RequestedLLMModel:    &model,

@@ -26,7 +26,7 @@ func (r *forgeRepo) Read(context.Context, Thread) (Handoff, bool, error) { retur
 
 type forgeStore struct{ stored []*ForgeCredential }
 
-func (s *forgeStore) SetForgeCredential(_ context.Context, _ Thread, _ int64, credential *ForgeCredential) (Handoff, error) {
+func (s *forgeStore) SetForgeCredential(_ context.Context, _ Thread, _ objectids.UserID, credential *ForgeCredential) (Handoff, error) {
 	s.stored = append(s.stored, credential)
 	return Handoff{ForgeCredential: credential}, nil
 }
@@ -39,9 +39,9 @@ type forgeResolver struct {
 	err error
 }
 
-func (r *forgeResolver) ResolveForgeCredential(_ context.Context, _ objectids.ProjectID, userID int64, _ ForgeCredential, unsecret bool) (map[string]any, error) {
+func (r *forgeResolver) ResolveForgeCredential(_ context.Context, _ objectids.ProjectID, userID objectids.UserID, _ ForgeCredential, unsecret bool) (map[string]any, error) {
 	r.calls = append(r.calls, struct {
-		user     int64
+		user     objectids.UserID
 		unsecret bool
 	}{userID, unsecret})
 	if r.err != nil {
@@ -75,7 +75,7 @@ func forgeService(t *testing.T, row Handoff, found bool, policy Policy) (*Servic
 }
 
 func cloudRow() Handoff {
-	return Handoff{ProjectID: objectids.ProjectIDFromTestNumber(1), ConversationUUID: forgeThread, OwnerUserID: 7, State: workspacestore.StateCloudIdle, Epoch: 2}
+	return Handoff{ProjectID: objectids.ProjectIDFromTestNumber(1), ConversationUUID: forgeThread, OwnerUserID: objectids.UserIDFromTestNumber(7), State: workspacestore.StateCloudIdle, Epoch: 2}
 }
 
 var pullRequestsOn = Policy{Enabled: true, PullRequests: true, PullRequestApproval: true}
@@ -85,7 +85,7 @@ func TestSetForgeCredentialChecksTheReferenceAndAuditsNoSecret(t *testing.T) {
 	thread := Thread{ProjectID: objectids.ProjectIDFromTestNumber(1), ConversationUUID: forgeThread}
 	credential := &ForgeCredential{Type: "github", EliteaTitle: "gh-team", Private: true}
 	updated, err := service.SetForgeCredential(context.Background(), SetForgeCredentialRequest{
-		Thread: thread, ActorUserID: 7, Credential: credential, AuditRoute: "/route",
+		Thread: thread, ActorUserID: objectids.UserIDFromTestNumber(7), Credential: credential, AuditRoute: "/route",
 	})
 	if err != nil || updated.ForgeCredential == nil || len(store.stored) != 1 {
 		t.Fatalf("set = %+v %v", updated, err)
@@ -99,7 +99,7 @@ func TestSetForgeCredentialChecksTheReferenceAndAuditsNoSecret(t *testing.T) {
 		t.Fatalf("audit = %v", recorder.actions)
 	}
 	// Clearing needs no policy and no resolver.
-	if _, err := service.SetForgeCredential(context.Background(), SetForgeCredentialRequest{Thread: thread, ActorUserID: 7}); err != nil ||
+	if _, err := service.SetForgeCredential(context.Background(), SetForgeCredentialRequest{Thread: thread, ActorUserID: objectids.UserIDFromTestNumber(7)}); err != nil ||
 		store.stored[1] != nil || recorder.actions[1] != EventForgeCredentialCleared || len(resolver.calls) != 1 {
 		t.Fatalf("clear: %v %v %v", err, store.stored, recorder.actions)
 	}
@@ -116,21 +116,21 @@ func TestSetForgeCredentialRefusals(t *testing.T) {
 		row        Handoff
 		found      bool
 		policy     Policy
-		actor      int64
+		actor      objectids.UserID
 		credential *ForgeCredential
 		resolveErr error
 		want       error
 	}{
-		"no handoff":          {found: false, policy: pullRequestsOn, actor: 7, credential: credential, want: ErrNotFound},
-		"not the owner":       {row: cloudRow(), found: true, policy: pullRequestsOn, actor: 8, credential: credential, want: ErrNotFound},
-		"back on the desktop": {row: local, found: true, policy: pullRequestsOn, actor: 7, credential: credential, want: ErrNotInCloud},
-		"erased":              {row: erased, found: true, policy: pullRequestsOn, actor: 7, credential: credential, want: ErrErased},
-		"pull requests off":   {row: cloudRow(), found: true, policy: Policy{Enabled: true}, actor: 7, credential: credential, want: ErrPullRequestsDisabled},
-		"not a github config": {row: cloudRow(), found: true, policy: pullRequestsOn, actor: 7, credential: credential, resolveErr: ErrForgeCredentialInvalid, want: ErrForgeCredentialInvalid},
-		"a blank title":       {row: cloudRow(), found: true, policy: pullRequestsOn, actor: 7, credential: &ForgeCredential{Type: "github", EliteaTitle: " "}, want: ErrInvalid},
-		"a control character": {row: cloudRow(), found: true, policy: pullRequestsOn, actor: 7, credential: &ForgeCredential{Type: "github", EliteaTitle: "a\nb"}, want: ErrInvalid},
-		"an over-long title":  {row: cloudRow(), found: true, policy: pullRequestsOn, actor: 7, credential: &ForgeCredential{Type: "github", EliteaTitle: strings.Repeat("a", 257)}, want: ErrInvalid},
-		"an unknown forge":    {row: cloudRow(), found: true, policy: pullRequestsOn, actor: 7, credential: &ForgeCredential{Type: "bitbucket", EliteaTitle: "bb"}, want: ErrInvalid},
+		"no handoff":          {found: false, policy: pullRequestsOn, actor: objectids.UserIDFromTestNumber(7), credential: credential, want: ErrNotFound},
+		"not the owner":       {row: cloudRow(), found: true, policy: pullRequestsOn, actor: objectids.UserIDFromTestNumber(8), credential: credential, want: ErrNotFound},
+		"back on the desktop": {row: local, found: true, policy: pullRequestsOn, actor: objectids.UserIDFromTestNumber(7), credential: credential, want: ErrNotInCloud},
+		"erased":              {row: erased, found: true, policy: pullRequestsOn, actor: objectids.UserIDFromTestNumber(7), credential: credential, want: ErrErased},
+		"pull requests off":   {row: cloudRow(), found: true, policy: Policy{Enabled: true}, actor: objectids.UserIDFromTestNumber(7), credential: credential, want: ErrPullRequestsDisabled},
+		"not a github config": {row: cloudRow(), found: true, policy: pullRequestsOn, actor: objectids.UserIDFromTestNumber(7), credential: credential, resolveErr: ErrForgeCredentialInvalid, want: ErrForgeCredentialInvalid},
+		"a blank title":       {row: cloudRow(), found: true, policy: pullRequestsOn, actor: objectids.UserIDFromTestNumber(7), credential: &ForgeCredential{Type: "github", EliteaTitle: " "}, want: ErrInvalid},
+		"a control character": {row: cloudRow(), found: true, policy: pullRequestsOn, actor: objectids.UserIDFromTestNumber(7), credential: &ForgeCredential{Type: "github", EliteaTitle: "a\nb"}, want: ErrInvalid},
+		"an over-long title":  {row: cloudRow(), found: true, policy: pullRequestsOn, actor: objectids.UserIDFromTestNumber(7), credential: &ForgeCredential{Type: "github", EliteaTitle: strings.Repeat("a", 257)}, want: ErrInvalid},
+		"an unknown forge":    {row: cloudRow(), found: true, policy: pullRequestsOn, actor: objectids.UserIDFromTestNumber(7), credential: &ForgeCredential{Type: "bitbucket", EliteaTitle: "bb"}, want: ErrInvalid},
 	} {
 		t.Run(name, func(t *testing.T) {
 			service, store, resolver, _ := forgeService(t, tc.row, tc.found, tc.policy)
@@ -148,7 +148,7 @@ func TestSetForgeCredentialRefusals(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := service.SetForgeCredential(context.Background(), SetForgeCredentialRequest{Thread: thread, ActorUserID: 7}); !errors.Is(err, ErrUnavailable) {
+	if _, err := service.SetForgeCredential(context.Background(), SetForgeCredentialRequest{Thread: thread, ActorUserID: objectids.UserIDFromTestNumber(7)}); !errors.Is(err, ErrUnavailable) {
 		t.Fatalf("uncomposed = %v", err)
 	}
 }

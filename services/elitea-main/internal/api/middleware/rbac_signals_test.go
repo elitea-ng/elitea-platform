@@ -207,7 +207,7 @@ func TestGateFaultsAndResolverFailuresEmitNothing(t *testing.T) {
 			middleware.RequireResolvedMembershipPermissions(nil, "default", "a.b"), http.StatusForbidden},
 		"personal project check failure": {"/api/v2/projects/{projectID}/s", "/api/v2/projects/3/s",
 			middleware.RequireResolvedPermissionOrPersonalProject(holding("p.view"), "default",
-				func(context.Context, string, int64) (bool, error) { return false, errors.New("db down") }, "p.view", "p.edit"),
+				func(context.Context, string, objectids.UserID) (bool, error) { return false, errors.New("db down") }, "p.view", "p.edit"),
 			http.StatusInternalServerError},
 	}
 	for name, tc := range cases {

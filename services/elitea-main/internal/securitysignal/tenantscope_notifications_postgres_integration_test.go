@@ -80,14 +80,14 @@ SELECT $1, id FROM public.auth_core__role WHERE name = 'security_auditor' AND mo
 	return out
 }
 
-func tsGrantProjectView(t *testing.T, pool *pgxpool.Pool, user, project int64) {
+func tsGrantProjectView(t *testing.T, pool *pgxpool.Pool, user objectids.UserID, project int64) {
 	t.Helper()
 	ctx := context.Background()
 	guid := objectids.ProjectIDFromTestNumber(uint64(project))
 	dbtest.On(pool).CreateProject(t, guid, "tenant-scope-"+strconv.FormatInt(project, 10))
 	var role int64
 	if err := pool.QueryRow(ctx, `
-INSERT INTO public.auth_core__project_role (project_id, name) VALUES ($1, 'signal_viewer_' || $2::bigint::text) RETURNING id`,
+INSERT INTO public.auth_core__project_role (project_id, name) VALUES ($1, 'signal_viewer_' || $2::uuid::text) RETURNING id`,
 		guid, user).Scan(&role); err != nil {
 		t.Fatalf("create the viewer role in %d: %v", project, err)
 	}
@@ -124,7 +124,7 @@ func (m *tsMailer) SendSignalDigest(context.Context, string, mailer.SignalDigest
 // tsAllProjects is a deliberately wrong recipient scope: every project.
 type tsAllProjects struct{}
 
-func (tsAllProjects) HoldsProjectView(context.Context, int64, objectids.ProjectID) (bool, error) {
+func (tsAllProjects) HoldsProjectView(context.Context, objectids.UserID, objectids.ProjectID) (bool, error) {
 	return true, nil
 }
 
@@ -134,7 +134,7 @@ func (tsAllProjects) HoldsProjectView(context.Context, int64, objectids.ProjectI
 func tsDispatch(t *testing.T, f *tsFixture, recipients []tsRecipient, views notify.ProjectViews, m notify.Mailer) int64 {
 	t.Helper()
 	ctx := context.Background()
-	var users []int64
+	var users []objectids.UserID
 	for _, r := range recipients {
 		users = append(users, r.userID)
 	}
@@ -173,7 +173,7 @@ type tsBellAuth struct{ recipients []tsRecipient }
 func (a tsBellAuth) ValidateToken(_ context.Context, token string) (auth.User, error) {
 	for _, r := range a.recipients {
 		if token == r.bellToken() {
-			id := strconv.FormatInt(r.userID, 10)
+			id := r.userID.String()
 			return auth.User{ID: id, UserID: id, Email: r.email, AuthType: "token"}, nil
 		}
 	}
@@ -185,7 +185,7 @@ func (tsBellAuth) ValidatePrincipal(_ context.Context, user auth.User) (auth.Use
 }
 
 func (tsBellAuth) ResolvePermissions(_ context.Context, user auth.User, _, _ string) (auth.PermissionResolution, error) {
-	id, err := strconv.ParseInt(user.ID, 10, 64)
+	id, err := objectids.ParseUserID(user.ID)
 	if err != nil {
 		return auth.PermissionResolution{}, err
 	}
@@ -219,7 +219,7 @@ func signalIDsIn(doc any) []string {
 
 // routeDelivered are the signals the route matched, which every recipient
 // in scope gets: the central recipient's bell deliveries of the route.
-func routeDelivered(t *testing.T, pool *pgxpool.Pool, route, central int64) map[string]bool {
+func routeDelivered(t *testing.T, pool *pgxpool.Pool, route int64, central objectids.UserID) map[string]bool {
 	t.Helper()
 	rows, err := pool.Query(context.Background(), `
 SELECT signal_event_id::text FROM elitea_runtime.security_signal_notification_deliveries
@@ -249,7 +249,7 @@ func checkNotifications(t *testing.T, f *tsFixture, recipients []tsRecipient, ro
 	if err != nil {
 		t.Fatal(err)
 	}
-	var central int64
+	var central objectids.UserID
 	for _, r := range recipients {
 		if r.central {
 			central = r.userID

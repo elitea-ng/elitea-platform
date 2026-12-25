@@ -83,7 +83,7 @@ nodes:
 func TestPipelineApprovalCoversEveryAdmissionPath(t *testing.T) {
 	refusal := approvalpolicy.CompositionRefusal("test")
 	continuation := CurrentContinuationRequest{
-		ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: 11, ConversationUUID: validCurrentApplicationStartRequest().ConversationUUID,
+		ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: objectids.UserIDFromTestNumber(11), ConversationUUID: validCurrentApplicationStartRequest().ConversationUUID,
 		ResponseMessageID: validCurrentRegenerationRequest().ResponseMessageID, Kind: CurrentContinuationOutputLimit,
 	}
 	for name, test := range map[string]struct {

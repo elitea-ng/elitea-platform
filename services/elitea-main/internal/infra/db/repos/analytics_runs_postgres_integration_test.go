@@ -117,7 +117,7 @@ func recordRunToolCall(t *testing.T, pool *pgxpool.Pool, executionID string, isE
 		ProjectID: objectids.ProjectIDFromTestNumber(1), Source: ToolCallSourceExplicitRun, SourceRef: "ref-" + executionID,
 		ToolkitID: objectids.ToolkitIDFromTestNumber(7), ToolkitType: "github", ToolName: "search",
 		StartedAt: started, FinishedAt: started.Add(100 * time.Millisecond),
-		IsError: isError, ActorUserID: 7, ExecutionID: executionID,
+		IsError: isError, ActorUserID: objectids.UserIDFromTestNumber(7), ExecutionID: executionID,
 	})
 }
 

@@ -65,7 +65,7 @@ func TestContinuationCarriesTheContinuedRunsView(t *testing.T) {
 	}
 	service, admissions := reseedFollowupService(t, resolver)
 	_, err := service.ContinueCurrentAgent(context.Background(), CurrentContinuationRequest{
-		ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: 11,
+		ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: objectids.UserIDFromTestNumber(11),
 		ConversationUUID:  "8bc66e50-46c4-4e2c-94ec-daec6c596ac0",
 		ResponseMessageID: "30e0913e-10d4-43db-b8d0-c7b79480935a",
 		ThreadID:          "thread-current-1", Action: "approve",
@@ -100,7 +100,7 @@ func TestContinuationCarriesTheContinuedRunsView(t *testing.T) {
 	resolver.target = pipeline
 	service, admissions = reseedFollowupService(t, resolver)
 	if _, err := service.ContinueCurrentAgent(context.Background(), CurrentContinuationRequest{
-		ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: 11,
+		ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: objectids.UserIDFromTestNumber(11),
 		ConversationUUID:  "8bc66e50-46c4-4e2c-94ec-daec6c596ac0",
 		ResponseMessageID: "30e0913e-10d4-43db-b8d0-c7b79480935a",
 		ThreadID:          "thread-current-1", Action: "approve",

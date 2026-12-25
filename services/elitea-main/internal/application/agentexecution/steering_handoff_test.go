@@ -48,12 +48,12 @@ func (s *handOffStarterStub) StartCurrentAdhoc(_ context.Context, request Curren
 
 func TestSteeringHandOffRoutineStartsDropsAndRetries(t *testing.T) {
 	store := &handOffStoreStub{handOffs: []ServerHandOff{
-		{ProjectID: objectids.ProjectIDFromTestNumber(7), AuthorUserID: 11, ConversationUUID: "c", ParticipantID: 3, QuestionID: "app", Texts: []string{"one", "two"}},
-		{ProjectID: objectids.ProjectIDFromTestNumber(7), AuthorUserID: 11, ConversationUUID: "c", ParticipantID: 4, Adhoc: true, QuestionID: "adhoc", Texts: []string{"x"}},
-		{ProjectID: objectids.ProjectIDFromTestNumber(7), AuthorUserID: 12, QuestionID: "lost-permission", Texts: []string{"y"}},
-		{ProjectID: objectids.ProjectIDFromTestNumber(7), AuthorUserID: 11, QuestionID: "transient", Texts: []string{"z"}},
-		{ProjectID: objectids.ProjectIDFromTestNumber(7), AuthorUserID: 11, QuestionID: "invalid", Texts: []string{"w"}},
-		{ProjectID: objectids.ProjectIDFromTestNumber(8), AuthorUserID: 11, QuestionID: "unknown-permission", Texts: []string{"v"}},
+		{ProjectID: objectids.ProjectIDFromTestNumber(7), AuthorUserID: objectids.UserIDFromTestNumber(11), ConversationUUID: "c", ParticipantID: 3, QuestionID: "app", Texts: []string{"one", "two"}},
+		{ProjectID: objectids.ProjectIDFromTestNumber(7), AuthorUserID: objectids.UserIDFromTestNumber(11), ConversationUUID: "c", ParticipantID: 4, Adhoc: true, QuestionID: "adhoc", Texts: []string{"x"}},
+		{ProjectID: objectids.ProjectIDFromTestNumber(7), AuthorUserID: objectids.UserIDFromTestNumber(12), QuestionID: "lost-permission", Texts: []string{"y"}},
+		{ProjectID: objectids.ProjectIDFromTestNumber(7), AuthorUserID: objectids.UserIDFromTestNumber(11), QuestionID: "transient", Texts: []string{"z"}},
+		{ProjectID: objectids.ProjectIDFromTestNumber(7), AuthorUserID: objectids.UserIDFromTestNumber(11), QuestionID: "invalid", Texts: []string{"w"}},
+		{ProjectID: objectids.ProjectIDFromTestNumber(8), AuthorUserID: objectids.UserIDFromTestNumber(11), QuestionID: "unknown-permission", Texts: []string{"v"}},
 	}}
 	starter := &handOffStarterStub{err: map[string]error{
 		"transient": errors.New("dispatch unavailable"),
@@ -79,7 +79,7 @@ func TestSteeringHandOffRoutineStartsDropsAndRetries(t *testing.T) {
 		t.Fatalf("result=%+v", result)
 	}
 	if len(starter.applications) != 3 || starter.applications[0].UserInput != "one\n\ntwo" ||
-		starter.applications[0].ActorUserID != 11 || starter.applications[0].TargetParticipantID != 3 ||
+		starter.applications[0].ActorUserID != objectids.UserIDFromTestNumber(11) || starter.applications[0].TargetParticipantID != 3 ||
 		starter.applications[0].QuestionID != "app" || starter.applications[0].MCPTokens != nil {
 		t.Fatalf("applications=%+v", starter.applications)
 	}

@@ -40,7 +40,7 @@ func freezeOneGithubToolkit(t *testing.T, service *CurrentApplicationToolSnapsho
 	result, err := service.FreezeCurrentApplicationVersion(
 		context.Background(),
 		CurrentApplicationVersionFreezeRequest{
-			ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: 11,
+			ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: objectids.UserIDFromTestNumber(11),
 			VersionDetails: json.RawMessage(`{
   "id":"00000000-0000-0000-0000-000000000041",
   "agent_type":"agent",
@@ -138,7 +138,7 @@ func TestCurrentApplicationToolSnapshotFreezesEveryIndexCatalogInOneRead(t *test
 	result, err := service.WithIndexCatalog(catalog).FreezeCurrentApplicationVersion(
 		context.Background(),
 		CurrentApplicationVersionFreezeRequest{
-			ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: 11,
+			ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: objectids.UserIDFromTestNumber(11),
 			VersionDetails: json.RawMessage(`{
   "id":"00000000-0000-0000-0000-000000000041",
   "agent_type":"agent",
@@ -202,7 +202,7 @@ func TestCurrentApplicationToolSnapshotLeavesNonIndexingFamiliesAlone(t *testing
 	result, err := service.FreezeCurrentApplicationVersion(
 		context.Background(),
 		CurrentApplicationVersionFreezeRequest{
-			ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: 11,
+			ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: objectids.UserIDFromTestNumber(11),
 			VersionDetails: json.RawMessage(`{
   "id":"00000000-0000-0000-0000-000000000041",
   "agent_type":"agent",
@@ -236,7 +236,7 @@ func TestCurrentApplicationToolSnapshotFreezesAnEmptyCatalogWhenTheRegistryFails
 	result, err := service.FreezeCurrentApplicationVersion(
 		context.Background(),
 		CurrentApplicationVersionFreezeRequest{
-			ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: 11,
+			ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: objectids.UserIDFromTestNumber(11),
 			VersionDetails: json.RawMessage(`{
   "id":"00000000-0000-0000-0000-000000000041",
   "agent_type":"agent",

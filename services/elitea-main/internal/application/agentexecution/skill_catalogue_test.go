@@ -170,7 +170,7 @@ func TestTheCatalogueLeavesOutPinsAndObeysTheConversationSetting(t *testing.T) {
 func TestAMandatedTurnListsTheMandateHoldersSkills(t *testing.T) {
 	store := catalogueStore()
 	service, admissions := catalogueAgentService(t, `{"use_project_skills":true}`, store)
-	ctx := securitycontext.WithRunAuthority(context.Background(), securitycontext.RunAuthority{MandateID: "mandate-1", SubjectUserID: 55})
+	ctx := securitycontext.WithRunAuthority(context.Background(), securitycontext.RunAuthority{MandateID: "mandate-1", SubjectUserID: objectids.UserIDFromTestNumber(55)})
 	if _, err := service.StartCurrentApplication(ctx, validCurrentApplicationStartRequest()); err != nil {
 		t.Fatal(err)
 	}
@@ -265,14 +265,14 @@ func TestSearchCapabilitiesRanksNoSkill(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	out, err := service.SearchCapabilities(context.Background(), SearchCapabilitiesRequest{ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: 11, Query: "deploy"})
+	out, err := service.SearchCapabilities(context.Background(), SearchCapabilitiesRequest{ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: objectids.UserIDFromTestNumber(11), Query: "deploy"})
 	if err != nil {
 		t.Fatal(err)
 	}
 	if len(out.Items) != 1 || out.Items[0].Kind != "agent" || out.TotalMatching != 1 {
 		t.Fatalf("items=%+v total=%d", out.Items, out.TotalMatching)
 	}
-	only, err := service.SearchCapabilities(context.Background(), SearchCapabilitiesRequest{ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: 11, Kinds: []string{"skill"}})
+	only, err := service.SearchCapabilities(context.Background(), SearchCapabilitiesRequest{ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: objectids.UserIDFromTestNumber(11), Kinds: []string{"skill"}})
 	if err != nil || len(only.Items) != 0 || only.TotalMatching != 0 {
 		t.Fatalf("a skills-only search must answer nothing: %+v %v", only, err)
 	}
@@ -304,7 +304,7 @@ func TestCatalogueSkipsTooLargeSkillAndReadsAWiderWindow(t *testing.T) {
 		{SkillID: objectids.SkillIDFromTestNumber(2), BaseVersionID: objectids.SkillVersionIDFromTestNumber(12), Name: "Small", Instructions: "short"},
 	}}
 	service := &CurrentApplicationStartService{projectSkills: lister}
-	got, err := service.resolveSkillCatalogue(context.Background(), objectids.ProjectIDFromTestNumber(7), 11, nil, catalogueBudget{skills: 10, bytes: 100})
+	got, err := service.resolveSkillCatalogue(context.Background(), objectids.ProjectIDFromTestNumber(7), objectids.UserIDFromTestNumber(11), nil, catalogueBudget{skills: 10, bytes: 100})
 	if err != nil {
 		t.Fatal(err)
 	}

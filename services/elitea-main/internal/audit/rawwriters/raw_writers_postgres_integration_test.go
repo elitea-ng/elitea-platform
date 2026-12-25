@@ -96,7 +96,7 @@ func TestEveryRawWriterRowGetsATraceIdentityAndTheChainVerifies(t *testing.T) {
 	// 2. The entitlement export, 3. the access review export (api).
 	entitlements := repos.NewEntitlements(pool)
 	if err := entitlements.RecordExport(ctx, repos.EntitlementExportAudit{
-		UserID: 1, Actor: "admin@example.com", Format: "csv", Rows: 3, Route: "/api/v2/admin/entitlements/export",
+		UserID: objectids.UserIDFromTestNumber(1), Actor: "admin@example.com", Format: "csv", Rows: 3, Route: "/api/v2/admin/entitlements/export",
 	}); err != nil {
 		t.Fatalf("entitlement export: %v", err)
 	}
@@ -107,7 +107,7 @@ func TestEveryRawWriterRowGetsATraceIdentityAndTheChainVerifies(t *testing.T) {
 		t.Fatalf("SCIM entitlement export: %v", err)
 	}
 	if err := entitlements.RecordAccessReview(ctx, repos.AccessReviewAudit{
-		UserID: 1, Actor: "admin@example.com", Format: "json", Sets: []string{"holders"},
+		UserID: objectids.UserIDFromTestNumber(1), Actor: "admin@example.com", Format: "json", Sets: []string{"holders"},
 		Counts: map[string]int{"holders": 2}, Route: "/api/v2/admin/access_review/export",
 	}); err != nil {
 		t.Fatalf("access review export: %v", err)
@@ -117,7 +117,7 @@ func TestEveryRawWriterRowGetsATraceIdentityAndTheChainVerifies(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := runSteps.RecordContentRead(ctx, 1, objectids.ProjectIDFromTestNumber(1), "run-1", "step-1", runevidence.SideInputs,
+	if err := runSteps.RecordContentRead(ctx, objectids.UserIDFromTestNumber(1), objectids.ProjectIDFromTestNumber(1), "run-1", "step-1", runevidence.SideInputs,
 		"/api/v2/run_evidence/{projectID}/content"); err != nil {
 		t.Fatalf("evidence content read: %v", err)
 	}

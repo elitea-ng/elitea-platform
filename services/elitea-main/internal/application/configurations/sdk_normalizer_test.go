@@ -27,7 +27,7 @@ func TestCurrentSDKDataNormalizerValidatesExpandedCopyAndPersistsOriginal(t *tes
 	result, err := normalizer.Normalize(context.Background(), CurrentConfigurationNormalizationRequest{
 		Operation: CurrentConfigurationNormalizationCreate,
 		ProjectID: objectids.ProjectIDFromTestNumber(7),
-		AuthorID:  13,
+		AuthorID:  objectids.UserIDFromTestNumber(13),
 		Type:      "github",
 		Data:      original,
 	})
@@ -38,10 +38,10 @@ func TestCurrentSDKDataNormalizerValidatesExpandedCopyAndPersistsOriginal(t *tes
 		t.Fatalf("result = %#v, want original generic settings", result)
 	}
 	if expander.request.CurrentProjectID != objectids.ProjectIDFromTestNumber(7) || expander.request.UserID == nil ||
-		*expander.request.UserID != 13 || !expander.request.Unsecret {
+		*expander.request.UserID != objectids.UserIDFromTestNumber(13) || !expander.request.Unsecret {
 		t.Fatalf("expansion request = %#v", expander.request)
 	}
-	if validator.request.ProjectID != objectids.ProjectIDFromTestNumber(7) || validator.request.AuthorID != 13 || validator.request.Type != "github" ||
+	if validator.request.ProjectID != objectids.ProjectIDFromTestNumber(7) || validator.request.AuthorID != objectids.UserIDFromTestNumber(13) || validator.request.Type != "github" ||
 		validator.request.Settings["access_token"] != "redeemed-only-for-validation" {
 		t.Fatalf("validation request = %#v", validator.request)
 	}
@@ -81,7 +81,7 @@ func TestCurrentSDKDataNormalizerMapsOnlyBusinessRejection(t *testing.T) {
 			}
 			_, err = normalizer.Normalize(context.Background(), CurrentConfigurationNormalizationRequest{
 				Operation: CurrentConfigurationNormalizationCreate,
-				ProjectID: objectids.ProjectIDFromTestNumber(7), AuthorID: 13, Type: "github",
+				ProjectID: objectids.ProjectIDFromTestNumber(7), AuthorID: objectids.UserIDFromTestNumber(13), Type: "github",
 				Data: map[string]any{"base_url": "https://api.github.com"},
 			})
 			if test.wantError != nil {
@@ -110,8 +110,8 @@ func TestCurrentSDKDataNormalizerDelegatesLocalCreateAndEveryUpdate(t *testing.T
 		t.Fatal(err)
 	}
 	for _, request := range []CurrentConfigurationNormalizationRequest{
-		{Operation: CurrentConfigurationNormalizationCreate, ProjectID: objectids.ProjectIDFromTestNumber(7), AuthorID: 13, Type: "llm_model", Data: map[string]any{}},
-		{Operation: CurrentConfigurationNormalizationUpdate, ProjectID: objectids.ProjectIDFromTestNumber(7), AuthorID: 13, Type: "github", Data: map[string]any{}},
+		{Operation: CurrentConfigurationNormalizationCreate, ProjectID: objectids.ProjectIDFromTestNumber(7), AuthorID: objectids.UserIDFromTestNumber(13), Type: "llm_model", Data: map[string]any{}},
+		{Operation: CurrentConfigurationNormalizationUpdate, ProjectID: objectids.ProjectIDFromTestNumber(7), AuthorID: objectids.UserIDFromTestNumber(13), Type: "github", Data: map[string]any{}},
 	} {
 		result, err := normalizer.Normalize(context.Background(), request)
 		if err != nil || !result.Complete || result.Data["delegated"] != true {

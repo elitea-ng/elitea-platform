@@ -229,16 +229,16 @@ func TestOverrideServiceValidatesAndStampsTheGate(t *testing.T) {
 	ctx := context.Background()
 	message := "0190f2a6-7d1c-7cc1-9a35-3f4b4d2a1b11"
 	for _, bad := range []OverrideRequest{
-		{ProjectID: objectids.ProjectID{}, ActorUserID: 1, MessageID: message},
-		{ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: 0, MessageID: message},
-		{ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: 1, MessageID: "x"},
-		{ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: 1, MessageID: message, ConversationUUID: "nope"},
+		{ProjectID: objectids.ProjectID{}, ActorUserID: objectids.UserIDFromTestNumber(1), MessageID: message},
+		{ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: objectids.UserID{}, MessageID: message},
+		{ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: objectids.UserIDFromTestNumber(1), MessageID: "x"},
+		{ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: objectids.UserIDFromTestNumber(1), MessageID: message, ConversationUUID: "nope"},
 	} {
 		if _, err := service.Grant(ctx, bad); !errors.Is(err, ErrOverrideInvalid) {
 			t.Fatalf("%+v: %v", bad, err)
 		}
 	}
-	if _, err := service.Grant(ctx, OverrideRequest{ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: 2, MessageID: message}); err != nil {
+	if _, err := service.Grant(ctx, OverrideRequest{ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: objectids.UserIDFromTestNumber(2), MessageID: message}); err != nil {
 		t.Fatal(err)
 	}
 	if got := store.requests[0]; !got.AllowWorkerCaps || got.ExpiresIn != time.Hour {

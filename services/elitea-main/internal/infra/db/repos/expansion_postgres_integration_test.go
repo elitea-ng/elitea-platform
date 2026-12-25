@@ -56,15 +56,15 @@ func TestCurrentExpansionAdaptersPostgresParity(t *testing.T) {
 		t.Fatalf("non-shared public row escaped filter: configuration=%#v found=%t err=%v", privatePublic, found, err)
 	}
 
-	assertCurrentPersonalProject(t, ctx, scope, 100, objectids.ProjectIDFromTestNumber(73))
-	assertCurrentPersonalProject(t, ctx, scope, 103, objectids.ProjectIDFromTestNumber(41))
+	assertCurrentPersonalProject(t, ctx, scope, objectids.UserIDFromTestNumber(100), objectids.ProjectIDFromTestNumber(73))
+	assertCurrentPersonalProject(t, ctx, scope, objectids.UserIDFromTestNumber(103), objectids.ProjectIDFromTestNumber(41))
 	// Current auth_get_user does not filter suspended users; preserve that
 	// behavior for the canonical system-user fallback.
-	assertCurrentPersonalProject(t, ctx, scope, 104, objectids.ProjectIDFromTestNumber(73))
-	for _, userID := range []int32{101, 102, 105} {
+	assertCurrentPersonalProject(t, ctx, scope, objectids.UserIDFromTestNumber(104), objectids.ProjectIDFromTestNumber(73))
+	for _, userID := range []objectids.UserID{objectids.UserIDFromTestNumber(101), objectids.UserIDFromTestNumber(102), objectids.UserIDFromTestNumber(105)} {
 		projectID, err := scope.PersonalProjectID(ctx, userID)
 		if !projectID.IsZero() || !errors.Is(err, ErrCurrentPersonalProjectNotFound) {
-			t.Fatalf("user %d personal project=%s err=%v", userID, projectID, err)
+			t.Fatalf("user %s personal project=%s err=%v", userID, projectID, err)
 		}
 	}
 }
@@ -73,13 +73,13 @@ func assertCurrentPersonalProject(
 	t *testing.T,
 	ctx context.Context,
 	scope *CurrentExpansionScopeRepository,
-	userID int32,
+	userID objectids.UserID,
 	want objectids.ProjectID,
 ) {
 	t.Helper()
 	projectID, err := scope.PersonalProjectID(ctx, userID)
 	if err != nil || projectID != want {
-		t.Fatalf("user %d personal project=%s want=%s err=%v", userID, projectID, want, err)
+		t.Fatalf("user %s personal project=%s want=%s err=%v", userID, projectID, want, err)
 	}
 }
 

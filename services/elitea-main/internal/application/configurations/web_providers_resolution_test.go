@@ -70,7 +70,7 @@ func webResolver(t *testing.T, source CurrentWebProviderSource, unsecreter Curre
 func resolveWeb(t *testing.T, resolver *CurrentToolkitSettingsResolver, toolkitType string, mode CurrentToolkitSettingsMode, settings map[string]any) map[string]any {
 	t.Helper()
 	got, err := resolver.Resolve(context.Background(), CurrentToolkitSettingsRequest{
-		ToolkitType: toolkitType, Settings: settings, ProjectID: objectids.ProjectIDFromTestNumber(7), UserID: 42, Mode: mode,
+		ToolkitType: toolkitType, Settings: settings, ProjectID: objectids.ProjectIDFromTestNumber(7), UserID: objectids.UserIDFromTestNumber(42), Mode: mode,
 	})
 	if err != nil {
 		t.Fatalf("Resolve: %v", err)

@@ -68,7 +68,7 @@ func TestSavedChildProducerRetainsOriginalSourceBeforeFreezeAndCredentials(t *te
 			if err != nil || !redeemed || result.FrozenDefinitionSHA256 != full {
 				t.Fatal(result, err)
 			}
-			sourceWire, err := scope.NewSourceWire(objectids.ProjectIDFromTestNumber(17), 11, objectids.ApplicationIDFromTestNumber(31), objectids.ApplicationVersionIDFromTestNumber(41), source)
+			sourceWire, err := scope.NewSourceWire(objectids.ProjectIDFromTestNumber(17), objectids.UserIDFromTestNumber(11), objectids.ApplicationIDFromTestNumber(31), objectids.ApplicationVersionIDFromTestNumber(41), source)
 			if err != nil || sourceWire.SourceDefinitionSHA256 == result.FrozenDefinitionSHA256 {
 				t.Fatal("runtime fingerprint substituted for source fingerprint")
 			}

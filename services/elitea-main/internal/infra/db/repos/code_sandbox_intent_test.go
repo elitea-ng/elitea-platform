@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	runtimev1 "github.com/elitea-ng/elitea-platform/libs/proto/gen/go/elitea/runtime/v1"
 	httpapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/httpaction"
 	recoveryapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/noderecovery"
@@ -44,11 +45,11 @@ func newOriginalCodeFixture(t *testing.T) originalCodeFixture {
 	instructions := "entry_point: run\nstate:\n  count: int\n  answer: int\nnodes:\n  - id: run\n    type: code\n    language: python\n    code: '7'\n    input: []\n    output: [answer]\n    transition: END\n"
 	configuration := []byte(`{"id":"run","type":"code","language":"python","code":{"type":"fixed","value":"7"},"input":[],"output":["answer"],"structured_output":false,"debug":false,"transition":"END"}`)
 	sourceVersion, _ := json.Marshal(map[string]any{"instructions": instructions, "agent_type": "pipeline"})
-	sourceWire, err := scope.NewSourceWire(g7Project(7), 11, g7App(17), g7Version(19), sourceVersion)
+	sourceWire, err := scope.NewSourceWire(g7Project(7), objectids.UserIDFromTestNumber(11), g7App(17), g7Version(19), sourceVersion)
 	if err != nil {
 		t.Fatal(err)
 	}
-	source, err := scope.DecodeSourceWire(sourceWire.CanonicalBytes(), sourceVersion, sourceWire.Reference(), g7Project(7), 11)
+	source, err := scope.DecodeSourceWire(sourceWire.CanonicalBytes(), sourceVersion, sourceWire.Reference(), g7Project(7), objectids.UserIDFromTestNumber(11))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -60,7 +61,7 @@ func newOriginalCodeFixture(t *testing.T) originalCodeFixture {
 	}
 	peer := "spiffe://elitea.test/worker/native"
 	now := time.Unix(2000, 0).UTC()
-	a := codeAccess{tenant: "7", project: g7Project(7), projection: g7Project(7), actor: "11", actorID: 11, response: recoverySubmission().ResponseMessageID, inputBundle: "original-bundle", peer: peer, attempt: 2, epoch: 3, input: input, digest: codeIntentDigestBytes(code.Digest(input)), now: now, lease: now.Add(20 * time.Second), deadline: now.Add(time.Minute), desired: "RUNNING", mode: "NONE"}
+	a := codeAccess{tenant: "7", project: g7Project(7), projection: g7Project(7), actor: "11", actorID: objectids.UserIDFromTestNumber(11), response: recoverySubmission().ResponseMessageID, inputBundle: "original-bundle", peer: peer, attempt: 2, epoch: 3, input: input, digest: codeIntentDigestBytes(code.Digest(input)), now: now, lease: now.Add(20 * time.Second), deadline: now.Add(time.Minute), desired: "RUNNING", mode: "NONE"}
 	yamlSHA := code.Digest([]byte(instructions))
 	policy, err := storage.OriginalRootSavedCodePolicy(instructions, yamlSHA, "run")
 	if err != nil {
@@ -99,7 +100,7 @@ func originalCodeRepo(t *testing.T, s *recoveryTxStore, f originalCodeFixture) *
 		t.Fatal(err)
 	}
 	return &CodeIntentRepository{shared: s, signer: signer, sources: originalCodeSourceStub{source: f.source}, permissions: func(_ context.Context, tx sqlExecutor, selector recoveryapp.Selector, permission string) error {
-		if !s.entered || tx != s.scriptedExecutor || selector.ProjectID != g7Project(7) || selector.ActorUserID != 11 || permission != "models.chat.messages.create" {
+		if !s.entered || tx != s.scriptedExecutor || selector.ProjectID != g7Project(7) || selector.ActorUserID != objectids.UserIDFromTestNumber(11) || permission != "models.chat.messages.create" {
 			t.Fatal("actor/claim authorization escaped owning transaction")
 		}
 		return nil

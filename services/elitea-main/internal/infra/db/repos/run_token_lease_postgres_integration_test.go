@@ -2,7 +2,6 @@ package repos
 
 import (
 	"context"
-	"strconv"
 	"testing"
 	"time"
 
@@ -58,11 +57,11 @@ WHERE execution_id = $1 AND generation = $2`,
 		frame.Fence.ExecutionID, int64(frame.Fence.Generation)).Scan(&projectID, &actor); err != nil {
 		t.Fatal(err)
 	}
-	actorID, err := strconv.ParseInt(actor, 10, 64)
-	if err != nil || actorID <= 0 {
+	actorID, err := objectids.ParseUserID(actor)
+	if err != nil || !actorID.Valid() {
 		// The validation frame's actor is not a user id; give the job one so
 		// the binding's actor predicate is exercised.
-		actorID = 7
+		actorID = objectids.UserIDFromTestNumber(7)
 		if _, err := pool.Exec(ctx, `
 UPDATE elitea_runtime.execution_jobs SET actor_id = '7'
 WHERE execution_id = $1 AND generation = $2`, frame.Fence.ExecutionID, int64(frame.Fence.Generation)); err != nil {

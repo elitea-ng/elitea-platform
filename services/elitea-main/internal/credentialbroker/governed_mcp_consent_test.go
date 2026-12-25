@@ -64,7 +64,7 @@ func (f *consentFlow) RecordRefusal(context.Context, int64, string, string) erro
 type consentUse struct{}
 
 func (consentUse) ResolvePermissions(_ context.Context, user auth.User, _, _ string) (auth.PermissionResolution, error) {
-	id, _ := strconv.ParseInt(user.UserID, 10, 64)
+	id, _ := objectids.ParseUserID(user.UserID)
 	return auth.PermissionResolution{UserID: id, Permissions: []string{credentialgrant.PermissionUse}}, nil
 }
 
@@ -80,9 +80,9 @@ func consentRoutes(t *testing.T, flow *consentFlow, refs *governedmcp.References
 	return r
 }
 
-func asCaller(router http.Handler, userID int64, method, path, body string) *httptest.ResponseRecorder {
+func asCaller(router http.Handler, userID objectids.UserID, method, path, body string) *httptest.ResponseRecorder {
 	req := httptest.NewRequest(method, path, strings.NewReader(body))
-	id := strconv.FormatInt(userID, 10)
+	id := userID.String()
 	req = req.WithContext(auth.ContextWithUser(req.Context(), auth.User{ID: id, UserID: id}))
 	rec := httptest.NewRecorder()
 	router.ServeHTTP(rec, req)

@@ -114,7 +114,7 @@ VALUES ($1, 'elitea.credential-profile.governed.v1', $2, $3)`, executionID, revi
 
 	// A delegated_background schedule: the subject is the mandate's.
 	ref, err := admit("unattended-background", "5", securitycontext.RunAuthority{
-		MandateID: unattendedBackground, MandateEpoch: 3, SubjectUserID: 5,
+		MandateID: unattendedBackground, MandateEpoch: 3, SubjectUserID: objectids.UserIDFromTestNumber(5),
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -174,7 +174,7 @@ VALUES ($1, 'elitea.credential-profile.governed.v1', $2, $3)`, executionID, revi
 	}
 	// A subject the mandate does not name refuses it too.
 	if _, err := admit("unattended-subject", "6", securitycontext.RunAuthority{
-		MandateID: unattendedBackground, MandateEpoch: 3, SubjectUserID: 6,
+		MandateID: unattendedBackground, MandateEpoch: 3, SubjectUserID: objectids.UserIDFromTestNumber(6),
 	}); !errors.Is(err, ErrRunAuthorityNotUsable) {
 		t.Fatalf("another subject: %v", err)
 	}
@@ -231,7 +231,7 @@ INSERT INTO p_00000000000000000000000000000001.elitea_tools (id, name, type, own
 		t.Fatal(err)
 	}
 	mandates := NewUnattendedRunMandates(pool, appender)
-	attachment := MandateAttachment{Origin: runmandate.OriginIndexSchedule, ProjectID: objectids.ProjectIDFromTestNumber(1), ToolkitID: objectids.ToolkitIDFromTestNumber(941), IndexName: "docs", ActorID: 1}
+	attachment := MandateAttachment{Origin: runmandate.OriginIndexSchedule, ProjectID: objectids.ProjectIDFromTestNumber(1), ToolkitID: objectids.ToolkitIDFromTestNumber(941), IndexName: "docs", ActorID: objectids.UserIDFromTestNumber(1)}
 	target, err := mandates.Target(ctx, attachment)
 	if err != nil || target.ResourceID != "00000000-0000-0000-0000-000000000941:docs" || len(target.Crons) != 2 ||
 		target.Crons[0] != "0 3 * * *" || target.Crons[1] != "30 2 * * *" {
@@ -246,8 +246,8 @@ INSERT INTO p_00000000000000000000000000000001.elitea_tools (id, name, type, own
 
 	store := runmandatetest.New()
 	store.PutBinding("binding-1", objectids.ProjectIDFromTestNumber(1), objectids.ApplicationVersionID{})
-	store.PutMandate("one-cron", objectids.ProjectIDFromTestNumber(1), mandatedomain.KindAutonomous, "binding-1", 0, runmandate.CronScope("0 3 * * *"))
-	store.PutMandate("both-crons", objectids.ProjectIDFromTestNumber(1), mandatedomain.KindAutonomous, "binding-1", 0,
+	store.PutMandate("one-cron", objectids.ProjectIDFromTestNumber(1), mandatedomain.KindAutonomous, "binding-1", objectids.UserID{}, runmandate.CronScope("0 3 * * *"))
+	store.PutMandate("both-crons", objectids.ProjectIDFromTestNumber(1), mandatedomain.KindAutonomous, "binding-1", objectids.UserID{},
 		runmandate.CronScope("0 3 * * *"), runmandate.CronScope("30 2 * * *"))
 	service := store.Service()
 	if _, err := service.CheckAttach(ctx, "one-cron", target); !errors.Is(err, runmandate.ErrScopeMismatch) {
@@ -286,7 +286,7 @@ VALUES ('00000000-0000-0000-0000-000000000931', '00000000-0000-0000-0000-0000000
 	}
 
 	mandates := NewUnattendedRunMandates(pool, appender)
-	attachment := MandateAttachment{Origin: runmandate.OriginPipelineSchedule, ProjectID: objectids.ProjectIDFromTestNumber(1), VersionID: objectids.ApplicationVersionIDFromTestNumber(932), MandateID: unattendedAutonomous, ActorID: 41}
+	attachment := MandateAttachment{Origin: runmandate.OriginPipelineSchedule, ProjectID: objectids.ProjectIDFromTestNumber(1), VersionID: objectids.ApplicationVersionIDFromTestNumber(932), MandateID: unattendedAutonomous, ActorID: objectids.UserIDFromTestNumber(41)}
 	target, err := mandates.Target(ctx, attachment)
 	if err != nil || target.Cron != "0 * * * *" || target.Input == nil || *target.Input != "scheduled" {
 		t.Fatalf("target %+v err=%v", target, err)
@@ -367,7 +367,7 @@ VALUES ('00000000-0000-0000-0000-000000000941', '00000000-0000-0000-0000-0000000
 	}
 	mandates := NewUnattendedRunMandates(pool, appender)
 	target, err := mandates.Target(ctx, MandateAttachment{
-		Origin: runmandate.OriginPipelineSchedule, ProjectID: objectids.ProjectIDFromTestNumber(1), VersionID: objectids.ApplicationVersionIDFromTestNumber(942), ActorID: 41,
+		Origin: runmandate.OriginPipelineSchedule, ProjectID: objectids.ProjectIDFromTestNumber(1), VersionID: objectids.ApplicationVersionIDFromTestNumber(942), ActorID: objectids.UserIDFromTestNumber(41),
 	})
 	if err != nil || target.Input == nil || *target.Input != "Run the nightly checks." {
 		t.Fatalf("target %+v err=%v", target, err)
@@ -375,9 +375,9 @@ VALUES ('00000000-0000-0000-0000-000000000941', '00000000-0000-0000-0000-0000000
 
 	store := runmandatetest.New()
 	store.PutBinding("binding-1", objectids.ProjectIDFromTestNumber(1), objectids.ApplicationVersionIDFromTestNumber(942))
-	store.PutMandate("prompt", objectids.ProjectIDFromTestNumber(1), mandatedomain.KindAutonomous, "binding-1", 0,
+	store.PutMandate("prompt", objectids.ProjectIDFromTestNumber(1), mandatedomain.KindAutonomous, "binding-1", objectids.UserID{},
 		runmandate.CronScope("0 * * * *"), runmandate.InputScope("Run the nightly checks."))
-	store.PutMandate("user-input", objectids.ProjectIDFromTestNumber(1), mandatedomain.KindAutonomous, "binding-1", 0,
+	store.PutMandate("user-input", objectids.ProjectIDFromTestNumber(1), mandatedomain.KindAutonomous, "binding-1", objectids.UserID{},
 		runmandate.CronScope("0 * * * *"), runmandate.InputScope("stale input"))
 	service := store.Service()
 	if _, err := service.CheckAttach(ctx, "prompt", target); err != nil {

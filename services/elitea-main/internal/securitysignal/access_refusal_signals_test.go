@@ -29,7 +29,7 @@ func TestDeriveAuthzDeniedSignal(t *testing.T) {
 		t.Fatal("not derived")
 	}
 	if in.Type != TypeAuthzDenied || in.Disposition != DispositionRejected || in.ProjectID != objectids.ProjectIDFromTestNumber(uint64(0)) ||
-		in.Actor != (InputActor{Type: "user", UserID: 42, Role: "subject"}) || in.EventID == "" ||
+		in.Actor != (InputActor{Type: "user", UserID: objectids.UserIDFromTestNumber(42), Role: "subject"}) || in.EventID == "" ||
 		in.API != "/api/v2/admin/auth_users/{mode}" || in.TraceID != "4bf92f3577b34da6a3ce929d0e0e4736" ||
 		in.ClientKey != "203.0.113.7" {
 		t.Fatalf("input = %+v", in)
@@ -135,7 +135,7 @@ func TestAuthzRefusalsNeverWaitForAStuckIngester(t *testing.T) {
 	var offered atomic.Int64
 	sink := countingSink{inner: AccessRefusalSignals{Buffer: b}, n: &offered}
 	resolver := resolverFunc(func(context.Context, auth.User, string, string) (auth.PermissionResolution, error) {
-		return auth.PermissionResolution{UserID: 42}, nil
+		return auth.PermissionResolution{UserID: objectids.UserIDFromTestNumber(42)}, nil
 	})
 	router := chi.NewRouter()
 	router.Use(accesssignal.Middleware(sink, nil))
@@ -331,7 +331,7 @@ func TestDeriveAgentAdminRefused(t *testing.T) {
 		EntityKind: accesssignal.EntityMCPClient, EntityID: "test.agent", Route: "/mcp/admin"}
 	in, ok := DeriveAccessRefusalSignal(refusal)
 	if !ok || in.Type != TypeAgentAdminRefused || in.Disposition != DispositionBlocked || in.AttributeValue != "elevation_active" ||
-		in.Actor.UserID != 7 || in.Target == nil || in.Target.Type != TargetTypeMCPClient || in.Target.ID != "test.agent" ||
+		in.Actor.UserID != objectids.UserIDFromTestNumber(7) || in.Target == nil || in.Target.Type != TargetTypeMCPClient || in.Target.ID != "test.agent" ||
 		in.API != "/mcp/admin" || !slices.Contains(in.Labels, LabelReason+"elevation_active") {
 		t.Fatalf("input %+v", in)
 	}
@@ -353,7 +353,7 @@ func TestDeriveResourceRateLimited(t *testing.T) {
 	})
 	if !ok || in.Type != TypeResourceRateLimited || in.Disposition != DispositionThrottled ||
 		in.Target == nil || in.Target.ID != "test.agent" || in.Target.Type != TargetTypeMCPClient ||
-		!slices.Contains(in.Labels, LabelReason+"rate_limited") || in.Actor.UserID != 7 {
+		!slices.Contains(in.Labels, LabelReason+"rate_limited") || in.Actor.UserID != objectids.UserIDFromTestNumber(7) {
 		t.Fatalf("input = %+v", in)
 	}
 	if BudgetOfRefusal(accesssignal.Refusal{Kind: accesssignal.KindResourceRateLimited}) != BudgetAuthenticated {

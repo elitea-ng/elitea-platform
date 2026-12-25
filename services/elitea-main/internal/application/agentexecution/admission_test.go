@@ -116,7 +116,7 @@ func TestAdmissionServiceRejectsCurrentTurnGenerationDriftBeforeStorage(t *testi
 	request.ClientStreamID = "8bc66e50-46c4-4e2c-94ec-daec6c596ac0"
 	request.ClientMessageID = "061e2c58-2e09-5853-a006-532b082a0433"
 	request.CurrentTurn = &CurrentApplicationTurn{
-		ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: 11,
+		ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: objectids.UserIDFromTestNumber(11),
 		ConversationUUID:     request.ClientStreamID,
 		TargetParticipantID:  21,
 		ApplicationID:        objectids.ApplicationIDFromTestNumber(31),
@@ -150,7 +150,7 @@ func TestAdmissionServiceAcceptsBoundCurrentAdhocTurn(t *testing.T) {
 	request.ClientMessageID = responseID
 	request.Input = input
 	request.CurrentAdhocTurn = &CurrentAdhocTurn{
-		ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: 11, ConversationUUID: conversationID,
+		ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: objectids.UserIDFromTestNumber(11), ConversationUUID: conversationID,
 		TargetParticipantID: 21, QuestionID: questionID,
 		QuestionItemID:    "3d3f33b7-e629-4db7-b4ee-c2914067897a",
 		ResponseMessageID: responseID, QuestionMeta: []byte(`{}`), UserInput: "hello",
@@ -185,7 +185,7 @@ func TestAdmissionServiceAcceptsOnlyOneBoundCurrentContinuation(t *testing.T) {
 	request.SIOEvent = "chat_continue_predict"
 	request.Input = input
 	request.CurrentContinueTurn = &CurrentContinueTurn{
-		ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: 11, ConversationUUID: conversationID,
+		ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: objectids.UserIDFromTestNumber(11), ConversationUUID: conversationID,
 		TargetParticipantID: 21, Kind: CurrentRegenerationApplication,
 		ApplicationID: objectids.ApplicationIDFromTestNumber(31), ApplicationVersionID: objectids.ApplicationVersionIDFromTestNumber(41), QuestionID: questionID,
 		ResponseMessageID: responseID, ExecutionGeneration: questionID,

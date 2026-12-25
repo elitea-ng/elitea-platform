@@ -229,7 +229,7 @@ func TestIngestAttribution(t *testing.T) {
 func TestIngestOwnership(t *testing.T) {
 	pool := newLedgerPool(t, 4)
 	ing := newTestIngester()
-	const actorOfProjectA = int64(987654321)
+	var actorOfProjectA = objectids.UserIDFromTestNumber(987654321)
 	cases := []struct {
 		name      string
 		typ       string
@@ -262,7 +262,7 @@ func TestIngestOwnership(t *testing.T) {
 			} else if cf.Actor.ID != surrogate {
 				t.Fatalf("one person got two surrogates: %s %s", surrogate, cf.Actor.ID)
 			}
-			if strings.Contains(string(row.Canonical), strconv.FormatInt(actorOfProjectA, 10)) {
+			if strings.Contains(string(row.Canonical), actorOfProjectA.String()) {
 				t.Fatalf("the user id is in the chained form: %s", row.Canonical)
 			}
 		})
@@ -270,7 +270,7 @@ func TestIngestOwnership(t *testing.T) {
 	var userCols int
 	if err := pool.QueryRow(context.Background(), `
 SELECT count(*) FROM elitea_runtime.security_signals
- WHERE canonical::text LIKE '%' || $1::text || '%'`, strconv.FormatInt(actorOfProjectA, 10)).Scan(&userCols); err != nil || userCols != 0 {
+ WHERE canonical::text LIKE '%' || $1::text || '%'`, actorOfProjectA.String()).Scan(&userCols); err != nil || userCols != 0 {
 		t.Fatalf("%d rows hold the user id: %v", userCols, err)
 	}
 }
@@ -279,7 +279,7 @@ func TestIngestErasurePendingWithholdsThePerson(t *testing.T) {
 	pool := newLedgerPool(t, 4)
 	ctx := context.Background()
 	ing := newTestIngester()
-	const pendingUser = int64(876543219)
+	var pendingUser = objectids.UserIDFromTestNumber(876543219)
 	held := surrogateFor(t, pool, pendingUser)
 	if _, err := pool.Exec(ctx, `UPDATE elitea_runtime.security_signal_subjects SET erasure_pending = true WHERE user_id = $1`, pendingUser); err != nil {
 		t.Fatal(err)
@@ -311,7 +311,7 @@ func TestIngestErasurePendingWithholdsThePerson(t *testing.T) {
 	if err := pool.QueryRow(ctx, `SELECT to_jsonb(s)::text FROM elitea_runtime.security_signals s WHERE id = $1`, row.ID).Scan(&whole); err != nil {
 		t.Fatal(err)
 	}
-	for _, needle := range []string{held, strconv.FormatInt(pendingUser, 10)} {
+	for _, needle := range []string{held, pendingUser.String()} {
 		if strings.Contains(whole, needle) {
 			t.Fatalf("the withheld row contains %q: %s", needle, whole)
 		}
@@ -341,7 +341,7 @@ func TestIngestInARolledBackTransactionLeavesNothing(t *testing.T) {
 	seq, hash := headOf()
 	before := countSignals(t, pool, `true`)
 	rolled := validInput()
-	rolled.Actor.UserID = 4101 // a first use: its mapping row rolls back too
+	rolled.Actor.UserID = objectids.UserIDFromTestNumber(4101) // a first use: its mapping row rolls back too
 	errRollback := errors.New("the caller rolls back")
 	err := pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
 		if _, err := ing.Ingest(ctx, tx, rolled); err != nil {
@@ -369,7 +369,7 @@ func TestIngestRefusalLeavesTheTransactionUsable(t *testing.T) {
 	ctx := context.Background()
 	ing := newTestIngester()
 	tooBig := validInput()
-	tooBig.Actor.UserID = 5101
+	tooBig.Actor.UserID = objectids.UserIDFromTestNumber(5101)
 	tooBig.Labels = []string{strings.Repeat("x", 128)}
 	// Append refuses the entry (a digest that is not a keyed digest); the
 	// grammars of E0.4b bound every string, so an oversized canonical form
@@ -478,7 +478,7 @@ func TestIngestBatchFallsBackPerInputOnARefusal(t *testing.T) {
 	// grammars of E0.4b bound every string, so an oversized canonical form
 	// no longer gets that far.
 	tooBig.Provenance = &InputProvenance{Kind: "tool_result", Digest: "not-a-keyed-digest"}
-	pendingUser := int64(765432198)
+	pendingUser := objectids.UserIDFromTestNumber(765432198)
 	surrogateFor(t, pool, pendingUser)
 	if _, err := pool.Exec(ctx, `UPDATE elitea_runtime.security_signal_subjects SET erasure_pending = true WHERE user_id = $1`, pendingUser); err != nil {
 		t.Fatal(err)
@@ -589,9 +589,13 @@ type authorRecords struct {
 }
 
 const (
-	authorActorUserID    = int64(11)
-	authorUploaderUserID = int64(21)
+	
+	
 )
+
+var authorActorUserID = objectids.UserIDFromTestNumber(11)
+
+var authorUploaderUserID = objectids.UserIDFromTestNumber(21)
 
 // seedAuthorRecords builds the project's tenant schema with
 // create_tenant_schema (001_initial.sql) and writes the records.
@@ -627,8 +631,8 @@ func seedAuthorRecords(t *testing.T, pool *pgxpool.Pool, projectID int64) author
 		}
 		return id
 	}
-	uploader := participant("user", fmt.Sprintf(`{"id": %d}`, authorUploaderUserID))
-	actor := participant("user", fmt.Sprintf(`{"id": %d}`, authorActorUserID))
+	uploader := participant("user", fmt.Sprintf(`{"id": %s}`, authorUploaderUserID))
+	actor := participant("user", fmt.Sprintf(`{"id": %s}`, authorActorUserID))
 	agent := participant("application", `{"id": 5, "project_id": 7}`)
 	var r authorRecords
 	r.otherAttachment = attachment(group(uploader))
@@ -646,11 +650,11 @@ func seedAuthorRecords(t *testing.T, pool *pgxpool.Pool, projectID int64) author
 	return r
 }
 
-func surrogateOf(t *testing.T, pool *pgxpool.Pool, userID int64) string {
+func surrogateOf(t *testing.T, pool *pgxpool.Pool, userID objectids.UserID) string {
 	t.Helper()
 	var s string
 	if err := pool.QueryRow(context.Background(), `SELECT surrogate::text FROM elitea_runtime.security_signal_subjects WHERE user_id = $1`, userID).Scan(&s); err != nil {
-		t.Fatalf("surrogate of %d: %v", userID, err)
+		t.Fatalf("surrogate of %s: %v", userID, err)
 	}
 	return s
 }
@@ -821,7 +825,7 @@ func TestIngestKeepsOnlyAnAccountThatMatched(t *testing.T) {
 		return in
 	}
 	row, out := ingestOne(t, pool, ing, signIn("known.person@example.com"))
-	if c := canonicalOf(t, row); c.Actor.Type != "user" || c.Actor.ID != surrogateOf(t, pool, 31) || c.Actor.Role != "subject" || len(out.Dropped) != 0 {
+	if c := canonicalOf(t, row); c.Actor.Type != "user" || c.Actor.ID != surrogateOf(t, pool, objectids.UserIDFromTestNumber(31)) || c.Actor.Role != "subject" || len(out.Dropped) != 0 {
 		t.Fatalf("a matched account: %+v %+v", c.Actor, out.Dropped)
 	}
 	for _, identifier := range []string{"nobody@example.com", "twin@example.com"} {
@@ -860,7 +864,7 @@ func TestAFailedSignInNamesAKnownAccountAsItsTarget(t *testing.T) {
 	}
 	row, out := ingestOne(t, pool, ing, signIn("victim@example.com"))
 	c := canonicalOf(t, row)
-	if c.Actor.Type != "unknown" || c.Target == nil || *c.Target != (Target{Type: "user", ID: surrogateOf(t, pool, 41)}) || len(out.Dropped) != 0 {
+	if c.Actor.Type != "unknown" || c.Target == nil || *c.Target != (Target{Type: "user", ID: surrogateOf(t, pool, objectids.UserIDFromTestNumber(41))}) || len(out.Dropped) != 0 {
 		t.Fatalf("a known account: actor %+v target %+v dropped %+v", c.Actor, c.Target, out.Dropped)
 	}
 	if strings.Contains(string(row.Canonical), "victim@example.com") {
@@ -881,7 +885,7 @@ func TestTwoPeopleWhoAddEachOtherNeverDeadlock(t *testing.T) {
 	pool := newLedgerPool(t, 8)
 	ing := newTestIngester()
 	ctx := context.Background()
-	membership := func(actor, recipient int64) Input {
+	membership := func(actor, recipient objectids.UserID) Input {
 		return Input{
 			EventID: uuid.NewString(), Time: time.Date(2026, 12, 3, 9, 0, 0, 0, time.UTC), ProjectID: objectids.ProjectIDFromTestNumber(uint64(4)),
 			Actor:        InputActor{Type: "user", UserID: actor, Role: "subject"},
@@ -893,7 +897,7 @@ func TestTwoPeopleWhoAddEachOtherNeverDeadlock(t *testing.T) {
 		a, b := int64(70000+2*round), int64(70001+2*round)
 		start := make(chan struct{})
 		errs := make(chan error, 2)
-		for _, pair := range [][2]int64{{a, b}, {b, a}} {
+		for _, pair := range [][2]objectids.UserID{{a, b}, {b, a}} {
 			go func() {
 				<-start
 				errs <- pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {

@@ -159,9 +159,9 @@ func TestLegalHoldKeepsConversation(t *testing.T) {
 	ageConversation(t, repo, agentConversation, 400)
 
 	cases := []retention.Hold{
-		{Scope: retention.HoldProject, ProjectID: ptrID(objectids.ProjectIDFromTestNumber(1)), Reason: "matter 1", CreatedBy: 1},
-		{Scope: retention.HoldUser, UserID: ptrInt64(7), Reason: "matter 2", CreatedBy: 1},
-		{Scope: retention.HoldAgent, ProjectID: ptrID(objectids.ProjectIDFromTestNumber(1)), AgentID: ptrID(objectids.ApplicationIDFromTestNumber(42)), Reason: "matter 3", CreatedBy: 1},
+		{Scope: retention.HoldProject, ProjectID: ptrID(objectids.ProjectIDFromTestNumber(1)), Reason: "matter 1", CreatedBy: objectids.UserIDFromTestNumber(1)},
+		{Scope: retention.HoldUser, UserID: ptrInt64(objectids.UserIDFromTestNumber(7)), Reason: "matter 2", CreatedBy: objectids.UserIDFromTestNumber(1)},
+		{Scope: retention.HoldAgent, ProjectID: ptrID(objectids.ProjectIDFromTestNumber(1)), AgentID: ptrID(objectids.ApplicationIDFromTestNumber(42)), Reason: "matter 3", CreatedBy: objectids.UserIDFromTestNumber(1)},
 	}
 	for _, hold := range cases {
 		stored, err := holds.CreateHold(ctx, hold)
@@ -188,10 +188,10 @@ func TestLegalHoldKeepsConversation(t *testing.T) {
 		if !errors.As(err, &apiErr) || apiErr.Status != 409 {
 			t.Fatalf("%s hold: user delete = %v, want 409", hold.Scope, err)
 		}
-		if _, err := holds.ReleaseHold(ctx, stored.ID, 1, "matter closed"); err != nil {
+		if _, err := holds.ReleaseHold(ctx, stored.ID, objectids.UserIDFromTestNumber(1), "matter closed"); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := holds.ReleaseHold(ctx, stored.ID, 1, ""); err == nil {
+		if _, err := holds.ReleaseHold(ctx, stored.ID, objectids.UserIDFromTestNumber(1), ""); err == nil {
 			t.Fatal("a hold was released twice")
 		}
 	}
@@ -204,7 +204,7 @@ func TestLegalHoldKeepsConversation(t *testing.T) {
 	}
 }
 
-func ptrInt64(n int64) *int64 { return &n }
+func ptrInt64(n objectids.UserID) *objectids.UserID { return &n }
 
 func ptrID[T any](n T) *T { return &n }
 
@@ -216,13 +216,13 @@ func TestProjectOverrideOutsideBoundsIsRefused(t *testing.T) {
 	seedBareProject(t, pool, objectids.ProjectIDFromTestNumber(1))
 	if _, err := store.SetPlatformPolicy(ctx, retention.Policy{
 		Class: retention.ClassConversation, MinAgeDays: 30, MaxAgeDays: ptrInt(365), AllowProjectOverride: true,
-	}, 1, nil); err != nil {
+	}, objectids.UserIDFromTestNumber(1), nil); err != nil {
 		t.Fatal(err)
 	}
 	for _, days := range []int{10, 400} {
 		_, err := store.SetProjectOverride(ctx, retention.Policy{
 			Class: retention.ClassConversation, ProjectID: ptrID(objectids.ProjectIDFromTestNumber(1)), MaxAgeDays: ptrInt(days),
-		}, 1, nil)
+		}, objectids.UserIDFromTestNumber(1), nil)
 		var apiErr *apierr.APIError
 		if !errors.As(err, &apiErr) || apiErr.Status != 400 {
 			t.Fatalf("%d days: got %v, want 400", days, err)
@@ -234,7 +234,7 @@ func TestProjectOverrideOutsideBoundsIsRefused(t *testing.T) {
 	}
 	if _, err := store.SetProjectOverride(ctx, retention.Policy{
 		Class: retention.ClassConversation, ProjectID: ptrID(objectids.ProjectIDFromTestNumber(1)), MaxAgeDays: ptrInt(90),
-	}, 1, nil); err != nil {
+	}, objectids.UserIDFromTestNumber(1), nil); err != nil {
 		t.Fatalf("in-bounds override: %v", err)
 	}
 }

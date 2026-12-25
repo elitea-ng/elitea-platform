@@ -60,7 +60,7 @@ type signalSpec struct {
 	severity   securitysignal.Severity
 	confidence securitysignal.Confidence
 	// personUserID, when set, makes the actor that person (by surrogate).
-	personUserID int64
+	personUserID objectids.UserID
 }
 
 // appendSignal appends one committed ledger row and returns its event id.
@@ -71,7 +71,7 @@ func appendSignal(t *testing.T, pool *pgxpool.Pool, s signalSpec) string {
 	category, _, _ := strings.Cut(s.typ, ".")
 	err := pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
 		actor := securitysignal.Actor{Type: "system", ID: "elitea-main"}
-		if s.personUserID > 0 {
+		if s.personUserID.Valid() {
 			surrogate, err := securitysignal.SurrogateFor(ctx, tx, s.personUserID)
 			if err != nil {
 				return err
@@ -99,7 +99,7 @@ func appendSignal(t *testing.T, pool *pgxpool.Pool, s signalSpec) string {
 
 // bellRow is one stored security_signal notification.
 type bellRow struct {
-	userID    int64
+	userID    objectids.UserID
 	projectID *objectids.ProjectID
 	meta      map[string]any
 	raw       string
@@ -126,8 +126,8 @@ SELECT user_id::bigint, project_id, meta::text FROM centry.notifications
 	return out
 }
 
-func recipientsOf(rows []bellRow) []int64 {
-	var out []int64
+func recipientsOf(rows []bellRow) []objectids.UserID {
+	var out []objectids.UserID
 	for _, r := range rows {
 		out = append(out, r.userID)
 	}
@@ -147,7 +147,7 @@ SELECT count(*) FROM public.auth_core__user_role ur JOIN public.auth_core__role 
 WHERE r.mode = 'administration' AND r.name = 'security_auditor'`) != 0 {
 		t.Fatal("the fixture has a Security auditor")
 	}
-	want := sorted(existing, []int64{superAdmin, admin})
+	want := sorted(existing, []objectids.UserID{superAdmin, admin})
 
 	high := appendSignal(t, pool, signalSpec{project: 7, typ: "content.prompt_injection", severity: "high", confidence: "medium"})
 	low := appendSignal(t, pool, signalSpec{project: 7, typ: "content.prompt_injection", severity: "high", confidence: "low"})
@@ -243,7 +243,7 @@ JOIN public.auth_core__role r ON r.id = ur.role_id WHERE ur.user_id = $1 AND r.m
 	member := createUser(t, pool, "bell-member@autotest.local", false)
 	if _, err := notify.NewStore(pool).CreateRoute(context.Background(), notify.Route{
 		Name: "named member", Enabled: true, MinSeverity: "high", MinConfidence: "medium",
-		IncludeFloorTypes: true, Recipients: notify.Recipients{Kind: notify.RecipientUsers, UserIDs: []int64{member}},
+		IncludeFloorTypes: true, Recipients: notify.Recipients{Kind: notify.RecipientUsers, UserIDs: []objectids.UserID{member}},
 		Channels: []notify.Channel{notify.ChannelBell}, RateCapPerHour: 20,
 	}); err != nil {
 		t.Fatal(err)
@@ -353,7 +353,7 @@ func TestAnErasedOrErasurePendingSubjectIsNeverNamed(t *testing.T) {
 	member := createUser(t, pool, "bell-member-reader@autotest.local", false)
 	if _, err := notify.NewStore(pool).CreateRoute(ctx, notify.Route{
 		Name: "named member", Enabled: true, MinSeverity: "high", MinConfidence: "medium",
-		IncludeFloorTypes: true, Recipients: notify.Recipients{Kind: notify.RecipientUsers, UserIDs: []int64{member}},
+		IncludeFloorTypes: true, Recipients: notify.Recipients{Kind: notify.RecipientUsers, UserIDs: []objectids.UserID{member}},
 		Channels: []notify.Channel{notify.ChannelBell}, RateCapPerHour: 20,
 	}); err != nil {
 		t.Fatal(err)
@@ -421,7 +421,7 @@ func TestAnErasedOrErasurePendingSubjectIsNeverNamed(t *testing.T) {
 	var erasure securitysignal.Erasure
 	if err := pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
 		var err error
-		erasure, err = securitysignal.NewEraser(securitysignal.ErasureConfig{}).EraseUsers(ctx, tx, []int64{people["live"]})
+		erasure, err = securitysignal.NewEraser(securitysignal.ErasureConfig{}).EraseUsers(ctx, tx, []objectids.UserID{people["live"]})
 		return err
 	}); err != nil {
 		t.Fatalf("erase the live person: %v", err)

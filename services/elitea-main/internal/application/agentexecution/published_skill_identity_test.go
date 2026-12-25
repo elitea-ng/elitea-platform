@@ -26,7 +26,7 @@ func frozenPublishedVersion(t *testing.T) (map[string]any, json.RawMessage) {
 		{"skill_id":"00000000-0000-0000-0000-000000000005","skill_version_id":"00000000-0000-0000-0000-000000000006","name":"Published","description":"d","instructions":"PUBLISHER TEXT","published_with_agent":"00000000-0000-0000-0000-000000000009"}]}`))
 	require.NoError(t, err)
 	require.NoError(t, service.freezeCurrentInstructionSnapshots(context.Background(),
-		CurrentApplicationVersionFreezeRequest{ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: 11}, version))
+		CurrentApplicationVersionFreezeRequest{ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: objectids.UserIDFromTestNumber(11)}, version))
 	encoded, err := json.Marshal(version)
 	require.NoError(t, err)
 	return version, encoded
@@ -101,7 +101,7 @@ func TestFreezingAFrozenPublishedSkillAgainKeepsIt(t *testing.T) {
 	service := (&CurrentApplicationToolSnapshotService{projectContext: &currentProjectContextStub{}}).
 		WithSkillTrust(&perProjectTrustStub{})
 	require.NoError(t, service.freezeCurrentInstructionSnapshots(context.Background(),
-		CurrentApplicationVersionFreezeRequest{ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: 11}, version))
+		CurrentApplicationVersionFreezeRequest{ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: objectids.UserIDFromTestNumber(11)}, version))
 	skills, _ := currentAttachedSkillObjects(version["skills"])
 	require.Equal(t, "published:00000000-0000-0000-0000-000000000009:skill:00000000-0000-0000-0000-000000000005:version:00000000-0000-0000-0000-000000000006", skills[0]["id"])
 	require.Equal(t, "trusted", skills[0]["trust"])

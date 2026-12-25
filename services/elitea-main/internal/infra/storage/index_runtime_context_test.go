@@ -36,7 +36,7 @@ func (f projectTokenValidatorFunc) ValidateToken(ctx context.Context, token stri
 
 type actorTokenIssuerFunc func(context.Context, int64) (string, error)
 
-func (f actorTokenIssuerFunc) MintActorToken(ctx context.Context, userID int64) (string, error) {
+func (f actorTokenIssuerFunc) MintActorToken(ctx context.Context, userID objectids.UserID) (string, error) {
 	return f(ctx, userID)
 }
 
@@ -133,7 +133,7 @@ func TestIndexRuntimeContextUsesProjectSystemPATForScheduledExecution(t *testing
 		projectSystemTokenIssuerFunc(func(_ context.Context, projectID objectids.ProjectID) (ProjectSystemToken, error) {
 			projectIssueCalls++
 			require.Equal(t, objectids.ProjectIDFromTestNumber(42), projectID)
-			return ProjectSystemToken{projectID: objectids.ProjectIDFromTestNumber(42), userID: 777, token: token}, nil
+			return ProjectSystemToken{projectID: objectids.ProjectIDFromTestNumber(42), userID: objectids.UserIDFromTestNumber(777), token: token}, nil
 		}),
 		projectTokenValidatorFunc(func(_ context.Context, got string) (auth.User, error) {
 			require.Equal(t, token, got)
@@ -212,7 +212,7 @@ func TestIndexRuntimeContextScheduledExecutionFailsClosed(t *testing.T) {
 		},
 		{
 			name:          "wrong project",
-			issued:        ProjectSystemToken{projectID: objectids.ProjectIDFromTestNumber(41), userID: 777, token: "system-token"},
+			issued:        ProjectSystemToken{projectID: objectids.ProjectIDFromTestNumber(41), userID: objectids.UserIDFromTestNumber(777), token: "system-token"},
 			expectedStage: runtimeContextStageSystemPATIssuance,
 		},
 		{
@@ -222,13 +222,13 @@ func TestIndexRuntimeContextScheduledExecutionFailsClosed(t *testing.T) {
 		},
 		{
 			name:          "inactive system PAT",
-			issued:        ProjectSystemToken{projectID: objectids.ProjectIDFromTestNumber(42), userID: 777, token: "system-token"},
+			issued:        ProjectSystemToken{projectID: objectids.ProjectIDFromTestNumber(42), userID: objectids.UserIDFromTestNumber(777), token: "system-token"},
 			validate:      errors.New("inactive token canary"),
 			expectedStage: runtimeContextStagePATValidation,
 		},
 		{
 			name:          "different principal",
-			issued:        ProjectSystemToken{projectID: objectids.ProjectIDFromTestNumber(42), userID: 777, token: "system-token"},
+			issued:        ProjectSystemToken{projectID: objectids.ProjectIDFromTestNumber(42), userID: objectids.UserIDFromTestNumber(777), token: "system-token"},
 			principal:     validActorTokenPrincipal(),
 			expectedStage: runtimeContextStagePrincipalBinding,
 		},

@@ -30,7 +30,7 @@ import (
 // fake CI the test sets.
 type stubToolkits struct{ source githubci.Source }
 
-func (s stubToolkits) Toolkit(context.Context, objectids.ProjectID, int64, objectids.ToolkitID) (conditionwait.Toolkit, error) {
+func (s stubToolkits) Toolkit(context.Context, objectids.ProjectID, objectids.UserID, objectids.ToolkitID) (conditionwait.Toolkit, error) {
 	return conditionwait.Toolkit{ID: objectids.ToolkitIDFromTestNumber(5), Type: "github", Source: s.source}, nil
 }
 
@@ -115,7 +115,7 @@ func newActionHarness(t *testing.T) *actionHarness {
 	return h
 }
 
-func (h *actionHarness) selector(actor int64, response string) conditionwait.Selector {
+func (h *actionHarness) selector(actor objectids.UserID, response string) conditionwait.Selector {
 	return conditionwait.Selector{ProjectID: h.project, ActorUserID: actor, ResponseMessageID: response}
 }
 
@@ -149,35 +149,35 @@ func TestPostgresWaitActionsAuthorizeLikeTheLedger(t *testing.T) {
 	response, waitID := h.parked()
 	// 9 is a project member with both permissions and is not in the
 	// conversation (the project administrator of the issue).
-	if _, err := h.service.Waits(ctx, h.selector(9, response)); !errors.Is(err, conditionwait.ErrNotAllowed) {
+	if _, err := h.service.Waits(ctx, h.selector(objectids.UserIDFromTestNumber(9), response)); !errors.Is(err, conditionwait.ErrNotAllowed) {
 		t.Fatalf("list by a non-participant = %v", err)
 	}
-	if _, err := h.service.CheckNow(ctx, h.selector(9, response), waitID); !errors.Is(err, conditionwait.ErrNotAllowed) {
+	if _, err := h.service.CheckNow(ctx, h.selector(objectids.UserIDFromTestNumber(9), response), waitID); !errors.Is(err, conditionwait.ErrNotAllowed) {
 		t.Fatalf("check now by a non-participant = %v", err)
 	}
-	if _, err := h.service.ContinueNow(ctx, h.selector(9, response), waitID); !errors.Is(err, conditionwait.ErrNotAllowed) {
+	if _, err := h.service.ContinueNow(ctx, h.selector(objectids.UserIDFromTestNumber(9), response), waitID); !errors.Is(err, conditionwait.ErrNotAllowed) {
 		t.Fatalf("continue now by a non-participant = %v", err)
 	}
 	// A participant who is neither the conversation's nor the question's
 	// author may look and check, and may not continue.
 	h.addParticipant(9)
-	waits, err := h.service.Waits(ctx, h.selector(9, response))
+	waits, err := h.service.Waits(ctx, h.selector(objectids.UserIDFromTestNumber(9), response))
 	if err != nil || len(waits) != 1 || waits[0].CanContinue || waits[0].WaitID != waitID {
 		t.Fatalf("participant list = %+v %v", waits, err)
 	}
-	if _, err := h.service.ContinueNow(ctx, h.selector(9, response), waitID); !errors.Is(err, conditionwait.ErrNotAllowed) {
+	if _, err := h.service.ContinueNow(ctx, h.selector(objectids.UserIDFromTestNumber(9), response), waitID); !errors.Is(err, conditionwait.ErrNotAllowed) {
 		t.Fatalf("continue now by a non-author participant = %v", err)
 	}
 	// The question's author may continue; so may the conversation's author.
-	for _, author := range []int64{8, 7} {
+	for _, author := range []objectids.UserID{objectids.UserIDFromTestNumber(8), objectids.UserIDFromTestNumber(7)} {
 		listed, err := h.service.Waits(ctx, h.selector(author, response))
 		if err != nil || len(listed) != 1 || !listed[0].CanContinue {
-			t.Fatalf("author %d list = %+v %v", author, listed, err)
+			t.Fatalf("author %s list = %+v %v", author, listed, err)
 		}
 	}
 	// Another response's wait id is not found, not forbidden.
 	other := h.newResponse()
-	if _, err := h.service.CheckNow(ctx, h.selector(8, other), waitID); !errors.Is(err, conditionwait.ErrWaitNotFound) {
+	if _, err := h.service.CheckNow(ctx, h.selector(objectids.UserIDFromTestNumber(8), other), waitID); !errors.Is(err, conditionwait.ErrWaitNotFound) {
 		t.Fatalf("a wait of another response = %v", err)
 	}
 	if n := h.count(`SELECT count(*) FROM elitea_runtime.external_waits WHERE state = 'WAITING' AND check_requested_at IS NOT NULL`); n != 0 {
@@ -196,7 +196,7 @@ func TestPostgresCheckNowPollsOncePerMinuteAndIsAudited(t *testing.T) {
 		externalwait.CheckRun{ID: 2, Name: "go-test", Status: "in_progress"})
 	// The target is far from due: Check now does not wait for it.
 	h.exec(`UPDATE elitea_runtime.external_condition_targets SET next_poll_at = clock_timestamp() + interval '4 minutes'`)
-	result, err := h.service.CheckNow(ctx, h.selector(7, response), waitID)
+	result, err := h.service.CheckNow(ctx, h.selector(objectids.UserIDFromTestNumber(7), response), waitID)
 	if err != nil || result.Decided || result.Progress == nil || result.Progress.Total != 2 || result.Progress.Running != 1 ||
 		result.LastCheckedAt.IsZero() {
 		t.Fatalf("check now = %+v %v", result, err)
@@ -209,7 +209,7 @@ func TestPostgresCheckNowPollsOncePerMinuteAndIsAudited(t *testing.T) {
 		!next.After(time.Now().Add(30*time.Second)) {
 		t.Fatalf("the next poll is not counted from now: %v %v", next, err)
 	}
-	_, err = h.service.CheckNow(ctx, h.selector(7, response), waitID)
+	_, err = h.service.CheckNow(ctx, h.selector(objectids.UserIDFromTestNumber(7), response), waitID)
 	var soon *conditionwait.TooSoonError
 	if !errors.As(err, &soon) || soon.RetryAfter <= 0 || soon.RetryAfter > time.Minute || h.github.opens != 1 {
 		t.Fatalf("second check now = %v (polls %d)", err, h.github.opens)
@@ -222,7 +222,7 @@ AND event::text LIKE '%person:7%'`); n != 1 {
 	h.exec(`UPDATE elitea_runtime.external_waits SET check_requested_at = clock_timestamp() - interval '2 minutes'`)
 	h.github.set(externalwait.CheckRun{ID: 1, Name: "lint", Status: "completed", Conclusion: "success"},
 		externalwait.CheckRun{ID: 2, Name: "go-test", Status: "completed", Conclusion: "failure"})
-	result, err = h.service.CheckNow(ctx, h.selector(8, response), waitID)
+	result, err = h.service.CheckNow(ctx, h.selector(objectids.UserIDFromTestNumber(8), response), waitID)
 	if err != nil || !result.Decided || h.kicks.n != 1 {
 		t.Fatalf("check now on a finished CI = %+v %v kicks %d", result, err, h.kicks.n)
 	}
@@ -237,7 +237,7 @@ AND event::text LIKE '%person:7%'`); n != 1 {
 	if n := h.count(`SELECT count(*) FROM elitea_runtime.execution_interrupt_wakes WHERE wait_id = $1::uuid`, waitID); n != 1 {
 		t.Fatalf("%d wakes", n)
 	}
-	if _, err := h.service.CheckNow(ctx, h.selector(8, response), waitID); !errors.Is(err, conditionwait.ErrWaitNotOpen) {
+	if _, err := h.service.CheckNow(ctx, h.selector(objectids.UserIDFromTestNumber(8), response), waitID); !errors.Is(err, conditionwait.ErrWaitNotOpen) {
 		t.Fatalf("check now on a decided wait = %v", err)
 	}
 }
@@ -252,14 +252,14 @@ func TestPostgresContinueNowDecidesOnceAsThePerson(t *testing.T) {
 	response, waitID := h.parked()
 	h.github.set(externalwait.CheckRun{ID: 1, Name: "lint", Status: "completed", Conclusion: "success"},
 		externalwait.CheckRun{ID: 2, Name: "go-test", Status: "in_progress"})
-	if _, err := h.service.CheckNow(ctx, h.selector(8, response), waitID); err != nil {
+	if _, err := h.service.CheckNow(ctx, h.selector(objectids.UserIDFromTestNumber(8), response), waitID); err != nil {
 		t.Fatal(err)
 	}
-	first, err := h.service.ContinueNow(ctx, h.selector(8, response), waitID)
+	first, err := h.service.ContinueNow(ctx, h.selector(objectids.UserIDFromTestNumber(8), response), waitID)
 	if err != nil || first.Replay || h.kicks.n != 1 {
 		t.Fatalf("continue now = %+v %v kicks %d", first, err, h.kicks.n)
 	}
-	again, err := h.service.ContinueNow(ctx, h.selector(8, response), waitID)
+	again, err := h.service.ContinueNow(ctx, h.selector(objectids.UserIDFromTestNumber(8), response), waitID)
 	if err != nil || !again.Replay || h.kicks.n != 1 {
 		t.Fatalf("double click = %+v %v kicks %d", again, err, h.kicks.n)
 	}
@@ -301,7 +301,7 @@ AND event::text LIKE '%resumed_by:person%' AND event::text LIKE '%person:8%'`); 
 	// The admission transaction writes the resume line onto the response.
 	resumed := h.newResponse()
 	h.bindLiveClaim(resumed)
-	turn := agentexecutionapp.CurrentContinueTurn{ProjectID: h.project, ActorUserID: 8, ResponseMessageID: response,
+	turn := agentexecutionapp.CurrentContinueTurn{ProjectID: h.project, ActorUserID: objectids.UserIDFromTestNumber(8), ResponseMessageID: response,
 		ConditionResume: &agentexecutionapp.ConditionResumeTurn{WaitID: waitID, DecisionRevision: 2, ResumedBy: "person"}}
 	if err := h.repo.projects.WithinProjectTx(ctx, h.project, interruptWriteTx, func(tx sqlExecutor) error {
 		return admitConditionResumeRows(ctx, tx, h.executions[resumed], turn)
@@ -336,7 +336,7 @@ AND event::text LIKE '%resumed_by:person%' AND event::text LIKE '%person:8%'`); 
 	// Under a suspension the wait ends for good, and nothing resumes.
 	suspended, suspendedWait := h.parked()
 	h.suspensions.on = true
-	if _, err := h.service.ContinueNow(ctx, h.selector(8, suspended), suspendedWait); !errors.Is(err, conditionwait.ErrWaitNotOpen) {
+	if _, err := h.service.ContinueNow(ctx, h.selector(objectids.UserIDFromTestNumber(8), suspended), suspendedWait); !errors.Is(err, conditionwait.ErrWaitNotOpen) {
 		t.Fatalf("continue now under a suspension = %v", err)
 	}
 	if state, reason := h.waitState(suspendedWait); state != "CANCELLED" || reason != externalwait.EndSuspended {
@@ -521,7 +521,7 @@ WHERE root_response_id = $1::uuid AND parked_execution_id IS NOT NULL`, response
 		t.Fatalf("the root is not parked: %d", n)
 	}
 	// The card reads its place from the list: the child sits under its parent.
-	listed, err := h.service.Waits(ctx, h.selector(8, response))
+	listed, err := h.service.Waits(ctx, h.selector(objectids.UserIDFromTestNumber(8), response))
 	if err != nil || len(listed) != 1 || listed[0].InterruptKey != key || listed[0].ToolCallID != "call-child-wait" ||
 		len(listed[0].AgentPath) != 1 || listed[0].AgentPath[0] != "Factory Reviewer" {
 		t.Fatalf("list = %+v %v", listed, err)
@@ -558,7 +558,7 @@ WHERE root_response_id = $1::uuid AND parked_execution_id IS NOT NULL`, response
 	}
 	request := continuer.requests[0]
 	if request.ResponseMessageID != response || request.Kind != agentexecutionapp.CurrentContinuationHITL ||
-		request.ActorUserID != 8 || len(request.HITLDecisions) != 1 {
+		request.ActorUserID != objectids.UserIDFromTestNumber(8) || len(request.HITLDecisions) != 1 {
 		t.Fatalf("continuation = %+v", request)
 	}
 	decision := request.HITLDecisions[0]

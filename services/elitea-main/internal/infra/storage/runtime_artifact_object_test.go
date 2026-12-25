@@ -21,7 +21,7 @@ import (
 // anything the request carried.
 type artifactSourceStub struct {
 	projectID objectids.ProjectID
-	actorID   int64
+	actorID   objectids.UserID
 	bucket    string
 	name      string
 	prefix    string
@@ -47,24 +47,24 @@ func (stub *artifactSourceStub) RuntimeBucketIsSystem(_ context.Context, _ objec
 	return false, nil
 }
 
-func (stub *artifactSourceStub) ListRuntimeArtifacts(_ context.Context, projectID objectids.ProjectID, actorID int64, bucket string, prefix string, recursive bool, _ int32) ([]RuntimeArtifactRecord, bool, error) {
+func (stub *artifactSourceStub) ListRuntimeArtifacts(_ context.Context, projectID objectids.ProjectID, actorID objectids.UserID, bucket string, prefix string, recursive bool, _ int32) ([]RuntimeArtifactRecord, bool, error) {
 	stub.projectID, stub.actorID, stub.bucket = projectID, actorID, bucket
 	stub.prefix, stub.recursive = prefix, recursive
 	return stub.listRecords, false, stub.err
 }
 
-func (stub *artifactSourceStub) ReadRuntimeArtifact(_ context.Context, projectID objectids.ProjectID, actorID int64, bucket string, name string, _ int64) (RuntimeArtifactContentRecord, error) {
+func (stub *artifactSourceStub) ReadRuntimeArtifact(_ context.Context, projectID objectids.ProjectID, actorID objectids.UserID, bucket string, name string, _ int64) (RuntimeArtifactContentRecord, error) {
 	stub.projectID, stub.actorID, stub.bucket, stub.name = projectID, actorID, bucket, name
 	return stub.readRecord, stub.err
 }
 
-func (stub *artifactSourceStub) WriteRuntimeArtifact(_ context.Context, projectID objectids.ProjectID, actorID int64, bucket string, name string, content []byte) (RuntimeArtifactRecord, error) {
+func (stub *artifactSourceStub) WriteRuntimeArtifact(_ context.Context, projectID objectids.ProjectID, actorID objectids.UserID, bucket string, name string, content []byte) (RuntimeArtifactRecord, error) {
 	stub.projectID, stub.actorID, stub.bucket, stub.name = projectID, actorID, bucket, name
 	stub.content = content
 	return stub.writeRecord, stub.err
 }
 
-func (stub *artifactSourceStub) DeleteRuntimeArtifact(_ context.Context, projectID objectids.ProjectID, actorID int64, bucket string, name string) (bool, error) {
+func (stub *artifactSourceStub) DeleteRuntimeArtifact(_ context.Context, projectID objectids.ProjectID, actorID objectids.UserID, bucket string, name string) (bool, error) {
 	stub.projectID, stub.actorID, stub.bucket, stub.name = projectID, actorID, bucket, name
 	return !stub.missing, stub.err
 }
@@ -330,9 +330,7 @@ func (stub *attachmentArtifactSourceStub) AttachmentBucket(context.Context, obje
 	return stub.policyBucket, nil
 }
 
-func (stub *attachmentArtifactSourceStub) ListAttachmentsNewestFirst(
-	_ context.Context, projectID objectids.ProjectID, actorID int64, bucket, prefix string, limit int32,
-) ([]RuntimeArtifactRecord, bool, error) {
+func (stub *attachmentArtifactSourceStub) ListAttachmentsNewestFirst(_ context.Context, projectID objectids.ProjectID, actorID objectids.UserID, bucket string, prefix string, limit int32) ([]RuntimeArtifactRecord, bool, error) {
 	stub.projectID, stub.actorID, stub.bucket, stub.prefix, stub.limit = projectID, actorID, bucket, prefix, limit
 	stub.listed++
 	return stub.records, stub.truncated, nil

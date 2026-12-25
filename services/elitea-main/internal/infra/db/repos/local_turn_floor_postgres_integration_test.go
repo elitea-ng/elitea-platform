@@ -22,7 +22,7 @@ import (
 func TestPostgresLocalTurnFloorRoutesAndSequencesAgents(t *testing.T) {
 	pool := newMigratedPostgresIntegrationPool(t)
 	ctx := context.Background()
-	const user int64 = 4531
+	var user = objectids.UserIDFromTestNumber(4531)
 
 	var conversationID objectids.ConversationID
 	var conversationUUID string

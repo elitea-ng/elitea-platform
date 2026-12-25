@@ -16,13 +16,13 @@ import (
 
 func TestUntrustedSkillSnapshotCarriesItsAuthorMarks(t *testing.T) {
 	mine := projectSkill(4, "Triage", "Triage steps")
-	mine.Untrusted, mine.PublisherProjectID, mine.AuthorID = true, objectids.ProjectIDFromTestNumber(1), 12
+	mine.Untrusted, mine.PublisherProjectID, mine.AuthorID = true, objectids.ProjectIDFromTestNumber(1), objectids.UserIDFromTestNumber(12)
 	theirs := projectSkill(5, "Deploy", "Deploy steps")
-	theirs.Untrusted, theirs.PublisherProjectID, theirs.AuthorID = true, objectids.ProjectIDFromTestNumber(1), 99
+	theirs.Untrusted, theirs.PublisherProjectID, theirs.AuthorID = true, objectids.ProjectIDFromTestNumber(1), objectids.UserIDFromTestNumber(99)
 	stub := &projectSkillResolverStub{project: objectids.ProjectIDFromTestNumber(7), skills: map[objectids.SkillID]CurrentProjectSkill{objectids.SkillIDFromTestNumber(4): mine, objectids.SkillIDFromTestNumber(5): theirs}}
 	service := (&CurrentApplicationStartService{}).WithProjectSkills(stub)
 
-	snapshots, err := service.resolveProjectSkillIDs(context.Background(), objectids.ProjectIDFromTestNumber(7), 12, []objectids.SkillID{objectids.SkillIDFromTestNumber(4), objectids.SkillIDFromTestNumber(5)})
+	snapshots, err := service.resolveProjectSkillIDs(context.Background(), objectids.ProjectIDFromTestNumber(7), objectids.UserIDFromTestNumber(12), []objectids.SkillID{objectids.SkillIDFromTestNumber(4), objectids.SkillIDFromTestNumber(5)})
 	if err != nil || len(snapshots) != 2 {
 		t.Fatalf("snapshots=%#v err=%v", snapshots, err)
 	}
@@ -38,11 +38,11 @@ func TestUntrustedSkillSnapshotCarriesItsAuthorMarks(t *testing.T) {
 // froze: no author marks, whoever asks. The fixture is the frozen shape.
 func TestTrustedSkillSnapshotKeepsItsFrozenBytes(t *testing.T) {
 	skill := projectSkill(4, "Triage", "Triage steps")
-	skill.AuthorID = 12
+	skill.AuthorID = objectids.UserIDFromTestNumber(12)
 	stub := &projectSkillResolverStub{project: objectids.ProjectIDFromTestNumber(7), skills: map[objectids.SkillID]CurrentProjectSkill{objectids.SkillIDFromTestNumber(4): skill}}
 	service := (&CurrentApplicationStartService{}).WithProjectSkills(stub)
 
-	snapshots, err := service.resolveProjectSkillIDs(context.Background(), objectids.ProjectIDFromTestNumber(7), 12, []objectids.SkillID{objectids.SkillIDFromTestNumber(4)})
+	snapshots, err := service.resolveProjectSkillIDs(context.Background(), objectids.ProjectIDFromTestNumber(7), objectids.UserIDFromTestNumber(12), []objectids.SkillID{objectids.SkillIDFromTestNumber(4)})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -133,8 +133,8 @@ func TestInputAttachmentMarksKeepOtherBytesAndDropABadRecord(t *testing.T) {
 // the map were read as 0).
 func TestProjectSkillSnapshotIDsReachTheRuntimeItems(t *testing.T) {
 	skill := projectSkill(4, "Triage", "Triage steps")
-	skill.Untrusted, skill.PublisherProjectID, skill.AuthorID = true, objectids.ProjectIDFromTestNumber(3), 12
-	snapshot, err := buildCurrentProjectSkillSnapshot("project:00000000-0000-0000-0000-000000000007", 12, skill)
+	skill.Untrusted, skill.PublisherProjectID, skill.AuthorID = true, objectids.ProjectIDFromTestNumber(3), objectids.UserIDFromTestNumber(12)
+	snapshot, err := buildCurrentProjectSkillSnapshot("project:00000000-0000-0000-0000-000000000007", objectids.UserIDFromTestNumber(12), skill)
 	if err != nil {
 		t.Fatal(err)
 	}

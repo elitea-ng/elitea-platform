@@ -333,9 +333,9 @@ VALUES ($1::uuid, $2, $3::uuid, '{"existing_key": true}'::jsonb, now() AT TIME Z
 	}
 }
 
-func mustParseInt64(t *testing.T, s string) int64 {
+func mustParseInt64(t *testing.T, s string) objectids.UserID {
 	t.Helper()
-	value, err := strconv.ParseInt(s, 10, 64)
+	value, err := objectids.ParseUserID(s)
 	if err != nil {
 		t.Fatalf("parse %q as int64: %v", s, err)
 	}

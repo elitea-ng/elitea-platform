@@ -109,7 +109,7 @@ INSERT INTO centry.social_users (id, user_id, avatar) VALUES
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(authors) != 2 || authors[0].ID != 1 || authors[1].ID != 2 {
+	if len(authors) != 2 || authors[0].ID != objectids.UserIDFromTestNumber(1) || authors[1].ID != objectids.UserIDFromTestNumber(2) {
 		t.Fatalf("project authors=%+v", authors)
 	}
 	if authors[0].Avatar == nil || *authors[0].Avatar != "avatar-data" ||
@@ -127,7 +127,7 @@ INSERT INTO centry.social_users (id, user_id, avatar) VALUES
 		t.Fatalf("empty-membership authors=%#v error=%v", empty, err)
 	}
 	otherProject, err := repository.ListCurrentProjectAuthors(ctx, objectids.ProjectIDFromTestNumber(8))
-	if err != nil || len(otherProject) != 1 || otherProject[0].ID != 4 {
+	if err != nil || len(otherProject) != 1 || otherProject[0].ID != objectids.UserIDFromTestNumber(4) {
 		t.Fatalf("other-project authors=%+v error=%v", otherProject, err)
 	}
 

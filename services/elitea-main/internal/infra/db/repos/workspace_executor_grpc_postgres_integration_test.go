@@ -235,7 +235,7 @@ func TestPostgresCloudTurnThroughTheGRPCAdapterEndToEnd(t *testing.T) {
 	prepareCurrentMutationVault(t, pool)
 	seedCurrentAgentContinuationSchema(t, pool)
 	ctx := context.Background()
-	const owner int64 = 11
+	var owner = objectids.UserIDFromTestNumber(11)
 	ensureWorkspaceTestUser(t, pool, owner)
 	if _, err := pool.Exec(ctx, `UPDATE p_00000000000000000000000000000001.chat_conversations SET source = 'local_work' WHERE id = $1::uuid`, executorConversation); err != nil {
 		t.Fatal(err)
@@ -566,7 +566,7 @@ func TestPostgresTakeBackDuringACloudTurnSignalsTheWorkerAndFallsBack(t *testing
 	pool := newMigratedPostgresIntegrationPool(t)
 	seedCurrentAgentContinuationSchema(t, pool)
 	ctx := context.Background()
-	const owner int64 = 11
+	var owner = objectids.UserIDFromTestNumber(11)
 	ensureWorkspaceTestUser(t, pool, owner)
 	if _, err := pool.Exec(ctx, `UPDATE p_00000000000000000000000000000001.chat_conversations SET source = 'local_work' WHERE id = $1::uuid`, executorConversation); err != nil {
 		t.Fatal(err)
@@ -641,7 +641,7 @@ func TestPostgresTakeBackDuringACloudTurnSignalsTheWorkerAndFallsBack(t *testing
 
 type recordedStateEvent struct {
 	project  objectids.ProjectID
-	audience []int64
+	audience []objectids.UserID
 	event    workspacehandoff.StateEvent
 }
 
@@ -650,7 +650,7 @@ type recordingStateEvents struct {
 	events []recordedStateEvent
 }
 
-func (r *recordingStateEvents) HandoffChanged(_ context.Context, projectID objectids.ProjectID, audience []int64, event workspacehandoff.StateEvent) {
+func (r *recordingStateEvents) HandoffChanged(_ context.Context, projectID objectids.ProjectID, audience []objectids.UserID, event workspacehandoff.StateEvent) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.events = append(r.events, recordedStateEvent{projectID, audience, event})
@@ -663,7 +663,7 @@ func TestPostgresEveryHandoffTransitionPublishesOneLiveEvent(t *testing.T) {
 	pool := newMigratedPostgresIntegrationPool(t)
 	seedCurrentAgentContinuationSchema(t, pool)
 	ctx := context.Background()
-	const owner int64 = 11
+	var owner = objectids.UserIDFromTestNumber(11)
 	ensureWorkspaceTestUser(t, pool, owner)
 	if _, err := pool.Exec(ctx, `UPDATE p_00000000000000000000000000000001.chat_conversations SET source = 'local_work' WHERE id = $1::uuid`, executorConversation); err != nil {
 		t.Fatal(err)
@@ -778,7 +778,7 @@ CREATE TABLE IF NOT EXISTS centry.audit_events (
     actor_label VARCHAR(256))`); err != nil {
 		t.Fatal(err)
 	}
-	const owner int64 = 11
+	var owner = objectids.UserIDFromTestNumber(11)
 	ensureWorkspaceTestUser(t, pool, owner)
 	if _, err := pool.Exec(ctx, `UPDATE p_00000000000000000000000000000001.chat_conversations SET source = 'local_work' WHERE id = $1::uuid`, executorConversation); err != nil {
 		t.Fatal(err)
@@ -902,7 +902,7 @@ func TestPostgresTheSweeperReapsACloudTurnWhoseWorkerDied(t *testing.T) {
 	pool := newMigratedPostgresIntegrationPool(t)
 	seedCurrentAgentContinuationSchema(t, pool)
 	ctx := context.Background()
-	const owner int64 = 11
+	var owner = objectids.UserIDFromTestNumber(11)
 	ensureWorkspaceTestUser(t, pool, owner)
 	if _, err := pool.Exec(ctx, `UPDATE p_00000000000000000000000000000001.chat_conversations SET source = 'local_work' WHERE id = $1::uuid`, executorConversation); err != nil {
 		t.Fatal(err)

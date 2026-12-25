@@ -21,6 +21,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auditexport/exporttest"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/vaultseal/vaultsealtest"
 )
@@ -164,7 +165,7 @@ func TestHECSinkWithoutAckIsRefusedAtSaveAndAtBoot(t *testing.T) {
 	} {
 		t.Run("save: "+c.name, func(t *testing.T) {
 			_, err := svc.Create(context.Background(), SinkInput{Name: "splunk", Type: SinkTypeWebhook, Format: FormatSplunkHEC,
-				Target: "https://siem.acme.example/services/collector/event", Options: c.options, Secrets: token}, SinkActor{UserID: 7})
+				Target: "https://siem.acme.example/services/collector/event", Options: c.options, Secrets: token}, SinkActor{UserID: objectids.UserIDFromTestNumber(7)})
 			var refusal *SinkError
 			if !errors.As(err, &refusal) || refusal.Code != SinkErrInvalidDefinition || !strings.Contains(err.Error(), c.want) {
 				t.Fatalf("Create: %v, want %s saying %q", err, SinkErrInvalidDefinition, c.want)
@@ -176,14 +177,14 @@ func TestHECSinkWithoutAckIsRefusedAtSaveAndAtBoot(t *testing.T) {
 	}
 	t.Run("save: the HEC options on another format", func(t *testing.T) {
 		_, err := svc.Create(context.Background(), SinkInput{Name: "a", Type: SinkTypeWebhook, Target: "https://siem.acme.example/in",
-			Options: map[string]any{OptionAck: AckOff}, Secrets: map[string]SinkSecret{SecretHMACKeys: NewSinkSecret(testHMACDocument())}}, SinkActor{UserID: 7})
+			Options: map[string]any{OptionAck: AckOff}, Secrets: map[string]SinkSecret{SecretHMACKeys: NewSinkSecret(testHMACDocument())}}, SinkActor{UserID: objectids.UserIDFromTestNumber(7)})
 		if err == nil || !strings.Contains(err.Error(), "options.ack is an option of format splunk_hec only") {
 			t.Fatalf("Create: %v", err)
 		}
 	})
 	t.Run("save: a target that is not the event endpoint", func(t *testing.T) {
 		_, err := svc.Create(context.Background(), SinkInput{Name: "splunk", Type: SinkTypeWebhook, Format: FormatSplunkHEC,
-			Target: "https://siem.acme.example/services/collector/raw", Options: map[string]any{OptionAck: AckOff}, Secrets: token}, SinkActor{UserID: 7})
+			Target: "https://siem.acme.example/services/collector/raw", Options: map[string]any{OptionAck: AckOff}, Secrets: token}, SinkActor{UserID: objectids.UserIDFromTestNumber(7)})
 		if err == nil || !strings.Contains(err.Error(), "the HEC event endpoint") {
 			t.Fatalf("Create: %v", err)
 		}

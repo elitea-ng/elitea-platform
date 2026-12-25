@@ -94,7 +94,7 @@ func readEntry() adminaccess.Action {
 
 func mcpPerson() steprunner.Person {
 	return steprunner.Person{
-		UserID: 7, Email: "agent-admin@autotest.local", Kind: auth.CredentialKindMCP, TokenID: "9",
+		UserID: objectids.UserIDFromTestNumber(7), Email: "agent-admin@autotest.local", Kind: auth.CredentialKindMCP, TokenID: "9",
 		ClientID: "test.agent", Scopes: []string{readScope},
 	}
 }
@@ -122,13 +122,13 @@ type rig struct {
 func newRig() *rig {
 	r := &rig{
 		resolver: &fakeResolver{resolution: auth.PermissionResolution{
-			UserID: 7, Permissions: []string{adminaccess.AdminAuthUsers}, Roles: []string{"user_admin"},
+			UserID: objectids.UserIDFromTestNumber(7), Permissions: []string{adminaccess.AdminAuthUsers}, Roles: []string{"user_admin"},
 		}},
 		audit: &fakeAudit{}, sink: &fakeSink{}, reads: 3, now: time.Date(2026, 12, 22, 10, 0, 0, 0, time.UTC),
 	}
 	r.runner = steprunner.New(steprunner.Config{
 		Resolver: r.resolver, Audit: r.audit,
-		Elevation: func(context.Context, int64, time.Time) (bool, error) {
+		Elevation: func(context.Context, objectids.UserID, time.Time) (bool, error) {
 			r.elevCalls++
 			return r.elevated, r.elevErr
 		},
@@ -174,9 +174,9 @@ func TestTheRunnerBuildsARealUserOfTheCredentialKind(t *testing.T) {
 		via    string
 	}{
 		{"mcp", mcpPerson(), audit.ViaMCP},
-		{"run", steprunner.Person{UserID: 7, Email: "a@b.c", Kind: auth.CredentialKindRun, TokenID: "3"}, audit.ViaAssistant},
-		{"session", steprunner.Person{UserID: 7, Email: "a@b.c", Kind: auth.CredentialKindSession, BrowserSessionRef: 5}, ""},
-		{"form", steprunner.Person{UserID: 7, Email: "a@b.c", Kind: auth.CredentialKindForm, BrowserSessionRef: 5}, ""},
+		{"run", steprunner.Person{UserID: objectids.UserIDFromTestNumber(7), Email: "a@b.c", Kind: auth.CredentialKindRun, TokenID: "3"}, audit.ViaAssistant},
+		{"session", steprunner.Person{UserID: objectids.UserIDFromTestNumber(7), Email: "a@b.c", Kind: auth.CredentialKindSession, BrowserSessionRef: 5}, ""},
+		{"form", steprunner.Person{UserID: objectids.UserIDFromTestNumber(7), Email: "a@b.c", Kind: auth.CredentialKindForm, BrowserSessionRef: 5}, ""},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			r := newRig()
@@ -217,14 +217,14 @@ func TestTheRunnerBuildsARealUserOfTheCredentialKind(t *testing.T) {
 // refused before anything runs, and the refusal is audited and signalled.
 func TestAWrongCredentialKindIsRefused(t *testing.T) {
 	for name, person := range map[string]steprunner.Person{
-		"a personal access token": {UserID: 7, Kind: auth.CredentialKindToken, TokenID: "9"},
-		"a native device session": {UserID: 7, Kind: auth.CredentialKindNative, TokenID: "9"},
-		"a sealed session":        {UserID: 7, Kind: auth.CredentialKindSealed, BrowserSessionRef: 5},
-		"no kind":                 {UserID: 7},
+		"a personal access token": {UserID: objectids.UserIDFromTestNumber(7), Kind: auth.CredentialKindToken, TokenID: "9"},
+		"a native device session": {UserID: objectids.UserIDFromTestNumber(7), Kind: auth.CredentialKindNative, TokenID: "9"},
+		"a sealed session":        {UserID: objectids.UserIDFromTestNumber(7), Kind: auth.CredentialKindSealed, BrowserSessionRef: 5},
+		"no kind":                 {UserID: objectids.UserIDFromTestNumber(7)},
 		"an mcp session without a client": {
-			UserID: 7, Kind: auth.CredentialKindMCP, TokenID: "9", Scopes: []string{readScope},
+			UserID: objectids.UserIDFromTestNumber(7), Kind: auth.CredentialKindMCP, TokenID: "9", Scopes: []string{readScope},
 		},
-		"a console session without a browser session": {UserID: 7, Kind: auth.CredentialKindSession},
+		"a console session without a browser session": {UserID: objectids.UserIDFromTestNumber(7), Kind: auth.CredentialKindSession},
 		"no person": {Kind: auth.CredentialKindMCP, TokenID: "9", ClientID: "c"},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -257,9 +257,9 @@ func TestEveryGateOfTheAdmissionFunctionRefusesAStepOfTheRunner(t *testing.T) {
 	if !ok {
 		t.Fatal("no dangerous user entry")
 	}
-	browser := steprunner.Person{UserID: 7, Email: "a@b.c", Kind: auth.CredentialKindSession, BrowserSessionRef: 5}
+	browser := steprunner.Person{UserID: objectids.UserIDFromTestNumber(7), Email: "a@b.c", Kind: auth.CredentialKindSession, BrowserSessionRef: 5}
 	holds := func(entry adminaccess.Action) auth.PermissionResolution {
-		return auth.PermissionResolution{UserID: 7, Permissions: []string{entry.Permission}, Roles: []string{"r"}}
+		return auth.PermissionResolution{UserID: objectids.UserIDFromTestNumber(7), Permissions: []string{entry.Permission}, Roles: []string{"r"}}
 	}
 	cases := []struct {
 		name       string
@@ -274,7 +274,7 @@ func TestEveryGateOfTheAdmissionFunctionRefusesAStepOfTheRunner(t *testing.T) {
 			step: steprunner.Step{Tool: "t", Route: readRoute, Entries: []adminaccess.Action{{
 				Method: http.MethodGet, Pattern: readRoute, Permission: adminaccess.ModelsAdminAuditTrailView,
 			}}},
-			resolution: &auth.PermissionResolution{UserID: 7, Permissions: []string{adminaccess.ModelsAdminAuditTrailView}},
+			resolution: &auth.PermissionResolution{UserID: objectids.UserIDFromTestNumber(7), Permissions: []string{adminaccess.ModelsAdminAuditTrailView}},
 			wantCode:   adminaccess.CodeScopeMissing, wantReason: "scope_missing",
 		},
 		{
@@ -289,7 +289,7 @@ func TestEveryGateOfTheAdmissionFunctionRefusesAStepOfTheRunner(t *testing.T) {
 		{
 			name: "the permission: the route's permission is not held", person: mcpPerson(),
 			step:       readStep("t"),
-			resolution: &auth.PermissionResolution{UserID: 7, Permissions: []string{adminaccess.AccessRolesView}},
+			resolution: &auth.PermissionResolution{UserID: objectids.UserIDFromTestNumber(7), Permissions: []string{adminaccess.AccessRolesView}},
 			wantCode:   adminaccess.CodeRoutePermissionNotHeld, wantReason: "permission_not_held",
 		},
 		{
@@ -321,7 +321,7 @@ func TestEveryGateOfTheAdmissionFunctionRefusesAStepOfTheRunner(t *testing.T) {
 				Entries: adminaccess.ActionTable().Route(http.MethodPut, adminaccess.RetentionPolicyPattern),
 				Reason:  adminaccess.ReasonInput{Code: adminaccess.ReasonRequest}, SignedInRecently: func() bool { return true },
 			},
-			resolution: &auth.PermissionResolution{UserID: 7, Permissions: []string{adminaccess.RetentionManage}},
+			resolution: &auth.PermissionResolution{UserID: objectids.UserIDFromTestNumber(7), Permissions: []string{adminaccess.RetentionManage}},
 			wantCode:   adminaccess.CodeAdmissionUndecidable, wantReason: "admission_undecidable",
 		},
 		{
@@ -472,7 +472,7 @@ func TestTheReservedBreakGlassAccountIsRefused(t *testing.T) {
 // only emergency_access, gets no tool at all, whoami included.
 func TestAPersonWithNoAdministrationSetGetsNoTool(t *testing.T) {
 	r := newRig()
-	r.resolver.resolution = auth.PermissionResolution{UserID: 7, Permissions: []string{}, Roles: []string{"emergency_access"}}
+	r.resolver.resolution = auth.PermissionResolution{UserID: objectids.UserIDFromTestNumber(7), Permissions: []string{}, Roles: []string{"emergency_access"}}
 	for _, tool := range []string{"read_users", steprunner.ToolWhoami} {
 		var ran bool
 		_, err := r.runner.Run(r.ctx(), mcpPerson(), readStep(tool), result(&ran))
@@ -558,7 +558,7 @@ func TestTheReadLimitTripsAtTheConfiguredValue(t *testing.T) {
 // A limit of zero admits nothing, and the table of counted clients is bounded.
 func TestAZeroLimitAdmitsNothing(t *testing.T) {
 	limiter := steprunner.NewReadLimiter(time.Hour, nil)
-	if _, ok := limiter.Allow(1, "c", 0); ok {
+	if _, ok := limiter.Allow(objectids.UserIDFromTestNumber(1), "c", 0); ok {
 		t.Fatal("a zero limit admitted a call")
 	}
 }
@@ -571,7 +571,7 @@ func TestAnAuditRowThatCannotBeWrittenWithholdsTheResult(t *testing.T) {
 		r := newRig()
 		runner := steprunner.New(steprunner.Config{
 			Resolver: r.resolver, Audit: nil,
-			Elevation:    func(context.Context, int64, time.Time) (bool, error) { return false, nil },
+			Elevation:    func(context.Context, objectids.UserID, time.Time) (bool, error) { return false, nil },
 			ReadsPerHour: func(context.Context) int { return 10 },
 		})
 		var ran bool
@@ -588,7 +588,7 @@ func TestAnAuditRowThatCannotBeWrittenWithholdsTheResult(t *testing.T) {
 		plain := &plainAudit{}
 		runner := steprunner.New(steprunner.Config{
 			Resolver: r.resolver, Audit: plain,
-			Elevation:    func(context.Context, int64, time.Time) (bool, error) { return false, nil },
+			Elevation:    func(context.Context, objectids.UserID, time.Time) (bool, error) { return false, nil },
 			ReadsPerHour: func(context.Context) int { return 10 },
 		})
 		var ran bool
@@ -601,7 +601,7 @@ func TestAnAuditRowThatCannotBeWrittenWithholdsTheResult(t *testing.T) {
 		var recorder *audit.PostgresRecorder
 		runner := steprunner.New(steprunner.Config{
 			Resolver: r.resolver, Audit: recorder,
-			Elevation:    func(context.Context, int64, time.Time) (bool, error) { return false, nil },
+			Elevation:    func(context.Context, objectids.UserID, time.Time) (bool, error) { return false, nil },
 			ReadsPerHour: func(context.Context) int { return 10 },
 		})
 		var ran bool

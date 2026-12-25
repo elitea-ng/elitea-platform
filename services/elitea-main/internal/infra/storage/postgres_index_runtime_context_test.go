@@ -354,7 +354,7 @@ VALUES ($1, $1, 1, 'session-1', $2, 'producer-1', $3, clock_timestamp() + interv
 	scope, err := repository.ResolvePublicRuntimeClaim(ctx, "execution-agent", 1, "claim-agent", fence)
 	require.NoError(t, err)
 	require.Equal(t, PublicRuntimeClaimScope{
-		ProjectID: objectids.ProjectIDFromTestNumber(42), ActorID: 17, ConversationID: "5f5a1ad4-2b30-4a54-9b7f-2d05a0d3f6c1",
+		ProjectID: objectids.ProjectIDFromTestNumber(42), ActorID: objectids.UserIDFromTestNumber(17), ConversationID: "5f5a1ad4-2b30-4a54-9b7f-2d05a0d3f6c1",
 	}, scope)
 	for _, refused := range []struct {
 		execution, claim string

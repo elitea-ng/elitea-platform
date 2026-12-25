@@ -41,7 +41,7 @@ SET draft = draft || '{"welcome_message":"Hello.","conversation_starters":["Summ
 	var (
 		name, welcome, status, agentType, memoryWrite, soulName string
 		starters                                                []string
-		author                                                  int64
+		author                                                  objectids.UserID
 		owner                                                   objectids.ProjectID
 		stamped                                                 bool
 		llm                                                     string
@@ -57,7 +57,7 @@ FROM p_00000000000040008000000000000001.applications a JOIN p_000000000000400080
 	if name != "Hired 21" || owner != wfProject || !stamped || welcome != "Hello." || status != "draft" ||
 		agentType != defaultAgentType || author != wfOwner || len(starters) != 1 || starters[0] != "Summarise the repo" ||
 		llm != "{}" || memoryWrite != "review" || soulName != "Ada" {
-		t.Fatalf("the hire: name=%q owner=%s stamped=%v welcome=%q status=%q type=%q author=%d starters=%v llm=%s memory=%q soul=%q",
+		t.Fatalf("the hire: name=%q owner=%s stamped=%v welcome=%q status=%q type=%q author=%s starters=%v llm=%s memory=%q soul=%q",
 			name, owner, stamped, welcome, status, agentType, author, starters, llm, memoryWrite, soulName)
 	}
 	agent, err := store.Agent(ctx, wfProject, app)

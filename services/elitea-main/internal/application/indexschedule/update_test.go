@@ -147,7 +147,7 @@ func TestServiceBuildsCurrentShapeAndKeepsActorAsAuditIdentity(t *testing.T) {
 	private := true
 	credentials := &Credentials{Private: &private, EliteaTitle: "personal-github"}
 	result, err := service.Update(context.Background(), Update{
-		ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: 11, ToolkitID: objectids.ToolkitIDFromTestNumber(19), IndexMetaID: "docs",
+		ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: objectids.UserIDFromTestNumber(11), ToolkitID: objectids.ToolkitIDFromTestNumber(19), IndexMetaID: "docs",
 		Cron: " 0 3 * * * ", Enabled: true, RequestedUserID: -1,
 		Credentials: credentials, Timezone: "Europe/Kyiv",
 	})
@@ -158,10 +158,10 @@ func TestServiceBuildsCurrentShapeAndKeepsActorAsAuditIdentity(t *testing.T) {
 		t.Fatalf("result=%#v calls=%d", result, store.calls)
 	}
 	mutation := store.mutation
-	if mutation.ProjectID != objectids.ProjectIDFromTestNumber(7) || mutation.ActorUserID != 11 ||
+	if mutation.ProjectID != objectids.ProjectIDFromTestNumber(7) || mutation.ActorUserID != objectids.UserIDFromTestNumber(11) ||
 		mutation.ToolkitID != objectids.ToolkitIDFromTestNumber(19) || mutation.IndexMetaID != "docs" ||
 		mutation.RequestedUserID != -1 || mutation.Schedule.Cron != "0 3 * * *" ||
-		!mutation.Schedule.Enabled || mutation.Schedule.CreatedBy != 11 ||
+		!mutation.Schedule.Enabled || mutation.Schedule.CreatedBy != objectids.UserIDFromTestNumber(11) ||
 		mutation.Schedule.Timezone != "Europe/Kyiv" ||
 		mutation.Schedule.LastRun != "2026-07-27T09:34:56.123456+00:00" ||
 		mutation.Schedule.Credentials == credentials ||
@@ -170,20 +170,20 @@ func TestServiceBuildsCurrentShapeAndKeepsActorAsAuditIdentity(t *testing.T) {
 	}
 
 	_, err = service.Update(context.Background(), Update{
-		ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: 11, ToolkitID: objectids.ToolkitIDFromTestNumber(19), IndexMetaID: "docs",
-		Cron: "0 3 * * *", RequestedUserID: 12, Timezone: "UTC",
+		ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: objectids.UserIDFromTestNumber(11), ToolkitID: objectids.ToolkitIDFromTestNumber(19), IndexMetaID: "docs",
+		Cron: "0 3 * * *", RequestedUserID: objectids.UserIDFromTestNumber(12), Timezone: "UTC",
 	})
 	if !errors.Is(err, ErrInvalidRequest) || store.calls != 1 {
 		t.Fatalf("other-user error=%v calls=%d", err, store.calls)
 	}
 
 	_, err = service.Update(context.Background(), Update{
-		ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: 11, ToolkitID: objectids.ToolkitIDFromTestNumber(19), IndexMetaID: "docs",
-		Cron: "0 3 * * *", RequestedUserID: 11, Timezone: "UTC",
+		ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: objectids.UserIDFromTestNumber(11), ToolkitID: objectids.ToolkitIDFromTestNumber(19), IndexMetaID: "docs",
+		Cron: "0 3 * * *", RequestedUserID: objectids.UserIDFromTestNumber(11), Timezone: "UTC",
 	})
 	if err != nil || store.calls != 2 ||
-		store.mutation.RequestedUserID != 11 ||
-		store.mutation.Schedule.CreatedBy != 11 {
+		store.mutation.RequestedUserID != objectids.UserIDFromTestNumber(11) ||
+		store.mutation.Schedule.CreatedBy != objectids.UserIDFromTestNumber(11) {
 		t.Fatalf("own-user error=%v calls=%d", err, store.calls)
 	}
 }
@@ -196,7 +196,7 @@ func TestServiceBoundsFieldsBeforeStorage(t *testing.T) {
 		t.Fatal(err)
 	}
 	_, err = service.Update(context.Background(), Update{
-		ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: 2, ToolkitID: objectids.ToolkitIDFromTestNumber(3), IndexMetaID: "docs",
+		ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: objectids.UserIDFromTestNumber(2), ToolkitID: objectids.ToolkitIDFromTestNumber(3), IndexMetaID: "docs",
 		Cron: "0 3 * * *", RequestedUserID: -1, Timezone: "UTC",
 		Credentials: &Credentials{EliteaTitle: strings.Repeat("x", MaxCredentialTitleBytes+1)},
 	})

@@ -44,7 +44,7 @@ func TestCurrentStoredConfigurationResolutionUnsecretsTheOwnerThenExpands(t *tes
 		// must travel with the request or a `private: true` reference cannot
 		// resolve.
 		if request.CurrentProjectID != objectids.ProjectIDFromTestNumber(7) || !request.Unsecret ||
-			request.UserID == nil || *request.UserID != 13 ||
+			request.UserID == nil || *request.UserID != objectids.UserIDFromTestNumber(13) ||
 			request.Payload["api_key"] != "redeemed" {
 			t.Fatalf("request=%#v", request)
 		}

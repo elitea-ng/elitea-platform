@@ -120,7 +120,7 @@ func TestPostgresVectorClaimTokenIsBoundToTheLiveClaim(t *testing.T) {
 		t.Fatal(err)
 	}
 	// The binding comes from the execution, never from the caller.
-	if !minted.Minted || minted.ProjectID != g7Project(1) || minted.ActorID != 42 ||
+	if !minted.Minted || minted.ProjectID != g7Project(1) || minted.ActorID != objectids.UserIDFromTestNumber(42) ||
 		!slices.Equal(minted.Sources, []string{"toolkit_index"}) {
 		t.Fatalf("unexpected mint %+v", minted)
 	}
@@ -135,7 +135,7 @@ func TestPostgresVectorClaimTokenIsBoundToTheLiveClaim(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if facts.ProjectID != g7Project(1) || facts.ActorID != 42 || !facts.ExpiresAt.Equal(minted.ExpiresAt) ||
+	if facts.ProjectID != g7Project(1) || facts.ActorID != objectids.UserIDFromTestNumber(42) || !facts.ExpiresAt.Equal(minted.ExpiresAt) ||
 		!slices.Equal(facts.Sources, []string{"toolkit_index"}) {
 		t.Fatalf("unexpected facts %+v", facts)
 	}

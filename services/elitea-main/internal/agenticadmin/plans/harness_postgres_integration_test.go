@@ -22,6 +22,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/accesssignal"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/agenticadmin"
@@ -268,7 +269,7 @@ func (h *harness) serviceKeyed(pool *pgxpool.Pool, key []byte) *plans.Service {
 	h.t.Helper()
 	runner := steprunner.New(steprunner.Config{
 		Resolver: legacyrbac.NewPostgresResolver(pool), Audit: h.audit,
-		Elevation:    func(context.Context, int64, time.Time) (bool, error) { return h.elevated.Load(), nil },
+		Elevation:    func(context.Context, objectids.UserID, time.Time) (bool, error) { return h.elevated.Load(), nil },
 		ReadsPerHour: func(context.Context) int { return 600 },
 	})
 	kinds, err := plans.NewKinds(h.kind(), h.slotKind(true), h.slotKind(false))
@@ -417,7 +418,7 @@ type person struct {
 // the read and write scopes of the budget area.
 func (h *harness) newPerson(roles ...string) person {
 	h.t.Helper()
-	var id int64
+	var id objectids.UserID
 	email := fmt.Sprintf("plan-%d@autotest.local", dbSeq.Add(1))
 	if err := h.pool.QueryRow(context.Background(),
 		`INSERT INTO public.auth_core__user (email, name) VALUES ($1, 'Plan test') RETURNING id`, email).Scan(&id); err != nil {
@@ -430,7 +431,7 @@ func (h *harness) newPerson(roles ...string) person {
 	return h.sessionFor(id, email, clientID)
 }
 
-func (h *harness) sessionFor(id int64, email, client string) person {
+func (h *harness) sessionFor(id objectids.UserID, email, client string) person {
 	h.t.Helper()
 	row, ok := adminaccess.Lookup(adminaccess.LLMAlertsManage)
 	if !ok {

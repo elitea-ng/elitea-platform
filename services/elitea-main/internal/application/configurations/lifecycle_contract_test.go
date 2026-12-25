@@ -38,7 +38,7 @@ func TestCurrentConfigurationLifecycleProductionCodecFeedsProcessor(t *testing.T
 		intent := CurrentConfigurationLifecycleIntent{
 			ID:        eventID,
 			Operation: CurrentConfigurationCreated,
-			ActorID:   17,
+			ActorID:   objectids.UserIDFromTestNumber(17),
 			After: &CurrentConfigurationLifecycleSnapshot{
 				ID:          configurationID,
 				UUID:        configurationUUID,
@@ -74,7 +74,7 @@ func TestCurrentConfigurationLifecycleProductionCodecFeedsProcessor(t *testing.T
 			ConfigurationUUID: configurationUUID,
 			Revision:          1,
 			Operation:         CurrentConfigurationCreated,
-			ActorID:           17,
+			ActorID:           objectids.UserIDFromTestNumber(17),
 			Snapshot:          encoded,
 			SnapshotDigest:    sha256.Sum256(encoded),
 			AttemptCount:      1,

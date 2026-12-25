@@ -180,7 +180,7 @@ func newRunnerFixture(t *testing.T, turns int) *runnerFixture {
 	settings := onSettings()
 	settings.settings.Caps.MinTurns = 3
 	settings.settings.Caps.MaxJudgedTurnsPerProjectPerDay = 500
-	consents := &stubConsents{found: true, record: ConsentRecord{ID: 3, State: "granted", DecidedBy: 7, DecidedAt: testNow.Add(-time.Hour)}}
+	consents := &stubConsents{found: true, record: ConsentRecord{ID: 3, State: "granted", DecidedBy: objectids.UserIDFromTestNumber(7), DecidedAt: testNow.Add(-time.Hour)}}
 	gate, err := NewGate(settings, consents)
 	if err != nil {
 		t.Fatal(err)
@@ -196,7 +196,7 @@ func newRunnerFixture(t *testing.T, turns int) *runnerFixture {
 
 func runRequest(mode, trigger string) RunRequest {
 	return RunRequest{
-		ProjectID: objectids.ProjectIDFromTestNumber(1), ApplicationID: objectids.ApplicationIDFromTestNumber(3), VersionID: objectids.ApplicationVersionIDFromTestNumber(9), Mode: mode, Trigger: trigger, Actor: 7,
+		ProjectID: objectids.ProjectIDFromTestNumber(1), ApplicationID: objectids.ApplicationIDFromTestNumber(3), VersionID: objectids.ApplicationVersionIDFromTestNumber(9), Mode: mode, Trigger: trigger, Actor: objectids.UserIDFromTestNumber(7),
 		Dimensions: []RunDimension{{Dimension: Dimension{ID: 1, Name: "Helpful", Rubric: "r"}, Target: 70}},
 	}
 }
@@ -398,7 +398,7 @@ func TestJudgeCallsAreBilledToTheProjectAndStopAtItsBudget(t *testing.T) {
 		t.Fatalf("the judge was called %d times after a refusal at call 7", len(f.judge.prompts))
 	}
 	for i, billing := range f.judge.billing {
-		if billing != (Billing{ProjectID: objectids.ProjectIDFromTestNumber(1), Actor: 7}) {
+		if billing != (Billing{ProjectID: objectids.ProjectIDFromTestNumber(1), Actor: objectids.UserIDFromTestNumber(7)}) {
 			t.Fatalf("call %d billed %+v", i+1, billing)
 		}
 	}
@@ -504,7 +504,7 @@ func TestTheReadIsAuditedFirstAndNothingIsReadWithoutTheEvent(t *testing.T) {
 	if len(f.auditor.reads) != 1 || f.auditor.readsAtAudit != 0 {
 		t.Fatalf("events %+v, reads before the event %d", f.auditor.reads, f.auditor.readsAtAudit)
 	}
-	if got := f.auditor.reads[0]; got != (RunReadEvent{ProjectID: objectids.ProjectIDFromTestNumber(1), RunID: 1, Actor: 7, ConsentID: 3, Mode: ModeHistory}) {
+	if got := f.auditor.reads[0]; got != (RunReadEvent{ProjectID: objectids.ProjectIDFromTestNumber(1), RunID: 1, Actor: objectids.UserIDFromTestNumber(7), ConsentID: 3, Mode: ModeHistory}) {
 		t.Fatalf("event = %+v", got)
 	}
 

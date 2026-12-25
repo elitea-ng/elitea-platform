@@ -19,6 +19,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal/rules"
 )
@@ -103,7 +104,7 @@ func TestTenFailedSignInsForOneAccountInFiveMinutesGiveOneBurstAndNineGiveNone(t
 		t.Fatalf("%d bursts after ten failures, want 1", len(got))
 	}
 	d := got[0]
-	if d.Canonical.Target == nil || d.Canonical.Target.ID != surrogateOf(t, pool, 501) || d.Canonical.Target.Type != "user" {
+	if d.Canonical.Target == nil || d.Canonical.Target.ID != surrogateOf(t, pool, objectids.UserIDFromTestNumber(501)) || d.Canonical.Target.Type != "user" {
 		t.Fatalf("target %+v, want the account by its surrogate", d.Canonical.Target)
 	}
 	if !hasLabel(d, "half:"+rules.HalfAccount) || d.Canonical.Signal.Severity != securitysignal.SeverityHigh {

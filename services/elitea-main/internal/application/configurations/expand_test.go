@@ -96,7 +96,7 @@ func TestCurrentExpansionPrefersEliteaTitleOverAlitaTitle(t *testing.T) {
 }
 
 func TestCurrentExpansionPreservesProjectPrecedence(t *testing.T) {
-	userID := int32(44)
+	userID := objectids.UserIDFromTestNumber(44)
 	tests := []struct {
 		name            string
 		payload         map[string]any
@@ -192,7 +192,7 @@ func TestCurrentExpansionPreservesProjectPrecedence(t *testing.T) {
 // read, so a reference to one expands to nothing, exactly like a missing row,
 // and its secrets are never redeemed. Own project and public shared alike.
 func TestCurrentExpansionNeverExpandsTheRetiredPgvectorType(t *testing.T) {
-	userID := int32(44)
+	userID := objectids.UserIDFromTestNumber(44)
 	for name, test := range map[string]struct {
 		rows    map[currentExpansionLookup]CurrentExpansionConfiguration
 		payload map[string]any
@@ -391,7 +391,7 @@ func TestCurrentExpansionBoundsValidationAndCancellation(t *testing.T) {
 	})
 
 	t.Run("private lookup requires positive user identity", func(t *testing.T) {
-		zero := int32(0)
+		zero := objectids.UserID{}
 		result, err := service.Expand(context.Background(), CurrentExpansionRequest{
 			Payload: map[string]any{
 				"elitea_title": "private",
@@ -406,7 +406,7 @@ func TestCurrentExpansionBoundsValidationAndCancellation(t *testing.T) {
 	})
 
 	t.Run("unused zero user identity does not change public behavior", func(t *testing.T) {
-		zero := int32(0)
+		zero := objectids.UserID{}
 		publicFinder := &currentExpansionFinderStub{rows: map[currentExpansionLookup]CurrentExpansionConfiguration{
 			{projectID: objectids.ProjectIDFromTestNumber(7), title: "public"}: expansionConfiguration(objectids.ProjectIDFromTestNumber(7), "github", "ok"),
 		}}
@@ -491,7 +491,7 @@ func (s *currentExpansionScopeStub) PublicProjectID(context.Context) (objectids.
 	return objectids.ProjectIDFromTestNumber(uint64(s.publicID)), s.publicErr
 }
 
-func (s *currentExpansionScopeStub) PersonalProjectID(context.Context, int32) (objectids.ProjectID, error) {
+func (s *currentExpansionScopeStub) PersonalProjectID(context.Context, objectids.UserID) (objectids.ProjectID, error) {
 	s.personalCalls++
 	return objectids.ProjectIDFromTestNumber(uint64(s.personalID)), s.personalErr
 }

@@ -18,11 +18,12 @@ import (
 
 	"github.com/jackc/pgx/v5/pgconn"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/audit"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/migrate"
 )
 
-func insertAuditAsApp(t *testing.T, ctx context.Context, d twoRoleDatabase, at time.Time, action string, userID *int64, email *string) int64 {
+func insertAuditAsApp(t *testing.T, ctx context.Context, d twoRoleDatabase, at time.Time, action string, userID *objectids.UserID, email *string) int64 {
 	t.Helper()
 	var id int64
 	if err := d.app.QueryRow(ctx, `
@@ -60,7 +61,7 @@ func TestTheAuditTablesAreAppendOnlyForTheAppRole(t *testing.T) {
 
 	now := time.Now().UTC()
 	old := now.Add(-400 * 24 * time.Hour)
-	userID := int64(777001)
+	userID := objectids.UserIDFromTestNumber(777001)
 	email := "erased-person@example.test"
 
 	// Inserted and read as the app role; the chain trigger, which now runs

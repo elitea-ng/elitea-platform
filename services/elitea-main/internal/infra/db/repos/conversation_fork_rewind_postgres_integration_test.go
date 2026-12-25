@@ -145,7 +145,7 @@ func TestAThreadTheCloudExecutorOwnsIsNotForked(t *testing.T) {
 		t.Fatal(err)
 	}
 	thread := workspacestore.Thread{ProjectID: objectids.ProjectIDFromTestNumber(1), ConversationUUID: f.sourceUUID}
-	seedHandoffRow(t, f.pool, thread, 7, workspacestore.StateCloudIdle, 1, false, "")
+	seedHandoffRow(t, f.pool, thread, objectids.UserIDFromTestNumber(7), workspacestore.StateCloudIdle, 1, false, "")
 	code, decoded, raw := f.do(t, http.MethodPost, "7", "/fork/00000000-0000-0000-0000-000000000001/"+f.sourceUUID, `{"message_id": "`+f.groups[1]+`", "mode": "rewind"}`)
 	if code != http.StatusConflict || decoded["error"] != "thread_executor_is_cloud" {
 		t.Fatalf("a fork of a handed-off thread answered %d: %s", code, raw)
@@ -154,7 +154,7 @@ func TestAThreadTheCloudExecutorOwnsIsNotForked(t *testing.T) {
 		t.Fatalf("%d forks of a handed-off thread", forks)
 	}
 	// Taken back, it forks.
-	seedHandoffRow(t, f.pool, thread, 7, workspacestore.StateLocal, 2, false, "")
+	seedHandoffRow(t, f.pool, thread, objectids.UserIDFromTestNumber(7), workspacestore.StateLocal, 2, false, "")
 	f.fork(t, "7", `{"message_id": "`+f.groups[1]+`"}`)
 }
 

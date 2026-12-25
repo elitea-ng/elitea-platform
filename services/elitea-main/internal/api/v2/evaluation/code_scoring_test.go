@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/faults"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 func scale100() SnapshotDimension {
@@ -244,7 +245,7 @@ func (s *scriptedCode) ExecuteCode(ctx context.Context, request CodeRequest) (Co
 
 func codeRun() (*fakeRunRepo, Run) {
 	repo, run := twoCaseRun()
-	author := 7
+	author := objectids.UserIDFromTestNumber(7)
 	run.CreatedBy = &author
 	run.Snapshot.Dimensions["8"] = SnapshotDimension{
 		Name: "Marker", ScaleType: ScaleContinuous, ScaleMin: 0, ScaleMax: 100, Polarity: PolarityHigherBetter,
@@ -303,7 +304,7 @@ func TestOrchestratorScoresACodeDimensionBesideAnAIOne(t *testing.T) {
 	}
 	// The data the code saw: the case, as data.
 	first := code.requests[0]
-	if first.Data.Input != "what is Go?" || first.Data.Output != "Paris. Ref: EVL4-1" || first.ActorUserID != 7 {
+	if first.Data.Input != "what is Go?" || first.Data.Output != "Paris. Ref: EVL4-1" || first.ActorUserID != objectids.UserIDFromTestNumber(7) {
 		t.Errorf("request = %+v, want the substituted input, the answer and the run's author", first)
 	}
 	if run.HeadlineScore == nil {

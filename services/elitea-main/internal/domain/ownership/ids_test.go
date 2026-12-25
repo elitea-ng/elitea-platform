@@ -19,7 +19,7 @@ func TestProjectIDAndUserIDAreDifferentTypes(t *testing.T) {
 	t.Parallel()
 
 	project := reflect.TypeOf(ownership.ProjectID{})
-	user := reflect.TypeOf(ownership.UserID(0))
+	user := reflect.TypeOf(ownership.NewUserID(objectids.UserID{}))
 
 	if project == user {
 		t.Fatal("ProjectID and UserID are the same type, so one can be passed where the other belongs")
@@ -57,12 +57,12 @@ func TestNewProjectIDRefusesWhatCannotNameAProject(t *testing.T) {
 func TestNewUserIDRefusesWhatCannotNameAUser(t *testing.T) {
 	t.Parallel()
 
-	for _, value := range []int64{0, -1, -7} {
+	for _, value := range []objectids.UserID{objectids.UserID{}, -1, -7} {
 		if _, err := ownership.NewUserID(value); !errors.Is(err, ownership.ErrNotAUserID) {
-			t.Errorf("NewUserID(%d) = %v, want ErrNotAUserID", value, err)
+			t.Errorf("NewUserID(%s) = %v, want ErrNotAUserID", value, err)
 		}
 	}
-	id, err := ownership.NewUserID(7)
+	id, err := ownership.NewUserID(objectids.UserIDFromTestNumber(7))
 	if err != nil {
 		t.Fatalf("NewUserID(7): %v", err)
 	}

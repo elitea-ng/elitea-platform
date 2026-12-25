@@ -31,12 +31,12 @@ type fakeGrants struct {
 	lookups int
 }
 
-func (f *fakeGrants) AdmitsSourceTool(_ context.Context, projectID objectids.ProjectID, userID int64, tokenID int64, toolkitID objectids.ToolkitID, provider string, tool string) (bool, error) {
+func (f *fakeGrants) AdmitsSourceTool(_ context.Context, projectID objectids.ProjectID, userID objectids.UserID, tokenID int64, toolkitID objectids.ToolkitID, provider string, tool string) (bool, error) {
 	f.lookups++
 	if f.err != nil {
 		return false, f.err
 	}
-	return projectID == objectids.ProjectIDFromTestNumber(42) && userID == 11 && tokenID == 900 && toolkitID == objectids.ToolkitIDFromTestNumber(101) &&
+	return projectID == objectids.ProjectIDFromTestNumber(42) && userID == objectids.UserIDFromTestNumber(11) && tokenID == 900 && toolkitID == objectids.ToolkitIDFromTestNumber(101) &&
 		provider == "inventory" && tool == "investigate", nil
 }
 
@@ -280,10 +280,10 @@ func (c *countingToolkits) Get(_ context.Context, _ objectids.ProjectID, id obje
 
 type fakeMinter struct{}
 
-func (fakeMinter) Mint(context.Context, int64, objectids.ProjectID, string, time.Duration) (material.Grant, error) {
+func (fakeMinter) Mint(context.Context, objectids.UserID, objectids.ProjectID, string, time.Duration) (material.Grant, error) {
 	return material.Grant{Bearer: "b", UUID: "u", Expires: time.Now().Add(time.Minute)}, nil
 }
-func (fakeMinter) Revoke(context.Context, int64, string) error { return nil }
+func (fakeMinter) Revoke(context.Context, objectids.UserID, string) error { return nil }
 
 type recordingGrants struct{ grant repos.CallbackTokenGrant }
 
@@ -307,7 +307,7 @@ func TestAGrantReadsAtMostTheCapOfSourceToolkits(t *testing.T) {
 	}
 	rewrite := rewriter.GrantRewriteFor("investigate", "investigate")("", "investigate")
 	body := `{"configuration":{"application_id":"` + objectids.ToolkitIDFromTestNumber(101).String() + `","parameters":{}}}`
-	if _, _, err := rewrite(context.Background(), strings.NewReader(body), objectids.ProjectIDFromTestNumber(42), 11); err != nil {
+	if _, _, err := rewrite(context.Background(), strings.NewReader(body), objectids.ProjectIDFromTestNumber(42), objectids.UserIDFromTestNumber(11)); err != nil {
 		t.Fatalf("rewrite: %v", err)
 	}
 	if toolkits.gets > 65 {
@@ -354,7 +354,7 @@ func TestTheInvestigateGrantSettlesTheChosenModel(t *testing.T) {
 			}
 			rewrite := rewriter.GrantRewriteFor("investigate", "investigate")("", "investigate")
 			body := `{"configuration":{"application_id":"00000000-0000-0000-0000-000000000101","parameters":{"llm_model":"toolkit-model"}},"parameters":` + tc.tool + `}`
-			rewritten, _, err := rewrite(context.Background(), strings.NewReader(body), objectids.ProjectIDFromTestNumber(42), 11)
+			rewritten, _, err := rewrite(context.Background(), strings.NewReader(body), objectids.ProjectIDFromTestNumber(42), objectids.UserIDFromTestNumber(11))
 			if tc.wantErr != nil {
 				if !errors.Is(err, tc.wantErr) || grants.grant.TokenUUID != "" {
 					t.Fatalf("err = %v, grant %+v; want %v and no grant", err, grants.grant, tc.wantErr)
@@ -397,7 +397,7 @@ func TestTheInvestigateGrantReadsTheCatalogueOnce(t *testing.T) {
 	rewrite := rewriter.GrantRewriteFor("investigate", "investigate")("", "investigate")
 	body := `{"configuration":{"application_id":"00000000-0000-0000-0000-000000000101","parameters":{"llm_model":"toolkit-model"}},` +
 		`"parameters":{"llm_model":"chosen"}}`
-	rewritten, _, err := rewrite(context.Background(), strings.NewReader(body), objectids.ProjectIDFromTestNumber(42), 11)
+	rewritten, _, err := rewrite(context.Background(), strings.NewReader(body), objectids.ProjectIDFromTestNumber(42), objectids.UserIDFromTestNumber(11))
 	if err != nil {
 		t.Fatal(err)
 	}

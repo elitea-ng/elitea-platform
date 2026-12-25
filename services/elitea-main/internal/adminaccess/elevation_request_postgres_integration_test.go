@@ -219,7 +219,7 @@ func TestAnApprovalTakesTheApproversStandingLevel(t *testing.T) {
 		}
 		if approved.Decision != adminaccess.ElevationDecisionApproved || approved.Level != level ||
 			approved.ApproverUserID != approver || !approved.DecidedAt.Equal(at) || !approved.StartedAt.IsZero() {
-			t.Fatalf("approved by %d = %+v, want level %s", approver, approved, level)
+			t.Fatalf("approved by %s = %+v, want level %s", approver, approved, level)
 		}
 		if got := eventActions(t, pool, request.ID); !slices.Equal(got,
 			[]string{string(securityaudit.ElevationRequested), string(securityaudit.ElevationApproved)}) {

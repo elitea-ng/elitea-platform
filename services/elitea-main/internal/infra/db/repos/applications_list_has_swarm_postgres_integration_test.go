@@ -3,6 +3,7 @@ package repos
 import (
 	"testing"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/applications"
 )
 
@@ -31,7 +32,7 @@ func TestApplicationsRepoPostgres_ListReportsSwarmModeOfTheDefaultVersion(t *tes
 	later := createTestApplication(t, repo, "swarm-on-a-later-version", 43, &applications.Version{Name: "base"})
 	laterVersion, err := repo.CreateVersion(ctx, testProjectID, later.ID, applications.Version{
 		Name:     "v2",
-		AuthorID: 43,
+		AuthorID: objectids.UserIDFromTestNumber(43),
 		Meta:     map[string]any{"internal_tools": []any{"swarm"}},
 	})
 	if err != nil {

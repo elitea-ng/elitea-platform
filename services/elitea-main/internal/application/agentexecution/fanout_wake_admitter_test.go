@@ -39,7 +39,7 @@ func wakeTestTarget(t *testing.T, mutate func(*runtimev1.AgentExecutionInputV1))
 	}
 	digest := sha256.Sum256(encoded)
 	return FanoutWakeTarget{
-		Turn: CurrentFanoutWakeTurn{ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: 8, ConversationUUID: "10000000-0000-4000-8000-000000000001",
+		Turn: CurrentFanoutWakeTurn{ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: objectids.UserIDFromTestNumber(8), ConversationUUID: "10000000-0000-4000-8000-000000000001",
 			ResponseMessageID: "10000000-0000-4000-8000-000000000002", ExecutionGeneration: wakeTestGeneration,
 			ThreadID: "thread-1", DecisionRevision: 3, ParkedExecutionID: strings.Repeat("a", 32), ParkedGeneration: 1},
 		TenantID: objectids.ProjectIDFromTestNumber(1).String(), ResourceProjectID: objectids.ProjectIDFromTestNumber(1).String(), ProjectionProjectID: objectids.ProjectIDFromTestNumber(1).String(), ActorID: "8",

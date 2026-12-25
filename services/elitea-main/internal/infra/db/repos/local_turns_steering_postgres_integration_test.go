@@ -7,7 +7,6 @@ package repos
 import (
 	"context"
 	"errors"
-	"strconv"
 	"strings"
 	"testing"
 
@@ -18,7 +17,7 @@ import (
 func TestPostgresLocalTurnCommitStoresSteeringMessagesOnce(t *testing.T) {
 	pool := newMigratedPostgresIntegrationPool(t)
 	ctx := context.Background()
-	const user int64 = 4601
+	var user = objectids.UserIDFromTestNumber(4601)
 
 	var conversationID objectids.ConversationID
 	var conversationUUID string
@@ -30,7 +29,7 @@ RETURNING id, id::text`, user).Scan(&conversationID, &conversationUUID); err != 
 	}
 	participants := map[string]int64{}
 	for _, participant := range []struct{ entity, meta string }{
-		{"user", `{"id": ` + strconv.FormatInt(user, 10) + `}`}, {"dummy", `{}`},
+		{"user", `{"id": ` + user.String() + `}`}, {"dummy", `{}`},
 	} {
 		var id int64
 		if err := pool.QueryRow(ctx, `

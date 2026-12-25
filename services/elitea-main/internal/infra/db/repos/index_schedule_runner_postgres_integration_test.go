@@ -117,8 +117,8 @@ func prepareCurrentIndexScheduleRunnerFixtures(
 	pool := db.Pool
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	db.SeedToolkit(t, g7Project(1), dbtest.ToolkitSeed{ID: g7Toolkit(2), Name: "without-indexes", AuthorID: 11})
-	db.SeedToolkit(t, g7Project(1), dbtest.ToolkitSeed{ID: g7Toolkit(3), Name: "scheduled", AuthorID: 11})
+	db.SeedToolkit(t, g7Project(1), dbtest.ToolkitSeed{ID: g7Toolkit(2), Name: "without-indexes", AuthorID: objectids.UserIDFromTestNumber(11)})
+	db.SeedToolkit(t, g7Project(1), dbtest.ToolkitSeed{ID: g7Toolkit(3), Name: "scheduled", AuthorID: objectids.UserIDFromTestNumber(11)})
 	meta3 := `{
       "indexes_meta": {
         "wiki": {

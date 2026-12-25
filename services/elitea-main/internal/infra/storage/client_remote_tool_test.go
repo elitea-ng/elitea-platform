@@ -61,7 +61,7 @@ func clientRemoteToolService(t *testing.T, policy guardrails.Policy) *ClientAppl
 
 func clientRemoteToolRequest(mutate func(*RemoteToolAuthorization)) RemoteToolAuthorization {
 	request := RemoteToolAuthorization{
-		ProjectID: objectids.ProjectIDFromTestNumber(90106), ActorID: 11, TurnApplicationID: objectids.ApplicationIDFromTestNumber(1), TurnVersionID: objectids.ApplicationVersionIDFromTestNumber(2),
+		ProjectID: objectids.ProjectIDFromTestNumber(90106), ActorID: objectids.UserIDFromTestNumber(11), TurnApplicationID: objectids.ApplicationIDFromTestNumber(1), TurnVersionID: objectids.ApplicationVersionIDFromTestNumber(2),
 		ApplicationID: objectids.ApplicationIDFromTestNumber(1), VersionID: objectids.ApplicationVersionIDFromTestNumber(2), ToolkitID: objectids.ToolkitIDFromTestNumber(7), ToolName: "read_file",
 		ToolkitRef: ClientToolkitRef(ClientVersionIdentity{ProjectID: objectids.ProjectIDFromTestNumber(90106), ApplicationID: objectids.ApplicationIDFromTestNumber(1), VersionID: objectids.ApplicationVersionIDFromTestNumber(2)}, objectids.ToolkitIDFromTestNumber(7), "github"),
 	}
@@ -173,7 +173,7 @@ func selectionService(t *testing.T, policy guardrails.Policy, savedSelection str
 // the desktop's resolved document.
 func resolvedGithubSelection(t *testing.T, service *ClientApplicationVersionService) ([]any, any) {
 	t.Helper()
-	document, err := service.Resolve(t.Context(), objectids.ProjectIDFromTestNumber(90106), 11, objectids.ApplicationIDFromTestNumber(1), objectids.ApplicationVersionIDFromTestNumber(2))
+	document, err := service.Resolve(t.Context(), objectids.ProjectIDFromTestNumber(90106), objectids.UserIDFromTestNumber(11), objectids.ApplicationIDFromTestNumber(1), objectids.ApplicationVersionIDFromTestNumber(2))
 	require.NoError(t, err)
 	var details struct {
 		Tools []map[string]any `json:"tools"`

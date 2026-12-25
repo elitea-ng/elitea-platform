@@ -117,7 +117,7 @@ VALUES
 		t.Fatal(err)
 	}
 	if systemToken.ProjectID() != objectids.ProjectIDFromTestNumber(42) || systemToken.UserID() != objectids.UserIDFromTestNumber(74) {
-		t.Fatalf("project-system identity = project %d, user %d", systemToken.ProjectID(), systemToken.UserID())
+		t.Fatalf("project-system identity = project %d, user %s", systemToken.ProjectID(), systemToken.UserID())
 	}
 	systemPrincipal, err := validator.ValidateToken(ctx, systemToken.Token())
 	if err != nil {

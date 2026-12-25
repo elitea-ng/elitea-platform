@@ -45,7 +45,7 @@ func TestDeleteServicePreservesDefaultTeamAndOtherUserTargets(t *testing.T) {
 				t.Fatal(err)
 			}
 			_, err = service.Delete(context.Background(), DeleteRequest{
-				ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: 11, ToolkitID: objectids.ToolkitIDFromTestNumber(9),
+				ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: objectids.UserIDFromTestNumber(11), ToolkitID: objectids.ToolkitIDFromTestNumber(9),
 				IndexMetaID: "docs", TargetUserID: test.target,
 			})
 			if err != nil || store.mutation.TargetKey != test.want {
@@ -61,7 +61,7 @@ func TestDeleteServicePreservesExplicitEmptyTargetAsNotFound(t *testing.T) {
 		t.Fatal(err)
 	}
 	_, err = service.Delete(context.Background(), DeleteRequest{
-		ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: 11, ToolkitID: objectids.ToolkitIDFromTestNumber(9),
+		ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: objectids.UserIDFromTestNumber(11), ToolkitID: objectids.ToolkitIDFromTestNumber(9),
 		IndexMetaID: "docs", TargetUserID: stringPointer(""),
 	})
 	if !errors.Is(err, ErrScheduleUserNotFound) {

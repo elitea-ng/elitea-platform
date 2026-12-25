@@ -66,7 +66,7 @@ WHERE uuid = $1`, responseMessageID,
 	}
 	const reason = "This agent's access to a toolkit was revoked while it waited for your decision, so the step did not run."
 	settled, err := repository.SettleGovernedRefusal(t.Context(), agentexecutionapp.GovernedRefusalSettlement{
-		ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: 11,
+		ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: objectids.UserIDFromTestNumber(11),
 		ResponseMessageID: uuid.UUID(responseMessageID.Bytes).String(),
 		Code:              "credential_grant_missing", Reason: reason,
 	})
@@ -114,7 +114,7 @@ SELECT count(*) FROM p_00000000000000000000000000000001.chat_message_group WHERE
 
 	// Another actor finds nothing it may settle.
 	settled, err = repository.SettleGovernedRefusal(t.Context(), agentexecutionapp.GovernedRefusalSettlement{
-		ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: 99,
+		ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: objectids.UserIDFromTestNumber(99),
 		ResponseMessageID: uuid.UUID(responseMessageID.Bytes).String(),
 		Code:              "credential_grant_missing", Reason: reason,
 	})

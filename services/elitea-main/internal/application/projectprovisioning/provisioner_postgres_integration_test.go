@@ -289,7 +289,7 @@ SELECT EXISTS (
 		}
 		t.Fatalf("resolve project system identity: %v", err)
 	}
-	patUserID := int64(identity.UserID)
+	patUserID := identity.UserID
 	if identity.Email != fmt.Sprintf("system_user_%s@centry.user", projectID) {
 		t.Errorf("system user email = %q, want system_user_%s@centry.user", identity.Email, projectID)
 	}

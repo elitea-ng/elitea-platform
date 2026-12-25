@@ -5,6 +5,8 @@ import (
 	"net/http"
 	"testing"
 	"time"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 func refusalCode(t *testing.T, err error) string {
@@ -86,24 +88,24 @@ func TestEvaluateApprovalMakerChecker(t *testing.T) {
 		complete bool
 		code     string
 	}{
-		{"medium self approval", ApprovalRequest{Requirement: medium, ProposerID: 7, ApproverID: 7}, false, SelfApprovalCode},
-		{"medium approver", ApprovalRequest{Requirement: medium, ProposerID: 7, ApproverID: 8}, true, ""},
-		{"no signed-in approver", ApprovalRequest{Requirement: medium, ProposerID: 7}, false, SelfApprovalCode},
-		{"high without governance", ApprovalRequest{Requirement: high, ProposerID: 7, ApproverID: 8}, false, ApproverRoleCode},
-		{"high governance self", ApprovalRequest{Requirement: high, ProposerID: 7, ApproverID: 7, ApproverGovernance: true}, false, SelfApprovalCode},
-		{"high with governance", ApprovalRequest{Requirement: high, ProposerID: 7, ApproverID: 8, ApproverGovernance: true}, true, ""},
-		{"critical first plain approver", ApprovalRequest{Requirement: critical, ProposerID: 7, ApproverID: 8}, false, ""},
-		{"critical first governance approver", ApprovalRequest{Requirement: critical, ProposerID: 7, ApproverID: 8, ApproverGovernance: true}, false, ""},
-		{"critical second plain after plain", ApprovalRequest{Requirement: critical, ProposerID: 7, ApproverID: 9,
-			Existing: []Approval{{ApproverID: 8}}}, false, ApproverRoleCode},
-		{"critical second governance after plain", ApprovalRequest{Requirement: critical, ProposerID: 7, ApproverID: 9,
-			ApproverGovernance: true, Existing: []Approval{{ApproverID: 8}}}, true, ""},
-		{"critical second plain after governance", ApprovalRequest{Requirement: critical, ProposerID: 7, ApproverID: 9,
-			Existing: []Approval{{ApproverID: 8, Governance: true}}}, true, ""},
-		{"critical same approver twice", ApprovalRequest{Requirement: critical, ProposerID: 7, ApproverID: 8,
-			ApproverGovernance: true, Existing: []Approval{{ApproverID: 8, Governance: true}}}, false, AlreadyApprovedCode},
-		{"already complete", ApprovalRequest{Requirement: medium, ProposerID: 7, ApproverID: 9,
-			Existing: []Approval{{ApproverID: 8}}}, false, StateConflictCode},
+		{"medium self approval", ApprovalRequest{Requirement: medium, ProposerID: objectids.UserIDFromTestNumber(7), ApproverID: objectids.UserIDFromTestNumber(7)}, false, SelfApprovalCode},
+		{"medium approver", ApprovalRequest{Requirement: medium, ProposerID: objectids.UserIDFromTestNumber(7), ApproverID: objectids.UserIDFromTestNumber(8)}, true, ""},
+		{"no signed-in approver", ApprovalRequest{Requirement: medium, ProposerID: objectids.UserIDFromTestNumber(7)}, false, SelfApprovalCode},
+		{"high without governance", ApprovalRequest{Requirement: high, ProposerID: objectids.UserIDFromTestNumber(7), ApproverID: objectids.UserIDFromTestNumber(8)}, false, ApproverRoleCode},
+		{"high governance self", ApprovalRequest{Requirement: high, ProposerID: objectids.UserIDFromTestNumber(7), ApproverID: objectids.UserIDFromTestNumber(7), ApproverGovernance: true}, false, SelfApprovalCode},
+		{"high with governance", ApprovalRequest{Requirement: high, ProposerID: objectids.UserIDFromTestNumber(7), ApproverID: objectids.UserIDFromTestNumber(8), ApproverGovernance: true}, true, ""},
+		{"critical first plain approver", ApprovalRequest{Requirement: critical, ProposerID: objectids.UserIDFromTestNumber(7), ApproverID: objectids.UserIDFromTestNumber(8)}, false, ""},
+		{"critical first governance approver", ApprovalRequest{Requirement: critical, ProposerID: objectids.UserIDFromTestNumber(7), ApproverID: objectids.UserIDFromTestNumber(8), ApproverGovernance: true}, false, ""},
+		{"critical second plain after plain", ApprovalRequest{Requirement: critical, ProposerID: objectids.UserIDFromTestNumber(7), ApproverID: objectids.UserIDFromTestNumber(9),
+			Existing: []Approval{{ApproverID: objectids.UserIDFromTestNumber(8)}}}, false, ApproverRoleCode},
+		{"critical second governance after plain", ApprovalRequest{Requirement: critical, ProposerID: objectids.UserIDFromTestNumber(7), ApproverID: objectids.UserIDFromTestNumber(9),
+			ApproverGovernance: true, Existing: []Approval{{ApproverID: objectids.UserIDFromTestNumber(8)}}}, true, ""},
+		{"critical second plain after governance", ApprovalRequest{Requirement: critical, ProposerID: objectids.UserIDFromTestNumber(7), ApproverID: objectids.UserIDFromTestNumber(9),
+			Existing: []Approval{{ApproverID: objectids.UserIDFromTestNumber(8), Governance: true}}}, true, ""},
+		{"critical same approver twice", ApprovalRequest{Requirement: critical, ProposerID: objectids.UserIDFromTestNumber(7), ApproverID: objectids.UserIDFromTestNumber(8),
+			ApproverGovernance: true, Existing: []Approval{{ApproverID: objectids.UserIDFromTestNumber(8), Governance: true}}}, false, AlreadyApprovedCode},
+		{"already complete", ApprovalRequest{Requirement: medium, ProposerID: objectids.UserIDFromTestNumber(7), ApproverID: objectids.UserIDFromTestNumber(9),
+			Existing: []Approval{{ApproverID: objectids.UserIDFromTestNumber(8)}}}, false, StateConflictCode},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {

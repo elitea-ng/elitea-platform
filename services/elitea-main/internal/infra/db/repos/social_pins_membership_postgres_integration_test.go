@@ -41,18 +41,18 @@ ON CONFLICT (name, mode) DO UPDATE SET name = EXCLUDED.name RETURNING id`, mode)
 }
 
 // ensurePinUser makes sure the account exists (the member tables reference it).
-func ensurePinUser(t *testing.T, pool *pgxpool.Pool, user int) {
+func ensurePinUser(t *testing.T, pool *pgxpool.Pool, user objectids.UserID) {
 	t.Helper()
 	if _, err := pool.Exec(context.Background(), `
 INSERT INTO public.auth_core__user (id, email, name, suspended)
-VALUES ($1::int, 'pin-user-' || ($1::int)::text || '@example.com', 'Pin user', false) ON CONFLICT (id) DO NOTHING`, user); err != nil {
-		t.Fatalf("seed account %d: %v", user, err)
+VALUES ($1::uuid, 'pin-user-' || ($1::uuid)::text || '@example.com', 'Pin user', false) ON CONFLICT (id) DO NOTHING`, user); err != nil {
+		t.Fatalf("seed account %s: %v", user, err)
 	}
 }
 
 // grantPinMembership makes each user a member of the project with the test
 // number projectNumber (objectids.ProjectIDFromTestNumber).
-func grantPinMembership(t *testing.T, pool *pgxpool.Pool, projectNumber int, users ...int) {
+func grantPinMembership(t *testing.T, pool *pgxpool.Pool, projectNumber int, users ...objectids.UserID) {
 	t.Helper()
 	projectID := objectids.ProjectIDFromTestNumber(uint64(projectNumber))
 	var role int
@@ -66,7 +66,7 @@ ON CONFLICT (project_id, name) DO UPDATE SET name = EXCLUDED.name RETURNING id`,
 		if _, err := pool.Exec(context.Background(), `
 INSERT INTO public.auth_core__project_user_role (project_id, user_id, role_id)
 VALUES ($1, $2, $3) ON CONFLICT DO NOTHING`, projectID, user, role); err != nil {
-			t.Fatalf("grant user %d membership of project %s: %v", user, projectID, err)
+			t.Fatalf("grant user %s membership of project %s: %v", user, projectID, err)
 		}
 	}
 }
@@ -115,7 +115,7 @@ var pinBackedEntities = []string{"application", "agent", "pipeline", "toolkit", 
 func TestSocialPinMemberPinsAndUnpinsEveryBackedEntity(t *testing.T) {
 	pool := newMigratedPostgresIntegrationPool(t)
 	ids := seedPinFixtures(t, pool)
-	grantPinMembership(t, pool, 1, 7)
+	grantPinMembership(t, pool, 1, objectids.UserIDFromTestNumber(7))
 	pins := NewCurrentSocialPinsRepository(pool)
 
 	for _, entity := range pinBackedEntities {
@@ -153,8 +153,8 @@ func TestSocialPinRefusesActorsWhoAreNotMembers(t *testing.T) {
 	pool := newMigratedPostgresIntegrationPool(t)
 	ids := seedPinFixtures(t, pool)
 	// 7 is the member; 5 belongs to project 2 only; 9 belongs to nothing.
-	grantPinMembership(t, pool, 1, 7)
-	grantPinMembership(t, pool, 2, 5)
+	grantPinMembership(t, pool, 1, objectids.UserIDFromTestNumber(7))
+	grantPinMembership(t, pool, 2, objectids.UserIDFromTestNumber(5))
 	pins := NewCurrentSocialPinsRepository(pool)
 	appID := ids["application"].String()
 
@@ -184,7 +184,7 @@ func TestSocialPinRefusesActorsWhoAreNotMembers(t *testing.T) {
 func TestSocialPinRefusesAProjectWithNoTenantSchemaWithoutNamingIt(t *testing.T) {
 	pool := newMigratedPostgresIntegrationPool(t)
 	seedPinFixtures(t, pool)
-	grantPinMembership(t, pool, 1, 7)
+	grantPinMembership(t, pool, 1, objectids.UserIDFromTestNumber(7))
 	pins := NewCurrentSocialPinsRepository(pool)
 
 	// Project 2 has a row but no p_00000000000000000000000000000002 schema; project 3 has neither. A
@@ -198,7 +198,7 @@ func TestSocialPinRefusesAProjectWithNoTenantSchemaWithoutNamingIt(t *testing.T)
 func TestSocialPinNewPinMustNameAnExistingEntity(t *testing.T) {
 	pool := newMigratedPostgresIntegrationPool(t)
 	seedPinFixtures(t, pool)
-	grantPinMembership(t, pool, 1, 7)
+	grantPinMembership(t, pool, 1, objectids.UserIDFromTestNumber(7))
 	pins := NewCurrentSocialPinsRepository(pool)
 
 	for _, entity := range pinBackedEntities {
@@ -212,7 +212,7 @@ func TestSocialPinNewPinMustNameAnExistingEntity(t *testing.T) {
 func TestSocialPinTypesWithNoTenantTableCannotBePinnedButCanBeCleared(t *testing.T) {
 	pool := newMigratedPostgresIntegrationPool(t)
 	seedPinFixtures(t, pool)
-	grantPinMembership(t, pool, 1, 7)
+	grantPinMembership(t, pool, 1, objectids.UserIDFromTestNumber(7))
 	pins := NewCurrentSocialPinsRepository(pool)
 
 	for _, entity := range []string{"prompt", "collection", "datasource"} {
@@ -265,7 +265,7 @@ func TestSocialPinAdmitsOnlyTheAdministrationModeSuperAdmin(t *testing.T) {
 func TestSocialPinRefusesAfterMembershipIsRevoked(t *testing.T) {
 	pool := newMigratedPostgresIntegrationPool(t)
 	ids := seedPinFixtures(t, pool)
-	grantPinMembership(t, pool, 1, 7)
+	grantPinMembership(t, pool, 1, objectids.UserIDFromTestNumber(7))
 	pins := NewCurrentSocialPinsRepository(pool)
 	appID := ids["application"].String()
 	toolkitID := ids["toolkit"].String()
@@ -291,17 +291,17 @@ func TestSocialPinRefusesAfterMembershipIsRevoked(t *testing.T) {
 func TestSocialPinWriteStatementEnforcesMembershipOnItsOwn(t *testing.T) {
 	pool := newMigratedPostgresIntegrationPool(t)
 	ids := seedPinFixtures(t, pool)
-	grantPinMembership(t, pool, 1, 7)
+	grantPinMembership(t, pool, 1, objectids.UserIDFromTestNumber(7))
 	ctx := context.Background()
 	appID := ids["application"]
 
 	for _, tc := range []struct {
 		name  string
-		actor int32
+		actor objectids.UserID
 		want  int
 	}{
-		{"revoked or foreign actor", 9, http.StatusForbidden},
-		{"member", 7, 0},
+		{"revoked or foreign actor", objectids.UserIDFromTestNumber(9), http.StatusForbidden},
+		{"member", objectids.UserIDFromTestNumber(7), 0},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			err := pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
@@ -328,7 +328,7 @@ func TestSocialPinWriteStatementEnforcesMembershipOnItsOwn(t *testing.T) {
 		t.Fatal(err)
 	}
 	err := pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
-		return unpinEntity(ctx, tx, "application", pinP1, appID, 9)
+		return unpinEntity(ctx, tx, "application", pinP1, appID, objectids.UserIDFromTestNumber(9))
 	})
 	requirePinStatus(t, err, http.StatusForbidden, "unpin statement by a non-member")
 	if got := pinCount(t, pool, pinP1); got != 1 {
@@ -360,7 +360,7 @@ func setPinProjectSuspended(t *testing.T, pool *pgxpool.Pool, project objectids.
 func TestSocialPinRefusesASuspendedMemberAndRestoresOnLift(t *testing.T) {
 	pool := newMigratedPostgresIntegrationPool(t)
 	ids := seedPinFixtures(t, pool)
-	grantPinMembership(t, pool, 1, 7)
+	grantPinMembership(t, pool, 1, objectids.UserIDFromTestNumber(7))
 	pins := NewCurrentSocialPinsRepository(pool)
 	appID := ids["application"].String()
 	toolkitID := ids["toolkit"].String()
@@ -392,8 +392,8 @@ func TestSocialPinRefusesASuspendedMemberAndRestoresOnLift(t *testing.T) {
 func TestSocialPinRefusesEveryoneOnASuspendedProject(t *testing.T) {
 	pool := newMigratedPostgresIntegrationPool(t)
 	ids := seedPinFixtures(t, pool)
-	grantPinMembership(t, pool, 1, 7)
-	ensurePinUser(t, pool, 11)
+	grantPinMembership(t, pool, 1, objectids.UserIDFromTestNumber(7))
+	ensurePinUser(t, pool, objectids.UserIDFromTestNumber(11))
 	if _, err := pool.Exec(context.Background(),
 		`INSERT INTO public.auth_core__user_role (user_id, role_id) SELECT 11, id FROM public.auth_core__role WHERE name = 'super_admin' AND mode = 'administration'`); err != nil {
 		t.Fatal(err)
@@ -425,8 +425,8 @@ func TestSocialPinRefusesEveryoneOnASuspendedProject(t *testing.T) {
 func TestSocialPinWriteStatementRefusesSuspensionOnItsOwn(t *testing.T) {
 	pool := newMigratedPostgresIntegrationPool(t)
 	ids := seedPinFixtures(t, pool)
-	grantPinMembership(t, pool, 1, 7)
-	ensurePinUser(t, pool, 11)
+	grantPinMembership(t, pool, 1, objectids.UserIDFromTestNumber(7))
+	ensurePinUser(t, pool, objectids.UserIDFromTestNumber(11))
 	if _, err := pool.Exec(context.Background(),
 		`INSERT INTO public.auth_core__user_role (user_id, role_id) SELECT 11, id FROM public.auth_core__role WHERE name = 'super_admin' AND mode = 'administration'`); err != nil {
 		t.Fatal(err)
@@ -434,7 +434,7 @@ func TestSocialPinWriteStatementRefusesSuspensionOnItsOwn(t *testing.T) {
 	ctx := context.Background()
 	appID := ids["application"]
 
-	write := func(actor int32) error {
+	write := func(actor objectids.UserID) error {
 		return pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
 			if err := pinEntity(ctx, tx, "p_00000000000000000000000000000001", "applications", "application", pinP1, appID, actor); err != nil {
 				return err
@@ -449,20 +449,20 @@ func TestSocialPinWriteStatementRefusesSuspensionOnItsOwn(t *testing.T) {
 	}
 
 	setPinUserSuspended(t, pool, 7, true)
-	requirePinStatus(t, write(7), http.StatusForbidden, "statements for a suspended member")
-	err := pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error { return unpinEntity(ctx, tx, "application", pinP1, appID, 7) })
+	requirePinStatus(t, write(objectids.UserIDFromTestNumber(7)), http.StatusForbidden, "statements for a suspended member")
+	err := pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error { return unpinEntity(ctx, tx, "application", pinP1, appID, objectids.UserIDFromTestNumber(7)) })
 	requirePinStatus(t, err, http.StatusForbidden, "unpin statement for a suspended member")
 	setPinUserSuspended(t, pool, 7, false)
 
 	setPinProjectSuspended(t, pool, pinP1, true)
-	requirePinStatus(t, write(7), http.StatusForbidden, "statements for a member of a suspended project")
-	requirePinStatus(t, write(11), http.StatusForbidden, "statements for the administrator on a suspended project")
+	requirePinStatus(t, write(objectids.UserIDFromTestNumber(7)), http.StatusForbidden, "statements for a member of a suspended project")
+	requirePinStatus(t, write(objectids.UserIDFromTestNumber(11)), http.StatusForbidden, "statements for the administrator on a suspended project")
 	if got := pinCount(t, pool, pinP1); got != 1 {
 		t.Fatalf("pins = %d after refused statements, want the unchanged 1", got)
 	}
 
 	setPinProjectSuspended(t, pool, pinP1, false)
-	if err := write(7); err != nil {
+	if err := write(objectids.UserIDFromTestNumber(7)); err != nil {
 		t.Fatalf("statements after the suspension was lifted: %v", err)
 	}
 	if got := pinCount(t, pool, pinP1); got != 0 {
@@ -474,7 +474,7 @@ func TestSocialPinWriteStatementRefusesSuspensionOnItsOwn(t *testing.T) {
 func TestSocialFeedbackCreateStatementRefusesSuspensionOnItsOwn(t *testing.T) {
 	pool := newMigratedPostgresIntegrationPool(t)
 	seedPinFixtures(t, pool)
-	grantPinMembership(t, pool, 1, 7)
+	grantPinMembership(t, pool, 1, objectids.UserIDFromTestNumber(7))
 	if _, err := pool.Exec(context.Background(), `
 CREATE TABLE IF NOT EXISTS centry.social_feedbacks (
     id serial PRIMARY KEY,
@@ -500,7 +500,7 @@ CREATE TABLE IF NOT EXISTS centry.social_feedbacks (
 		return n
 	}
 	create := func() error {
-		_, err := feedback.CreateCurrentFeedback(context.Background(), 7, objectids.ProjectIDFromTestNumber(1), "text", 4, nil, "agent")
+		_, err := feedback.CreateCurrentFeedback(context.Background(), objectids.UserIDFromTestNumber(7), objectids.ProjectIDFromTestNumber(1), "text", 4, nil, "agent")
 		return err
 	}
 

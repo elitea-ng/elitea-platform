@@ -16,6 +16,8 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth/userref"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal"
 )
 
@@ -29,7 +31,7 @@ func TestDeletingAUserClearsThemAsSecuritySignalSettingsAuthor(t *testing.T) {
 	for _, row := range []struct {
 		project int64
 		signal  string
-		author  int64
+		author  objectids.UserID
 	}{{61, "access.authz_denied", victim}, {61, "access.authn_failed", other}, {62, "access.authz_denied", victim}} {
 		if _, err := pool.Exec(ctx, `
 INSERT INTO elitea_runtime.security_signal_project_settings (project_id, signal_type, row_key, severity, updated_by)
@@ -42,7 +44,7 @@ VALUES ($1, $2, '', 'critical', $3)`, testProjectOf(row.project), row.signal, ro
 	// e-mail (the decimal id), one by another person.
 	for key, author := range map[string]string{
 		"fixture_by_email": "Settings-Author-Victim@example.com",
-		"fixture_by_id":    strconv.FormatInt(victim, 10),
+		"fixture_by_id":    victim.String(),
 		"fixture_other":    "settings-author-other@example.com",
 	} {
 		if _, err := pool.Exec(ctx, `
@@ -57,7 +59,7 @@ VALUES ('security_signals', $1, 'true'::jsonb, now() AT TIME ZONE 'UTC', $2)`, k
 	// names no person and keeps its author.
 	for _, row := range [][3]string{
 		{"fixture_other_section", "k", "settings-author-victim@example.com"},
-		{"fixture_microsoft_section", "k", "user:" + strconv.FormatInt(victim, 10)},
+		{"fixture_microsoft_section", "k", userref.Ref(victim)},
 		{"fixture_system_section", "k", "elitea-main"},
 	} {
 		if _, err := pool.Exec(ctx, `
@@ -82,7 +84,7 @@ SELECT right(project_id::text, 12)::bigint, signal_type, severity, updated_by FR
 	}
 	type override struct {
 		severity string
-		author   *int64
+		author   *objectids.UserID
 	}
 	got := map[string]override{}
 	for rows.Next() {
@@ -90,7 +92,7 @@ SELECT right(project_id::text, 12)::bigint, signal_type, severity, updated_by FR
 			project  int64
 			signal   string
 			severity string
-			author   *int64
+			author   *objectids.UserID
 		)
 		if err := rows.Scan(&project, &signal, &severity, &author); err != nil {
 			t.Fatal(err)
@@ -207,15 +209,15 @@ VALUES ('security_signals', 'fixture_shared', 'true'::jsonb, now() AT TIME ZONE 
 	var cleared int64
 	if err := pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
 		var err error
-		cleared, err = securitysignal.ClearSettingsAuthors(ctx, tx, []int64{victim})
+		cleared, err = securitysignal.ClearSettingsAuthors(ctx, tx, []objectids.UserID{victim})
 		return err
 	}); err != nil {
 		t.Fatalf("ClearSettingsAuthors: %v", err)
 	}
 	if cleared != 0 {
-		t.Fatalf("cleared %d rows of an address account %d still holds", cleared, living)
+		t.Fatalf("cleared %d rows of an address account %s still holds", cleared, living)
 	}
-	if _, err := securitysignal.ClearSettingsAuthors(ctx, nil, []int64{victim}); err == nil {
+	if _, err := securitysignal.ClearSettingsAuthors(ctx, nil, []objectids.UserID{victim}); err == nil {
 		t.Fatal("no transaction was accepted")
 	}
 }
@@ -239,11 +241,11 @@ VALUES ($3, true, $1), ($4, false, $2)`, victim, other, testProjectOf(71), testP
 	}
 	for project, want := range map[int64]struct {
 		enabled bool
-		author  *int64
+		author  *objectids.UserID
 	}{71: {true, nil}, 72: {false, &other}} {
 		var (
 			enabled bool
-			author  *int64
+			author  *objectids.UserID
 		)
 		if err := pool.QueryRow(ctx, `SELECT excerpt_enabled, updated_by FROM elitea_runtime.security_signal_project_content WHERE project_id = $1`, testProjectOf(project)).Scan(&enabled, &author); err != nil {
 			t.Fatal(err)

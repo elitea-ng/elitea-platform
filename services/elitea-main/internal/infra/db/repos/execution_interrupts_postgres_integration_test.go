@@ -35,12 +35,22 @@ const interruptContractFixtures = "../../../../../../libs/jsonschema/runtime/v1/
 // member outside the conversation; 10 is a member of project 2 only; 11 is a
 // suspended participant.
 const (
-	interruptOwner     = int64(7)
-	interruptAsker     = int64(8)
-	interruptOutsider  = int64(9)
-	interruptForeigner = int64(10)
-	interruptSuspended = int64(11)
+	
+	
+	
+	
+	
 )
+
+var interruptForeigner = objectids.UserIDFromTestNumber(10)
+
+var interruptSuspended = objectids.UserIDFromTestNumber(11)
+
+var interruptAsker = objectids.UserIDFromTestNumber(8)
+
+var interruptOwner = objectids.UserIDFromTestNumber(7)
+
+var interruptOutsider = objectids.UserIDFromTestNumber(9)
 
 type interruptHarness struct {
 	t *testing.T
@@ -132,12 +142,12 @@ WHERE role.id IN (9101, 9102)`)
 
 func (h *interruptHarness) seedConversation() objectids.ConversationID {
 	h.t.Helper()
-	conversationID := dbtest.On(h.pool).SeedChat(h.t, h.project, dbtest.ChatSeed{Name: "interrupts", Source: "agent", AuthorID: 7})
-	for _, user := range []int64{interruptOwner, interruptAsker, interruptSuspended} {
+	conversationID := dbtest.On(h.pool).SeedChat(h.t, h.project, dbtest.ChatSeed{Name: "interrupts", Source: "agent", AuthorID: objectids.UserIDFromTestNumber(7)})
+	for _, user := range []objectids.UserID{interruptOwner, interruptAsker, interruptSuspended} {
 		h.exec(`
 WITH participant AS (
   INSERT INTO p_00000000000000000000000000000001.chat_participants (uuid, entity_name, entity_meta)
-  VALUES (gen_random_uuid(), 'user', jsonb_build_object('id', $2::bigint)) RETURNING id)
+  VALUES (gen_random_uuid(), 'user', jsonb_build_object('id', $2::uuid)) RETURNING id)
 INSERT INTO p_00000000000000000000000000000001.chat_participant_mapping (conversation_id, participant_id, created_at) SELECT $1, id, now() AT TIME ZONE 'UTC' FROM participant`, conversationID, user)
 	}
 	h.exec(`
@@ -313,7 +323,7 @@ func decisionBody(t *testing.T, requestSeed, action, value string, credentialRef
 	return decision, canonical
 }
 
-func (h *interruptHarness) decide(actor int64, responseID, key, requestSeed, action, value string) (domain.DecideResult, error) {
+func (h *interruptHarness) decide(actor objectids.UserID, responseID, key, requestSeed, action, value string) (domain.DecideResult, error) {
 	_, canonical := decisionBody(h.t, requestSeed, action, value, "")
 	return h.repo.Decide(h.t.Context(), domain.DecideInput{
 		Selector:     domain.Selector{ProjectID: h.project, ActorUserID: actor, ResponseMessageID: responseID},
@@ -683,7 +693,7 @@ func TestDecideAuthorizationInsideTheTransaction(t *testing.T) {
 			t.Errorf("%s list: %v, want ErrNotAllowed", name, err)
 		}
 	}
-	selector := func(project objectids.ProjectID, actor int64) domain.Selector {
+	selector := func(project objectids.ProjectID, actor objectids.UserID) domain.Selector {
 		return domain.Selector{ProjectID: project, ActorUserID: actor, ResponseMessageID: response}
 	}
 	refused("outsider (member, not a participant)", selector(auditedProject, interruptOutsider))
@@ -783,7 +793,7 @@ func TestCancelAndSupersedeCloseEveryOpenCard(t *testing.T) {
 		}
 	}
 	err := h.repo.projects.WithinProjectTx(t.Context(), h.project, interruptWriteTx, func(tx sqlExecutor) error {
-		_, err := h.repo.CancelAllForResponse(t.Context(), tx, h.responses[0], domain.Closer{ActorUserID: 7, ClaimID: "both"})
+		_, err := h.repo.CancelAllForResponse(t.Context(), tx, h.responses[0], domain.Closer{ActorUserID: objectids.UserIDFromTestNumber(7), ClaimID: "both"})
 		return err
 	})
 	if !errors.Is(err, domain.ErrInvalidClose) {

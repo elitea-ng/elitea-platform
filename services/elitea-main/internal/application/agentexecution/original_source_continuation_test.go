@@ -134,7 +134,7 @@ func TestOriginalSourceContinuationRefusesDriftedOriginalHandlesBeforeFreezer(t 
 			target, handles := continuationSourceTools(t)
 			resolver.target = target
 			owner := &originalSourceOwnerFixture{}
-			if _, err := owner.CaptureOriginalRootSource(t.Context(), RootSourceCaptureRequest{objectids.ProjectIDFromTestNumber(7), 11, objectids.ApplicationIDFromTestNumber(31), objectids.ApplicationVersionIDFromTestNumber(41), target.SourceVersionDetails}); err != nil {
+			if _, err := owner.CaptureOriginalRootSource(t.Context(), RootSourceCaptureRequest{objectids.ProjectIDFromTestNumber(7), objectids.UserIDFromTestNumber(11), objectids.ApplicationIDFromTestNumber(31), objectids.ApplicationVersionIDFromTestNumber(41), target.SourceVersionDetails}); err != nil {
 				t.Fatal(err)
 			}
 			var entries []map[string]any

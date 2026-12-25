@@ -139,7 +139,7 @@ func TestStaticPipelineInventoryContinuationRetainsOriginalAuthority(t *testing.
 			}
 			resolver.target.VersionDetails = app.VersionDetails
 			leaf := tools.Inventory.Pauses[0]
-			request := CurrentContinuationRequest{ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: 11, ConversationUUID: input.GetConversationId(), ResponseMessageID: "30e0913e-10d4-43db-b8d0-c7b79480935a", ThreadID: input.GetThreadId(), Kind: CurrentContinuationStatic, StaticDecisions: []CurrentStaticLeafDecision{{PauseID: leaf.Proof.PauseID, ChildThreadID: leaf.ChildThreadID, ToolCallID: leaf.ToolCallID, Action: "continue", Value: "next"}}}
+			request := CurrentContinuationRequest{ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: objectids.UserIDFromTestNumber(11), ConversationUUID: input.GetConversationId(), ResponseMessageID: "30e0913e-10d4-43db-b8d0-c7b79480935a", ThreadID: input.GetThreadId(), Kind: CurrentContinuationStatic, StaticDecisions: []CurrentStaticLeafDecision{{PauseID: leaf.Proof.PauseID, ChildThreadID: leaf.ChildThreadID, ToolCallID: leaf.ToolCallID, Action: "continue", Value: "next"}}}
 			freezer := &currentApplicationVersionFreezerStub{}
 			admissions := &currentApplicationAdmissionStub{outcome: executionapp.AdmissionOutcome{ExecutionID: "static-resume", CommandID: "static-command", Created: true}}
 			service, err := NewCurrentApplicationStartService(resolver, resolver, resolver, resolver, &currentAgentGuardrailStub{}, freezer, admissions)

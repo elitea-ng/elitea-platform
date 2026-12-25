@@ -37,11 +37,13 @@ import (
 )
 
 const (
-	realPathActor     = 11
+	
 	realPathItems     = 4
 	realPathAudience  = "spiffe://elitea/supervisor/one"
 	realPathWorkerCfg = `{"id":"shout","type":"code","language":"python","code":{"type":"fixed","value":"1"},"input":["entity","item_index"],"output":["out"],"structured_output":false,"debug":false,"transition":null}`
 )
+
+var realPathActor = objectids.UserIDFromTestNumber(11)
 
 // realPathWorld is one running execution whose Map "each" owns the Code
 // worker "shout" (fanoutInstructions), claimed by one Worker.

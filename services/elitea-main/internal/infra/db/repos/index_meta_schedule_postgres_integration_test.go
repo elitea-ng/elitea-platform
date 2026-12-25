@@ -23,8 +23,8 @@ func TestCurrentIndexMetaScheduleRepositoryPostgresTenantParity(
 
 	db := dbtest.On(pool)
 	db.CreateProject(t, g7Project(2), "project 2")
-	one := db.SeedToolkit(t, g7Project(1), dbtest.ToolkitSeed{ID: g7Toolkit(19), Name: "Project one source", AuthorID: 1})
-	two := db.SeedToolkit(t, g7Project(2), dbtest.ToolkitSeed{ID: g7Toolkit(19), Name: "Project two source", AuthorID: 1})
+	one := db.SeedToolkit(t, g7Project(1), dbtest.ToolkitSeed{ID: g7Toolkit(19), Name: "Project one source", AuthorID: objectids.UserIDFromTestNumber(1)})
+	two := db.SeedToolkit(t, g7Project(2), dbtest.ToolkitSeed{ID: g7Toolkit(19), Name: "Project two source", AuthorID: objectids.UserIDFromTestNumber(1)})
 	for schema, update := range map[string]struct {
 		id   objectids.ToolkitID
 		meta string

@@ -60,7 +60,7 @@ func TestCurrentConfigurationMutationRepositoryPostgresAtomicityAndOrdering(t *t
 		if err := store.AppendLifecycleIntent(ctx, configurationapp.CurrentConfigurationLifecycleIntent{
 			ID:        "22222222-2222-4222-8222-222222222222",
 			Operation: configurationapp.CurrentConfigurationCreated,
-			ActorID:   42,
+			ActorID:   objectids.UserIDFromTestNumber(42),
 			After:     currentMutationLifecycleSnapshot(created, created.Data),
 		}); err != nil {
 			return err
@@ -105,7 +105,7 @@ func createCurrentConfigurationAtomically(
 		return store.AppendLifecycleIntent(ctx, configurationapp.CurrentConfigurationLifecycleIntent{
 			ID:        eventID,
 			Operation: configurationapp.CurrentConfigurationCreated,
-			ActorID:   42,
+			ActorID:   objectids.UserIDFromTestNumber(42),
 			After:     currentMutationLifecycleSnapshot(created, created.Data),
 		})
 	})
@@ -114,7 +114,7 @@ func createCurrentConfigurationAtomically(
 
 func currentPostgresCreateInput(configurationUUID, title, secretName string) configurationapp.CurrentConfigurationCreate {
 	label := "Integration lifecycle configuration"
-	authorID := int32(42)
+	authorID := objectids.UserIDFromTestNumber(42)
 	return configurationapp.CurrentConfigurationCreate{
 		UUID:        configurationUUID,
 		ProjectID:   objectids.ProjectIDFromTestNumber(1),
@@ -243,7 +243,7 @@ func concurrentCurrentConfigurationUpdates(
 				return store.AppendLifecycleIntent(ctx, configurationapp.CurrentConfigurationLifecycleIntent{
 					ID:        eventID,
 					Operation: configurationapp.CurrentConfigurationUpdated,
-					ActorID:   42,
+					ActorID:   objectids.UserIDFromTestNumber(42),
 					Before:    currentMutationLifecycleSnapshot(existing, existing.Data),
 					After:     currentMutationLifecycleSnapshot(updated, updated.Data),
 				})

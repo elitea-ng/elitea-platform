@@ -3,6 +3,7 @@ package securitysignal
 import (
 	"testing"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securityaudit"
 )
 
@@ -41,7 +42,7 @@ func TestDeriveControlDisabledSignals(t *testing.T) {
 	}
 	for i, change := range []string{ChangeGuardrailRowDisabled, ChangeFailModeOpen} {
 		in := got[i]
-		if in.Type != TypeControlDisabled || in.AttributeValue != change || in.Actor.UserID != 9 ||
+		if in.Type != TypeControlDisabled || in.AttributeValue != change || in.Actor.UserID != objectids.UserIDFromTestNumber(9) ||
 			in.Disposition != DispositionObserved {
 			t.Fatalf("signal %d = %+v", i, in)
 		}

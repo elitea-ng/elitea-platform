@@ -62,7 +62,7 @@ func TestConnectorInventory_CreatesAuditedRequestsOnceAndKeepsFourEyes(t *testin
 	byKind := map[connectorapproval.TargetKind]connectorapproval.Request{}
 	for _, request := range outcome.Created {
 		if request.State != connectorapproval.StateSubmitted || request.Origin != connectorapproval.OriginInventory ||
-			request.RequestedBy != 0 || request.CreatedBy != admin || !slices.Equal(request.ProjectIDs, []objectids.ProjectID{auditedProject}) {
+			!request.RequestedBy.IsZero() || request.CreatedBy != admin || !slices.Equal(request.ProjectIDs, []objectids.ProjectID{auditedProject}) {
 			t.Fatalf("inventory request %+v", request)
 		}
 		byKind[request.TargetKind] = request
@@ -181,14 +181,14 @@ func TestConnectorInventory_RequestsTheUncoveredProjects(t *testing.T) {
 	if len(inventory.WithoutApproval) != 1 || inventory.WithoutApproval[0].Target != "jira" {
 		t.Fatalf("inventory %+v, want jira without approval for every project", inventory)
 	}
-	outcome, err := store.CreateInventoryRequests(t.Context(), 13)
+	outcome, err := store.CreateInventoryRequests(t.Context(), objectids.UserIDFromTestNumber(13))
 	if err != nil {
 		t.Fatal(err)
 	}
 	if len(outcome.Created) != 1 || !slices.Equal(outcome.Created[0].ProjectIDs, []objectids.ProjectID{auditedProjectOf(2), auditedProjectOf(3)}) {
 		t.Fatalf("outcome %+v, want one request for projects 2 and 3", outcome)
 	}
-	again, err := store.CreateInventoryRequests(t.Context(), 13)
+	again, err := store.CreateInventoryRequests(t.Context(), objectids.UserIDFromTestNumber(13))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -214,7 +214,7 @@ INSERT INTO p_00000000000040008000000000000001.elitea_tools (id, type, name, des
 UPDATE elitea_mcp.registered_tools SET description = repeat('x', 5000) WHERE name = 'search'`); err != nil {
 		t.Fatal(err)
 	}
-	outcome, err := store.CreateInventoryRequests(t.Context(), 13)
+	outcome, err := store.CreateInventoryRequests(t.Context(), objectids.UserIDFromTestNumber(13))
 	if err != nil {
 		t.Fatalf("the on-ramp failed as a whole: %v", err)
 	}

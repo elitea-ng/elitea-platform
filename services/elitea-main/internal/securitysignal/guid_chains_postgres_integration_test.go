@@ -271,7 +271,7 @@ SELECT partition, 1, 4, gen_random_uuid(), signal_type, category, severity, occu
 func TestErasingASubjectKeepsOldAndNewChainsValid(t *testing.T) {
 	ctx := context.Background()
 	pool := newLedgerPool(t, 4)
-	const user = int64(987654321)
+	var user = objectids.UserIDFromTestNumber(987654321)
 	var surrogate string
 	if err := pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
 		var err error
@@ -285,7 +285,7 @@ func TestErasingASubjectKeepsOldAndNewChainsValid(t *testing.T) {
 	closeOldChain(t, pool, "5", project.String())
 	appendForGUID(t, pool, project, 2, surrogate)
 	if err := pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
-		out, err := NewEraser(ErasureConfig{}).EraseUsers(ctx, tx, []int64{user})
+		out, err := NewEraser(ErasureConfig{}).EraseUsers(ctx, tx, []objectids.UserID{user})
 		if err == nil && out.Erased != 1 {
 			err = fmt.Errorf("erased %d, want 1", out.Erased)
 		}

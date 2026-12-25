@@ -24,6 +24,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	configurationapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/configurations"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/dbtest"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/runtimecomposition"
@@ -51,7 +52,7 @@ func TestCurrentArtifactsConfigurationCreatePersistsThroughGenericMutationServic
 	t.Run("s3 credentials persist", func(t *testing.T) {
 		created, err := service.Create(ctx, configurationapp.CurrentConfigurationCreateRequest{
 			ProjectID:   dbtest.DefaultProject,
-			AuthorID:    42,
+			AuthorID:    objectids.UserIDFromTestNumber(42),
 			EliteaTitle: "primary-bucket-credentials",
 			Type:        "s3",
 			Data: map[string]any{
@@ -88,7 +89,7 @@ func TestCurrentArtifactsConfigurationCreatePersistsThroughGenericMutationServic
 	t.Run("s3_api_credentials with bucket_permissions persist", func(t *testing.T) {
 		created, err := service.Create(ctx, configurationapp.CurrentConfigurationCreateRequest{
 			ProjectID:   dbtest.DefaultProject,
-			AuthorID:    42,
+			AuthorID:    objectids.UserIDFromTestNumber(42),
 			EliteaTitle: "scoped-bucket-grant",
 			Type:        "s3_api_credentials",
 			Data: map[string]any{
@@ -125,7 +126,7 @@ func TestCurrentArtifactsConfigurationCreatePersistsThroughGenericMutationServic
 	t.Run("invalid s3_api_credentials rejected before any write", func(t *testing.T) {
 		_, err := service.Create(ctx, configurationapp.CurrentConfigurationCreateRequest{
 			ProjectID:   dbtest.DefaultProject,
-			AuthorID:    42,
+			AuthorID:    objectids.UserIDFromTestNumber(42),
 			EliteaTitle: "invalid-grant",
 			Type:        "s3_api_credentials",
 			Data: map[string]any{

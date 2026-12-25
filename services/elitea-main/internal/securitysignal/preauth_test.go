@@ -140,7 +140,7 @@ func TestPreAuthTableKeepsDifferentSignalsApart(t *testing.T) {
 		func(in *Input) { in.ClientKey = "203.0.113.8" },
 		func(in *Input) { in.AccountIdentifier = "someone@example.test" },
 		func(in *Input) { in.ProjectID = objectids.ProjectIDFromTestNumber(uint64(4)) },
-		func(in *Input) { in.Actor = InputActor{Type: "user", UserID: 9, Role: "subject"} },
+		func(in *Input) { in.Actor = InputActor{Type: "user", UserID: objectids.UserIDFromTestNumber(9), Role: "subject"} },
 		func(in *Input) { in.Type = TypeAuthzDenied },
 	}
 	for _, v := range variants {

@@ -104,7 +104,7 @@ type skillPermResolver struct{}
 
 func (skillPermResolver) ResolvePermissions(_ context.Context, user auth.User, _ string, projectID string) (auth.PermissionResolution, error) {
 	if projectID == "00000000-0000-0000-0000-000000000007" && user.UserID == "11" {
-		return auth.PermissionResolution{UserID: 11, Permissions: []string{"models.applications.skills.details"}}, nil
+		return auth.PermissionResolution{UserID: objectids.UserIDFromTestNumber(11), Permissions: []string{"models.applications.skills.details"}}, nil
 	}
 	return auth.PermissionResolution{}, nil
 }

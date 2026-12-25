@@ -1,6 +1,7 @@
 package conversations_test
 
 import (
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"bytes"
 	"context"
 	"encoding/json"
@@ -1811,7 +1812,7 @@ type stubUserDefaults struct {
 	defaults contextsettings.UserDefaults
 }
 
-func (s stubUserDefaults) ContextDefaults(_ context.Context, _ int64) (contextsettings.UserDefaults, error) {
+func (s stubUserDefaults) ContextDefaults(_ context.Context, _ objectids.UserID) (contextsettings.UserDefaults, error) {
 	return s.defaults, nil
 }
 

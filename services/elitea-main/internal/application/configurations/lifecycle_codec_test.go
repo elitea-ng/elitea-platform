@@ -10,7 +10,7 @@ import (
 
 func TestCurrentConfigurationLifecycleCodecRoundTripsDurableEnvelope(t *testing.T) {
 	label := "PoV GitHub"
-	authorID := int32(3)
+	authorID := objectids.UserIDFromTestNumber(3)
 	want := CurrentConfigurationLifecycleIntent{
 		ID:        "9dab84e3-0da8-4efc-a33f-d6768a2eeed2",
 		Operation: CurrentConfigurationCreated,
@@ -75,7 +75,7 @@ func TestCurrentConfigurationLifecycleCodecPreservesDataAvailability(t *testing.
 			intent := CurrentConfigurationLifecycleIntent{
 				ID:        "event",
 				Operation: CurrentConfigurationCreated,
-				ActorID:   3,
+				ActorID:   objectids.UserIDFromTestNumber(3),
 				After: &CurrentConfigurationLifecycleSnapshot{
 					ID: 13, UUID: "configuration", ProjectID: objectids.ProjectIDFromTestNumber(2),
 					EliteaTitle: "title", Type: "github", Section: "credentials",

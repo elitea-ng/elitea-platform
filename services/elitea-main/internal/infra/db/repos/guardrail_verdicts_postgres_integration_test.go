@@ -65,7 +65,7 @@ VALUES ('00000000-0000-0000-0000-000000000003', 8, 'exec-gn-1', '/llm/v1/chat/co
        ('00000000-0000-0000-0000-000000000004', 8, 'exec-gn-1', '/llm/v1/chat/completions', 'input', 'other', 'pii', 'personal_data', 'warn', 'warned', 'open', '{email}')`); err != nil {
 		t.Fatalf("seed verdicts (the warn action and warned outcome need migration 0247): %v", err)
 	}
-	got, err := store.GuardrailNoticeVerdicts(ctx, objectids.ProjectIDFromTestNumber(3), 8, "exec-gn-1", 10)
+	got, err := store.GuardrailNoticeVerdicts(ctx, objectids.ProjectIDFromTestNumber(3), objectids.UserIDFromTestNumber(8), "exec-gn-1", 10)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -73,7 +73,7 @@ VALUES ('00000000-0000-0000-0000-000000000003', 8, 'exec-gn-1', '/llm/v1/chat/co
 		t.Fatalf("notices = %+v", got)
 	}
 	// Another user of the same project reads nothing of this run.
-	if other, err := store.GuardrailNoticeVerdicts(ctx, objectids.ProjectIDFromTestNumber(3), 9, "exec-gn-1", 10); err != nil || len(other) != 0 {
+	if other, err := store.GuardrailNoticeVerdicts(ctx, objectids.ProjectIDFromTestNumber(3), objectids.UserIDFromTestNumber(9), "exec-gn-1", 10); err != nil || len(other) != 0 {
 		t.Fatalf("another user's notices = %+v, %v", other, err)
 	}
 	// Many requests aggregate into one group per entry, with the distinct labels,
@@ -90,7 +90,7 @@ VALUES ('00000000-0000-0000-0000-000000000003', 8, 'exec-gn-2', '/llm', 'input',
 VALUES ('00000000-0000-0000-0000-000000000003', 8, 'exec-gn-2', '/llm', 'input', 'keys', 'secrets', 'secrets', 'block', 'blocked', 'closed', '{jwt}')`); err != nil {
 		t.Fatal(err)
 	}
-	grouped, err := store.GuardrailNoticeVerdicts(ctx, objectids.ProjectIDFromTestNumber(3), 8, "exec-gn-2", 5)
+	grouped, err := store.GuardrailNoticeVerdicts(ctx, objectids.ProjectIDFromTestNumber(3), objectids.UserIDFromTestNumber(8), "exec-gn-2", 5)
 	if err != nil || len(grouped) != 2 {
 		t.Fatalf("grouped = %+v, %v", grouped, err)
 	}
@@ -128,7 +128,7 @@ VALUES ('00000000-0000-0000-0000-000000000003', 8, 'exec-dup-1', '/llm', 'input'
 	if len(listed) != 3 {
 		t.Fatalf("listed %d verdicts, want 3 (the duplicate once, both id-less rows)", len(listed))
 	}
-	notices, err := store.GuardrailNoticeVerdicts(ctx, objectids.ProjectIDFromTestNumber(3), 8, "exec-dup-1", 10)
+	notices, err := store.GuardrailNoticeVerdicts(ctx, objectids.ProjectIDFromTestNumber(3), objectids.UserIDFromTestNumber(8), "exec-dup-1", 10)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -162,7 +162,7 @@ VALUES ('00000000-0000-0000-0000-000000000003', 8, 'exec-many-1', '/llm', 'input
 			t.Fatalf("seed: %v", err)
 		}
 	}
-	notices, err := store.GuardrailNoticeVerdicts(ctx, objectids.ProjectIDFromTestNumber(3), 8, "exec-many-1", 10)
+	notices, err := store.GuardrailNoticeVerdicts(ctx, objectids.ProjectIDFromTestNumber(3), objectids.UserIDFromTestNumber(8), "exec-many-1", 10)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -69,7 +69,7 @@ func TestPostgresSteeringClientHandOffReplaysAndWaitsForTheEnd(t *testing.T) {
 	}
 	// Another participant's hand-off does not take the author's rows.
 	stranger := target
-	stranger.ActorUserID = 12
+	stranger.ActorUserID = objectids.UserIDFromTestNumber(12)
 	if taken, err := repository.HandOffSteering(t.Context(), agentexecutionapp.SteeringHandOffRequest{SteeringTarget: stranger, IdempotencyKey: "h-3", QuestionID: uuid.NewString()}); err != nil || len(taken) != 0 {
 		t.Fatalf("stranger took %+v", taken)
 	}
@@ -101,7 +101,7 @@ func TestPostgresSteeringServerHandOffStartsRetriesAndDrops(t *testing.T) {
 		t.Fatalf("taken=%+v err=%v", taken, err)
 	}
 	handOff := taken[0]
-	if handOff.ProjectID != objectids.ProjectIDFromTestNumber(1) || handOff.AuthorUserID != 11 || handOff.ResponseMessageID != response ||
+	if handOff.ProjectID != objectids.ProjectIDFromTestNumber(1) || handOff.AuthorUserID != objectids.UserIDFromTestNumber(11) || handOff.ResponseMessageID != response ||
 		handOff.ConversationUUID == "" || handOff.ParticipantID <= 0 || handOff.Adhoc || handOff.QuestionID == "" ||
 		len(handOff.Texts) != 2 || handOff.Texts[0] != "use the staging branch" || len(handOff.SteeringIDs) != 2 {
 		t.Fatalf("handOff=%+v", handOff)

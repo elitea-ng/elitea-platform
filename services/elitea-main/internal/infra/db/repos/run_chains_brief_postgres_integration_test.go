@@ -25,7 +25,7 @@ const briefGrantID = "4c1d2e3f-5a6b-4c7d-8e9f-0a1b2c3d4e5f"
 // startBriefChain starts a desktop chain whose grant asks for a goal check,
 // and answers its root.
 func startBriefChain(t *testing.T, pool *pgxpool.Pool, service *localturn.Service, conversation string,
-	user int64, question, root, kind string,
+	user objectids.UserID, question, root, kind string,
 ) localturn.StartOutcome {
 	t.Helper()
 	outcome, err := service.Start(t.Context(), localturn.StartRequest{
@@ -45,7 +45,7 @@ func startBriefChain(t *testing.T, pool *pgxpool.Pool, service *localturn.Servic
 func TestPostgresRunBriefFrozenAndChecksOnce(t *testing.T) {
 	pool := newMigratedPostgresIntegrationPool(t)
 	ctx := t.Context()
-	const user int64 = 4701
+	var user = objectids.UserIDFromTestNumber(4701)
 	conversation := seedLocalTurnConversation(t, pool, user)
 	service := newUnattendedLocalTurnService(t, pool, "b1")
 	repo := NewRunChainsRepository(pool)
@@ -120,7 +120,7 @@ func TestPostgresRunBriefFrozenAndChecksOnce(t *testing.T) {
 func TestPostgresRunBriefCallsCountAgainstTheChainSpend(t *testing.T) {
 	pool := newMigratedPostgresIntegrationPool(t)
 	ctx := t.Context()
-	const user int64 = 4702
+	var user = objectids.UserIDFromTestNumber(4702)
 	conversation := seedLocalTurnConversation(t, pool, user)
 	service := newUnattendedLocalTurnService(t, pool, "b2")
 	root := startBriefChain(t, pool, service, conversation, user, "41111111-2222-4333-8444-555555555551", "", "").
@@ -151,7 +151,7 @@ VALUES (now(), '00000000-0000-0000-0000-000000000001', $3, '/tools', 'POST', 200
 
 func TestPostgresRunBriefStateFollowsTheGrant(t *testing.T) {
 	pool := newMigratedPostgresIntegrationPool(t)
-	const user int64 = 4703
+	var user = objectids.UserIDFromTestNumber(4703)
 	conversation := seedLocalTurnConversation(t, pool, user)
 	service := newUnattendedLocalTurnService(t, pool, "b3")
 	outcome, err := service.Start(t.Context(), localturn.StartRequest{
@@ -174,7 +174,7 @@ func TestPostgresRunBriefStateFollowsTheGrant(t *testing.T) {
 func TestPostgresRunBriefReplayedAdmissionKeepsTheSettledMeta(t *testing.T) {
 	pool := newMigratedPostgresIntegrationPool(t)
 	ctx := t.Context()
-	const user int64 = 4704
+	var user = objectids.UserIDFromTestNumber(4704)
 	conversation := seedLocalTurnConversation(t, pool, user)
 	var response string
 	if err := pool.QueryRow(ctx, tq(`
@@ -236,7 +236,7 @@ SELECT COALESCE(meta->'run_brief'->>'state', '') FROM p_000000000000000000000000
 func TestPostgresRunBriefTranscriptCarriesRedactedToolArguments(t *testing.T) {
 	pool := newMigratedPostgresIntegrationPool(t)
 	ctx := t.Context()
-	const user int64 = 4705
+	var user = objectids.UserIDFromTestNumber(4705)
 	const root = "cccccccccccccccccccccccccccccccc"
 	conversation := seedLocalTurnConversation(t, pool, user)
 	exec := func(query string, args ...any) {
