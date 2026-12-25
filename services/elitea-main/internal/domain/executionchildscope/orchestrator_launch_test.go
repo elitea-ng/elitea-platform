@@ -111,18 +111,18 @@ func TestOrchestratorLaunchWireRoundTripAndStrictValidation(t *testing.T) {
 
 	// Invalid orchestrator_launch mutations fail closed.
 	badCases := map[string]func(*OriginalFamily){
-		"missing delegated_launch":   func(f *OriginalFamily) { f.DelegatedLaunch = nil },
-		"bad launch_id":              func(f *OriginalFamily) { f.DelegatedLaunch.LaunchID = "not-hex" },
-		"bad digest_sha256":          func(f *OriginalFamily) { f.DelegatedLaunch.DigestSHA256 = strings.Repeat("Z", 64) },
-		"nonzero lineage wire":       func(f *OriginalFamily) { f.OriginalLineageWireB64 = "YQ==" },
-		"ordinal zero":               func(f *OriginalFamily) { f.Ordinal = 0 },
-		"ordinal above 64":           func(f *OriginalFamily) { f.Ordinal = 65 },
-		"owned_node_id forbidden":    func(f *OriginalFamily) { f.OwnedNodeID = "worker" },
-		"config_sha256 forbidden":    func(f *OriginalFamily) { f.ConfigSHA256 = Digest([]byte("cfg")) },
-		"worker_sha256 forbidden":    func(f *OriginalFamily) { f.WorkerSHA256 = Digest([]byte("w")) },
-		"source_sha256 forbidden":    func(f *OriginalFamily) { f.SourceSHA256 = Digest([]byte("s")) },
-		"branches_sha256 forbidden":  func(f *OriginalFamily) { f.BranchesSHA256 = Digest([]byte("b")) },
-		"child thread exceeds 1024":  func(f *OriginalFamily) { f.ChildThreadID = strings.Repeat("a", 1025) },
+		"missing delegated_launch":  func(f *OriginalFamily) { f.DelegatedLaunch = nil },
+		"bad launch_id":             func(f *OriginalFamily) { f.DelegatedLaunch.LaunchID = "not-hex" },
+		"bad digest_sha256":         func(f *OriginalFamily) { f.DelegatedLaunch.DigestSHA256 = strings.Repeat("Z", 64) },
+		"nonzero lineage wire":      func(f *OriginalFamily) { f.OriginalLineageWireB64 = "YQ==" },
+		"ordinal zero":              func(f *OriginalFamily) { f.Ordinal = 0 },
+		"ordinal above 64":          func(f *OriginalFamily) { f.Ordinal = 65 },
+		"owned_node_id forbidden":   func(f *OriginalFamily) { f.OwnedNodeID = "worker" },
+		"config_sha256 forbidden":   func(f *OriginalFamily) { f.ConfigSHA256 = Digest([]byte("cfg")) },
+		"worker_sha256 forbidden":   func(f *OriginalFamily) { f.WorkerSHA256 = Digest([]byte("w")) },
+		"source_sha256 forbidden":   func(f *OriginalFamily) { f.SourceSHA256 = Digest([]byte("s")) },
+		"branches_sha256 forbidden": func(f *OriginalFamily) { f.BranchesSHA256 = Digest([]byte("b")) },
+		"child thread exceeds 1024": func(f *OriginalFamily) { f.ChildThreadID = strings.Repeat("a", 1025) },
 	}
 	for name, mutate := range badCases {
 		t.Run(name, func(t *testing.T) {

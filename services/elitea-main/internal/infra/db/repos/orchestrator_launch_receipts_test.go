@@ -44,12 +44,12 @@ type fakeLaunchDB struct {
 	grants      []fakeGrantRow
 	grantsErr   error
 	receipts    map[string]*delegatedLaunchReceipt
-	defs       map[string][]byte
-	sources    map[string][]byte
-	sourcesDef map[string][]byte
-	scopes     map[string][]byte
-	scopeDefs  map[string][]byte
-	insertedSc int
+	defs        map[string][]byte
+	sources     map[string][]byte
+	sourcesDef  map[string][]byte
+	scopes      map[string][]byte
+	scopeDefs   map[string][]byte
+	insertedSc  int
 }
 
 type fakeLaunchApp struct {
