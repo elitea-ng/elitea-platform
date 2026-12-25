@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { ProjectResolver } from "../src/projects.ts";
 import { NIL_OBJECT_ID } from "../src/ids.ts";
-import { PROJECT, OTHER_PROJECT, THIRD_PROJECT, FOURTH_PROJECT } from "./support/ids.ts";
+import { PROJECT, OTHER_PROJECT, THIRD_PROJECT, FOURTH_PROJECT, USER } from "./support/ids.ts";
 
 const LIST = `/projects/project/default/${NIL_OBJECT_ID}`;
 
@@ -31,7 +31,7 @@ test("resolve: a personal project is preferred over the first non-suspended", as
   const dir = await tempDir();
   try {
     const client = makeClient({
-      "/social/author": { status: 200, body: { id: "42", personal_project_id: PROJECT } },
+      "/social/author": { status: 200, body: { id: USER, personal_project_id: PROJECT } },
       [LIST]: { status: 200, body: [
         { id: OTHER_PROJECT, name: "Home", suspended: false },
         { id: PROJECT, name: "Personal", suspended: false },
@@ -52,12 +52,12 @@ test("resolve: selection persisted wins over the personal default", async () => 
   await mkdir(dir, { recursive: true });
   await writeFile(join(dir, "projects.json"), JSON.stringify({
     origin: "https://elitea.example.com",
-    userId: "42",
+    userId: USER,
     selectedProjectId: THIRD_PROJECT,
   }));
   try {
     const client = makeClient({
-      "/social/author": { status: 200, body: { id: "42", personal_project_id: PROJECT } },
+      "/social/author": { status: 200, body: { id: USER, personal_project_id: PROJECT } },
       [LIST]: { status: 200, body: [
         { id: THIRD_PROJECT, name: "Work", suspended: false },
         { id: PROJECT, name: "Personal", suspended: false },
@@ -77,12 +77,12 @@ test("resolve: a suspended selection falls back to the personal project", async 
   await mkdir(dir, { recursive: true });
   await writeFile(join(dir, "projects.json"), JSON.stringify({
     origin: "https://elitea.example.com",
-    userId: "42",
+    userId: USER,
     selectedProjectId: THIRD_PROJECT,
   }));
   try {
     const client = makeClient({
-      "/social/author": { status: 200, body: { id: "42", personal_project_id: PROJECT } },
+      "/social/author": { status: 200, body: { id: USER, personal_project_id: PROJECT } },
       [LIST]: { status: 200, body: [
         { id: THIRD_PROJECT, name: "Work", suspended: true },
         { id: PROJECT, name: "Personal", suspended: false },
@@ -100,7 +100,7 @@ test("resolve: no project is returned when every project is suspended", async ()
   const dir = await tempDir();
   try {
     const client = makeClient({
-      "/social/author": { status: 200, body: { id: "42", personal_project_id: PROJECT } },
+      "/social/author": { status: 200, body: { id: USER, personal_project_id: PROJECT } },
       [LIST]: { status: 200, body: [
         { id: OTHER_PROJECT, name: "Home", suspended: true },
         { id: PROJECT, name: "Personal", suspended: true },
@@ -118,7 +118,7 @@ test("switch: persists the selection and returns the match", async () => {
   const dir = await tempDir();
   try {
     const client = makeClient({
-      "/social/author": { status: 200, body: { id: "42", personal_project_id: PROJECT } },
+      "/social/author": { status: 200, body: { id: USER, personal_project_id: PROJECT } },
       [LIST]: { status: 200, body: [
         { id: THIRD_PROJECT, name: "Work", suspended: false },
         { id: PROJECT, name: "Personal", suspended: false },
@@ -138,7 +138,7 @@ test("switch: an unknown id returns null", async () => {
   const dir = await tempDir();
   try {
     const client = makeClient({
-      "/social/author": { status: 200, body: { id: "42", personal_project_id: PROJECT } },
+      "/social/author": { status: 200, body: { id: USER, personal_project_id: PROJECT } },
       [LIST]: { status: 200, body: [
         { id: THIRD_PROJECT, name: "Work", suspended: false },
       ] },
@@ -155,7 +155,7 @@ test("resolve: a saved choice that is an old number is not replaced by another p
   await writeFile(join(dir, "projects.json"), JSON.stringify({ origin: "https://elitea.example.com", userId: "42", selectedProjectId: 5 }));
   try {
     const client = makeClient({
-      "/social/author": { status: 200, body: { id: "42", personal_project_id: PROJECT } },
+      "/social/author": { status: 200, body: { id: USER, personal_project_id: PROJECT } },
       [LIST]: { status: 200, body: [{ id: PROJECT, name: "Personal", suspended: false }] },
     });
     const resolver = new ProjectResolver(() => client, dir, "https://elitea.example.com", { chooseAgain: "Say which one." });
@@ -173,7 +173,7 @@ test("resolve: a saved choice of another deployment or person is ignored, also w
   await writeFile(join(dir, "projects.json"), JSON.stringify({ origin: "https://other.example.com", userId: "42", selectedProjectId: 5 }));
   try {
     const client = makeClient({
-      "/social/author": { status: 200, body: { id: "42", personal_project_id: PROJECT } },
+      "/social/author": { status: 200, body: { id: USER, personal_project_id: PROJECT } },
       [LIST]: { status: 200, body: [{ id: PROJECT, name: "Personal", suspended: false }] },
     });
     const resolver = new ProjectResolver(() => client, dir, "https://elitea.example.com");
@@ -187,7 +187,7 @@ test("resolve: a project or a personal project that is an old number is not an i
   const dir = await tempDir();
   try {
     const client = makeClient({
-      "/social/author": { status: 200, body: { id: "42", personal_project_id: "7" } },
+      "/social/author": { status: 200, body: { id: USER, personal_project_id: "7" } },
       [LIST]: { status: 200, body: [{ id: 7, name: "Old", suspended: false }, { id: "8", name: "Old text", suspended: false }, { id: PROJECT.toUpperCase(), name: "Upper", suspended: false }] },
     });
     const resolver = new ProjectResolver(() => client, dir, "https://elitea.example.com", { retryDelayMs: 1 });

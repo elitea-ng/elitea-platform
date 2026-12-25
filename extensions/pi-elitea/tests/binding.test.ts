@@ -8,7 +8,7 @@ import { registerTools } from "../src/tools.ts";
 import { startElitea, PROJECT, type FakeElitea } from "./support/elitea.ts";
 import { makePi, until, withAgentDir, type FakePi } from "./support/pi.ts";
 import { json } from "./support/stub.ts";
-import { FOURTH_PROJECT, PROJECT_LIST, THIRD_PROJECT } from "./support/ids.ts";
+import { FOURTH_PROJECT, PROJECT_LIST, THIRD_PROJECT, USER } from "./support/ids.ts";
 
 const TEAM = THIRD_PROJECT;
 const SUSPENDED = FOURTH_PROJECT;
@@ -69,7 +69,7 @@ async function scene(options: { trusted?: boolean; flags?: Record<string, string
   const elitea = await startElitea();
   const rows = [
     { id: PROJECT, name: "Personal", suspended: false }, { id: TEAM, name: "Team", suspended: false }, { id: SUSPENDED, name: "Old", suspended: true },
-  ].map((p) => ({ ...p, owner_id: 42, plugins: [], keycloak_groups: {}, create_success: true, groups: [] }));
+  ].map((p) => ({ ...p, owner_id: USER, plugins: [], keycloak_groups: {}, create_success: true, groups: [] }));
   elitea.intercept = (req, res) => (req.url === `/api/v2${PROJECT_LIST}` ? (json(res, 200, rows), true) : false);
   try {
     await withAgentDir(elitea.origin, async (dir) => {
@@ -97,13 +97,13 @@ test("layers: the flag wins over the binding, the binding over the saved choice,
   await scene({}, async ({ h, elitea, cwd, dir }) => {
     await mkdir(dir, { recursive: true });
     await mkdir(join(dir, "extensions", "pi-elitea"), { recursive: true });
-    await writeFile(join(dir, "extensions", "pi-elitea", "projects.json"), JSON.stringify({ origin: elitea.origin, userId: "42", selectedProjectId: SUSPENDED }));
+    await writeFile(join(dir, "extensions", "pi-elitea", "projects.json"), JSON.stringify({ origin: elitea.origin, userId: USER, selectedProjectId: SUSPENDED }));
     await list(h);
     assert.equal(lastProject(elitea), PROJECT, "a suspended saved choice is not used");
   });
   await scene({}, async ({ h, elitea, cwd, dir }) => {
     await mkdir(join(dir, "extensions", "pi-elitea"), { recursive: true });
-    await writeFile(join(dir, "extensions", "pi-elitea", "projects.json"), JSON.stringify({ origin: elitea.origin, userId: "42", selectedProjectId: PROJECT }));
+    await writeFile(join(dir, "extensions", "pi-elitea", "projects.json"), JSON.stringify({ origin: elitea.origin, userId: USER, selectedProjectId: PROJECT }));
     await bind(cwd, { version: 1, project_id: TEAM });
     await list(h);
     assert.equal(lastProject(elitea), TEAM);

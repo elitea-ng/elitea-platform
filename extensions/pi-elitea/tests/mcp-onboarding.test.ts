@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { until } from "./support/pi.ts";
 import { registerTools } from "../src/tools.ts";
-import { PROJECT, OTHER_PROJECT, THIRD_PROJECT, PROJECT_LIST } from "./support/ids.ts";
+import { PROJECT, OTHER_PROJECT, THIRD_PROJECT, PROJECT_LIST, USER } from "./support/ids.ts";
 
 function makePi() {
   const servers: Array<{ name: string; config: Record<string, unknown> }> = [];
@@ -61,7 +61,7 @@ test("session_start registers the project-scoped elitea MCP server", async () =>
   globalThis.fetch = async (url: unknown) => {
     const u = String(url);
     if (u.endsWith("/social/author")) {
-      return new Response(JSON.stringify({ id: "42", personal_project_id: PROJECT }), { status: 200 });
+      return new Response(JSON.stringify({ id: USER, personal_project_id: PROJECT }), { status: 200 });
     }
     if (u.endsWith(PROJECT_LIST)) {
       return new Response(JSON.stringify([
@@ -133,7 +133,7 @@ test("the switch command re-registers the MCP server with the new project URL", 
   globalThis.fetch = async (url: unknown) => {
     const u = String(url);
     if (u.endsWith("/social/author")) {
-      return new Response(JSON.stringify({ id: "42", personal_project_id: PROJECT }), { status: 200 });
+      return new Response(JSON.stringify({ id: USER, personal_project_id: PROJECT }), { status: 200 });
     }
     if (u.endsWith(PROJECT_LIST)) {
       return new Response(JSON.stringify([

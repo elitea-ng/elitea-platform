@@ -9,6 +9,7 @@ pull request otherwise). `whats-new.json` is the short, user-facing list and is 
 - The version number is 2.0.0 because a server of client contract 2.0 refuses an older version of this extension. Nothing else about the version line changes.
 - Projects, agents, chats, skills and toolkits are now named by their GUID, as the new Elitea release does. `elitea_ask`, `elitea_run`, `elitea_get_agent`, `elitea_get_pipeline`, `/elitea-ask`, `/elitea-chats`, `/elitea-project` and `--elitea-project` take the GUID that the tools and the web app show.
 - The old numbers are no longer accepted. A project named by an old number (the `--elitea-project` flag, `.elitea/project.json` or a choice saved by an older version) is refused with a message that says how to choose the project again, and no other project is used in its place. Background runs saved with an old project number are dropped, and the skills cache of a project is written again on the next `/elitea-skill sync`.
+- People and the participants of a chat have GUIDs too. A chat that an older version remembered for a session is not continued: the next question starts a new one, and `/elitea-chats` still finds the old one.
 
 ## 0.4.6 - 2026-12-23
 

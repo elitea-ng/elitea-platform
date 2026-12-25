@@ -9,6 +9,7 @@ for this package, fails the pull request otherwise).
 - The version number is 2.0.0 because a server of client contract 2.0 refuses an older command line with "upgrade required". It is a plain release number now; `npm install -g @elitea-ng/cli@latest` installs it.
 - Projects and agents are now named by their GUID, as the new Elitea release does. `--project`, `.elitea/project.json` and the agent of `elitea ask` take the GUID shown on the page of the project or the agent in the web app.
 - The old numbers are no longer accepted. A project named by an old number (the `--project` flag, `.elitea/project.json` or a choice saved by an older version) is refused with a message that says how to choose the project again. The command never uses another project in its place.
+- `elitea whoami` shows your own id as a GUID, in the text and in `--json`.
 
 ## 0.2.0-beta.3 - 2026-12-23
 
