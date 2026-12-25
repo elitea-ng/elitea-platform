@@ -2,7 +2,9 @@ package upgrade
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"log/slog"
 	"strings"
 	"time"
 )
@@ -133,24 +135,59 @@ func (o *Orchestrator) announce(ctx context.Context, err error) {
 	if err == nil || ExitCode(err) == ExitOK || ExitCode(err) == ExitUsage {
 		return
 	}
-	// After a signal the context is gone, and this is when the note matters.
+	// After a signal the context is gone, and the note is still written.
+	stopped := ctx.Err() != nil
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
 	defer cancel()
 	run, perr := o.d.Store.Peek(ctx)
 	if perr != nil || run == nil {
 		return
 	}
+	if run.State == StateActive && handedOver(stopped, err) {
+		o.write(ctx, slog.LevelWarn, "this instance of the upgrade has stopped; another one goes on", *run, HandoverNote(*run, o.d.Hints))
+		return
+	}
 	o.say(ctx, *run)
 }
 
-// say writes the note of a run to the output and the log, and to the sink.
+// handedOver says that this instance ended and the run did not: it was told to
+// stop (the Job starts another one, which resumes), or another instance holds
+// the run. Nobody has to act, and a way back would disturb the next instance.
+func handedOver(stopped bool, err error) bool {
+	return stopped || errors.Is(err, ErrInterrupted) || errors.Is(err, ErrLockLost) ||
+		errors.Is(err, ErrStaleEpoch) || errors.Is(err, ErrBusy)
+}
+
+// HandoverNote is the note of an instance that ended while the run goes on. It
+// asks for patience first, and it never names a way back. When nothing comes, the
+// watchdog finds the run and says what to type (StopNote).
+func HandoverNote(run Run, h Hints) string {
+	var b strings.Builder
+	b.WriteString("THIS INSTANCE OF THE UPGRADE HAS STOPPED. THE UPGRADE ITSELF IS NOT LOST: the next instance goes on from here.\n")
+	if h.kubernetes() {
+		b.WriteString("There is nothing to do now: Kubernetes starts the next instance. Look at the pods of the upgrade job.\n")
+		b.WriteString("When no pod of the job runs any more: " + h.again() + ".\n")
+	} else {
+		b.WriteString("When no other instance runs: " + h.again() + ".\n")
+	}
+	if !run.Phase.AfterSwap() {
+		b.WriteString("When nothing goes on, the watchdog puts the platform back in the old state within about 15 minutes.\n")
+	}
+	return b.String()
+}
+
+// say writes where a run that stopped stands.
 func (o *Orchestrator) say(ctx context.Context, run Run) {
-	note := StopNote(run, o.d.Hints)
+	o.write(ctx, slog.LevelError, "the upgrade has stopped and needs a person", run, StopNote(run, o.d.Hints))
+}
+
+// write puts a note in the output and the log, and gives it to the sink.
+func (o *Orchestrator) write(ctx context.Context, level slog.Level, message string, run Run, note string) {
 	if note == "" {
 		return
 	}
 	_, _ = fmt.Fprintln(o.d.Out, "\n"+strings.TrimRight(note, "\n"))
-	o.d.Log.ErrorContext(ctx, "the upgrade has stopped and needs a person", "run", run.ID, "state", string(run.State), "phase", string(run.Phase),
+	o.d.Log.Log(ctx, level, message, "run", run.ID, "state", string(run.State), "phase", string(run.Phase),
 		"operator", strings.TrimRight(note, "\n"))
 	if o.d.Notice != nil {
 		o.d.Notice(note)

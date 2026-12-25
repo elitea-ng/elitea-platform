@@ -1,6 +1,7 @@
 package upgrade_test
 
 import (
+	"context"
 	"errors"
 	"strings"
 	"testing"
@@ -122,4 +123,55 @@ func TestTheWatchdogSaysThatItPutThePlatformBack(t *testing.T) {
 	require.False(t, wasKilled)
 	require.NoError(t, err)
 	require.Contains(t, h.out.String(), "BACK IN THE OLD STATE")
+}
+
+// A Job that is told to stop is followed by another one, which resumes. The one
+// that stops must not send a person to a rollback: that would disturb the next.
+func TestAnInstanceToldToStopDoesNotAskForAPerson(t *testing.T) {
+	h := newHarness(t)
+	var sunk []string
+	h.mutate = func(d *upgrade.Deps) {
+		d.Hints = helmHints()
+		d.Notice = func(s string) { sunk = append(sunk, s) }
+	}
+	ctx, cancel := context.WithCancel(ctxT(t))
+	defer cancel()
+	h.w.OnCall = func(call string) {
+		if call == "Converter.Convert:copy" {
+			cancel()
+		}
+	}
+	require.ErrorIs(t, h.orch().Upgrade(ctx), upgrade.ErrInterrupted)
+	out := h.out.String()
+	require.Contains(t, out, "THE UPGRADE ITSELF IS NOT LOST")
+	require.Contains(t, out, "nothing to do now")
+	require.NotContains(t, out, "THE UPGRADE HAS STOPPED")
+	require.NotContains(t, out, "helm rollback")
+	require.Len(t, sunk, 1)
+	require.NotContains(t, sunk[0], "helm rollback")
+}
+
+func TestAnInstanceThatFindsAnotherAtWorkDoesNotAskForAPerson(t *testing.T) {
+	h := newHarness(t)
+	h.mutate = func(d *upgrade.Deps) { d.Hints = helmHints() }
+	stuckInTheWindow(t, h)
+	holder, err := h.store.Acquire(ctxT(t), 0)
+	require.NoError(t, err)
+	defer func() { _ = holder.Release(context.Background()) }()
+	h.out.Reset()
+	require.ErrorIs(t, h.upgrade(), upgrade.ErrBusy)
+	require.NotContains(t, h.out.String(), "THE UPGRADE HAS STOPPED")
+	require.NotContains(t, h.out.String(), "helm rollback")
+}
+
+func TestTheNoteOfAnInstanceThatStoppedAfterTheSwapNamesNoWayBack(t *testing.T) {
+	run := upgrade.Run{State: upgrade.StateActive, Phase: upgrade.PhaseSwapped}
+	for _, hints := range []upgrade.Hints{helmHints(), {Compose: true}, {Native: true}, {}} {
+		note := upgrade.HandoverNote(run, hints)
+		require.Contains(t, note, "the next instance goes on")
+		require.NotContains(t, note, "rollback")
+		require.NotContains(t, note, "old state")
+	}
+	run.Phase = upgrade.PhaseWork
+	require.Contains(t, upgrade.HandoverNote(run, helmHints()), "the watchdog puts the platform back")
 }
