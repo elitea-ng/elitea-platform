@@ -1627,7 +1627,7 @@ func (h *Handler) Update(w http.ResponseWriter, r *http.Request) {
 	}
 	var item map[string]any
 	var err error
-	if len(secretMutations) > 0 {
+	if len(secretMutations) > 0 || h.purgesOnUpdate(body) {
 		item, err = h.updateToolkitWithSecrets(
 			r.Context(), projectID, toolkitID, body, secretMutations)
 	} else {
@@ -1796,9 +1796,15 @@ func (h *Handler) Delete(w http.ResponseWriter, r *http.Request) {
 	projectID := chi.URLParam(r, "projectID")
 	toolkitID := toolkitKey(chi.URLParam(r, "toolkitID"))
 	var err error
-	if h.toolkitCleanup != nil {
+	purging, canPurge := h.repo.(purgingToolkitRepository)
+	switch purger := h.hiddenSecretPurger(); {
+	case canPurge && purger != nil:
+		// The hidden secrets the row referenced go with it unless something
+		// else still references them (#4102).
+		err = purging.DeleteToolkitPurging(r.Context(), projectID, toolkitID, h.toolkitCleanup, purger)
+	case h.toolkitCleanup != nil:
 		err = h.repo.DeleteToolkitRowFirst(r.Context(), projectID, toolkitID, h.toolkitCleanup)
-	} else {
+	default:
 		err = h.repo.DeleteToolkit(r.Context(), projectID, toolkitID)
 	}
 	if err != nil {

@@ -502,8 +502,8 @@ func (h *interruptHarness) pauseRootResponse(responseID string) rootPauseOutcome
 		Scan(&groupID); err != nil {
 		h.t.Fatal(err)
 	}
-	if outcome == rootPauseFailed {
-		if err := finalizeUnattendedApprovalFailure(h.t.Context(), executor, groupID, "thread-1", []byte("[]"), nil); err != nil {
+	if outcome.ended() {
+		if err := finalizeUnattendedApprovalFailure(h.t.Context(), executor, groupID, "thread-1", []byte("[]"), nil, outcome.failureMessage()); err != nil {
 			h.t.Fatal(err)
 		}
 	} else if _, err := tx.Exec(h.t.Context(), `

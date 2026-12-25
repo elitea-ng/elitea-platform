@@ -2667,6 +2667,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "elitea-graph-extract"
+version = "0.1.0"
+dependencies = [
+ "jsonrepair",
+ "serde",
+ "serde_json",
+ "sha2 0.11.3",
+]
+
+[[package]]
 name = "elitea-graph-search-test"
 version = "0.1.0"
 dependencies = [
@@ -5749,6 +5759,18 @@ dependencies = [
  "cfg-if",
  "futures-util",
  "wasm-bindgen",
+]
+
+[[package]]
+name = "jsonrepair"
+version = "0.1.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "fbd084aab201d699b6da54bc10fbedf1ab92c984eeb306d40546fa675184ec06"
+dependencies = [
+ "memchr",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
 ]
 
 [[package]]

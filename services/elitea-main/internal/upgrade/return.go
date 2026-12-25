@@ -107,6 +107,12 @@ func (r *runner) doReturn(cause error) error {
 // Return is "upgrade return": the way back for a run that is stuck before the
 // swap. A SyncFail hook of Argo CD and an operator call it.
 func (o *Orchestrator) Return(ctx context.Context) error {
+	err := o.returnRun(ctx)
+	o.announce(ctx, err)
+	return err
+}
+
+func (o *Orchestrator) returnRun(ctx context.Context) error {
 	if err := o.require(returnParts...); err != nil {
 		return exit(ExitFailed, err)
 	}

@@ -51,27 +51,35 @@ func (h *Handler) webhookForRoute(
 // so the answer can say that it stopped there.
 const webhookListLimit = 500
 
+// webhookFilter says whose webhooks a list holds. A zero Owner is every owner
+// (a holder of ManagePermission). WithPending adds the webhooks that wait for
+// the owner to accept, which a member sees beside their own.
+type webhookFilter struct {
+	Owner       objectids.UserID
+	WithPending bool
+}
+
 // listWebhooks reads the webhooks of a project, newest first, at most
 // webhookListLimit of them; the second result is true when there were more.
 // A zero `versionID` means every version, a zero `ownerID` every owner.
 func (h *Handler) listWebhooks(
-	ctx context.Context, schema string, versionID objectids.ApplicationVersionID, ownerID objectids.UserID, includeRevoked bool,
+	ctx context.Context, schema string, versionID objectids.ApplicationVersionID, filter webhookFilter, includeRevoked bool,
 ) ([]webhookRow, bool, error) {
 	var versionFilter any
 	if versionID.Valid() {
 		versionFilter = versionID
 	}
 	var ownerFilter any
-	if ownerID.Valid() {
-		ownerFilter = ownerID
+	if filter.Owner.Valid() {
+		ownerFilter = filter.Owner
 	}
 	rows, err := h.pool.Query(ctx, fmt.Sprintf(`
 SELECT %s FROM %s.inbound_webhooks
  WHERE ($1::uuid IS NULL OR version_id = $1::uuid)
-   AND ($2::uuid IS NULL OR owner_id = $2::uuid)
+   AND ($2::uuid IS NULL OR owner_id = $2::uuid OR ($4 AND pending_owner_id = $2::uuid))
    AND ($3 OR state <> 'revoked')
  ORDER BY created_at DESC, id DESC
- LIMIT %d`, webhookColumns, schema, webhookListLimit+1), versionFilter, ownerFilter, includeRevoked)
+ LIMIT %d`, webhookColumns, schema, webhookListLimit+1), versionFilter, ownerFilter, includeRevoked, filter.WithPending)
 	if err != nil {
 		if undefinedSchemaOrTable(err) {
 			return nil, false, nil
@@ -103,6 +111,7 @@ type webhookChanges struct {
 	EventFilter            *[]string // a non-nil pointer to nil is "every event"
 	AllowVariableOverrides *bool
 	OnApprovalRequired     platformconfig.OnApprovalRequired
+	Limits                 limitChanges
 }
 
 // changeWebhook writes the changes of a webhook that is not revoked.
@@ -120,11 +129,17 @@ UPDATE %s.inbound_webhooks
        description = COALESCE($3, description),
        event_filter = CASE WHEN $4 THEN $5::text[] ELSE event_filter END,
        allow_variable_overrides = COALESCE($6, allow_variable_overrides),
-       on_approval_required = COALESCE(NULLIF($7, ''), on_approval_required)
+       on_approval_required = COALESCE(NULLIF($7, ''), on_approval_required),
+       max_in_flight = CASE WHEN $8 THEN $9 ELSE max_in_flight END,
+       max_per_window = CASE WHEN $10 THEN $11 ELSE max_per_window END,
+       max_waiting_approval = CASE WHEN $12 THEN $13 ELSE max_waiting_approval END
  WHERE id = $1::uuid AND state <> 'revoked'
 RETURNING %s`, schema, webhookColumns),
 		id.String(), changes.Name, changes.Description, eventsNamed, events,
-		changes.AllowVariableOverrides, string(changes.OnApprovalRequired)))
+		changes.AllowVariableOverrides, string(changes.OnApprovalRequired),
+		changes.Limits.InFlight.Named, changes.Limits.InFlight.Value,
+		changes.Limits.PerWindow.Named, changes.Limits.PerWindow.Value,
+		changes.Limits.WaitingApproval.Named, changes.Limits.WaitingApproval.Value))
 	return h.afterGuardedWrite(ctx, schema, id, hook, err)
 }
 

@@ -764,7 +764,7 @@ func persistCurrentAgentTerminal(ctx context.Context, tx sqlExecutor, expected o
 		if err != nil {
 			return err
 		}
-		if staticApproval == rootPauseFailed {
+		if staticApproval.ended() {
 			staticProof, staticTools = json.RawMessage("null"), json.RawMessage("null")
 		}
 		if err := writer.DeleteCurrentAgentProvisionalText(
@@ -811,8 +811,8 @@ func persistCurrentAgentTerminal(ctx context.Context, tx sqlExecutor, expected o
 		if err := markPipelineMessage(ctx, tx, messageGroupID, isPipeline); err != nil {
 			return err
 		}
-		if staticApproval == rootPauseFailed {
-			return finalizeStaticApprovalFailure(ctx, tx, messageGroupID)
+		if staticApproval.ended() {
+			return finalizeStaticApprovalFailure(ctx, tx, messageGroupID, staticApproval.failureMessage())
 		}
 		return nil
 	}
@@ -835,12 +835,12 @@ func persistCurrentAgentTerminal(ctx context.Context, tx sqlExecutor, expected o
 		if err != nil {
 			return err
 		}
-		if approval == rootPauseFailed {
+		if approval.ended() {
 			if err := markPipelineMessage(ctx, tx, messageGroupID, isPipeline); err != nil {
 				return err
 			}
 			return finalizeUnattendedApprovalFailure(ctx, tx, messageGroupID, pause.ThreadID, skills,
-				terminal.SkippedCapabilities)
+				terminal.SkippedCapabilities, approval.failureMessage())
 		}
 		rows, err := writer.FinalizeCurrentAgentMixedPause(ctx, sqlcgen.FinalizeCurrentAgentMixedPauseParams{
 			ThreadID: pause.ThreadID, HitlInterrupt: []byte(pause.Interrupt), HitlInterrupts: []byte(pause.Interrupts),
@@ -871,12 +871,12 @@ func persistCurrentAgentTerminal(ctx context.Context, tx sqlExecutor, expected o
 				return err
 			}
 		}
-		if approval == rootPauseFailed {
+		if approval.ended() {
 			if err := markPipelineMessage(ctx, tx, messageGroupID, isPipeline); err != nil {
 				return err
 			}
 			return finalizeUnattendedApprovalFailure(ctx, tx, messageGroupID, pause.ThreadID, invokedSkills,
-				terminal.SkippedCapabilities)
+				terminal.SkippedCapabilities, approval.failureMessage())
 		}
 		rows, err := writer.FinalizeCurrentAgentHITLPause(
 			ctx,

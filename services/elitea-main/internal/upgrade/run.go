@@ -232,6 +232,7 @@ func (r *runner) phaseA() error {
 		wrapStep("inputs", d.Surveyor.CheckInputs(ctx, env)),
 		wrapStep("database probe", d.DB.Probe(ctx, env)),
 		wrapStep("fence probe", d.Fence.Probe(ctx, env)),
+		r.earlyChecks(ctx, env),
 	)
 	if err != nil {
 		end("error")
@@ -261,6 +262,20 @@ func (r *runner) phaseA() error {
 	endSurvey("ok")
 	r.hook(d.Hooks.AfterStep, "survey")
 	return r.record(func(run *Run) { run.Phase = PhaseMaintenance })
+}
+
+// earlyChecks asks the parts that have a check on the environment alone
+// (EarlyChecker) to run it before the window opens.
+func (r *runner) earlyChecks(ctx context.Context, env Env) error {
+	d := r.o.d
+	var errs []error
+	if c, ok := d.Settings.(EarlyChecker); ok {
+		errs = append(errs, wrapStep("settings", c.CheckBeforeWindow(ctx, env)))
+	}
+	if c, ok := d.Converter.(EarlyChecker); ok {
+		errs = append(errs, wrapStep("conversion settings", c.CheckBeforeWindow(ctx, env)))
+	}
+	return errors.Join(errs...)
 }
 
 func wrapStep(name string, err error) error {

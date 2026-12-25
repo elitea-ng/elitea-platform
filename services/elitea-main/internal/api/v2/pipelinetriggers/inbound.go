@@ -453,6 +453,8 @@ func (h *Handler) serveInbound(w http.ResponseWriter, r *http.Request, call inbo
 		TriggerID:     trigger.ID,
 		TriggerKind:   storedTargetKind(trigger),
 		WebhookID:     trigger.WebhookID,
+		// A webhook has its own limits (webhook_limits.go).
+		WebhookOverrides: trigger.Limits,
 		// A webhook keeps its own action at an approval (approvals.go).
 		OnApprovalRequired: trigger.OnApprovalRequired,
 		Authority:          authority,
@@ -556,10 +558,9 @@ func (h *Handler) serveInbound(w http.ResponseWriter, r *http.Request, call inbo
 	case errors.Is(err, ErrRunLimited):
 		// The credential was accepted, so naming the limit is no oracle.
 		record(http.StatusTooManyRequests, projectID, trigger.CreatedBy, trigger.VersionID,
-			"the agent run limit for this trigger is reached")
+			runLimitAuditText(err))
 		w.Header().Set("Retry-After", agentTriggerRetryAfterSeconds)
-		writeError(w, http.StatusTooManyRequests,
-			"this trigger has started too many agent runs recently, or too many are still running; retry later")
+		writeError(w, http.StatusTooManyRequests, runLimitSenderText(err))
 		return
 	case errors.Is(err, ErrInputTooLarge):
 		record(http.StatusBadRequest, projectID, trigger.CreatedBy, trigger.VersionID, "input too large")
@@ -632,7 +633,7 @@ func (h *Handler) serveInbound(w http.ResponseWriter, r *http.Request, call inbo
 		return
 	}
 
-	call.note.ranAs(outcome.ExecutionID)
+	call.note.ranAs(outcome)
 	if isWebhook {
 		if id, ok := parseWebhookID(trigger.WebhookID); ok {
 			h.stampWebhookUse(r.Context(), schema, id, outcome.ExecutionID)
@@ -676,13 +677,18 @@ func admittedNote(inputSource, variablesNote string) string {
 // writeAccepted is the 202 body, for an admitted run and for a repeated
 // delivery answered with the run its first copy admitted.
 func writeAccepted(w http.ResponseWriter, projectID objectids.ProjectID, outcome runOutcome) {
-	writeJSON(w, http.StatusAccepted, map[string]any{
+	body := map[string]any{
 		"execution_id":    outcome.ExecutionID,
 		"conversation_id": outcome.ConversationUUID,
 		"project_id":      projectID,
 		"version_id":      outcome.VersionID,
 		"events_url":      EventsURL(projectID, outcome.ExecutionID),
-	})
+	}
+	// The release the run executes, when it executes one (ADR-0069 decision 8).
+	if outcome.ReleaseID.Valid() {
+		body["release_id"] = outcome.ReleaseID
+	}
+	writeJSON(w, http.StatusAccepted, body)
 }
 
 // EventsURL is the durable event stream for one execution — the same path the

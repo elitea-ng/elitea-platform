@@ -233,3 +233,55 @@ export function useDeleteAdminIdentityProvider(): UseMutationResult<
     onSuccess: () => queryClient.invalidateQueries({ queryKey: adminIdentityProviderKeys.all }),
   });
 }
+
+/**
+ * Which accounts a re-bind moves onto the provider's current issuer (#2624):
+ * the ones bound to a given issuer of this provider (after an issuer change),
+ * the ones with no binding at all, or the ones bound to the environment provider.
+ */
+export type RebindSource =
+  | { readonly kind: 'issuer'; readonly issuer: string }
+  | { readonly kind: 'unbound' }
+  | { readonly kind: 'environment'; readonly issuer: string };
+
+/** What a re-bind reports: how many accounts moved, and onto which issuer. */
+export interface AdminIdentityRebindResult {
+  readonly rebound: number;
+  readonly issuer: string;
+}
+
+/** The server's own names for the source (`from_issuer`, `from_provider_key`, `from_unbound`). */
+function rebindSourceFields(source: RebindSource): Record<string, unknown> {
+  if (source.kind === 'unbound') return { from_unbound: true };
+  if (source.kind === 'environment') return { from_provider_key: '@environment', from_issuer: source.issuer };
+  return { from_issuer: source.issuer };
+}
+
+/** `POST /admin/identity_providers/administration/{key}/rebind`: a super admin's re-bind (critical, with a reason). */
+export function useRebindAdminIdentityProvider(): UseMutationResult<
+  AdminIdentityRebindResult,
+  Error,
+  { readonly key: string; readonly source: RebindSource; readonly reason: AdminReason }
+> {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ key, source, reason }) => {
+      const body = {
+        ...rebindSourceFields(source),
+        ...reasonFields('POST /api/v2/admin/identity_providers/administration/{key}/rebind', reason),
+      };
+      const done = unwrapBody(
+        await eliteaFetch<unknown>(`${providerUrl(key)}/rebind`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(body),
+        }),
+      ) as { rebound?: unknown; issuer?: unknown } | undefined;
+      return {
+        rebound: typeof done?.rebound === 'number' ? done.rebound : 0,
+        issuer: typeof done?.issuer === 'string' ? done.issuer : '',
+      };
+    },
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: adminIdentityProviderKeys.all }),
+  });
+}

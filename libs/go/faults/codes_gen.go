@@ -868,16 +868,28 @@ const (
 	WebhookKindDiffers Code = "webhook.kind_differs"
 	// A new webhook cannot be made with the old trigger route.
 	WebhookLegacyCreateRefused Code = "webhook.legacy_create_refused"
+	// Only a project administrator may do this to a webhook.
+	WebhookManageRequired Code = "webhook.manage_required"
 	// A webhook of this version already has this name.
 	WebhookNameTaken Code = "webhook.name_taken"
+	// The chosen member cannot run this agent or pipeline in this project.
+	WebhookNewOwnerCannotRun Code = "webhook.new_owner_cannot_run"
+	// The webhook has no request to change its owner.
+	WebhookNoOwnerChangePending Code = "webhook.no_owner_change_pending"
 	// Only the owner of a webhook may change it.
 	WebhookNotOwner Code = "webhook.not_owner"
+	// The webhook already waits for a new owner to accept.
+	WebhookOwnerChangePending Code = "webhook.owner_change_pending"
+	// The member is already the owner of the webhook.
+	WebhookOwnerUnchanged Code = "webhook.owner_unchanged"
 	// The webhook is revoked and cannot be changed.
 	WebhookRevoked Code = "webhook.revoked"
 	// A rotation of the secret of this webhook is still running.
 	WebhookRotationInProgress Code = "webhook.rotation_in_progress"
 	// You may not make or change a webhook for this version because you cannot run it.
 	WebhookRunPermissionRequired Code = "webhook.run_permission_required"
+	// The event of the sample is not one the webhook admits.
+	WebhookSampleEventIgnored Code = "webhook.sample_event_ignored"
 	// This webhook needs the new secret from the sender to be sent in the request.
 	WebhookSecretRequired Code = "webhook.secret_required"
 	// The stored secret of this webhook could not be read.

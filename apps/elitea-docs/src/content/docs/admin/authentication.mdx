@@ -88,6 +88,8 @@ The permissions `identity.sso.view` and `identity.sso.settings.manage` can be gi
 
 When your identity provider really moved to a new issuer (a new tenant, a new Keycloak realm, a new ADFS entity ID), a super admin first saves the provider with the new issuer. The save answers with `previous_issuer`, and the Authentication screen shows a warning that the existing accounts are still bound to it. Then the super admin re-binds the accounts of the old issuer to the new one, from the Authentication screen in a browser session. No personal access token can do it: the action says `token: never` since 2026-12-20, so nothing that holds only a token can repair an identity provider. When the identity provider is the thing that is broken and nobody can sign in, use a [sealed break-glass credential](/deployment/break-glass-runbook#sealed-credentials) of the level `super_admin`; a deployment on single sign-on only must hold one before it upgrades.
 
+In the screen, the warning after the save has the button **Re-bind accounts from …** (with the previous issuer). Each provider row also has **Re-bind accounts**, which asks for the accounts to move: those bound to no issuer yet, or those of the environment provider (type the issuer they are bound to now). Both ask for a reason and name the risk before they run, and the screen then says how many accounts moved. A caller who is not a super admin gets "Only a super admin can re-bind accounts to an identity provider."
+
 The request the screen sends, `POST /api/v2/admin/identity_providers/administration/{key}/rebind` with a reason, takes this body:
 
 ```json
