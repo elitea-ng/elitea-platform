@@ -106,8 +106,8 @@ func archivedFilter(s, mode string) string {
 }
 
 // scanConversationRow reads one conversationSelectSQL row into the wire map.
-// With withSync it also returns the row's sync position and uuid.
-func scanConversationRow(rows pgx.Rows, withSync bool) (map[string]any, changesync.Position, *string, error) {
+// With withSync it also returns the row's sync position.
+func scanConversationRow(rows pgx.Rows, withSync bool) (map[string]any, changesync.Position, error) {
 	var id objectids.ConversationID
 	var name string
 	var createdAt, updatedAt time.Time
@@ -123,7 +123,7 @@ func scanConversationRow(rows pgx.Rows, withSync bool) (map[string]any, changesy
 		dest = append(dest, &syncAt)
 	}
 	if err := rows.Scan(dest...); err != nil {
-		return nil, changesync.Position{}, nil, err
+		return nil, changesync.Position{}, err
 	}
 
 	var meta map[string]any
@@ -158,11 +158,7 @@ func scanConversationRow(rows pgx.Rows, withSync bool) (map[string]any, changesy
 		row["archived_by"] = map[string]any{"id": *archivedBy, "name": ""}
 		row["archived_at"] = archivedAt.UTC().Format(time.RFC3339Nano)
 	}
-	var tombstoneUUID *string // a tombstone's uuid; absent when the row has none
-	if conversationUUID != "" {
-		tombstoneUUID = &conversationUUID
-	}
-	return row, changesync.Position{At: syncAt, Chat: id}, tombstoneUUID, nil
+	return row, changesync.Position{At: syncAt, Chat: id}, nil
 }
 
 // annotateArchivers fills `archived_by.name` with the archiver's display
@@ -384,7 +380,7 @@ func loadConversationChanges(ctx context.Context, pool *pgxpool.Pool, q conversa
 	}
 	positions := []changesync.Position{}
 	for rows.Next() {
-		row, position, _, err := scanConversationRow(rows, true)
+		row, position, err := scanConversationRow(rows, true)
 		if err != nil {
 			rows.Close()
 			return ConversationChanges{}, fmt.Errorf("conversations: scan change: %w", err)

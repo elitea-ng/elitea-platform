@@ -700,7 +700,7 @@ func (h *Handler) List(w http.ResponseWriter, r *http.Request) {
 
 	result := []map[string]any{}
 	for rows.Next() {
-		row, _, _, err := scanConversationRow(rows, false)
+		row, _, err := scanConversationRow(rows, false)
 		if err != nil {
 			apierr.Write(w, err)
 			return

@@ -342,7 +342,7 @@ func conversationRow(ctx context.Context, pool *pgxpool.Pool, s, projectID strin
 	defer rows.Close()
 	result := []map[string]any{}
 	for rows.Next() {
-		row, _, _, err := scanConversationRow(rows, false)
+		row, _, err := scanConversationRow(rows, false)
 		if err != nil {
 			return nil, err
 		}
