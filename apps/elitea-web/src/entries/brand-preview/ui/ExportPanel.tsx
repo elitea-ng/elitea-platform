@@ -54,7 +54,7 @@ export function ExportPanel({ pack }: { readonly pack: BrandPack }) {
         </Button>
       </Box>
       {status === '' ? null : (
-        <Typography variant="bodySmall" color="text.secondary" aria-live="polite">
+        <Typography variant="bodySmall" aria-live="polite">
           {status}
         </Typography>
       )}
