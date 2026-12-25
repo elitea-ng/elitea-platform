@@ -38,7 +38,7 @@ func onPolicy(t *testing.T, store *AgentWorkforce, mutate func(*agentworkforce.P
 
 // seedHireProposal writes an open agent proposal by policyProposer with the
 // given tool keys, and `completed` + `failed` spawns of its spec.
-func seedHireProposal(t *testing.T, pool *pgxpool.Pool, n int, tools []string, completed, failed int) int64 {
+func seedHireProposal(t *testing.T, pool *pgxpool.Pool, n int, tools []string, completed, failed int) objectids.ObjectID {
 	t.Helper()
 	digest := fmt.Sprintf("%064x", 0x1617000+n)
 	toolJSON := "["
@@ -51,7 +51,7 @@ func seedHireProposal(t *testing.T, pool *pgxpool.Pool, n int, tools []string, c
 	toolJSON += "]"
 	draft := fmt.Sprintf(`{"name":"Hired %d","description":"Reads code.","instructions":"Read and summarise.","risk_tier":"low","avatar":"default:fox",
 "soul":{"schema":"elitea.soul/v1","display_name":"Ada","body":"Calm."},"tools":%s}`, n, toolJSON)
-	var id int64
+	var id objectids.ObjectID
 	if err := pool.QueryRow(context.Background(), `
 INSERT INTO elitea_lifecycle.agent_proposals
     (project_id, proposer_application_id, proposed_for_user_id, execution_id, ephemeral_agent_id, spec_digest, rationale, draft)
@@ -193,11 +193,11 @@ func TestWorkforceAutoHireInvariantsProbationUndoAndMax(t *testing.T) {
 	if err != nil || summary.Hired != 2 {
 		t.Fatalf("pass: %+v %v", summary, err)
 	}
-	statuses := map[int64]string{}
-	created := map[int64]objectids.ApplicationID{}
+	statuses := map[objectids.ObjectID]string{}
+	created := map[objectids.ObjectID]objectids.ApplicationID{}
 	rows, _ := pool.Query(ctx, `SELECT id, status, created_application_id FROM elitea_lifecycle.agent_proposals`)
 	for rows.Next() {
-		var id int64
+		var id objectids.ObjectID
 		var app *objectids.ApplicationID
 		var status string
 		_ = rows.Scan(&id, &status, &app)
@@ -207,9 +207,9 @@ func TestWorkforceAutoHireInvariantsProbationUndoAndMax(t *testing.T) {
 		}
 	}
 	rows.Close()
-	for _, id := range []int64{writer, wildcard, few, capped} {
+	for _, id := range []objectids.ObjectID{writer, wildcard, few, capped} {
 		if statuses[id] != "proposed" {
-			t.Errorf("proposal %d (not eligible) became %s", id, statuses[id])
+			t.Errorf("proposal %s (not eligible) became %s", id, statuses[id])
 		}
 	}
 	if statuses[eligible] != "created" || statuses[second] != "created" || statuses[third] != "proposed" {

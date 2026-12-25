@@ -494,7 +494,7 @@ func TestAgentHeartbeat_TeamProjectNeedsAReviewedMediumTier(t *testing.T) {
 	if len(h.completer.requests) != 0 || h.settings().LastSkipReason != heartbeat.ReasonReviewRequired {
 		t.Fatalf("low tier woke: %+v", h.settings())
 	}
-	var releaseID int64
+	var releaseID objectids.ReleaseID
 	if err := h.pool.QueryRow(t.Context(), `
 SELECT release_id FROM elitea_lifecycle.application_release_heads WHERE tenant_project_id = '00000000-0000-0000-0000-000000000001' AND application_id = '00000000-0000-0000-0000-000000000031'`).Scan(&releaseID); err != nil {
 		t.Fatal(err)

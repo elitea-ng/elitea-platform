@@ -101,7 +101,7 @@ WHERE execution_id = $1`, idle).Scan(&reference.ContentID, &reference.SchemaRevi
 func TestIdleCompactionRunKeepsTheSourcesRelease(t *testing.T) {
 	h := newIdleHarness(t)
 	source := h.settledAnswer(h.newResponse(), h.agent)
-	var releaseID int64
+	var releaseID objectids.ReleaseID
 	require.NoError(t, h.pool.QueryRow(t.Context(), `
 INSERT INTO elitea_lifecycle.application_releases
     (tenant_project_id, application_id, application_version_id, name, definition_digest, definition)
@@ -112,7 +112,7 @@ VALUES ('00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-0000000
 	created, err := h.admitter.Sweep(t.Context())
 	require.NoError(t, err)
 	require.Equal(t, 1, created, "state %q", h.checkState(source))
-	var recorded *int64
+	var recorded *objectids.ReleaseID
 	require.NoError(t, h.pool.QueryRow(t.Context(), `SELECT release_id FROM elitea_runtime.agent_execution_jobs WHERE execution_id = $1`,
 		h.idleExecution(source)).Scan(&recorded))
 	require.NotNil(t, recorded)
