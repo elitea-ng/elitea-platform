@@ -66,6 +66,18 @@ test("on a leg that opens the platform a table may have grown, never shrunk", ()
   assert.ok(run({ after: lost, rowsMayGrow: true }).problems.includes("tag: 1 rows after the switch, 2 before"));
 });
 
+test("rows that the conversion removes on purpose are missing in the table and stay in the mapping", () => {
+  const less = { ...after, tag: { ...after.tag, rows: 1, seqsum: 1 } };
+  assert.deepEqual(run({ after: less, dropped: { tag: { rows: 1, idsum: 1 } } }).problems, []);
+  assert.ok(run({ dropped: { tag: { rows: 1, idsum: 1 } } }).problems.includes("tag: 2 rows after the switch, 1 before"), "a row that should have gone is found");
+});
+
+test("on a leg that opens the platform the mapping may hold rows of the new migrations, never fewer", () => {
+  const more = { ...mapping, agent: { rows: 5, sum: 13, nil: 0 } };
+  assert.deepEqual(run({ mapping: more, rowsMayGrow: true }).problems, []);
+  assert.ok(run({ mapping: { ...mapping, agent: { rows: 3, sum: 6, nil: 0 } }, rowsMayGrow: true }).problems.includes("agent: the mapping has 3 rows, the table had 4"));
+});
+
 test("the mapping has as many rows as the table, with the same old numbers; a kind that is not mapped has none", () => {
   assert.ok(run({ mapping: { ...mapping, agent: { rows: 5, sum: 8, nil: 0 } } }).problems.includes("agent: the mapping has 5 rows, the table had 4"));
   assert.ok(run({ mapping: { ...mapping, agent: { rows: 4, sum: 9, nil: 0 } } }).problems.some((p) => p.startsWith("agent: the old numbers of the mapping")));

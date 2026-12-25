@@ -35,7 +35,7 @@ func TestEditorEmptyStopPostgres(t *testing.T) {
 		if err != nil || !outcome.Created {
 			t.Fatalf("admission: %+v %v", outcome, err)
 		}
-		before, err := NewConversationsRepo(pool).EditorTestRuns(editorLifecycleContext(t.Context(), "1"), editorProject, c.ID, 50, 0)
+		before, err := NewConversationsRepo(pool).EditorTestRuns(editorLifecycleContext(t.Context(), 1), editorProject, c.ID, 50, 0)
 		if err != nil || len(before.Rows) != 1 {
 			t.Fatalf("original receipt: %+v %v", before, err)
 		}
@@ -53,7 +53,7 @@ func TestEditorEmptyStopPostgres(t *testing.T) {
 		durable := editorEmptyStopRuntime(t, pool, outcome.ExecutionID, request.IdempotencyKey)
 		readSnapshot := editorLifecycleSnapshot(t, pool)
 		for _, id := range []string{c.ID, c.UUID} {
-			page, err := NewConversationsRepo(pool).EditorTestRuns(editorLifecycleContext(t.Context(), "1"), editorProject, id, 50, 0)
+			page, err := NewConversationsRepo(pool).EditorTestRuns(editorLifecycleContext(t.Context(), 1), editorProject, id, 50, 0)
 			if err != nil || len(page.Rows) != 1 || page.HasMore {
 				t.Fatalf("fresh History %s: %+v %v", id, page, err)
 			}
@@ -66,7 +66,7 @@ func TestEditorEmptyStopPostgres(t *testing.T) {
 				t.Fatalf("fresh History changed the original cancelled receipt: %+v", run)
 			}
 		}
-		response := editorLifecycleHTTP(t, f, "1", "?editor_test_runs=true&runs_limit=50&runs_offset=0&messages_limit=0", c.UUID, true)
+		response := editorLifecycleHTTP(t, f, 1, "?editor_test_runs=true&runs_limit=50&runs_offset=0&messages_limit=0", c.UUID, true)
 		var payload struct {
 			Runs conversations.EditorTestRunsPage `json:"editor_test_runs"`
 		}

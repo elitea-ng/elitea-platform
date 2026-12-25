@@ -39,7 +39,9 @@ type editorLifecycleFixture struct {
 	prefix        string
 }
 
-func editorLifecycleContext(ctx context.Context, actor string) context.Context {
+// editorLifecycleContext signs in the user of the fixture with that number.
+func editorLifecycleContext(ctx context.Context, number uint64) context.Context {
+	actor := objectids.UserIDFromTestNumber(number).String()
 	return auth.ContextWithUser(ctx, auth.User{ID: actor, UserID: actor})
 }
 
@@ -47,7 +49,7 @@ func newEditorLifecycleFixture(t *testing.T, pool *pgxpool.Pool) editorLifecycle
 	t.Helper()
 	prefix := "editor-lifecycle-" + uuid.NewString()
 	appRepo := NewApplicationsRepo(pool)
-	ctx := editorLifecycleContext(t.Context(), "1")
+	ctx := editorLifecycleContext(t.Context(), 1)
 	app, err := appRepo.Create(ctx, applications.CreateRequest{
 		ProjectID: editorProject, Name: prefix, Type: "pipeline", AuthorID: testAuthor(objectids.UserIDFromTestNumber(1)),
 		InitialVersion: &applications.Version{Name: "saved-first", AuthorID: objectids.UserIDFromTestNumber(1), AgentType: "pipeline", Instructions: "version one", LLMSettings: map[string]any{}},
@@ -71,7 +73,7 @@ func (f editorLifecycleFixture) candidate(version string) conversations.Conversa
 
 func (f editorLifecycleFixture) create(t *testing.T, version string) conversations.Conversation {
 	t.Helper()
-	c, err := f.repo.Create(editorLifecycleContext(t.Context(), "1"), editorProject, f.candidate(version))
+	c, err := f.repo.Create(editorLifecycleContext(t.Context(), 1), editorProject, f.candidate(version))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -87,7 +89,7 @@ func editorLifecycleSnapshot(t *testing.T, pool *pgxpool.Pool) string {
       'mapping',(SELECT COALESCE(jsonb_agg(to_jsonb(m) ORDER BY m.id),'[]') FROM `+editorSchema+`.chat_participant_mapping m),
       'groups',(SELECT COALESCE(jsonb_agg(to_jsonb(m) ORDER BY m.id),'[]') FROM `+editorSchema+`.chat_message_group m),
       'items',(SELECT COALESCE(jsonb_agg(to_jsonb(m) ORDER BY m.seq),'[]') FROM `+editorSchema+`.chat_message_items m),
-      'text',(SELECT COALESCE(jsonb_agg(to_jsonb(m) ORDER BY m.seq),'[]') FROM `+editorSchema+`.chat_messages_text m),
+      'text',(SELECT COALESCE(jsonb_agg(to_jsonb(m) ORDER BY m.id),'[]') FROM `+editorSchema+`.chat_messages_text m),
       'jobs',(SELECT COALESCE(jsonb_agg(to_jsonb(j) ORDER BY j.execution_id,j.generation),'[]') FROM elitea_runtime.execution_jobs j),
       'outbox',(SELECT COALESCE(jsonb_agg(to_jsonb(o) ORDER BY o.outbox_id),'[]') FROM elitea_runtime.command_outbox o),
       'bindings',(SELECT COALESCE(jsonb_agg(to_jsonb(b) ORDER BY b.execution_id,b.generation),'[]') FROM elitea_runtime.agent_execution_jobs b),
@@ -102,7 +104,7 @@ func editorLifecycleSnapshot(t *testing.T, pool *pgxpool.Pool) string {
 	return snapshot
 }
 
-func editorLifecycleHTTP(t *testing.T, f editorLifecycleFixture, actor, url, conversationID string, get bool) *httptest.ResponseRecorder {
+func editorLifecycleHTTP(t *testing.T, f editorLifecycleFixture, actor uint64, url, conversationID string, get bool) *httptest.ResponseRecorder {
 	t.Helper()
 	request := httptest.NewRequest(http.MethodGet, "/editor-fixture"+url, nil)
 	routing := chi.NewRouteContext()
@@ -202,19 +204,19 @@ func TestEditorLifecyclePostgres(t *testing.T) {
 			t.Fatalf("invalid atomic scope: %+v", c)
 		}
 		before := editorLifecycleSnapshot(t, pool)
-		bads := []conversations.Conversation{f.candidate("999999999"), f.candidate(f.first.ID), f.candidate(f.first.ID), f.candidate(f.first.ID)}
-		bads[1].Participants[0].EntityMeta["project_id"] = "2"
-		bads[2].Meta = map[string]any{"editor_test": map[string]any{"actor_id": "999"}}
+		bads := []conversations.Conversation{f.candidate(objectids.V4FromTestNumber[objectids.ApplicationVersionID](999999999).String()), f.candidate(f.first.ID), f.candidate(f.first.ID), f.candidate(f.first.ID)}
+		bads[1].Participants[0].EntityMeta["project_id"] = objectids.V4FromTestNumber[objectids.ProjectID](2).String()
+		bads[2].Meta = map[string]any{"editor_test": map[string]any{"actor_id": objectids.UserIDFromTestNumber(999).String()}}
 		bads[3].Participants = append(bads[3].Participants, conversations.Participant{EntityName: "user", EntityMeta: map[string]any{"id": "00000000-0000-0000-0000-000000000999"}})
 		for i, bad := range bads {
-			if _, err := f.repo.Create(editorLifecycleContext(t.Context(), "1"), editorProject, bad); err == nil {
+			if _, err := f.repo.Create(editorLifecycleContext(t.Context(), 1), editorProject, bad); err == nil {
 				t.Errorf("invalid scope %d admitted", i)
 			}
 			if after := editorLifecycleSnapshot(t, pool); after != before {
 				t.Fatalf("invalid scope %d changed durable rows", i)
 			}
 		}
-		if _, err := f.repo.Update(editorLifecycleContext(t.Context(), "1"), editorProject, c.ID, conversations.Conversation{Meta: map[string]any{"steps_limit": 7}}); err != nil {
+		if _, err := f.repo.Update(editorLifecycleContext(t.Context(), 1), editorProject, c.ID, conversations.Conversation{Meta: map[string]any{"steps_limit": 7}}); err != nil {
 			t.Fatal(err)
 		}
 		stored, err := f.repo.Get(t.Context(), editorProject, c.ID)
@@ -255,7 +257,7 @@ func TestEditorLifecyclePostgres(t *testing.T) {
 		before := editorLifecycleSnapshot(t, pool)
 		c := f.candidate(f.first.ID)
 		c.Meta = map[string]any{"editor_test_fault": "participant-mapping"}
-		if _, err := f.repo.Create(editorLifecycleContext(t.Context(), "1"), editorProject, c); err == nil {
+		if _, err := f.repo.Create(editorLifecycleContext(t.Context(), 1), editorProject, c); err == nil {
 			t.Fatal("fixture fault did not fail initial participant write")
 		}
 		if after := editorLifecycleSnapshot(t, pool); after != before {
@@ -265,13 +267,13 @@ func TestEditorLifecyclePostgres(t *testing.T) {
 	t.Run("normal_list_excludes_persisted_test_scope", func(t *testing.T) {
 		f := newEditorLifecycleFixture(t, pool)
 		c := f.create(t, f.first.ID)
-		ordinary, err := f.repo.Create(editorLifecycleContext(t.Context(), "1"), editorProject, conversations.Conversation{Name: f.prefix + "-ordinary"})
+		ordinary, err := f.repo.Create(editorLifecycleContext(t.Context(), 1), editorProject, conversations.Conversation{Name: f.prefix + "-ordinary"})
 		if err != nil {
 			t.Fatal(err)
 		}
 		before := editorLifecycleSnapshot(t, pool)
 		for _, query := range []string{"?limit=100", "?limit=100&mine=true", "?limit=100&source=editor_test"} {
-			response := editorLifecycleHTTP(t, f, "1", query, "", false)
+			response := editorLifecycleHTTP(t, f, 1, query, "", false)
 			if response.Code != 200 {
 				t.Fatalf("list %s: %d %s", query, response.Code, response.Body.String())
 			}
@@ -282,7 +284,7 @@ func TestEditorLifecyclePostgres(t *testing.T) {
 				t.Fatal("ordinary list lost normal conversation")
 			}
 		}
-		response := editorLifecycleHTTP(t, f, "1", "?limit=100&hidden=only&source=editor_test&entity_name=application&entity_meta_id="+f.app.ID, "", false)
+		response := editorLifecycleHTTP(t, f, 1, "?limit=100&hidden=only&source=editor_test&entity_name=application&entity_meta_id="+f.app.ID, "", false)
 		if response.Code != 200 || !strings.Contains(response.Body.String(), c.Name) {
 			t.Fatalf("Test-specific History missing: %d %s", response.Code, response.Body.String())
 		}
@@ -389,11 +391,11 @@ func TestEditorLifecyclePostgres(t *testing.T) {
 			f.persistTerminal(t, request, outcome, false)
 		}
 		before := editorLifecycleSnapshot(t, pool)
-		first, err := f.repo.EditorTestRuns(editorLifecycleContext(t.Context(), "1"), editorProject, c.ID, 50, 0)
+		first, err := f.repo.EditorTestRuns(editorLifecycleContext(t.Context(), 1), editorProject, c.ID, 50, 0)
 		if err != nil {
 			t.Fatalf("read actual 50-row history: %v", err)
 		}
-		second, err := NewConversationsRepo(pool).EditorTestRuns(editorLifecycleContext(t.Context(), "1"), editorProject, c.UUID, 50, 50)
+		second, err := NewConversationsRepo(pool).EditorTestRuns(editorLifecycleContext(t.Context(), 1), editorProject, c.UUID, 50, 50)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -410,16 +412,16 @@ func TestEditorLifecyclePostgres(t *testing.T) {
 				t.Fatal("restore changed original input reference")
 			}
 		}
-		again, err := f.repo.EditorTestRuns(editorLifecycleContext(t.Context(), "1"), editorProject, c.ID, 50, 0)
+		again, err := f.repo.EditorTestRuns(editorLifecycleContext(t.Context(), 1), editorProject, c.ID, 50, 0)
 		if err != nil || !reflect.DeepEqual(first, again) {
 			t.Fatal("unchanged durable projection is nondeterministic")
 		}
-		empty, err := f.repo.EditorTestRuns(editorLifecycleContext(t.Context(), "1"), editorProject, c.ID, 50, count)
+		empty, err := f.repo.EditorTestRuns(editorLifecycleContext(t.Context(), 1), editorProject, c.ID, 50, count)
 		if err != nil || len(empty.Rows) != 0 || empty.HasMore {
 			t.Fatal("offset past history wrapped or produced a row")
 		}
 		for _, bounds := range [][2]int{{0, 0}, {51, 0}, {50, -1}, {50, 10001}} {
-			if _, err := f.repo.EditorTestRuns(editorLifecycleContext(t.Context(), "1"), editorProject, c.ID, bounds[0], bounds[1]); apiStatus(err) != 400 {
+			if _, err := f.repo.EditorTestRuns(editorLifecycleContext(t.Context(), 1), editorProject, c.ID, bounds[0], bounds[1]); apiStatus(err) != 400 {
 				t.Fatalf("invalid bounds accepted: %v", bounds)
 			}
 		}
@@ -465,7 +467,7 @@ func TestEditorLifecyclePostgres(t *testing.T) {
 		read := func(t *testing.T) conversations.EditorTestRun {
 			t.Helper()
 			before := editorLifecycleSnapshot(t, pool)
-			response := editorLifecycleHTTP(t, f, "1", "?editor_test_runs=true", c.UUID, true)
+			response := editorLifecycleHTTP(t, f, 1, "?editor_test_runs=true", c.UUID, true)
 			if response.Code != http.StatusOK {
 				t.Fatalf("restore read: %d %s", response.Code, response.Body.String())
 			}
@@ -534,7 +536,7 @@ WHERE id=$1::uuid`, request.ClientMessageID, outcome.ExecutionID, request.Curren
 		}
 		f.persistTerminal(t, request, outcome, true)
 		before := editorLifecycleSnapshot(t, pool)
-		response := editorLifecycleHTTP(t, f, "1", "?editor_test_runs=true&runs_limit=50&messages_limit=50", c.UUID, true)
+		response := editorLifecycleHTTP(t, f, 1, "?editor_test_runs=true&runs_limit=50&messages_limit=50", c.UUID, true)
 		if response.Code != 200 {
 			t.Fatalf("restore read: %d %s", response.Code, response.Body.String())
 		}
@@ -552,7 +554,7 @@ WHERE id=$1::uuid`, request.ClientMessageID, outcome.ExecutionID, request.Curren
 		if run.Phase != "PAUSED" || !run.CanControl || run.ResponseMessageID != request.ClientMessageID || run.QuestionID != request.CurrentTurn.QuestionID || run.ExecutionID != outcome.ExecutionID || run.EventsURL != "" || !strings.Contains(response.Body.String(), "original-decision") {
 			t.Fatalf("restore changed original paused identities: %+v", run)
 		}
-		denied := editorLifecycleHTTP(t, f, "2", "?editor_test_runs=true", c.ID, true)
+		denied := editorLifecycleHTTP(t, f, 2, "?editor_test_runs=true", c.ID, true)
 		if denied.Code != 404 && denied.Code != 403 {
 			t.Fatalf("foreign actor read private scope: %d", denied.Code)
 		}

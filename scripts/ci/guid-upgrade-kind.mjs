@@ -201,13 +201,18 @@ function livePod(component) {
 
 /* ── the API ───────────────────────────────────────────────────────────── */
 
+let minted = "";
+
+/** The token as it was given out before the upgrade. Its text holds the old number, and it must keep working. */
 function mintToken() {
+  if (minted) return minted;
   // Before 8.0.0 the kind stack seeds this token in the legacy format, with no secret hash. The hash that 8.0.0 seeds
   // makes it an elitea_pat_ token, which every release since migration 0369 accepts.
   sql("elitea", `UPDATE public.auth_core__token SET secret_hash = sha256('${PAT_SECRET}'::bytea) WHERE uuid = '${PAT_UUID}' AND secret_hash IS NULL`);
   const id = sql("elitea", `SELECT id FROM public.auth_core__token WHERE uuid = '${PAT_UUID}' AND secret_hash IS NOT NULL`);
   if (!id) throw new Error("the seeded token row is missing");
-  return `elitea_pat_${id}_${Buffer.from(PAT_SECRET).toString("base64url")}`;
+  minted = `elitea_pat_${id}_${Buffer.from(PAT_SECRET).toString("base64url")}`;
+  return minted;
 }
 
 async function withApi(fn) {

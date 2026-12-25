@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { checkKindsAfter, listKinds, projectNumbers, reportSeed, seedOldRelease } from "./guid-upgrade-kinds.mjs";
+import { checkKindsAfter, droppedRows, listKinds, projectNumbers, reportSeed, seedOldRelease } from "./guid-upgrade-kinds.mjs";
 import { readKindTable } from "./guid-kinds.mjs";
 
 const kinds = readKindTable();
@@ -25,6 +25,11 @@ test("project numbers are read from the output of the query and nothing else", (
   assert.deepEqual(projectNumbers(""), []);
 });
 
+test("the self-test rows are read, and an answer without them stops the leg", () => {
+  assert.deepEqual(droppedRows("self-test|0|0\n"), {});
+  assert.throws(() => droppedRows(""), /cannot be read/);
+});
+
 test("the kinds are listed, and a long list is cut", () => {
   assert.equal(listKinds([]), "none");
   assert.equal(listKinds(["a", "b"]), "a, b");
@@ -38,6 +43,7 @@ test("a release is seeded tolerantly in its first two project schemas and its co
   const sql = (db, text) => {
     sent.push(text);
     if (text.includes("pg_namespace WHERE nspname ~ '^p_[0-9]+$'")) return "1\n2\n3";
+    if (text.includes("self-test|")) return "self-test|1|4";
     if (text.includes("pg_temp.gsw_put")) return "BEGIN\nagent|ok\nlisting|no table elitea_marketplace.listings\nCOMMIT";
     return kinds.map((k) => lineOf(k, k.name === "listing" ? 0 : 1, k.name === "agent" ? 2 : 0, k.name === "agent" ? 3 : 0)).join("\n");
   };
@@ -49,10 +55,11 @@ test("a release is seeded tolerantly in its first two project schemas and its co
   assert.ok(seedScript.includes("'p_1.applications'") && seedScript.includes("'p_2.applications'") && !seedScript.includes("'p_3.applications'"));
   assert.ok(seedScript.includes(", false, false);"), "tolerant");
   assert.equal(seed.before.agent.rows, 2);
+  assert.deepEqual(seed.dropped, { suspension: { rows: 1, idsum: 4 } });
 });
 
 test("a database with no project schema is reported and nothing is seeded", () => {
-  const seed = seedOldRelease(() => "", { kinds });
+  const seed = seedOldRelease((db, text) => (text.includes("self-test|") ? "self-test|0|0" : ""), { kinds });
   const report = new FakeReport();
   reportSeed(report, seed, "7.11.0");
   assert.ok(report.failed.some((i) => i.name.includes("has a project schema")));

@@ -31,15 +31,28 @@ export function listKinds(names, max = 40) {
 }
 
 /**
+ * The rows of the platform's own self-test of the safety stop. The old server suspends an agent
+ * that does not exist (project 0, agent 0) and resumes it. The conversion removes such a row,
+ * because its agent is no object.
+ */
+const SELF_TEST_SQL = "SELECT 'self-test|' || count(*) || '|' || coalesce(sum(id), 0) FROM elitea_runtime.execution_suspensions WHERE source = 'self_test'";
+
+export function droppedRows(text) {
+  const m = /^self-test\|(\d+)\|(\d+)$/m.exec(text);
+  if (!m) throw new Error(`the self-test rows cannot be read: ${text.slice(0, 200)}`);
+  return Number(m[1]) === 0 ? {} : { suspension: { rows: Number(m[1]), idsum: Number(m[2]) } };
+}
+
+/**
  * Seeds a database of a released version and reads what it holds. The result is
- * {projects, seeded, skipped, before, kinds}; `skipped` maps a kind to the reason.
+ * {projects, seeded, skipped, before, kinds, dropped}; `skipped` maps a kind to the reason.
  */
 export function seedOldRelease(sql, { db = "elitea", kinds = readKindTable() } = {}) {
   const projects = projectNumbers(sql(db, PROJECT_NUMBERS_SQL));
-  if (projects.length === 0) return { projects, seeded: [], skipped: {}, before: parseBefore(sql(db, beforeSql(kinds))), kinds };
+  if (projects.length === 0) return { projects, seeded: [], skipped: {}, before: parseBefore(sql(db, beforeSql(kinds))), kinds, dropped: droppedRows(sql(db, SELF_TEST_SQL)) };
   const out = sql(db, kindSeedSql({ projects, strict: false, report: true, seeded: 2 }));
   const { seeded, skipped } = parseSeedReport(out);
-  return { projects, seeded, skipped, before: parseBefore(sql(db, beforeSql(kinds))), kinds };
+  return { projects, seeded, skipped, before: parseBefore(sql(db, beforeSql(kinds))), kinds, dropped: droppedRows(sql(db, SELF_TEST_SQL)) };
 }
 
 /** The checks of the seed, written to the report. */
@@ -60,7 +73,7 @@ export function reportSeed(report, seed, release) {
 export function checkKindsAfter(sql, seed, report, { db = "elitea", label } = {}) {
   const after = parseAfter(sql(db, afterSql(seed.kinds)));
   const mapping = parseMapping(sql(db, MAPPING_SQL));
-  const found = kindProblems(seed.kinds, { before: seed.before, after, mapping, rowsMayGrow: true });
+  const found = kindProblems(seed.kinds, { before: seed.before, after, mapping, rowsMayGrow: true, dropped: seed.dropped });
   report.check(
     `${label}: every kind that was in the old database kept its rows, has uuid ids and no nil GUID, keeps its number in seq where it should, and has all its rows in the mapping`,
     found.problems.length === 0,

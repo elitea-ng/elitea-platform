@@ -120,9 +120,12 @@ export function mappingFromRows(rows) {
  *   rowChanges    kinds whose row count may change, with the reason
  *   rowsMayGrow   the platform has run since the conversion (a leg that opens it): a table may hold
  *                 more rows than before, never fewer; the numbers in seq of a table that grew are not
- *                 compared (the new rows have numbers of their own)
+ *                 compared (the new rows have numbers of their own). The mapping may hold more too:
+ *                 the migrations of the new release add rows before the conversion
+ *   dropped       {kind: {rows, idsum}}: rows that the conversion removes on purpose. They are in
+ *                 the mapping and not in the converted table
  */
-export function kindProblems(kinds, { before, after, mapping, requireRows = false, rowChanges = {}, rowsMayGrow = false }) {
+export function kindProblems(kinds, { before, after, mapping, requireRows = false, rowChanges = {}, rowsMayGrow = false, dropped = {} }) {
   const problems = [];
   const notChecked = [];
   const mapped = new Set();
@@ -138,7 +141,8 @@ export function kindProblems(kinds, { before, after, mapping, requireRows = fals
       problems.push(`${k.name}: the table is gone after the switch`);
       continue;
     }
-    const wantRows = rowChanges[k.name] ?? b.rows;
+    const gone = dropped[k.name] ?? { rows: 0, idsum: 0 };
+    const wantRows = (rowChanges[k.name] ?? b.rows) - gone.rows;
     const grown = rowsMayGrow && a.rows > wantRows;
     if (a.rows !== wantRows && !grown) problems.push(`${k.name}: ${a.rows} rows after the switch, ${wantRows} before`);
     if (a.tables !== b.tables) problems.push(`${k.name}: ${a.tables} tables after the switch, ${b.tables} before`);
@@ -147,13 +151,13 @@ export function kindProblems(kinds, { before, after, mapping, requireRows = fals
     if (k.keepSeq) {
       if (a.seqTables !== a.tables) problems.push(`${k.name}: seq is missing in ${a.tables - a.seqTables} of ${a.tables} tables`);
       else if (a.seqNull !== 0) problems.push(`${k.name}: ${a.seqNull} rows have no seq`);
-      else if (a.seqsum !== b.idsum && !grown) problems.push(`${k.name}: the numbers in seq add up to ${a.seqsum}, the old ids to ${b.idsum}`);
+      else if (a.seqsum !== b.idsum - gone.idsum && !grown) problems.push(`${k.name}: the numbers in seq add up to ${a.seqsum}, the old ids to ${b.idsum - gone.idsum}`);
     }
     if (k.inMap && !k.parent) {
       mapped.add(k.name);
       const m = mapping[k.name] ?? { rows: 0, sum: 0, nil: 0 };
-      if (m.rows !== b.rows) problems.push(`${k.name}: the mapping has ${m.rows} rows, the table had ${b.rows}`);
-      else if (m.sum !== b.idsum) problems.push(`${k.name}: the old numbers of the mapping add up to ${m.sum}, those of the table to ${b.idsum}`);
+      if (m.rows !== b.rows && !(rowsMayGrow && m.rows > b.rows)) problems.push(`${k.name}: the mapping has ${m.rows} rows, the table had ${b.rows}`);
+      else if (m.rows === b.rows && m.sum !== b.idsum) problems.push(`${k.name}: the old numbers of the mapping add up to ${m.sum}, those of the table to ${b.idsum}`);
       if (m.nil !== 0) problems.push(`${k.name}: ${m.nil} mapping rows have the nil GUID`);
     }
   }
