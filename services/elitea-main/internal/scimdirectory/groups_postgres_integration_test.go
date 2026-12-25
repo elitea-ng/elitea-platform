@@ -41,12 +41,12 @@ func TestAPushGrantsTheAuthoredRoleAndRecordsThatItGaveIt(t *testing.T) {
 	store := NewStore(pool)
 	ctx := context.Background()
 
-	project := seedProject(t, pool, "Platform", 0)
+	project := seedProject(t, pool, "Platform", nil)
 	alice := seedUser(t, pool, "alice@corp.com")
 	binding, err := store.CreateBinding(ctx, "Platform Team", project, "editor")
 	require.NoError(t, err)
 
-	group, err := store.ReplaceGroupMembers(ctx, binding.ID, []int{alice})
+	group, err := store.ReplaceGroupMembers(ctx, binding.ID, []objectids.UserID{alice})
 	require.NoError(t, err)
 	require.True(t, holdsRole(t, pool, project, alice, "editor"))
 	require.Len(t, group.Members, 1)
@@ -73,7 +73,7 @@ func TestABindingIsFoundByNameFirstAndByExternalIdAfterwards(t *testing.T) {
 	store := NewStore(pool)
 	ctx := context.Background()
 
-	project := seedProject(t, pool, "Platform", 0)
+	project := seedProject(t, pool, "Platform", nil)
 	binding, err := store.CreateBinding(ctx, "Platform Team", project, "viewer")
 	require.NoError(t, err)
 
@@ -95,11 +95,11 @@ func TestAMemberDroppedFromTheGroupLosesTheRoleTheGroupGaveThem(t *testing.T) {
 	store := NewStore(pool)
 	ctx := context.Background()
 
-	project := seedProject(t, pool, "Platform", 0)
+	project := seedProject(t, pool, "Platform", nil)
 	alice := seedUser(t, pool, "alice@corp.com")
 	binding, err := store.CreateBinding(ctx, "Platform Team", project, "editor")
 	require.NoError(t, err)
-	_, err = store.ReplaceGroupMembers(ctx, binding.ID, []int{alice})
+	_, err = store.ReplaceGroupMembers(ctx, binding.ID, []objectids.UserID{alice})
 	require.NoError(t, err)
 
 	_, err = store.ReplaceGroupMembers(ctx, binding.ID, nil)
@@ -116,7 +116,7 @@ func TestAMemberAddedByHandSurvivesEveryGroupSync(t *testing.T) {
 	store := NewStore(pool)
 	ctx := context.Background()
 
-	project := seedProject(t, pool, "Platform", 0)
+	project := seedProject(t, pool, "Platform", nil)
 	alice := seedUser(t, pool, "alice@corp.com")
 	bob := seedUser(t, pool, "bob@corp.com")
 	grantRoleByHand(t, pool, project, alice, "editor")
@@ -125,7 +125,7 @@ func TestAMemberAddedByHandSurvivesEveryGroupSync(t *testing.T) {
 	require.NoError(t, err)
 	// The first push names both of them, so the group CLAIMS Alice without
 	// having granted her.
-	group, err := store.ReplaceGroupMembers(ctx, binding.ID, []int{alice, bob})
+	group, err := store.ReplaceGroupMembers(ctx, binding.ID, []objectids.UserID{alice, bob})
 	require.NoError(t, err)
 	require.False(t, memberOf(group, alice).Granted)
 	require.True(t, memberOf(group, bob).Granted)
@@ -146,16 +146,16 @@ func TestARepushDoesNotTurnAGrantIntoAMembershipTheGroupMerelyFound(t *testing.T
 	store := NewStore(pool)
 	ctx := context.Background()
 
-	project := seedProject(t, pool, "Platform", 0)
+	project := seedProject(t, pool, "Platform", nil)
 	alice := seedUser(t, pool, "alice@corp.com")
 	binding, err := store.CreateBinding(ctx, "Platform Team", project, "editor")
 	require.NoError(t, err)
 
 	for range 3 {
-		_, err = store.ReplaceGroupMembers(ctx, binding.ID, []int{alice})
+		_, err = store.ReplaceGroupMembers(ctx, binding.ID, []objectids.UserID{alice})
 		require.NoError(t, err)
 	}
-	_, err = store.RemoveGroupMembers(ctx, binding.ID, []int{alice})
+	_, err = store.RemoveGroupMembers(ctx, binding.ID, []objectids.UserID{alice})
 	require.NoError(t, err)
 	require.False(t, holdsRole(t, pool, project, alice, "editor"))
 }
@@ -169,10 +169,10 @@ func TestTheProjectOwnerKeepsTheirRoleWhenTheGroupDropsThem(t *testing.T) {
 	ctx := context.Background()
 
 	owner := seedUser(t, pool, "owner@corp.com")
-	project := seedProject(t, pool, "Platform", owner)
+	project := seedProject(t, pool, "Platform", &owner)
 	binding, err := store.CreateBinding(ctx, "Platform Team", project, "admin")
 	require.NoError(t, err)
-	_, err = store.ReplaceGroupMembers(ctx, binding.ID, []int{owner})
+	_, err = store.ReplaceGroupMembers(ctx, binding.ID, []objectids.UserID{owner})
 	require.NoError(t, err)
 	require.True(t, holdsRole(t, pool, project, owner, "admin"))
 
@@ -191,16 +191,16 @@ func TestASecondGroupsClaimKeepsAMembershipAlive(t *testing.T) {
 	store := NewStore(pool)
 	ctx := context.Background()
 
-	project := seedProject(t, pool, "Platform", 0)
+	project := seedProject(t, pool, "Platform", nil)
 	alice := seedUser(t, pool, "alice@corp.com")
 	first, err := store.CreateBinding(ctx, "Platform Team", project, "editor")
 	require.NoError(t, err)
 	second, err := store.CreateBinding(ctx, "Release Team", project, "editor")
 	require.NoError(t, err)
 
-	_, err = store.ReplaceGroupMembers(ctx, first.ID, []int{alice})
+	_, err = store.ReplaceGroupMembers(ctx, first.ID, []objectids.UserID{alice})
 	require.NoError(t, err)
-	_, err = store.ReplaceGroupMembers(ctx, second.ID, []int{alice})
+	_, err = store.ReplaceGroupMembers(ctx, second.ID, []objectids.UserID{alice})
 	require.NoError(t, err)
 
 	_, err = store.ReplaceGroupMembers(ctx, first.ID, nil)
@@ -224,14 +224,14 @@ func TestAClaimThatGrantedNothingDoesNotStrandAMembership(t *testing.T) {
 	store := NewStore(pool)
 	ctx := context.Background()
 
-	project := seedProject(t, pool, "Platform", 0)
+	project := seedProject(t, pool, "Platform", nil)
 	alice := seedUser(t, pool, "alice@corp.com")
 	grantRoleByHand(t, pool, project, alice, "editor")
 
 	first, err := store.CreateBinding(ctx, "Platform Team", project, "editor")
 	require.NoError(t, err)
 	// The first group finds the membership rather than granting it.
-	group, err := store.ReplaceGroupMembers(ctx, first.ID, []int{alice})
+	group, err := store.ReplaceGroupMembers(ctx, first.ID, []objectids.UserID{alice})
 	require.NoError(t, err)
 	require.False(t, memberOf(group, alice).Granted)
 
@@ -244,7 +244,7 @@ func TestAClaimThatGrantedNothingDoesNotStrandAMembership(t *testing.T) {
 	// A second group pushes her, and this time the push CREATES it.
 	second, err := store.CreateBinding(ctx, "Release Team", project, "editor")
 	require.NoError(t, err)
-	group, err = store.ReplaceGroupMembers(ctx, second.ID, []int{alice})
+	group, err = store.ReplaceGroupMembers(ctx, second.ID, []objectids.UserID{alice})
 	require.NoError(t, err)
 	require.True(t, memberOf(group, alice).Granted)
 
@@ -265,12 +265,12 @@ func TestAPatchWhoseLaterOperationFailsLeavesNothingBehind(t *testing.T) {
 	store := NewStore(pool)
 	ctx := context.Background()
 
-	project := seedProject(t, pool, "Platform", 0)
+	project := seedProject(t, pool, "Platform", nil)
 	alice := seedUser(t, pool, "alice@corp.com")
 	bob := seedUser(t, pool, "bob@corp.com")
 	binding, err := store.CreateBinding(ctx, "Platform Team", project, "editor")
 	require.NoError(t, err)
-	_, err = store.ReplaceGroupMembers(ctx, binding.ID, []int{alice})
+	_, err = store.ReplaceGroupMembers(ctx, binding.ID, []objectids.UserID{alice})
 	require.NoError(t, err)
 
 	// The role goes away between the grant and the patch, so the SECOND
@@ -280,8 +280,8 @@ func TestAPatchWhoseLaterOperationFailsLeavesNothingBehind(t *testing.T) {
 	require.NoError(t, err)
 
 	_, err = store.ApplyGroupOperations(ctx, binding.ID, []GroupOperation{
-		{Kind: GroupRemoveMembers, Members: []int{alice}},
-		{Kind: GroupAddMembers, Members: []int{bob}},
+		{Kind: GroupRemoveMembers, Members: []objectids.UserID{alice}},
+		{Kind: GroupAddMembers, Members: []objectids.UserID{bob}},
 	})
 	var missing RoleMissingError
 	require.ErrorAs(t, err, &missing)
@@ -300,17 +300,17 @@ func TestThePatchOperationsAreAppliedInOrder(t *testing.T) {
 	store := NewStore(pool)
 	ctx := context.Background()
 
-	project := seedProject(t, pool, "Platform", 0)
+	project := seedProject(t, pool, "Platform", nil)
 	alice := seedUser(t, pool, "alice@corp.com")
 	bob := seedUser(t, pool, "bob@corp.com")
 	binding, err := store.CreateBinding(ctx, "Platform Team", project, "editor")
 	require.NoError(t, err)
-	_, err = store.ReplaceGroupMembers(ctx, binding.ID, []int{alice})
+	_, err = store.ReplaceGroupMembers(ctx, binding.ID, []objectids.UserID{alice})
 	require.NoError(t, err)
 
 	group, err := store.ApplyGroupOperations(ctx, binding.ID, []GroupOperation{
-		{Kind: GroupAddMembers, Members: []int{bob}},
-		{Kind: GroupRemoveMembers, Members: []int{alice}},
+		{Kind: GroupAddMembers, Members: []objectids.UserID{bob}},
+		{Kind: GroupRemoveMembers, Members: []objectids.UserID{alice}},
 		{Kind: GroupRename, DisplayName: "Core Platform"},
 	})
 	require.NoError(t, err)
@@ -331,7 +331,7 @@ func TestProjectRoleNamesAnswersWhatTheProjectHas(t *testing.T) {
 	store := NewStore(pool)
 	ctx := context.Background()
 
-	project := seedProject(t, pool, "Platform", 0)
+	project := seedProject(t, pool, "Platform", nil)
 	roles, err := store.ProjectRoleNames(ctx, project)
 	require.NoError(t, err)
 	require.Equal(t, []string{"admin", "editor", "viewer", "system"}, roles)
@@ -354,14 +354,14 @@ func TestDeletingAGroupWithdrawsItsAccessAndLeavesTheProjectStanding(t *testing.
 	store := NewStore(pool)
 	ctx := context.Background()
 
-	project := seedProject(t, pool, "Platform", 0)
+	project := seedProject(t, pool, "Platform", nil)
 	alice := seedUser(t, pool, "alice@corp.com")
 	bob := seedUser(t, pool, "bob@corp.com")
 	grantRoleByHand(t, pool, project, bob, "editor")
 
 	binding, err := store.CreateBinding(ctx, "Platform Team", project, "editor")
 	require.NoError(t, err)
-	_, err = store.ReplaceGroupMembers(ctx, binding.ID, []int{alice, bob})
+	_, err = store.ReplaceGroupMembers(ctx, binding.ID, []objectids.UserID{alice, bob})
 	require.NoError(t, err)
 
 	require.NoError(t, store.DeleteGroup(ctx, binding.ID))
@@ -383,12 +383,12 @@ func TestRebindingAGroupMovesTheAccessItGranted(t *testing.T) {
 	store := NewStore(pool)
 	ctx := context.Background()
 
-	project := seedProject(t, pool, "Platform", 0)
-	other := seedProject(t, pool, "Research", 0)
+	project := seedProject(t, pool, "Platform", nil)
+	other := seedProject(t, pool, "Research", nil)
 	alice := seedUser(t, pool, "alice@corp.com")
 	binding, err := store.CreateBinding(ctx, "Platform Team", project, "editor")
 	require.NoError(t, err)
-	_, err = store.ReplaceGroupMembers(ctx, binding.ID, []int{alice})
+	_, err = store.ReplaceGroupMembers(ctx, binding.ID, []objectids.UserID{alice})
 	require.NoError(t, err)
 
 	// Same group, another project and another role.
@@ -408,7 +408,7 @@ func TestABindingIsRefusedWhenTheProjectOrTheRoleDoesNotExist(t *testing.T) {
 	store := NewStore(pool)
 	ctx := context.Background()
 
-	project := seedProject(t, pool, "Platform", 0)
+	project := seedProject(t, pool, "Platform", nil)
 
 	_, err := store.CreateBinding(ctx, "Ghost", ghostProject, "editor")
 	require.ErrorAs(t, err, &UnknownProjectError{})
@@ -434,7 +434,7 @@ func TestAPushIsRefusedWhenTheBoundRoleHasBeenRemovedFromTheProject(t *testing.T
 	store := NewStore(pool)
 	ctx := context.Background()
 
-	project := seedProject(t, pool, "Platform", 0)
+	project := seedProject(t, pool, "Platform", nil)
 	alice := seedUser(t, pool, "alice@corp.com")
 	binding, err := store.CreateBinding(ctx, "Platform Team", project, "editor")
 	require.NoError(t, err)
@@ -443,7 +443,7 @@ func TestAPushIsRefusedWhenTheBoundRoleHasBeenRemovedFromTheProject(t *testing.T
 		`DELETE FROM auth_core__project_role WHERE project_id = $1 AND name = 'editor'`, project)
 	require.NoError(t, err)
 
-	_, err = store.ReplaceGroupMembers(ctx, binding.ID, []int{alice})
+	_, err = store.ReplaceGroupMembers(ctx, binding.ID, []objectids.UserID{alice})
 	var missing RoleMissingError
 	require.ErrorAs(t, err, &missing)
 	require.Equal(t, "editor", missing.RoleName)
@@ -505,7 +505,7 @@ func TestAGroupListingAnswersTheFilterItWasGiven(t *testing.T) {
 	store := NewStore(pool)
 	ctx := context.Background()
 
-	project := seedProject(t, pool, "Platform", 0)
+	project := seedProject(t, pool, "Platform", nil)
 	_, err := store.CreateBinding(ctx, "Platform Team", project, "editor")
 	require.NoError(t, err)
 	_, err = store.CreateBinding(ctx, "Release Team", project, "viewer")
@@ -527,7 +527,7 @@ func TestAGroupListingAnswersTheFilterItWasGiven(t *testing.T) {
 
 /* ── helpers ───────────────────────────────────────────────────────────── */
 
-func memberOf(group Group, userID int) GroupMember {
+func memberOf(group Group, userID objectids.UserID) GroupMember {
 	for _, member := range group.Members {
 		if member.UserID == userID {
 			return member
@@ -536,9 +536,9 @@ func memberOf(group Group, userID int) GroupMember {
 	return GroupMember{}
 }
 
-func seedUser(t *testing.T, pool *pgxpool.Pool, email string) int {
+func seedUser(t *testing.T, pool *pgxpool.Pool, email string) objectids.UserID {
 	t.Helper()
-	var id int
+	var id objectids.UserID
 	require.NoError(t, pool.QueryRow(context.Background(),
 		`INSERT INTO auth_core__user (email, name) VALUES ($1, $1) RETURNING id`, email).Scan(&id))
 	return id
@@ -546,13 +546,13 @@ func seedUser(t *testing.T, pool *pgxpool.Pool, email string) int {
 
 // seedProject creates a project with the four roles projectprovisioning gives
 // every project, so a binding here names the same roles a real deployment has.
-func seedProject(t *testing.T, pool *pgxpool.Pool, name string, ownerID int) objectids.ProjectID {
+func seedProject(t *testing.T, pool *pgxpool.Pool, name string, ownerID *objectids.UserID) objectids.ProjectID {
 	t.Helper()
 	ctx := context.Background()
 	var id objectids.ProjectID
 	require.NoError(t, pool.QueryRow(ctx,
 		`INSERT INTO centry.project (name, owner_id, keycloak_groups, create_success)
-		 VALUES ($1, $2, '{}'::json, true) RETURNING id`, name, ownerID).Scan(&id))
+		 VALUES ($1, $2, '{}'::json, true) RETURNING id`, name, objectids.PGOpt(ownerID)).Scan(&id))
 	for _, role := range []string{"admin", "editor", "viewer", "system"} {
 		_, err := pool.Exec(ctx,
 			`INSERT INTO auth_core__project_role (project_id, name) VALUES ($1, $2)`, id, role)
@@ -561,7 +561,7 @@ func seedProject(t *testing.T, pool *pgxpool.Pool, name string, ownerID int) obj
 	return id
 }
 
-func grantRoleByHand(t *testing.T, pool *pgxpool.Pool, projectID objectids.ProjectID, userID int, role string) {
+func grantRoleByHand(t *testing.T, pool *pgxpool.Pool, projectID objectids.ProjectID, userID objectids.UserID, role string) {
 	t.Helper()
 	_, err := pool.Exec(context.Background(),
 		`INSERT INTO auth_core__project_user_role (project_id, user_id, role_id)
@@ -570,7 +570,7 @@ func grantRoleByHand(t *testing.T, pool *pgxpool.Pool, projectID objectids.Proje
 	require.NoError(t, err)
 }
 
-func holdsRole(t *testing.T, pool *pgxpool.Pool, projectID objectids.ProjectID, userID int, role string) bool {
+func holdsRole(t *testing.T, pool *pgxpool.Pool, projectID objectids.ProjectID, userID objectids.UserID, role string) bool {
 	t.Helper()
 	var holds bool
 	require.NoError(t, pool.QueryRow(context.Background(),
@@ -626,14 +626,14 @@ func TestAPatchCanReplaceAGroupsExternalIDInTheSameTransactionAsMembers(t *testi
 	store := NewStore(pool)
 	ctx := context.Background()
 
-	project := seedProject(t, pool, "Platform", 0)
+	project := seedProject(t, pool, "Platform", nil)
 	alice := seedUser(t, pool, "alice@corp.com")
 	binding, err := store.CreateBinding(ctx, "Platform Team", project, "editor")
 	require.NoError(t, err)
 
 	group, err := store.ApplyGroupOperations(ctx, binding.ID, []GroupOperation{
 		{Kind: GroupSetExternalID, ExternalID: "grp-9"},
-		{Kind: GroupAddMembers, Members: []int{alice}},
+		{Kind: GroupAddMembers, Members: []objectids.UserID{alice}},
 	})
 	require.NoError(t, err)
 	require.Equal(t, "grp-9", group.ExternalID)
@@ -653,12 +653,12 @@ var ghostProject = objectids.ProjectIDFromTestNumber(4242)
 
 type memoryRow struct {
 	project objectids.ProjectID
-	user    int64
+	user    objectids.UserID
 }
 
 type probeMemoryJournal struct{ rows *[]memoryRow }
 
-func (p probeMemoryJournal) EnqueueMemoryUsers(_ context.Context, _ pgx.Tx, projectID objectids.ProjectID, userIDs ...int64) (string, error) {
+func (p probeMemoryJournal) EnqueueMemoryUsers(_ context.Context, _ pgx.Tx, projectID objectids.ProjectID, userIDs ...objectids.UserID) (string, error) {
 	for _, id := range userIDs {
 		*p.rows = append(*p.rows, memoryRow{projectID, id})
 	}
@@ -674,7 +674,7 @@ func TestAGroupWithdrawalThatEndsAMembershipJournalsTheMemoryCleanup(t *testing.
 	store := NewStore(pool).WithMemoryUserJournal(probeMemoryJournal{rows: &rows})
 	ctx := context.Background()
 
-	project := seedProject(t, pool, "Platform", 0)
+	project := seedProject(t, pool, "Platform", nil)
 	alice := seedUser(t, pool, "alice@corp.com")
 	bob := seedUser(t, pool, "bob@corp.com")
 	carol := seedUser(t, pool, "carol@corp.com")
@@ -682,26 +682,26 @@ func TestAGroupWithdrawalThatEndsAMembershipJournalsTheMemoryCleanup(t *testing.
 
 	binding, err := store.CreateBinding(ctx, "Platform Team", project, "editor")
 	require.NoError(t, err)
-	_, err = store.ReplaceGroupMembers(ctx, binding.ID, []int{alice, bob, carol})
+	_, err = store.ReplaceGroupMembers(ctx, binding.ID, []objectids.UserID{alice, bob, carol})
 	require.NoError(t, err)
 	// Bob also holds a second role, which the group did not give.
 	grantRoleByHand(t, pool, project, bob, "admin")
 
-	_, err = store.RemoveGroupMembers(ctx, binding.ID, []int{alice, bob, carol})
+	_, err = store.RemoveGroupMembers(ctx, binding.ID, []objectids.UserID{alice, bob, carol})
 	require.NoError(t, err)
 	// Alice lost her only role; Bob keeps "admin"; Carol held "editor" before
 	// the group claimed her, so the membership is hers.
-	require.Equal(t, []memoryRow{{project, int64(alice)}}, rows)
+	require.Equal(t, []memoryRow{{project, alice}}, rows)
 
 	// Deleting a group withdraws what it gave: the same rule.
 	rows = nil
 	dave := seedUser(t, pool, "dave@corp.com")
 	second, err := store.CreateBinding(ctx, "Release Team", project, "editor")
 	require.NoError(t, err)
-	_, err = store.ReplaceGroupMembers(ctx, second.ID, []int{dave})
+	_, err = store.ReplaceGroupMembers(ctx, second.ID, []objectids.UserID{dave})
 	require.NoError(t, err)
 	require.NoError(t, store.DeleteGroup(ctx, second.ID))
-	require.Equal(t, []memoryRow{{project, int64(dave)}}, rows)
+	require.Equal(t, []memoryRow{{project, dave}}, rows)
 }
 
 /* ── administration bindings (ADR-0059 R4.4a, issue 2550) ──────────────── */
@@ -718,7 +718,7 @@ func TestTheAdministrationMigrationKeepsEveryProjectBindingUnchanged(t *testing.
 		ALTER TABLE elitea_auth.scim_group_bindings DROP COLUMN mode;
 		ALTER TABLE elitea_auth.scim_group_bindings ALTER COLUMN project_id SET NOT NULL`)
 	require.NoError(t, err)
-	project := seedProject(t, pool, "Platform", 0)
+	project := seedProject(t, pool, "Platform", nil)
 	alice := seedUser(t, pool, "alice@corp.com")
 	var roleID int
 	require.NoError(t, pool.QueryRow(ctx, `SELECT id FROM auth_core__project_role
@@ -786,14 +786,14 @@ func TestAGroupChangeAddsAndRemovesTheAdministrationRoleWithHistory(t *testing.T
 	require.Zero(t, binding.ProjectID)
 
 	group, err := store.ApplyGroupOperations(ctx, binding.ID, []GroupOperation{
-		{Kind: GroupAddMembers, Members: []int{alice}},
+		{Kind: GroupAddMembers, Members: []objectids.UserID{alice}},
 	})
 	require.NoError(t, err)
 	require.True(t, holdsAdminRole(t, pool, alice, "llm_manager"))
 	require.True(t, memberOf(group, alice).Granted)
 
 	_, err = store.ApplyGroupOperations(ctx, binding.ID, []GroupOperation{
-		{Kind: GroupRemoveMembers, Members: []int{alice}},
+		{Kind: GroupRemoveMembers, Members: []objectids.UserID{alice}},
 	})
 	require.NoError(t, err)
 	require.False(t, holdsAdminRole(t, pool, alice, "llm_manager"))
@@ -836,9 +836,9 @@ func TestARemovedMemberKeepsTheRoleAnotherSourceGives(t *testing.T) {
 	second, err := store.CreateBindingChecked(ctx, BindingSpec{
 		DisplayName: "LLM B", Mode: BindingModeAdministration, RoleName: "llm_manager"}, nil)
 	require.NoError(t, err)
-	_, err = store.ReplaceGroupMembers(ctx, first.ID, []int{byHand, twice})
+	_, err = store.ReplaceGroupMembers(ctx, first.ID, []objectids.UserID{byHand, twice})
 	require.NoError(t, err)
-	_, err = store.ReplaceGroupMembers(ctx, second.ID, []int{twice})
+	_, err = store.ReplaceGroupMembers(ctx, second.ID, []objectids.UserID{twice})
 	require.NoError(t, err)
 
 	_, err = store.ReplaceGroupMembers(ctx, first.ID, nil)
@@ -893,7 +893,7 @@ func TestAGroupChangeThatRemovesTheLastAdministratorIsRefused(t *testing.T) {
 	binding, err := store.CreateBindingChecked(ctx, BindingSpec{
 		DisplayName: "Roots", Mode: BindingModeAdministration, RoleName: "r44_root"}, nil)
 	require.NoError(t, err)
-	_, err = store.ReplaceGroupMembers(ctx, binding.ID, []int{root})
+	_, err = store.ReplaceGroupMembers(ctx, binding.ID, []objectids.UserID{root})
 	require.NoError(t, err)
 	require.True(t, holdsAdminRole(t, pool, root, "r44_root"))
 
@@ -921,12 +921,12 @@ func TestMovingABindingOffAnAdministrationRoleTakesTheRole(t *testing.T) {
 	binding, err := store.CreateBindingChecked(ctx, BindingSpec{
 		DisplayName: "Movers", Mode: BindingModeAdministration, RoleName: "llm_manager"}, nil)
 	require.NoError(t, err)
-	_, err = store.ReplaceGroupMembers(ctx, binding.ID, []int{alice})
+	_, err = store.ReplaceGroupMembers(ctx, binding.ID, []objectids.UserID{alice})
 	require.NoError(t, err)
 
 	moved, err := store.UpdateBindingChecked(ctx, binding.ID, BindingSpec{
 		DisplayName: "Movers", Mode: BindingModeAdministration, RoleName: "project_administrator",
-		ActorUserID: int64(alice)}, nil)
+		ActorUserID: alice}, nil)
 	require.NoError(t, err)
 	require.Equal(t, "project_administrator", moved.RoleName)
 	require.False(t, holdsAdminRole(t, pool, alice, "llm_manager"))
@@ -943,15 +943,15 @@ func newAdminCorpusPool(t *testing.T) *pgxpool.Pool {
 	return dbtest.New(t).Pool
 }
 
-func seedCorpusUser(t *testing.T, pool *pgxpool.Pool, email string) int {
+func seedCorpusUser(t *testing.T, pool *pgxpool.Pool, email string) objectids.UserID {
 	t.Helper()
-	var id int
+	var id objectids.UserID
 	require.NoError(t, pool.QueryRow(context.Background(),
 		`INSERT INTO public.auth_core__user (email, name) VALUES ($1, $1) RETURNING id`, email).Scan(&id))
 	return id
 }
 
-func holdsAdminRole(t *testing.T, pool *pgxpool.Pool, userID int, role string) bool {
+func holdsAdminRole(t *testing.T, pool *pgxpool.Pool, userID objectids.UserID, role string) bool {
 	t.Helper()
 	var held bool
 	require.NoError(t, pool.QueryRow(context.Background(), `
@@ -962,7 +962,7 @@ func holdsAdminRole(t *testing.T, pool *pgxpool.Pool, userID int, role string) b
 	return held
 }
 
-func grantHistory(t *testing.T, pool *pgxpool.Pool, userID int, role string) []string {
+func grantHistory(t *testing.T, pool *pgxpool.Pool, userID objectids.UserID, role string) []string {
 	t.Helper()
 	rows, err := pool.Query(context.Background(), `
 		SELECT action || '|' || source || '|' || COALESCE(source_ref, '')
@@ -974,7 +974,7 @@ func grantHistory(t *testing.T, pool *pgxpool.Pool, userID int, role string) []s
 	return history
 }
 
-func accessEvents(t *testing.T, pool *pgxpool.Pool, userID int) int {
+func accessEvents(t *testing.T, pool *pgxpool.Pool, userID objectids.UserID) int {
 	t.Helper()
 	var count int
 	require.NoError(t, pool.QueryRow(context.Background(), `
@@ -995,12 +995,12 @@ func TestASecondGrantOfAGroupRoleSurvivesTheGroup(t *testing.T) {
 	binding, err := store.CreateBindingChecked(ctx, BindingSpec{
 		DisplayName: "LLM", Mode: BindingModeAdministration, RoleName: "llm_manager"}, nil)
 	require.NoError(t, err)
-	_, err = store.ReplaceGroupMembers(ctx, binding.ID, []int{alice})
+	_, err = store.ReplaceGroupMembers(ctx, binding.ID, []objectids.UserID{alice})
 	require.NoError(t, err)
 
 	tx, err := pool.Begin(ctx)
 	require.NoError(t, err)
-	created, err := rolegrants.Grant(ctx, tx, int64(alice), adminaccess.ModeAdministration, "llm_manager",
+	created, err := rolegrants.Grant(ctx, tx, alice, adminaccess.ModeAdministration, "llm_manager",
 		rolegrants.Origin{Source: rolegrants.SourceOperator, Reason: "kept by hand"})
 	require.NoError(t, err)
 	require.False(t, created)
@@ -1027,7 +1027,7 @@ func TestAGroupChangeObeysThePendingReviewerRule(t *testing.T) {
 	binding, err := store.CreateBindingChecked(ctx, BindingSpec{
 		DisplayName: "Auditors", Mode: BindingModeAdministration, RoleName: "security_auditor"}, nil)
 	require.NoError(t, err)
-	_, err = store.ReplaceGroupMembers(ctx, binding.ID, []int{bob})
+	_, err = store.ReplaceGroupMembers(ctx, binding.ID, []objectids.UserID{bob})
 	require.NoError(t, err)
 	now := time.Now().UTC()
 	var elevation string
@@ -1049,7 +1049,7 @@ RETURNING id::text`, holder, root, now.Add(-2*time.Hour), now.Add(-time.Hour), n
 	require.Equal(t, adminaccess.CodeElevationPendingReviewer, refusal.Code)
 	require.True(t, holdsAdminRole(t, pool, bob, "security_auditor"))
 
-	require.NoError(t, store.DeleteBindingChecked(ctx, binding.ID, int64(root), nil))
+	require.NoError(t, store.DeleteBindingChecked(ctx, binding.ID, root, nil))
 	require.False(t, holdsAdminRole(t, pool, bob, "security_auditor"))
 	var changes int
 	require.NoError(t, pool.QueryRow(ctx, `SELECT count(*) FROM elitea_auth.admin_elevation_items
@@ -1081,15 +1081,15 @@ func TestOnlyAnAdministrationPushTakesTheRoleWritesLock(t *testing.T) {
 
 	short, cancel := context.WithTimeout(ctx, 3*time.Second)
 	defer cancel()
-	_, err = store.ReplaceGroupMembers(short, projectBinding.ID, []int{alice})
+	_, err = store.ReplaceGroupMembers(short, projectBinding.ID, []objectids.UserID{alice})
 	require.NoError(t, err, "a project push must not wait on the role-writes lock")
 
 	blocked, cancelBlocked := context.WithTimeout(ctx, 500*time.Millisecond)
 	defer cancelBlocked()
-	_, err = store.ReplaceGroupMembers(blocked, adminBinding.ID, []int{alice})
+	_, err = store.ReplaceGroupMembers(blocked, adminBinding.ID, []objectids.UserID{alice})
 	require.Error(t, err, "an administration push waits on the role-writes lock")
 	release()
-	_, err = store.ReplaceGroupMembers(ctx, adminBinding.ID, []int{alice})
+	_, err = store.ReplaceGroupMembers(ctx, adminBinding.ID, []objectids.UserID{alice})
 	require.NoError(t, err)
 	require.True(t, holdsAdminRole(t, pool, alice, "llm_manager"))
 }
@@ -1106,7 +1106,7 @@ func TestTheDirectoryDeactivatesAPersonWhoseAdministrationRolesAGroupGives(t *te
 	binding, err := store.CreateBindingChecked(ctx, BindingSpec{
 		DisplayName: "LLM", Mode: BindingModeAdministration, RoleName: "llm_manager"}, nil)
 	require.NoError(t, err)
-	_, err = store.ReplaceGroupMembers(ctx, binding.ID, []int{managed, console})
+	_, err = store.ReplaceGroupMembers(ctx, binding.ID, []objectids.UserID{managed, console})
 	require.NoError(t, err)
 	_, err = pool.Exec(ctx, `INSERT INTO public.auth_core__user_role (user_id, role_id)
 		SELECT $1, id FROM public.auth_core__role WHERE mode = 'administration' AND name = 'project_administrator'`,
@@ -1134,7 +1134,7 @@ func TestMovingABindingSkipsADeletedAccount(t *testing.T) {
 	binding, err := store.CreateBindingChecked(ctx, BindingSpec{
 		DisplayName: "LLM", Mode: BindingModeAdministration, RoleName: "llm_manager"}, nil)
 	require.NoError(t, err)
-	_, err = store.ReplaceGroupMembers(ctx, binding.ID, []int{alice, gone})
+	_, err = store.ReplaceGroupMembers(ctx, binding.ID, []objectids.UserID{alice, gone})
 	require.NoError(t, err)
 	_, err = pool.Exec(ctx, `DELETE FROM public.auth_core__user_role WHERE user_id = $1`, gone)
 	require.NoError(t, err)
@@ -1160,13 +1160,13 @@ func TestAnAdministratorsBindingEventCarriesTheCredential(t *testing.T) {
 	binding, err := store.CreateBindingChecked(ctx, BindingSpec{
 		DisplayName: "LLM", Mode: BindingModeAdministration, RoleName: "llm_manager"}, nil)
 	require.NoError(t, err)
-	_, err = store.ReplaceGroupMembers(ctx, binding.ID, []int{alice})
+	_, err = store.ReplaceGroupMembers(ctx, binding.ID, []objectids.UserID{alice})
 	require.NoError(t, err)
 
 	id := fmt.Sprint(root)
 	request := auth.ContextWithUser(ctx, auth.User{ID: id, UserID: id,
 		CredentialKind: auth.CredentialKindSession, BrowserSessionRef: 4242})
-	require.NoError(t, store.DeleteBindingChecked(request, binding.ID, int64(root), nil))
+	require.NoError(t, store.DeleteBindingChecked(request, binding.ID, root, nil))
 
 	var withRef, withoutRef int
 	require.NoError(t, pool.QueryRow(ctx, `

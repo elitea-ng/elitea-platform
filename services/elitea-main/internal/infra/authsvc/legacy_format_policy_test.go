@@ -143,7 +143,7 @@ func TestLegacyFormatWarnAcceptsAndRecordsTheAnnotation(t *testing.T) {
 	if err != nil {
 		t.Fatalf("warn refused a legacy token: %v", err)
 	}
-	if !user.LegacyFormatWarned || user.UserID != "7" {
+	if !user.LegacyFormatWarned || user.UserID != objectids.UserIDFromTestNumber(7).String() {
 		t.Fatalf("warn did not mark the principal: %+v", user)
 	}
 	if got := results(); got[patResultWarned] != 1 || len(got) != 1 {

@@ -32,15 +32,15 @@ func TestPrincipalValidatorInternalOBOUsesActiveUserLookupAndPreservesCredential
 	}}
 
 	active, err := validator.ValidatePrincipal(context.Background(), auth.User{
-		ID:             "42",
-		UserID:         "42",
+		ID:             objectids.UserIDFromTestNumber(42).String(),
+		UserID:         objectids.UserIDFromTestNumber(42).String(),
 		AuthType:       "internal_obo",
 		CredentialKind: auth.CredentialKindRun,
 	})
 	if err != nil {
 		t.Fatalf("active internal_obo principal unexpectedly refused: %v", err)
 	}
-	if active.ID != "42" || active.UserID != "42" || active.CredentialKind != auth.CredentialKindRun {
+	if active.ID != objectids.UserIDFromTestNumber(42).String() || active.UserID != objectids.UserIDFromTestNumber(42).String() || active.CredentialKind != auth.CredentialKindRun {
 		t.Fatalf("unexpected resolved principal: %+v", active)
 	}
 	if active.Email != "builder@example.test" {
@@ -49,8 +49,8 @@ func TestPrincipalValidatorInternalOBOUsesActiveUserLookupAndPreservesCredential
 
 	// Suspended user fails closed with ErrPrincipalInactive.
 	_, err = validator.ValidatePrincipal(context.Background(), auth.User{
-		ID:             "99",
-		UserID:         "99",
+		ID:             objectids.UserIDFromTestNumber(99).String(),
+		UserID:         objectids.UserIDFromTestNumber(99).String(),
 		AuthType:       "internal_obo",
 		CredentialKind: auth.CredentialKindRun,
 	})

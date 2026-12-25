@@ -68,7 +68,7 @@ func TestLocalValidatorAcceptsBaselinePyJWTHS512TokenAndPreservesTypedIDs(t *tes
 	if lookups != 1 {
 		t.Fatalf("database lookups = %d, want 1", lookups)
 	}
-	if principal.ID != "7" || principal.UserID != "7" || principal.TokenID != "42" {
+	if principal.ID != objectids.UserIDFromTestNumber(7).String() || principal.UserID != objectids.UserIDFromTestNumber(7).String() || principal.TokenID != objectids.TokenIDFromTestNumber(42).String() {
 		t.Fatalf("principal identity = %+v", principal)
 	}
 	if principal.Email != "owner@example.test" || principal.AuthType != "token" {
@@ -238,7 +238,7 @@ func TestLocalValidatorReportsBoundProjectLifecycleState(t *testing.T) {
 			if lookups != 1 {
 				t.Fatalf("database lookups = %d, want 1; the lifecycle state rides on the row the validator already reads", lookups)
 			}
-			if principal.UserID != "7" || principal.TokenID != "42" {
+			if principal.UserID != objectids.UserIDFromTestNumber(7).String() || principal.TokenID != objectids.TokenIDFromTestNumber(42).String() {
 				t.Fatalf("principal identity = %+v", principal)
 			}
 			assertBoundProjectActive(t, principal.TokenProjectActive, test.want)

@@ -60,7 +60,8 @@ func TestPATv2IssueValidateRoundTrip(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ValidateToken: %v", err)
 	}
-	if user.TokenID != "42" || user.UserID != "7" || user.ID != "7" || user.AuthType != "token" ||
+	owner := objectids.UserIDFromTestNumber(7).String()
+	if user.TokenID != objectids.TokenIDFromTestNumber(42).String() || user.UserID != owner || user.ID != owner || user.AuthType != "token" ||
 		user.CredentialFormat != PATFormatV2 {
 		t.Fatalf("principal = %+v", user)
 	}
@@ -130,7 +131,7 @@ func TestPATv2MalformedValuesAreRefusedWithoutAStoreRead(t *testing.T) {
 		"elitea_pat_+42_" + secret,
 		"elitea_pat_0_" + secret,
 		"elitea_pat_-1_" + secret,
-		"elitea_pat_99999999999_" + secret,
+		"elitea_pat_9223372036854775808_" + secret,
 		"elitea_pat_42_" + secret[:42],
 		"elitea_pat_42_" + secret + "A",
 		"elitea_pat_42_" + secret[:42] + "=",
@@ -229,10 +230,43 @@ func TestPATv2ValidatesWithoutTheLegacyKey(t *testing.T) {
 	store := &patV2Store{rows: map[int64]sqlcgen.GetActivePATPrincipalByIDForSecretRow{}}
 	bearer := issueV2(t, store, 42)
 	keyless := &LocalValidator{v2queries: store}
-	if user, err := keyless.ValidateToken(context.Background(), bearer); err != nil || user.TokenID != "42" {
+	if user, err := keyless.ValidateToken(context.Background(), bearer); err != nil || user.TokenID != objectids.TokenIDFromTestNumber(42).String() {
 		t.Fatalf("v2 without the legacy key = %+v, %v", user, err)
 	}
 	if _, err := keyless.ValidateToken(context.Background(), "eyJhbGciOiJIUzUxMiJ9.e30.sig"); !errors.Is(err, ErrTokenRejected) {
 		t.Fatalf("legacy without the key = %v, want ErrTokenRejected", err)
+	}
+}
+
+// A token made before the upgrade carries its old number in the bearer. The
+// number is the lookup number of the row, a handle that is no id: the bearer is
+// found by it, and the principal that comes back names the token and the owner
+// by GUID only.
+func TestPATv2AnOldTokenIsFoundByItsLookupNumberAndNamedByGUID(t *testing.T) {
+	store := &patV2Store{rows: map[int64]sqlcgen.GetActivePATPrincipalByIDForSecretRow{}}
+	const oldNumber = 90017
+	tokenGUID := objectids.TokenIDFromTestNumber(5)
+	secret, err := NewPATv2Secret()
+	if err != nil {
+		t.Fatal(err)
+	}
+	store.rows[oldNumber] = sqlcgen.GetActivePATPrincipalByIDForSecretRow{
+		TokenID: tokenGUID, UserID: objectids.UserIDFromTestNumber(7), Email: "owner@example.test", SecretHash: secret.Hash(),
+	}
+	bearer := secret.Bearer(oldNumber)
+	if !strings.HasPrefix(bearer, "elitea_pat_90017_") {
+		t.Fatalf("a bearer keeps its form: %q", bearer)
+	}
+	user, err := v2Validator(store).ValidateToken(context.Background(), bearer)
+	if err != nil {
+		t.Fatalf("ValidateToken: %v", err)
+	}
+	if user.TokenID != tokenGUID.String() || strings.Contains(user.TokenID, "90017") {
+		t.Fatalf("the principal names the token by %q, want its GUID", user.TokenID)
+	}
+	// The GUID itself is no bearer: only the digits of the lookup number are.
+	guidBearer := strings.Replace(bearer, "elitea_pat_90017_", "elitea_pat_"+tokenGUID.String()+"_", 1)
+	if _, err := v2Validator(store).ValidateToken(context.Background(), guidBearer); !errors.Is(err, ErrTokenRejected) {
+		t.Fatalf("a bearer with a GUID in the number place = %v, want ErrTokenRejected", err)
 	}
 }

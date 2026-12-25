@@ -46,9 +46,9 @@ func TestCurrentUserResolverUsesOwningUserAndPreservesNullableFields(t *testing.
 	}}
 
 	got, err := resolver.Resolve(context.Background(), auth.User{
-		ID:       "42",
-		TokenID:  "42",
-		UserID:   "7",
+		ID:       objectids.TokenIDFromTestNumber(42).String(),
+		TokenID:  objectids.TokenIDFromTestNumber(42).String(),
+		UserID:   objectids.UserIDFromTestNumber(7).String(),
 		Email:    "untrusted@example.test",
 		AuthType: "token",
 	})
@@ -72,7 +72,7 @@ func TestCurrentUserResolverPreservesNullLastLogin(t *testing.T) {
 
 	got, err := resolver.Resolve(
 		context.Background(),
-		auth.User{ID: "7", UserID: "7", AuthType: "session"},
+		auth.User{ID: objectids.UserIDFromTestNumber(7).String(), UserID: objectids.UserIDFromTestNumber(7).String(), AuthType: "session"},
 	)
 	if err != nil {
 		t.Fatal(err)
@@ -93,7 +93,7 @@ func TestCurrentUserResolverRejectsIncompleteTokenIdentityBeforeLookup(t *testin
 
 	_, err := resolver.Resolve(
 		context.Background(),
-		auth.User{ID: "42", TokenID: "42", AuthType: "token"},
+		auth.User{ID: objectids.TokenIDFromTestNumber(42).String(), TokenID: objectids.TokenIDFromTestNumber(42).String(), AuthType: "token"},
 	)
 	if !errors.Is(err, ErrCurrentUserUnavailable) {
 		t.Fatalf("error = %v, want ErrCurrentUserUnavailable", err)
@@ -122,7 +122,7 @@ func TestCurrentUserResolverRejectsMissingSuspendedOrMismatchedRows(t *testing.T
 
 			_, err := resolver.Resolve(
 				context.Background(),
-				auth.User{ID: "7", UserID: "7", AuthType: "session"},
+				auth.User{ID: objectids.UserIDFromTestNumber(7).String(), UserID: objectids.UserIDFromTestNumber(7).String(), AuthType: "session"},
 			)
 			if !errors.Is(err, ErrCurrentUserUnavailable) {
 				t.Fatalf("error = %v, want ErrCurrentUserUnavailable", err)
@@ -141,7 +141,7 @@ func TestCurrentUserResolverWrapsDatabaseFailure(t *testing.T) {
 
 	_, err := resolver.Resolve(
 		context.Background(),
-		auth.User{ID: "7", UserID: "7", AuthType: "session"},
+		auth.User{ID: objectids.UserIDFromTestNumber(7).String(), UserID: objectids.UserIDFromTestNumber(7).String(), AuthType: "session"},
 	)
 	if !errors.Is(err, databaseErr) {
 		t.Fatalf("error = %v, want wrapped database error", err)

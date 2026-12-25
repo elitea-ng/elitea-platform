@@ -65,7 +65,7 @@ SELECT id, '00000000-0000-0000-0000-000000000051'::uuid FROM public.auth_core__t
 			reloaded, err := validator.ValidatePrincipal(ctx, auth.User{
 				ID:       bearer.TokenID.String(),
 				TokenID:  bearer.TokenID.String(),
-				UserID:   "7",
+				UserID:   objectids.UserIDFromTestNumber(7).String(),
 				AuthType: "token",
 			})
 			if err != nil {

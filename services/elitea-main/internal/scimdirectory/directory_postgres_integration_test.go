@@ -32,7 +32,7 @@ func TestAPushAdoptsAnAccountCreatedByAFirstLogin(t *testing.T) {
 	store := NewStore(pool)
 	ctx := context.Background()
 
-	var existing int
+	var existing objectids.UserID
 	require.NoError(t, pool.QueryRow(ctx,
 		`INSERT INTO auth_core__user (email, name) VALUES ('alice@corp.com', 'Alice') RETURNING id`,
 	).Scan(&existing))
@@ -184,7 +184,7 @@ func TestAnAccountWithNoSCIMRowIsStillManageable(t *testing.T) {
 	store := NewStore(pool)
 	ctx := context.Background()
 
-	var existing int
+	var existing objectids.UserID
 	require.NoError(t, pool.QueryRow(ctx,
 		`INSERT INTO auth_core__user (email, name) VALUES ('carol@corp.com', 'Carol') RETURNING id`,
 	).Scan(&existing))
@@ -362,7 +362,7 @@ func TestACreateAdoptsAMixedCaseAccountInsteadOfDuplicatingIt(t *testing.T) {
 	store := NewStore(pool)
 	ctx := context.Background()
 
-	var existing int
+	var existing objectids.UserID
 	require.NoError(t, pool.QueryRow(ctx,
 		`INSERT INTO auth_core__user (email, name) VALUES ('Alice@Corp.com', 'Alice') RETURNING id`,
 	).Scan(&existing))
@@ -438,4 +438,32 @@ func TestAnAndFilterWithQuotedOperatorsAnswersFromTheDatabase(t *testing.T) {
 	_, total, err = store.List(ctx, filter, 1, 10)
 	require.NoError(t, err)
 	require.Equal(t, 0, total)
+}
+
+// A provider that creates a person again after a restart of its provisioning
+// gets the account it made before, with the same GUID. No second account is made.
+func TestAProviderThatCreatesAKnownPersonAgainGetsTheSameGUID(t *testing.T) {
+	pool := newDirectoryPool(t)
+	store := NewStore(pool)
+	ctx := context.Background()
+
+	push := User{UserName: "again@corp.com", DisplayName: "Again", ExternalID: "00uagain", Active: true}
+	first, err := store.Create(ctx, push)
+	require.NoError(t, err)
+	require.True(t, first.ID.Valid())
+	second, err := store.Create(ctx, push)
+	require.NoError(t, err)
+	require.Equal(t, first.ID, second.ID, "the second push must find the person, not make another")
+
+	var accounts int
+	require.NoError(t, pool.QueryRow(ctx,
+		`SELECT count(*) FROM auth_core__user WHERE lower(email) = 'again@corp.com'`).Scan(&accounts))
+	require.Equal(t, 1, accounts)
+
+	// The same person is read by the GUID, and by nothing else.
+	got, err := store.Get(ctx, first.ID)
+	require.NoError(t, err)
+	require.Equal(t, "again@corp.com", got.UserName)
+	_, err = store.Get(ctx, objectids.UserIDFromTestNumber(7))
+	require.ErrorIs(t, err, ErrNotFound, "an id nobody has is not found")
 }

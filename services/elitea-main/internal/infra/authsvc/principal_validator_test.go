@@ -62,16 +62,16 @@ func TestPrincipalValidatorTokenCrossChecksOwnerDespiteNumericIDCollision(t *tes
 	}}
 
 	got, err := validator.ValidatePrincipal(context.Background(), auth.User{
-		ID:       "42",
-		TokenID:  "42",
-		UserID:   "7",
+		ID:       objectids.TokenIDFromTestNumber(42).String(),
+		TokenID:  objectids.TokenIDFromTestNumber(42).String(),
+		UserID:   objectids.UserIDFromTestNumber(7).String(),
 		Email:    "-",
 		AuthType: "token",
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got.ID != "7" || got.TokenID != "42" || got.UserID != "7" {
+	if got.ID != objectids.UserIDFromTestNumber(7).String() || got.TokenID != objectids.TokenIDFromTestNumber(42).String() || got.UserID != objectids.UserIDFromTestNumber(7).String() {
 		t.Fatalf("resolved principal = %+v", got)
 	}
 	if got.Email != "owner@example.test" {
@@ -91,9 +91,9 @@ func TestPrincipalValidatorRejectsMismatchedClaimedTokenOwner(t *testing.T) {
 	}}
 
 	_, err := validator.ValidatePrincipal(context.Background(), auth.User{
-		ID:       "42",
-		TokenID:  "42",
-		UserID:   "42",
+		ID:       objectids.TokenIDFromTestNumber(42).String(),
+		TokenID:  objectids.TokenIDFromTestNumber(42).String(),
+		UserID:   objectids.UserIDFromTestNumber(42).String(),
 		AuthType: "token",
 	})
 	if !errors.Is(err, ErrPrincipalInactive) {
@@ -111,19 +111,19 @@ func TestPrincipalValidatorRejectsIncompleteCachedTokenBeforeLookup(t *testing.T
 	}{
 		{
 			name:      "ID-only stale cache with numeric collision",
-			principal: auth.User{ID: "42", AuthType: "token"},
+			principal: auth.User{ID: objectids.TokenIDFromTestNumber(42).String(), AuthType: "token"},
 		},
 		{
 			name:      "owner ID without token ID",
-			principal: auth.User{ID: "42", UserID: "42", AuthType: "token"},
+			principal: auth.User{ID: objectids.TokenIDFromTestNumber(42).String(), UserID: objectids.UserIDFromTestNumber(42).String(), AuthType: "token"},
 		},
 		{
 			name:      "token ID without owner ID",
-			principal: auth.User{ID: "42", TokenID: "42", AuthType: "token"},
+			principal: auth.User{ID: objectids.TokenIDFromTestNumber(42).String(), TokenID: objectids.TokenIDFromTestNumber(42).String(), AuthType: "token"},
 		},
 		{
 			name:      "typed token ID without auth type or owner ID",
-			principal: auth.User{ID: "42", TokenID: "42"},
+			principal: auth.User{ID: objectids.TokenIDFromTestNumber(42).String(), TokenID: objectids.TokenIDFromTestNumber(42).String()},
 		},
 	} {
 		t.Run(test.name, func(t *testing.T) {
@@ -164,15 +164,15 @@ func TestPrincipalValidatorUsesAuthoritativeActiveUserAttributes(t *testing.T) {
 	}}
 
 	got, err := validator.ValidatePrincipal(context.Background(), auth.User{
-		ID:       "42",
-		UserID:   "7",
+		ID:       objectids.UserIDFromTestNumber(42).String(),
+		UserID:   objectids.UserIDFromTestNumber(7).String(),
 		Email:    "untrusted@example.test",
 		AuthType: "session",
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got.ID != "7" || got.UserID != "7" || got.Email != "owner@example.test" {
+	if got.ID != objectids.UserIDFromTestNumber(7).String() || got.UserID != objectids.UserIDFromTestNumber(7).String() || got.Email != "owner@example.test" {
 		t.Fatalf("resolved principal = %+v", got)
 	}
 }
@@ -182,7 +182,7 @@ func TestPrincipalValidatorRejectsSuspendedOrMissingUser(t *testing.T) {
 
 	_, err := validator.ValidatePrincipal(
 		context.Background(),
-		auth.User{ID: "7", UserID: "7", AuthType: "session"},
+		auth.User{ID: objectids.UserIDFromTestNumber(7).String(), UserID: objectids.UserIDFromTestNumber(7).String(), AuthType: "session"},
 	)
 	if !errors.Is(err, ErrPrincipalInactive) {
 		t.Fatalf("error = %v, want ErrPrincipalInactive", err)
@@ -249,7 +249,7 @@ func TestPrincipalValidatorReloadsTokenProjectBinding(t *testing.T) {
 				},
 			}}
 			got, err := validator.ValidatePrincipal(context.Background(), auth.User{
-				ID: "42", TokenID: "42", UserID: "7", AuthType: "token", TokenProjectID: testCase.claimed,
+				ID: objectids.TokenIDFromTestNumber(42).String(), TokenID: objectids.TokenIDFromTestNumber(42).String(), UserID: objectids.UserIDFromTestNumber(7).String(), AuthType: "token", TokenProjectID: testCase.claimed,
 			})
 			if err != nil {
 				t.Fatal(err)

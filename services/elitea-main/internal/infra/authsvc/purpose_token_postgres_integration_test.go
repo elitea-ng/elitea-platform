@@ -91,7 +91,7 @@ VALUES
 	if err != nil {
 		t.Fatalf("validate the actor token: %v", err)
 	}
-	if principal.UserID != "7" || principal.CredentialFormat != PATFormatV2 {
+	if principal.UserID != objectids.UserIDFromTestNumber(7).String() || principal.CredentialFormat != PATFormatV2 {
 		t.Fatalf("actor principal = user %q format %q", principal.UserID, principal.CredentialFormat)
 	}
 	assertPurposeRow(ctx, t, pool, principal.TokenID, PurposeRun, before)
