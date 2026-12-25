@@ -20,7 +20,7 @@ const docsLinePrefix = t('entries.maintenance.tips.docsLinePrefix', 'Browse our 
 const MaintenanceTips = memo(() => {
   return (
     <MaintenanceTipsContainer>
-      <Typography component="div" variant="bodyMedium" sx={(theme) => ({ color: theme.vars.palette.text.secondary })}>
+      <Typography component="div" variant="bodyMedium" sx={(theme) => ({ color: theme.vars.palette.role.text })}>
         {introText}
       </Typography>
       <Box
@@ -34,7 +34,7 @@ const MaintenanceTips = memo(() => {
         <Typography
           component="li"
           variant="bodyMedium"
-          sx={(theme) => ({ color: theme.vars.palette.text.secondary })}
+          sx={(theme) => ({ color: theme.vars.palette.role.text })}
         >
           {tipsLinePrefix}{' '}
           <Link
@@ -42,7 +42,7 @@ const MaintenanceTips = memo(() => {
             target="_blank"
             rel="noopener"
             sx={(theme) => ({
-              color: theme.vars.palette.text.link,
+              color: theme.vars.palette.role.signal,
               textDecoration: 'underline',
               '&:visited': {
                 color: theme.vars.palette.icon.fill.magicAssistant,
@@ -60,7 +60,7 @@ const MaintenanceTips = memo(() => {
         <Typography
           component="li"
           variant="bodyMedium"
-          sx={(theme) => ({ color: theme.vars.palette.text.secondary })}
+          sx={(theme) => ({ color: theme.vars.palette.role.text })}
         >
           {docsLinePrefix}{' '}
           <Link
@@ -68,7 +68,7 @@ const MaintenanceTips = memo(() => {
             target="_blank"
             rel="noopener"
             sx={(theme) => ({
-              color: theme.vars.palette.text.link,
+              color: theme.vars.palette.role.signal,
               textDecoration: 'underline',
               '&:visited': {
                 color: theme.vars.palette.icon.fill.magicAssistant,
