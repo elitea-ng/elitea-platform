@@ -1,0 +1,6 @@
+./internal/guidswitch
+./migrations
+./internal/infra/db/migrate
+./internal/application/personalproject
+./internal/upgrade/...
+./internal/patlifecycle/...
