@@ -103,10 +103,10 @@ function uniqueName(tag: string): string {
 
 /** One participant row exactly as `GET /conversation/...` and the attach echo state it. */
 interface ParticipantRow {
-  readonly id: number | string;
+  readonly id: string;
   readonly entity_name?: string;
-  readonly entity_meta?: { readonly id?: string | number; readonly name?: string };
-  readonly entity_settings?: { readonly version_id?: string | number };
+  readonly entity_meta?: { readonly id?: string; readonly name?: string };
+  readonly entity_settings?: { readonly version_id?: string };
   readonly meta?: { readonly name?: string; readonly user_name?: string };
 }
 
@@ -115,7 +115,7 @@ async function readAuthor(request: APIRequestContext): Promise<{ readonly id: st
   const response = await request.get(`${API_BASE}/social/author`);
   expect(response.status(), 'the persona must be resolvable, or nothing below means anything').toBe(200);
   const body = (await response.json()) as { id?: string; name?: string };
-  expect(body.id, '/social/author must name the caller').toMatch(/^\d+$/);
+  expect(body.id, '/social/author must name the caller').toMatch(/^[0-9a-f-]{36}$/);
   expect(body.name, 'the caller must have a display name to be wrongly captioned WITH').not.toBe('');
   return { id: body.id as string, name: body.name as string };
 }

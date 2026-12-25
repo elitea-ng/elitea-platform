@@ -58,7 +58,7 @@ async function participantsTab(page: Page) {
   return tab;
 }
 
-const stateOf = (page: Page, participantId: number) => page.locator(`[data-testid="participant-state"][data-participant-id="${String(participantId)}"]`);
+const stateOf = (page: Page, participantId: string) => page.locator(`[data-testid="participant-state"][data-participant-id="${String(participantId)}"]`);
 
 test('the lead hands off to a member, the member consults another, all with avatars', async ({ page }) => {
   const h = harness(page);
@@ -67,7 +67,7 @@ test('the lead hands off to a member, the member consults another, all with avat
 
   // Reviewer hands the floor to Coder: its avatar says so (a one-shot state, 3 s).
   await h.playHandOff('handing');
-  await expect(stateOf(page, 88)).toContainText('Handed to Coder');
+  await expect(stateOf(page, harnessGuid(88))).toContainText('Handed to Coder');
   // Reviewer's turn is done and the host starts Coder's turn.
   await h.playHandOff('handed');
   const sideTalk = page.getByTestId('workspace-side-talk');
@@ -82,7 +82,7 @@ test('the lead hands off to a member, the member consults another, all with avat
 
   // Coder asks Reviewer and waits on it.
   await h.playHandOff('consulting');
-  await expect(stateOf(page, 77)).toContainText('Waiting for Reviewer');
+  await expect(stateOf(page, harnessGuid(77))).toContainText('Waiting for Reviewer');
   await expect(tab.getByTestId('participant-state')).not.toHaveCount(0);
 
   // Reviewer replies; Coder finishes.
@@ -108,7 +108,7 @@ test('Make lead in the Participants tab writes the new lead', async ({ page }) =
   await expect.poll(async () => (await h.metaWrites()).length).toBe(1);
 
   const tab = await participantsTab(page);
-  const coder = tab.locator('[data-testid="participant-lead"][data-participant-id="77"]');
+  const coder = tab.locator(`[data-testid="participant-lead"][data-participant-id="${harnessGuid(77)}"]`);
   await expect(coder).toBeVisible();
   await expect(coder.getByTestId('participant-lead-badge')).toHaveCount(0);
   // Hover first: the row's hover actions take room and move the menu (see chat.multiAgent).
@@ -117,6 +117,6 @@ test('Make lead in the Participants tab writes the new lead', async ({ page }) =
   await page.getByTestId('participant-lead-make').click();
 
   await expect.poll(async () => (await h.metaWrites()).length).toBe(2);
-  expect((await h.metaWrites())[1]).toMatchObject({ floor: { policy: 'lead', lead_participant_id: 77 } });
+  expect((await h.metaWrites())[1]).toMatchObject({ floor: { policy: 'lead', lead_participant_id: harnessGuid(77) } });
   await expect(coder.getByTestId('participant-lead-badge')).toBeVisible();
 });

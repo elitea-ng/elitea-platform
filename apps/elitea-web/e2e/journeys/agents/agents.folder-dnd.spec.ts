@@ -214,9 +214,9 @@ async function keyboardDragOnto(page: Page, live: Locator, folderName: string): 
   await expect(live.first()).toContainText(`is over ${folderName}`);
 }
 
-async function folderItems(request: import('@playwright/test').APIRequestContext, folderId: string): Promise<number[]> {
+async function folderItems(request: import('@playwright/test').APIRequestContext, folderId: string): Promise<string[]> {
   const response = await request.get(FOLDERS);
-  const body = (await response.json()) as { items: { id: string; item_ids: number[] }[] };
+  const body = (await response.json()) as { items: { id: string; item_ids: string[] }[] };
   return body.items.find((folder) => folder.id === folderId)?.item_ids ?? [];
 }
 

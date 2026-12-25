@@ -101,7 +101,7 @@ test('the message route names a malformed request and an unrunnable turn differe
   };
 
   /** A start body that is well formed in every way the route checks first. */
-  const wellFormed = (uuid: string, participantId: number): Record<string, unknown> => ({
+  const wellFormed = (uuid: string, participantId: string): Record<string, unknown> => ({
     project_id: projectId,
     conversation_uuid: uuid,
     participant_id: participantId,

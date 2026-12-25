@@ -148,7 +148,7 @@ async function makeAhaToolkit(page: Page, suffix: string): Promise<string> {
     },
   });
   expect(created.status(), await created.text()).toBe(201);
-  const id = String(((await created.json()) as { id?: string | number }).id ?? '');
+  const id = String(((await created.json()) as { id?: string }).id ?? '');
   ahaToolkitIds.push(id);
   return id;
 }

@@ -135,7 +135,7 @@ test.describe('delegation notice in the chat (fixture)', () => {
       kind: 'narrowed',
       reason: 'stale',
       edge,
-      grant_id: 5,
+      grant_id: testGuid(5),
       missing: [{ kind: 'toolkit', name: 'Database' }],
       can_review: true,
     };

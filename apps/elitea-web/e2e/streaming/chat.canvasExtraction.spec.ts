@@ -64,7 +64,7 @@ const TAIL_MARKER = 'TAILTEXT';
 
 /** One message group's items, as the per-message read serves them. */
 interface MessageItem {
-  readonly id: number;
+  readonly id: string;
   readonly itemType: string;
   readonly details: Record<string, unknown>;
 }
@@ -93,7 +93,7 @@ async function readMessageItems(
     message_items?: readonly { id?: unknown; item_type?: unknown; item_details?: unknown }[];
   };
   return (body.message_items ?? []).map((item) => ({
-    id: Number(item.id ?? 0),
+    id: String(item.id ?? ''),
     itemType: typeof item.item_type === 'string' ? item.item_type : '',
     details:
       typeof item.item_details === 'object' && item.item_details !== null
@@ -199,7 +199,7 @@ test('a canvas can be carved out of the middle of an answer and out of a whole m
 
     const inverted = await page.request.post(canvasesURL, {
       data: {
-        message_group_id: Number(answer?.id),
+        message_group_id: answer?.id,
         message_item_id: before[0]?.id,
         name: 'Inverted selection',
         canvas_type: 'code',
@@ -216,7 +216,7 @@ test('a canvas can be carved out of the middle of an answer and out of a whole m
     // ── 1. the middle slice: one message becomes text / canvas / text ────
     const split = await page.request.post(canvasesURL, {
       data: {
-        message_group_id: Number(answer?.id),
+        message_group_id: answer?.id,
         message_item_id: before[0]?.id,
         name: 'Edit code',
         canvas_type: 'code',
@@ -255,7 +255,7 @@ test('a canvas can be carved out of the middle of an answer and out of a whole m
 
     const whole = await page.request.post(canvasesURL, {
       data: {
-        message_group_id: Number(answer?.id),
+        message_group_id: answer?.id,
         message_item_id: head?.id,
         name: 'Whole item',
         canvas_type: 'code',

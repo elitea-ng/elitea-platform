@@ -79,7 +79,7 @@ async function seedGithubCredential(request: APIRequestContext, tag: string, bas
     },
   });
   expect(created.status(), `seeding the credential answered ${created.status()}: ${(await created.text()).slice(0, 300)}`).toBe(201);
-  const body = (await created.json()) as { id?: string | number; uuid?: string };
+  const body = (await created.json()) as { id?: string; uuid?: string };
   const credentialId = String(body.id ?? '');
   expect(credentialId, 'the seeded credential must carry an id').not.toBe('');
   const credentialIds = [body.id, body.uuid].map((v) => String(v ?? '')).filter((v) => v !== '');
@@ -99,7 +99,7 @@ async function seedGithubToolkit(request: APIRequestContext, tag: string, creden
     },
   });
   expect(created.status(), `seeding the toolkit answered ${created.status()}: ${(await created.text()).slice(0, 300)}`).toBe(201);
-  const toolkitId = String(((await created.json()) as { id?: string | number }).id ?? '');
+  const toolkitId = String(((await created.json()) as { id?: string }).id ?? '');
   expect(toolkitId, 'the seeded toolkit must carry an id').not.toBe('');
   return toolkitId;
 }
@@ -174,7 +174,7 @@ test.describe('ELITEA-1180/1182 — action row shape (refused vs. simulated-vali
       // overridden to `success: true`.
       await page.route(`**${STORED_BATCH_CHECK_PATH}**`, async (route) => {
         const response = await route.fetch();
-        const rows = (await response.json()) as ReadonlyArray<{ id?: string | number }>;
+        const rows = (await response.json()) as ReadonlyArray<{ id?: string }>;
         const patched = rows.map((row) =>
           cred?.credentialIds.includes(String(row.id ?? '')) ? { ...row, success: true, message: undefined, reason: undefined } : row,
         );
@@ -322,7 +322,7 @@ test('ELITEA-1189: a same-named credential of the WRONG type is not silently app
       data: { type: 'jira', elitea_title: githubCred.credentialTitle, label: githubCred.credentialTitle, shared: false, data: { base_url: UNROUTABLE_BASE_URL, token: PLACEHOLDER_TOKEN } },
     });
     expect(jiraCred.status(), await jiraCred.text()).toBe(201);
-    jiraCredentialId = String(((await jiraCred.json()) as { id?: string | number }).id ?? '');
+    jiraCredentialId = String(((await jiraCred.json()) as { id?: string }).id ?? '');
     const sharedTitle = githubCred.credentialTitle;
 
     await openToolkit(page, toolkitId);

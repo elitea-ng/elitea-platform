@@ -46,8 +46,8 @@ import {
 const RUN_ID = String(Date.now()).slice(-6);
 
 interface StoredGrant {
-  readonly id: number;
-  readonly callee_application_id: number;
+  readonly id: string;
+  readonly callee_application_id: string;
   readonly state: string;
   readonly legacy: boolean;
   readonly origin: string;
@@ -57,9 +57,9 @@ interface Review {
   readonly pending: number;
   readonly legacy: number;
   readonly projects: readonly {
-    readonly project_id: number;
+    readonly project_id: string;
     readonly pending: number;
-    readonly callers: readonly { readonly application_id: number; readonly pending: number }[];
+    readonly callers: readonly { readonly application_id: string; readonly pending: number }[];
   }[];
 }
 

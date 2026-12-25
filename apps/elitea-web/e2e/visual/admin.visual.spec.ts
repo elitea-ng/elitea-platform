@@ -101,6 +101,7 @@ import {
 import { keepThemeOffTheServer } from '../fixtures/serverTheme';
 import { openMuiSelect } from '../fixtures/muiSelect';
 import { SNAPSHOT_TOLERANCE, settle, volatileRegions } from './lib/settle';
+import { testGuid } from '../../scripts/lib/test-guids.mjs';
 
 
 /**
@@ -1248,7 +1249,7 @@ for (const scheme of ['dark', 'light'] as const) {
             signal_id: SECURITY_SIGNAL_DETAIL_EXAMPLE.signal_id,
             role: 'actor',
             outcome: 'resolved',
-            person: { user_id: 42, display_name: 'Ada Lovelace', email: 'ada@example.com' },
+            person: { user_id: testGuid(42), display_name: 'Ada Lovelace', email: 'ada@example.com' },
           },
         }),
     );

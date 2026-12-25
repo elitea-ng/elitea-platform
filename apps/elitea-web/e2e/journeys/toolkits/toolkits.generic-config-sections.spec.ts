@@ -67,7 +67,7 @@ async function createConfluenceCredential(request: import('@playwright/test').AP
     data: { elitea_title: eliteaTitle, label: eliteaTitle, type: 'confluence', data: { base_url: 'https://autotest.invalid/wiki' } },
   });
   expect(created.status(), `creating the confluence credential answered ${created.status()}: ${(await created.text()).slice(0, 300)}`).toBe(201);
-  const id = String(((await created.json()) as { id?: string | number; data?: { id?: string | number } }).id ?? '');
+  const id = String(((await created.json()) as { id?: string; data?: { id?: string } }).id ?? '');
   if (id !== '') createdCredentialIds.push(id);
 }
 
@@ -99,7 +99,7 @@ async function createConfluenceToolkit(
     },
   });
   expect(created.status(), `creating the confluence toolkit answered ${created.status()}: ${(await created.text()).slice(0, 300)}`).toBe(201);
-  const id = String(((await created.json()) as { id?: string | number }).id ?? '');
+  const id = String(((await created.json()) as { id?: string }).id ?? '');
   expect(id, 'the created toolkit must carry an id').not.toBe('');
   createdIds.push(id);
   return id;

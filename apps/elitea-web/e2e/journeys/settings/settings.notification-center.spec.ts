@@ -38,6 +38,7 @@
 import { expect, test, type Page } from '@playwright/test';
 
 import { BASE_URL } from '../../../playwright.config';
+import { testGuid } from '../../../scripts/lib/test-guids.mjs';
 
 // No trailing `$`: the real list read carries a query string
 // (page/pageSize/sort/search), and the badge/popover reads carry their own
@@ -46,7 +47,7 @@ import { BASE_URL } from '../../../playwright.config';
 const LIST_PATH_RE = /\/api\/v2\/notifications\/notifications\/prompt_lib\/[0-9a-f-]{36}/;
 
 interface MockRow {
-  id: number;
+  id: string;
   event_type: string;
   created_at: string;
   is_seen: boolean;
@@ -60,7 +61,7 @@ interface MockRow {
  */
 function stateOfRows(initial: readonly MockRow[]): {
   readonly rows: MockRow[];
-  readonly writes: Array<{ ids: readonly number[] | 'all'; is_seen: boolean }>;
+  readonly writes: Array<{ ids: readonly string[] | 'all'; is_seen: boolean }>;
 } {
   return { rows: initial.map((r) => ({ ...r })), writes: [] };
 }
@@ -87,7 +88,7 @@ async function mockNotifications(
       return;
     }
     if (method === 'PUT') {
-      const payload = route.request().postDataJSON() as { ids: readonly number[] | 'all'; is_seen: boolean };
+      const payload = route.request().postDataJSON() as { ids: readonly string[] | 'all'; is_seen: boolean };
       state.writes.push(payload);
       if (payload.ids === 'all') {
         state.rows.forEach((r) => {
@@ -96,10 +97,6 @@ async function mockNotifications(
       } else {
         const { ids } = payload;
         state.rows.forEach((r) => {
-          // Ids leave the client as INTEGERS — the server's contract types
-          // `ids` as integer[] and answered string ids with 400 (issue 1973),
-          // so `toWireIds` (`features/notifications/api/notifications.ts`)
-          // converts the client-side string ids back before the write.
           if (ids.includes(r.id)) r.is_seen = payload.is_seen;
         });
       }
@@ -121,8 +118,8 @@ test('ELITEA-0745: selecting an unread row and marking it read sends the right w
   page,
 }) => {
   const state = stateOfRows([
-    { id: 9001, event_type: 'generic', created_at: new Date().toISOString(), is_seen: false, meta: { message: 'autotest_ read-me notification' } },
-    { id: 9002, event_type: 'generic', created_at: new Date().toISOString(), is_seen: true, meta: { message: 'autotest_ already-read notification' } },
+    { id: testGuid(9001), event_type: 'generic', created_at: new Date().toISOString(), is_seen: false, meta: { message: 'autotest_ read-me notification' } },
+    { id: testGuid(9002), event_type: 'generic', created_at: new Date().toISOString(), is_seen: true, meta: { message: 'autotest_ already-read notification' } },
   ]);
   await mockNotifications(page, state);
   await gotoSettled(page);
@@ -135,7 +132,7 @@ test('ELITEA-0745: selecting an unread row and marking it read sends the right w
   await markRead.click();
 
   await expect(page.getByRole('alert')).toHaveText('Notifications marked as read');
-  expect(state.writes).toEqual([{ ids: [9001], is_seen: true }]);
+  expect(state.writes).toEqual([{ ids: [testGuid(9001)], is_seen: true }]);
   expect(state.rows.find((r) => r.id === 9001)?.is_seen).toBe(true);
 
   // The selection is cleared on success — both bulk actions disable again.
@@ -146,7 +143,7 @@ test('ELITEA-0745: selecting an unread row and marking it read sends the right w
 
 test('ELITEA-0741: selecting an already-read row and marking it unread reverts it', async ({ page }) => {
   const state = stateOfRows([
-    { id: 9101, event_type: 'generic', created_at: new Date().toISOString(), is_seen: true, meta: { message: 'autotest_ revert-me notification' } },
+    { id: testGuid(9101), event_type: 'generic', created_at: new Date().toISOString(), is_seen: true, meta: { message: 'autotest_ revert-me notification' } },
   ]);
   await mockNotifications(page, state);
   await gotoSettled(page);
@@ -162,7 +159,7 @@ test('ELITEA-0741: selecting an already-read row and marking it unread reverts i
   await markUnread.click();
 
   await expect(page.getByRole('alert')).toHaveText('Notifications marked as unread');
-  expect(state.writes).toEqual([{ ids: [9101], is_seen: false }]);
+  expect(state.writes).toEqual([{ ids: [testGuid(9101)], is_seen: false }]);
   expect(state.rows.find((r) => r.id === 9101)?.is_seen).toBe(false);
 });
 
@@ -172,8 +169,8 @@ test('ELITEA-0742: the bell popover’s Mark all as read sends ids: "all", not t
   page,
 }) => {
   const state = stateOfRows([
-    { id: 9201, event_type: 'generic', created_at: new Date().toISOString(), is_seen: false, meta: { message: 'autotest_ popover row one' } },
-    { id: 9202, event_type: 'generic', created_at: new Date().toISOString(), is_seen: false, meta: { message: 'autotest_ popover row two' } },
+    { id: testGuid(9201), event_type: 'generic', created_at: new Date().toISOString(), is_seen: false, meta: { message: 'autotest_ popover row one' } },
+    { id: testGuid(9202), event_type: 'generic', created_at: new Date().toISOString(), is_seen: false, meta: { message: 'autotest_ popover row two' } },
   ]);
   await mockNotifications(page, state);
 

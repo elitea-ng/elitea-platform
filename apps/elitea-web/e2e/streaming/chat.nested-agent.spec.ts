@@ -202,7 +202,7 @@ test('a parent agent with a different child agent attached completes a turn', as
     { timeout: 30_000 },
   );
   await page.getByTestId('chat-with-agent-button').click();
-  const conversation = (await (await conversationCreated).json()) as { id?: string | number };
+  const conversation = (await (await conversationCreated).json()) as { id?: string };
   const conversationId = String(conversation.id ?? '');
   expect(conversationId, 'the Chat button must create a conversation').not.toBe('');
   await expectChatAddress(page, conversationId, { timeout: 30_000 });
@@ -213,7 +213,7 @@ test('a parent agent with a different child agent attached completes a turn', as
     `${BASE_URL}/api/v2/elitea_core/conversation/prompt_lib/${projectId}/${conversationId}`,
   );
   const conversationBody = (await conversationRead.json()) as {
-    participants?: readonly { entity_name?: string; entity_settings?: { version_id?: string | number } }[];
+    participants?: readonly { entity_name?: string; entity_settings?: { version_id?: string } }[];
   };
   const participants = conversationBody.participants ?? [];
   expect(

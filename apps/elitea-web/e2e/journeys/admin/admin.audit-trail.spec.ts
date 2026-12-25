@@ -24,6 +24,7 @@ import { checkA11y } from '../../fixtures/axe';
 import { openMuiSelect } from '../../fixtures/muiSelect';
 import { signInThroughOidc } from '../../fixtures/session';
 import { AUDIT_FIXTURE_ANCHOR, BASE_URL, E2E_TIMEZONE, STORAGE_STATE } from '../../../playwright.config';
+import { testGuid } from '../../../scripts/lib/test-guids.mjs';
 
 adminTest.use({ storageState: STORAGE_STATE.admin });
 
@@ -415,7 +416,7 @@ adminTest('J29e: a legal hold placed in the admin UI is on the Audit Trail with 
   await dialog.getByLabel('Scope').click();
   await page.getByRole('option', { name: 'User' }).click();
   // A user id no account has: the hold covers nothing the suite reads.
-  await dialog.getByLabel('User id').fill('990001');
+  await dialog.getByLabel('User id').fill(testGuid(990001));
   await dialog.getByLabel('Reason').fill(`J29e audit trail check ${Date.now()}`);
   const [created] = await Promise.all([
     page.waitForResponse((r) => r.url().includes('/admin/legal_holds') && r.request().method() === 'POST'),

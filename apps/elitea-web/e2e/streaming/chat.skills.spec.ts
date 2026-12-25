@@ -50,7 +50,7 @@ import {
 } from '../fixtures/api';
 import { openParticipants } from '../fixtures/sidePanel';
 import { expectSkillInstructions } from '../fixtures/skillEditor';
-import { expectChatAddress, openChatNumber } from '../fixtures/chatAddress';
+import { expectChatAddress, openChatId } from '../fixtures/chatAddress';
 
 const API = `${BASE_URL}/api/v2`;
 
@@ -62,7 +62,7 @@ const MODEL_NAME = process.env['E2E_CHAT_MODEL'] || 'E2E-MOCK-MODEL';
 
 /** One pin as `listConversationSkills` answers it (the part this journey reads). */
 interface Pin {
-  readonly id: number;
+  readonly id: string;
   readonly kind: string;
   readonly skill_id?: string;
   readonly name: string;
@@ -147,7 +147,7 @@ test('a skill is liked, tried, added, trusted, pinned and sent with /skill, and 
       },
     });
     expect(created.status(), `the skill was not created: ${(await created.text()).slice(0, 300)}`).toBe(201);
-    const authored = (await created.json()) as { id: string; version_details?: { id?: string | number } };
+    const authored = (await created.json()) as { id: string; version_details?: { id?: string } };
     const authoredVersionId = String(authored.version_details?.id ?? '');
     expect(authoredVersionId, 'the created skill must carry its base version').not.toBe('');
     cleanup.push(() => page.request.delete(`${API}/elitea_core/skill/prompt_lib/${projectId}/${authored.id}`));
@@ -219,7 +219,7 @@ test('a skill is liked, tried, added, trusted, pinned and sent with /skill, and 
 
       // ── 2. Try it: a chat with the listing pinned by reference ─────────
       await listingPage.getByTestId('marketplace-try-skill').click();
-      trySkillConversationId = await openChatNumber(listingPage, { timeout: 30_000 });
+      trySkillConversationId = await openChatId(listingPage, { timeout: 30_000 });
       expect(trySkillConversationId).not.toBe('');
       cleanup.push(() => page.request.delete(`${API}/elitea_core/conversation/prompt_lib/${projectId}/${trySkillConversationId}`));
       const tryPins = await pinsOf(page, projectId, trySkillConversationId);
@@ -227,7 +227,7 @@ test('a skill is liked, tried, added, trusted, pinned and sent with /skill, and 
       await openParticipants(listingPage);
       const trySection = listingPage.getByTestId('conversation-skills');
       await expect(trySection.getByText(skillName)).toBeVisible({ timeout: 20_000 });
-      const tryBadge = trySection.getByTestId(`conversation-skill-untrusted-${tryPins[0]?.id ?? 0}`);
+      const tryBadge = trySection.getByTestId(`conversation-skill-untrusted-${tryPins[0]?.id ?? ''}`);
       await expect(tryBadge).toBeVisible();
       // issue 3397: this is the persona's OWN listing, and it is untrusted by
       // design (ADR-0051 A1.6). The badge says why, not "another project".
@@ -308,7 +308,7 @@ test('a skill is liked, tried, added, trusted, pinned and sent with /skill, and 
     const pins = await pinsOf(page, projectId, conversationId);
     expect(pins.map((pin) => [pin.kind, pin.skill_id, pin.trust.state, pin.available])).toEqual([['project', copyId, 'untrusted', true]]);
     await expect(section.getByText(skillName)).toBeVisible({ timeout: 10_000 });
-    await expect(section.getByTestId(`conversation-skill-untrusted-${pins[0]?.id ?? 0}`), 'the section says the pinned copy is untrusted').toBeVisible();
+    await expect(section.getByTestId(`conversation-skill-untrusted-${pins[0]?.id ?? ''}`), 'the section says the pinned copy is untrusted').toBeVisible();
     await expect(page.getByTestId('participants-container').getByText(skillName), 'a skill is not a participant').toHaveCount(0);
 
     // ── 5. Send with the "/" list's Skills entry and /skill ──────────────

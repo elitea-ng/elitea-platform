@@ -89,8 +89,6 @@ test.describe('a render error', () => {
     const sent = bodyOf(reports[0]);
     const raw = JSON.stringify(sent);
     expect(raw).not.toContain(CONVERSATION_TEXT);
-    // The number is short, so look for it where a leak would put it: in a path. The address holds the GUID.
-    expect(raw).not.toContain(`/${chat.number}`);
     expect(raw).not.toContain(chat.guid);
     expect(sent['platform']).toBe('web');
     expect(String(sent['route'] ?? '')).not.toContain('?');

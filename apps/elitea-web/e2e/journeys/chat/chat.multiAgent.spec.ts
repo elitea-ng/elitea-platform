@@ -48,7 +48,7 @@ function uniqueName(tag: string): string {
 interface Agent {
   readonly appId: string;
   readonly name: string;
-  readonly participantId: number;
+  readonly participantId: string;
 }
 
 interface Fixture {
@@ -70,7 +70,7 @@ async function seed(page: Page): Promise<Fixture> {
   const agents = created.map((agent, index) => {
     const row = participants.find((p) => p.entity_name === 'application' && String(p.entity_meta?.['id']) === agent.id);
     expect(row, `agent ${names[index] ?? ''} must be attached`).toBeDefined();
-    return { appId: agent.id, name: names[index] ?? '', participantId: Number(row?.id) };
+    return { appId: agent.id, name: names[index] ?? '', participantId: String(row?.id ?? '') };
   });
   return { conversationId, agents: agents as unknown as Fixture['agents'], appIds: created.map((agent) => agent.id) };
 }
