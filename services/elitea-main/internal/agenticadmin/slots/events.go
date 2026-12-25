@@ -61,7 +61,7 @@ func WriteAuditRows(ctx context.Context, pool Beginner, limit int) (int, error) 
 		}
 		taken = append(taken, id)
 		events = append(events, audit.Event{
-			Timestamp: at.UTC(), EventType: audit.EventTypeAPI, UserID: audit.ID(person),
+			Timestamp: at.UTC(), EventType: audit.EventTypeAPI, UserGUID: audit.UserGUID(person),
 			Action:     "Agent plan credential " + what,
 			EntityType: EntityType, EntityName: fmt.Sprintf("step %d, %s, %s", step+1, sealer, fingerprint),
 			Via: via, MCPClient: client, Tool: planTool, PlanID: plan,

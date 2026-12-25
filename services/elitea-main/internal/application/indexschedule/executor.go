@@ -112,7 +112,7 @@ func (executor *CurrentExecutor) ExecuteScheduled(
 	}
 
 	accessUserID := candidate.ScheduleUserID
-	if accessUserID == -1 {
+	if accessUserID.IsZero() {
 		accessUserID = candidate.Schedule.CreatedBy
 	}
 	governed := executor.gate != nil
@@ -340,7 +340,7 @@ func scheduledToolkitSettings(
 		}
 		return settings, true
 	}
-	if candidate.ScheduleUserID == -1 &&
+	if candidate.ScheduleUserID.IsZero() &&
 		candidate.Schedule.Credentials == nil {
 		return settings, true
 	}

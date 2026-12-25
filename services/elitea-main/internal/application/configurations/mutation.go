@@ -1058,7 +1058,7 @@ func currentLifecycleSnapshot(
 		Shared:      configuration.Shared,
 		StatusOK:    configuration.StatusOK,
 		Source:      configuration.Source,
-		AuthorID:    cloneCurrentInt32(configuration.AuthorID),
+		AuthorID:    cloneCurrentUserID(configuration.AuthorID),
 		Data:        cloneCurrentJSONObject(sanitizedData),
 	}
 }
@@ -1068,7 +1068,7 @@ func cloneCurrentConfiguration(configuration CurrentConfiguration) CurrentConfig
 	configuration.Data = cloneCurrentJSONObject(configuration.Data)
 	configuration.Meta = cloneCurrentJSONObject(configuration.Meta)
 	configuration.StatusLogs = cloneCurrentString(configuration.StatusLogs)
-	configuration.AuthorID = cloneCurrentInt32(configuration.AuthorID)
+	configuration.AuthorID = cloneCurrentUserID(configuration.AuthorID)
 	if configuration.Options != nil {
 		options := cloneCurrentJSONObject(*configuration.Options)
 		configuration.Options = &options
@@ -1097,7 +1097,7 @@ func cloneCurrentLifecycleSnapshot(snapshot *CurrentConfigurationLifecycleSnapsh
 	}
 	cloned := *snapshot
 	cloned.Label = cloneCurrentString(snapshot.Label)
-	cloned.AuthorID = cloneCurrentInt32(snapshot.AuthorID)
+	cloned.AuthorID = cloneCurrentUserID(snapshot.AuthorID)
 	cloned.Data = cloneCurrentJSONObject(snapshot.Data)
 	return &cloned
 }
@@ -1110,7 +1110,7 @@ func cloneCurrentString(value *string) *string {
 	return &cloned
 }
 
-func cloneCurrentInt32(value *int32) *int32 {
+func cloneCurrentUserID(value *objectids.UserID) *objectids.UserID {
 	if value == nil {
 		return nil
 	}

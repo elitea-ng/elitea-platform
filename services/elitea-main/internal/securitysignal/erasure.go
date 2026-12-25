@@ -184,7 +184,7 @@ type Erasure struct {
 // erasureDeferred decides on it.
 const lockUserHoldsSQL = `
 SELECT scope FROM elitea_runtime.legal_holds
- WHERE user_id = $1 AND released_at IS NULL
+ WHERE user_guid = $1 AND released_at IS NULL
  ORDER BY id
    FOR SHARE`
 

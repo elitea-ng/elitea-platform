@@ -44,7 +44,7 @@ type Ranker interface {
 // settings' entry and byte budgets. An entry about a person is a candidate
 // only when that person is present. A cursor is never recalled into the
 // prompt: it is the heartbeat's state, not knowledge.
-func Select(candidates []Candidate, present map[int64]bool, input string, settings Settings) []Candidate {
+func Select(candidates []Candidate, present map[objectids.UserID]bool, input string, settings Settings) []Candidate {
 	return SelectRanked(candidates, present, input, settings, nil)
 }
 
@@ -53,7 +53,7 @@ func Select(candidates []Candidate, present map[int64]bool, input string, settin
 // fit the entry or byte budget. When every candidate fits, all of them are
 // recalled whatever the order, so a similarity ranking would cost an embedding
 // and a search for nothing. Pinned entries come first either way.
-func RankingMatters(candidates []Candidate, present map[int64]bool, settings Settings) bool {
+func RankingMatters(candidates []Candidate, present map[objectids.UserID]bool, settings Settings) bool {
 	if !settings.Enabled || settings.MaxEntries <= 0 {
 		return false
 	}
@@ -81,7 +81,7 @@ func RankingMatters(candidates []Candidate, present map[int64]bool, settings Set
 // similarity, highest first; then the others, by keyword overlap; each tie by
 // recency. With no similarity (nil or empty: the index was down, or holds
 // nothing of this agent) the order is Select's keyword order exactly.
-func SelectRanked(candidates []Candidate, present map[int64]bool, input string, settings Settings, similarity map[int64]float32) []Candidate {
+func SelectRanked(candidates []Candidate, present map[objectids.UserID]bool, input string, settings Settings, similarity map[int64]float32) []Candidate {
 	if !settings.Enabled || settings.MaxEntries <= 0 {
 		return nil
 	}
@@ -168,7 +168,7 @@ const (
 // `</agent_memory>` in either is dropped, so neither can close the block.
 // Which ids a brief may name is never read back from this text: Main sends
 // them, with the tag, in the run input (RecalledEntries).
-func Render(entries []Candidate, names map[int64]string, tag string) string {
+func Render(entries []Candidate, names map[objectids.UserID]string, tag string) string {
 	if len(entries) == 0 {
 		return ""
 	}

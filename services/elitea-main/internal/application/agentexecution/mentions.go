@@ -132,12 +132,12 @@ func mentionAudience(
 	// which is the right degradation: it means either a project with one
 	// member (the sender, removed below anyway) or a membership read this
 	// function was not given, and both should tell a stranger nothing.
-	members := make(map[int64]struct{}, len(projectMembers))
+	members := make(map[objectids.UserID]struct{}, len(projectMembers))
 	for _, id := range projectMembers {
 		members[id] = struct{}{}
 	}
 	audience := make([]objectids.UserID, 0, len(named))
-	seen := make(map[int64]struct{}, len(named))
+	seen := make(map[objectids.UserID]struct{}, len(named))
 	for _, id := range named {
 		if !id.Valid() || id == request.ActorUserID {
 			continue

@@ -687,7 +687,7 @@ func (s *DelegationGrants) MarkCurrent(ctx context.Context, projectID objectids.
 	return out, changed, err
 }
 
-func sameUser(a, b *int64) bool {
+func sameUser(a, b *objectids.UserID) bool {
 	if a == nil || b == nil {
 		return a == b
 	}
@@ -1092,7 +1092,7 @@ func secondApproverSettingApplies(ctx context.Context, q settingReader, projectI
 }
 
 // isPersonalProject reports whether a project is its owner's own personal
-// project: it is named project_user_<owner id> EXACTLY. A name that only starts
+// project: it is named project_user_<GUID of its owner> EXACTLY. A name that only starts
 // with the prefix is not enough: an administrator can create a project with any
 // name, and such a project has many members and no right to the exemption. A
 // database without the project table answers false (the rule then applies).

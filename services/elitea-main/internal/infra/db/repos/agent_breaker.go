@@ -487,15 +487,15 @@ func (b *AgentBreaker) Trip(ctx context.Context, trip breaker.Trip) (safety.Susp
 // project. The uuid names the suspension and the person, so a retried pass
 // never repeats one.
 func (b *AgentBreaker) NotifyTrip(ctx context.Context, trip breaker.Trip, suspension safety.Suspension) (int, error) {
-	recipients := map[int64]bool{}
-	var order []int64
-	add := func(id int64) {
-		if id > 0 && !recipients[id] {
+	recipients := map[objectids.UserID]bool{}
+	var order []objectids.UserID
+	add := func(id objectids.UserID) {
+		if id.Valid() && !recipients[id] {
 			recipients[id] = true
 			order = append(order, id)
 		}
 	}
-	var business, technical *int64
+	var business, technical *objectids.UserID
 	err := b.pool.QueryRow(ctx, `
 SELECT business_owner_id, technical_owner_id FROM elitea_lifecycle.agent_registry
 WHERE tenant_project_id = $1 AND application_id = $2`, trip.Key.ProjectID, trip.Key.ApplicationID).Scan(&business, &technical)
@@ -543,7 +543,7 @@ FROM %[1]s.applications a WHERE a.id = $1`, schema),
 			"message": message, "project_id": trip.Key.ProjectID, "application_id": trip.Key.ApplicationID,
 			"suspension_id": suspension.ID, "rule": string(trip.Rule),
 		}
-		key := fmt.Sprintf("breaker-%d-%d", suspension.ID, recipient)
+		key := fmt.Sprintf("breaker-%d-%s", suspension.ID, recipient)
 		if err := insertReviewNotification(ctx, b.pool, key, trip.Key.ProjectID, recipient, BreakerNotificationEventType, meta); err != nil {
 			if firstErr == nil {
 				firstErr = err
@@ -568,20 +568,20 @@ func resumeWords(requires safety.ResumeRequirement) string {
 // projectAdminIDs reads the project's admins, by the role rule chat
 // authority applies (conversation_activity.go). An absent role projection
 // has no admins.
-func projectAdminIDs(ctx context.Context, pool *pgxpool.Pool, projectID objectids.ProjectID) ([]int64, error) {
+func projectAdminIDs(ctx context.Context, pool *pgxpool.Pool, projectID objectids.ProjectID) ([]objectids.UserID, error) {
 	var present bool
 	if err := pool.QueryRow(ctx, `SELECT to_regclass('public.auth_core__project_user_role') IS NOT NULL
 		AND to_regclass('public.auth_core__project_role') IS NOT NULL`).Scan(&present); err != nil || !present {
 		return nil, err
 	}
-	rows, err := pool.Query(ctx, `SELECT DISTINCT assignment.user_id::bigint
+	rows, err := pool.Query(ctx, `SELECT DISTINCT assignment.user_id
 		FROM public.auth_core__project_user_role assignment
 		JOIN public.auth_core__project_role role ON role.id = assignment.role_id AND role.project_id = assignment.project_id
 		WHERE assignment.project_id = $1 AND lower(role.name) IN ('admin', 'super_admin')`, projectID)
 	if err != nil {
 		return nil, err
 	}
-	return pgx.CollectRows(rows, pgx.RowTo[int64])
+	return pgx.CollectRows(rows, pgx.RowTo[objectids.UserID])
 }
 
 // Prune implements breaker.Store.

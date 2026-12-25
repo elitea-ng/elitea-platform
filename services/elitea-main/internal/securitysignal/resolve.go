@@ -81,7 +81,7 @@ SELECT user_id, erasure_pending FROM elitea_runtime.security_signal_subjects
 // $2.
 const activeUserHoldSQL = `
 SELECT EXISTS (SELECT 1 FROM elitea_runtime.legal_holds
-                WHERE id = $1 AND scope = 'user' AND user_id = $2 AND released_at IS NULL)`
+                WHERE id = $1 AND scope = 'user' AND user_guid = $2 AND released_at IS NULL)`
 
 // Resolve returns the user id behind surrogate for purpose, or
 // ErrSubjectNotFound when the surrogate resolves to nobody for it (never

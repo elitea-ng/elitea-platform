@@ -11,12 +11,13 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth/userref"
 )
 
 var ErrCurrentPersonalProjectNotFound = errors.New("current personal project not found")
 
 type currentExpansionScopeQueries interface {
-	ResolveCurrentPersonalProjectID(context.Context, objectids.UserID) (pgtype.UUID, error)
+	ResolveCurrentPersonalProjectID(context.Context, sqlcgen.ResolveCurrentPersonalProjectIDParams) (pgtype.UUID, error)
 }
 
 // CurrentExpansionScopeRepository supplies the current configured public
@@ -69,7 +70,9 @@ func (r *CurrentExpansionScopeRepository) PersonalProjectID(ctx context.Context,
 		return objectids.ProjectID{}, err
 	}
 
-	resolved, err := r.queries.ResolveCurrentPersonalProjectID(ctx, userID)
+	resolved, err := r.queries.ResolveCurrentPersonalProjectID(ctx, sqlcgen.ResolveCurrentPersonalProjectIDParams{
+		ProjectName: userref.PersonalProjectName(userID), UserID: &userID,
+	})
 	if errors.Is(err, pgx.ErrNoRows) {
 		return objectids.ProjectID{}, ErrCurrentPersonalProjectNotFound
 	}

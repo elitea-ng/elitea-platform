@@ -142,7 +142,7 @@ func (repository *CurrentNotificationRepository) MarkSeen(
 		return notificationapp.Notification{}, fmt.Errorf("mark current notification seen: %w", err)
 	}
 	return currentNotificationFromRow(
-		row.ID, row.Uuid, row.IsSeen, objectids.FromPGOpt[objectids.ProjectID](row.ProjectID), row.UserID, row.Meta,
+		row.ID, row.Uuid, row.IsSeen, objectids.FromPGOpt[objectids.ProjectID](row.ProjectID), notificationUser(row.UserID), row.Meta,
 		row.EventType, row.CreatedAt, row.UpdatedAt,
 	)
 }
@@ -222,18 +222,18 @@ func (repository *CurrentNotificationRepository) listParams(
 	ctx context.Context,
 	userID objectids.UserID,
 	filter notificationapp.ListFilter,
-) (int32, sqlcgen.ListCurrentNotificationsParams, error) {
+) (objectids.UserID, sqlcgen.ListCurrentNotificationsParams, error) {
 	user, ok := currentNotificationUserID(userID)
 	if repository == nil || repository.queries == nil || ctx == nil || !ok ||
 		filter.Limit <= 0 || filter.Limit > maxCurrentNotificationPage || filter.Offset < 0 ||
 		!currentNotificationSortValid(filter.SortBy, filter.SortOrder) || len(filter.EventType) > 255 ||
 		len(filter.SearchWords) > 32 {
-		return 0, sqlcgen.ListCurrentNotificationsParams{}, ErrInvalidCurrentNotificationOperation
+		return objectids.UserID{}, sqlcgen.ListCurrentNotificationsParams{}, ErrInvalidCurrentNotificationOperation
 	}
 	words := make([]string, 0, len(filter.SearchWords))
 	for _, word := range filter.SearchWords {
 		if word == "" || len(word) > 256 {
-			return 0, sqlcgen.ListCurrentNotificationsParams{}, ErrInvalidCurrentNotificationOperation
+			return objectids.UserID{}, sqlcgen.ListCurrentNotificationsParams{}, ErrInvalidCurrentNotificationOperation
 		}
 		words = append(words, escapeLike(word))
 	}

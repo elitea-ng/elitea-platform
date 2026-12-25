@@ -74,7 +74,7 @@ func (a RecorderAudit) StoreEvent(ctx context.Context, event AuditEvent) {
 		recorded.EventType = audit.EventTypeSchedule
 	}
 	if event.UserID.Valid() {
-		recorded.UserID = audit.ID(event.UserID)
+		recorded.UserGUID = audit.UserGUID(event.UserID)
 	}
 	if event.Thread.ProjectID.Valid() {
 		project := event.Thread.ProjectID

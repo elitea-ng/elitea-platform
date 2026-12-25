@@ -747,7 +747,7 @@ RETURNING mapping.conversation_id, mapping.participant_id, mapping.entity_settin
 		}
 		if err := collect(ctx, tx, fmt.Sprintf(`
 	UPDATE %s.pipeline_triggers SET revoked_at = now(), revoked_by = $2
-	WHERE application_id = $1 AND revoked_at IS NULL RETURNING id`, schema), []any{agent.ApplicationID, nullablePositive(actorID)},
+	WHERE application_id = $1 AND revoked_at IS NULL RETURNING id`, schema), []any{agent.ApplicationID, nullableID(actorID)},
 			func(rows pgx.Rows) error {
 				var id int64
 				if err := rows.Scan(&id); err != nil {
@@ -788,7 +788,7 @@ UPDATE elitea_lifecycle.agent_registry
 SET lifecycle_state = 'retired', retired_at = $3, retired_by = $4, reinstate_until = $5, purge_after = $5,
     retire_snapshot = $6::jsonb, updated_at = clock_timestamp()
 WHERE tenant_project_id = $1 AND application_id = $2`,
-		agent.ProjectID, agent.ApplicationID, now, nullablePositive(actorID), reinstateUntil, string(encoded)); err != nil {
+		agent.ProjectID, agent.ApplicationID, now, nullableID(actorID), reinstateUntil, string(encoded)); err != nil {
 		return nil, fmt.Errorf("agent workforce: retire the registry row: %w", err)
 	}
 	return map[string]any{
@@ -1027,7 +1027,7 @@ VALUES ($1, $2, $3, $4, 'rollback', 'Reinstated by the agent workforce.')
 ON CONFLICT (tenant_project_id, application_id)
 DO UPDATE SET release_id = EXCLUDED.release_id, pointed_by = EXCLUDED.pointed_by, pointed_at = clock_timestamp(),
               cause = EXCLUDED.cause, reason = EXCLUDED.reason`,
-			agent.ProjectID, agent.ApplicationID, snap.HeadReleaseID, nullablePositive(actorID)); err != nil {
+			agent.ProjectID, agent.ApplicationID, snap.HeadReleaseID, nullableID(actorID)); err != nil {
 			return nil, fmt.Errorf("agent workforce: restore the release head: %w", err)
 		}
 	}

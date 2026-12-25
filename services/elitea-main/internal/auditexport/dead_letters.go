@@ -21,11 +21,12 @@ type Execer interface {
 // or a `user` target by id, the principal reference user:<id> anywhere in
 // the envelope (an actor chain, a security record's principal, the stored
 // form of an undecodable record), or the account's e-mail address anywhere
-// in its text, compared without case. The accounts must still exist: the
+// in its text, compared without case. A dead letter written before the switch
+// to GUIDs names the account by its old number, which is its seq. The accounts must still exist: the
 // statement reads their e-mail addresses.
 const deleteUserDeadLettersSQL = `
 WITH person AS (
-    SELECT a.id::text AS id, nullif(lower(btrim(a.email)), '') AS email
+    SELECT a.id::text AS id, a.seq::text AS number, nullif(lower(btrim(a.email)), '') AS email
       FROM public.auth_core__user AS a
      WHERE a.id = ANY($1::uuid[])
 ), letter AS (
@@ -38,9 +39,10 @@ WITH person AS (
     SELECT DISTINCT l.id
       FROM letter AS l
       JOIN person AS p
-        ON (l.event #>> '{actor,type}' = 'user' AND l.event #>> '{actor,id}' = p.id)
-        OR (l.event #>> '{target,type}' = 'user' AND l.event #>> '{target,id}' = p.id)
+        ON (l.event #>> '{actor,type}' = 'user' AND l.event #>> '{actor,id}' IN (p.id, p.number))
+        OR (l.event #>> '{target,type}' = 'user' AND l.event #>> '{target,id}' IN (p.id, p.number))
         OR strpos(l.text, '"user:' || p.id || '"') > 0
+        OR strpos(l.text, '"user:' || p.number || '"') > 0
         OR (p.email IS NOT NULL AND strpos(l.text, p.email) > 0)
 )
 DELETE FROM elitea_runtime.audit_export_dead_letters AS d USING named WHERE d.id = named.id`

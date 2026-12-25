@@ -83,7 +83,7 @@ type Event struct {
 
 	// UserID is the number of the person of a row written before the switch;
 	// nothing writes it after.
-	UserID *objectids.UserID
+	UserID *int64
 	// UserGUID is the person of the row (ADR-0068). A row with a person is
 	// written to user_guid and leaves the old number column empty.
 	UserGUID *objectids.UserID
@@ -471,6 +471,14 @@ func (s *AnnotationSlot) ElevationID() string {
 // ID is a convenience for the pointer fields above. It is for numbers only
 // (a user, a proposal, a listing); an entity with a GUID uses GUID.
 func ID[T ~int64](value T) *T { return &value }
+
+// UserGUID is the value of Event.UserGUID. The zero id names nobody and gives nil.
+func UserGUID(id objectids.UserID) *objectids.UserID {
+	if !id.Valid() {
+		return nil
+	}
+	return &id
+}
 
 // GUID is the value of Event.EntityGUID and Annotation.EntityGUID for any
 // typed id (a project, agent, version, toolkit, skill, chat). The zero id

@@ -117,8 +117,8 @@ func (repository *CurrentNotificationEventRepository) ListAfter(
 	return events, nil
 }
 
-func currentNotificationUserID(value int64) (objectids.UserID, bool) {
-	return int32(value), value > 0 && value <= math.MaxInt32
+func currentNotificationUserID(value objectids.UserID) (objectids.UserID, bool) {
+	return value, value.Valid()
 }
 
 func currentNotificationCursor(value int64) (int32, bool) {

@@ -418,7 +418,7 @@ type pageWriter struct {
 	hour       time.Time
 	routes     []Route
 	recipients map[int64][]int64
-	central    map[int64]bool
+	central    map[objectids.UserID]bool
 	// email is true when this replica can send e-mail: only then does it
 	// claim the email and email_digest channels' deliveries.
 	email bool
@@ -437,7 +437,7 @@ func newPageWriter(ctx context.Context, tx pgx.Tx, now time.Time, email bool, vi
 	if err != nil {
 		return nil, err
 	}
-	central := make(map[int64]bool, len(holders))
+	central := make(map[objectids.UserID]bool, len(holders))
 	for _, id := range holders {
 		central[id] = true
 	}

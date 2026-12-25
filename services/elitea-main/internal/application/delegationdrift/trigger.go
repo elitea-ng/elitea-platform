@@ -32,7 +32,7 @@ type Trigger struct {
 
 	mu      sync.Mutex
 	pending map[objectids.ProjectID]*time.Timer
-	actors  map[objectids.ProjectID]int64
+	actors  map[objectids.ProjectID]objectids.UserID
 	// background parents the checks; cancelling it (Stop) ends them.
 	background context.Context
 	cancel     context.CancelFunc
@@ -42,7 +42,7 @@ type Trigger struct {
 // once (tests).
 func NewTrigger(detector *Detector, delay time.Duration) *Trigger {
 	ctx, cancel := context.WithCancel(context.Background())
-	return &Trigger{detector: detector, delay: delay, pending: map[objectids.ProjectID]*time.Timer{}, actors: map[objectids.ProjectID]int64{}, background: ctx, cancel: cancel}
+	return &Trigger{detector: detector, delay: delay, pending: map[objectids.ProjectID]*time.Timer{}, actors: map[objectids.ProjectID]objectids.UserID{}, background: ctx, cancel: cancel}
 }
 
 // WithSync composes what runs after each project check: the sync that gives the
@@ -81,7 +81,7 @@ func (t *Trigger) ProjectChangedBy(projectID objectids.ProjectID, actorID object
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	if _, waiting := t.pending[projectID]; waiting {
-		if t.actors[projectID] <= 0 && actorID.Valid() {
+		if !t.actors[projectID].Valid() && actorID.Valid() {
 			t.actors[projectID] = actorID
 		}
 		return

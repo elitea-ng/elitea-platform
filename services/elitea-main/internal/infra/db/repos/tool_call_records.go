@@ -204,7 +204,7 @@ func RecordToolCalls(ctx context.Context, exec sqlExecutor, records []ToolCallRe
 	startedAts := make([]time.Time, n)
 	finishedAts := make([]*time.Time, n)
 	isErrors := make([]bool, n)
-	actorUserIDs := make([]objectids.UserID, n)
+	actorUserIDs := make([]*objectids.UserID, n)
 	executionIDs := make([]string, n)
 
 	for i, record := range deduped {

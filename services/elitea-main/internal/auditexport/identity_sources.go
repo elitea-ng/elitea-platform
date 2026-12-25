@@ -129,8 +129,8 @@ type PostgresSubjects struct {
 func NewPostgresSubjects(db TxBeginner) *PostgresSubjects { return &PostgresSubjects{DB: db} }
 
 // Surrogates implements SubjectResolver.
-func (p *PostgresSubjects) Surrogates(ctx context.Context, userIDs []objectids.UserID) (map[int64]string, error) {
-	out := make(map[int64]string, len(userIDs))
+func (p *PostgresSubjects) Surrogates(ctx context.Context, userIDs []objectids.UserID) (map[objectids.UserID]string, error) {
+	out := make(map[objectids.UserID]string, len(userIDs))
 	if len(userIDs) == 0 {
 		return out, nil
 	}

@@ -254,7 +254,7 @@ func (t *SinkTester) test(ctx context.Context, sinkID string, actor SinkActor, p
 	action := fmt.Sprintf("tested export sink %s: %s", record.Name, result.Message)
 	status := int32(200)
 	t.AdminAudit.Record(ctx, audit.Event{
-		Timestamp: at.UTC(), UserID: audit.ID(actor.UserID), EventType: audit.EventTypeAPI,
+		Timestamp: at.UTC(), UserGUID: audit.UserGUID(actor.UserID), EventType: audit.EventTypeAPI,
 		Action: action, StatusCode: &status, EntityType: sinkResourceType, EntityName: record.Name,
 	})
 	return result, nil

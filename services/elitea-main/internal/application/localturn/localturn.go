@@ -748,7 +748,7 @@ func (s *Service) record(ctx context.Context, userID objectids.UserID, projectID
 	duration := float64(s.now().Sub(started).Microseconds()) / 1000
 	s.recorder.Record(ctx, audit.Event{
 		Timestamp:  s.now().UTC(),
-		UserID:     audit.ID(userID),
+		UserGUID:   audit.UserGUID(userID),
 		ProjectID:  &projectID,
 		EventType:  audit.EventTypeAgent,
 		Action:     action,

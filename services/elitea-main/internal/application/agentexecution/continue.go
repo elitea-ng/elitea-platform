@@ -824,8 +824,8 @@ func (service *CurrentApplicationStartService) currentContinuationInput(
 		return service.currentStaticContinuationInput(ctx, request, target)
 	}
 	projectID := request.ProjectID
-	actorUserID, actorUserIDValid := currentContinuationDatabaseID(request.ActorUserID)
-	if !projectID.Valid() || !actorUserIDValid {
+	actorUserID := request.ActorUserID
+	if !projectID.Valid() || !actorUserID.Valid() {
 		return nil, nil, "", ErrUnsupportedCurrentAgentStart
 	}
 	policy, err := service.loadContinuationContext(ctx, request, target)
@@ -1072,13 +1072,6 @@ func (service *CurrentApplicationStartService) currentContinuationInput(
 		turn.HITLDecisions = bytes.Clone(encodedDecisions)
 	}
 	return input, turn, capabilityID, nil
-}
-
-func currentContinuationDatabaseID(value int64) (int32, bool) {
-	if value <= 0 || value > math.MaxInt32 {
-		return 0, false
-	}
-	return int32(value), true
 }
 
 func currentRootHITLAction(action string) bool {

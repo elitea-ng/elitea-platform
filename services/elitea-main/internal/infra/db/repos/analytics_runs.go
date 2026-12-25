@@ -443,9 +443,9 @@ ORDER BY count(*) DESC, user_id ASC`+cover.limit(), args...)
 
 // nameUsers puts the e-mail address and the name on the rows that name a user.
 func nameUsers(ctx context.Context, q analyticsQuerier, users []analytics.UserFigures) error {
-	ids := make([]int64, 0, len(users))
+	ids := make([]objectids.UserID, 0, len(users))
 	for _, user := range users {
-		if id, err := strconv.ParseInt(user.UserID, 10, 64); err == nil {
+		if id, err := objectids.ParseUserID(user.UserID); err == nil {
 			ids = append(ids, id)
 		}
 	}

@@ -491,7 +491,7 @@ SELECT EXISTS (
 
 // insertLocalSideMessage writes one consult side message and its text.
 func insertLocalSideMessage(
-	ctx context.Context, tx pgx.Tx, schema string, conversationID objectids.ConversationID, author objectids.UserID, to int64, replyTo *int64,
+	ctx context.Context, tx pgx.Tx, schema string, conversationID objectids.ConversationID, author int64, to int64, replyTo *int64,
 	meta []byte, at time.Time, text string,
 ) (int64, error) {
 	var group int64

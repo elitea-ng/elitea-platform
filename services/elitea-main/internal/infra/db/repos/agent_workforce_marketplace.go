@@ -538,7 +538,7 @@ func (s *AgentWorkforce) notifyHire(ctx context.Context, proposal WorkforcePropo
 				quoted(listingName, 120)),
 			"project_id": proposal.ProjectID, "proposal_id": proposal.ID, "kind": proposal.Kind, "event": "proposed",
 		}
-		_ = insertReviewNotification(ctx, s.pool, fmt.Sprintf("workforce-%d-proposed-%d", proposal.ID, id),
+		_ = insertReviewNotification(ctx, s.pool, fmt.Sprintf("workforce-%d-proposed-%s", proposal.ID, id),
 			proposal.ProjectID, id, WorkforceNotificationEventType, meta)
 	}
 }
@@ -910,7 +910,7 @@ func (s *AgentWorkforce) publishAutoReports(ctx context.Context, projectID objec
 		return
 	}
 	policy, err := readPolicy(ctx, s.pool, projectID)
-	if err != nil || !policy.AutoFeedbackEnabled || policy.AutoFeedbackBy == nil || *policy.AutoFeedbackBy <= 0 {
+	if err != nil || !policy.AutoFeedbackEnabled || policy.AutoFeedbackBy == nil || !policy.AutoFeedbackBy.Valid() {
 		return
 	}
 	rows, err := s.pool.Query(ctx, `
@@ -996,7 +996,7 @@ type listingCandidate struct {
 // condition of ADR-0051 decision 6, oldest first, until the project holds
 // max_auto_hired automatic hires nobody kept.
 func (s *AgentWorkforce) autoHireListingsPass(ctx context.Context, policy WorkforcePolicy, summary *PolicySummary) error {
-	if s.hirer == nil || policy.AutoHireBy == nil || *policy.AutoHireBy <= 0 {
+	if s.hirer == nil || policy.AutoHireBy == nil || !policy.AutoHireBy.Valid() {
 		return nil
 	}
 	open := policy.OpenAutoHired

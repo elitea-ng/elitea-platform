@@ -25,10 +25,11 @@ const (
 )
 
 type Candidate struct {
-	ProjectID      objectids.ProjectID
-	ToolkitID      objectids.ToolkitID
-	ToolkitType    string
-	IndexMetaID    string
+	ProjectID   objectids.ProjectID
+	ToolkitID   objectids.ToolkitID
+	ToolkitType string
+	IndexMetaID string
+	// ScheduleUserID is the zero id for the schedule of the project.
 	ScheduleUserID objectids.UserID
 	Schedule       Schedule
 }
@@ -396,7 +397,7 @@ func (runner *Runner) executeCandidate(
 // A schedule that cannot start stays due and is tried on every scan, so the same
 // message for the same occurrence is written once, not once a minute.
 func (runner *Runner) logCandidate(ctx context.Context, candidate Candidate, occurrence time.Time, message string, err error) {
-	key := fmt.Sprintf("%s/%s/%s/%s", candidate.ProjectID, candidate.ToolkitID, candidate.ScheduleUserID, candidate.IndexMetaID)
+	key := fmt.Sprintf("%s/%s/%s/%s", candidate.ProjectID, candidate.ToolkitID, ScheduleKey(candidate.ScheduleUserID), candidate.IndexMetaID)
 	line := occurrence.UTC().Format(time.RFC3339) + " " + message
 	if runner.logged[key] == line {
 		return
@@ -417,7 +418,7 @@ func StableIdempotencyKey(candidate Candidate, occurrence time.Time) string {
 		candidate.ProjectID.String(),
 		candidate.ToolkitID.String(),
 		candidate.IndexMetaID,
-		candidate.ScheduleUserID.String(),
+		ScheduleKey(candidate.ScheduleUserID),
 		revision,
 		occurrence.UTC().Format(time.RFC3339Nano),
 	} {
@@ -473,9 +474,8 @@ func validCandidate(candidate Candidate) bool {
 		len(candidate.ToolkitType) <= MaxCredentialTitleBytes &&
 		!strings.ContainsAny(candidate.ToolkitType, "\x00\r\n") &&
 		validIndexMetaID(candidate.IndexMetaID) &&
-		(candidate.ScheduleUserID == -1 || candidate.ScheduleUserID.Valid()) &&
 		candidate.Schedule.CreatedBy.Valid() &&
-		(candidate.ScheduleUserID == -1 ||
+		(candidate.ScheduleUserID.IsZero() ||
 			candidate.ScheduleUserID == candidate.Schedule.CreatedBy)
 }
 

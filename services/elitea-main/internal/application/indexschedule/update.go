@@ -41,7 +41,8 @@ type Credentials struct {
 }
 
 // Update is transport-decoded input after authentication and project RBAC.
-// RequestedUserID is -1 when the current payload omits user_id.
+// RequestedUserID is the zero id when the payload omits user_id: the schedule
+// of the project.
 type Update struct {
 	ProjectID       objectids.ProjectID
 	ActorUserID     objectids.UserID
@@ -63,6 +64,28 @@ type Schedule struct {
 	CreatedBy   objectids.UserID `json:"created_by"`
 	Timezone    string           `json:"timezone"`
 	LastRun     string           `json:"last_run"`
+}
+
+// projectScheduleKey is the key of the schedule of the project, the one that
+// names no user, below meta.indexes_meta[indexMetaID].schedules.
+const projectScheduleKey = "-1"
+
+// ScheduleKey is the key a schedule is stored under: the GUID of the user, or
+// the key of the project for no user.
+func ScheduleKey(userID objectids.UserID) string {
+	if userID.IsZero() {
+		return projectScheduleKey
+	}
+	return userID.String()
+}
+
+// ParseScheduleKey reads a key ScheduleKey wrote. ok is false for any other
+// text.
+func ParseScheduleKey(key string) (userID objectids.UserID, ok bool) {
+	if key == projectScheduleKey {
+		return objectids.UserID{}, true
+	}
+	return objectids.Param[objectids.UserID](key)
 }
 
 type Mutation struct {
@@ -126,10 +149,10 @@ func (service *Service) Update(
 		return MutationResult{}, ErrInvalidRequest
 	}
 	// A positive schedule key selects a personal credential scope. Only the
-	// authenticated owner may select that scope; -1 remains the project/team
+	// authenticated owner may select that scope; no user is the project/team
 	// schedule key. Trusting an arbitrary caller-supplied user ID would allow
 	// one project member to redeem another member's private configuration.
-	if update.RequestedUserID != -1 &&
+	if !update.RequestedUserID.IsZero() &&
 		update.RequestedUserID != update.ActorUserID {
 		return MutationResult{}, ErrInvalidRequest
 	}

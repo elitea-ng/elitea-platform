@@ -753,13 +753,13 @@ func frozenInputToolsRaw(input *runtimev1.AgentExecutionInputV1) (json.RawMessag
 }
 
 // conversationPeople answers the people in a conversation with their names.
-func (s *AgentMemory) conversationPeople(ctx context.Context, projectID objectids.ProjectID, conversationUUID string) (map[int64]string, error) {
+func (s *AgentMemory) conversationPeople(ctx context.Context, projectID objectids.ProjectID, conversationUUID string) (map[objectids.UserID]string, error) {
 	schema, err := tenantschema.Quote(projectID.String())
 	if err != nil {
 		return nil, err
 	}
 	rows, err := s.pool.Query(ctx, fmt.Sprintf(`
-SELECT DISTINCT (participant.entity_meta ->> 'id')::bigint,
+SELECT DISTINCT (participant.entity_meta ->> 'id')::uuid,
        COALESCE(NULLIF(btrim(participant.meta ->> 'user_name'), ''),
                 NULLIF(btrim(participant.entity_meta ->> 'user_name'), ''), '')
 FROM %[1]s.chat_conversations AS conversation
@@ -767,14 +767,14 @@ JOIN %[1]s.chat_participant_mapping AS mapping ON mapping.conversation_id = conv
 JOIN %[1]s.chat_participants AS participant
   ON participant.id = mapping.participant_id AND participant.entity_name = 'user'
 WHERE conversation.id = $1::uuid
-  AND participant.entity_meta ->> 'id' ~ '^[1-9][0-9]{0,9}$'`, schema), conversationUUID)
+  AND participant.entity_meta ->> 'id' ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'`, schema), conversationUUID)
 	if err != nil {
 		return nil, fmt.Errorf("agent memory: read the conversation's people: %w", err)
 	}
 	defer rows.Close()
-	people := map[int64]string{}
+	people := map[objectids.UserID]string{}
 	for rows.Next() {
-		var id int64
+		var id objectids.UserID
 		var name string
 		if err := rows.Scan(&id, &name); err != nil {
 			return nil, fmt.Errorf("agent memory: scan a person: %w", err)
@@ -905,7 +905,7 @@ func (s *AgentMemory) ForgetAgentMemory(ctx context.Context, run storage.AgentMe
 	if err != nil {
 		return false, err
 	}
-	present := make([]int64, 0, len(run.Present))
+	present := make([]objectids.UserID, 0, len(run.Present))
 	for id := range run.Present {
 		present = append(present, id)
 	}
@@ -914,7 +914,7 @@ func (s *AgentMemory) ForgetAgentMemory(ctx context.Context, run storage.AgentMe
 		tag, err := tx.Exec(ctx, fmt.Sprintf(`
 DELETE FROM %s.agent_memory_entries
 WHERE id = $1 AND application_id = $2 AND kind <> 'cursor'
-  AND (subject_user_id IS NULL OR subject_user_id = ANY($3::bigint[]))`, schema),
+  AND (subject_user_id IS NULL OR subject_user_id = ANY($3::uuid[]))`, schema),
 			entryID, run.ApplicationID, present)
 		if err != nil {
 			return err
@@ -990,7 +990,7 @@ func (s *AgentMemory) ResolveAgentMemoryRecall(ctx context.Context, request agen
 	if err != nil {
 		return agentexecutionapp.AgentMemoryRecall{}, err
 	}
-	present := make(map[int64]bool, len(people))
+	present := make(map[objectids.UserID]bool, len(people))
 	for id := range people {
 		present[id] = true
 	}

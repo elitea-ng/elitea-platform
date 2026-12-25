@@ -58,10 +58,10 @@ func (executor *CurrentExecutor) WithMandates(mandates ScheduleMandates, gate Ma
 // caller skips the credential freeze and the governed marking.
 func (executor *CurrentExecutor) admitMandate(
 	ctx context.Context, candidate Candidate, accessUserID objectids.UserID,
-) (_ context.Context, _ int64, refused *ExecutionOutcome, enforced bool, _ error) {
+) (_ context.Context, _ objectids.UserID, refused *ExecutionOutcome, enforced bool, _ error) {
 	mandateID, err := executor.mandates.IndexScheduleMandate(ctx, candidate.ProjectID, candidate.ToolkitID, candidate.IndexMetaID)
 	if err != nil {
-		return ctx, 0, nil, false, err
+		return ctx, objectids.UserID{}, nil, false, err
 	}
 	target := runmandate.Target{
 		Origin:          runmandate.OriginIndexSchedule,
@@ -73,13 +73,13 @@ func (executor *CurrentExecutor) admitMandate(
 	if err != nil {
 		code := runmandate.Code(err)
 		if code == "" {
-			return ctx, 0, nil, false, err
+			return ctx, objectids.UserID{}, nil, false, err
 		}
 		if auditErr := executor.gate.Refuse(ctx, target, mandateID, err); auditErr != nil {
-			return ctx, 0, nil, false, auditErr
+			return ctx, objectids.UserID{}, nil, false, auditErr
 		}
 		refused := scheduleInitializationFailure(code + ": " + mandateRefusalReason(code))
-		return ctx, 0, &refused, false, nil
+		return ctx, objectids.UserID{}, &refused, false, nil
 	}
 	// One resolution for the stop check and the admission that follows.
 	ctx = profile.WithResolution(ctx, admitted.Resolution)

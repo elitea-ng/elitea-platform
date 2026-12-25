@@ -580,7 +580,7 @@ INSERT INTO elitea_lifecycle.agent_workforce_proposals AS p
 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10::jsonb, $11::jsonb, $12, $13)
 RETURNING `+workforceProposalColumns,
 		agent.ProjectID, agent.ApplicationID, input.Stage.Kind(), string(input.Stage), kind,
-		nullablePositive(source.userID), nullableID(source.workforceManager), execution, input.Rationale,
+		nullableID(source.userID), nullableID(source.workforceManager), execution, input.Rationale,
 		string(narrowing), string(encodedEvidence), digest, rule))
 	if isUniqueViolation(err, "agent_workforce_proposals_one_open") {
 		return WorkforceProposal{}, agentworkforce.Refuse(agentworkforce.OpenProposalCode,
@@ -1040,7 +1040,7 @@ func (s *AgentWorkforce) notifyOwners(ctx context.Context, proposal WorkforcePro
 	if err != nil {
 		return
 	}
-	seen := map[int64]bool{}
+	seen := map[objectids.UserID]bool{}
 	for _, id := range []objectids.UserID{agent.BusinessOwnerID, agent.TechnicalOwnerID} {
 		if !id.Valid() || seen[id] {
 			continue

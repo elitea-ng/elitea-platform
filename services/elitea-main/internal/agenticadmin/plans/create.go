@@ -453,7 +453,7 @@ func (s *Service) checkRate(ctx context.Context, tx pgx.Tx, person objectids.Use
 		return nil
 	}
 	s.cfg.Signal(ctx, accesssignal.Refusal{
-		Kind: accesssignal.KindResourceRateLimited, Reason: name, UserID: person,
+		Kind: accesssignal.KindResourceRateLimited, Reason: name, UserGUID: person,
 		EntityKind: accesssignal.EntityMCPClient, EntityID: client,
 	})
 	return &RateError{Limit: name, RetryAfter: retryAfter(*at, now)}

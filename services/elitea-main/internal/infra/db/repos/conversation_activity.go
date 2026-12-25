@@ -149,7 +149,7 @@ func (r *ConversationActivityRepo) snapshot(ctx context.Context, projectID objec
 
 // projectAdmins reads the project's admins, by the role rule chatauthority
 // applies. An absent role projection has no admins.
-func (r *ConversationActivityRepo) projectAdmins(ctx context.Context, projectID objectids.ProjectID) ([]int64, error) {
+func (r *ConversationActivityRepo) projectAdmins(ctx context.Context, projectID objectids.ProjectID) ([]objectids.UserID, error) {
 	var present bool
 	if err := r.pool.QueryRow(ctx, `SELECT to_regclass('public.auth_core__project_user_role') IS NOT NULL
 		AND to_regclass('public.auth_core__project_role') IS NOT NULL`).Scan(&present); err != nil {
@@ -158,18 +158,18 @@ func (r *ConversationActivityRepo) projectAdmins(ctx context.Context, projectID 
 	if !present {
 		return nil, nil
 	}
-	rows, err := r.pool.Query(ctx, `SELECT DISTINCT assignment.user_id::bigint
+	rows, err := r.pool.Query(ctx, `SELECT DISTINCT assignment.user_id
 		FROM public.auth_core__project_user_role assignment
 		JOIN public.auth_core__project_role role ON role.id = assignment.role_id AND role.project_id = assignment.project_id
 		WHERE assignment.project_id = $1 AND lower(role.name) IN ('admin', 'super_admin')`, projectID)
 	if err != nil {
 		return nil, fmt.Errorf("conversation activity: admins: %w", err)
 	}
-	return pgx.CollectRows(rows, pgx.RowTo[int64])
+	return pgx.CollectRows(rows, pgx.RowTo[objectids.UserID])
 }
 
-func mergeUserIDs(a, b []int64) []objectids.UserID {
-	seen := map[int64]bool{}
+func mergeUserIDs(a, b []objectids.UserID) []objectids.UserID {
+	seen := map[objectids.UserID]bool{}
 	out := make([]objectids.UserID, 0, len(a)+len(b))
 	for _, list := range [][]objectids.UserID{a, b} {
 		for _, id := range list {

@@ -1422,10 +1422,10 @@ func (t *PermissionTrimming) owners(ctx context.Context, projectID objectids.Pro
 	if projectID.IsZero() {
 		return nil, nil
 	}
-	seen := map[int64]bool{}
-	var out []int64
-	add := func(id *int64) {
-		if id != nil && *id > 0 && !seen[*id] {
+	seen := map[objectids.UserID]bool{}
+	var out []objectids.UserID
+	add := func(id *objectids.UserID) {
+		if id != nil && id.Valid() && !seen[*id] {
 			seen[*id] = true
 			out = append(out, *id)
 		}
@@ -1434,7 +1434,7 @@ func (t *PermissionTrimming) owners(ctx context.Context, projectID objectids.Pro
 		if exists, err := relationExists(ctx, pool, "elitea_lifecycle.agent_registry"); err != nil {
 			return nil, err
 		} else if exists {
-			var business, technical *int64
+			var business, technical *objectids.UserID
 			err := pool.QueryRow(ctx, `
 SELECT business_owner_id, technical_owner_id FROM elitea_lifecycle.agent_registry
 WHERE tenant_project_id = $1 AND application_id = $2`, projectID, applicationID).Scan(&business, &technical)
@@ -1447,7 +1447,7 @@ WHERE tenant_project_id = $1 AND application_id = $2`, projectID, applicationID)
 		// An agent with no registry owner is the project owner's concern:
 		// applications.owner_id holds the owning project, not a user.
 		if len(out) > 0 {
-			sort.Slice(out, func(i, j int) bool { return out[i] < out[j] })
+			sort.Slice(out, func(i, j int) bool { return out[i].Compare(out[j]) < 0 })
 			return out, nil
 		}
 	}
@@ -1456,6 +1456,6 @@ WHERE tenant_project_id = $1 AND application_id = $2`, projectID, applicationID)
 		return nil, err
 	}
 	add(&owner)
-	sort.Slice(out, func(i, j int) bool { return out[i] < out[j] })
+	sort.Slice(out, func(i, j int) bool { return out[i].Compare(out[j]) < 0 })
 	return out, nil
 }

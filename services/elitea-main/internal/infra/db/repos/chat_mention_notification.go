@@ -55,24 +55,24 @@ type chatMentionMeta struct {
 }
 
 type chatMentionSender struct {
-	ID   int64  `json:"id"`
-	Name string `json:"name"`
+	ID   objectids.UserID `json:"id"`
+	Name string           `json:"name"`
 }
 
 // senderNames resolves the display names of the senders, best effort: the
 // notification is worth writing without one (`name` is then empty), and a
 // database where `public.auth_core__user` is not readable must not cost the
 // mention — the same rule the whole producer follows.
-func (repo *ChatMentionNotificationRepo) senderNames(ctx context.Context, rows []agentexecutionapp.MentionNotification) map[int64]string {
+func (repo *ChatMentionNotificationRepo) senderNames(ctx context.Context, rows []agentexecutionapp.MentionNotification) map[objectids.UserID]string {
 	ids := make([]objectids.UserID, 0, 1)
-	seen := map[int64]bool{}
+	seen := map[objectids.UserID]bool{}
 	for _, row := range rows {
 		if row.SenderUserID.Valid() && !seen[row.SenderUserID] {
 			seen[row.SenderUserID] = true
 			ids = append(ids, row.SenderUserID)
 		}
 	}
-	names := make(map[int64]string, len(ids))
+	names := make(map[objectids.UserID]string, len(ids))
 	if len(ids) == 0 {
 		return names
 	}
@@ -86,7 +86,7 @@ WHERE account.id = ANY($1::uuid[])`, ids)
 	}
 	defer result.Close()
 	for result.Next() {
-		var id int64
+		var id objectids.UserID
 		var name string
 		if err := result.Scan(&id, &name); err != nil {
 			slog.Warn("chat mention notification: scan sender name", "err", err)

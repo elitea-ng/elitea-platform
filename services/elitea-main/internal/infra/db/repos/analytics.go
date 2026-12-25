@@ -1154,7 +1154,7 @@ type userIdentity struct {
 //
 // The error check below stays as the belt to this braces: the probe and the
 // query are two statements and a table could vanish between them.
-func userIdentities(ctx context.Context, q analyticsQuerier, ids []int64) (map[string]userIdentity, error) {
+func userIdentities(ctx context.Context, q analyticsQuerier, ids []objectids.UserID) (map[string]userIdentity, error) {
 	const query = `
 SELECT u.id, coalesce(u.email, ''), coalesce(u.name, '')
 FROM public.auth_core__user AS u
@@ -1180,13 +1180,13 @@ WHERE u.id = ANY($1)`
 	identities := make(map[string]userIdentity, len(ids))
 	for rows.Next() {
 		var (
-			id       int64
+			id       objectids.UserID
 			identity userIdentity
 		)
 		if err := rows.Scan(&id, &identity.email, &identity.name); err != nil {
 			return nil, fmt.Errorf("analytics: user identities scan: %w", err)
 		}
-		identities[strconv.FormatInt(id, 10)] = identity
+		identities[id.String()] = identity
 	}
 	return identities, rows.Err()
 }

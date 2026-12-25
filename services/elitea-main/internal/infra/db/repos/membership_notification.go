@@ -31,8 +31,8 @@ func NewMembershipNotificationRepo(pool *pgxpool.Pool) *MembershipNotificationRe
 
 // membershipActor is meta.actor: who made the change.
 type membershipActor struct {
-	ID   int64  `json:"id"`
-	Name string `json:"name"`
+	ID   objectids.UserID `json:"id"`
+	Name string           `json:"name"`
 }
 
 type chatUserAddedMeta struct {
@@ -188,10 +188,10 @@ WHERE account.email NOT LIKE '%@centry.user'
 
 // userNames resolves display names, best effort: a row is worth writing
 // without one.
-func (repo *MembershipNotificationRepo) userNames(ctx context.Context, ids []int64) map[int64]string {
+func (repo *MembershipNotificationRepo) userNames(ctx context.Context, ids []objectids.UserID) map[objectids.UserID]string {
 	return lookupNames(ctx, repo, `
 SELECT account.id, coalesce(nullif(account.name, ''), account.email, '')
-FROM public.auth_core__user AS account WHERE account.id = ANY($1::bigint[])`, ids)
+FROM public.auth_core__user AS account WHERE account.id = ANY($1::uuid[])`, ids)
 }
 
 // projectNames resolves project names, best effort.

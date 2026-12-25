@@ -516,7 +516,7 @@ ORDER BY tenant_project_id, updated_at DESC, application_id DESC`)
 		// the agent (the scheduler decides at every start).
 		actor := live[0].Actor
 		var fallbacks []objectids.UserID
-		seenSavers := map[int64]bool{actor: true}
+		seenSavers := map[objectids.UserID]bool{actor: true}
 		for _, t := range live[1:] {
 			if t.Actor.Valid() && !seenSavers[t.Actor] {
 				seenSavers[t.Actor] = true

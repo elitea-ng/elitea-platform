@@ -93,7 +93,7 @@ func validThread(thread Thread) bool {
 	return thread.ProjectID.Valid() && workspacestore.ValidUUID(thread.ConversationUUID)
 }
 
-func validActor(id int64) bool { return id > 0 && id <= 2147483647 }
+func validActor(id objectids.UserID) bool { return id.Valid() }
 
 // EffectivePolicy is the policy a send and every cloud turn claim use. It is
 // recomputed on every call, so turning the network off applies from the next
@@ -606,7 +606,7 @@ func (s *Service) record(ctx context.Context, thread Thread, userID objectids.Us
 		event.EventType = audit.EventTypeSchedule
 	}
 	if userID.Valid() {
-		event.UserID = audit.ID(userID)
+		event.UserGUID = audit.UserGUID(userID)
 	}
 	s.recorder.Record(ctx, event)
 }

@@ -608,7 +608,7 @@ func freezeCurrentStoredApplicationReference(tool map[string]any) (map[string]an
 	toolID, validToolID := jsonAnyID[objectids.ToolkitID](tool["id"])
 	name, validName := boundedCurrentAgentReferenceString(tool["name"], false)
 	_, validDescription := optionalBoundedCurrentAgentReferenceString(tool["description"])
-	authorID, validAuthorID := positiveCurrentAgentJSONInteger(tool["author_id"])
+	authorID, validAuthorID := jsonAnyID[objectids.UserID](tool["author_id"])
 	toolkitName, validToolkitName := boundedCurrentAgentReferenceString(tool["toolkit_name"], false)
 	agentType, validAgentType := boundedCurrentAgentReferenceString(tool["agent_type"], false)
 	createdAt, validCreatedAt := boundedCurrentAgentReferenceString(tool["created_at"], false)
@@ -636,7 +636,7 @@ func freezeCurrentStoredApplicationReference(tool map[string]any) (map[string]an
 	}
 
 	tool["id"] = toolID.String()
-	tool["author_id"] = authorID
+	tool["author_id"] = authorID.String()
 	tool["settings"] = map[string]any{
 		"application_id":         applicationID.String(),
 		"application_version_id": versionID.String(),
@@ -676,7 +676,7 @@ func freezeCurrentAdhocApplicationReference(
 	description, validDescription := boundedCurrentAgentReferenceString(tool["description"], true)
 	agentType, validAgentType := boundedCurrentAgentReferenceString(tool["agent_type"], false)
 	createdAt, validCreatedAt := boundedCurrentAgentReferenceString(tool["created_at"], false)
-	authorID, validAuthorID := positiveCurrentAgentJSONInteger(tool["author_id"])
+	authorID, validAuthorID := jsonAnyID[objectids.UserID](tool["author_id"])
 	participantID, validParticipantID := positiveCurrentAgentJSONInteger(tool["participant_id"])
 	toolProjectID, validProjectID := jsonAnyID[objectids.ProjectID](tool["project_id"])
 	settings, validSettings := tool["settings"].(map[string]any)
@@ -704,7 +704,7 @@ func freezeCurrentAdhocApplicationReference(
 		"type":           "application",
 		"name":           name,
 		"description":    description,
-		"author_id":      authorID,
+		"author_id":      authorID.String(),
 		"participant_id": participantID,
 		"project_id":     toolProjectID.String(),
 		"settings": map[string]any{

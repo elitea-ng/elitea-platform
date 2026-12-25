@@ -10,7 +10,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"strconv"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -168,7 +167,11 @@ WHERE project_id = $1 AND toolkit_id = $2 AND source_id = $3`,
 	if err != nil {
 		return refreshapp.Grant{}, false, fmt.Errorf("read inventory refresh grant: %w", err)
 	}
-	grant.Key, grant.ActorUserID = key, parseID(actor)
+	owner, ok := objectids.Param[objectids.UserID](actor)
+	if !ok {
+		return refreshapp.Grant{}, false, errors.New("read inventory refresh grant: the grant names no person")
+	}
+	grant.Key, grant.ActorUserID = key, owner
 	return grant, true, nil
 }
 
@@ -180,7 +183,7 @@ VALUES ($1, $2, $3, $4, $5, $6, $7)
 ON CONFLICT (project_id, toolkit_id, source_id) DO UPDATE
 SET actor_user_id = EXCLUDED.actor_user_id, scope_hash = EXCLUDED.scope_hash,
     source_fingerprint = EXCLUDED.source_fingerprint, enabled_at = EXCLUDED.enabled_at`,
-		grant.Key.ProjectID.String(), grant.Key.ToolkitID.String(), grant.Key.SourceID.String(), idText(grant.ActorUserID),
+		grant.Key.ProjectID.String(), grant.Key.ToolkitID.String(), grant.Key.SourceID.String(), grant.ActorUserID.String(),
 		grant.ScopeHash, grant.Fingerprint, grant.EnabledAt.UTC())
 	if err != nil {
 		return fmt.Errorf("record inventory refresh grant: %w", err)
@@ -252,170 +255,6 @@ func decodeSettings(raw string) map[string]any {
 		return map[string]any{}
 	}
 	return settings
-}
-
-func idText(id int64) string { return strconv.FormatInt(id, 10) }
-
-// projectCursorText is the scan cursor as the table keeps it: "0" is no round,
-// any other value is the GUID of the project the round goes on after.
-func projectCursorText(project objectids.ProjectID) string {
-	if project.IsZero() {
-		return "0"
-	}
-	return project.String()
-}
-
-// parseProjectCursor reads the cursor back; "0" and any text that is not a
-// project GUID start a new round.
-func parseProjectCursor(text string) objectids.ProjectID {
-	project, _ := objectids.Param[objectids.ProjectID](text)
-	return project
-}
-
-// parseID reads a user number (the actor of a grant).
-func parseID(text string) int64 {
-	id, _ := strconv.ParseInt(text, 10, 64)
-	return id
-}
-
-// refreshScanLease keeps a second replica from working on the same round.
-const refreshScanLease = 90 * time.Second
-
-// ScanDue claims the scan for this replica when a round is due (the last one
-// started ScanEvery ago) or in progress (a cursor is set), and answers the
-// project it goes on after. A claim is a lease, so a replica that stops mid-
-// round gives it back.
-func (r *InventoryRefreshRepository) ScanDue(ctx context.Context, now time.Time, every time.Duration) (refreshapp.ScanClaim, error) {
-	var cursor string
-	err := r.pool.QueryRow(ctx, `
-INSERT INTO elitea_runtime.inventory_refresh_scan AS s (singleton, last_scan_at, scan_leased_until) VALUES (TRUE, $1, $1::timestamptz + make_interval(secs => $3::double precision))
-ON CONFLICT (singleton) DO UPDATE SET
-    last_scan_at = CASE WHEN s.cursor_project_id = '0' THEN EXCLUDED.last_scan_at ELSE s.last_scan_at END,
-    scan_leased_until = EXCLUDED.scan_leased_until
-WHERE (s.scan_leased_until IS NULL OR s.scan_leased_until <= $1::timestamptz)
-  AND (s.cursor_project_id <> '0' OR s.last_scan_at <= $1::timestamptz - make_interval(secs => $2::double precision))
-RETURNING cursor_project_id`, now.UTC(), every.Seconds(), refreshScanLease.Seconds()).Scan(&cursor)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return refreshapp.ScanClaim{}, nil
-	}
-	if err != nil {
-		return refreshapp.ScanClaim{}, fmt.Errorf("claim inventory refresh scan: %w", err)
-	}
-	return refreshapp.ScanClaim{Due: true, Cursor: parseProjectCursor(cursor)}, nil
-}
-
-// ScanAdvance records the project the round got to, and ends the round when
-// finished (the cursor is 0 again and the claim is released).
-func (r *InventoryRefreshRepository) ScanAdvance(ctx context.Context, cursor objectids.ProjectID, finished bool) error {
-	if finished {
-		cursor = objectids.ProjectID{}
-	}
-	_, err := r.pool.Exec(ctx, `
-UPDATE elitea_runtime.inventory_refresh_scan SET cursor_project_id = $1, scan_leased_until = NULL WHERE singleton`, projectCursorText(cursor))
-	if err != nil {
-		return fmt.Errorf("advance inventory refresh scan: %w", err)
-	}
-	return nil
-}
-
-// Ensure creates the rows of keys that have none, due now.
-func (r *InventoryRefreshRepository) Ensure(ctx context.Context, keys []refreshapp.Key, now time.Time) error {
-	for _, key := range keys {
-		if _, err := r.pool.Exec(ctx, `
-INSERT INTO elitea_runtime.inventory_refresh_sources (project_id, toolkit_id, source_id, next_poll_at)
-VALUES ($1, $2, $3, $4)
-ON CONFLICT (project_id, toolkit_id, source_id) DO UPDATE
-SET next_poll_at = EXCLUDED.next_poll_at, outcome = '', outcome_at = NULL, updated_at = clock_timestamp()
-WHERE inventory_refresh_sources.outcome = 'off'`,
-			key.ProjectID.String(), key.ToolkitID.String(), key.SourceID.String(), now.UTC()); err != nil {
-			return fmt.Errorf("create inventory refresh row: %w", err)
-		}
-	}
-	return nil
-}
-
-// Claim claims due rows with a lease (FOR UPDATE SKIP LOCKED), so another
-// replica's pass skips them.
-func (r *InventoryRefreshRepository) Claim(ctx context.Context, now time.Time, limit int, lease time.Duration) ([]refreshapp.State, error) {
-	rows, err := r.pool.Query(ctx, `
-WITH ranked AS (
-  SELECT project_id, toolkit_id, source_id,
-         row_number() OVER (PARTITION BY project_id ORDER BY next_poll_at, toolkit_id, source_id) AS turn,
-         next_poll_at
-  FROM elitea_runtime.inventory_refresh_sources
-  WHERE next_poll_at <= $1::timestamptz AND (leased_until IS NULL OR leased_until < $1::timestamptz)),
-due AS (
-  SELECT s.project_id, s.toolkit_id, s.source_id FROM elitea_runtime.inventory_refresh_sources s
-  JOIN (SELECT * FROM ranked ORDER BY turn, next_poll_at LIMIT $2) pick
-    ON pick.project_id = s.project_id AND pick.toolkit_id = s.toolkit_id AND pick.source_id = s.source_id
-  FOR UPDATE OF s SKIP LOCKED)
-UPDATE elitea_runtime.inventory_refresh_sources s
-SET leased_until = $1::timestamptz + make_interval(secs => $3::double precision), updated_at = clock_timestamp()
-FROM due WHERE s.project_id = due.project_id AND s.toolkit_id = due.toolkit_id AND s.source_id = due.source_id
-RETURNING s.project_id, s.toolkit_id, s.source_id, s.head_sha, s.etag, s.pending, s.blocked_head, s.invocation_id,
-          s.admitted_head, s.admitted_at, s.attempts, s.next_poll_at, s.last_polled_at, s.outcome, s.outcome_at, s.busy_since, s.noted_at`,
-		now.UTC(), limit, lease.Seconds())
-	if err != nil {
-		return nil, fmt.Errorf("claim inventory refresh rows: %w", err)
-	}
-	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (refreshapp.State, error) {
-		var state refreshapp.State
-		var project, toolkit, source string
-		var admitted, polled, outcomeAt, busySince, notedAt *time.Time
-		if err := row.Scan(&project, &toolkit, &source, &state.HeadSHA, &state.ETag, &state.Pending, &state.BlockedHead,
-			&state.InvocationID, &state.AdmittedHead, &admitted, &state.Attempts, &state.NextPollAt, &polled,
-			&state.Outcome, &outcomeAt, &busySince, &notedAt); err != nil {
-			return state, err
-		}
-		projectID, okProject := objectids.Param[objectids.ProjectID](project)
-		toolkitID, okToolkit := objectids.Param[objectids.ToolkitID](toolkit)
-		sourceID, okSource := objectids.Param[objectids.ToolkitID](source)
-		if !okProject || !okToolkit || !okSource {
-			return state, errors.New("an inventory refresh row holds an id that is not a GUID")
-		}
-		state.Key = refreshapp.Key{ProjectID: projectID, ToolkitID: toolkitID, SourceID: sourceID}
-		state.AdmittedAt, state.LastPolledAt, state.OutcomeAt = timeOrZero(admitted), timeOrZero(polled), timeOrZero(outcomeAt)
-		state.BusySince, state.NotedAt = timeOrZero(busySince), timeOrZero(notedAt)
-		return state, nil
-	})
-}
-
-func timeOrZero(t *time.Time) time.Time {
-	if t == nil {
-		return time.Time{}
-	}
-	return *t
-}
-
-// Save writes the state, merges the credential's rate budget (relative to
-// what is stored, as the CI poller does) and releases the lease.
-func (r *InventoryRefreshRepository) Save(ctx context.Context, state refreshapp.State) error {
-	return pgx.BeginTxFunc(ctx, r.pool, pgx.TxOptions{IsoLevel: pgx.ReadCommitted}, func(tx pgx.Tx) error {
-		if _, err := tx.Exec(ctx, `
-UPDATE elitea_runtime.inventory_refresh_sources
-SET head_sha = $4, etag = $5, pending = $6, blocked_head = $7, invocation_id = $8, admitted_head = $9,
-    admitted_at = $10, attempts = LEAST($11, 1000), next_poll_at = $12, last_polled_at = COALESCE($13, last_polled_at),
-    outcome = $14, outcome_at = $15, busy_since = $16, noted_at = $17, leased_until = NULL, updated_at = clock_timestamp()
-WHERE project_id = $1 AND toolkit_id = $2 AND source_id = $3`,
-			state.Key.ProjectID.String(), state.Key.ToolkitID.String(), state.Key.SourceID.String(),
-			state.HeadSHA, state.ETag, state.Pending, state.BlockedHead, state.InvocationID, state.AdmittedHead,
-			nullableTime(state.AdmittedAt), state.Attempts, state.NextPollAt.UTC(), nullableTime(state.LastPolledAt),
-			state.Outcome, nullableTime(state.OutcomeAt), nullableTime(state.BusySince), nullableTime(state.NotedAt)); err != nil {
-			return fmt.Errorf("save inventory refresh row: %w", err)
-		}
-		if state.CredentialKey != "" {
-			return mergeRateBudget(ctx, tx, state.CredentialKey, state.Budget, state.Charged)
-		}
-		return nil
-	})
-}
-
-// Delete drops a source's row.
-func (r *InventoryRefreshRepository) Delete(ctx context.Context, key refreshapp.Key) error {
-	_, err := r.pool.Exec(ctx, `
-DELETE FROM elitea_runtime.inventory_refresh_sources WHERE project_id = $1 AND toolkit_id = $2 AND source_id = $3`,
-		key.ProjectID.String(), key.ToolkitID.String(), key.SourceID.String())
-	return err
 }
 
 // ReadBudget reads one credential's shared rate budget.

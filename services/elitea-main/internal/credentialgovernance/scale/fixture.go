@@ -264,7 +264,7 @@ func plan(d Dimensions) []Agent {
 					DefinitionDigest:     digestOf("definition", index),
 					ExternalIdentityID:   newID(),
 					BindingID:            newID(),
-					SubjectUserID:        int64(firstUserID + index),
+					SubjectUserID:        objectids.UserIDFromTestNumber(uint64(firstUserID + index)),
 					MandateID:            newID(),
 				}
 				for g := range d.GrantsPerAgent {

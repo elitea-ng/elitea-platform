@@ -254,7 +254,7 @@ func EnsureRegistryTx(ctx context.Context, tx pgx.Tx, projectID objectids.Projec
 	_, err = savepoint.Exec(ctx, `
 INSERT INTO elitea_lifecycle.agent_registry (tenant_project_id, application_id, technical_owner_id, business_owner_id)
 VALUES ($1, $2, $3, $3)
-ON CONFLICT (tenant_project_id, application_id) DO NOTHING`, projectID, applicationID, nullablePositive(ownerID))
+ON CONFLICT (tenant_project_id, application_id) DO NOTHING`, projectID, applicationID, nullableID(ownerID))
 	var pgErr *pgconn.PgError
 	if errors.As(err, &pgErr) && (pgErr.Code == "42P01" || pgErr.Code == "3F000") {
 		return savepoint.Rollback(ctx)
@@ -449,11 +449,11 @@ func (s *AgentLifecycle) UpdateRegistry(ctx context.Context, projectID objectids
 		if err := ownersExist(ctx, tx, update.BusinessOwnerID, update.TechnicalOwnerID); err != nil {
 			return err
 		}
-		pick := func(value *int64, fallback int64) any {
+		pick := func(value *objectids.UserID, fallback objectids.UserID) any {
 			if value == nil {
-				return nullablePositive(fallback)
+				return nullableID(fallback)
 			}
-			return nullablePositive(*value)
+			return nullableID(*value)
 		}
 		text := func(value *string, fallback string) string {
 			if value == nil {
@@ -785,7 +785,7 @@ RETURNING id`,
 		publish.ProjectID, publish.ApplicationID, string(registry.Tier), publish.SourceVersionID,
 		clampText(publish.VersionName, agentlifecycle.MaxVersionName), clampText(publish.Category, agentlifecycle.MaxCategory),
 		"Direct publish of "+string(registry.Tier)+"-tier agent (no approval required).",
-		nullablePositive(publish.ActorID), publish.ReleaseID).Scan(&changeID); err != nil {
+		nullableID(publish.ActorID), publish.ReleaseID).Scan(&changeID); err != nil {
 		return fmt.Errorf("agent lifecycle: record the direct publish: %w", err)
 	}
 	return s.append(ctx, tx, lifecycleEvent(publish.ProjectID, agentlifecycle.ActionChangePublished, publish.ActorID,
@@ -1722,7 +1722,7 @@ INSERT INTO elitea_lifecycle.attestations
      evidence_url, note, recorded_by)
 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
 RETURNING `+attestationColumns, a.ProjectID, string(a.Kind), a.CustomKind, string(a.SubjectType), a.SubjectID,
-			a.Attester, nullablePositive(a.AttesterUserID), a.ValidUntil, a.EvidenceURL, a.Note, a.RecordedBy))
+			a.Attester, nullableID(a.AttesterUserID), a.ValidUntil, a.EvidenceURL, a.Note, a.RecordedBy))
 		if err != nil {
 			return fmt.Errorf("agent lifecycle: record the attestation: %w", err)
 		}

@@ -729,7 +729,7 @@ func createApplicationTx(ctx context.Context, tx pgx.Tx, req applications.Create
 	if err != nil {
 		return applications.Application{}, err
 	}
-	if req.AuthorID <= 0 {
+	if !req.AuthorID.ID().Valid() {
 		return applications.Application{}, apierr.Unauthorized("an authenticated owner is required to create an application")
 	}
 	// `applications.owner_id` is the owning PROJECT and not the caller (#533).
@@ -767,7 +767,7 @@ func createApplicationTx(ctx context.Context, tx pgx.Tx, req applications.Create
 	if req.InitialVersion != nil {
 		version := *req.InitialVersion
 		if !version.AuthorID.Valid() {
-			version.AuthorID = req.AuthorID.Int64()
+			version.AuthorID = req.AuthorID.ID()
 		}
 		created, err := insertVersion(ctx, tx, s, app.ID, version)
 		if err != nil {
@@ -780,7 +780,7 @@ func createApplicationTx(ctx context.Context, tx pgx.Tx, req applications.Create
 	// creation, tier low, its author as the owner.
 	if projectID, ok := guidText[objectids.ProjectID](req.ProjectID); ok {
 		if applicationID, ok := guidText[objectids.ApplicationID](app.ID); ok {
-			if err := EnsureRegistryTx(ctx, tx, projectID, applicationID, req.AuthorID.Int64()); err != nil {
+			if err := EnsureRegistryTx(ctx, tx, projectID, applicationID, req.AuthorID.ID()); err != nil {
 				return applications.Application{}, err
 			}
 		}

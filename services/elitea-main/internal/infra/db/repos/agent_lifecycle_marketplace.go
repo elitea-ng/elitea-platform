@@ -24,8 +24,8 @@ type compositionReconciler interface {
 // approverIDsOf lists everyone who approved the change, the final approver
 // included, once each.
 func approverIDsOf(change agentlifecycle.ChangeRequest, finalApprover objectids.UserID) []objectids.UserID {
-	seen := map[int64]bool{}
-	var out []int64
+	seen := map[objectids.UserID]bool{}
+	var out []objectids.UserID
 	for _, id := range append([]objectids.UserID{finalApprover}, approvedBy(change)...) {
 		if id.Valid() && !seen[id] {
 			seen[id] = true

@@ -73,7 +73,9 @@ func (NoGate) GateResult(context.Context, objectids.ProjectID, int64) (GateResul
 }
 
 // Override has nothing to release.
-func (NoGate) Override(context.Context, objectids.ProjectID, int64, int64, string) error { return nil }
+func (NoGate) Override(context.Context, objectids.ProjectID, int64, objectids.UserID, string) error {
+	return nil
+}
 
 // RegressedSince knows of no scheduled evaluation.
 func (NoGate) RegressedSince(context.Context, objectids.ProjectID, objectids.ApplicationID, time.Time) (int64, error) {

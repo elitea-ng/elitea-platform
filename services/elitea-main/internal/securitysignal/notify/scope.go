@@ -135,7 +135,7 @@ func (c *viewCache) holds(ctx context.Context, user objectids.UserID, project ob
 // fold.
 type recipientScope struct {
 	views   *viewCache
-	central map[int64]bool
+	central map[objectids.UserID]bool
 }
 
 // allows reports whether user may receive a signal of projectID (0 is the

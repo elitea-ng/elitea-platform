@@ -194,7 +194,6 @@ func (s *Scheduler) Pass(ctx context.Context) (PassResult, error) {
 // actor: they must hold the permissions, and the judge calls are charged to the
 // project on their behalf. A due check does not apply.
 func (s *Scheduler) RunNow(ctx context.Context, target Target) (Result, error) {
-	target.Actor = max(target.Actor, 0)
 	// A run whose server died would answer "in progress" for ever: end it first.
 	s.settleProject(ctx, target.ProjectID)
 	return s.runPlanned(ctx, s.newFolderAccess(), target, TriggerOnDemand, nil)

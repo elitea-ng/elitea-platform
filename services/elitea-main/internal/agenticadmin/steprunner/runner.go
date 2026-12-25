@@ -487,10 +487,10 @@ func (r *Runner) event(
 		event.Via = run.step.Via
 	}
 	if id, ok := user.OwningUserID(); ok {
-		event.UserID = &id
+		event.UserGUID = &id
 	} else if run.person.UserID.Valid() {
 		id := run.person.UserID
-		event.UserID = &id
+		event.UserGUID = &id
 	}
 	// A step's function (a route that a read tool runs in process annotates
 	// on the same slot) may add context to the row: the project it touched, a
@@ -510,7 +510,7 @@ func (r *Runner) event(
 		id := run.step.ProjectID
 		annotation.ProjectID = &id
 	}
-	apimw.ApplyAnnotation(&event, annotation, status, event.UserID != nil)
+	apimw.ApplyAnnotation(&event, annotation, status, event.UserGUID != nil)
 	apimw.ApplyRoleUse(ctx, slot, user, true, &event)
 	// The credential kind is the step's, whether or not the resolver ran.
 	event.CredentialKind = apimw.CredentialKindColumn(run.person.Kind)
@@ -563,7 +563,7 @@ func (r *Runner) signal(ctx context.Context, run *stepRun, refused *Refused) {
 		return
 	}
 	refusal := accesssignal.Refusal{
-		Kind: accesssignal.KindAgentAdminRefused, Reason: refused.Reason, UserID: run.person.UserID,
+		Kind: accesssignal.KindAgentAdminRefused, Reason: refused.Reason, UserGUID: run.person.UserID,
 		EntityKind: accesssignal.EntityMCPClient, EntityID: run.person.ClientID,
 		TraceID: run.requestID, Route: run.step.Route,
 	}

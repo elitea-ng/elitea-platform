@@ -229,7 +229,7 @@ VALUES ($1, $2, $3, $4, $5, $6, $7::jsonb, $8::jsonb, $9)
 ON CONFLICT (tenant_project_id, definition_digest) DO NOTHING
 RETURNING id`,
 			request.ProjectID, request.ApplicationID, request.VersionID, nullableID(request.SourceVersionID),
-			request.Name, digest[:], string(encodedDefinition), string(encodedPins), nullablePositive(request.ActorID),
+			request.Name, digest[:], string(encodedDefinition), string(encodedPins), nullableID(request.ActorID),
 		).Scan(&id)
 		if errors.Is(err, pgx.ErrNoRows) {
 			// Recorded before (a retried publish): answer that release.
@@ -248,7 +248,7 @@ VALUES ($1, $2, $3, $4, 'publish')
 ON CONFLICT (tenant_project_id, application_id) DO UPDATE
 SET release_id = EXCLUDED.release_id, pointed_by = EXCLUDED.pointed_by,
     pointed_at = clock_timestamp(), cause = 'publish', reason = ''`,
-			request.ProjectID, request.ApplicationID, id, nullablePositive(request.ActorID)); err != nil {
+			request.ProjectID, request.ApplicationID, id, nullableID(request.ActorID)); err != nil {
 			return fmt.Errorf("agent releases: point the published release: %w", err)
 		}
 		recorded, err = readRelease(ctx, tx, request.ProjectID, request.ApplicationID, id, true)
@@ -623,7 +623,7 @@ func withdrawVersions(ctx context.Context, tx sqlExecutor, projectID objectids.P
 UPDATE elitea_lifecycle.application_releases
 SET state = 'withdrawn', withdrawn_at = clock_timestamp(), withdrawn_by = $3
 WHERE tenant_project_id = $1 AND application_version_id = ANY($2) AND state = 'published'
-RETURNING application_id`, projectID, versionIDs, nullablePositive(actorID))
+RETURNING application_id`, projectID, versionIDs, nullableID(actorID))
 	if err != nil {
 		return fmt.Errorf("agent releases: withdraw: %w", err)
 	}
@@ -684,7 +684,7 @@ WHERE tenant_project_id = $1 AND application_id = $2`, projectID, applicationID)
 	if _, err := tx.Exec(ctx, `
 UPDATE elitea_lifecycle.application_release_heads
 SET release_id = $3, pointed_by = $4, pointed_at = clock_timestamp(), cause = 'unpublish', reason = ''
-WHERE tenant_project_id = $1 AND application_id = $2`, projectID, applicationID, newest, nullablePositive(actorID)); err != nil {
+WHERE tenant_project_id = $1 AND application_id = $2`, projectID, applicationID, newest, nullableID(actorID)); err != nil {
 		return fmt.Errorf("agent releases: move the published release: %w", err)
 	}
 	return nil
@@ -854,7 +854,7 @@ FOR UPDATE`, projectID, applicationID).Scan(&headID)
 UPDATE elitea_lifecycle.application_release_heads
 SET release_id = $3, pointed_by = $4, pointed_at = clock_timestamp(), cause = 'rollback', reason = $5
 WHERE tenant_project_id = $1 AND application_id = $2`,
-			projectID, applicationID, releaseID, nullablePositive(actorID), reason); err != nil {
+			projectID, applicationID, releaseID, nullableID(actorID), reason); err != nil {
 			return fmt.Errorf("agent releases: re-point the published release: %w", err)
 		}
 		target.IsHead, from.IsHead = true, false

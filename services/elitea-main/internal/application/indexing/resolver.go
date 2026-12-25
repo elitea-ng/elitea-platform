@@ -8,7 +8,6 @@ import (
 
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"io"
-	"math"
 	"strings"
 
 	configurationapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/configurations"
@@ -238,17 +237,11 @@ func currentResolverDatabaseIDs(
 	request StartRequest,
 ) (projectID objectids.ProjectID, actorUserID objectids.UserID, toolkitID objectids.ToolkitID, ok bool) {
 	if !request.ProjectID.Valid() ||
-		!currentResolverDatabaseID(request.ActorUserID) ||
+		!request.ActorUserID.Valid() ||
 		!request.ToolkitID.Valid() {
 		return objectids.ProjectID{}, objectids.UserID{}, objectids.ToolkitID{}, false
 	}
 	return request.ProjectID, request.ActorUserID, request.ToolkitID, true
-}
-
-// currentResolverDatabaseID reports whether value fits the int32 key of the
-// user tables.
-func currentResolverDatabaseID(value int64) bool {
-	return value > 0 && value <= math.MaxInt32
 }
 
 func (r *CurrentAuthoritativeInputResolver) resolveCurrentEmbeddingBinding(

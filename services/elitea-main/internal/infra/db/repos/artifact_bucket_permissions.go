@@ -78,7 +78,7 @@ ORDER BY COALESCE(app_user.name, ''), bucket_permission.user_id, bucket_permissi
 	}
 	defer rows.Close()
 
-	byUser := map[int64]*BucketPermissionRow{}
+	byUser := map[objectids.UserID]*BucketPermissionRow{}
 	order := []objectids.UserID{}
 	for rows.Next() {
 		var userID objectids.UserID

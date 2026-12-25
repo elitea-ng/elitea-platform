@@ -493,7 +493,7 @@ func (s *IdentityService) recordAdminAudit(ctx context.Context, actor IdentityAc
 	}
 	status := int32(200)
 	s.AdminAudit.Record(ctx, audit.Event{
-		Timestamp: time.Now().UTC(), UserID: audit.ID(actor.UserID), EventType: audit.EventTypeAPI,
+		Timestamp: time.Now().UTC(), UserGUID: audit.UserGUID(actor.UserID), EventType: audit.EventTypeAPI,
 		Action: action, StatusCode: &status, EntityType: sinkResourceType, EntityName: record.Name,
 	})
 }

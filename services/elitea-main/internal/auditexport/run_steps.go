@@ -15,6 +15,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/runevidence"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth/userref"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securityaudit"
 )
 
@@ -155,8 +156,8 @@ func FromRunStep(r runevidence.Record) Event {
 	switch {
 	case strings.HasPrefix(r.Actor, "agent:"):
 		actor.Type, actor.ID = "agent", strings.TrimPrefix(r.Actor, "agent:")
-	case strings.HasPrefix(r.Actor, "user:"):
-		actor.Type, actor.ID = "user", strings.TrimPrefix(r.Actor, "user:")
+	case strings.HasPrefix(r.Actor, userref.RefPrefix):
+		actor.Type, actor.ID = "user", strings.TrimPrefix(exportedPrincipal(r.Actor), userref.RefPrefix)
 	}
 	if actor.ID == "" {
 		actor.ID = "unknown"
@@ -239,7 +240,7 @@ func contentRef(m runevidence.ContentMeta) RunStepContentRef {
 	return ref
 }
 
-// oldNumber is a toolkit id written as a number, before the switch.
+// oldNumber is an id written as a number, before the switch.
 var oldNumber = regexp.MustCompile(`^[0-9]+$`)
 
 // applicationText is the GUID text of an optional agent.

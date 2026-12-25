@@ -386,7 +386,7 @@ func (d *Dispatcher) foldDigests(ctx context.Context) (DigestResult, error) {
 			return err
 		}
 		recipients := map[int64][]int64{}
-		central := map[int64]bool{}
+		central := map[objectids.UserID]bool{}
 		for _, u := range holders {
 			central[u] = true
 		}
@@ -478,7 +478,7 @@ SELECT s.event_id::text, ` + securitysignal.RowProjectSQL("s") + `
 
 // digestProjects reads the project of every due signal of a pair whose
 // recipient does not hold the central view (the others are not checked).
-func digestProjects(ctx context.Context, tx pgx.Tx, pairs []*digestPair, central map[int64]bool) (map[string]objectids.ProjectID, error) {
+func digestProjects(ctx context.Context, tx pgx.Tx, pairs []*digestPair, central map[objectids.UserID]bool) (map[string]objectids.ProjectID, error) {
 	var events []string
 	for _, p := range pairs {
 		if !central[p.user] {

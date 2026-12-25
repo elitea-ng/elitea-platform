@@ -15,7 +15,7 @@ import (
 )
 
 type artifactRetentionNotificationQueries interface {
-	GetArtifactBucketOwningProjectUserID(context.Context, objectids.ProjectID) (int32, error)
+	GetArtifactBucketOwningProjectUserID(context.Context, objectids.ProjectID) (objectids.UserID, error)
 	InsertArtifactBucketExpiryNotification(context.Context, sqlcgen.InsertArtifactBucketExpiryNotificationParams) (int64, error)
 }
 
@@ -45,12 +45,12 @@ func newArtifactRetentionNotificationRepository(queries artifactRetentionNotific
 // ProjectOwnerUserID resolves projectID's owning user via centry.project —
 // see the wrapped sqlc query's own comment for why this, not a new
 // bucket-owner column, is what the sweeper notifies.
-func (r *ArtifactRetentionNotificationRepository) ProjectOwnerUserID(ctx context.Context, projectID objectids.ProjectID) (int64, error) {
+func (r *ArtifactRetentionNotificationRepository) ProjectOwnerUserID(ctx context.Context, projectID objectids.ProjectID) (objectids.UserID, error) {
 	ownerID, err := r.queries.GetArtifactBucketOwningProjectUserID(ctx, projectID)
 	if err != nil {
-		return 0, fmt.Errorf("get project owner: %w", err)
+		return objectids.UserID{}, fmt.Errorf("get project owner: %w", err)
 	}
-	return int64(ownerID), nil
+	return ownerID, nil
 }
 
 // NotifyBucketExpiring inserts one centry.notifications row

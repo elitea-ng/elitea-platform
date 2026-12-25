@@ -137,7 +137,7 @@ func (p *Proxy) recordMeteredAudit(ctx context.Context, rpc gatewayRPC, id Ident
 	duration := float64(time.Since(started).Microseconds()) / 1000
 	p.audit.Record(context.WithoutCancel(ctx), audit.Event{
 		Timestamp:  time.Now().UTC(),
-		UserID:     optionalID(id.UserID),
+		UserGUID:   optionalUserID(id.UserID),
 		ProjectID:  optionalProjectID(id.ProjectID),
 		EventType:  audit.EventTypeAgent,
 		Action:     action,
@@ -160,13 +160,13 @@ func optionalProjectID(value string) *objectids.ProjectID {
 	return &n
 }
 
-// optionalID parses an identity id, nil when it is not a positive integer.
-func optionalID(value string) *int64 {
-	n, err := strconv.ParseInt(value, 10, 64)
-	if err != nil || n <= 0 {
+// optionalUserID parses the user of an identity, nil when it is not a user GUID.
+func optionalUserID(value string) *objectids.UserID {
+	n, ok := objectids.Param[objectids.UserID](value)
+	if !ok {
 		return nil
 	}
-	return audit.ID(n)
+	return &n
 }
 
 // maxSettleAnswerBytes caps the settle answer the edge buffers to read its

@@ -419,8 +419,32 @@ type storedSecurityEvent struct {
 		ChainHead            string               `json:"chain_head"`
 		ChainLength          int64                `json:"chain_length"`
 		Access               *AccessChangeDetails `json:"access"`
-		Elevation            *ElevationDetails    `json:"elevation"`
+		Elevation            *storedElevation     `json:"elevation"`
 	} `json:"data"`
+}
+
+// storedElevation reads details.elevation of a stored event. An event of an old
+// chain names its person by number: the number is dropped, not refused, because
+// the rest of the event must still reach a receiver.
+type storedElevation ElevationDetails
+
+func (e *storedElevation) UnmarshalJSON(raw []byte) error {
+	var stored struct {
+		ElevationDetails
+		UserID any `json:"user_id"`
+	}
+	if err := json.Unmarshal(raw, &stored); err != nil {
+		return err
+	}
+	*e = storedElevation(stored.ElevationDetails)
+	if text, ok := stored.UserID.(string); ok {
+		id, err := objectids.ParseUserID(text)
+		if err != nil {
+			return fmt.Errorf("elevation.user_id: %w", err)
+		}
+		e.UserID = id
+	}
+	return nil
 }
 
 // FromSecurityRecord maps one security audit record to the envelope.
@@ -445,10 +469,10 @@ func FromSecurityRecord(record securityaudit.Record) (Event, error) {
 		tenant = TenantOfGUID(project)
 	}
 
-	actor := Actor{Type: "unknown", ID: "unknown", Chain: d.ActorChain, Fidelity: d.ActorFidelity}
+	actor := Actor{Type: "unknown", ID: "unknown", Chain: exportedPrincipals(d.ActorChain), Fidelity: d.ActorFidelity}
 	switch {
 	case d.PrincipalRef != "":
-		actor.Type, actor.ID = "principal", d.PrincipalRef
+		actor.Type, actor.ID = "principal", exportedPrincipal(d.PrincipalRef)
 	case d.AgentBindingID != "":
 		actor.Type, actor.ID = "agent", d.AgentBindingID
 	}
@@ -462,6 +486,9 @@ func FromSecurityRecord(record securityaudit.Record) (Event, error) {
 	var target *Target
 	if d.ResourceType != "" || d.ResourceID != "" {
 		target = &Target{Type: d.ResourceType, ID: d.ResourceID}
+		if target.Type == "user" {
+			target.ID = exportedPrincipal(target.ID)
+		}
 	}
 	var correlation *Correlation
 	if d.CorrelationID != "" {
@@ -513,7 +540,7 @@ func FromSecurityRecord(record securityaudit.Record) (Event, error) {
 			ChainHead:            d.ChainHead,
 			ChainLength:          d.ChainLength,
 			Access:               accessDetails(d.Access),
-			Elevation:            d.Elevation,
+			Elevation:            (*ElevationDetails)(d.Elevation),
 		},
 		ref: string(SourceSecurityAudit) + ":" + strconv.FormatInt(record.Seq, 10),
 	}, nil
@@ -523,7 +550,12 @@ func FromSecurityRecord(record securityaudit.Record) (Event, error) {
 type AuditRow struct {
 	ID        int64
 	Timestamp time.Time
-	UserID    *objectids.UserID
+	// UserID is the old number of the person of a row written before the switch.
+	// A receiver is not given it.
+	UserID *int64
+	// UserGUID is the person of a row written after the switch (shared 0436). A
+	// row has a number or a GUID, never both.
+	UserGUID *objectids.UserID
 	// UserEmail is the stored copy of rows written before shared 0336
 	// (ADR-0058 E11.1b); ActorLabel the label of a caller that is not a
 	// user, from 0336 on. Only a row with no user id exports either, as its
@@ -587,15 +619,18 @@ func FromAuditRow(row AuditRow) Event {
 	// that is not a user keeps a label: actor_label, or the stored copy of
 	// an older row. A user row's stored email is never exported.
 	actor := Actor{Type: "unknown", ID: "unknown"}
-	if row.UserID == nil {
+	if row.UserID == nil && row.UserGUID == nil {
 		actor.Email = row.ActorLabel
 		if actor.Email == "" {
 			actor.Email = row.UserEmail
 		}
 	}
 	switch {
+	case row.UserGUID != nil:
+		actor.Type, actor.ID = "user", row.UserGUID.String()
 	case row.UserID != nil:
-		actor.Type, actor.ID = "user", row.UserID.String()
+		// An older row names its person by number, which a receiver is not given.
+		actor.Type = "user"
 	case row.EventType == "schedule" || row.EventType == "admin_task":
 		actor.Type, actor.ID = "system", row.EventType
 	}

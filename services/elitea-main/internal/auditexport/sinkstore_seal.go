@@ -34,6 +34,7 @@ import (
 
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/libs/go/vaultkey"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/audit"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/vaultseal"
 )
 
@@ -168,7 +169,7 @@ func (s *SinkSecretSealer) putSinkSecret(ctx context.Context, tx pgx.Tx, sinkID,
 	if err != nil {
 		return err
 	}
-	if _, err := tx.Exec(ctx, upsertSinkSecretSQL, sinkID, name, ciphertext, currentSinkSecretKeyVersion, actorID(actor)); err != nil {
+	if _, err := tx.Exec(ctx, upsertSinkSecretSQL, sinkID, name, ciphertext, currentSinkSecretKeyVersion, audit.UserGUID(actor)); err != nil {
 		return fmt.Errorf("store the export sink secret %s: %w", name, err)
 	}
 	return nil
@@ -241,12 +242,4 @@ func clearSecrets(m map[string][]byte) {
 		clear(b)
 		delete(m, name)
 	}
-}
-
-// actorID is a user id column value: NULL for no user.
-func actorID(id int64) *int64 {
-	if id <= 0 {
-		return nil
-	}
-	return &id
 }

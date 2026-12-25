@@ -365,21 +365,15 @@ func kindOrder(kind credentialuse.Kind) int {
 	return len(credentialuse.Kinds)
 }
 
-func derefInt(value *int64) int64 {
-	if value == nil {
-		return 0
-	}
-	return *value
-}
-
-func int64Ptr(value int64) *int64 {
-	if value <= 0 {
+// userPtr is nil for an id that names no person.
+func userPtr(value objectids.UserID) *objectids.UserID {
+	if !value.Valid() {
 		return nil
 	}
 	return &value
 }
 
-// projectPtr is int64Ptr for a project id: nil for an id that names none.
+// projectPtr is userPtr for a project id: nil for an id that names none.
 func projectPtr(value objectids.ProjectID) *objectids.ProjectID {
 	if !value.Valid() {
 		return nil
@@ -517,7 +511,7 @@ ORDER BY token.id`, projectID)
 		}
 		credential := InventoryCredential{
 			Kind: credentialuse.KindPAT, CredentialID: strconv.FormatInt(int64(id), 10), Name: name,
-			OwnerID: int64Ptr(userID), CreatedAt: issued, ExpiresAt: expires, State: "active",
+			OwnerID: userPtr(userID), CreatedAt: issued, ExpiresAt: expires, State: "active",
 			Scope: "all projects of the owner",
 		}
 		if project != nil && project.Valid() {
@@ -539,7 +533,7 @@ type tenantIndex struct {
 	// toolkitAgents[project][toolkit] = agents
 	toolkitAgents map[objectids.ProjectID]map[objectids.ToolkitID][]InventoryAgent
 	agentNames    map[objectids.ProjectID]map[objectids.ApplicationID]string
-	owners        map[objectids.ProjectID]int64
+	owners        map[objectids.ProjectID]objectids.UserID
 }
 
 var secretPlaceholder = regexp.MustCompile(`\{\{secret\.([A-Za-z0-9_]+)\}\}`)
@@ -552,7 +546,7 @@ func (s *CredentialReview) loadTenants(ctx context.Context, projectID objectids.
 	index := &tenantIndex{
 		toolkitAgents: map[objectids.ProjectID]map[objectids.ToolkitID][]InventoryAgent{},
 		agentNames:    map[objectids.ProjectID]map[objectids.ApplicationID]string{},
-		owners:        map[objectids.ProjectID]int64{},
+		owners:        map[objectids.ProjectID]objectids.UserID{},
 	}
 	projects, err := s.pool.Query(ctx, `
 SELECT p.id, p.owner_id FROM centry.project AS p
@@ -683,7 +677,7 @@ ORDER BY secret_name, toolkit_id`, schema, configurationJoin))
 			Kind:         credentialuse.KindToolkitSecret,
 			CredentialID: idforms.ToolkitSecretKey(projectID.String(), name),
 			Name:         name,
-			OwnerID:      int64Ptr(owner),
+			OwnerID:      userPtr(owner),
 			ProjectID:    &projectID,
 			Scope:        "toolkits: " + strings.Join(use.toolkits, ", "),
 			State:        "active",
@@ -748,7 +742,7 @@ ORDER BY project_id, id`, projectID)
 		expiresAt := expires
 		credential := InventoryCredential{
 			Kind: credentialuse.KindMCPOAuthToken, CredentialID: id, Name: resource,
-			OwnerID: int64Ptr(actor), ProjectID: projectPtr(project),
+			OwnerID: userPtr(actor), ProjectID: projectPtr(project),
 			Scope: "toolkit " + toolkit.String() + ": " + resource, State: "active",
 			ExpiresAt: &expiresAt,
 		}
@@ -810,7 +804,7 @@ ORDER BY g.tenant_project_id, g.id`, projectID)
 	for rows.Next() {
 		var id, provider, state string
 		var project objectids.ProjectID
-		var subject int64
+		var subject objectids.UserID
 		var scopes []string
 		var created time.Time
 		var expires *time.Time
@@ -822,7 +816,7 @@ ORDER BY g.tenant_project_id, g.id`, projectID)
 		createdAt := created
 		read = append(read, row{credential: InventoryCredential{
 			Kind: credentialuse.KindProviderOAuthGrant, CredentialID: id, Name: provider,
-			OwnerID: int64Ptr(subject), ProjectID: projectPtr(project),
+			OwnerID: userPtr(subject), ProjectID: projectPtr(project),
 			Scope: provider + scopeSuffix(scopes), State: state, CreatedAt: &createdAt, ExpiresAt: expires,
 		}, app: app})
 	}
@@ -876,7 +870,7 @@ ORDER BY r.tenant_project_id, r.id`, projectID)
 	for rows.Next() {
 		var id, class, provider, state string
 		var project objectids.ProjectID
-		var staged *int64
+		var staged *objectids.UserID
 		var created time.Time
 		var agents []byte
 		if err := rows.Scan(&id, &project, &staged, &class, &provider, &state, &created, &agents); err != nil {
@@ -889,7 +883,7 @@ ORDER BY r.tenant_project_id, r.id`, projectID)
 			ProjectID: projectPtr(project), Scope: class + " " + provider, State: state, CreatedAt: &createdAt,
 		}
 		if staged != nil {
-			credential.OwnerID = int64Ptr(*staged)
+			credential.OwnerID = userPtr(*staged)
 		}
 		read = append(read, row{credential: credential, agents: agents})
 	}
@@ -953,8 +947,8 @@ ORDER BY g.tenant_project_id, g.id`, projectID)
 			Name: id, ProjectID: projectPtr(project), State: state, ExpiresAt: expires, CreatedAt: &createdAt,
 			Scope: "toolkit " + toolkit.String() + ", reference " + reference + scopeSuffix(scopes),
 		}
-		if owner, err := strconv.ParseInt(proposedBy, 10, 64); err == nil {
-			credential.OwnerID = int64Ptr(owner)
+		if owner, ok := objectids.Param[objectids.UserID](proposedBy); ok {
+			credential.OwnerID = userPtr(owner)
 		}
 		read = append(read, row{credential: credential, app: app})
 	}
@@ -1083,7 +1077,7 @@ FOR UPDATE OF token`, id).Scan(&owner, &project)
 		}
 		result = RevokeResult{Kind: credentialuse.KindPAT, CredentialID: request.CredentialID}
 		if owner != nil {
-			result.OwnerID = int64Ptr(*owner)
+			result.OwnerID = userPtr(*owner)
 		}
 		if project != nil {
 			result.ProjectID = projectPtr(*project)
@@ -1123,8 +1117,8 @@ WHERE agent_binding_id::text = $1 AND toolkit_id::text = $2 AND credential_refer
 		return RevokeResult{}, fmt.Errorf("credential review: revoke the use grant: %w", err)
 	}
 	result := RevokeResult{Kind: credentialuse.KindCredentialGrant, CredentialID: request.CredentialID, ProjectID: projectPtr(project)}
-	if owner, err := strconv.ParseInt(proposedBy, 10, 64); err == nil {
-		result.OwnerID = int64Ptr(owner)
+	if owner, ok := objectids.Param[objectids.UserID](proposedBy); ok {
+		result.OwnerID = userPtr(owner)
 	}
 	err = pgx.BeginTxFunc(ctx, s.pool, pgx.TxOptions{IsoLevel: pgx.ReadCommitted}, func(tx pgx.Tx) error {
 		return s.recordRevoked(ctx, tx, request, &result)
@@ -1302,7 +1296,7 @@ func (s *CredentialReview) recordSeen(ctx context.Context, all []InventoryCreden
 	kinds := make([]string, len(all))
 	ids := make([]string, len(all))
 	projects := make([]*objectids.ProjectID, len(all))
-	owners := make([]objectids.UserID, len(all))
+	owners := make([]*objectids.UserID, len(all))
 	for i, credential := range all {
 		kinds[i], ids[i], projects[i], owners[i] = string(credential.Kind), credential.CredentialID, credential.ProjectID, credential.OwnerID
 	}
@@ -1355,12 +1349,15 @@ WHERE kind = $1 AND credential_id = $2`, string(credential.Kind), credential.Cre
 // credential's owner (else the project's owner). The uuid is derived from
 // the credential and the flag time, so a retried pass does not repeat it.
 func (s *CredentialReview) notifyCredential(ctx context.Context, credential InventoryCredential, at time.Time, eventType notifications.EventType, message string) bool {
-	recipient := derefInt(credential.OwnerID)
+	var recipient objectids.UserID
+	if credential.OwnerID != nil {
+		recipient = *credential.OwnerID
+	}
 	project := projectOf(credential.ProjectID)
-	if recipient == 0 && project.Valid() {
+	if !recipient.Valid() && project.Valid() {
 		_ = s.pool.QueryRow(ctx, `SELECT owner_id FROM centry.project WHERE id = $1`, project).Scan(&recipient)
 	}
-	if recipient <= 0 {
+	if !recipient.Valid() {
 		return false
 	}
 	meta := map[string]any{

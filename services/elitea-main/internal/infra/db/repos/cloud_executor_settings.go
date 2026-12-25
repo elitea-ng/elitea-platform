@@ -242,6 +242,6 @@ func cloudExecutorLifecycleSnapshot(configuration configurationapp.CurrentConfig
 		EliteaTitle: configuration.EliteaTitle, Type: configuration.Type, Section: configuration.Section,
 		Label: cloneCurrentStringForPersistence(configuration.Label), Shared: configuration.Shared,
 		StatusOK: configuration.StatusOK, Source: configuration.Source,
-		AuthorID: cloneCurrentInt32ForPersistence(configuration.AuthorID), Data: data,
+		AuthorID: cloneCurrentUserIDForPersistence(configuration.AuthorID), Data: data,
 	}
 }

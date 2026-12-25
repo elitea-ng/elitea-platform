@@ -21,8 +21,9 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/jackc/pgx/v5"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 // ErasureDB is the part of a pgx.Tx the erasure runs through.
@@ -69,8 +70,8 @@ func ErasePerson(ctx context.Context, tx ErasureDB, userID objectids.UserID, ema
 	if email != "" {
 		emailArg = &email
 	}
-	if err := tx.QueryRow(ctx, `SELECT erased, deferred FROM centry.audit_events_erase_person($1, $2)`,
-		userID, emailArg).Scan(&out.Rows, &out.Deferred); err != nil {
+	if err := tx.QueryRow(ctx, `SELECT erased, deferred FROM centry.audit_events_erase_person($1::uuid, $2)`,
+		userID.String(), emailArg).Scan(&out.Rows, &out.Deferred); err != nil {
 		return out, fmt.Errorf("audit erasure: erase the person's rows: %w", err)
 	}
 	return out, nil
@@ -104,13 +105,13 @@ func ErasePeople(ctx context.Context, tx ErasureDB, people []Person) (PeopleEras
 	if tx == nil {
 		return out, errors.New("audit erasure needs a transaction")
 	}
-	ids := make([]objectids.UserID, 0, len(people))
+	ids := make([]string, 0, len(people))
 	emails := make([]*string, 0, len(people))
 	for _, person := range people {
 		if !person.UserID.Valid() {
 			continue
 		}
-		ids = append(ids, person.UserID)
+		ids = append(ids, person.UserID.String())
 		if person.Email == "" {
 			emails = append(emails, nil)
 		} else {
@@ -128,9 +129,17 @@ func ErasePeople(ctx context.Context, tx ErasureDB, people []Person) (PeopleEras
 	if !installed {
 		return out, nil
 	}
-	if err := tx.QueryRow(ctx, `SELECT erased, deferred FROM centry.audit_events_erase_people($1::uuid[], $2::text[])`,
-		ids, emails).Scan(&out.Rows, &out.Deferred); err != nil {
+	var deferred []string
+	if err := tx.QueryRow(ctx, `SELECT erased, deferred::text[] FROM centry.audit_events_erase_people($1::uuid[], $2::text[])`,
+		ids, emails).Scan(&out.Rows, &deferred); err != nil {
 		return out, fmt.Errorf("audit erasure: erase the people's rows: %w", err)
+	}
+	for _, text := range deferred {
+		id, err := objectids.ParseUserID(text)
+		if err != nil {
+			return out, fmt.Errorf("audit erasure: the database named a person that is not a GUID: %w", err)
+		}
+		out.Deferred = append(out.Deferred, id)
 	}
 	return out, nil
 }
@@ -154,7 +163,7 @@ SELECT to_regprocedure('centry.audit_events_finish_erasure(uuid)') IS NOT NULL`)
 		return 0, nil
 	}
 	var rows int64
-	if err := tx.QueryRow(ctx, `SELECT centry.audit_events_finish_erasure($1)`, userID).Scan(&rows); err != nil {
+	if err := tx.QueryRow(ctx, `SELECT centry.audit_events_finish_erasure($1::uuid)`, userID.String()).Scan(&rows); err != nil {
 		return 0, fmt.Errorf("audit erasure: finish the pending erasure: %w", err)
 	}
 	return rows, nil

@@ -222,7 +222,7 @@ func recordApproval(ctx context.Context, executor sqlExecutor, entry approvalEnt
 	err = tx.QueryRow(ctx, `
 INSERT INTO elitea_runtime.approval_ledger (
     project_id, execution_id, response_message_id, conversation_uuid, interrupt_id, interrupt_key,
-    path, phase, outcome, action, actor_kind, actor_user_id, trigger_origin, guardrail_type,
+    path, phase, outcome, action, actor_kind, actor_user_guid, trigger_origin, guardrail_type,
     tool_name, toolkit_name, toolkit_type, argument_digest, reason, audit_event_id, grant_id)
 VALUES ($1, $2, NULLIF($3, ''), NULLIF($4, '')::uuid, $5, NULLIF($6, ''),
         $7, $8, $9, NULLIF($10, ''), $11, $12, $13, NULLIF($14, ''),

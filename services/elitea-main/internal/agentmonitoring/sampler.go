@@ -40,7 +40,7 @@ type candidate struct {
 	responseGroupID  int64
 	responseUUID     string
 	createdAt        time.Time
-	userKey          int64
+	userKey          objectids.UserID
 	versionID        objectids.ApplicationVersionID
 	releaseID        int64
 	isError          bool
@@ -76,8 +76,8 @@ func sample(candidates []candidate, caps Caps, runID int64) (picked []candidate,
 	}
 	counts.AfterConversationCap = len(afterConversation)
 
-	perUser := map[int64]int{}
-	byUser := map[int64][]candidate{}
+	perUser := map[objectids.UserID]int{}
+	byUser := map[objectids.UserID][]candidate{}
 	userCap := caps.UserCap()
 	for _, c := range afterConversation {
 		if perUser[c.userKey] >= userCap {
@@ -91,7 +91,7 @@ func sample(candidates []candidate, caps Caps, runID int64) (picked []candidate,
 	for user := range byUser {
 		users = append(users, user)
 	}
-	slices.SortFunc(users, func(a, b int64) int {
+	slices.SortFunc(users, func(a, b objectids.UserID) int {
 		ha, hb := seededHash(runID, a), seededHash(runID, b)
 		switch {
 		case ha < hb:
@@ -99,7 +99,7 @@ func sample(candidates []candidate, caps Caps, runID int64) (picked []candidate,
 		case ha > hb:
 			return 1
 		}
-		return int(a - b)
+		return a.Compare(b)
 	})
 
 	for round := 0; len(picked) < caps.MaxTurnsPerAgent; round++ {
@@ -119,10 +119,10 @@ func sample(candidates []candidate, caps Caps, runID int64) (picked []candidate,
 	return picked, users, counts
 }
 
-func seededHash(seed, value int64) uint64 {
-	var buf [16]byte
+func seededHash(seed int64, user objectids.UserID) uint64 {
+	var buf [24]byte
 	binary.BigEndian.PutUint64(buf[:8], uint64(seed))
-	binary.BigEndian.PutUint64(buf[8:], uint64(value))
+	copy(buf[8:], user[:])
 	sum := sha256.Sum256(buf[:])
 	return binary.BigEndian.Uint64(sum[:8])
 }

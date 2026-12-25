@@ -330,7 +330,7 @@ func scanSinkRow(row interface{ Scan(dest ...any) error }) (sinkRow, error) {
 		r         sinkRow
 		options   []byte
 		createdBy *objectids.UserID
-		updated   *int32
+		updated   *objectids.UserID
 	)
 	err := row.Scan(&r.ID, &r.Name, &r.Type, &r.Origin, &r.Target, &r.Format, &r.Framing, &r.MaxBatchBytes, &r.AuthMode, &options,
 		&r.Enabled, &r.Filter.Sources, &r.Filter.MinSeverity, &r.Filter.Categories, &r.Filter.Projects,
@@ -347,16 +347,8 @@ func scanSinkRow(row interface{ Scan(dest ...any) error }) (sinkRow, error) {
 			return sinkRow{}, fmt.Errorf("sink %q: options are not a JSON object", r.Name)
 		}
 	}
-	r.CreatedBy, r.UpdatedBy = widenID(createdBy), widenID(updated)
+	r.CreatedBy, r.UpdatedBy = createdBy, updated
 	return r, nil
-}
-
-func widenID(v *int32) *int64 {
-	if v == nil {
-		return nil
-	}
-	n := int64(*v)
-	return &n
 }
 
 func (r sinkRow) state() SinkState {

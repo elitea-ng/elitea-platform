@@ -119,10 +119,6 @@ type Refusal struct {
 	// project-plane role change; 0 for the platform partition (the central
 	// administration gate, the administration plane).
 	ProjectID objectids.ProjectID
-	// UserID is the number the signal pipeline (internal/securitysignal) still
-	// reads. A GUID user has none: nobody sets it, and the pipeline moves to
-	// UserGUID with the monitoring story (#4678).
-	UserID objectids.UserID
 	// UserGUID is the authenticated caller (the zero id when the request has none).
 	UserGUID objectids.UserID
 	// Route is the matched route template (chi's RoutePattern), never the

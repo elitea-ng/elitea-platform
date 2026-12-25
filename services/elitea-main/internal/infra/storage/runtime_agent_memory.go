@@ -157,7 +157,7 @@ type AgentMemoryRun struct {
 	Tainted bool
 	// Present are the people in the conversation, by user id, with the
 	// name a recalled entry shows.
-	Present map[int64]string
+	Present map[objectids.UserID]string
 }
 
 // AgentMemoryWrite is one entry to store.
@@ -310,7 +310,7 @@ func (service *RuntimeAgentMemoryService) Recall(ctx context.Context, claim Cont
 	if request.Limit > 0 {
 		settings.MaxEntries = request.Limit
 	}
-	present := make(map[int64]bool, len(run.Present))
+	present := make(map[objectids.UserID]bool, len(run.Present))
 	for id := range run.Present {
 		present[id] = true
 	}

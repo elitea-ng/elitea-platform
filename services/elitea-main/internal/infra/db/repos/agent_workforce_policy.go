@@ -49,11 +49,11 @@ type WorkforcePolicy struct {
 	UpdatedAt *time.Time        `json:"updated_at"`
 	// AutoFeedbackBy is the person who turned auto_feedback on: an automatic
 	// workforce report is recorded under them (ADR-0051 decision 6).
-	AutoFeedbackBy *int64 `json:"auto_feedback_by"`
+	AutoFeedbackBy *objectids.UserID `json:"auto_feedback_by"`
 	// AutoHireBy is the person who turned auto_hire on: an automatic hire of a
 	// Marketplace listing is made for them and recorded under them, however
 	// many people save the policy later. Not served.
-	AutoHireBy *int64 `json:"-"`
+	AutoHireBy *objectids.UserID `json:"-"`
 	// DefaultRules are the platform's starting rules.
 	DefaultRules []agentworkforce.Rule `json:"default_rules"`
 	// OpenAutoHired counts the automatically hired agents nobody kept yet
@@ -332,7 +332,7 @@ func (s *AgentWorkforce) closeAction(ctx context.Context, tx pgx.Tx, action Auto
 	if _, err := tx.Exec(ctx, `
 UPDATE elitea_lifecycle.agent_automatic_actions
 SET status = $3, decided_by_user_id = $4, decided_at = clock_timestamp(), note = NULLIF($5, ''), updated_at = clock_timestamp()
-WHERE project_id = $1 AND id = $2`, action.ProjectID, action.ID, status, nullablePositive(userID), note); err != nil {
+WHERE project_id = $1 AND id = $2`, action.ProjectID, action.ID, status, nullableID(userID), note); err != nil {
 		return fmt.Errorf("agent workforce: close the automatic action: %w", err)
 	}
 	return nil
@@ -1442,7 +1442,7 @@ func (s *AgentWorkforce) notifyPolicy(ctx context.Context, action AutomaticActio
 	if current, err := s.readAction(ctx, s.pool, action.ProjectID, action.ID, false); err == nil {
 		action.Status = current.Status
 	}
-	recipients := map[int64]bool{}
+	recipients := map[objectids.UserID]bool{}
 	if admins, err := projectAdminIDs(ctx, s.pool, action.ProjectID); err == nil {
 		for _, id := range admins {
 			recipients[id] = true
@@ -1454,14 +1454,14 @@ func (s *AgentWorkforce) notifyPolicy(ctx context.Context, action AutomaticActio
 	}
 	recipients[extra] = true
 	for id := range recipients {
-		if id <= 0 {
+		if !id.Valid() {
 			continue
 		}
 		meta := map[string]any{
 			"message": message, "project_id": action.ProjectID, "application_id": action.ApplicationID,
 			"automatic_action_id": action.ID, "kind": action.Kind, "rule": action.Rule, "event": "policy_" + action.Status,
 		}
-		key := fmt.Sprintf("workforce-policy-%d-%s-%d", action.ID, action.Status, id)
+		key := fmt.Sprintf("workforce-policy-%d-%s-%s", action.ID, action.Status, id)
 		_ = insertReviewNotification(ctx, s.pool, key, action.ProjectID, id, WorkforceNotificationEventType, meta)
 	}
 }

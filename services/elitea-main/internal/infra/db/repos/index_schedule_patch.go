@@ -169,7 +169,7 @@ func (repository *CurrentIndexSchedulePatchRepository) Patch(
 			if err != nil {
 				return err
 			}
-			schedules[effectiveUserID.String()] = schedule
+			schedules[indexscheduleapp.ScheduleKey(effectiveUserID)] = schedule
 			indexEntry["schedules"] = schedules
 			indexesMeta[mutation.IndexMetaID] = indexEntry
 			meta["indexes_meta"] = indexesMeta
@@ -247,7 +247,7 @@ func currentScheduleEffectiveUser(
 	if !ok {
 		return objectids.UserID{}, indexscheduleapp.ErrInvalidToolkit
 	}
-	if requestedUserID == -1 && private {
+	if requestedUserID.IsZero() && private {
 		return actorUserID, nil
 	}
 	return requestedUserID, nil

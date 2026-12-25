@@ -318,6 +318,8 @@ type Hold struct {
 	ProjectNumber *int64
 	AgentNumber   *int64
 	UserID        *objectids.UserID
+	// UserNumber is the same for the person of a user hold.
+	UserNumber    *int64
 	Reason        string
 	CreatedBy     objectids.UserID
 	CreatedAt     time.Time
@@ -328,9 +330,6 @@ type Hold struct {
 
 // Active reports whether the hold still suspends deletion.
 func (h Hold) Active() bool { return h.ReleasedAt == nil }
-
-// positive reports whether an optional id is set and greater than zero.
-func positive[T ~int64](v *T) bool { return v != nil && *v > 0 }
 
 // ValidateHold checks a new hold before it is stored.
 func ValidateHold(h Hold) error {
@@ -352,7 +351,7 @@ func ValidateHold(h Hold) error {
 			return fmt.Errorf("%w: an agent hold names project_id and agent_id", ErrInvalid)
 		}
 	case HoldUser:
-		if !positive(h.UserID) || project || agent {
+		if h.UserID == nil || !h.UserID.Valid() || project || agent {
 			return fmt.Errorf("%w: a user hold names user_id only", ErrInvalid)
 		}
 	default:

@@ -1501,7 +1501,7 @@ func insertCurrentApplicationTurn(
 // (ADR-0050 decisions 7c and 7d): nils and an empty list for an ordinary
 // turn, which writes its question as before.
 type currentTurnFloor struct {
-	author      *objectids.UserID
+	author      *int32
 	replyTo     pgtype.UUID
 	addressedTo []int32
 	visibility  *string

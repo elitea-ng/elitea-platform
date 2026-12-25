@@ -209,7 +209,7 @@ RETURNING h.project_id, h.last_seq, h.last_hash`
 const insertStepSQL = `
 INSERT INTO elitea_runtime.run_steps (
     run_id, seq, step_id, generation, project_guid, application_guid, release_id, definition_digest,
-    kind, actor, actor_user_id, conversation_uuid, node_id, name, toolkit_id, started_at, ended_at,
+    kind, actor, actor_user_guid, conversation_uuid, node_id, name, toolkit_id, started_at, ended_at,
     summary, retrieval, cited_step_ids, cited_document_ids,
     inputs_digest, inputs_size, inputs_original_size, inputs_truncated, inputs_filtered, inputs_media_type, inputs_object_key,
     outputs_digest, outputs_size, outputs_original_size, outputs_truncated, outputs_filtered, outputs_media_type, outputs_object_key,
@@ -584,7 +584,7 @@ const stepColumns = `id, run_id, seq, step_id::text, generation, project_id, pro
        (SELECT h.project_id FROM elitea_runtime.run_step_heads h WHERE h.run_id = run_steps.run_id),
        (SELECT h.application_id FROM elitea_runtime.run_step_heads h WHERE h.run_id = run_steps.run_id),
        release_id, definition_digest,
-       kind, actor, actor_user_id, conversation_uuid::text, node_id, name, toolkit_id, started_at, ended_at,
+       kind, actor, actor_user_id, actor_user_guid, conversation_uuid::text, node_id, name, toolkit_id, started_at, ended_at,
        summary::text, retrieval::text, cited_step_ids, cited_document_ids,
        inputs_digest, inputs_size, inputs_original_size, inputs_truncated, inputs_filtered, inputs_media_type, inputs_object_key,
        outputs_digest, outputs_size, outputs_original_size, outputs_truncated, outputs_filtered, outputs_media_type, outputs_object_key,
@@ -605,7 +605,7 @@ func scanStep(row pgx.Row) (runevidence.Record, error) {
 	)
 	err := row.Scan(&r.ID, &r.RunID, &r.Seq, &r.StepID, &r.Generation, &projectNumber, &projectGUID, &applicationNumber, &applicationGUID,
 		&headProject, &headApplication, &r.ReleaseID, &r.DefinitionDigest,
-		&kind, &r.Actor, &r.ActorUserID, &conversation, &r.NodeID, &r.Name, &r.ToolkitID, &r.StartedAt, &r.EndedAt,
+		&kind, &r.Actor, &r.ActorUserNumber, &r.ActorUserID, &conversation, &r.NodeID, &r.Name, &r.ToolkitID, &r.StartedAt, &r.EndedAt,
 		&summary, &retrieval, &r.CitedStepIDs, &r.CitedDocumentIDs,
 		&r.Inputs.Digest, &r.Inputs.Size, &r.Inputs.OriginalSize, &r.Inputs.Truncated, &r.Inputs.Filtered, &r.Inputs.MediaType, &inputsKey,
 		&r.Outputs.Digest, &r.Outputs.Size, &r.Outputs.OriginalSize, &r.Outputs.Truncated, &r.Outputs.Filtered, &r.Outputs.MediaType, &outputsKey,
@@ -640,6 +640,9 @@ func scanStep(row pgx.Row) (runevidence.Record, error) {
 		return runevidence.Record{}, errors.New("run steps: a step holds an application but no project")
 	default:
 		return runevidence.Record{}, errors.New("run steps: a step holds neither a project number nor a project GUID")
+	}
+	if r.ActorUserNumber != nil && r.ActorUserID != nil {
+		r.Conflict = "the step holds the ids of both forms"
 	}
 	r.Kind = runevidence.Kind(kind)
 	r.ConversationUUID, r.Summary = valueOrEmpty(conversation), []byte(summary)
@@ -886,7 +889,7 @@ func (s *RunSteps) RecordContentRead(ctx context.Context, userID objectids.UserI
 	name := truncateEvidence(runID+"/"+stepID+"/"+string(side), 256)
 	if _, err := s.pool.Exec(ctx, `
 INSERT INTO centry.audit_events
-    (timestamp, user_id, project_guid, event_type, action, http_method, http_route, status_code, duration_ms, is_error, entity_type, entity_name)
+    (timestamp, user_guid, project_guid, event_type, action, http_method, http_route, status_code, duration_ms, is_error, entity_type, entity_name)
 VALUES (clock_timestamp(), $1, $2, 'api', 'GET run step content', 'GET', $3, 200, 0, false, 'run_step_content', $4)`,
 		userID, projectID, truncateEvidence(route, 512), name); err != nil {
 		return fmt.Errorf("run steps: record the content read: %w", err)
@@ -931,7 +934,7 @@ func (s *RunSteps) RecordReferenceRead(ctx context.Context, read ReferenceRead) 
 	name := truncateEvidence(entity, 256)
 	if _, err := tx.Exec(ctx, `
 INSERT INTO centry.audit_events
-    (timestamp, user_id, project_guid, event_type, action, http_method, http_route, status_code, duration_ms, is_error, entity_type, entity_name)
+    (timestamp, user_guid, project_guid, event_type, action, http_method, http_route, status_code, duration_ms, is_error, entity_type, entity_name)
 VALUES (clock_timestamp(), $1, $2, 'api', 'POST resolve evidence reference', 'POST', $3, 200, 0, false, 'run_step_content', $4)`,
 		read.UserID, read.ProjectID, truncateEvidence(read.Route, 512), name); err != nil {
 		return fmt.Errorf("run steps: record the reference read: %w", err)
@@ -965,7 +968,7 @@ var runHeldSQL = `EXISTS (
 	SELECT 1 FROM elitea_runtime.legal_holds lh
 	 WHERE lh.released_at IS NULL
 	   AND (   (lh.scope = 'project' AND ` + holdOnProject("lh", "h.project_id::text") + `)
-	        OR (lh.scope = 'user' AND lh.user_id = h.actor_user_id)
+	        OR (lh.scope = 'user' AND lh.user_guid = h.actor_user_id)
 	        OR (lh.scope = 'agent' AND ` + holdOnProject("lh", "h.project_id::text") + ` AND ` + holdOnAgent("lh", "h.application_id::text") + `)))`
 
 // EvidenceProjects implements runevidence.RetentionStore.

@@ -82,7 +82,7 @@ func (g *CallbackTokenGrants) Record(ctx context.Context, grant CallbackTokenGra
 	if g == nil || g.pool == nil {
 		return fmt.Errorf("%w: no database", ErrCallbackGrantNotRecorded)
 	}
-	owner, ownerOK := narrowPositive(grant.OwnerID)
+	owner, ownerOK := grant.OwnerID, grant.OwnerID.Valid()
 	if !ownerOK || !grant.ProjectID.Valid() || grant.TokenUUID == "" || len(grant.TokenUUID) > 36 ||
 		grant.Provider == "" || grant.Tool == "" || !grant.OwnerToolkitID.Valid() {
 		return fmt.Errorf("%w: incomplete grant", ErrCallbackGrantNotRecorded)
@@ -139,7 +139,7 @@ func (g *CallbackTokenGrants) RecordInvocation(ctx context.Context, grant Callba
 	if g == nil || g.pool == nil {
 		return fmt.Errorf("%w: no database", ErrCallbackGrantNotRecorded)
 	}
-	owner, ownerOK := narrowPositive(grant.OwnerID)
+	owner, ownerOK := grant.OwnerID, grant.OwnerID.Valid()
 	if !ownerOK || !grant.ProjectID.Valid() || grant.TokenUUID == "" || len(grant.TokenUUID) > 36 ||
 		grant.Provider == "" || grant.Tool == "" {
 		return fmt.Errorf("%w: incomplete grant", ErrCallbackGrantNotRecorded)
@@ -183,7 +183,7 @@ func (g *CallbackTokenGrants) AdmitsSourceTool(
 	if g == nil || g.pool == nil {
 		return false, nil
 	}
-	user, userOK := narrowPositive(userID)
+	user, userOK := userID, userID.Valid()
 	token, tokenOK := narrowPositive(tokenID)
 	if !projectID.Valid() || !userOK || !tokenOK || !toolkitID.Valid() || provider == "" || tool == "" {
 		return false, nil

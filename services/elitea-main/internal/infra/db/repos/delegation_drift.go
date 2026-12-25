@@ -260,10 +260,10 @@ VALUES ($1, $2, $3, $4, $5) ON CONFLICT DO NOTHING`, schema),
 // approved the edge's grant, and the authors of the caller's recent versions,
 // who are the people that edit it. Each once, in a stable order.
 func callerEditors(ctx context.Context, tx pgx.Tx, schema string, grant dg.Grant) ([]objectids.UserID, error) {
-	seen := map[int64]bool{}
-	var out []int64
-	add := func(id int64) {
-		if id > 0 && !seen[id] {
+	seen := map[objectids.UserID]bool{}
+	var out []objectids.UserID
+	add := func(id objectids.UserID) {
+		if id.Valid() && !seen[id] {
 			seen[id] = true
 			out = append(out, id)
 		}
@@ -285,7 +285,7 @@ SELECT DISTINCT author_id FROM (
 	}
 	defer rows.Close()
 	for rows.Next() {
-		var id int64
+		var id objectids.UserID
 		if err := rows.Scan(&id); err != nil {
 			return nil, err
 		}
