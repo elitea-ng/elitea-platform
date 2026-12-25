@@ -119,7 +119,7 @@ JOIN p_00000000000000000000000000000001.chat_participants p ON p.id = g.author_p
 JOIN p_00000000000000000000000000000001.chat_message_items i ON i.message_group_id = g.id
 JOIN p_00000000000000000000000000000001.chat_messages_text t ON t.id = i.id
 WHERE g.conversation_id = $1
-ORDER BY g.created_at, g.id`, conversationID)
+ORDER BY g.created_at, g.seq`, conversationID)
 	if err != nil {
 		t.Fatal(err)
 	}

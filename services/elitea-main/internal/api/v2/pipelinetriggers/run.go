@@ -710,7 +710,7 @@ func (h *Handler) discardRunConversation(ctx context.Context, schema, conversati
 func findOrCreateParticipant(
 	ctx context.Context, transaction pgx.Tx, schema, entityName string, entityMeta []byte,
 ) (int64, error) {
-	var participantID int64
+	var participantID objectids.ParticipantID
 	err := transaction.QueryRow(ctx, fmt.Sprintf(`
 SELECT id FROM %s.chat_participants
 WHERE entity_name = $1::text
@@ -725,7 +725,7 @@ LIMIT 1`, schema), entityName, entityMeta).Scan(&participantID)
 		return 0, fmt.Errorf("pipelinetriggers: look up %s participant: %w", entityName, err)
 	}
 	if err := transaction.QueryRow(ctx, fmt.Sprintf(`
-INSERT INTO %s.chat_participants (uuid, entity_name, entity_meta, meta)
+INSERT INTO %s.chat_participants (id, entity_name, entity_meta, meta)
 VALUES (gen_random_uuid(), $1, $2::jsonb, '{}'::json)
 RETURNING id`, schema), entityName, entityMeta).Scan(&participantID); err != nil {
 		return 0, fmt.Errorf("pipelinetriggers: create %s participant: %w", entityName, err)
@@ -736,7 +736,7 @@ RETURNING id`, schema), entityName, entityMeta).Scan(&participantID); err != nil
 // mapParticipant attaches a participant to the conversation. ON CONFLICT names
 // the COLUMNS and not the constraint, for the reason in repos/conversations.go.
 func mapParticipant(
-	ctx context.Context, transaction pgx.Tx, schema string, conversationID objectids.ConversationID, participantID int64, settings []byte,
+	ctx context.Context, transaction pgx.Tx, schema string, conversationID objectids.ConversationID, participantID objectids.ParticipantID, settings []byte,
 ) error {
 	if _, err := transaction.Exec(ctx, fmt.Sprintf(`
 INSERT INTO %s.chat_participant_mapping (conversation_id, participant_id, entity_settings, created_at)

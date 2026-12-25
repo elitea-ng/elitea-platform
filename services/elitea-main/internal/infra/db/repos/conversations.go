@@ -888,7 +888,7 @@ func (r *ConversationsRepo) Create(ctx context.Context, projectID string, conv c
 		conversations.Participant{EntityName: "user", EntityMeta: map[string]any{"id": access.ActorID}},
 		conversations.Participant{EntityName: "dummy", EntityMeta: map[string]any{}},
 	)
-	if conv.LeadParticipant < 0 || conv.LeadParticipant > len(conv.Participants) {
+	if conv.LeadParticipant.IsZero() || conv.LeadParticipant > len(conv.Participants) {
 		return conversations.Conversation{}, apierr.BadRequest("invalid lead participant")
 	}
 	leadID := 0
@@ -927,7 +927,7 @@ func (r *ConversationsRepo) Create(ctx context.Context, projectID string, conv c
 	}
 	rows, err := tx.Query(ctx, fmt.Sprintf(`SELECT p.id,p.entity_name,p.entity_meta,m.entity_settings,p.meta,p.kind,m.persona
  FROM %[1]s.chat_participant_mapping m JOIN %[1]s.chat_participants p ON p.id=m.participant_id
- WHERE m.conversation_id=$1 ORDER BY p.id`, s), id)
+ WHERE m.conversation_id=$1 ORDER BY p.seq`, s), id)
 	if err != nil {
 		return conversations.Conversation{}, err
 	}
@@ -1966,7 +1966,7 @@ func (r *ConversationsRepo) CreateCanvas(ctx context.Context, projectID string, 
 
 	// 4. Insert new items with proper ordering
 	newOrder := orderIndex
-	insertItemQ := fmt.Sprintf(`INSERT INTO %s.chat_message_items (uuid, item_type, order_index, meta, message_group_id, created_at)
+	insertItemQ := fmt.Sprintf(`INSERT INTO %s.chat_message_items (id, item_type, order_index, meta, message_group_id, created_at)
 		VALUES (gen_random_uuid(), $1, $2, '{}'::jsonb, $3, now() AT TIME ZONE 'UTC') RETURNING id, uuid::text`, s)
 	insertTextQ := fmt.Sprintf(`INSERT INTO %s.chat_messages_text (id, content) VALUES ($1, $2)`, s)
 
@@ -1985,7 +1985,7 @@ func (r *ConversationsRepo) CreateCanvas(ctx context.Context, projectID string, 
 	}
 
 	// Insert canvas message item
-	var canvasItemID int
+	var canvasItemID objectids.ObjectID
 	var canvasUUID string
 	err = r.pool.QueryRow(ctx, insertItemQ, "canvas_message", newOrder, messageGroupID).Scan(&canvasItemID, &canvasUUID)
 	if err != nil {
@@ -2081,7 +2081,7 @@ func canvasItemPredicate(canvasID string) (predicate string, ok bool) {
 
 // canvasRow is one canvas message item with the newest version on it.
 type canvasRow struct {
-	itemID     int
+	itemID     objectids.ObjectID
 	itemUUID   string
 	name       string
 	canvasType string
@@ -2106,9 +2106,9 @@ func (r *ConversationsRepo) readCanvas(ctx context.Context, s, canvasID string) 
 		return canvasRow{}, apierr.NotFound("canvas not found")
 	}
 	q := fmt.Sprintf(`
-		SELECT mi.id, COALESCE(mi.uuid::text, ''), cv.name, cv.canvas_type,
+		SELECT mi.id, COALESCE(mi.id::text, ''), cv.name, cv.canvas_type,
 			COALESCE(ver.id, 0), COALESCE(ver.canvas_content, ''), COALESCE(ver.code_language, ''),
-			COALESCE(ver.created_at, now() AT TIME ZONE 'UTC'), COALESCE(mg.uuid::text, '')
+			COALESCE(ver.created_at, now() AT TIME ZONE 'UTC'), COALESCE(mg.id::text, '')
 		FROM %s.chat_message_items mi
 		JOIN %s.chat_messages_canvas cv ON cv.id = mi.id
 		LEFT JOIN %s.chat_message_group mg ON mg.id = mi.message_group_id
@@ -2116,7 +2116,7 @@ func (r *ConversationsRepo) readCanvas(ctx context.Context, s, canvasID string) 
 			SELECT id, canvas_content, code_language, created_at
 			FROM %s.chat_canvas_versions v
 			WHERE v.canvas_item_id = mi.id
-			ORDER BY v.created_at DESC, v.id DESC
+			ORDER BY v.created_at DESC, v.seq DESC
 			LIMIT 1
 		) ver ON true
 		WHERE %s`, s, s, s, s, predicate)
@@ -2169,7 +2169,7 @@ func canvasResponse(row canvasRow) map[string]any {
 
 // canvasItemDetailsInput is what one `canvas_message` row carries.
 type canvasItemDetailsInput struct {
-	itemID    int
+	itemID    objectids.ObjectID
 	itemUUID  string
 	name      string
 	canvasT   string
@@ -2307,11 +2307,11 @@ func (r *ConversationsRepo) GetMessageByUUID(ctx context.Context, projectID, mes
 	s := schema(projectID)
 
 	// Get message group by UUID
-	q := fmt.Sprintf(`SELECT mg.id, mg.uuid::text, mg.author_participant_id, mg.sent_to_id, mg.reply_to_id, mg.meta,
+	q := fmt.Sprintf(`SELECT mg.id, mg.id::text, mg.author_participant_id, mg.sent_to_id, mg.reply_to_id, mg.meta,
 		mg.author_kind, mg.addressed_to, mg.visibility, mg.cause
-		FROM %s.chat_message_group mg WHERE mg.uuid::text = $1`, s)
+		FROM %s.chat_message_group mg WHERE mg.id::text = $1`, s)
 
-	var groupID int
+	var groupID objectids.MessageID
 	var groupUUID string
 	var authorPID *int
 	var sentToID, replyToID *int
@@ -2337,7 +2337,7 @@ func (r *ConversationsRepo) GetMessageByUUID(ctx context.Context, projectID, mes
 	}
 
 	// Get message items with their content, ordered
-	qi := fmt.Sprintf(`SELECT mi.id, mi.uuid::text, mi.item_type, mi.order_index, mi.meta,
+	qi := fmt.Sprintf(`SELECT mi.id, mi.id::text, mi.item_type, mi.order_index, mi.meta,
 		COALESCE(mt.content, '') as text_content,
 		COALESCE(mc.name, '') as canvas_name,
 		COALESCE(mc.canvas_type, '') as canvas_type
@@ -2355,7 +2355,7 @@ func (r *ConversationsRepo) GetMessageByUUID(ctx context.Context, projectID, mes
 
 	var items []map[string]any
 	for rows.Next() {
-		var itemID int
+		var itemID objectids.ObjectID
 		var itemUUID, itemType string
 		var oIdx int
 		var itemMetaBytes []byte
@@ -2863,18 +2863,18 @@ func (r *ConversationsRepo) DeleteMessage(ctx context.Context, projectID, groupU
 			NOT EXISTS (
 				SELECT 1 FROM %s.chat_message_group later
 				WHERE later.conversation_id = mg.conversation_id
-				  AND (later.created_at, later.id) > (mg.created_at, mg.id)
+				  AND (later.created_at, later.seq) > (mg.created_at, mg.seq)
 			),
 			paired.id,
-			COALESCE(paired.uuid::text, ''),
+			COALESCE(paired.id::text, ''),
 			COALESCE(paired.meta #>> '{context,included}', 'true')
 		FROM %s.chat_message_group mg
 		JOIN %s.chat_conversations conv ON conv.id = mg.conversation_id
 		JOIN %s.chat_participants author ON author.id = mg.author_participant_id
 		LEFT JOIN %s.chat_message_group paired ON paired.id = mg.reply_to_id
-		WHERE mg.uuid = $1::uuid`, s, s, s, s, s)
+		WHERE mg.id = $1::uuid`, s, s, s, s, s)
 
-	var groupID int64
+	var groupID objectids.MessageID
 	var conversationID objectids.ConversationID
 	var conversationAuthorID, authorEntityName, authorEntityID, contextIncluded string
 	var isLast bool
@@ -3216,7 +3216,7 @@ func (r *ConversationsRepo) attachmentItemsByGroup(ctx context.Context, s string
 // function closes stayed invisible on the other route for as long as it did.
 func (r *ConversationsRepo) canvasItemsByGroup(ctx context.Context, s string, groupIDs []int) (map[int][]map[string]any, error) {
 	q := fmt.Sprintf(`
-		SELECT mi.message_group_id, mi.id, COALESCE(mi.uuid::text, ''), mi.order_index,
+		SELECT mi.message_group_id, mi.id, COALESCE(mi.id::text, ''), mi.order_index,
 			cv.name, cv.canvas_type, ver.id, ver.canvas_content, ver.code_language, ver.created_at
 		FROM %s.chat_message_items mi
 		JOIN %s.chat_messages_canvas cv ON cv.id = mi.id
@@ -3224,7 +3224,7 @@ func (r *ConversationsRepo) canvasItemsByGroup(ctx context.Context, s string, gr
 			SELECT id, canvas_content, code_language, created_at
 			FROM %s.chat_canvas_versions v
 			WHERE v.canvas_item_id = mi.id
-			ORDER BY v.created_at DESC, v.id DESC
+			ORDER BY v.created_at DESC, v.seq DESC
 			LIMIT 1
 		) ver ON true
 		WHERE mi.message_group_id = ANY($1) AND mi.item_type = 'canvas_message'
@@ -3282,7 +3282,7 @@ func (r *ConversationsRepo) ListMessageGroups(ctx context.Context, projectID, co
 	}
 
 	q := fmt.Sprintf(`
-		SELECT mg.id, COALESCE(mg.uuid::text, ''), mg.author_participant_id,
+		SELECT mg.id, COALESCE(mg.id::text, ''), mg.author_participant_id,
 			mg.sent_to_id, mg.reply_to_id, mg.meta, mg.is_streaming,
 			mg.created_at, mg.updated_at, mg.task_id,
 			COALESCE(author.entity_name = 'user', FALSE),
@@ -3300,11 +3300,11 @@ func (r *ConversationsRepo) ListMessageGroups(ctx context.Context, projectID, co
 	defer rows.Close()
 
 	var groups []map[string]any
-	var groupIDs []int
+	var groupIDs []objectids.MessageID
 	for rows.Next() {
 		var id int
 		var uuid string
-		var authorParticipantID int
+		var authorParticipantID objectids.ParticipantID
 		var sentToID, replyToID *int
 		var meta []byte
 		var isStreaming bool
@@ -3407,7 +3407,7 @@ func (r *ConversationsRepo) ListMessageGroups(ctx context.Context, projectID, co
 	// `text_message` items alone, deliberately) and this route carried
 	// nothing in its place. The canvas was written and then unreadable.
 	itemQ := fmt.Sprintf(`
-		SELECT mi.id, COALESCE(mi.uuid::text, ''), mi.message_group_id, mi.item_type, mi.order_index, mi.meta,
+		SELECT mi.id, COALESCE(mi.id::text, ''), mi.message_group_id, mi.item_type, mi.order_index, mi.meta,
 			COALESCE(mt.content, ''),
 			ma.name, ma.bucket, ma.attachment_type, ma.content,
 			cv.name, cv.canvas_type, ver.id, ver.canvas_content, ver.code_language, ver.created_at
@@ -3419,7 +3419,7 @@ func (r *ConversationsRepo) ListMessageGroups(ctx context.Context, projectID, co
 			SELECT id, canvas_content, code_language, created_at
 			FROM %s.chat_canvas_versions v
 			WHERE v.canvas_item_id = mi.id
-			ORDER BY v.created_at DESC, v.id DESC
+			ORDER BY v.created_at DESC, v.seq DESC
 			LIMIT 1
 		) ver ON true
 		WHERE mi.message_group_id = ANY($1)
@@ -3591,7 +3591,7 @@ func (r *ConversationsRepo) ListMessageGroups(ctx context.Context, projectID, co
 // message list down. `[]` and omission are both safe; `[]` is chosen so the
 // key's type is invariant across every attachment, which is one less shape for
 // a client to branch on.
-func attachmentItemDetails(itemID int, itemType, name, bucket, attachmentType string, content []byte) map[string]any {
+func attachmentItemDetails(itemID objectids.ObjectID, itemType, name, bucket, attachmentType string, content []byte) map[string]any {
 	var decoded any = []any{}
 	if len(content) > 0 {
 		var parsed any
@@ -3655,11 +3655,11 @@ func addConversationParticipant(ctx context.Context, transaction pgx.Tx, s strin
 	if string(entitySettings) == "null" {
 		entitySettings = []byte("{}")
 	}
-	var participantID int
+	var participantID objectids.ParticipantID
 	err := transaction.QueryRow(ctx,
 		fmt.Sprintf(participantIdentityQuery, s), entityName, entityMeta).Scan(&participantID)
 	if errors.Is(err, pgx.ErrNoRows) {
-		insert := fmt.Sprintf(`INSERT INTO %s.chat_participants (uuid, entity_name, entity_meta, meta)
+		insert := fmt.Sprintf(`INSERT INTO %s.chat_participants (id, entity_name, entity_meta, meta)
 			VALUES (gen_random_uuid(), $1, $2::jsonb, $3::json) RETURNING id`, s)
 		displayMeta := participantDisplayMeta(entityName, entityMetaMap)
 		if filled, ok := toolkitNameForParticipant(ctx, transaction, s, entityName, entityMetaMap); ok {
@@ -3750,7 +3750,7 @@ func addConversationParticipant(ctx context.Context, transaction pgx.Tx, s strin
 // map-shaped reads, which serve them as conversations.MessageAddressing does.
 type messageAddressing struct {
 	authorKind  *string
-	addressedTo []int32
+	addressedTo []objectids.ParticipantID
 	visibility  string
 	cause       *string
 }

@@ -86,7 +86,7 @@ type ServerHandOff struct {
 	ResponseMessageID string
 	AuthorUserID      objectids.UserID
 	ConversationUUID  string
-	ParticipantID     int64
+	ParticipantID     objectids.ParticipantID
 	// Adhoc is a model chat turn (no application version).
 	Adhoc       bool
 	QuestionID  string

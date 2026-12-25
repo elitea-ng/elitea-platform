@@ -22,7 +22,7 @@ import (
 type workspaceThreadFixture struct {
 	thread          workspacestore.Thread
 	conversationID  objectids.ConversationID
-	userParticipant int64
+	userParticipant objectids.ParticipantID
 }
 
 // seedLocalWorkThread creates a `local_work` conversation authored by owner,
@@ -44,7 +44,7 @@ VALUES (gen_random_uuid(), 'local work', $1, $2, now() AT TIME ZONE 'UTC') RETUR
 	} {
 		var id int64
 		if err := pool.QueryRow(ctx, `
-INSERT INTO p_00000000000000000000000000000001.chat_participants (uuid, entity_name, entity_meta, meta)
+INSERT INTO p_00000000000000000000000000000001.chat_participants (id, entity_name, entity_meta, meta)
 VALUES (gen_random_uuid(), $1, $2::jsonb, '{}'::json) RETURNING id`, participant.entity, participant.meta).Scan(&id); err != nil {
 			t.Fatalf("seed participant: %v", err)
 		}

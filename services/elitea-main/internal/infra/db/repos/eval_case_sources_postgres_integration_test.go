@@ -78,7 +78,7 @@ func seedTurn(t *testing.T, pool *pgxpool.Pool, name string, turn seededTurn) st
 		t.Fatalf("seed turn %q: %v", name, err)
 	}
 	participant := func(entity, meta string) int {
-		id := one(`INSERT INTO p_00000000000000000000000000000001.chat_participants (uuid, entity_name, entity_meta)
+		id := one(`INSERT INTO p_00000000000000000000000000000001.chat_participants (id, entity_name, entity_meta)
 			VALUES (gen_random_uuid(), $1, $2::jsonb) RETURNING id`, entity, meta)
 		if _, err := pool.Exec(ctx, `INSERT INTO p_00000000000000000000000000000001.chat_participant_mapping (conversation_id, participant_id, created_at)
 			VALUES ($1::uuid, $2, now() AT TIME ZONE 'UTC')`, conversation, id); err != nil {
@@ -87,12 +87,12 @@ func seedTurn(t *testing.T, pool *pgxpool.Pool, name string, turn seededTurn) st
 		return id
 	}
 	user, agent := participant("user", `{"id": "00000000-0000-0000-0000-000000000042"}`), participant("application", turn.agentMeta)
-	message := func(author int, replyTo *int, meta string, streaming bool, text string) int {
+	message := func(author int, replyTo *objectids.MessageID, meta string, streaming bool, text string) int {
 		group := one(`INSERT INTO p_00000000000000000000000000000001.chat_message_group
-				(uuid, author_participant_id, conversation_id, reply_to_id, meta, is_streaming, created_at)
+				(id, author_participant_id, conversation_id, reply_to_id, meta, is_streaming, created_at)
 			VALUES (gen_random_uuid(), $1, $2::uuid, $3, $4::jsonb, $5, now() AT TIME ZONE 'UTC') RETURNING id`,
 			author, conversation, replyTo, meta, streaming)
-		item := one(`INSERT INTO p_00000000000000000000000000000001.chat_message_items (uuid, item_type, order_index, message_group_id, created_at)
+		item := one(`INSERT INTO p_00000000000000000000000000000001.chat_message_items (id, item_type, order_index, message_group_id, created_at)
 			VALUES (gen_random_uuid(), 'text_message', 0, $1, now() AT TIME ZONE 'UTC') RETURNING id`, group)
 		if _, err := pool.Exec(ctx, `INSERT INTO p_00000000000000000000000000000001.chat_messages_text (id, content) VALUES ($1, $2)`, item, text); err != nil {
 			t.Fatalf("seed text: %v", err)

@@ -96,7 +96,7 @@ type CurrentIdleCompactionTurn struct {
 	// ResponseMessageID is the source's answer (the binding's client
 	// message id): the idle job binds to it, writes nothing on it.
 	ResponseMessageID   string
-	ParticipantID       int64
+	ParticipantID       objectids.ParticipantID
 	SourceExecutionID   string
 	SourceGeneration    int64
 	ExecutionGeneration string
@@ -118,7 +118,7 @@ type CurrentIdleCompactionTurn struct {
 func (turn CurrentIdleCompactionTurn) Validate() error {
 	if !turn.ProjectID.Valid() || !turn.ActorUserID.Valid() || !validStoredUUID(turn.ConversationUUID) ||
 		!noderecovery.ValidResponseMessageID(turn.ResponseMessageID) ||
-		turn.ParticipantID <= 0 || turn.ParticipantID > math.MaxInt32 ||
+		turn.ParticipantID.IsZero() ||
 		!validParkedExecutionID(turn.SourceExecutionID) || turn.SourceGeneration < 1 ||
 		turn.ExecutionGeneration == "" || len(turn.ExecutionGeneration) > 256 ||
 		strings.ContainsAny(turn.ExecutionGeneration, "\x00\r\n") ||

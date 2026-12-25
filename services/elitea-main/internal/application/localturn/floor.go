@@ -81,7 +81,7 @@ type FloorTurnRef struct {
 
 // FloorAgent is one agent participant of a desktop thread.
 type FloorAgent struct {
-	ParticipantID int64
+	ParticipantID objectids.ParticipantID
 	// Name is the persona's display name, else the participant's name.
 	Name string
 	// Executor is ExecutorLocal or ExecutorCloud.
@@ -116,15 +116,15 @@ type FloorStarted struct {
 	// Position is this turn's index in Targets.
 	Position int
 	// Targets are the agents that answer the message, in order.
-	Targets []int64
+	Targets []objectids.ParticipantID
 	// Agents are the conversation's agents.
 	Agents []FloorAgent
 }
 
 // floorPlan is one start's routing.
 type floorPlan struct {
-	participant int64
-	targets     []int64
+	participant objectids.ParticipantID
+	targets     []objectids.ParticipantID
 	agents      []FloorAgent
 }
 
@@ -203,7 +203,7 @@ func validAddressedTo(ids []int64) bool {
 	}
 	seen := make(map[int64]bool, len(ids))
 	for _, id := range ids {
-		if id <= 0 || id > 2147483647 || seen[id] {
+		if id <= 0 || seen[id] {
 			return false
 		}
 		seen[id] = true
@@ -223,7 +223,7 @@ func validFloorTurn(request StartRequest) bool {
 	placed := (turn.HandID == "" && turn.Position >= 1 && turn.Position < turntaking.MaxAddressed) ||
 		(turn.Position == 0 && ValidUUID(turn.HandID))
 	return ValidUUID(turn.QuestionID) && turn.QuestionID != request.QuestionID && placed &&
-		request.ParticipantID > 0 && len(request.AddressedTo) == 0 && request.Unattended == nil
+		request.ParticipantID.Valid() && len(request.AddressedTo) == 0 && request.Unattended == nil
 }
 
 func containsID(ids []int64, id int64) bool {

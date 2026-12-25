@@ -59,7 +59,7 @@ func TestLegalHoldRefusesEveryDestructivePath(t *testing.T) {
 	var groupID, itemID int
 	if err := pool.QueryRow(ctx, `SELECT g.id, i.id FROM p_00000000000000000000000000000001.chat_message_group g
 		JOIN p_00000000000000000000000000000001.chat_message_items i ON i.message_group_id = g.id AND i.item_type = 'text_message'
-		WHERE g.uuid = $1::uuid`, groups[0]).Scan(&groupID, &itemID); err != nil {
+		WHERE g.id = $1::uuid`, groups[0]).Scan(&groupID, &itemID); err != nil {
 		t.Fatal(err)
 	}
 	_, err = repo.CreateCanvas(ctx, "00000000-0000-0000-0000-000000000001", map[string]any{

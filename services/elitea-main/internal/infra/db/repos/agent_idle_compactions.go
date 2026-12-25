@@ -117,7 +117,7 @@ SELECT COALESCE((
 // idleArmSource is what the arm reads of a settled execution.
 type idleArmSource struct {
 	projectID           objectids.ProjectID
-	participantID       int64
+	participantID       objectids.ParticipantID
 	conversationUUID    string
 	responseMessageID   string
 	executionGeneration string
@@ -236,7 +236,7 @@ ON CONFLICT DO NOTHING`, source.projectID, source.conversationUUID, source.parti
 // not itself an idle run.
 func readIdleArmSource(ctx context.Context, tx pgx.Tx, executionID string, generation int64) (idleArmSource, bool, error) {
 	var source idleArmSource
-	var participant *int32
+	var participant *objectids.ParticipantID
 	var project objectids.ProjectID
 	err := tx.QueryRow(ctx, `
 SELECT job.projection_project_id, binding.participant_id, binding.client_stream_id, binding.client_message_id,
@@ -261,7 +261,7 @@ WHERE job.execution_id = $1 AND job.generation = $2 AND job.state = 'SUCCEEDED'
 	if err != nil {
 		return idleArmSource{}, false, fmt.Errorf("idle compaction: read the settled run: %w", err)
 	}
-	if participant == nil || *participant <= 0 || !project.Valid() {
+	if participant == nil || *participant.IsZero() || !project.Valid() {
 		return idleArmSource{}, false, nil
 	}
 	source.projectID, source.participantID = project, int64(*participant)
@@ -282,7 +282,7 @@ SELECT response.meta -> 'runtime_context' -> 'measurement',
        CASE WHEN jsonb_typeof(response.meta -> 'runtime_request_started_at') = 'string'
             THEN (response.meta ->> 'runtime_request_started_at')::timestamptz END
 FROM %s.chat_message_group AS response
-WHERE response.uuid = $1::uuid AND response.conversation_id = $2 AND response.task_id = $3
+WHERE response.id = $1::uuid AND response.conversation_id = $2 AND response.task_id = $3
   AND response.meta ->> 'execution_generation' = $4
   AND response.meta -> 'runtime_context' ->> 'execution_id' = $3`, schema),
 		source.responseMessageID, conversationID, executionID, source.executionGeneration).Scan(&raw, &started)
@@ -348,7 +348,7 @@ type claimedIdleCompaction struct {
 	key              string
 	projectID        objectids.ProjectID
 	conversationUUID string
-	participantID    int64
+	participantID    objectids.ParticipantID
 	sourceExecution  string
 	sourceGeneration int64
 	requestStarted   time.Time
@@ -396,7 +396,7 @@ RETURNING row.idempotency_key, row.project_id, row.conversation_uuid::text, row.
 	}
 	for rows.Next() {
 		var row claimedIdleCompaction
-		var participant int32
+		var participant objectids.ParticipantID
 		var ttl int32
 		if err := rows.Scan(&row.key, &row.projectID, &row.conversationUUID, &participant, &row.sourceExecution,
 			&row.sourceGeneration, &row.requestStarted, &ttl, &row.attempts, &row.now); err != nil {
@@ -581,7 +581,7 @@ WHERE job.execution_id = $1 AND job.generation = $2
 SELECT COALESCE(response.meta ->> 'thread_id', '')
 FROM %[1]s.chat_message_group AS response
 JOIN %[1]s.chat_conversations AS conversation ON conversation.id = response.conversation_id
-WHERE response.uuid = $1::uuid AND conversation.id = $2::uuid`, schema),
+WHERE response.id = $1::uuid AND conversation.id = $2::uuid`, schema),
 		target.Turn.ResponseMessageID, row.conversationUUID).Scan(&threadID)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return target, agentexecutionapp.IdleCompactionSkipSourceInvalid, nil
@@ -856,7 +856,7 @@ WHERE idle_execution_id = $1 AND state IN ('ADMITTED', 'DONE')`, frame.Fence.Exe
 // the result_context of its latest DONE idle compaction when that compacted
 // this very answer (Idle).
 type AgentContextRow struct {
-	ParticipantID  int64
+	ParticipantID  objectids.ParticipantID
 	RuntimeContext json.RawMessage
 	Idle           bool
 }
@@ -927,7 +927,7 @@ ORDER BY agents.id`, schema), conversationUUID, projectID)
 	var out []AgentContextRow
 	for rows.Next() {
 		var (
-			participant         int64
+			participant         objectids.ParticipantID
 			answerContext, idle []byte
 			taskID              *string
 			streaming           bool

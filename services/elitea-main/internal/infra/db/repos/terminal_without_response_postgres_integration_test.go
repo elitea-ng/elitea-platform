@@ -295,7 +295,7 @@ WHERE execution_id = $1`, execution).Scan(&state); err != nil {
 WHERE id NOT IN (SELECT unnest(ARRAY[id, reply_to_id]) FROM p_00000000000000000000000000000001.chat_message_group WHERE uuid = $1::uuid)`, h.response)
 	h.exec(`UPDATE p_00000000000000000000000000000001.chat_message_group AS answer SET task_id = binding.execution_id,
 meta = COALESCE(answer.meta, '{}'::jsonb) || jsonb_build_object('execution_generation', binding.client_execution_generation)
-FROM elitea_runtime.agent_execution_jobs AS binding WHERE answer.uuid = $1::uuid AND binding.execution_id = $2`, other, otherRun)
+FROM elitea_runtime.agent_execution_jobs AS binding WHERE answer.id = $1::uuid AND binding.execution_id = $2`, other, otherRun)
 	if _, err := h.conversations.DeleteMessage(t.Context(), projectOneText, h.response, "00000000-0000-0000-0000-000000000007"); err != nil {
 		t.Fatal(err)
 	}

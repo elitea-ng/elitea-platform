@@ -101,9 +101,9 @@ func (e pgxExecutor) LockCurrentAgentResponseForTerminal(
 
 func (e pgxExecutor) InsertCurrentAgentTextItem(
 	ctx context.Context,
-	messageGroupID int64,
+	messageGroupID objectids.MessageID,
 ) (int32, error) {
-	return sqlcgen.New(e.queryer).InsertCurrentAgentTextItem(ctx, messageGroupID)
+	return sqlcgen.New(e.queryer).InsertCurrentAgentTextItem(ctx, objectids.PG(messageGroupID))
 }
 
 func (e pgxExecutor) InsertCurrentAgentTextContent(
@@ -134,7 +134,7 @@ func (e pgxExecutor) InsertCurrentAgentAttachmentItem(
 	const conflictSafeInsertAttachmentItem = `
 WITH item AS (
     INSERT INTO chat_message_items (
-        uuid, item_type, order_index, meta, message_group_id, created_at
+        id, item_type, order_index, meta, message_group_id, created_at
     )
     VALUES (
         $5::uuid,
@@ -193,9 +193,9 @@ func (e pgxExecutor) FinalizeCurrentAgentAuthorizationPause(
 
 func (e pgxExecutor) GetCurrentAgentInvokedSkills(
 	ctx context.Context,
-	messageGroupID int64,
+	messageGroupID objectids.MessageID,
 ) (string, error) {
-	return sqlcgen.New(e.queryer).GetCurrentAgentInvokedSkills(ctx, messageGroupID)
+	return sqlcgen.New(e.queryer).GetCurrentAgentInvokedSkills(ctx, objectids.PG(messageGroupID))
 }
 
 func (e pgxExecutor) ResolveCurrentApplicationTurn(
@@ -317,9 +317,9 @@ SELECT COALESCE(g.meta ->> 'executed_by', ''),
                JOIN chat_participants AS author ON author.id = answer.author_participant_id
                WHERE answer.conversation_id = g.conversation_id
                  AND author.entity_name IN ('application', 'dummy')
-               ORDER BY answer.created_at DESC, answer.id DESC
+               ORDER BY answer.created_at DESC, answer.seq DESC
                LIMIT 1)
-FROM chat_message_group AS g WHERE g.uuid = $1`, responseMessageID).Scan(&executedBy, &newest)
+FROM chat_message_group AS g WHERE g.id = $1`, responseMessageID).Scan(&executedBy, &newest)
 	return executedBy, newest, err
 }
 

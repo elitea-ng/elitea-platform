@@ -131,7 +131,7 @@ type currentAgentToolCall struct {
 
 type currentAgentTraceRow struct {
 	id                int64
-	messageGroupID    int64
+	messageGroupID    objectids.MessageID
 	kind              string
 	runID             string
 	parentAgentName   string
@@ -481,7 +481,7 @@ func lockCurrentAgentMessageGroup(
 	executionID string,
 	binding currentAgentTraceBinding,
 ) (int64, error) {
-	var messageGroupID int64
+	var messageGroupID objectids.MessageID
 	err := tx.QueryRow(ctx, fmt.Sprintf(`
 SELECT message_group.id
 FROM %s AS message_group
@@ -589,7 +589,7 @@ func decodeCurrentAgentJSONValue(raw []byte) (any, error) {
 }
 
 func mergeCurrentAgentTraceRows(
-	messageGroupID int64,
+	messageGroupID objectids.MessageID,
 	existing []currentAgentTraceRow,
 	delta currentAgentTraceDelta,
 ) ([]currentAgentTraceRow, error) {
@@ -753,7 +753,7 @@ func reconstructCurrentAgentTrace(
 }
 
 func currentAgentToolCallToRow(
-	messageGroupID int64,
+	messageGroupID objectids.MessageID,
 	toolCall currentAgentToolCall,
 ) (currentAgentTraceRow, error) {
 	entry := toolCall.entry
@@ -821,7 +821,7 @@ func currentAgentToolCallToRow(
 }
 
 func currentAgentThinkingStepToRow(
-	messageGroupID int64,
+	messageGroupID objectids.MessageID,
 	entry map[string]any,
 ) (currentAgentTraceRow, error) {
 	entry = sanitizeCurrentAgentJSON(entry).(map[string]any)
@@ -1956,7 +1956,7 @@ func (p *postgresCurrentAgentTraceProjector) recordAgentToolCalls(
 	ctx context.Context,
 	tx sqlExecutor,
 	projectID objectids.ProjectID,
-	messageGroupID int64,
+	messageGroupID objectids.MessageID,
 	executionID string,
 	generation uint64,
 	changed []currentAgentTraceRow,

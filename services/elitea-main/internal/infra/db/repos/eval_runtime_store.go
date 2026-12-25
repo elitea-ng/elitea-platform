@@ -140,7 +140,7 @@ LIMIT 1`, schema), entityName, entityMeta).Scan(&id)
 		return 0, fmt.Errorf("look up %s participant: %w", entityName, err)
 	}
 	if err := tx.QueryRow(ctx, fmt.Sprintf(`
-INSERT INTO %s.chat_participants (uuid, entity_name, entity_meta, meta)
+INSERT INTO %s.chat_participants (id, entity_name, entity_meta, meta)
 VALUES (gen_random_uuid(), $1, $2::jsonb, '{}'::json)
 RETURNING id`, schema), entityName, entityMeta).Scan(&id); err != nil {
 		return 0, fmt.Errorf("create %s participant: %w", entityName, err)
@@ -148,7 +148,7 @@ RETURNING id`, schema), entityName, entityMeta).Scan(&id); err != nil {
 	return id, nil
 }
 
-func evalMapParticipant(ctx context.Context, tx pgx.Tx, schema string, conversationID objectids.ConversationID, participantID int64, settings []byte) error {
+func evalMapParticipant(ctx context.Context, tx pgx.Tx, schema string, conversationID objectids.ConversationID, participantID objectids.ParticipantID, settings []byte) error {
 	// ON CONFLICT names the columns, not the constraint: its generated name
 	// differs between a ledgered tenant and the bootstrap schema.
 	if _, err := tx.Exec(ctx, fmt.Sprintf(`
@@ -227,14 +227,14 @@ SELECT response.is_streaming,
        response.meta ? 'authorization_requests',
        COALESCE(response.meta -> 'output_limit_reached' = 'true'::jsonb, FALSE),
        COALESCE((
-           SELECT string_agg(item_text.content, '' ORDER BY item.order_index, item.id)
+           SELECT string_agg(item_text.content, '' ORDER BY item.order_index, item.seq)
            FROM %[1]s.chat_message_items AS item
            JOIN %[1]s.chat_messages_text AS item_text ON item_text.id = item.id
            WHERE item.message_group_id = response.id
              AND item.item_type = 'text_message'
        ), '')
 FROM %[1]s.chat_message_group AS response
-WHERE response.uuid = $1::uuid`, schema), responseMessageID).Scan(
+WHERE response.id = $1::uuid`, schema), responseMessageID).Scan(
 		&streaming, &turn.Failed, &turn.Failure, &turn.FailureCode, &hitl, &auth, &ol, &turn.Text)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {

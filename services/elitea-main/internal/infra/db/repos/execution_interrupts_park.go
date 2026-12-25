@@ -79,7 +79,7 @@ func decodeCurrentAgentFanoutParked(contentJSON, responseMetadata json.RawMessag
 // row keeps the canonical payload of the open cards for Web to reconcile
 // from. With no open card left on the response, the run ends
 // (endSupersededPark).
-func persistCurrentAgentFanoutParked(ctx context.Context, tx sqlExecutor, expected outputapp.ExpectedAgentExecution, messageGroupID int64, existingSkills string, terminal currentAgentTerminal) error {
+func persistCurrentAgentFanoutParked(ctx context.Context, tx sqlExecutor, expected outputapp.ExpectedAgentExecution, messageGroupID objectids.MessageID, existingSkills string, terminal currentAgentTerminal) error {
 	parked := terminal.FanoutParked
 	projectID, err := parseProjectID(expected.ProjectionProjectID)
 	if err != nil || expected.Generation == 0 || expected.Generation > math.MaxInt64 {

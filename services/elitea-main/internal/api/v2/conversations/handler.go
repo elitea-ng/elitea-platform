@@ -87,7 +87,7 @@ type Conversation struct {
 	// lead_participant_id} with that participant's new id, in the create
 	// transaction (a saved team's lead, ADR-0050 decision 8). Server-only:
 	// never read from a request body; 0 leaves the floor alone.
-	LeadParticipant int `json:"-"`
+	LeadParticipant objectids.ParticipantID `json:"-"`
 	// ClientRequestID is the create's idempotency key (#3077): the sending
 	// message's client id, a UUID. A create whose id already made a
 	// conversation of this caller in this project answers that conversation
@@ -114,9 +114,9 @@ type Message struct {
 	// captioned with whoever happened to be LOOKING at the conversation.
 	// Pointers with omitempty: a NULL column must read as "states no
 	// author", never as an author the participants list cannot resolve.
-	AuthorParticipantID *int `json:"author_participant_id,omitempty"`
-	SentToID            *int `json:"sent_to_id,omitempty"`
-	ReplyToID           *int `json:"reply_to_id,omitempty"`
+	AuthorParticipantID *objectids.ParticipantID `json:"author_participant_id,omitempty"`
+	SentToID            *int                     `json:"sent_to_id,omitempty"`
+	ReplyToID           *objectids.MessageID     `json:"reply_to_id,omitempty"`
 	MessageAddressing
 	ContentType string         `json:"content_type,omitempty"`
 	Metadata    map[string]any `json:"metadata,omitempty"`
@@ -173,10 +173,10 @@ type Message struct {
 // frames of a run carry the same author and addressees (participant_id,
 // addressed_to). AuthorKind and Cause are omitted when unknown.
 type MessageAddressing struct {
-	AuthorKind  *string `json:"author_kind,omitempty"`
-	AddressedTo []int   `json:"addressed_to"`
-	Visibility  string  `json:"visibility"`
-	Cause       *string `json:"cause,omitempty"`
+	AuthorKind  *string                   `json:"author_kind,omitempty"`
+	AddressedTo []objectids.ParticipantID `json:"addressed_to"`
+	Visibility  string                    `json:"visibility"`
+	Cause       *string                   `json:"cause,omitempty"`
 }
 
 // Fields writes the same keys, with the same omissions, into a map-shaped

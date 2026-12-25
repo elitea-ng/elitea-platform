@@ -131,7 +131,7 @@ WITH message_group AS (
     RETURNING id, created_at
 ), message_item AS (
     INSERT INTO chat_message_items (
-        uuid, item_type, order_index, meta, message_group_id, created_at
+        id, item_type, order_index, meta, message_group_id, created_at
     )
     SELECT gen_random_uuid(), 'text_message', 0, '{}'::jsonb, message_group.id,
            message_group.created_at

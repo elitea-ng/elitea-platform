@@ -240,7 +240,7 @@ func readCurrentAgentQuestionItems(
 		FROM p_00000000000000000000000000000001.chat_message_items mi
 		JOIN p_00000000000000000000000000000001.chat_message_group mg ON mg.id = mi.message_group_id
 		LEFT JOIN p_00000000000000000000000000000001.chat_messages_attachment ma ON ma.id = mi.id
-		WHERE mg.uuid = $1::uuid
+		WHERE mg.id = $1::uuid
 		ORDER BY mi.order_index`, questionID)
 	if err != nil {
 		t.Fatal(err)

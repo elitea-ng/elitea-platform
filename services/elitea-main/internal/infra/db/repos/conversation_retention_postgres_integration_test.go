@@ -147,8 +147,8 @@ func TestLegalHoldKeepsConversation(t *testing.T) {
 	cutoff := time.Now().Add(-30 * 24 * time.Hour)
 
 	agentConversation, agentUUID, _ := seedConversationWithParticipant(t, repo, "question")
-	var agentParticipant int
-	if err := pool.QueryRow(ctx, `INSERT INTO p_00000000000000000000000000000001.chat_participants (uuid, entity_name, entity_meta)
+	var agentParticipant objectids.ParticipantID
+	if err := pool.QueryRow(ctx, `INSERT INTO p_00000000000000000000000000000001.chat_participants (id, entity_name, entity_meta)
 		VALUES (gen_random_uuid(), 'application', '{"id": "00000000-0000-0000-0000-000000000042", "project_id": "00000000-0000-0000-0000-000000000001"}'::jsonb) RETURNING id`).Scan(&agentParticipant); err != nil {
 		t.Fatal(err)
 	}

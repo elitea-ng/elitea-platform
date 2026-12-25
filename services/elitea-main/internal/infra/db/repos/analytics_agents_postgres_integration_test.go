@@ -83,7 +83,7 @@ ON CONFLICT (id) DO NOTHING`, applicationID, application.String(), agentAnalytic
 
 	_, err = pool.Exec(ctx, `
 INSERT INTO p_00000000000000000000000000000001.chat_message_group
-    (uuid, author_participant_id, conversation_id, task_id, created_at)
+    (id, author_participant_id, conversation_id, task_id, created_at)
 VALUES (gen_random_uuid(), $1, $2, $3, now() AT TIME ZONE 'UTC')`, applicationID, conversation, executionID)
 	require.NoError(t, err, "seed message group")
 

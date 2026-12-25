@@ -2,6 +2,7 @@ package repos
 
 import (
 	"context"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"testing"
 	"time"
 
@@ -44,10 +45,10 @@ func seedFreshInstallTextItem(t *testing.T, pool *pgxpool.Pool, content string) 
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	if err := pool.QueryRow(ctx, `
-SELECT mg.id, mi.id, mg.uuid::text
+SELECT mg.id, mi.id, mg.id::text
 FROM p_00000000000000000000000000000001.chat_message_group mg
 JOIN p_00000000000000000000000000000001.chat_message_items mi ON mi.message_group_id = mg.id
-ORDER BY mi.id
+ORDER BY mi.seq
 LIMIT 1`).Scan(&groupID, &itemID, &groupUUID); err != nil {
 		t.Fatalf("read back the seeded group and item: %v", err)
 	}
@@ -179,7 +180,7 @@ WHERE mc.id = $1`, canvasItemID).Scan(&storedName, &storedType, &storedContent, 
 	}
 }
 
-func canvasGroupUUID(t *testing.T, pool *pgxpool.Pool, groupID int) string {
+func canvasGroupUUID(t *testing.T, pool *pgxpool.Pool, groupID objectids.MessageID) string {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()

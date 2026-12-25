@@ -15,7 +15,7 @@ import (
 // internalChatSendTarget contains only the selected participant and model input.
 // Durable admission must recheck the selection through the shared start service.
 type internalChatSendTarget struct {
-	participantID int64
+	participantID objectids.ParticipantID
 	application   bool
 	llmSettings   json.RawMessage
 }

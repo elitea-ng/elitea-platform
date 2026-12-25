@@ -263,9 +263,9 @@ func TestSharedChatTranscriptProjectsOnlyTheSharedFields(t *testing.T) {
 		t.Fatalf("seed conversation: %v", err)
 	}
 
-	var participantID int64
+	var participantID objectids.ParticipantID
 	if err := pool.QueryRow(ctx, `
-		INSERT INTO p_00000000000000000000000000000001.chat_participants (uuid, entity_name, entity_meta)
+		INSERT INTO p_00000000000000000000000000000001.chat_participants (id, entity_name, entity_meta)
 		VALUES (gen_random_uuid(), 'user', '{"id":"00000000-0000-0000-0000-000000000001","name":"Ada"}'::jsonb)
 		RETURNING id`).Scan(&participantID); err != nil {
 		t.Fatalf("seed participant: %v", err)
@@ -273,16 +273,16 @@ func TestSharedChatTranscriptProjectsOnlyTheSharedFields(t *testing.T) {
 
 	newGroup := func(text string) int64 {
 		t.Helper()
-		var groupID int64
+		var groupID objectids.MessageID
 		if err := pool.QueryRow(ctx, `
-			INSERT INTO p_00000000000000000000000000000001.chat_message_group (uuid, author_participant_id, conversation_id, task_id, created_at)
+			INSERT INTO p_00000000000000000000000000000001.chat_message_group (id, author_participant_id, conversation_id, task_id, created_at)
 			VALUES (gen_random_uuid(), $1, $2, 'task-should-not-be-shared', now() AT TIME ZONE 'UTC')
 			RETURNING id`, participantID, conversationID).Scan(&groupID); err != nil {
 			t.Fatalf("seed group: %v", err)
 		}
-		var itemID int64
+		var itemID objectids.ObjectID
 		if err := pool.QueryRow(ctx, `
-			INSERT INTO p_00000000000000000000000000000001.chat_message_items (uuid, item_type, order_index, message_group_id, created_at)
+			INSERT INTO p_00000000000000000000000000000001.chat_message_items (id, item_type, order_index, message_group_id, created_at)
 			VALUES (gen_random_uuid(), 'text_message', 0, $1, now() AT TIME ZONE 'UTC') RETURNING id`, groupID).Scan(&itemID); err != nil {
 			t.Fatalf("seed item: %v", err)
 		}

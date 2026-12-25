@@ -42,12 +42,19 @@ func TestTheFirstNineKindsAreAsTheyWere(t *testing.T) {
 	first := []string{KindProject, KindTeam, KindChat, KindAgent, KindAgentVersion, KindToolkit, KindSkill, KindSkillVersion, KindConfiguration}
 	identity := []string{KindUser, KindRole, KindProjectRole, KindScope, KindGroup, KindToken,
 		KindSCIMClient, KindSCIMGroupBinding, KindAttestation, KindIdentityProvider, KindNativeAuthorization, KindLegalHold}
+	chat := []string{KindParticipant, KindChatFolder, KindMessageFeedback, KindMessageGroup, KindMessageItem, KindTraceStep,
+		KindCanvasVersion, KindContextFrame, KindCanvasItem, KindSharedChatLink, KindChatTemplate}
+	big := map[string]bool{KindMessageGroup: true, KindMessageItem: true, KindTraceStep: true, KindCanvasVersion: true, KindContextFrame: true, KindCanvasItem: true}
 	var got []string
 	for _, k := range activeKinds() {
 		got = append(got, k.Name)
-		require.True(t, k.InMap)
+		require.Equal(t, !big[k.Name], k.InMap, "%s: only the kinds with very many rows are not in the map", k.Name)
+		if !k.InMap && k.Parent == "" {
+			require.True(t, k.KeepSeq, "%s is found by seq (lookup.go)", k.Name)
+			require.False(t, k.Shared, k.Name)
+		}
 	}
-	require.Equal(t, append(append([]string(nil), first...), identity...), got, "the first nine come first and behave as before; the identity kinds follow")
+	require.Equal(t, append(append(append([]string(nil), first...), identity...), chat...), got, "the first nine come first and behave as before; the identity and the chat kinds follow")
 	require.True(t, isSelfScopedObject(KindProject))
 	require.False(t, isSelfScopedObject(KindAgent))
 	for _, name := range identity {

@@ -39,7 +39,7 @@ func (request CurrentRegenerationResolveRequest) Validate() error {
 type CurrentRegenerationTarget struct {
 	Kind                CurrentRegenerationKind
 	ConversationUUID    string
-	TargetParticipantID int64
+	TargetParticipantID objectids.ParticipantID
 	QuestionID          string
 	UserInput           string
 	// QuestionIsOwn: the regenerated answer's own turn wrote QuestionID (no
@@ -56,7 +56,7 @@ type CurrentRegenerationTarget struct {
 
 func (target CurrentRegenerationTarget) Validate() error {
 	if (target.Kind != CurrentRegenerationApplication && target.Kind != CurrentRegenerationAdhoc) ||
-		target.TargetParticipantID <= 0 || !validUUID(target.ConversationUUID) ||
+		target.TargetParticipantID.IsZero() || !validUUID(target.ConversationUUID) ||
 		!validUUID(target.QuestionID) ||
 		!validCurrentAgentText(target.UserInput, maxCurrentAgentUserInputBytes) {
 		return ErrUnsupportedCurrentAgentStart
@@ -78,7 +78,7 @@ type CurrentRegenerationRequest struct {
 	QuestionID             string
 	ResponseMessageID      string
 	RegenerationID         string
-	RequestedParticipantID int64
+	RequestedParticipantID objectids.ParticipantID
 	LLMSettings            json.RawMessage
 	MCPTokens              json.RawMessage
 	// EditedQuestion is the rewritten question this regeneration runs from
@@ -129,7 +129,7 @@ func (edit CurrentRegenerationEdit) Validate() error {
 
 func (request CurrentRegenerationRequest) Validate() error {
 	if !request.ProjectID.Valid() || !request.ActorUserID.Valid() ||
-		request.RequestedParticipantID < 0 ||
+		request.RequestedParticipantID.IsZero() ||
 		!validUUID(request.ConversationUUID) || !validUUID(request.QuestionID) ||
 		!validUUID(request.ResponseMessageID) || !validUUID(request.RegenerationID) ||
 		!validJSONObject(request.LLMSettings) || !validCurrentMCPTokens(request.MCPTokens) ||
@@ -147,7 +147,7 @@ type CurrentRegenerateTurn struct {
 	ProjectID            objectids.ProjectID
 	ActorUserID          objectids.UserID
 	ConversationUUID     string
-	TargetParticipantID  int64
+	TargetParticipantID  objectids.ParticipantID
 	Kind                 CurrentRegenerationKind
 	ApplicationID        objectids.ApplicationID
 	ApplicationVersionID objectids.ApplicationVersionID
@@ -165,7 +165,7 @@ type CurrentRegenerateTurn struct {
 }
 
 func (turn CurrentRegenerateTurn) Validate() error {
-	if !turn.ProjectID.Valid() || !turn.ActorUserID.Valid() || turn.TargetParticipantID <= 0 ||
+	if !turn.ProjectID.Valid() || !turn.ActorUserID.Valid() || turn.TargetParticipantID.IsZero() ||
 		!validUUID(turn.ConversationUUID) || !validUUID(turn.QuestionID) ||
 		!validUUID(turn.ResponseMessageID) || !validUUID(turn.ExecutionGeneration) {
 		return ErrInvalidCurrentAgentStart
@@ -234,7 +234,7 @@ func (service *CurrentApplicationStartService) regenerateCurrentAgent(
 	if err := target.Validate(); err != nil ||
 		target.ConversationUUID != request.ConversationUUID ||
 		target.QuestionID != request.QuestionID ||
-		(request.RequestedParticipantID > 0 && target.TargetParticipantID != request.RequestedParticipantID) ||
+		(request.RequestedParticipantID.Valid() && target.TargetParticipantID != request.RequestedParticipantID) ||
 		target.TargetParticipantID > math.MaxInt32 {
 		return CurrentApplicationStartOutcome{}, ErrUnsupportedCurrentAgentStart
 	}

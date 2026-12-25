@@ -107,7 +107,7 @@ func lastRunStatusOf(answer lastRunAnswer) string {
 // and resume more than once.
 const lastRunAnswerQuery = `
 WITH RECURSIVE chain AS (
-    (SELECT response.id, response.conversation_id, response.uuid, response.meta,
+    (SELECT response.id, response.conversation_id, response.id, response.meta,
             response.is_streaming, response.task_id, conversation.id AS conversation_uuid, 0 AS depth
        FROM %[1]s.chat_conversations AS conversation
        JOIN %[1]s.chat_message_group AS response
@@ -115,15 +115,15 @@ WITH RECURSIVE chain AS (
       WHERE conversation.source = $1
         AND conversation.meta ->> $2::text = $3
         AND response.task_id = $4
-      ORDER BY response.id
+      ORDER BY response.seq
       LIMIT 1)
     UNION ALL
-    SELECT next.id, next.conversation_id, next.uuid, next.meta,
+    SELECT next.id, next.conversation_id, next.id, next.meta,
            next.is_streaming, next.task_id, chain.conversation_uuid, chain.depth + 1
       FROM chain
       JOIN %[1]s.chat_message_group AS next
         ON next.conversation_id = chain.conversation_id
-       AND next.uuid::text = chain.meta -> 'pipeline_hitl_resolution' ->> 'continuation_message_id'
+       AND next.id::text = chain.meta -> 'pipeline_hitl_resolution' ->> 'continuation_message_id'
      WHERE chain.depth < 64
 )
 SELECT response.is_streaming,

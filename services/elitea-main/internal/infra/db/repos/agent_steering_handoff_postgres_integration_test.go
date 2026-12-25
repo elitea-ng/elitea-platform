@@ -616,7 +616,7 @@ func TestPostgresChildSteeringIsExcludedFromHandoffAndCarryOver(t *testing.T) {
 
 	// Seed a running child lane on the old turn and queue both root and child steering.
 	err := repository.projects.WithinProjectTx(t.Context(), objectids.ProjectIDFromTestNumber(1), steeringWriteTx, func(tx sqlExecutor) error {
-		var groupID int64
+		var groupID objectids.MessageID
 		if err := tx.QueryRow(t.Context(), `SELECT id FROM chat_message_group WHERE uuid = $1::uuid`, old).Scan(&groupID); err != nil {
 			return err
 		}

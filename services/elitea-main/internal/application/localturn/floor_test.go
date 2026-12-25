@@ -150,7 +150,7 @@ func TestStartRoutesByTheFloor(t *testing.T) {
 	for name, test := range map[string]struct {
 		settings    turntaking.Settings
 		agents      []FloorAgent
-		participant int64
+		participant objectids.ParticipantID
 		addressed   []int64
 		wantFirst   int64
 		wantTargets []int64

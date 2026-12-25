@@ -419,7 +419,7 @@ WITH agent_conversations AS (
                         AND open.created_at <= message.created_at
                         AND open.visibility = 'all'
                         AND COALESCE(open.cause, '') <> 'heartbeat')
-    ORDER BY message.created_at, message.id
+    ORDER BY message.created_at, message.seq
     LIMIT $3
 )
 SELECT name, entity_name, COALESCE(author_meta ->> 'name', entity_meta ->> 'id', entity_name),
@@ -514,11 +514,11 @@ func (s *AgentHeartbeats) PostToOwner(ctx context.Context, post heartbeat.Post) 
 		if err != nil {
 			return err
 		}
-		var groupID int64
+		var groupID objectids.MessageID
 		var messageUUID string
 		if err := tx.QueryRow(ctx, fmt.Sprintf(`
 INSERT INTO %[1]s.chat_message_group
-    (uuid, author_participant_id, conversation_id, sent_to_id, meta, is_streaming, cause, created_at)
+    (id, author_participant_id, conversation_id, sent_to_id, meta, is_streaming, cause, created_at)
 VALUES (gen_random_uuid(), $1, $2, $3, $4::jsonb, FALSE, 'heartbeat', GREATEST(
     clock_timestamp() AT TIME ZONE 'UTC',
     (SELECT max(created_at) + interval '1 millisecond'
@@ -580,8 +580,8 @@ func clipNotificationText(text string) string {
 type homeThread struct {
 	id               objectids.ConversationID
 	uuid             string
-	agentParticipant int64
-	ownerParticipant int64
+	agentParticipant objectids.ParticipantID
+	ownerParticipant objectids.ParticipantID
 }
 
 // homeThread finds the agent's home thread, or creates it and stores its
@@ -716,7 +716,7 @@ ORDER BY id LIMIT 1`, schema), entityName, string(raw)).Scan(&id)
 		return 0, fmt.Errorf("agent heartbeat: find a participant: %w", err)
 	}
 	if err := tx.QueryRow(ctx, fmt.Sprintf(`
-INSERT INTO %s.chat_participants (uuid, entity_name, entity_meta, meta)
+INSERT INTO %s.chat_participants (id, entity_name, entity_meta, meta)
 VALUES (gen_random_uuid(), $1, $2::jsonb, '{}'::json)
 RETURNING id`, schema), entityName, string(raw)).Scan(&id); err != nil {
 		return 0, fmt.Errorf("agent heartbeat: create a participant: %w", err)

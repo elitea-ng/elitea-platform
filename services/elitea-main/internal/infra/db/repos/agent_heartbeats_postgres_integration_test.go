@@ -113,11 +113,11 @@ VALUES ('00000000-0000-0000-0000-000000000031', TRUE, '00000000-0000-0000-0000-0
 	// A new message of the team in the agent's conversation.
 	if _, err := pool.Exec(t.Context(), tq(`
 WITH message AS (
-    INSERT INTO p_00000000000000000000000000000001.chat_message_group (uuid, author_participant_id, conversation_id, meta, is_streaming, created_at)
+    INSERT INTO p_00000000000000000000000000000001.chat_message_group (id, author_participant_id, conversation_id, meta, is_streaming, created_at)
     VALUES (gen_random_uuid(), 20, $1, '{}'::jsonb, FALSE, now() AT TIME ZONE 'UTC' - interval '5 minutes')
     RETURNING id
 ), item AS (
-    INSERT INTO p_00000000000000000000000000000001.chat_message_items (uuid, item_type, order_index, meta, message_group_id, created_at)
+    INSERT INTO p_00000000000000000000000000000001.chat_message_items (id, item_type, order_index, meta, message_group_id, created_at)
     SELECT gen_random_uuid(), 'text_message', 0, '{}'::jsonb, id, now() AT TIME ZONE 'UTC' FROM message
     RETURNING id
 )
@@ -219,7 +219,7 @@ JOIN p_00000000000000000000000000000001.chat_conversations AS conversation ON co
 JOIN p_00000000000000000000000000000001.chat_message_items AS item ON item.message_group_id = message.id
 JOIN p_00000000000000000000000000000001.chat_messages_text AS text ON text.id = item.id
 WHERE conversation.source = 'agent_heartbeat' AND message.cause = 'heartbeat'
-ORDER BY message.id`))
+ORDER BY message.seq`))
 	if err != nil {
 		h.t.Fatal(err)
 	}
@@ -576,7 +576,7 @@ func TestAgentHeartbeat_AParkedActSkipsTheWake(t *testing.T) {
 	h.exec(tq(`
 INSERT INTO p_00000000000000000000000000000001.chat_conversations (id, name, author_id, source, meta, created_at)
 VALUES (gen_random_uuid(), 'home', '00000000-0000-0000-0000-000000000011', 'agent_heartbeat', '{"heartbeat_application_id":"00000000-0000-0000-0000-000000000031"}'::jsonb, now() AT TIME ZONE 'UTC');
-INSERT INTO p_00000000000000000000000000000001.chat_message_group (uuid, author_participant_id, conversation_id, meta, is_streaming, created_at)
+INSERT INTO p_00000000000000000000000000000001.chat_message_group (id, author_participant_id, conversation_id, meta, is_streaming, created_at)
 SELECT gen_random_uuid(), 21, id, '{"hitl_interrupt":{"id":"x"}}'::jsonb, FALSE, now() AT TIME ZONE 'UTC'
 FROM p_00000000000000000000000000000001.chat_conversations WHERE name = 'home'`))
 	active, err := h.store.RunActive(t.Context(), heartbeat.Agent{ProjectID: objectids.ProjectIDFromTestNumber(1), ApplicationID: objectids.ApplicationIDFromTestNumber(31)})
@@ -605,11 +605,11 @@ INSERT INTO p_00000000000000000000000000000001.chat_participant_mapping (convers
 	for conversation, text := range map[string]string{"00000000-0000-4000-8000-000000000090": "my salary is secret", "00000000-0000-4000-8000-000000000091": "the release is blocked"} {
 		h.exec(tq(`
 WITH message AS (
-    INSERT INTO p_00000000000000000000000000000001.chat_message_group (uuid, author_participant_id, conversation_id, meta, is_streaming, created_at)
+    INSERT INTO p_00000000000000000000000000000001.chat_message_group (id, author_participant_id, conversation_id, meta, is_streaming, created_at)
     VALUES (gen_random_uuid(), 95, $1, '{}'::jsonb, FALSE, now() AT TIME ZONE 'UTC' - interval '4 minutes')
     RETURNING id
 ), item AS (
-    INSERT INTO p_00000000000000000000000000000001.chat_message_items (uuid, item_type, order_index, meta, message_group_id, created_at)
+    INSERT INTO p_00000000000000000000000000000001.chat_message_items (id, item_type, order_index, meta, message_group_id, created_at)
     SELECT gen_random_uuid(), 'text_message', 0, '{}'::jsonb, id, now() AT TIME ZONE 'UTC' FROM message
     RETURNING id
 )

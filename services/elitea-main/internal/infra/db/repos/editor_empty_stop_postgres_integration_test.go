@@ -162,7 +162,7 @@ func TestEditorEmptyStopPostgres(t *testing.T) {
 		if err != nil || !stopped.Deleted || stopped.Salvaged || stopped.Replay {
 			t.Fatalf("ordinary empty Stop: %+v %v", stopped, err)
 		}
-		var groups int
+		var groups objectids.MessageID
 		if err := pool.QueryRow(t.Context(), `SELECT count(*) FROM `+editorSchema+`.chat_message_group WHERE uuid::text IN ($1,$2)`, request.ClientMessageID, request.CurrentTurn.QuestionID).Scan(&groups); err != nil || groups != 0 {
 			t.Fatalf("ordinary empty pair retained: %d %v", groups, err)
 		}
@@ -250,7 +250,7 @@ func editorEmptyStopRetire(t *testing.T, jobs *AgentExecutionJobsRepository) {
 
 func editorEmptyStopPair(t *testing.T, pool *pgxpool.Pool, request agentapp.SubmitRequest, outcome executionapp.AdmissionOutcome, streaming bool) (int32, int32) {
 	t.Helper()
-	var responseGroup, questionGroup int32
+	var responseGroup, questionGroup objectids.MessageID
 	var responseID, questionID, executionID, generation string
 	var gotStreaming bool
 	var items, traces int

@@ -258,11 +258,9 @@ func TestSwitchOfTheMarketplaceAndTheRestOfTheCore(t *testing.T) {
  VALUES ('admin_audit:1', 'e', 's', 'r', 1, jsonb_build_object('tenant', jsonb_build_object('project_id', '`+project1+`')))`)
 	require.Equal(t, project1, guid(`SELECT project_id::text FROM elitea_runtime.audit_export_dead_letters WHERE source_ref = 'admin_audit:1'`))
 	// The deletion of a message group and of a chat writes a tombstone, with ids that are GUIDs.
-	groupNumber := scalar[int](t, pool, `SELECT id FROM `+schema+`.chat_message_group WHERE conversation_id = '`+chat1+`'`)
 	exec(t, pool, `DELETE FROM `+schema+`.chat_message_group WHERE conversation_id = '`+chat1+`'`)
 	require.Equal(t, group1, guid(`SELECT entity_id::text FROM `+schema+`.chat_sync_tombstones WHERE kind = 'message_group'`))
-	// The number of the group stays beside its uuid: the clients delete a message by it.
-	require.Equal(t, groupNumber, scalar[int](t, pool, `SELECT group_id FROM `+schema+`.chat_sync_tombstones WHERE kind = 'message_group'`))
+	require.Equal(t, group1, guid(`SELECT group_id::text FROM `+schema+`.chat_sync_tombstones WHERE kind = 'message_group'`))
 	exec(t, pool, `DELETE FROM `+schema+`.chat_conversations WHERE id = '`+chat1+`'`)
 	require.Equal(t, chat1, guid(`SELECT entity_uuid::text FROM `+schema+`.chat_sync_tombstones WHERE kind = 'conversation' AND entity_id = '`+chat1+`'`))
 

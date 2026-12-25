@@ -18,7 +18,7 @@ import (
 func seedRunAnswer(t *testing.T, h *harness, conversationUUID, executionID string, streaming bool, meta string) {
 	t.Helper()
 	if _, err := h.pool.Exec(context.Background(), fmt.Sprintf(`
-INSERT INTO %[1]s.chat_message_group (uuid, conversation_id, author_participant_id, is_streaming, meta, task_id, created_at)
+INSERT INTO %[1]s.chat_message_group (id, conversation_id, author_participant_id, is_streaming, meta, task_id, created_at)
 SELECT gen_random_uuid(), conversation.id, mapping.participant_id, $2, $3::jsonb, $4, now() AT TIME ZONE 'UTC'
   FROM %[1]s.chat_conversations AS conversation
   JOIN %[1]s.chat_participant_mapping AS mapping ON mapping.conversation_id = conversation.id
@@ -224,7 +224,7 @@ func TestAResumedReviewReadsTheContinuation(t *testing.T) {
 	seedRunAnswer(t, h, conversation, "execution-1", false,
 		`{"pipeline_hitl_resolution": {"action": "approve", "continuation_message_id": "`+continuation+`"}}`)
 	if _, err := h.pool.Exec(context.Background(), fmt.Sprintf(`
-INSERT INTO %[1]s.chat_message_group (uuid, conversation_id, author_participant_id, is_streaming, meta, task_id, created_at)
+INSERT INTO %[1]s.chat_message_group (id, conversation_id, author_participant_id, is_streaming, meta, task_id, created_at)
 SELECT $1::uuid, response.conversation_id, response.author_participant_id, TRUE, '{}'::jsonb, 'execution-1', now() AT TIME ZONE 'UTC'
   FROM %[1]s.chat_message_group AS response
  WHERE response.task_id = 'execution-1'

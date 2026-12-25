@@ -82,7 +82,7 @@ SELECT conversation.id::text,
              JOIN %[1]s.chat_participants AS participant ON participant.id = mapping.participant_id
             WHERE mapping.conversation_id = conversation.id
               AND participant.entity_name = 'application'
-            ORDER BY participant.id
+            ORDER BY participant.seq
             LIMIT 1
        ), 0)
   FROM %[1]s.chat_conversations AS conversation
@@ -184,7 +184,7 @@ SELECT id FROM %s.chat_participants
 		return 0, fmt.Errorf("local child turn: look up %s participant: %w", entityName, err)
 	}
 	if err := tx.QueryRow(ctx, fmt.Sprintf(`
-INSERT INTO %s.chat_participants (uuid, entity_name, entity_meta, meta)
+INSERT INTO %s.chat_participants (id, entity_name, entity_meta, meta)
 VALUES (gen_random_uuid(), $1, $2::jsonb, '{}'::json)
 RETURNING id`, schema), entityName, string(encoded)).Scan(&id); err != nil {
 		return 0, fmt.Errorf("local child turn: create %s participant: %w", entityName, err)
@@ -192,7 +192,7 @@ RETURNING id`, schema), entityName, string(encoded)).Scan(&id); err != nil {
 	return id, nil
 }
 
-func mapChildParticipant(ctx context.Context, tx pgx.Tx, schema string, conversationID objectids.ConversationID, participantID int64, settings map[string]any) error {
+func mapChildParticipant(ctx context.Context, tx pgx.Tx, schema string, conversationID objectids.ConversationID, participantID objectids.ParticipantID, settings map[string]any) error {
 	encoded, err := json.Marshal(settings)
 	if err != nil {
 		return err
@@ -267,7 +267,7 @@ func (r *LocalChildTurnsRepo) ReadChildTurn(
 		return localturn.ChildTurnState{}, localturn.ErrInvalid
 	}
 	var state localturn.ChildTurnState
-	var groupID *int64
+	var groupID *objectids.MessageID
 	var streaming, isError, authorization, outputLimit *bool
 	var responseID, executionID, failure, text *string
 	var interrupt []byte
@@ -284,7 +284,7 @@ SELECT conversation.id::text,
        response.meta ? 'authorization_requests',
        COALESCE(response.meta -> 'output_limit_reached' = 'true'::jsonb, FALSE),
        COALESCE((
-           SELECT string_agg(item_text.content, '' ORDER BY item.order_index, item.id)
+           SELECT string_agg(item_text.content, '' ORDER BY item.order_index, item.seq)
              FROM %[1]s.chat_message_items AS item
              JOIN %[1]s.chat_messages_text AS item_text ON item_text.id = item.id
             WHERE item.message_group_id = response.id
@@ -294,9 +294,9 @@ SELECT conversation.id::text,
   LEFT JOIN %[1]s.chat_message_group AS response
     ON response.conversation_id = conversation.id
    -- uuid to uuid, so the group's unique uuid index applies (a text
-   -- comparison of response.uuid::text scanned the groups). The stamp is
+   -- comparison of response.id::text scanned the groups). The stamp is
    -- written as a uuid (RecordChildStart); anything else matches nothing.
-   AND response.uuid = CASE
+   AND response.id = CASE
            WHEN conversation.meta ->> 'child_response_message_id'
                 ~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$'
            THEN (conversation.meta ->> 'child_response_message_id')::uuid
@@ -340,7 +340,7 @@ SELECT step.tool_name, step.is_error
   FROM %s.chat_message_trace_step AS step
  WHERE step.message_group_id = $1
    AND COALESCE(step.tool_name, '') <> ''
- ORDER BY step.id
+ ORDER BY step.seq
  LIMIT $2`, schema), *groupID, maxChildToolCalls)
 	if err != nil {
 		return localturn.ChildTurnState{}, fmt.Errorf("local child turn: read tool calls: %w", err)

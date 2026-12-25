@@ -316,7 +316,7 @@ FROM %[1]s.chat_message_group AS answer
 JOIN %[1]s.chat_message_group AS question ON question.id = answer.reply_to_id
 JOIN %[1]s.chat_message_items AS i ON i.message_group_id = question.id
 JOIN %[1]s.chat_messages_text AS t ON t.id = i.id
-WHERE answer.uuid = $1::uuid`, schema), response).Scan(&text)
+WHERE answer.id = $1::uuid`, schema), response).Scan(&text)
 	if err != nil {
 		return "", fmt.Errorf("run brief: read the request: %w", err)
 	}
@@ -358,7 +358,7 @@ SELECT g.reply_to_id IS NULL, g.id = anchor.first_id,
                                            ORDER BY e.key LIMIT $6) AS a)
                                 WHEN octet_length(s.tool_inputs::text) <= $4 THEN s.tool_inputs
                                 ELSE to_jsonb($5::text) END,
-                            'output', left(COALESCE(s.tool_output, ''), $3)) ORDER BY s.id)
+                            'output', left(COALESCE(s.tool_output, ''), $3)) ORDER BY s.seq)
                  FROM %[1]s.chat_message_trace_step AS s
                  WHERE s.message_group_id = g.id AND s.tool_name IS NOT NULL), '[]'::jsonb),
        COALESCE((SELECT string_agg(t.content, E'\n' ORDER BY i.order_index)
@@ -367,7 +367,7 @@ SELECT g.reply_to_id IS NULL, g.id = anchor.first_id,
                  WHERE i.message_group_id = g.id), '')
 FROM %[1]s.chat_message_group AS g, anchor
 WHERE g.conversation_id = anchor.conversation_id AND g.id >= anchor.first_id
-ORDER BY g.id DESC
+ORDER BY g.seq DESC
 LIMIT $2`, schema), response, transcriptGroups, transcriptToolOutputRunes,
 		transcriptArgReadRunes, transcriptArgOmitted, transcriptArgKeys)
 	if err != nil {

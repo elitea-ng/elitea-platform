@@ -57,7 +57,7 @@ VALUES (gen_random_uuid(), 'unattended', $1, 'elitea', now() AT TIME ZONE 'UTC')
 	for _, seed := range [][2]string{{"user", userMeta}, {"dummy", `{}`}} {
 		if _, err := pool.Exec(ctx, fmt.Sprintf(`
 WITH p AS (
-    INSERT INTO %[1]s.chat_participants (uuid, entity_name, entity_meta, meta)
+    INSERT INTO %[1]s.chat_participants (id, entity_name, entity_meta, meta)
     VALUES (gen_random_uuid(), $2, $3::jsonb, '{}'::json) RETURNING id
 )
 INSERT INTO %[1]s.chat_participant_mapping (conversation_id, participant_id, created_at)

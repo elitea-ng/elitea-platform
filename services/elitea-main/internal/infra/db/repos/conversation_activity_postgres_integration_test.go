@@ -55,7 +55,7 @@ func newActivityChat(t *testing.T, pool *pgxpool.Pool, private bool) *activityCh
 		t.Helper()
 		var id int64
 		if err := pool.QueryRow(ctx, `WITH p AS (
-			INSERT INTO p_00000000000000000000000000000001.chat_participants (uuid, entity_name, entity_meta) VALUES (gen_random_uuid(), $1, $2::jsonb) RETURNING id)
+			INSERT INTO p_00000000000000000000000000000001.chat_participants (id, entity_name, entity_meta) VALUES (gen_random_uuid(), $1, $2::jsonb) RETURNING id)
 			INSERT INTO p_00000000000000000000000000000001.chat_participant_mapping (conversation_id, participant_id, created_at)
 			SELECT $3, p.id, now() AT TIME ZONE 'UTC' FROM p RETURNING participant_id`, name, meta, c.id).Scan(&id); err != nil {
 			t.Fatalf("seed participant %s: %v", meta, err)
@@ -73,7 +73,7 @@ func (c *activityChat) message(t *testing.T, author int64, streaming bool) int64
 	t.Helper()
 	var id int64
 	if err := c.pool.QueryRow(context.Background(), `INSERT INTO p_00000000000000000000000000000001.chat_message_group
-		(uuid, author_participant_id, conversation_id, is_streaming, created_at)
+		(id, author_participant_id, conversation_id, is_streaming, created_at)
 		VALUES (gen_random_uuid(), $1, $2, $3, clock_timestamp() AT TIME ZONE 'UTC') RETURNING id`,
 		author, c.id, streaming).Scan(&id); err != nil {
 		t.Fatalf("seed message group: %v", err)
@@ -290,7 +290,7 @@ func TestConversationSyncBumpsOnlyOnTurnTransitions(t *testing.T) {
 	// Tokens: text items and group writes while the group streams never
 	// bump the conversation.
 	var item int64
-	if err := pool.QueryRow(context.Background(), `INSERT INTO p_00000000000000000000000000000001.chat_message_items (uuid, item_type, order_index, message_group_id, created_at)
+	if err := pool.QueryRow(context.Background(), `INSERT INTO p_00000000000000000000000000000001.chat_message_items (id, item_type, order_index, message_group_id, created_at)
 		VALUES (gen_random_uuid(), 'text_message', 0, $1, now() AT TIME ZONE 'UTC') RETURNING id`, answer).Scan(&item); err != nil {
 		t.Fatal(err)
 	}

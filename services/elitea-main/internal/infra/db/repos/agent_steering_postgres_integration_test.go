@@ -203,7 +203,7 @@ LEFT JOIN chat_message_items AS item ON item.message_group_id = message_group.id
 LEFT JOIN chat_messages_text AS text ON text.id = item.id
 WHERE message_group.conversation_id = (
     SELECT conversation_id FROM chat_message_group WHERE uuid = $1::uuid)
-ORDER BY message_group.created_at, message_group.id`, response)
+ORDER BY message_group.created_at, message_group.seq`, response)
 		if err != nil {
 			return err
 		}
@@ -475,7 +475,7 @@ func TestPostgresSteeringSubagentTargetedIsolationAndFailClosed(t *testing.T) {
 	// Seed running ephemeral subagent, running saved agent, finished saved agent,
 	// pipeline child, and saved agent inside pipeline subtree.
 	err := repository.projects.WithinProjectTx(t.Context(), objectids.ProjectIDFromTestNumber(1), steeringWriteTx, func(tx sqlExecutor) error {
-		var groupID int64
+		var groupID objectids.MessageID
 		if err := tx.QueryRow(t.Context(), `SELECT id FROM chat_message_group WHERE uuid = $1::uuid`, response).Scan(&groupID); err != nil {
 			return err
 		}

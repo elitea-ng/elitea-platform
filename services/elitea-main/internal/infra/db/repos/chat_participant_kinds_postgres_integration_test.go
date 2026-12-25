@@ -8,6 +8,7 @@ package repos
 
 import (
 	"context"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"slices"
 	"testing"
 )
@@ -29,7 +30,7 @@ RETURNING id::text, id::text`).Scan(&conversationID, &conversationUUID); err != 
 		var id int
 		if err := pool.QueryRow(ctx, `
 WITH participant AS (
-    INSERT INTO p_00000000000000000000000000000001.chat_participants (uuid, entity_name, entity_meta)
+    INSERT INTO p_00000000000000000000000000000001.chat_participants (id, entity_name, entity_meta)
     VALUES (gen_random_uuid(), $1, '{"id": "00000000-0000-0000-0000-000000000042", "project_id": "00000000-0000-0000-0000-000000000001"}'::jsonb)
     RETURNING id
 ), mapping AS (
@@ -52,11 +53,11 @@ WHERE participant_id = $1`, agent); err != nil {
 		var uuid string
 		if err := pool.QueryRow(ctx, `
 WITH grp AS (
-    INSERT INTO p_00000000000000000000000000000001.chat_message_group (uuid, author_participant_id, conversation_id, sent_to_id, reply_to_id, created_at)
+    INSERT INTO p_00000000000000000000000000000001.chat_message_group (id, author_participant_id, conversation_id, sent_to_id, reply_to_id, created_at)
     VALUES (gen_random_uuid(), $1, $2, NULLIF($3, 0), NULLIF($4, 0), now() AT TIME ZONE 'UTC')
     RETURNING id, uuid
 ), item AS (
-    INSERT INTO p_00000000000000000000000000000001.chat_message_items (uuid, item_type, order_index, message_group_id, created_at)
+    INSERT INTO p_00000000000000000000000000000001.chat_message_items (id, item_type, order_index, message_group_id, created_at)
     SELECT gen_random_uuid(), 'text_message', 0, grp.id, now() AT TIME ZONE 'UTC' FROM grp
     RETURNING id
 ), text AS (
@@ -73,7 +74,7 @@ SELECT id, uuid::text FROM grp`, author, conversationID, sentTo, replyTo).Scan(&
 
 	type expected struct {
 		kind, cause string
-		addressedTo []int
+		addressedTo []objectids.ParticipantID
 	}
 	want := map[string]expected{
 		questionUUID: {"human", "human_message", []int{agent}},
@@ -149,7 +150,7 @@ SELECT id, uuid::text FROM grp`, author, conversationID, sentTo, replyTo).Scan(&
 	// A writer that names one addressee gets the sent_to_id of this release.
 	var sentTo *int
 	if err := pool.QueryRow(ctx, `
-INSERT INTO p_00000000000000000000000000000001.chat_message_group (uuid, author_participant_id, conversation_id, addressed_to, visibility, created_at)
+INSERT INTO p_00000000000000000000000000000001.chat_message_group (id, author_participant_id, conversation_id, addressed_to, visibility, created_at)
 VALUES (gen_random_uuid(), $1, $2, ARRAY[$3::integer], 'side', now() AT TIME ZONE 'UTC')
 RETURNING sent_to_id`, agent, conversationID, human).Scan(&sentTo); err != nil {
 		t.Fatal(err)
@@ -158,7 +159,7 @@ RETURNING sent_to_id`, agent, conversationID, human).Scan(&sentTo); err != nil {
 		t.Fatalf("sent_to_id = %v, want %d", sentTo, human)
 	}
 	if _, err := pool.Exec(ctx, `
-INSERT INTO p_00000000000000000000000000000001.chat_message_group (uuid, author_participant_id, conversation_id, visibility, created_at)
+INSERT INTO p_00000000000000000000000000000001.chat_message_group (id, author_participant_id, conversation_id, visibility, created_at)
 VALUES (gen_random_uuid(), $1, $2, 'loud', now() AT TIME ZONE 'UTC')`, agent, conversationID); err == nil {
 		t.Fatal("an unknown visibility was stored")
 	}

@@ -212,7 +212,7 @@ func TestParticipantVersionSwitchAndCreateAuthorizeTheParticipantsProject(t *tes
 	}
 	// Participants stored before the add check existed (written directly).
 	stored := func(project, application, version int) string {
-		var participant int
+		var participant objectids.ParticipantID
 		if err := pool.QueryRow(ctx, `
 WITH participant AS (
   INSERT INTO p_00000000000000000000000000000001.chat_participants (entity_name, entity_meta, meta)

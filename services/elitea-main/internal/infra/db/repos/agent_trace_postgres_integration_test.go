@@ -69,7 +69,7 @@ SELECT trace.id
 FROM p_00000000000000000000000000000001.chat_message_trace_step AS trace
 JOIN p_00000000000000000000000000000001.chat_message_group AS message_group
   ON message_group.id = trace.message_group_id
-WHERE message_group.uuid::text = $1
+WHERE message_group.id::text = $1
   AND trace.kind = 'tool_call'
   AND trace.run_id = 'tool-run'`), responseID).Scan(&firstID); err != nil {
 		t.Fatal(err)
@@ -110,7 +110,7 @@ SELECT
 FROM p_00000000000000000000000000000001.chat_message_trace_step AS trace
 JOIN p_00000000000000000000000000000001.chat_message_group AS message_group
   ON message_group.id = trace.message_group_id
-WHERE message_group.uuid::text = $1`), responseID).Scan(
+WHERE message_group.id::text = $1`), responseID).Scan(
 		&toolID,
 		&rowCount,
 		&output,
@@ -134,7 +134,7 @@ WHERE message_group.uuid::text = $1`), responseID).Scan(
 	if err := pool.QueryRow(t.Context(), tq(`
 SELECT message_group.meta -> 'invoked_skills'
 FROM p_00000000000000000000000000000001.chat_message_group AS message_group
-WHERE message_group.uuid::text = $1`), responseID).Scan(&invokedSkills); err != nil {
+WHERE message_group.id::text = $1`), responseID).Scan(&invokedSkills); err != nil {
 		t.Fatal(err)
 	}
 	if invokedSkills != `[{"name": "Repository review", "skill_id": "00000000-0000-0000-0000-000000000051", "icon_meta": {"name": "search"}}]` {
@@ -304,13 +304,13 @@ WITH conversation AS (
     RETURNING id
 ),
 participant AS (
-    INSERT INTO p_00000000000000000000000000000001.chat_participants (uuid, entity_name, entity_meta)
+    INSERT INTO p_00000000000000000000000000000001.chat_participants (id, entity_name, entity_meta)
     VALUES ('40000000-0000-4000-8000-000000000011', 'application',
             '{"id":"00000000-0000-0000-0000-000000000007","project_id":"00000000-0000-0000-0000-000000000001"}'::jsonb)
     RETURNING id
 )
 INSERT INTO p_00000000000000000000000000000001.chat_message_group (
-    uuid, author_participant_id, conversation_id, meta, is_streaming, task_id
+    id, author_participant_id, conversation_id, meta, is_streaming, task_id
 , created_at)
 SELECT $2, participant.id, conversation.id,
        jsonb_build_object('execution_generation', $3::text), TRUE, $4, now() AT TIME ZONE 'UTC'

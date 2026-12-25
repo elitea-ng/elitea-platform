@@ -548,7 +548,7 @@ func subAgentLanesByGroup(ctx context.Context, queryer pgxQueryer, s string, gro
 
 	raw := map[int][][]byte{}
 	for rows.Next() {
-		var groupID int
+		var groupID objectids.MessageID
 		var lane []byte
 		if err := rows.Scan(&groupID, &lane); err != nil {
 			return nil, fmt.Errorf("conversations: scan sub-agent lane: %w", err)

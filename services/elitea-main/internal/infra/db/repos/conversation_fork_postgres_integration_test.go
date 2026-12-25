@@ -143,11 +143,11 @@ func newForkFixture(t *testing.T) *forkFixture {
 	exec(`UPDATE p_00000000000000000000000000000001.chat_conversations SET instructions = 'be brief',
 		meta = '{"steps_limit": 9, "attachments": [{"name": "old"}], "forked_from": {"conversation_id": 999}}'::jsonb WHERE id = $1::uuid`, f.sourceID)
 	exec(`WITH agent AS (
-		INSERT INTO p_00000000000000000000000000000001.chat_participants (uuid, entity_name, entity_meta) VALUES (gen_random_uuid(), 'application', '{"id": "00000000-0000-0000-0000-000000000041", "project_id": "00000000-0000-0000-0000-000000000001"}'::jsonb) RETURNING id)
+		INSERT INTO p_00000000000000000000000000000001.chat_participants (id, entity_name, entity_meta) VALUES (gen_random_uuid(), 'application', '{"id": "00000000-0000-0000-0000-000000000041", "project_id": "00000000-0000-0000-0000-000000000001"}'::jsonb) RETURNING id)
 		INSERT INTO p_00000000000000000000000000000001.chat_participant_mapping (conversation_id, participant_id, entity_settings, created_at)
 		SELECT $1::uuid, agent.id, '{"version_id": 5, "llm_settings": {"temperature": 0.2}}'::jsonb, now() AT TIME ZONE 'UTC' FROM agent`, f.sourceID)
 	exec(`WITH other AS (
-		INSERT INTO p_00000000000000000000000000000001.chat_participants (uuid, entity_name, entity_meta) VALUES (gen_random_uuid(), 'user', '{"id": "00000000-0000-0000-0000-000000000008"}'::jsonb) RETURNING id)
+		INSERT INTO p_00000000000000000000000000000001.chat_participants (id, entity_name, entity_meta) VALUES (gen_random_uuid(), 'user', '{"id": "00000000-0000-0000-0000-000000000008"}'::jsonb) RETURNING id)
 		INSERT INTO p_00000000000000000000000000000001.chat_participant_mapping (conversation_id, participant_id, created_at) SELECT $1::uuid, other.id, now() AT TIME ZONE 'UTC' FROM other`, f.sourceID)
 	exec(`INSERT INTO p_00000000000000000000000000000001.chat_conversation_archives (conversation_id, archived_by, archived_at) VALUES ($1::uuid, '00000000-0000-0000-0000-000000000007', now() AT TIME ZONE 'UTC')`, f.sourceID)
 	if err := NewCurrentSocialPinsRepository(pool).Pin(asUser("00000000-0000-0000-0000-000000000007"), "00000000-0000-0000-0000-000000000001", "conversation", f.sourceID); err != nil {
@@ -222,7 +222,7 @@ func forkTranscript(t *testing.T, pool *pgxpool.Pool, conversationID objectids.C
 		FROM p_00000000000000000000000000000001.chat_message_group g
 		LEFT JOIN p_00000000000000000000000000000001.chat_message_items i ON i.message_group_id = g.id AND i.item_type = 'text_message'
 		LEFT JOIN p_00000000000000000000000000000001.chat_messages_text t ON t.id = i.id
-		WHERE g.conversation_id = $1 ORDER BY g.created_at, g.id`, conversationID)
+		WHERE g.conversation_id = $1 ORDER BY g.created_at, g.seq`, conversationID)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -621,7 +621,7 @@ func TestForkAnswersTheCopiedMessagesAndAForkOfTheForkTakesThem(t *testing.T) {
 	for from, to := range mapped {
 		var inFork bool
 		if err := f.pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM p_00000000000000000000000000000001.chat_message_group g
-			JOIN p_00000000000000000000000000000001.chat_conversations c ON c.id = g.conversation_id WHERE g.uuid = $1::uuid AND c.id = $2::uuid)`,
+			JOIN p_00000000000000000000000000000001.chat_conversations c ON c.id = g.conversation_id WHERE g.id = $1::uuid AND c.id = $2::uuid)`,
 			to, forkUUID).Scan(&inFork); err != nil {
 			t.Fatal(err)
 		}
@@ -685,7 +685,7 @@ func TestForkOfASharedChatKeepsTheOtherMembersQuestionsWithoutGrantingThemTheFor
 	}
 	var otherAuthored bool
 	if err := f.pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM p_00000000000000000000000000000001.chat_message_group g JOIN p_00000000000000000000000000000001.chat_participants p
-		ON p.id = g.author_participant_id WHERE g.uuid = $1::uuid AND p.entity_name = 'user' AND p.entity_meta->>'id' = '00000000-0000-0000-0000-000000000008')`,
+		ON p.id = g.author_participant_id WHERE g.id = $1::uuid AND p.entity_name = 'user' AND p.entity_meta->>'id' = '00000000-0000-0000-0000-000000000008')`,
 		mapped[f.groups[2]]).Scan(&otherAuthored); err != nil {
 		t.Fatal(err)
 	}
@@ -708,13 +708,13 @@ func seedForkGroup(t *testing.T, f *forkFixture, content, meta string) string {
 	t.Helper()
 	var groupUUID string
 	if err := f.pool.QueryRow(context.Background(), `WITH grp AS (
-		  INSERT INTO p_00000000000000000000000000000001.chat_message_group (uuid, author_participant_id, conversation_id, meta, created_at)
+		  INSERT INTO p_00000000000000000000000000000001.chat_message_group (id, author_participant_id, conversation_id, meta, created_at)
 		  SELECT gen_random_uuid(), q.author_participant_id, q.conversation_id, $3::jsonb,
 		         (SELECT max(created_at) FROM p_00000000000000000000000000000001.chat_message_group WHERE conversation_id = q.conversation_id) + interval '1 second'
-		  FROM p_00000000000000000000000000000001.chat_message_group q WHERE q.uuid = $1::uuid
+		  FROM p_00000000000000000000000000000001.chat_message_group q WHERE q.id = $1::uuid
 		  RETURNING id, uuid
 		), item AS (
-		  INSERT INTO p_00000000000000000000000000000001.chat_message_items (uuid, item_type, order_index, message_group_id, created_at)
+		  INSERT INTO p_00000000000000000000000000000001.chat_message_items (id, item_type, order_index, message_group_id, created_at)
 		  SELECT gen_random_uuid(), 'text_message', 0, grp.id, now() AT TIME ZONE 'UTC' FROM grp RETURNING id
 		)
 		INSERT INTO p_00000000000000000000000000000001.chat_messages_text (id, content) SELECT item.id, $2 FROM item
@@ -744,8 +744,8 @@ func TestForkCopiesTheLaterRepliesAndSwarmChildrenOfTheCopiedMessages(t *testing
 	var replyCopied bool
 	if err := f.pool.QueryRow(ctx, `SELECT c.meta->>'parent_message_id',
 		EXISTS (SELECT 1 FROM p_00000000000000000000000000000001.chat_message_group l JOIN p_00000000000000000000000000000001.chat_message_group q ON q.id = l.reply_to_id
-		        WHERE l.uuid = $2::uuid AND q.uuid = $3::uuid)
-		FROM p_00000000000000000000000000000001.chat_message_group c WHERE c.uuid = $1::uuid`, mapped[child], mapped[late], mapped[f.groups[0]]).
+		        WHERE l.id = $2::uuid AND q.id = $3::uuid)
+		FROM p_00000000000000000000000000000001.chat_message_group c WHERE c.id = $1::uuid`, mapped[child], mapped[late], mapped[f.groups[0]]).
 		Scan(&parent, &replyCopied); err != nil {
 		t.Fatal(err)
 	}

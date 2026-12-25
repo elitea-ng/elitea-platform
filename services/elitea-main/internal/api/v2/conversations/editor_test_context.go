@@ -43,7 +43,7 @@ type EditorTestInputReference struct {
 }
 
 type EditorTestRun struct {
-	ResponseMessageGroupID int64                    `json:"response_message_group_id"`
+	ResponseMessageGroupID objectids.MessageID      `json:"response_message_group_id"`
 	TraceAvailable         bool                     `json:"trace_available"`
 	ResponseMessageID      string                   `json:"response_message_id"`
 	QuestionID             string                   `json:"question_id"`

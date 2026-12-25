@@ -43,7 +43,7 @@ RETURNING id, id::text`, user).Scan(&conversationID, &conversationUUID); err != 
 	} {
 		var id int64
 		if err := pool.QueryRow(ctx, `
-INSERT INTO p_00000000000000000000000000000001.chat_participants (uuid, entity_name, entity_meta, meta)
+INSERT INTO p_00000000000000000000000000000001.chat_participants (id, entity_name, entity_meta, meta)
 VALUES (gen_random_uuid(), $1, $2::jsonb, '{}'::json) RETURNING id`, participant.entity, participant.meta).Scan(&id); err != nil {
 			t.Fatalf("seed participant: %v", err)
 		}
@@ -180,11 +180,11 @@ LIMIT 1`,
 		t.Fatalf("questions = %d addressed_to %v", questions, addressees)
 	}
 	rows, err := pool.Query(ctx, `
-SELECT answer.author_participant_id, answer.meta ->> 'executed_by', COALESCE(answer.meta ->> 'agent_executor', ''), question.uuid::text
+SELECT answer.author_participant_id, answer.meta ->> 'executed_by', COALESCE(answer.meta ->> 'agent_executor', ''), question.id::text
 FROM p_00000000000000000000000000000001.chat_message_group AS answer
 JOIN p_00000000000000000000000000000001.chat_message_group AS question ON question.id = answer.reply_to_id
 WHERE answer.conversation_id = $1 AND answer.author_participant_id <> $2
-ORDER BY answer.created_at, answer.id`, conversationID, ids["user"])
+ORDER BY answer.created_at, answer.seq`, conversationID, ids["user"])
 	if err != nil {
 		t.Fatal(err)
 	}

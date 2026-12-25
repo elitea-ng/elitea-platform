@@ -551,14 +551,14 @@ SELECT response.is_streaming,
        response.meta ? 'authorization_requests',
        COALESCE(response.meta -> 'output_limit_reached' = 'true'::jsonb, FALSE),
        COALESCE((
-           SELECT string_agg(item_text.content, '' ORDER BY item.order_index, item.id)
+           SELECT string_agg(item_text.content, '' ORDER BY item.order_index, item.seq)
            FROM %[1]s.chat_message_items AS item
            JOIN %[1]s.chat_messages_text AS item_text ON item_text.id = item.id
            WHERE item.message_group_id = response.id
              AND item.item_type = 'text_message'
        ), '')
 FROM %[1]s.chat_message_group AS response
-WHERE response.uuid = $1::uuid`, schema)
+WHERE response.id = $1::uuid`, schema)
 
 	var state turnState
 	var streaming bool
@@ -692,7 +692,7 @@ func (h *Handler) discardRunConversation(ctx context.Context, schema, conversati
 func findOrCreateParticipant(
 	ctx context.Context, transaction pgx.Tx, schema, entityName string, entityMeta []byte,
 ) (int64, error) {
-	var participantID int64
+	var participantID objectids.ParticipantID
 	err := transaction.QueryRow(ctx, fmt.Sprintf(`
 SELECT id FROM %s.chat_participants
 WHERE entity_name = $1::text
@@ -707,7 +707,7 @@ LIMIT 1`, schema), entityName, entityMeta).Scan(&participantID)
 		return 0, fmt.Errorf("mcp: look up %s participant: %w", entityName, err)
 	}
 	if err := transaction.QueryRow(ctx, fmt.Sprintf(`
-INSERT INTO %s.chat_participants (uuid, entity_name, entity_meta, meta)
+INSERT INTO %s.chat_participants (id, entity_name, entity_meta, meta)
 VALUES (gen_random_uuid(), $1, $2::jsonb, '{}'::json)
 RETURNING id`, schema), entityName, entityMeta).Scan(&participantID); err != nil {
 		return 0, fmt.Errorf("mcp: create %s participant: %w", entityName, err)
@@ -722,7 +722,7 @@ RETURNING id`, schema), entityName, entityMeta).Scan(&participantID); err != nil
 // on a ledgered tenant database than it does in the bootstrap schema, and
 // naming it there answered 500 on every real deployment.
 func mapParticipant(
-	ctx context.Context, transaction pgx.Tx, schema string, conversationID objectids.ConversationID, participantID int64, settings []byte,
+	ctx context.Context, transaction pgx.Tx, schema string, conversationID objectids.ConversationID, participantID objectids.ParticipantID, settings []byte,
 ) error {
 	if _, err := transaction.Exec(ctx, fmt.Sprintf(`
 INSERT INTO %s.chat_participant_mapping (conversation_id, participant_id, entity_settings, created_at)

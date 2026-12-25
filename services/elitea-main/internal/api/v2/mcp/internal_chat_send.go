@@ -43,13 +43,13 @@ func WithInternalChatRuntime(conversations *conversationsapi.Handler, models *co
 }
 
 type internalChatSendArguments struct {
-	ProjectID        objectids.ProjectID `json:"project_id"`
-	ConversationUUID string              `json:"conversation_uuid"`
-	ParticipantID    int64               `json:"participant_id"`
-	QuestionID       string              `json:"question_id"`
-	UserInput        string              `json:"user_input"`
-	LLMSettings      json.RawMessage     `json:"llm_settings"`
-	AwaitTaskTimeout *int                `json:"await_task_timeout"`
+	ProjectID        objectids.ProjectID     `json:"project_id"`
+	ConversationUUID string                  `json:"conversation_uuid"`
+	ParticipantID    objectids.ParticipantID `json:"participant_id"`
+	QuestionID       string                  `json:"question_id"`
+	UserInput        string                  `json:"user_input"`
+	LLMSettings      json.RawMessage         `json:"llm_settings"`
+	AwaitTaskTimeout *int                    `json:"await_task_timeout"`
 }
 
 func (e *internalChatSendRuntime) execute(ctx context.Context, projectID objectids.ProjectID, actorID objectids.UserID, args map[string]any) (internalApplicationExecution, error) {
@@ -63,7 +63,7 @@ func (e *internalChatSendRuntime) execute(ctx context.Context, projectID objecti
 	var input internalChatSendArguments
 	decoder := json.NewDecoder(bytes.NewReader(encoded))
 	decoder.DisallowUnknownFields()
-	if decoder.Decode(&input) != nil || input.ProjectID != projectID || input.ParticipantID < 0 || input.ParticipantID > 2147483647 || len(input.UserInput) == 0 || len(input.UserInput) > 32768 {
+	if decoder.Decode(&input) != nil || input.ProjectID != projectID || input.ParticipantID.IsZero() || len(input.UserInput) == 0 || len(input.UserInput) > 32768 {
 		return internalNotificationBadRequest("invalid chat send arguments")
 	}
 	parsed, err := uuid.Parse(input.ConversationUUID)

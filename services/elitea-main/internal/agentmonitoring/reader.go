@@ -205,12 +205,12 @@ type TurnRef struct{ QuestionUUID, ResponseUUID string }
 // same item filter and bound as textsSQL. A group that is still streaming, or
 // has no text item, or no longer exists, is not returned.
 const currentTextsSQL = `
-SELECT g.uuid::text, left(string_agg(t.content, E'\n' ORDER BY i.order_index, i.id), $2::int)
+SELECT g.id::text, left(string_agg(t.content, E'\n' ORDER BY i.order_index, i.seq), $2::int)
 FROM chat_message_group AS g
 JOIN chat_message_items AS i ON i.message_group_id = g.id AND i.item_type = 'text_message'
 JOIN chat_messages_text AS t ON t.id = i.id
-WHERE g.uuid = ANY($1::uuid[]) AND NOT g.is_streaming
-GROUP BY g.uuid`
+WHERE g.id = ANY($1::uuid[]) AND NOT g.is_streaming
+GROUP BY g.id`
 
 // CurrentDigests returns, keyed by response group uuid, the digest of the
 // masked question and answer as they are stored NOW, with the very masking and
@@ -304,7 +304,7 @@ type pgSource struct{ q Querier }
 // no recorded version never matches. The text is not read here, only that a
 // text item exists.
 const candidatesSQL = `
-SELECT conv.id, conv.id::text, q.id, q.uuid::text, r.id, r.uuid::text, r.created_at,
+SELECT conv.id, conv.id::text, q.id, q.id::text, r.id, r.id::text, r.created_at,
        CASE WHEN asker.entity_meta ->> 'id' ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' THEN (asker.entity_meta ->> 'id')::uuid ELSE '00000000-0000-0000-0000-000000000000'::uuid END,
        r.answering_version_id, r.answering_release_id,
        COALESCE(r.meta ->> 'is_error', 'false') = 'true' AS is_error
@@ -373,7 +373,7 @@ func (s *pgSource) candidates(ctx context.Context, query candidateQuery) ([]cand
 // character more than the masker's bound, so a very long text costs bounded
 // memory and is dropped as oversize.
 const textsSQL = `
-SELECT g.id, left(string_agg(t.content, E'\n' ORDER BY i.order_index, i.id), $2::int)
+SELECT g.id, left(string_agg(t.content, E'\n' ORDER BY i.order_index, i.seq), $2::int)
 FROM chat_message_group AS g
 JOIN chat_message_items AS i ON i.message_group_id = g.id AND i.item_type = 'text_message'
 JOIN chat_messages_text AS t ON t.id = i.id

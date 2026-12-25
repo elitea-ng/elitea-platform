@@ -68,7 +68,7 @@ func (f *turnFixture) turnRunning(ids turn) {
 	f.turnsInOrder(ids)
 	assertPostgresCount(f.t, f.t.Context(), f.pool, 1, `SELECT count(*) FROM p_00000000000000000000000000000001.chat_message_group answer
 JOIN elitea_runtime.execution_jobs job ON job.execution_id = answer.task_id
-WHERE answer.uuid = $1::uuid AND answer.is_streaming AND job.state = 'PENDING' AND job.desired_state = 'RUNNING'`, ids.response)
+WHERE answer.id = $1::uuid AND answer.is_streaming AND job.state = 'PENDING' AND job.desired_state = 'RUNNING'`, ids.response)
 }
 
 func TestARunThatParksOnACardANewTurnClosedEndsWithAReason(t *testing.T) {

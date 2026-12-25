@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 
 	outputapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/output"
 	"github.com/jackc/pgx/v5"
@@ -16,7 +17,7 @@ import (
 // Result assembly uses the existing fenced provisional item. The first chunk
 // replaces streamed intermediate turns. Success still requires a terminal ref.
 func appendCurrentAgentResultChunk(ctx context.Context, tx sqlExecutor, schema string, groupID int64, executionID string, generation uint64, fragment string, metadata json.RawMessage) error {
-	var itemID int64
+	var itemID objectids.ObjectID
 	var content string
 	var priorMetadata []byte
 	err := tx.QueryRow(ctx, fmt.Sprintf(`

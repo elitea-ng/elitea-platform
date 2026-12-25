@@ -126,7 +126,7 @@ JOIN chat_conversations conversation ON conversation.id = response.conversation_
 JOIN chat_message_group question ON question.id = response.reply_to_id AND question.conversation_id = conversation.id
 JOIN chat_participants question_author ON question_author.id = question.author_participant_id
  AND question_author.entity_name = 'user'
-WHERE response.uuid = $1::uuid
+WHERE response.id = $1::uuid
  AND (conversation.author_id = $2
       OR question_author.entity_meta->>'id' = $2::uuid::text)
  AND EXISTS (

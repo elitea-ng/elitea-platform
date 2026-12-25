@@ -165,7 +165,7 @@ func TestCanvasWritesRefuseTextAboveTheCapWithoutChangingAnything(t *testing.T) 
 SELECT (SELECT count(*) FROM p_00000000000000000000000000000001.chat_canvas_versions WHERE canvas_item_id = canvas.id), canvas.name
 FROM p_00000000000000000000000000000001.chat_messages_canvas AS canvas
 JOIN p_00000000000000000000000000000001.chat_message_items AS item ON item.id = canvas.id
-WHERE item.uuid::text = $1`, canvasUUID).Scan(&versions, &name); err != nil {
+WHERE item.id::text = $1`, canvasUUID).Scan(&versions, &name); err != nil {
 		t.Fatal(err)
 	}
 	if versions != 1 || name != "at the cap" {

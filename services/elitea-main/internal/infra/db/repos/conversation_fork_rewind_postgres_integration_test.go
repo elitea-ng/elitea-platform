@@ -160,10 +160,10 @@ func TestAThreadTheCloudExecutorOwnsIsNotForked(t *testing.T) {
 
 func TestAForkOfTooManyMessagesIsRefused(t *testing.T) {
 	f := newForkFixture(t)
-	if _, err := f.pool.Exec(context.Background(), `INSERT INTO p_00000000000000000000000000000001.chat_message_group (uuid, author_participant_id, conversation_id, created_at)
+	if _, err := f.pool.Exec(context.Background(), `INSERT INTO p_00000000000000000000000000000001.chat_message_group (id, author_participant_id, conversation_id, created_at)
 		SELECT gen_random_uuid(), g.author_participant_id, g.conversation_id, g.created_at - interval '1 day'
 		FROM p_00000000000000000000000000000001.chat_message_group g, generate_series(1, $2::int)
-		WHERE g.uuid = $1::uuid`, f.groups[0], maxForkGroups); err != nil {
+		WHERE g.id = $1::uuid`, f.groups[0], maxForkGroups); err != nil {
 		t.Fatal(err)
 	}
 	code, decoded, raw := f.do(t, http.MethodPost, "00000000-0000-0000-0000-000000000007", "/fork/00000000-0000-0000-0000-000000000001/"+f.sourceUUID, `{"message_id": "`+f.groups[1]+`"}`)

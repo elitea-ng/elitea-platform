@@ -140,13 +140,13 @@ func (h *interruptHarness) seedConversation() objectids.ConversationID {
 	for _, user := range []objectids.UserID{interruptOwner, interruptAsker, interruptSuspended} {
 		h.exec(`
 WITH participant AS (
-  INSERT INTO p_00000000000000000000000000000001.chat_participants (uuid, entity_name, entity_meta)
+  INSERT INTO p_00000000000000000000000000000001.chat_participants (id, entity_name, entity_meta)
   VALUES (gen_random_uuid(), 'user', jsonb_build_object('id', $2::uuid)) RETURNING id)
 INSERT INTO p_00000000000000000000000000000001.chat_participant_mapping (conversation_id, participant_id, created_at) SELECT $1, id, now() AT TIME ZONE 'UTC' FROM participant`, conversationID, user)
 	}
 	h.exec(`
 WITH participant AS (
-  INSERT INTO p_00000000000000000000000000000001.chat_participants (uuid, entity_name, entity_meta)
+  INSERT INTO p_00000000000000000000000000000001.chat_participants (id, entity_name, entity_meta)
   VALUES (gen_random_uuid(), 'application', jsonb_build_object('id', $2::text)) RETURNING id)
 INSERT INTO p_00000000000000000000000000000001.chat_participant_mapping (conversation_id, participant_id, created_at) SELECT $1, id, now() AT TIME ZONE 'UTC' FROM participant`, conversationID, objectids.ApplicationIDFromTestNumber(1).String())
 	return conversationID
@@ -167,10 +167,10 @@ WITH asker AS (
   JOIN p_00000000000000000000000000000001.chat_participant_mapping mapping ON mapping.participant_id = participant.id AND mapping.conversation_id = $1
   WHERE participant.entity_name = 'application'
 ), question AS (
-  INSERT INTO p_00000000000000000000000000000001.chat_message_group (uuid, author_participant_id, conversation_id, created_at)
+  INSERT INTO p_00000000000000000000000000000001.chat_message_group (id, author_participant_id, conversation_id, created_at)
   SELECT gen_random_uuid(), asker.id, $1, now() AT TIME ZONE 'UTC' FROM asker RETURNING id
 )
-INSERT INTO p_00000000000000000000000000000001.chat_message_group (uuid, author_participant_id, conversation_id, reply_to_id, is_streaming, created_at)
+INSERT INTO p_00000000000000000000000000000001.chat_message_group (id, author_participant_id, conversation_id, reply_to_id, is_streaming, created_at)
 SELECT gen_random_uuid(), agent.id, $1, question.id, true, now() AT TIME ZONE 'UTC' FROM agent, question
 RETURNING uuid::text`), h.conversationID).Scan(&responseID); err != nil {
 		h.t.Fatal(err)

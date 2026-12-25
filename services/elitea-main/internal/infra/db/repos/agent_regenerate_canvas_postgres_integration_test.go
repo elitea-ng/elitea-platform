@@ -97,7 +97,7 @@ func TestPostgresRegeneratingACanvasAnswerKeepsTheEditedCanvas(t *testing.T) {
 SELECT count(*)
 FROM p_00000000000000000000000000000001.chat_canvas_versions AS version
 JOIN p_00000000000000000000000000000001.chat_message_items AS item ON item.id = version.canvas_item_id
-WHERE item.uuid = $1::uuid`, canvasUUID).Scan(&versions); err != nil {
+WHERE item.id = $1::uuid`, canvasUUID).Scan(&versions); err != nil {
 		t.Fatal(err)
 	}
 	if versions != 2 {
@@ -111,7 +111,7 @@ SELECT item.item_type, item.order_index, COALESCE(text_item.content, '')
 FROM p_00000000000000000000000000000001.chat_message_items AS item
 LEFT JOIN p_00000000000000000000000000000001.chat_messages_text AS text_item ON text_item.id = item.id
 WHERE item.message_group_id = $1
-ORDER BY item.order_index, item.id`, groupID)
+ORDER BY item.order_index, item.seq`, groupID)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -190,7 +190,7 @@ func commitAnsweredTurnForRegeneration(t *testing.T, pool *pgxpool.Pool, answer 
 SELECT response.id, item.id
 FROM chat_message_group AS response
 JOIN chat_message_items AS item ON item.message_group_id = response.id
-WHERE response.uuid = $1`, mustCurrentPGUUID(t, regenCanvasResponse)).Scan(&groupID, &textItemID); err != nil {
+WHERE response.id = $1`, mustCurrentPGUUID(t, regenCanvasResponse)).Scan(&groupID, &textItemID); err != nil {
 		t.Fatal(err)
 	}
 	if err := tx.Commit(t.Context()); err != nil {
@@ -242,7 +242,7 @@ func beginRegeneration(
 	}); err != nil {
 		t.Fatalf("the reset refused an answer holding a canvas: %v", err)
 	}
-	var groupID int64
+	var groupID objectids.MessageID
 	if err := tx.QueryRow(t.Context(), `SELECT id FROM chat_message_group WHERE uuid = $1`,
 		mustCurrentPGUUID(t, regenCanvasResponse)).Scan(&groupID); err != nil {
 		t.Fatal(err)

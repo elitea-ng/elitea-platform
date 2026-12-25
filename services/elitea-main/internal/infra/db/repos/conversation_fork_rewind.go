@@ -69,19 +69,19 @@ func replayFork(ctx context.Context, q forkQuerier, s string, actorID objectids.
 // the source's transcript order, so the n-th source group of one (created_at,
 // author) pairs with the n-th copy of it. A group added to either side since
 // pairs with nothing and is left out; so is one deleted since.
-func replayedMessageUUIDs(ctx context.Context, q forkQuerier, s string, forkID objectids.ConversationID, groups []int64) (map[string]string, error) {
+func replayedMessageUUIDs(ctx context.Context, q forkQuerier, s string, forkID objectids.ConversationID, groups []objectids.MessageID) (map[string]string, error) {
 	out := map[string]string{}
 	if len(groups) == 0 {
 		return out, nil
 	}
 	rows, err := q.Query(ctx, fmt.Sprintf(`WITH o AS (
-		  SELECT g.uuid, g.created_at, g.author_participant_id AS author,
+		  SELECT g.id, g.created_at, g.author_participant_id AS author,
 		         row_number() OVER (PARTITION BY g.created_at, g.author_participant_id ORDER BY src.ord) AS n
 		  FROM unnest($2::integer[]) WITH ORDINALITY AS src(id, ord)
 		  JOIN %[1]s.chat_message_group g ON g.id = src.id
 		), c AS (
-		  SELECT g.uuid, g.created_at, g.author_participant_id AS author,
-		         row_number() OVER (PARTITION BY g.created_at, g.author_participant_id ORDER BY g.id) AS n
+		  SELECT g.id, g.created_at, g.author_participant_id AS author,
+		         row_number() OVER (PARTITION BY g.created_at, g.author_participant_id ORDER BY g.seq) AS n
 		  FROM %[1]s.chat_message_group g WHERE g.conversation_id = $1
 		)
 		SELECT o.uuid::text, c.uuid::text
@@ -179,7 +179,7 @@ func abandonedTurns(ctx context.Context, tx pgx.Tx, s string, tables map[string]
 	rows, err := tx.Query(ctx, fmt.Sprintf(`SELECT g.reply_to_id IS NULL, %[2]s
 		FROM %[1]s.chat_message_group g %[3]s
 		WHERE g.conversation_id = $1 AND NOT (g.id = ANY($2::integer[])) AND NOT (g.meta ? 'parent_message_id')
-		GROUP BY g.id ORDER BY g.created_at, g.id LIMIT %[4]d`, s, text, join, abandonedTurnsRead),
+		GROUP BY g.id ORDER BY g.created_at, g.seq LIMIT %[4]d`, s, text, join, abandonedTurnsRead),
 		plan.src.id, plan.groups)
 	if err != nil {
 		return nil, fmt.Errorf("conversations: fork: read abandoned turns: %w", err)

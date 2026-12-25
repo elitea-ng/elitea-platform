@@ -79,7 +79,7 @@ func recordContextView(ctx context.Context, tx pgx.Tx, responseMessageID string,
 			body, baseID, depth = delta, &base.id, base.depth+1
 		}
 	}
-	var frameID int64
+	var frameID objectids.ObjectID
 	if err := tx.QueryRow(ctx, `
 INSERT INTO chat_message_context_view_frames
     (conversation_id, reader_participant_id, base_frame_id, depth, body, entry_count)
@@ -92,7 +92,7 @@ RETURNING id`,
 
 	// The frame a regeneration replaces, collected once the answer points
 	// at the new one.
-	var previousFrame *int64
+	var previousFrame *objectids.ObjectID
 	err = tx.QueryRow(ctx, `SELECT frame_id FROM chat_message_context_views WHERE message_group_uuid = $1::uuid FOR UPDATE`,
 		responseMessageID).Scan(&previousFrame)
 	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
@@ -121,7 +121,7 @@ type contextViewBaseFrame struct {
 // (by answer time, this answer's own excluded) moved into a keyframe, so the
 // pre-upgrade row is the base and reads exactly as before. Nil means a
 // keyframe.
-func contextViewBase(ctx context.Context, tx pgx.Tx, conversationID objectids.ConversationID, readerParticipantID int64, responseMessageID string) (*contextViewBaseFrame, error) {
+func contextViewBase(ctx context.Context, tx pgx.Tx, conversationID objectids.ConversationID, readerParticipantID objectids.ParticipantID, responseMessageID string) (*contextViewBaseFrame, error) {
 	var base contextViewBaseFrame
 	err := tx.QueryRow(ctx, `
 SELECT frame.id, frame.depth FROM chat_message_context_view_frames frame
@@ -129,7 +129,7 @@ WHERE frame.conversation_id = $1 AND frame.reader_participant_id = $2
   AND NOT EXISTS (
       SELECT 1 FROM chat_message_context_views own
       WHERE own.message_group_uuid = $3::uuid AND own.frame_id = frame.id)
-ORDER BY frame.id DESC LIMIT 1`, conversationID, readerParticipantID, responseMessageID).Scan(&base.id, &base.depth)
+ORDER BY frame.seq DESC LIMIT 1`, conversationID, readerParticipantID, responseMessageID).Scan(&base.id, &base.depth)
 	if err == nil {
 		return &base, nil
 	}
@@ -140,12 +140,12 @@ ORDER BY frame.id DESC LIMIT 1`, conversationID, readerParticipantID, responseMe
 	err = tx.QueryRow(ctx, `
 SELECT view.message_group_uuid::text
 FROM chat_message_context_views view
-JOIN chat_message_group answer ON answer.uuid = view.message_group_uuid
+JOIN chat_message_group answer ON answer.id = view.message_group_uuid
 WHERE answer.conversation_id = $1
   AND view.reader_participant_id = $2
   AND view.frame_id IS NULL
   AND view.message_group_uuid <> $3::uuid
-ORDER BY answer.created_at DESC, answer.id DESC
+ORDER BY answer.created_at DESC, answer.seq DESC
 LIMIT 1
 FOR UPDATE OF view`, conversationID, readerParticipantID, responseMessageID).Scan(&legacy)
 	if errors.Is(err, pgx.ErrNoRows) {

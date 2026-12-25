@@ -41,7 +41,7 @@ type storedLink struct {
 	projectID    string
 	conversation objectids.ConversationID
 	scope        string
-	groupIDs     []int64
+	groupIDs     []objectids.MessageID
 	passwordHash []byte
 	passwordSalt []byte
 	expiresAt    *time.Time
@@ -77,7 +77,7 @@ func (f *fakeStore) ListByConversation(context.Context, string, objectids.Conver
 	return out, nil
 }
 
-func (f *fakeStore) Revoke(_ context.Context, projectID string, conversationID objectids.ConversationID, linkID int64) error {
+func (f *fakeStore) Revoke(_ context.Context, projectID string, conversationID objectids.ConversationID, linkID objectids.ObjectID) error {
 	for _, l := range f.links {
 		if l.id == linkID && l.projectID == projectID && l.conversation == conversationID && !l.revoked {
 			l.revoked = true
@@ -117,7 +117,7 @@ type fakeTranscript struct {
 	sawProject string
 }
 
-func (f *fakeTranscript) SharedTranscript(_ context.Context, projectID string, _ objectids.ConversationID, groupIDs []int64) (string, []sharedchat.SharedMessage, error) {
+func (f *fakeTranscript) SharedTranscript(_ context.Context, projectID string, _ objectids.ConversationID, groupIDs []objectids.MessageID) (string, []sharedchat.SharedMessage, error) {
 	f.sawGroups = groupIDs
 	f.sawProject = projectID
 	return f.name, f.messages, nil

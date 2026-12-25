@@ -83,21 +83,21 @@ func closeWaitsOfDeletedGroups(ctx context.Context, transaction pgx.Tx, projectI
 		return nil
 	}
 	rows, err := transaction.Query(ctx, fmt.Sprintf(`
-SELECT answer.uuid::text, COALESCE((
+SELECT answer.id::text, COALESCE((
          SELECT claim.claim_id
          FROM elitea_runtime.agent_execution_jobs AS binding
          JOIN elitea_runtime.execution_claims AS claim
            ON claim.execution_id = binding.execution_id AND claim.generation = binding.generation
-         WHERE binding.client_message_id = answer.uuid::text
+         WHERE binding.client_message_id = answer.id::text
          ORDER BY claim.claimed_at DESC, claim.claim_id DESC
          LIMIT 1), '')
 FROM %s.chat_message_group AS answer
 WHERE answer.%s = ANY($1)
   AND (EXISTS (SELECT 1 FROM elitea_runtime.execution_interrupt_responses AS ledger
-               WHERE ledger.root_response_id = answer.uuid AND ledger.project_id = $2)
+               WHERE ledger.root_response_id = answer.id AND ledger.project_id = $2)
     OR EXISTS (SELECT 1 FROM elitea_runtime.approval_ledger AS pause
-               WHERE pause.response_message_id = answer.uuid::text AND pause.project_id = $2))
-ORDER BY answer.id DESC`, schema(projectID), pgx.Identifier{groupColumn}.Sanitize()), ids, project)
+               WHERE pause.response_message_id = answer.id::text AND pause.project_id = $2))
+ORDER BY answer.seq DESC`, schema(projectID), pgx.Identifier{groupColumn}.Sanitize()), ids, project)
 	if err != nil {
 		return fmt.Errorf("conversations: open waits of deleted answers: %w", err)
 	}
@@ -152,7 +152,7 @@ WITH live AS MATERIALIZED (
   FROM %s.chat_message_group AS message_group
   JOIN elitea_runtime.agent_execution_jobs AS agent
     ON agent.execution_id = message_group.task_id
-   AND agent.client_message_id = message_group.uuid::text
+   AND agent.client_message_id = message_group.id::text
    AND agent.client_execution_generation = message_group.meta ->> 'execution_generation'
   JOIN elitea_runtime.execution_jobs AS job
     ON job.execution_id = agent.execution_id AND job.generation = agent.generation
@@ -211,11 +211,11 @@ func responseGone(ctx context.Context, tx sqlExecutor, projectID objectids.Proje
 SELECT CASE
   WHEN NOT EXISTS (
     SELECT 1 FROM %[1]s.chat_message_group AS message_group
-    WHERE message_group.uuid::text = agent.client_message_id) THEN 'deleted'
+    WHERE message_group.id::text = agent.client_message_id) THEN 'deleted'
   WHEN EXISTS (
     SELECT 1 FROM %[1]s.chat_message_group AS message_group
     JOIN %[1]s.chat_conversations AS conversation ON conversation.id = message_group.conversation_id
-    WHERE message_group.uuid::text = agent.client_message_id
+    WHERE message_group.id::text = agent.client_message_id
       AND conversation.id::text = agent.client_stream_id
       AND (message_group.task_id IS DISTINCT FROM agent.execution_id
         OR message_group.meta->>'execution_generation' IS DISTINCT FROM agent.client_execution_generation)

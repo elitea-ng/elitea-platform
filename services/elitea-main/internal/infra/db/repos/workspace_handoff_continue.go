@@ -298,7 +298,7 @@ LEFT JOIN LATERAL (
     ORDER BY turn.started_at DESC LIMIT 1
 ) AS last_turn ON TRUE
 WHERE conversation.id = $1::uuid
-ORDER BY participant.id`, schema), conversationUUID, projectID)
+ORDER BY participant.seq`, schema), conversationUUID, projectID)
 	if err != nil {
 		return handoffcontinue.ThreadTarget{}, fmt.Errorf("workspace handoff: read the thread's participants: %w", err)
 	}
@@ -438,7 +438,7 @@ func (r *WorkspaceHandoffsRepository) LastCloudRun(
 	)
 	err = r.pool.QueryRow(ctx, fmt.Sprintf(`
 WITH answers AS MATERIALIZED (
-    SELECT g.uuid::text AS message_id, g.meta
+    SELECT g.id::text AS message_id, g.meta
     FROM %[1]s.chat_message_group AS g
     JOIN %[1]s.chat_conversations AS c ON c.id = g.conversation_id
     WHERE c.id = $1::uuid

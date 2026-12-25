@@ -102,7 +102,7 @@ LIMIT 1`, conversationID, message.AuthorUserID).Scan(&authorID)
 SELECT g.author_participant_id, g.conversation_id,
        g.sent_to_id IS NOT NULL OR EXISTS (SELECT 1 FROM chat_message_group AS reply WHERE reply.reply_to_id = g.id)
 FROM chat_message_group AS g
-WHERE g.uuid = $1::uuid`, questionID).Scan(&existingAuthor, &existingConversation, &startedTurn)
+WHERE g.id = $1::uuid`, questionID).Scan(&existingAuthor, &existingConversation, &startedTurn)
 	switch {
 	case err == nil:
 		if existingAuthor != authorID || existingConversation != conversationID || startedTurn {
@@ -116,18 +116,18 @@ WHERE g.uuid = $1::uuid`, questionID).Scan(&existingAuthor, &existingConversatio
 	case !errors.Is(err, pgx.ErrNoRows):
 		return false, fmt.Errorf("read human message replay: %w", err)
 	}
-	var groupID int32
+	var groupID objectids.MessageID
 	if err := tx.QueryRow(ctx, `
-INSERT INTO chat_message_group (uuid, author_participant_id, conversation_id, meta, is_streaming, created_at,
+INSERT INTO chat_message_group (id, author_participant_id, conversation_id, meta, is_streaming, created_at,
                                 addressed_to, visibility, cause)
 VALUES ($1::uuid, $2, $3, $4::jsonb, FALSE, clock_timestamp() AT TIME ZONE 'UTC',
         '{}'::integer[], 'all', 'human_message')
 RETURNING id`, questionID, authorID, conversationID, string(message.Meta)).Scan(&groupID); err != nil {
 		return false, fmt.Errorf("insert human message: %w", err)
 	}
-	var textItemID int32
+	var textItemID objectids.ObjectID
 	if err := tx.QueryRow(ctx, `
-INSERT INTO chat_message_items (uuid, item_type, order_index, meta, message_group_id, created_at)
+INSERT INTO chat_message_items (id, item_type, order_index, meta, message_group_id, created_at)
 VALUES ($1::uuid, 'text_message', 0, '{}'::jsonb, $2, now() AT TIME ZONE 'UTC')
 RETURNING id`, itemID, groupID).Scan(&textItemID); err != nil {
 		return false, fmt.Errorf("insert human message item: %w", err)

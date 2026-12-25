@@ -44,7 +44,7 @@ WHERE participant.entity_name = 'application'`), h.conversationID).Scan(&f.agent
 	for index, name := range []string{"Bo", "Cy"} {
 		if err := h.pool.QueryRow(t.Context(), tq(`
 WITH participant AS (
-  INSERT INTO p_00000000000000000000000000000001.chat_participants (uuid, entity_name, entity_meta, meta)
+  INSERT INTO p_00000000000000000000000000000001.chat_participants (id, entity_name, entity_meta, meta)
   VALUES (gen_random_uuid(), 'application', '{"id": 2}'::jsonb, json_build_object('name', $2::text)) RETURNING id),
 mapped AS (
   INSERT INTO p_00000000000000000000000000000001.chat_participant_mapping (conversation_id, participant_id, created_at)
@@ -72,7 +72,7 @@ func (f *floorHarness) admitExchange(questionID string, first int64, queued ...i
 
 // runOf binds a harness response's execution to the conversation as the
 // participant's turn of questionID.
-func (f *floorHarness) runOf(participant int64, questionID string) string {
+func (f *floorHarness) runOf(participant objectids.ParticipantID, questionID string) string {
 	f.t.Helper()
 	responseID := f.newResponse()
 	executionID := f.executions[responseID]

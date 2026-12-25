@@ -505,14 +505,14 @@ func seedRoster(t *testing.T, pool *pgxpool.Pool, app int64, lead bool) (objecti
 	ctx := context.Background()
 	var (
 		conversation objectids.ConversationID
-		participant  int64
+		participant  objectids.ParticipantID
 	)
 	wfExec(t, pool, `SELECT setval(pg_get_serial_sequence('p_00000000000040008000000000000001.chat_participants', 'id'), GREATEST(1000, (SELECT max(id) FROM p_00000000000040008000000000000001.chat_participants)))`)
 	if err := pool.QueryRow(ctx, `INSERT INTO p_00000000000040008000000000000001.chat_conversations (name, author_id, created_at) VALUES ('team', '00000000-0000-0000-0000-000000000004', now() AT TIME ZONE 'UTC') RETURNING id`).Scan(&conversation); err != nil {
 		t.Fatal(err)
 	}
 	if err := pool.QueryRow(ctx, `
-INSERT INTO p_00000000000040008000000000000001.chat_participants (uuid, entity_name, entity_meta) VALUES (gen_random_uuid(), 'application', jsonb_build_object('id', $1::uuid::text, 'project_id', '00000000-0000-4000-8000-000000000001'))
+INSERT INTO p_00000000000040008000000000000001.chat_participants (id, entity_name, entity_meta) VALUES (gen_random_uuid(), 'application', jsonb_build_object('id', $1::uuid::text, 'project_id', '00000000-0000-4000-8000-000000000001'))
 RETURNING id`, wfApp(app)).Scan(&participant); err != nil {
 		t.Fatal(err)
 	}

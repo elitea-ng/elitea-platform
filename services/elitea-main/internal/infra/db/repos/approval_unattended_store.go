@@ -143,7 +143,7 @@ WHERE execution_id = $1 AND state = 'QUEUED'`, target.ExecutionID, failureCode);
 // pausedResponse is a locked response row and whether it still holds the
 // root pause of one execution.
 type pausedResponse struct {
-	groupID int64
+	groupID objectids.MessageID
 	pending bool
 }
 
@@ -172,7 +172,7 @@ FROM chat_message_group WHERE uuid = $1::uuid FOR UPDATE`, responseMessageID, ex
 // (outcome), and the response becomes the typed error code. A pause that
 // was answered meanwhile is left as it is.
 func endRootPauseForApproval(ctx context.Context, tx sqlExecutor, pause pausedResponse, responseMessageID, outcome, code string) error {
-	if pause.groupID == 0 || !pause.pending {
+	if pause.groupID.IsZero() || !pause.pending {
 		return nil
 	}
 	if err := closeApprovalPausesOn(ctx, tx, responseMessageID, approvalPathRoot, outcome, objectids.UserID{}, code); err != nil {
@@ -330,7 +330,7 @@ WHERE execution_id = $1 ORDER BY claimed_at DESC, claim_id DESC LIMIT 1`, execut
 	if err := cancelRunForApproval(ctx, tx, executionID, 0, ApprovalTimedOutCode); err != nil {
 		return err
 	}
-	if pause.groupID == 0 {
+	if pause.groupID.IsZero() {
 		return nil
 	}
 	_, err = tx.Exec(ctx, `

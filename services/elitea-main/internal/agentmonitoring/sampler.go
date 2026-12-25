@@ -35,9 +35,9 @@ type Counts struct {
 type candidate struct {
 	conversationID   objectids.ConversationID
 	conversationUUID string
-	questionGroupID  int64
+	questionGroupID  objectids.MessageID
 	questionUUID     string
-	responseGroupID  int64
+	responseGroupID  objectids.MessageID
 	responseUUID     string
 	createdAt        time.Time
 	userKey          objectids.UserID

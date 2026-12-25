@@ -37,7 +37,7 @@ import (
 // Target is the thread a send continues and the participant that answers.
 type Target struct {
 	ConversationUUID string
-	ParticipantID    int64
+	ParticipantID    objectids.ParticipantID
 	// Agent: the participant is an agent (application); else the model
 	// (dummy) participant.
 	Agent bool

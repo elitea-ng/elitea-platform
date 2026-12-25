@@ -131,7 +131,7 @@ JOIN elitea_runtime.agent_execution_jobs binding
 JOIN elitea_runtime.input_bundle_entries entry
   ON entry.input_bundle_id = job.input_bundle_id AND entry.entry_id = binding.request_entry_id
  AND entry.semantic_role = 'agent.execution_request'
-JOIN chat_message_group response ON response.uuid::text = binding.client_message_id
+JOIN chat_message_group response ON response.id::text = binding.client_message_id
 JOIN chat_conversations conversation
   ON conversation.id = response.conversation_id AND conversation.id::text = binding.client_stream_id
 WHERE job.execution_id = $1 AND job.generation = $2
@@ -214,7 +214,7 @@ func (r *ExecutionInterruptRepository) FailFanoutWake(ctx context.Context, turn 
 	err := r.projects.WithinProjectTx(ctx, turn.ProjectID, interruptWriteTx, func(tx sqlExecutor) error {
 		notice = resolvedNotice{}
 		// The ledger's lock order: the response row, then its interrupt row.
-		var groupID int64
+		var groupID objectids.MessageID
 		err := tx.QueryRow(ctx, `SELECT id FROM chat_message_group WHERE uuid = $1::uuid FOR UPDATE`,
 			turn.ResponseMessageID).Scan(&groupID)
 		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
@@ -250,7 +250,7 @@ WHERE execution_id = $1 AND generation = $2 ORDER BY claimed_at DESC, claim_id D
 			domain.StateCancelled, domain.Closer{ClaimID: claimID}); err != nil {
 			return err
 		}
-		if groupID == 0 {
+		if groupID.IsZero() {
 			return nil
 		}
 		code := fanoutWakeFailedCodePrefix + failureCode
@@ -322,12 +322,12 @@ func admitCurrentFanoutWake(ctx context.Context, tx sqlExecutor, executionID str
 }
 
 func admitCurrentFanoutWakeRows(ctx context.Context, tx sqlExecutor, executionID string, turn agentexecutionapp.CurrentFanoutWakeTurn) (resolvedNotice, error) {
-	var responseGroupID int64
+	var responseGroupID objectids.MessageID
 	err := tx.QueryRow(ctx, `
 SELECT response.id
 FROM chat_message_group response
 JOIN chat_conversations conversation ON conversation.id = response.conversation_id
-WHERE response.uuid = $1::uuid AND conversation.id = $2::uuid
+WHERE response.id = $1::uuid AND conversation.id = $2::uuid
 FOR UPDATE OF response`, turn.ResponseMessageID, turn.ConversationUUID).Scan(&responseGroupID)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return resolvedNotice{}, agentexecutionapp.ErrFanoutWakeTargetGone
@@ -444,13 +444,13 @@ func supersedeEarlierTurnInterrupts(ctx context.Context, tx sqlExecutor, project
 		// Driven by the open-card index (project_id, conversation_id), so a
 		// long conversation costs only its open cards.
 		rows, err := tx.Query(ctx, `
-SELECT response.uuid::text
+SELECT response.id::text
 FROM chat_message_group response
-WHERE response.conversation_id = $1 AND response.uuid <> $2::uuid
-  AND response.uuid IN (
+WHERE response.conversation_id = $1 AND response.id <> $2::uuid
+  AND response.id IN (
     SELECT card.root_response_id FROM elitea_runtime.execution_interrupts card
     WHERE card.project_id = $3 AND card.conversation_id = $1 AND card.state IN ('PENDING', 'DECIDED'))
-ORDER BY response.id DESC
+ORDER BY response.seq DESC
 LIMIT $4
 FOR UPDATE OF response SKIP LOCKED`, conversationID, newResponseID, projectID, newTurnSupersedeBatch)
 		if err != nil {

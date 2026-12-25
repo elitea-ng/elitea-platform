@@ -54,7 +54,7 @@ type DurableEvent struct {
 type EventParticipant struct {
 	ID int64
 	// AddressedTo is the answer's addressees; empty is everyone.
-	AddressedTo []int64
+	AddressedTo []objectids.ParticipantID
 }
 
 type EventRepository interface {

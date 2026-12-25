@@ -73,7 +73,7 @@ JOIN %s.chat_participants p ON p.id = mg.author_participant_id
 JOIN %s.chat_message_items mi ON mi.message_group_id = mg.id
 JOIN %s.chat_messages_text mt ON mt.id = mi.id
 WHERE c.meta->>'wiki_chat_key' = $1
-ORDER BY mg.id`,
+ORDER BY mg.seq`,
 		wikiSchema, wikiSchema, wikiSchema,
 		wikiSchema, wikiSchema), chatKey)
 	if err != nil {

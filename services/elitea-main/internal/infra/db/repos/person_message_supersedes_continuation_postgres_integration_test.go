@@ -41,7 +41,7 @@ VALUES ($1, $2, $3, 'step_limit')`, f.execution, root, index)
 func (f *turnFixture) writes(text string) {
 	f.t.Helper()
 	var item int64
-	f.scan(&item, `INSERT INTO p_00000000000000000000000000000001.chat_message_items (uuid, item_type, order_index, meta, message_group_id, created_at)
+	f.scan(&item, `INSERT INTO p_00000000000000000000000000000001.chat_message_items (id, item_type, order_index, meta, message_group_id, created_at)
 SELECT gen_random_uuid(), 'text_message', 0, '{}'::jsonb, id, now() AT TIME ZONE 'UTC'
 FROM p_00000000000000000000000000000001.chat_message_group WHERE uuid = $1::uuid RETURNING id`, f.response)
 	f.exec(`INSERT INTO p_00000000000000000000000000000001.chat_messages_text (id, content) VALUES ($1, $2)`, item, text)

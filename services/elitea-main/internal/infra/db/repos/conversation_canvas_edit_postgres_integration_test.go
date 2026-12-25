@@ -147,7 +147,7 @@ func TestUpdateCanvasStoresTheEditedText(t *testing.T) {
 	if err := pool.QueryRow(ctx, `
 SELECT count(*) FROM p_00000000000000000000000000000001.chat_canvas_versions v
 JOIN p_00000000000000000000000000000001.chat_message_items mi ON mi.id = v.canvas_item_id
-WHERE mi.uuid::text = $1`, canvasUUID).Scan(&versions); err != nil {
+WHERE mi.id::text = $1`, canvasUUID).Scan(&versions); err != nil {
 		t.Fatalf("count the canvas versions: %v", err)
 	}
 	if versions != 2 {
@@ -206,7 +206,7 @@ func TestUpdateCanvasRefusesAnUnknownCanvas(t *testing.T) {
 	}
 }
 
-func conversationIDString(t *testing.T, pool *pgxpool.Pool, groupID int) string {
+func conversationIDString(t *testing.T, pool *pgxpool.Pool, groupID objectids.MessageID) string {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()

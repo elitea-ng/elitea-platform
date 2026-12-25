@@ -45,7 +45,7 @@ func (r *ConversationsRepo) ResolveCanvas(ctx context.Context, projectID, canvas
 	var arg any
 	if rowID, convErr := strconv.ParseInt(canvasID, 10, 64); convErr == nil {
 		query = fmt.Sprintf(`
-			SELECT mi.uuid::text, mg.uuid::text
+			SELECT mi.id::text, mg.id::text
 			FROM %s.chat_message_items mi
 			JOIN %s.chat_message_group mg ON mg.id = mi.message_group_id
 			JOIN %s.chat_messages_canvas mc ON mc.id = mi.id
@@ -56,11 +56,11 @@ func (r *ConversationsRepo) ResolveCanvas(ctx context.Context, projectID, canvas
 			return "", "", apierr.NotFound("canvas not found")
 		}
 		query = fmt.Sprintf(`
-			SELECT mi.uuid::text, mg.uuid::text
+			SELECT mi.id::text, mg.id::text
 			FROM %s.chat_message_items mi
 			JOIN %s.chat_message_group mg ON mg.id = mi.message_group_id
 			JOIN %s.chat_messages_canvas mc ON mc.id = mi.id
-			WHERE mi.uuid = $1::uuid AND mi.item_type = 'canvas_message'`, s, s, s)
+			WHERE mi.id = $1::uuid AND mi.item_type = 'canvas_message'`, s, s, s)
 		arg = canvasID
 	}
 

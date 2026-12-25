@@ -23,7 +23,7 @@ const (
 
 type chatTraceStepQuery struct {
 	ConversationID objectids.ConversationID
-	MessageGroupID *int64
+	MessageGroupID *objectids.MessageID
 	Kind           string
 	Limit          int
 	Offset         int
@@ -89,7 +89,7 @@ SELECT %s
 FROM %s.chat_message_trace_step AS trace
 JOIN %s.chat_message_group AS mg ON mg.id = trace.message_group_id
 WHERE %s
-ORDER BY trace.started_at ASC NULLS LAST, trace.id ASC
+ORDER BY trace.started_at ASC NULLS LAST, trace.seq ASC
 LIMIT $%d OFFSET $%d`, selectCols, schema, schema, where, limitIdx, offsetIdx)
 
 	pgRows, err := r.pool.Query(ctx, stmt, args...)
@@ -102,7 +102,7 @@ LIMIT $%d OFFSET $%d`, selectCols, schema, schema, where, limitIdx, offsetIdx)
 	for pgRows.Next() {
 		var (
 			id                int64
-			messageGroupID    int64
+			messageGroupID    objectids.MessageID
 			kind              string
 			toolName          *string
 			parentAgentName   *string

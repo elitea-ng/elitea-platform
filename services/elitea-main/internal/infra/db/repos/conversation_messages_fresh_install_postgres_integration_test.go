@@ -3,6 +3,7 @@ package repos
 import (
 	"context"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"strings"
 	"testing"
 	"time"
@@ -91,9 +92,9 @@ RETURNING id::text, id::text`).Scan(&conversationID, &conversationUUID); err != 
 		t.Fatalf("insert conversation: %v", err)
 	}
 
-	var participantID int
+	var participantID objectids.ParticipantID
 	if err := pool.QueryRow(ctx, `
-INSERT INTO p_00000000000000000000000000000001.chat_participants (uuid, entity_name, entity_meta)
+INSERT INTO p_00000000000000000000000000000001.chat_participants (id, entity_name, entity_meta)
 VALUES (gen_random_uuid(), 'user', '{"id": "00000000-0000-0000-0000-000000000001"}'::jsonb)
 RETURNING id`).Scan(&participantID); err != nil {
 		t.Fatalf("insert participant: %v", err)
@@ -104,19 +105,19 @@ VALUES ($1, $2, now() AT TIME ZONE 'UTC')`, conversationID, participantID); err 
 		t.Fatalf("map participant into conversation: %v", err)
 	}
 
-	var groupID int
+	var groupID objectids.MessageID
 	if err := pool.QueryRow(ctx, `
 INSERT INTO p_00000000000000000000000000000001.chat_message_group
-    (uuid, author_participant_id, conversation_id, sent_to_id, reply_to_id, meta, is_streaming, created_at)
+    (id, author_participant_id, conversation_id, sent_to_id, reply_to_id, meta, is_streaming, created_at)
 VALUES (gen_random_uuid(), $1, $2, NULL, NULL, '{}'::jsonb, false, now() AT TIME ZONE 'UTC')
 RETURNING id`, participantID, conversationID).Scan(&groupID); err != nil {
 		t.Fatalf("insert message group: %v", err)
 	}
 
-	var itemID int
+	var itemID objectids.ObjectID
 	if err := pool.QueryRow(ctx, `
 INSERT INTO p_00000000000000000000000000000001.chat_message_items
-    (uuid, item_type, order_index, meta, message_group_id, created_at)
+    (id, item_type, order_index, meta, message_group_id, created_at)
 VALUES (gen_random_uuid(), 'text_message', 0, '{}'::jsonb, $1, now() AT TIME ZONE 'UTC')
 RETURNING id`, groupID).Scan(&itemID); err != nil {
 		t.Fatalf("insert message item: %v", err)

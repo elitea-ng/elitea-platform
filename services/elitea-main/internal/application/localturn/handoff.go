@@ -58,7 +58,7 @@ type HandRequest struct {
 	ActorUserID    objectids.UserID
 	Credential     Credential
 	ExecutionID    string
-	ParticipantIDs []int64
+	ParticipantIDs []objectids.ParticipantID
 	Message        string
 	// Consults are the consult pairs the message ran so far on the host.
 	Consults []turntaking.Turn
@@ -66,7 +66,7 @@ type HandRequest struct {
 
 // HandedAgent is one agent the floor was handed to.
 type HandedAgent struct {
-	ParticipantID int64
+	ParticipantID objectids.ParticipantID
 	Name          string
 	HandID        string
 }
@@ -216,12 +216,12 @@ func validHand(request HandRequest) bool {
 		return false
 	}
 	for _, id := range request.ParticipantIDs {
-		if id <= 0 || id > 2147483647 {
+		if id.IsZero() {
 			return false
 		}
 	}
 	for _, consult := range request.Consults {
-		if consult.From <= 0 || consult.From > 2147483647 || consult.To <= 0 || consult.To > 2147483647 ||
+		if consult.From.IsZero() || consult.To.IsZero() ||
 			consult.From == consult.To {
 			return false
 		}
@@ -248,7 +248,7 @@ func validSkip(projectID objectids.ProjectID, actorUserID objectids.UserID, ques
 // HandOffStarted is the start's answer about a handed turn.
 type HandOffStarted struct {
 	HandID            string
-	FromParticipantID int64
+	FromParticipantID objectids.ParticipantID
 	FromName          string
 	Message           string
 	// UserInput is the model-facing input of the turn: Message framed as
@@ -260,7 +260,7 @@ type HandOffStarted struct {
 // HandOff is the queued hand-off a handed turn's start admitted.
 type HandOff struct {
 	HandID            string
-	FromParticipantID int64
+	FromParticipantID objectids.ParticipantID
 	FromName          string
 	Message           string
 }

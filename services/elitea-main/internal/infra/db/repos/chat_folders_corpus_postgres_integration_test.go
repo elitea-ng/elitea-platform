@@ -54,6 +54,7 @@ package repos
 import (
 	"context"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"strconv"
 	"testing"
@@ -254,9 +255,9 @@ SELECT count(*) FROM p_00000000000000000000000000000001.chat_selected_conversati
 			t.Fatalf("create conversation: %v", err)
 		}
 
-		var participantID int64
+		var participantID objectids.ParticipantID
 		if err := pool.QueryRow(ctx, `
-INSERT INTO p_00000000000000000000000000000001.chat_participants (uuid, entity_name, entity_meta, meta)
+INSERT INTO p_00000000000000000000000000000001.chat_participants (id, entity_name, entity_meta, meta)
 VALUES (gen_random_uuid(), 'attachment-store', '{}'::jsonb, '{}'::json)
 RETURNING id`).Scan(&participantID); err != nil {
 			t.Fatalf("create participant: %v", err)

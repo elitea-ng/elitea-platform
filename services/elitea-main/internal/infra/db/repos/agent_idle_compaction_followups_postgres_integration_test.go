@@ -199,7 +199,7 @@ func TestIdleCompactionBackstopRetiresTerminalRunsOncePerMinute(t *testing.T) {
 	h := newIdleHarness(t)
 	clock := time.Now()
 	h.idle.now = func() time.Time { return clock }
-	admit := func(participant int64) (string, string) {
+	admit := func(participant objectids.ParticipantID) (string, string) {
 		t.Helper()
 		source := h.settledAnswer(h.newResponse(), participant)
 		require.True(t, h.arm(source))

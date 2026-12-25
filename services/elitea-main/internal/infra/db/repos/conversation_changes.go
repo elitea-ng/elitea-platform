@@ -3,6 +3,7 @@ package repos
 import (
 	"context"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"time"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/conversations"
@@ -88,7 +89,7 @@ func (r *ConversationsRepo) ListMessageChanges(ctx context.Context, projectID, c
 		}
 		// group_id keeps the number of the group (a message keeps its number); a
 		// tombstone made before migration 0273 of a switched database has none.
-		var groupID int64
+		var groupID objectids.MessageID
 		if group != nil {
 			groupID = *group
 		}

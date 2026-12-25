@@ -16,9 +16,10 @@ import (
 // of them is converted through the table of the object itself: the row whose
 // number it holds has the GUID.
 //
-//   - Before the table of the object is converted, the row has the number in id
-//     and the GUID in uuid.
-//   - After it, the row has the GUID in id and the number in seq (KeepSeq).
+//   - The step "map" sees that seq holds the number of every row (KeepSeq) and
+//     has its index. The primary key is dropped later, the index of seq is not.
+//   - Before the table of the object is converted, the row has the GUID in uuid.
+//   - After it, the row has the GUID in id.
 //
 // So the tables of a project may be converted in any order. A column that refers
 // to its own table (the message that a message answers) cannot read that table
@@ -111,7 +112,7 @@ func prepareLookups(ctx context.Context, tx pgx.Tx, t *Table, sc sqlCtx) ([]stri
 		if err != nil {
 			return nil, err
 		}
-		body := fmt.Sprintf(`SELECT %s FROM %s WHERE id = $1`, guid, source)
+		body := fmt.Sprintf(`SELECT %s FROM %s WHERE seq = $1`, guid, source)
 		if converted {
 			body = fmt.Sprintf(`SELECT id FROM %s WHERE seq = $1`, source)
 		}
@@ -123,7 +124,7 @@ func prepareLookups(ctx context.Context, tx pgx.Tx, t *Table, sc sqlCtx) ([]stri
 			}
 			for _, statement := range []string{
 				`DROP TABLE IF EXISTS ` + pairs,
-				fmt.Sprintf(`CREATE UNLOGGED TABLE %s AS SELECT o.id::bigint AS old_id, o.%s AS guid FROM %s AS o WHERE o.id IN (SELECT old_id FROM (%s) AS r)`,
+				fmt.Sprintf(`CREATE UNLOGGED TABLE %s AS SELECT o.seq AS old_id, o.%s AS guid FROM %s AS o WHERE o.seq IN (SELECT old_id FROM (%s) AS r)`,
 					pairs, guid, source, strings.Join(refers, " UNION ")),
 				`ALTER TABLE ` + pairs + ` ADD PRIMARY KEY (old_id)`,
 				`ANALYZE ` + pairs,
@@ -143,6 +144,23 @@ func prepareLookups(ctx context.Context, tx pgx.Tx, t *Table, sc sqlCtx) ([]stri
 	return drop, nil
 }
 
+// numberRows makes seq the number of every row of a kind that is not in the map,
+// with an index, before anything looks a row up by it.
+func numberRows(ctx context.Context, tx pgx.Tx, k KindSpec, schema string) error {
+	qualified := pgx.Identifier{schema, k.Table}.Sanitize()
+	if exists, err := tableExists(ctx, tx, qualified); err != nil || !exists {
+		return err
+	}
+	if converted, err := idIsGUID(ctx, tx, qualified); err != nil || converted {
+		return err
+	}
+	if err := keepSeq(ctx, tx, qualified, "id"); err != nil {
+		return err
+	}
+	_, err := tx.Exec(ctx, fmt.Sprintf(`CREATE UNIQUE INDEX IF NOT EXISTS %s ON %s (seq)`, pgx.Identifier{k.Table + "_seq_key"}.Sanitize(), qualified))
+	return err
+}
+
 // idIsGUID says that the id column of a table is a uuid already.
 func idIsGUID(ctx context.Context, tx pgx.Tx, qualified string) (bool, error) {
 	var converted bool
@@ -159,15 +177,15 @@ LANGUAGE plpgsql STABLE AS $lookup$
 DECLARE
     rel  regclass := to_regclass(format('%I.%I', 'p_' || project, tbl));
     guid uuid;
+    col  text := guid_column;
 BEGIN
     IF rel IS NULL OR old IS NULL THEN
         RETURN NULL;
     END IF;
     IF (SELECT atttypid = 'uuid'::regtype FROM pg_attribute WHERE attrelid = rel AND attname = 'id' AND NOT attisdropped) THEN
-        EXECUTE format('SELECT id FROM %s WHERE seq = $1', rel) INTO guid USING old;
-    ELSE
-        EXECUTE format('SELECT %I FROM %s WHERE id = $1', guid_column, rel) INTO guid USING old;
+        col := 'id';
     END IF;
+    EXECUTE format('SELECT %I FROM %s WHERE seq = $1', col, rel) INTO guid USING old;
     RETURN guid;
 END
 $lookup$;

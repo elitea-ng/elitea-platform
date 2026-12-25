@@ -37,14 +37,14 @@ const (
 
 // RuntimeHandFloorRequest is the hand_floor tool's body.
 type RuntimeHandFloorRequest struct {
-	ParticipantIDs []int64 `json:"participant_ids"`
-	Message        string  `json:"message"`
+	ParticipantIDs []objectids.ParticipantID `json:"participant_ids"`
+	Message        string                    `json:"message"`
 }
 
 // RuntimeHandFloorTarget is one agent handed the floor.
 type RuntimeHandFloorTarget struct {
-	ParticipantID int64  `json:"participant_id"`
-	Name          string `json:"name"`
+	ParticipantID objectids.ParticipantID `json:"participant_id"`
+	Name          string                  `json:"name"`
 }
 
 // RuntimeHandFloorResult is the hand_floor response. Its fields are the
@@ -65,7 +65,7 @@ type HandFloorRun struct {
 	ExecutionID      string
 	ConversationUUID string
 	// ParticipantID is the calling agent.
-	ParticipantID int64
+	ParticipantID objectids.ParticipantID
 }
 
 // FloorExchangeView is the locked exchange of the calling run.
@@ -160,7 +160,7 @@ func (service *RuntimeHandFloorService) Hand(ctx context.Context, claim ContentC
 // the desktop's handLocalFloor answers too (ADR-0061 decision 3c); the floor's
 // return, and the refusal of a hand-off that has none, are the cloud's own.
 func DecideHandFloor(
-	view FloorExchangeView, from int64, targets []int64, message string,
+	view FloorExchangeView, from int64, targets []objectids.ParticipantID, message string,
 ) (RuntimeHandFloorResult, FloorHandWrite) {
 	agents := make([]turntaking.Agent, 0, len(view.Agents))
 	names := make(map[int64]string, len(view.Agents))

@@ -360,7 +360,7 @@ SELECT COALESCE(meta -> 'output_limit_reached' = 'true'::jsonb, FALSE),
        EXISTS (
            SELECT 1 FROM elitea_runtime.execution_interrupt_wakes AS wake
            WHERE wake.wake_execution_id = response.task_id
-             AND wake.root_response_id = response.uuid
+             AND wake.root_response_id = response.id
              AND wake.parked_execution_id = $2)
 FROM %s.chat_message_group AS response
 WHERE uuid = $1::uuid`, responsepause.SQL(responsepause.Unqualified), schema), messageID, executionID).Scan(

@@ -46,7 +46,7 @@ type scriptedReply struct {
 
 type floorChatRun struct {
 	executionID, responseID string
-	participant             int64
+	participant             objectids.ParticipantID
 	request                 agentexecutionapp.CurrentApplicationStartRequest
 }
 
@@ -139,7 +139,7 @@ func (c *floorChat) StartCurrentApplication(ctx context.Context, request agentex
 			question = request.FloorTurn.ReplyToQuestionID
 		} else if _, err := tx.Exec(ctx, `
 WITH g AS (
-  INSERT INTO p_00000000000000000000000000000001.chat_message_group (uuid, author_participant_id, conversation_id, sent_to_id, visibility, cause, meta, created_at)
+  INSERT INTO p_00000000000000000000000000000001.chat_message_group (id, author_participant_id, conversation_id, sent_to_id, visibility, cause, meta, created_at)
   VALUES ($1::uuid, CASE WHEN $2::bigint > 0 THEN $2::integer ELSE (
     SELECT p.id FROM p_00000000000000000000000000000001.chat_participants p JOIN p_00000000000000000000000000000001.chat_participant_mapping m ON m.participant_id = p.id
     WHERE m.conversation_id = $3 AND p.entity_name = 'user' AND p.entity_meta ->> 'id' = '00000000-0000-0000-0000-000000000008') END,
@@ -148,7 +148,7 @@ SELECT id FROM g`, question, c.ids[author], c.conversationID, request.TargetPart
 			return err
 		}
 		if _, err := tx.Exec(ctx, `
-INSERT INTO p_00000000000000000000000000000001.chat_message_group (uuid, author_participant_id, conversation_id, reply_to_id, visibility, cause, meta, is_streaming, task_id, created_at)
+INSERT INTO p_00000000000000000000000000000001.chat_message_group (id, author_participant_id, conversation_id, reply_to_id, visibility, cause, meta, is_streaming, task_id, created_at)
 SELECT $1::uuid, $2, $3, (SELECT id FROM p_00000000000000000000000000000001.chat_message_group WHERE uuid = $4::uuid), $5, $6, '{}', TRUE, $7, clock_timestamp() AT TIME ZONE 'UTC'`,
 			run.responseID, run.participant, c.conversationID, question, visibility, cause, run.executionID); err != nil {
 			return err
@@ -269,7 +269,7 @@ func (c *floorChat) settle(run floorChatRun, reply scriptedReply) {
 WITH g AS (
   UPDATE p_00000000000000000000000000000001.chat_message_group SET is_streaming = FALSE, meta = $2::jsonb WHERE uuid = $1::uuid RETURNING id),
 i AS (
-  INSERT INTO p_00000000000000000000000000000001.chat_message_items (uuid, item_type, order_index, meta, message_group_id, created_at)
+  INSERT INTO p_00000000000000000000000000000001.chat_message_items (id, item_type, order_index, meta, message_group_id, created_at)
   SELECT gen_random_uuid(), 'text_message', 0, '{}', id, now() AT TIME ZONE 'UTC' FROM g RETURNING id)
 INSERT INTO p_00000000000000000000000000000001.chat_messages_text (id, content) SELECT id, $3 FROM i`, run.responseID, meta, reply.text)
 	c.log = append(c.log, c.names[run.participant]+": "+reply.text)
@@ -592,11 +592,11 @@ func TestPostgresFloorReturnAnswersThePersonsQuestionAgain(t *testing.T) {
 	var question, visibility string
 	var answers int
 	if err := pool.QueryRow(ctx, `
-SELECT question.uuid::text, answer.visibility,
+SELECT question.id::text, answer.visibility,
        (SELECT count(*) FROM p_00000000000000000000000000000001.chat_message_group AS other
         WHERE other.reply_to_id = question.id AND other.author_participant_id = answer.author_participant_id)
 FROM p_00000000000000000000000000000001.chat_message_group AS answer JOIN p_00000000000000000000000000000001.chat_message_group AS question ON question.id = answer.reply_to_id
-WHERE answer.uuid = $1::uuid`, response).Scan(&question, &visibility, &answers); err != nil {
+WHERE answer.id = $1::uuid`, response).Scan(&question, &visibility, &answers); err != nil {
 		t.Fatal(err)
 	}
 	if question != regenCanvasQuestion || visibility != "all" || answers != 2 {

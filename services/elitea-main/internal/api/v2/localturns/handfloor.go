@@ -46,8 +46,8 @@ func (route *Route) WithHands(hands Hands) *Route {
 }
 
 type handBody struct {
-	ParticipantIDs []int64 `json:"participant_ids"`
-	Message        string  `json:"message"`
+	ParticipantIDs []objectids.ParticipantID `json:"participant_ids"`
+	Message        string                    `json:"message"`
 	Consults       []struct {
 		From int64 `json:"from"`
 		To   int64 `json:"to"`

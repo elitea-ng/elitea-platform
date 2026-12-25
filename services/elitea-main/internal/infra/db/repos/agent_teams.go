@@ -303,7 +303,7 @@ ORDER BY mapping.id`, schema, predicate), conversationID)
 	lead := 0
 	leadUnpinned := false
 	for rows.Next() {
-		var participantID int64
+		var participantID objectids.ParticipantID
 		var applicationText, projectText, versionText, name string
 		if err := rows.Scan(&participantID, &applicationText, &projectText, &versionText, &name); err != nil {
 			return nil, 0, fmt.Errorf("agent teams: scan the roster: %w", err)

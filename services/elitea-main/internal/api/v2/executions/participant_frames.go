@@ -3,6 +3,7 @@ package executions
 import (
 	"bytes"
 	"encoding/json"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"strconv"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/toolcategory"
@@ -256,7 +257,7 @@ func sanitizeToolName(name string) string {
 }
 
 // appendParticipantKeys adds the two keys at the end of a JSON object.
-func appendParticipantKeys(data json.RawMessage, participantID int64, addressedTo []int64) (json.RawMessage, bool) {
+func appendParticipantKeys(data json.RawMessage, participantID objectids.ParticipantID, addressedTo []objectids.ParticipantID) (json.RawMessage, bool) {
 	trimmed := bytes.TrimSpace(data)
 	if len(trimmed) < 2 || trimmed[0] != '{' || trimmed[len(trimmed)-1] != '}' {
 		return nil, false

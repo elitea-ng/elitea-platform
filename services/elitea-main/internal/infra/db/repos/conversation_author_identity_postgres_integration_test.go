@@ -98,7 +98,7 @@ ON CONFLICT (id) DO UPDATE SET email = EXCLUDED.email, name = EXCLUDED.name`); e
 		var id int
 		if err := pool.QueryRow(ctx, `
 WITH participant AS (
-    INSERT INTO p_00000000000000000000000000000001.chat_participants (uuid, entity_name, entity_meta, meta)
+    INSERT INTO p_00000000000000000000000000000001.chat_participants (id, entity_name, entity_meta, meta)
     VALUES (gen_random_uuid(), 'user', $1::jsonb, $2::jsonb)
     RETURNING id
 ), mapping AS (

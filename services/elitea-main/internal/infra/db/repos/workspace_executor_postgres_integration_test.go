@@ -40,7 +40,7 @@ SELECT p.id FROM p_00000000000000000000000000000001.chat_participants p JOIN p_0
 WHERE m.conversation_id = $1 AND p.entity_name = 'dummy'`, fixture.conversationID).Scan(&dummy); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := pool.Exec(ctx, `INSERT INTO p_00000000000000000000000000000001.chat_message_group (uuid, author_participant_id, conversation_id, meta, created_at)
+	if _, err := pool.Exec(ctx, `INSERT INTO p_00000000000000000000000000000001.chat_message_group (id, author_participant_id, conversation_id, meta, created_at)
 VALUES ($1::uuid, $2, $3, '{"is_streaming_marker": true}'::jsonb, now() AT TIME ZONE 'UTC')`, response, dummy, fixture.conversationID); err != nil {
 		t.Fatal(err)
 	}

@@ -1249,14 +1249,14 @@ func appendHandoffEventAt(
 	if err != nil {
 		return fmt.Errorf("workspace handoff: event conversation: %w", err)
 	}
-	var participantID int64
+	var participantID objectids.ParticipantID
 	err = tx.QueryRow(ctx, fmt.Sprintf(`
 SELECT id FROM %s.chat_participants
 WHERE entity_name = 'system' AND entity_meta ->> 'kind' = $1
 ORDER BY id LIMIT 1`, schema), handoffEventParticipantKind).Scan(&participantID)
 	if errors.Is(err, pgx.ErrNoRows) {
 		err = tx.QueryRow(ctx, fmt.Sprintf(`
-INSERT INTO %s.chat_participants (uuid, entity_name, entity_meta, meta)
+INSERT INTO %s.chat_participants (id, entity_name, entity_meta, meta)
 VALUES (gen_random_uuid(), 'system', jsonb_build_object('kind', $1::text), '{}'::json)
 RETURNING id`, schema), handoffEventParticipantKind).Scan(&participantID)
 	}
@@ -1269,10 +1269,10 @@ RETURNING id`, schema), handoffEventParticipantKind).Scan(&participantID)
 		// The turn's groups take the transaction's start, now(), in UTC.
 		stamp = `(now() AT TIME ZONE 'UTC') - interval '1 millisecond'`
 	}
-	var groupID int64
+	var groupID objectids.MessageID
 	if err := tx.QueryRow(ctx, fmt.Sprintf(`
 INSERT INTO %[1]s.chat_message_group
-    (uuid, author_participant_id, conversation_id, meta, is_streaming, created_at)
+    (id, author_participant_id, conversation_id, meta, is_streaming, created_at)
 VALUES (gen_random_uuid(), $1, $2, $3::jsonb, FALSE, GREATEST(
     %[2]s,
     (SELECT max(created_at) + interval '1 millisecond'
@@ -1438,7 +1438,7 @@ func readCloudRegenerateRewind(ctx context.Context, tx pgx.Tx, projectID objecti
 SELECT COALESCE(g.meta ->> '%s', ''), g.meta ->> '%s', g.meta ->> '%s', h.state, h.cloud_sha
 FROM %s.chat_message_group AS g
 LEFT JOIN elitea_runtime.workspace_handoffs AS h ON h.project_id = $2 AND h.conversation_uuid = $3::uuid
-WHERE g.uuid = $1::uuid`, workspacehandoff.MetaExecutedBy, workspacehandoff.MetaWorkspaceCommit,
+WHERE g.id = $1::uuid`, workspacehandoff.MetaExecutedBy, workspacehandoff.MetaWorkspaceCommit,
 		workspacehandoff.MetaWorkspaceBase, schema), responseMessageID, projectID, conversationUUID).
 		Scan(&executedBy, &commit, &base, &state, &cloud)
 	if errors.Is(err, pgx.ErrNoRows) {

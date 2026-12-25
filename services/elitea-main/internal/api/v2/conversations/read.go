@@ -25,7 +25,7 @@ type ReadState struct {
 	ReaderID objectids.UserID
 	// ReadAt is RFC 3339, UTC.
 	ReadAt            string
-	LastReadMessageID *int64
+	LastReadMessageID *objectids.MessageID
 	// Unread is the row's `unread` after the write: true only when the
 	// request named a message older than the newest answer.
 	Unread bool

@@ -206,7 +206,7 @@ func TestAResultForAnEditedTurnKeepsNoTextAndAnUntouchedOneKeepsIt(t *testing.T)
 	}
 	type turn struct {
 		result                         agentmonitoring.TurnResult
-		questionGroup, responseGroup   int
+		questionGroup, responseGroup   objectids.MessageID
 		editQuestion, editAnswer, kept bool
 	}
 	turns := []*turn{{editQuestion: true}, {editAnswer: true}, {kept: true}}

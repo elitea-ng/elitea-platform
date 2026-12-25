@@ -2,6 +2,7 @@ package turntaking
 
 import (
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"reflect"
 	"testing"
 )
@@ -13,7 +14,7 @@ func TestRouteMessage(t *testing.T) {
 	cases := []struct {
 		name        string
 		settings    Settings
-		participant int64
+		participant objectids.ParticipantID
 		addressed   []int64
 		want        []int64
 		err         error

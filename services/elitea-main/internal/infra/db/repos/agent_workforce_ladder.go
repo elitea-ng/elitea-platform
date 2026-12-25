@@ -597,7 +597,7 @@ type snapshotVersion struct {
 
 type snapshotRoster struct {
 	ConversationID objectids.ConversationID `json:"conversation_id"`
-	ParticipantID  int64                    `json:"participant_id"`
+	ParticipantID  objectids.ParticipantID  `json:"participant_id"`
 	EntitySettings json.RawMessage          `json:"entity_settings"`
 	Persona        json.RawMessage          `json:"persona,omitempty"`
 }

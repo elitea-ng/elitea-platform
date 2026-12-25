@@ -705,7 +705,7 @@ WHERE execution_id = $1 AND generation = $2`,
 	// (shared 0227, ADR-0050 decision 7b): the execution event stream stamps
 	// them on each agent frame it serves. An answer is for everyone until
 	// turn-taking addresses one (#1606), so the addressees start empty.
-	if participantID := admission.ParticipantID(); participantID > 0 && participantID <= math.MaxInt32 {
+	if participantID := admission.ParticipantID(); participantID > 0 {
 		if _, err := tx.Exec(ctx, `
 UPDATE elitea_runtime.agent_execution_jobs SET participant_id = $3, addressed_to = '{}'
 WHERE execution_id = $1 AND generation = $2`,
@@ -933,7 +933,7 @@ ON CONFLICT (root_execution_id) DO NOTHING`,
 	// never reaches here with this participant. Every agent turn names its
 	// participant (each Validate requires TargetParticipantID; issue 1776
 	// item 2), so no turn of an agent admits without one.
-	if participantID := admission.ParticipantID(); participantID > 0 && participantID <= math.MaxInt32 && currentProjectID.Valid() {
+	if participantID := admission.ParticipantID(); participantID > 0 && currentProjectID.Valid() {
 		if err := cancelParticipantIdleCompactions(ctx, pgxExecutor{queryer: tx}, currentProjectID,
 			admission.Binding.ClientStreamID, participantID); err != nil {
 			return executionapp.AdmissionOutcome{}, nil, err
@@ -1501,16 +1501,16 @@ func insertCurrentApplicationTurn(
 // (ADR-0050 decisions 7c and 7d): nils and an empty list for an ordinary
 // turn, which writes its question as before.
 type currentTurnFloor struct {
-	authorParticipant *int32
+	authorParticipant *objectids.ParticipantID
 	replyTo           pgtype.UUID
-	addressedTo       []int32
+	addressedTo       []objectids.ParticipantID
 	visibility        *string
 	cause             *string
 }
 
 func currentTurnFloorParams(turn agentexecutionapp.CurrentApplicationTurn) (currentTurnFloor, bool) {
 	floor := currentTurnFloor{addressedTo: make([]int32, 0, len(turn.QuestionAddressedTo))}
-	if turn.QuestionAuthorParticipantID > 0 {
+	if turn.QuestionAuthorParticipantID.Valid() {
 		author, ok := narrowRowID(turn.QuestionAuthorParticipantID)
 		if !ok {
 			return currentTurnFloor{}, false
@@ -1622,7 +1622,7 @@ func insertCurrentAdhocTurn(
 func insertCurrentTurnAttachments(
 	ctx context.Context,
 	queries *sqlcgen.Queries,
-	questionMessageGroupID *int32,
+	questionMessageGroupID *objectids.MessageID,
 	attachments []agentexecutionapp.CurrentTurnAttachment,
 ) error {
 	if len(attachments) == 0 {
@@ -1633,7 +1633,7 @@ func insertCurrentTurnAttachments(
 	// from the question group in the same statement — and must not degrade to
 	// "write no attachments", which is indistinguishable from a turn that had
 	// none. Fail the admission instead.
-	if questionMessageGroupID == nil || *questionMessageGroupID <= 0 {
+	if questionMessageGroupID == nil || *questionMessageGroupID.IsZero() {
 		return errors.New("current agent chat turn returned no question message group for its attachments")
 	}
 	for index, attachment := range attachments {
@@ -1650,7 +1650,7 @@ func insertCurrentTurnAttachments(
 			sqlcgen.InsertCurrentAgentAttachmentItemParams{
 				ItemID:         itemID,
 				OrderIndex:     orderIndex,
-				MessageGroupID: *questionMessageGroupID,
+				MessageGroupID: objectids.PG(*questionMessageGroupID),
 				Name:           attachment.Name,
 				Bucket:         attachment.Bucket,
 				AttachmentType: attachment.AttachmentType,

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"sort"
 	"strconv"
 	"time"
@@ -25,14 +26,14 @@ func messageSelectSQL(s string, withSync bool) string {
 		sync = ", mg.sync_at"
 	}
 	return fmt.Sprintf(`
-		SELECT mg.id, mg.conversation_id, COALESCE(mg.uuid::text, ''),
+		SELECT mg.id, mg.conversation_id, COALESCE(mg.id::text, ''),
 			p.entity_name, mg.meta, mg.created_at, mg.updated_at,
 			mg.author_participant_id, mg.sent_to_id, mg.reply_to_id,
 			COALESCE((
 				SELECT string_agg(mt.content,
                     CASE WHEN COALESCE(mg.meta ->> 'output_limit_sequence', '') ~ '^[1-9][0-9]*$'
                         THEN '' ELSE E'\n' END
-                    ORDER BY mi.order_index, mi.id)
+                    ORDER BY mi.order_index, mi.seq)
 				FROM %s.chat_message_items mi
 				JOIN %s.chat_messages_text mt ON mt.id = mi.id
 				WHERE mi.message_group_id = mg.id AND mi.item_type = 'text_message'
@@ -61,7 +62,7 @@ func (r *ConversationsRepo) scanMessageRows(ctx context.Context, s string, rows 
 		var m conversations.Message
 		var meta []byte
 		var entityName string
-		var groupID int
+		var groupID objectids.MessageID
 		var isStreaming bool
 		var taskID *string
 		// A scan failure used to `continue`, so an unreadable row silently
@@ -70,7 +71,7 @@ func (r *ConversationsRepo) scanMessageRows(ctx context.Context, s string, rows 
 		// field is: a group that has never been rewritten states no update
 		// time rather than claiming one.
 		var syncAt time.Time
-		var addressedTo []int32
+		var addressedTo []objectids.ParticipantID
 		dest := []any{&groupID, &m.ConversationID, &m.UUID, &entityName, &meta, &m.CreatedAt,
 			&m.UpdatedAt, &m.AuthorParticipantID, &m.SentToID, &m.ReplyToID, &m.Content, &isStreaming, &taskID,
 			&m.AuthorKind, &addressedTo, &m.Visibility, &m.Cause}

@@ -84,7 +84,7 @@ func projectAnswer(
 		conversationUUID).Scan(&conversationID); err != nil {
 		t.Fatalf("resolve conversation %s: %v", conversationUUID, err)
 	}
-	var groupID int64
+	var groupID objectids.MessageID
 	if err := pool.QueryRow(ctx, fmt.Sprintf(`
 		INSERT INTO %q.chat_message_group (uuid, conversation_id, meta, is_streaming, created_at)
 		VALUES ($1::uuid, $2, $3::jsonb, FALSE, now() AT TIME ZONE 'UTC') RETURNING id`, schema),
@@ -92,7 +92,7 @@ func projectAnswer(
 		t.Fatalf("seed response group: %v", err)
 	}
 	for index, chunk := range chunks {
-		var itemID int64
+		var itemID objectids.ObjectID
 		if err := pool.QueryRow(ctx, fmt.Sprintf(`
 			INSERT INTO %q.chat_message_items (uuid, item_type, order_index, meta, message_group_id, created_at)
 			VALUES (gen_random_uuid(), 'text_message', $1, '{}'::jsonb, $2, now() AT TIME ZONE 'UTC') RETURNING id`, schema),

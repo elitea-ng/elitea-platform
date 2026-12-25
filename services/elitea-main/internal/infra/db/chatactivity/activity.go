@@ -134,7 +134,7 @@ func Load(ctx context.Context, q Querier, s string, reader objectids.UserID, ids
 		    SELECT g.is_streaming, %[2]s AS paused, COALESCE(g.updated_at, g.created_at) AS at
 		    FROM %[1]s.chat_message_group g
 		    WHERE g.conversation_id = c.id
-		    ORDER BY g.created_at DESC, g.id DESC
+		    ORDER BY g.created_at DESC, g.seq DESC
 		    LIMIT 1) latest ON TRUE
 		LEFT JOIN LATERAL (
 		    SELECT COALESCE(g.updated_at, g.created_at) AS at
@@ -190,7 +190,7 @@ func pausedQuery(s string) string {
 		  AND NOT EXISTS (
 		      SELECT 1 FROM %[1]s.chat_message_group newer
 		      WHERE newer.conversation_id = g.conversation_id
-		        AND (newer.created_at, newer.id) > (g.created_at, g.id))`, s, predicate)
+		        AND (newer.created_at, newer.seq) > (g.created_at, g.seq))`, s, predicate)
 	}
 	return arm(pausedIndexedArm) + "\n\t\tUNION" + arm(parkedIndexedArm)
 }

@@ -31,7 +31,7 @@ type CurrentAdhocTurn struct {
 	ProjectID           objectids.ProjectID
 	ActorUserID         objectids.UserID
 	ConversationUUID    string
-	TargetParticipantID int64
+	TargetParticipantID objectids.ParticipantID
 	QuestionID          string
 	QuestionItemID      string
 	ResponseMessageID   string
@@ -45,7 +45,7 @@ type CurrentAdhocTurn struct {
 }
 
 func (turn CurrentAdhocTurn) Validate() error {
-	if !turn.ProjectID.Valid() || !turn.ActorUserID.Valid() || turn.TargetParticipantID <= 0 ||
+	if !turn.ProjectID.Valid() || !turn.ActorUserID.Valid() || turn.TargetParticipantID.IsZero() ||
 		!validUUID(turn.ConversationUUID) || !validUUID(turn.QuestionID) ||
 		!validUUID(turn.QuestionItemID) || !validUUID(turn.ResponseMessageID) ||
 		!validCurrentAgentText(turn.UserInput, maxCurrentAgentUserInputBytes) ||
@@ -68,7 +68,7 @@ func (turn *CurrentAdhocTurn) Clone() *CurrentAdhocTurn {
 }
 
 type CurrentAdhocTarget struct {
-	TargetParticipantID int64
+	TargetParticipantID objectids.ParticipantID
 	LLMSettings         json.RawMessage
 	Instructions        string
 	Tools               json.RawMessage
@@ -99,7 +99,7 @@ type CurrentAdhocStartRequest struct {
 	ProjectID           objectids.ProjectID
 	ActorUserID         objectids.UserID
 	ConversationUUID    string
-	TargetParticipantID int64
+	TargetParticipantID objectids.ParticipantID
 	QuestionID          string
 	UserInput           string
 	InteractionUUID     string
@@ -151,7 +151,7 @@ func (request CurrentAdhocStartRequest) mentionRequest() CurrentApplicationStart
 }
 
 func (request CurrentAdhocStartRequest) Validate() error {
-	if !request.ProjectID.Valid() || !request.ActorUserID.Valid() || request.TargetParticipantID < 0 ||
+	if !request.ProjectID.Valid() || !request.ActorUserID.Valid() || request.TargetParticipantID.IsZero() ||
 		(request.OrchestratorEnabled && request.OrchestratorExplicitlyDisabled) ||
 		!request.TriggerOrigin.Valid() ||
 		!validUUID(request.ConversationUUID) || !validUUID(request.QuestionID) ||
@@ -192,7 +192,7 @@ func (service *CurrentApplicationStartService) startCurrentAdhoc(
 	if service.adhocResolver == nil {
 		return CurrentApplicationStartOutcome{}, UnsupportedStartRefused(RefusalAdhocUnavailable)
 	}
-	if request.TargetParticipantID == 0 && request.OrchestratorEnabled {
+	if request.TargetParticipantID.IsZero() && request.OrchestratorEnabled {
 		lead, leadErr := service.adhocLead(ctx, request)
 		if leadErr != nil {
 			return CurrentApplicationStartOutcome{}, fmt.Errorf("read the conversation floor: %w", leadErr)
@@ -228,7 +228,7 @@ func (service *CurrentApplicationStartService) startCurrentAdhoc(
 	if err != nil {
 		return CurrentApplicationStartOutcome{}, fmt.Errorf("resolve current ad-hoc target: %w", err)
 	}
-	if target.TargetParticipantID <= 0 || target.TargetParticipantID > math.MaxInt32 ||
+	if target.TargetParticipantID.IsZero() ||
 		!validJSONObject(target.LLMSettings) || !validJSONArray(target.Tools) ||
 		!validJSONArray(target.ChatHistory) || !validJSONObject(target.ConversationMeta) {
 		return CurrentApplicationStartOutcome{}, UnsupportedStartRefused(RefusalTargetInvalid)

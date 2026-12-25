@@ -243,7 +243,7 @@ func TestTheParticipantReadJudgesParticipantsTogetherAndOnlyInTheirOwnProject(t 
 	// as the catalogue project is not provisioned in this harness.
 	if _, err := pool.Exec(ctx, `
 WITH participant AS (
-  INSERT INTO p_00000000000000000000000000000001.chat_participants (uuid, entity_name, entity_meta, meta)
+  INSERT INTO p_00000000000000000000000000000001.chat_participants (id, entity_name, entity_meta, meta)
   VALUES (gen_random_uuid(), 'application', jsonb_build_object('id', $1::text, 'project_id', $4::text), '{"name": "Catalogue"}'::json)
   RETURNING id)
 INSERT INTO p_00000000000000000000000000000001.chat_participant_mapping (conversation_id, participant_id, entity_settings, created_at)

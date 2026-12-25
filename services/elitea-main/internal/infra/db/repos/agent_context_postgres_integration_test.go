@@ -150,7 +150,7 @@ UPDATE p_00000000000000000000000000000001.chat_message_group SET meta=jsonb_set(
 		t.Fatal(err)
 	}
 	_, err = pool.Exec(t.Context(), tq(`
-INSERT INTO p_00000000000000000000000000000001.chat_message_group (uuid,author_participant_id,conversation_id,meta,is_streaming,task_id,created_at)
+INSERT INTO p_00000000000000000000000000000001.chat_message_group (id,author_participant_id,conversation_id,meta,is_streaming,task_id,created_at)
 SELECT gen_random_uuid(),author_participant_id,conversation_id,'{}'::jsonb,FALSE,'new-unmeasured-run',(CURRENT_TIMESTAMP AT TIME ZONE 'UTC')+interval '1 minute'
 FROM p_00000000000000000000000000000001.chat_message_group WHERE uuid::text=$1`), responseID)
 	if err != nil {

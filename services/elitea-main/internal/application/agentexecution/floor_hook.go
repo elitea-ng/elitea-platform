@@ -47,8 +47,8 @@ type FloorExchangeKey struct {
 type QueuedFloorTurn struct {
 	Position          int
 	TurnQuestionID    string
-	ToParticipantID   int64
-	FromParticipantID int64
+	ToParticipantID   objectids.ParticipantID
+	FromParticipantID objectids.ParticipantID
 	FromName          string
 	Cause             string
 	// Message is the handing agent's message; empty for an addressed agent
@@ -64,7 +64,7 @@ type QueuedFloorTurn struct {
 type FloorSettleView struct {
 	Exchange FloorExchangeKey
 	// ParticipantID is the agent whose run settled.
-	ParticipantID int64
+	ParticipantID objectids.ParticipantID
 	OwnerUserID   objectids.UserID
 	TriggerOrigin string
 	Paused        bool

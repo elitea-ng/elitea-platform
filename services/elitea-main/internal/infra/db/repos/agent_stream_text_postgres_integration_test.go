@@ -119,7 +119,7 @@ FROM p_00000000000000000000000000000001.chat_message_group AS message_group
 JOIN p_00000000000000000000000000000001.chat_message_items AS item
   ON item.message_group_id = message_group.id
 JOIN p_00000000000000000000000000000001.chat_messages_text AS text_item ON text_item.id = item.id
-WHERE message_group.uuid::text = $1
+WHERE message_group.id::text = $1
   AND item.meta ->> 'runtime_stream_execution_id' = $2`),
 		responseID,
 		admitted.ExecutionID,
@@ -161,7 +161,7 @@ SELECT count(*)
 FROM p_00000000000000000000000000000001.chat_message_items AS item
 JOIN p_00000000000000000000000000000001.chat_message_group AS message_group
   ON message_group.id = item.message_group_id
-WHERE message_group.uuid::text = $1
+WHERE message_group.id::text = $1
   AND item.meta ->> 'runtime_stream_execution_id' = $2`),
 		responseID,
 		admitted.ExecutionID,
@@ -215,7 +215,7 @@ func TestPostgresPipelineTerminalClearsPausedProvisionalTextButKeepsCommittedHis
 			seedCurrentAgentResponseGroup(t, pool, conversationID, responseID, generationID, admitted.ExecutionID)
 			groupID := currentResponseGroupID(t, pool, responseID)
 			_, err := pool.Exec(t.Context(), tq(`
-INSERT INTO p_00000000000000000000000000000001.chat_message_items (uuid, item_type, order_index, meta, message_group_id, created_at)
+INSERT INTO p_00000000000000000000000000000001.chat_message_items (id, item_type, order_index, meta, message_group_id, created_at)
 VALUES
 (gen_random_uuid(), 'text_message', 0, jsonb_build_object('runtime_stream_provisional', true, 'runtime_stream_execution_id', 'paused-execution', 'runtime_stream_generation', '1'), $1, now() AT TIME ZONE 'UTC'),
 (gen_random_uuid(), 'text_message', 1, jsonb_build_object('runtime_stream_provisional', true, 'runtime_stream_execution_id', $2::text, 'runtime_stream_generation', '1'), $1, now() AT TIME ZONE 'UTC'),

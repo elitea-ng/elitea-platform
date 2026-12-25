@@ -105,7 +105,7 @@ func (f *monitoringFixture) scan(into any, sql string, args ...any) {
 
 func (f *monitoringFixture) participant(kind, meta string) int {
 	var id int
-	f.scan(&id, `INSERT INTO p_00000000000040008000000000000001.chat_participants (uuid, entity_name, entity_meta)
+	f.scan(&id, `INSERT INTO p_00000000000040008000000000000001.chat_participants (id, entity_name, entity_meta)
 VALUES (gen_random_uuid(), $1, $2::jsonb) RETURNING id`, kind, meta)
 	return id
 }
@@ -144,7 +144,7 @@ func versionArg(version any) any {
 
 func (f *monitoringFixture) text(group int, kind, content string, order int) {
 	var item int
-	f.scan(&item, `INSERT INTO p_00000000000040008000000000000001.chat_message_items (uuid, item_type, order_index, message_group_id, created_at)
+	f.scan(&item, `INSERT INTO p_00000000000040008000000000000001.chat_message_items (id, item_type, order_index, message_group_id, created_at)
 VALUES (gen_random_uuid(), $1, $2, $3, now() AT TIME ZONE 'UTC') RETURNING id`, kind, order, group)
 	if kind == "text_message" {
 		f.exec(`INSERT INTO p_00000000000040008000000000000001.chat_messages_text (id, content) VALUES ($1, $2)`, item, content)
@@ -157,11 +157,11 @@ VALUES (gen_random_uuid(), $1, $2, $3, now() AT TIME ZONE 'UTC') RETURNING id`, 
 // turn writes a question group and its response group.
 func (f *monitoringFixture) turn(spec monitoringTurn) (question, response int) {
 	f.t.Helper()
-	f.scan(&question, `INSERT INTO p_00000000000040008000000000000001.chat_message_group (uuid, author_participant_id, conversation_id, sent_to_id, is_streaming, created_at)
+	f.scan(&question, `INSERT INTO p_00000000000040008000000000000001.chat_message_group (id, author_participant_id, conversation_id, sent_to_id, is_streaming, created_at)
 VALUES (gen_random_uuid(), $1, $2, $3, FALSE, (now() AT TIME ZONE 'UTC') - make_interval(mins => $4 + 1)) RETURNING id`,
 		f.users[spec.user], spec.conversation, f.agent, spec.agoMinutes)
 	f.text(question, "text_message", spec.question, 0)
-	f.scan(&response, `INSERT INTO p_00000000000040008000000000000001.chat_message_group (uuid, author_participant_id, conversation_id, reply_to_id, is_streaming,
+	f.scan(&response, `INSERT INTO p_00000000000040008000000000000001.chat_message_group (id, author_participant_id, conversation_id, reply_to_id, is_streaming,
         created_at, answering_version_id, answering_release_id, meta)
 VALUES (gen_random_uuid(), $1, $2, $3, $4, (now() AT TIME ZONE 'UTC') - make_interval(mins => $5), $6::uuid, $7::bigint,
         jsonb_build_object('is_error', $8::boolean)) RETURNING id`,

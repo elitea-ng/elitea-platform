@@ -134,7 +134,7 @@ func (h *actionHarness) parked() (response, waitID string) {
 func (h *actionHarness) addParticipant(user objectids.UserID) {
 	h.exec(h.sql(`
 WITH participant AS (
-  INSERT INTO p_00000000000000000000000000000001.chat_participants (uuid, entity_name, entity_meta)
+  INSERT INTO p_00000000000000000000000000000001.chat_participants (id, entity_name, entity_meta)
   VALUES (gen_random_uuid(), 'user', jsonb_build_object('id', $2::uuid, 'user_name', 'Pat Participant')) RETURNING id)
 INSERT INTO p_00000000000000000000000000000001.chat_participant_mapping (conversation_id, participant_id, created_at)
 SELECT $1, id, now() AT TIME ZONE 'UTC' FROM participant`), h.conversationID, user)

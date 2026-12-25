@@ -27,7 +27,7 @@ const invalidToolkitNamesSQL = `ARRAY(
     WHERE p.entity_meta ->> 'project_id' IS DISTINCT FROM ($4::uuid)::text
        OR COALESCE(p.entity_meta ->> 'id', '') !~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
        OR t.type = 'application'
-    ORDER BY p.id
+    ORDER BY p.seq
     LIMIT 3
 )::text[]
 `
@@ -165,7 +165,7 @@ SELECT CASE
           )
           AND NOT EXISTS (
               SELECT 1 FROM chat_message_group AS retried
-              WHERE retried.id = pending.reply_to_id AND retried.uuid = $6::uuid
+              WHERE retried.id = pending.reply_to_id AND retried.id = $6::uuid
           )
     ) THEN 'answer_in_progress'
     WHEN EXISTS (
@@ -201,7 +201,7 @@ func currentApplicationTurnRefusal(
 	tx sqlExecutor,
 	conversationUUID pgtype.UUID,
 	actorUserID objectids.UserID,
-	targetParticipantID int32,
+	targetParticipantID objectids.ParticipantID,
 	projectID objectids.ProjectID,
 	catalogueProjectID objectids.ProjectID,
 	questionID pgtype.UUID,
@@ -329,7 +329,7 @@ SELECT CASE
           )
           AND NOT EXISTS (
               SELECT 1 FROM chat_message_group AS retried
-              WHERE retried.id = pending.reply_to_id AND retried.uuid = $5::uuid
+              WHERE retried.id = pending.reply_to_id AND retried.id = $5::uuid
           )
     ) THEN 'answer_in_progress'
     WHEN EXISTS (
@@ -356,7 +356,7 @@ const diagnoseCurrentRegenerationSQL = `
 WITH response AS (
     SELECT g.id, g.conversation_id, g.reply_to_id, g.author_participant_id
     FROM chat_message_group AS g
-    WHERE g.uuid = $1::uuid
+    WHERE g.id = $1::uuid
 )
 SELECT CASE
     WHEN NOT EXISTS (SELECT 1 FROM response)
@@ -428,7 +428,7 @@ func diagnoseAdhocNoRow(
 	tx sqlExecutor,
 	conversationUUID pgtype.UUID,
 	actorUserID objectids.UserID,
-	targetParticipantID int32,
+	targetParticipantID objectids.ParticipantID,
 	projectID objectids.ProjectID,
 	questionID pgtype.UUID,
 ) error {

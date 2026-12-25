@@ -201,7 +201,7 @@ VALUES (11, '20000000-0000-4000-8000-000000000011', 1, '00000000-0000-0000-0000-
 
 type seededStep struct {
 	id             int64
-	messageGroupID int64
+	messageGroupID objectids.MessageID
 	kind           string
 	visible        bool
 	startedAt      *time.Time

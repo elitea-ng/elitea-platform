@@ -79,15 +79,15 @@ func TestEvalRuntimeStoreReadsTheProjectedTurn(t *testing.T) {
 
 	group := func(uuid, meta string, streaming bool, chunks ...string) {
 		t.Helper()
-		var groupID int64
+		var groupID objectids.MessageID
 		require.NoError(t, store.pool.QueryRow(ctx, `
-INSERT INTO p_00000000000000000000000000000001.chat_message_group (uuid, conversation_id, author_participant_id, meta, is_streaming, created_at)
+INSERT INTO p_00000000000000000000000000000001.chat_message_group (id, conversation_id, author_participant_id, meta, is_streaming, created_at)
 VALUES ($1::uuid, (SELECT id FROM p_00000000000000000000000000000001.chat_conversations WHERE id = $2::uuid), $5, $3::jsonb, $4, now() AT TIME ZONE 'UTC')
 RETURNING id`, uuid, conversation, meta, streaming, participant).Scan(&groupID))
 		for index, chunk := range chunks {
-			var itemID int64
+			var itemID objectids.ObjectID
 			require.NoError(t, store.pool.QueryRow(ctx, `
-INSERT INTO p_00000000000000000000000000000001.chat_message_items (uuid, item_type, order_index, meta, message_group_id, created_at)
+INSERT INTO p_00000000000000000000000000000001.chat_message_items (id, item_type, order_index, meta, message_group_id, created_at)
 VALUES (gen_random_uuid(), 'text_message', $1, '{}'::jsonb, $2, now() AT TIME ZONE 'UTC') RETURNING id`,
 				index, groupID).Scan(&itemID))
 			exec(`INSERT INTO p_00000000000000000000000000000001.chat_messages_text (id, content) VALUES ($1, $2)`, itemID, chunk)

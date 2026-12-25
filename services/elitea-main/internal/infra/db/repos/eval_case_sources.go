@@ -107,7 +107,7 @@ func evalTurnText(schema, group string) string {
 	return fmt.Sprintf(`COALESCE((
 		SELECT string_agg(text.content,
 			CASE WHEN COALESCE(%[2]s.meta ->> 'output_limit_sequence', '') ~ '^[1-9][0-9]*$' THEN '' ELSE E'\n' END
-			ORDER BY item.order_index, item.id)
+			ORDER BY item.order_index, item.seq)
 		FROM %[1]s.chat_message_items AS item
 		JOIN %[1]s.chat_messages_text AS text ON text.id = item.id
 		WHERE item.message_group_id = %[2]s.id AND item.item_type = 'text_message'), '')`, schema, group)
@@ -191,7 +191,7 @@ func (r *EvalDatasetsRepo) ListCaseTurns(
 		JOIN %[1]s.chat_message_group AS answer ON answer.id = page.answer_id
 		JOIN %[1]s.chat_message_group AS question ON question.id = page.question_id
 		JOIN %[1]s.chat_conversations AS c ON c.id = page.conversation_id
-		ORDER BY answer.created_at DESC, answer.id DESC`, schema)
+		ORDER BY answer.created_at DESC, answer.seq DESC`, schema)
 
 	rows, err := r.pool.Query(ctx, query, args...)
 	if err != nil {

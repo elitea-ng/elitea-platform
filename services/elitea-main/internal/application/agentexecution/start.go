@@ -81,7 +81,7 @@ type CurrentApplicationTurn struct {
 	ProjectID            objectids.ProjectID
 	ActorUserID          objectids.UserID
 	ConversationUUID     string
-	TargetParticipantID  int64
+	TargetParticipantID  objectids.ParticipantID
 	ApplicationID        objectids.ApplicationID
 	ApplicationVersionID objectids.ApplicationVersionID
 	QuestionID           string
@@ -101,7 +101,7 @@ type CurrentApplicationTurn struct {
 	//
 	// QuestionAuthorParticipantID: an agent-to-agent turn's question is
 	// authored by the handing agent.
-	QuestionAuthorParticipantID int64
+	QuestionAuthorParticipantID objectids.ParticipantID
 	// ReplyToQuestionID: a later addressed agent answers the person's
 	// existing question; no question is written.
 	ReplyToQuestionID string
@@ -118,14 +118,14 @@ type CurrentApplicationTurn struct {
 }
 
 func (turn CurrentApplicationTurn) Validate() error {
-	if !turn.ProjectID.Valid() || !turn.ActorUserID.Valid() || turn.TargetParticipantID <= 0 ||
+	if !turn.ProjectID.Valid() || !turn.ActorUserID.Valid() || turn.TargetParticipantID.IsZero() ||
 		!turn.ApplicationID.Valid() || !turn.ApplicationVersionID.Valid() ||
 		!validUUID(turn.ConversationUUID) || !validUUID(turn.QuestionID) ||
 		!validUUID(turn.QuestionItemID) || !validUUID(turn.ResponseMessageID) ||
 		!validCurrentAgentInput(turn.UserInput, turn.AllowEmptyUserInput) ||
 		!validJSONObject(turn.QuestionMeta) ||
 		!validCurrentTurnAttachments(turn.Attachments) ||
-		turn.QuestionAuthorParticipantID < 0 ||
+		turn.QuestionAuthorParticipantID.IsZero() ||
 		(turn.ReplyToQuestionID != "" && !validUUID(turn.ReplyToQuestionID)) ||
 		!validAddressedTo(turn.QuestionAddressedTo) ||
 		(turn.QuestionVisibility != "" && turn.QuestionVisibility != "all" && turn.QuestionVisibility != "side") {
@@ -199,7 +199,7 @@ type CurrentApplicationStartRequest struct {
 	ProjectID           objectids.ProjectID
 	ActorUserID         objectids.UserID
 	ConversationUUID    string
-	TargetParticipantID int64
+	TargetParticipantID objectids.ParticipantID
 	QuestionID          string
 	UserInput           string
 	// AllowEmptyUserInput admits an EMPTY UserInput. Only the unattended
@@ -267,7 +267,7 @@ type CurrentApplicationStartRequest struct {
 	// AddressedTo are the agents this message is for (ADR-0050 decision
 	// 7c): at most 16 positive unique participant ids. Empty: the floor
 	// decides.
-	AddressedTo []int64
+	AddressedTo []objectids.ParticipantID
 	// FloorTurn is set only when Main's floor hook starts a later agent
 	// turn of a human message (floor_hook.go); never from a request body.
 	FloorTurn *FloorTurn
@@ -301,7 +301,7 @@ type CurrentApplicationStartRequest struct {
 }
 
 func (request CurrentApplicationStartRequest) Validate() error {
-	if !request.ProjectID.Valid() || !request.ActorUserID.Valid() || request.TargetParticipantID <= 0 ||
+	if !request.ProjectID.Valid() || !request.ActorUserID.Valid() || request.TargetParticipantID.IsZero() ||
 		!request.TriggerOrigin.Valid() ||
 		!validUUID(request.ConversationUUID) || !validUUID(request.QuestionID) ||
 		!validCurrentAgentInput(request.UserInput, request.AllowEmptyUserInput) ||

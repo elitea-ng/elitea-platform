@@ -31,7 +31,7 @@ RETURNING id, id::text`).Scan(&conversationID, &conversationUUID); err != nil {
 	var sender int
 	if err := pool.QueryRow(ctx, `
 WITH participant AS (
-    INSERT INTO p_00000000000000000000000000000001.chat_participants (uuid, entity_name, entity_meta)
+    INSERT INTO p_00000000000000000000000000000001.chat_participants (id, entity_name, entity_meta)
     VALUES (gen_random_uuid(), 'user', '{"id": "00000000-0000-0000-0000-000000000042", "project_id": "00000000-0000-0000-0000-000000000001"}'::jsonb)
     RETURNING id
 ), mapping AS (
@@ -65,7 +65,7 @@ SELECT g.author_participant_id, COALESCE(g.sent_to_id, 0), g.author_kind, cardin
 FROM p_00000000000000000000000000000001.chat_message_group g
 JOIN p_00000000000000000000000000000001.chat_message_items i ON i.message_group_id = g.id
 JOIN p_00000000000000000000000000000001.chat_messages_text t ON t.id = i.id
-WHERE g.uuid = $1::uuid`, message.QuestionID).Scan(&author, &sentTo, &kind, &addressed, &meta, &content, &replies); err != nil {
+WHERE g.id = $1::uuid`, message.QuestionID).Scan(&author, &sentTo, &kind, &addressed, &meta, &content, &replies); err != nil {
 		t.Fatal(err)
 	}
 	if author != sender || sentTo != 0 || kind != "human" || addressed != 0 || replies != 0 || content != message.UserInput {
@@ -85,7 +85,7 @@ WHERE g.uuid = $1::uuid`, message.QuestionID).Scan(&author, &sentTo, &kind, &add
 	if err != nil || created {
 		t.Fatalf("replay: created=%v err=%v", created, err)
 	}
-	var groups int
+	var groups objectids.MessageID
 	if err := pool.QueryRow(ctx, `SELECT count(*) FROM p_00000000000000000000000000000001.chat_message_group WHERE uuid = $1::uuid`, message.QuestionID).Scan(&groups); err != nil || groups != 1 {
 		t.Fatalf("groups=%d err=%v", groups, err)
 	}
@@ -120,7 +120,7 @@ RETURNING id, id::text`, name).Scan(&id, &uuid); err != nil {
 		}
 		if _, err := pool.Exec(ctx, `
 WITH participant AS (
-    INSERT INTO p_00000000000000000000000000000001.chat_participants (uuid, entity_name, entity_meta)
+    INSERT INTO p_00000000000000000000000000000001.chat_participants (id, entity_name, entity_meta)
     VALUES (gen_random_uuid(), 'user', '{"id": "00000000-0000-0000-0000-000000000042", "project_id": "00000000-0000-0000-0000-000000000001"}'::jsonb)
     RETURNING id
 )
@@ -163,9 +163,9 @@ SELECT $1, participant.id, '{}'::jsonb, now() AT TIME ZONE 'UTC' FROM participan
 
 	// An id that already started a turn: its question has a reply group.
 	if _, err := pool.Exec(ctx, `
-INSERT INTO p_00000000000000000000000000000001.chat_message_group (uuid, author_participant_id, conversation_id, reply_to_id, is_streaming, created_at)
+INSERT INTO p_00000000000000000000000000000001.chat_message_group (id, author_participant_id, conversation_id, reply_to_id, is_streaming, created_at)
 SELECT gen_random_uuid(), g.author_participant_id, g.conversation_id, g.id, FALSE, now() AT TIME ZONE 'UTC'
-FROM p_00000000000000000000000000000001.chat_message_group g WHERE g.uuid = $1::uuid`, message.QuestionID); err != nil {
+FROM p_00000000000000000000000000000001.chat_message_group g WHERE g.id = $1::uuid`, message.QuestionID); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := repo.PostHumanMessage(ctx, message); !errors.Is(err, executionapp.ErrIdempotencyConflict) {

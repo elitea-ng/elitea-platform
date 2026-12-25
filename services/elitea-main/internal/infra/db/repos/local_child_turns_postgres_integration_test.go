@@ -88,7 +88,7 @@ func TestDiscardChildConversationKeepsATurnAndOtherSources(t *testing.T) {
 	ctx := context.Background()
 	conversation := prepareChildForTest(t, repo, "k1")
 	if _, err := pool.Exec(ctx, `
-INSERT INTO p_00000000000000000000000000000001.chat_message_group (uuid, author_participant_id, conversation_id, created_at)
+INSERT INTO p_00000000000000000000000000000001.chat_message_group (id, author_participant_id, conversation_id, created_at)
 SELECT gen_random_uuid(), $2, id, now() AT TIME ZONE 'UTC' FROM p_00000000000000000000000000000001.chat_conversations WHERE id = $1::uuid`,
 		conversation.ConversationUUID, conversation.ParticipantID); err != nil {
 		t.Fatalf("seed group: %v", err)
@@ -119,7 +119,7 @@ func TestReadChildTurnFindsTheStampedResponseGroup(t *testing.T) {
 	conversation := prepareChildForTest(t, repo, "k1")
 	var responseUUID string
 	if err := pool.QueryRow(ctx, `
-INSERT INTO p_00000000000000000000000000000001.chat_message_group (uuid, author_participant_id, conversation_id, created_at, task_id, is_streaming)
+INSERT INTO p_00000000000000000000000000000001.chat_message_group (id, author_participant_id, conversation_id, created_at, task_id, is_streaming)
 SELECT gen_random_uuid(), $2, id, now() AT TIME ZONE 'UTC', 'child-exec-1', TRUE
   FROM p_00000000000000000000000000000001.chat_conversations WHERE id = $1::uuid
 RETURNING uuid::text`, conversation.ConversationUUID, conversation.ParticipantID).Scan(&responseUUID); err != nil {

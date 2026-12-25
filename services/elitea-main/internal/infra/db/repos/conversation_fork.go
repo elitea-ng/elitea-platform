@@ -112,7 +112,7 @@ type forkSource struct {
 	meta                    []byte
 	instructions            *string
 	folderID                *int64
-	attachmentParticipantID *int64
+	attachmentParticipantID *objectids.ParticipantID
 }
 
 // forkPoint is the last message group the fork cuts at.
@@ -127,7 +127,7 @@ type forkPoint struct {
 type forkPlan struct {
 	src    forkSource
 	point  *forkPoint
-	groups []int64
+	groups []objectids.MessageID
 }
 
 // forkQuerier is the read half of a pool or a transaction.
@@ -363,7 +363,7 @@ func markForkRead(ctx context.Context, tx pgx.Tx, s string, newID objectids.Conv
 		(conversation_id, user_id, read_at, last_read_message_id)
 		VALUES ($1, $2, clock_timestamp() AT TIME ZONE 'UTC',
 		        (SELECT g.id FROM %[1]s.chat_message_group g WHERE g.conversation_id = $1
-		          ORDER BY g.created_at DESC, g.id DESC LIMIT 1))
+		          ORDER BY g.created_at DESC, g.seq DESC LIMIT 1))
 		ON CONFLICT (conversation_id, user_id) DO NOTHING`, s), newID, actorID); err != nil {
 		return fmt.Errorf("conversations: fork: mark read: %w", err)
 	}
@@ -394,7 +394,7 @@ func resolveForkPoint(ctx context.Context, q forkQuerier, s string, sourceID obj
 	}
 	var point forkPoint
 	var unsettled bool
-	err := q.QueryRow(ctx, fmt.Sprintf(`SELECT g.id, g.uuid::text, g.created_at,
+	err := q.QueryRow(ctx, fmt.Sprintf(`SELECT g.id, g.id::text, g.created_at,
 		g.is_streaming OR g.meta ?| $%d::text[]
 		FROM %s.chat_message_group g WHERE g.conversation_id = $1 AND %s%s`, len(args)+1, s, where, locking),
 		append(args, forkPauseKeys)...).Scan(&point.id, &point.uuid, &point.createdAt, &unsettled)
@@ -419,18 +419,18 @@ func resolveForkPoint(ctx context.Context, q forkQuerier, s string, sourceID obj
 // written. Such a later group that is still streaming or paused makes the
 // fork point ErrForkPointUnsettled: its answer is not finished.
 func forkGroups(ctx context.Context, q forkQuerier, s string, sourceID objectids.ConversationID, point *forkPoint) ([]int64, error) {
-	var groups []int64
+	var groups []objectids.MessageID
 	var unsettled bool
 	if err := q.QueryRow(ctx, fmt.Sprintf(`WITH RECURSIVE copied AS (
-		  SELECT g.id, g.uuid FROM %[1]s.chat_message_group g
-		  WHERE g.conversation_id = $1 AND (g.created_at, g.id) <= ($2::timestamp, $3::integer)
+		  SELECT g.id, g.id FROM %[1]s.chat_message_group g
+		  WHERE g.conversation_id = $1 AND (g.created_at, g.seq) <= ($2::timestamp, $3::integer)
 		  UNION
-		  SELECT later.id, later.uuid FROM %[1]s.chat_message_group later
+		  SELECT later.id, later.id FROM %[1]s.chat_message_group later
 		  JOIN copied ON later.reply_to_id = copied.id OR later.meta->>'parent_message_id' = copied.uuid::text
 		  WHERE later.conversation_id = $1
 		)
-		SELECT COALESCE(array_agg(g.id ORDER BY g.created_at, g.id), '{}'),
-		       COALESCE(bool_or((g.created_at, g.id) > ($2::timestamp, $3::integer) AND (g.is_streaming OR g.meta ?| $4::text[])), FALSE)
+		SELECT COALESCE(array_agg(g.id ORDER BY g.created_at, g.seq), '{}'),
+		       COALESCE(bool_or((g.created_at, g.seq) > ($2::timestamp, $3::integer) AND (g.is_streaming OR g.meta ?| $4::text[])), FALSE)
 		FROM copied JOIN %[1]s.chat_message_group g ON g.id = copied.id`, s),
 		sourceID, point.createdAt, point.id, forkPauseKeys).Scan(&groups, &unsettled); err != nil {
 		return nil, fmt.Errorf("conversations: fork: read groups: %w", err)
@@ -567,7 +567,7 @@ func forkMessages(ctx context.Context, tx pgx.Tx, s string, tables map[string][]
 		  FROM unnest($2::integer[]) WITH ORDINALITY AS o(id, ord)
 		), ins AS (
 		  INSERT INTO %[1]s.chat_message_group
-		    (uuid, author_participant_id, conversation_id, sent_to_id, meta, is_streaming, created_at, updated_at, task_id,
+		    (id, author_participant_id, conversation_id, sent_to_id, meta, is_streaming, created_at, updated_at, task_id,
 		     author_kind, addressed_to, visibility, cause)
 		  SELECT src.new_uuid, g.author_participant_id, $1, g.sent_to_id, g.meta - $3::text[], FALSE,
 		         g.created_at, g.updated_at, NULL,
@@ -578,14 +578,14 @@ func forkMessages(ctx context.Context, tx pgx.Tx, s string, tables map[string][]
 		  ORDER BY src.ord
 		  RETURNING id, uuid
 		)
-		SELECT src.old_id, ins.id, g.uuid::text, ins.uuid::text
+		SELECT src.old_id, ins.id, g.id::text, ins.uuid::text
 		FROM src JOIN ins ON ins.uuid = src.new_uuid JOIN %[1]s.chat_message_group g ON g.id = src.old_id
 		ORDER BY src.ord`, s),
 		newID, groups, forkPauseKeys)
 	if err != nil {
 		return nil, fmt.Errorf("conversations: fork: message groups: %w", err)
 	}
-	var oldGroups, newGroups []int64
+	var oldGroups, newGroups []objectids.MessageID
 	var oldUUIDs, newUUIDs []string
 	messageUUIDs := map[string]string{}
 	for rows.Next() {
@@ -625,12 +625,12 @@ func forkMessages(ctx context.Context, tx pgx.Tx, s string, tables map[string][]
 		  SELECT i.id AS old_id, gen_random_uuid() AS new_uuid, gm.new_id AS new_group
 		  FROM %[1]s.chat_message_items i JOIN gm ON gm.old_id = i.message_group_id
 		), ins AS (
-		  INSERT INTO %[1]s.chat_message_items (uuid, item_type, order_index, meta, created_at, updated_at, message_group_id)
+		  INSERT INTO %[1]s.chat_message_items (id, item_type, order_index, meta, created_at, updated_at, message_group_id)
 		  SELECT src.new_uuid, i.item_type, i.order_index,
 		         CASE WHEN i.item_type = 'attachment_message' THEN replace(i.meta::text, $3, $4)::jsonb ELSE i.meta END,
 		         i.created_at, i.updated_at, src.new_group
 		  FROM src JOIN %[1]s.chat_message_items i ON i.id = src.old_id
-		  ORDER BY src.new_group, i.order_index, i.id
+		  ORDER BY src.new_group, i.order_index, i.seq
 		  RETURNING id, uuid
 		)
 		SELECT src.old_id, ins.id FROM src JOIN ins ON ins.uuid = src.new_uuid`, s),

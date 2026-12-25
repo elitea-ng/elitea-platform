@@ -22,6 +22,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"mime"
 	"net/http"
 	"net/http/httptest"
@@ -69,10 +70,10 @@ RETURNING id::text, id::text`, name).Scan(&numericID, &conversationUUID); err !=
 	// invisible to the export and every message comes back unattributed —
 	// which is the state this fixture used to be in, and the reason
 	// attribution is asserted below rather than assumed.
-	var participantID int
+	var participantID objectids.ParticipantID
 	if err := pool.QueryRow(ctx, `
 WITH participant AS (
-    INSERT INTO p_00000000000000000000000000000001.chat_participants (uuid, entity_name, entity_meta)
+    INSERT INTO p_00000000000000000000000000000001.chat_participants (id, entity_name, entity_meta)
     VALUES (gen_random_uuid(), 'user', '{"id": "00000000-0000-0000-0000-000000000042", "project_id": "00000000-0000-0000-0000-000000000001", "name": "autotest_author"}'::jsonb)
     RETURNING id
 ), mapping AS (
@@ -88,12 +89,12 @@ SELECT participant_id FROM mapping`, numericID).Scan(&participantID); err != nil
 		content := fmt.Sprintf("autotest export line %d", i)
 		if _, err := pool.Exec(ctx, `
 WITH grp AS (
-    INSERT INTO p_00000000000000000000000000000001.chat_message_group (uuid, author_participant_id, conversation_id, created_at)
+    INSERT INTO p_00000000000000000000000000000001.chat_message_group (id, author_participant_id, conversation_id, created_at)
     VALUES (gen_random_uuid(), $4::int, $1::uuid,
             TIMESTAMP '2026-01-01 00:00:00' + ($2::int * INTERVAL '1 minute'))
     RETURNING id
 ), item AS (
-    INSERT INTO p_00000000000000000000000000000001.chat_message_items (uuid, item_type, order_index, message_group_id, created_at)
+    INSERT INTO p_00000000000000000000000000000001.chat_message_items (id, item_type, order_index, message_group_id, created_at)
     SELECT gen_random_uuid(), 'text_message', 0, grp.id, now() AT TIME ZONE 'UTC' FROM grp
     RETURNING id
 )

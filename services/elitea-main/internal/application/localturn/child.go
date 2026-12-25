@@ -45,7 +45,7 @@ type ChildConversationRequest struct {
 type ChildConversation struct {
 	ConversationUUID string
 	// ParticipantID is the child agent's participant, the start's target.
-	ParticipantID int64
+	ParticipantID objectids.ParticipantID
 	// Created: this call made the conversation; the turn is not started yet.
 	Created     bool
 	InputSHA256 string

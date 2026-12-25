@@ -250,7 +250,7 @@ JOIN elitea_runtime.execution_jobs AS job
   ON job.execution_id = message.execution_id
  AND job.generation = message.generation
 JOIN chat_message_group AS response
-  ON response.uuid = message.response_message_id
+  ON response.id = message.response_message_id
 JOIN chat_conversations AS conversation
   ON conversation.id = response.conversation_id
 JOIN chat_message_group AS question
@@ -325,14 +325,14 @@ JOIN chat_message_group AS newer
  AND newer.reply_to_id IS NULL
  AND NOT (COALESCE(newer.meta, '{}'::jsonb) ? 'steering')
 LEFT JOIN LATERAL (
-    SELECT newer_response.uuid::text AS response_uuid,
+    SELECT newer_response.id::text AS response_uuid,
            job_binding.execution_id,
            job_binding.generation,
            (job.desired_state = 'RUNNING'
             AND job.state IN ('PENDING', 'DISPATCHED', 'CLAIMED', 'RUNNING')) AS running
     FROM chat_message_group AS newer_response
     JOIN elitea_runtime.agent_execution_jobs AS job_binding
-      ON job_binding.client_message_id = newer_response.uuid::text
+      ON job_binding.client_message_id = newer_response.id::text
      AND job_binding.execution_id = newer_response.task_id
      AND job_binding.client_execution_generation = newer_response.meta ->> 'execution_generation'
     JOIN elitea_runtime.execution_jobs AS job
@@ -340,11 +340,11 @@ LEFT JOIN LATERAL (
      AND job.generation = job_binding.generation
     WHERE newer_response.reply_to_id = newer.id
       AND newer_response.conversation_id = newer.conversation_id
-    ORDER BY newer_response.id DESC
+    ORDER BY newer_response.seq DESC
     LIMIT 1
 ) AS binding ON TRUE
-WHERE response.uuid = $1::uuid
-ORDER BY newer.id DESC
+WHERE response.id = $1::uuid
+ORDER BY newer.seq DESC
 LIMIT 1`
 
 // carryWaitForAnswer is how long a newer message may have no answer yet (its

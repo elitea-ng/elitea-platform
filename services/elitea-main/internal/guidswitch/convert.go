@@ -35,6 +35,13 @@ func (convertStep) Units(ctx context.Context, env *Env) ([]Unit, error) {
 					detail[t.Name] = d
 				}
 			}
+			threads, err := rewriteSessionThreads(ctx, tx, schema, n)
+			if err != nil {
+				return nil, err
+			}
+			if threads > 0 {
+				detail["session threads"] = threads
+			}
 			return detail, nil
 		})
 }
@@ -281,8 +288,14 @@ func keepSeq(ctx context.Context, tx pgx.Tx, qualified, idColumn string) error {
 			return err
 		}
 	}
-	if _, err := tx.Exec(ctx, fmt.Sprintf(`UPDATE %s SET seq = %s WHERE seq IS DISTINCT FROM %s`, qualified, ident, ident)); err != nil {
-		return fmt.Errorf("keep the old numbers of %s in seq: %w", qualified, err)
+	// Two updates: the numbers move over each other, and seq has a unique index.
+	for _, statement := range []string{
+		fmt.Sprintf(`UPDATE %s SET seq = -%s::bigint WHERE seq IS DISTINCT FROM %s`, qualified, ident, ident),
+		fmt.Sprintf(`UPDATE %s SET seq = -seq WHERE seq < 0 AND seq = -%s::bigint`, qualified, ident),
+	} {
+		if _, err := tx.Exec(ctx, statement); err != nil {
+			return fmt.Errorf("keep the old numbers of %s in seq: %w", qualified, err)
+		}
 	}
 	var next int64
 	if err := tx.QueryRow(ctx, fmt.Sprintf(`SELECT COALESCE(max(seq), 0) + 1 FROM %s`, qualified)).Scan(&next); err != nil {

@@ -60,7 +60,7 @@ VALUES (gen_random_uuid(), 'avatar', '00000000-0000-0000-0000-000000000007', 'ag
 	}
 	if _, err := pool.Exec(ctx, `
 WITH participant AS (
-    INSERT INTO p_00000000000000000000000000000001.chat_participants (uuid, entity_name, entity_meta)
+    INSERT INTO p_00000000000000000000000000000001.chat_participants (id, entity_name, entity_meta)
     VALUES (gen_random_uuid(), 'application', '{"id": "00000000-0000-0000-0000-000000000061", "project_id": "00000000-0000-0000-0000-000000000001"}'::jsonb)
     RETURNING id
 )
@@ -72,7 +72,7 @@ SELECT $1, participant.id, '{"version_id": "00000000-0000-0000-0000-000000000071
 	// different agent: it must not get this version's pack.
 	if _, err := pool.Exec(ctx, `
 WITH participant AS (
-    INSERT INTO p_00000000000000000000000000000001.chat_participants (uuid, entity_name, entity_meta)
+    INSERT INTO p_00000000000000000000000000000001.chat_participants (id, entity_name, entity_meta)
     VALUES (gen_random_uuid(), 'application', '{"id": "00000000-0000-0000-0000-000000000061", "project_id": "00000000-0000-0000-0000-000000000002"}'::jsonb)
     RETURNING id
 )
@@ -89,7 +89,7 @@ SELECT $1, participant.id, '{"version_id": "00000000-0000-0000-0000-000000000071
 	}
 	if _, err := pool.Exec(ctx, `
 WITH participant AS (
-    INSERT INTO p_00000000000000000000000000000001.chat_participants (uuid, entity_name, entity_meta)
+    INSERT INTO p_00000000000000000000000000000001.chat_participants (id, entity_name, entity_meta)
     VALUES (gen_random_uuid(), 'application', '{"id": "00000000-0000-0000-0000-000000000062", "project_id": "00000000-0000-0000-0000-000000000001"}'::jsonb)
     RETURNING id
 )

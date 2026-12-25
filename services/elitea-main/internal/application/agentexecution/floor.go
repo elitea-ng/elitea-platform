@@ -49,7 +49,7 @@ type FloorTurn struct {
 	Cause string
 	// FromParticipantID is the agent that handed the floor; 0 for an
 	// addressed agent of the person's message.
-	FromParticipantID int64
+	FromParticipantID objectids.ParticipantID
 	// FromName is the handing agent's display name (the peer message fence).
 	FromName string
 	// ReplyToQuestionID is the person's question an addressed agent answers;
@@ -80,16 +80,16 @@ func (turn *FloorTurn) valid() bool {
 	}
 	switch turn.Cause {
 	case turntaking.CauseHumanMessage:
-		return turn.FromParticipantID == 0 && validUUID(turn.ReplyToQuestionID) && turn.Position > 0
+		return turn.FromParticipantID.IsZero() && validUUID(turn.ReplyToQuestionID) && turn.Position > 0
 	case turntaking.CauseAgentMention:
-		return turn.FromParticipantID > 0 && turn.ReplyToQuestionID == "" && turn.Position > 0
+		return turn.FromParticipantID.Valid() && turn.ReplyToQuestionID == "" && turn.Position > 0
 	}
 	return false
 }
 
 // FloorAgent is one agent participant of a conversation.
 type FloorAgent struct {
-	ParticipantID int64
+	ParticipantID objectids.ParticipantID
 	// Name is the persona's display name, else the participant's name.
 	Name string
 	Role string
@@ -131,7 +131,7 @@ type FloorExchange struct {
 	QuestionID         string
 	OwnerUserID        objectids.UserID
 	TriggerOrigin      string
-	FirstParticipantID int64
+	FirstParticipantID objectids.ParticipantID
 	// Queued are the agents that answer after the first, in order.
 	Queued []int64
 }
@@ -188,7 +188,7 @@ type floorPlan struct {
 	cause  string
 	// targets are the agents a human message is routed to; nil for any
 	// other turn.
-	targets []int64
+	targets []objectids.ParticipantID
 }
 
 // planFloor reads the conversation's floor and, for a new human message,
@@ -275,7 +275,7 @@ func soleAgentAddressee(agents []FloorAgent, request *CurrentApplicationStartReq
 // that cannot read the floor) is answered by the lead, as the chip says,
 // instead of "Pick the agent this message is for".
 func (service *CurrentApplicationStartService) adhocLead(ctx context.Context, request CurrentAdhocStartRequest) (int64, error) {
-	if service.floor == nil || request.TargetParticipantID != 0 || !HumanOrigin(request.TriggerOrigin) ||
+	if service.floor == nil || request.TargetParticipantID.Valid() || !HumanOrigin(request.TriggerOrigin) ||
 		request.UnattendedContinuation != nil || request.HandoffCompletion != nil || request.ThreadRun != nil {
 		return 0, nil
 	}
@@ -294,7 +294,7 @@ func (service *CurrentApplicationStartService) adhocLead(ctx context.Context, re
 }
 
 func (service *CurrentApplicationStartService) isOrchestratorFloor(ctx context.Context, request CurrentAdhocStartRequest) (bool, error) {
-	if service.floor == nil || request.TargetParticipantID != 0 || !HumanOrigin(request.TriggerOrigin) ||
+	if service.floor == nil || request.TargetParticipantID.Valid() || !HumanOrigin(request.TriggerOrigin) ||
 		request.UnattendedContinuation != nil || request.HandoffCompletion != nil || request.ThreadRun != nil {
 		return false, nil
 	}

@@ -250,7 +250,7 @@ func TestAddParticipantBackfillsANamelessToolkitParticipant(t *testing.T) {
 	if _, err := pool.Exec(ctx, `INSERT INTO p_00000000000000000000000000000001.elitea_tools (id, type, name, description, owner_id, author_id, created_at) VALUES ('00000000-0000-0000-0000-000000003365', 'github', 'late-name', '', '00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000007', now() AT TIME ZONE 'UTC')`); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := pool.Exec(ctx, `INSERT INTO p_00000000000000000000000000000001.chat_participants (uuid, entity_name, entity_meta, meta) VALUES (gen_random_uuid(), 'toolkit', '{"id":"00000000-0000-0000-0000-000000003365","project_id":"00000000-0000-0000-0000-000000000001"}'::jsonb, '{}'::json)`); err != nil {
+	if _, err := pool.Exec(ctx, `INSERT INTO p_00000000000000000000000000000001.chat_participants (id, entity_name, entity_meta, meta) VALUES (gen_random_uuid(), 'toolkit', '{"id":"00000000-0000-0000-0000-000000003365","project_id":"00000000-0000-0000-0000-000000000001"}'::jsonb, '{}'::json)`); err != nil {
 		t.Fatal(err)
 	}
 	conversationID := seedConversation(t, repo)

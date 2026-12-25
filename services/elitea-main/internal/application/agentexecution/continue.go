@@ -92,7 +92,7 @@ func (request CurrentContinuationResolveRequest) normalizedKind() CurrentContinu
 type CurrentContinuationTarget struct {
 	ContinuationKind      CurrentContinuationKind
 	Kind                  CurrentRegenerationKind
-	TargetParticipantID   int64
+	TargetParticipantID   objectids.ParticipantID
 	QuestionID            string
 	UserInput             string
 	ThreadID              string
@@ -155,7 +155,7 @@ func (target CurrentContinuationTarget) Validate() error {
 		kind = CurrentContinuationHITL
 	}
 	if (target.Kind != CurrentRegenerationApplication && target.Kind != CurrentRegenerationAdhoc) ||
-		target.TargetParticipantID <= 0 || !validUUID(target.QuestionID) ||
+		target.TargetParticipantID.IsZero() || !validUUID(target.QuestionID) ||
 		!validCurrentAgentText(target.UserInput, maxCurrentAgentUserInputBytes) ||
 		target.ThreadID == "" || len(target.ThreadID) > 256 || strings.ContainsRune(target.ThreadID, '\x00') ||
 		!validStoredUUID(target.ExecutionGeneration) ||
@@ -472,7 +472,7 @@ type CurrentContinueTurn struct {
 	ProjectID            objectids.ProjectID
 	ActorUserID          objectids.UserID
 	ConversationUUID     string
-	TargetParticipantID  int64
+	TargetParticipantID  objectids.ParticipantID
 	Kind                 CurrentRegenerationKind
 	ApplicationID        objectids.ApplicationID
 	ApplicationVersionID objectids.ApplicationVersionID
@@ -516,7 +516,7 @@ func (turn CurrentContinueTurn) ProjectionResponseID() string {
 }
 
 func (turn CurrentContinueTurn) Validate() error {
-	if !turn.ProjectID.Valid() || !turn.ActorUserID.Valid() || turn.TargetParticipantID <= 0 ||
+	if !turn.ProjectID.Valid() || !turn.ActorUserID.Valid() || turn.TargetParticipantID.IsZero() ||
 		!validUUID(turn.ConversationUUID) || !validUUID(turn.QuestionID) ||
 		!validUUID(turn.ResponseMessageID) || !validStoredUUID(turn.ExecutionGeneration) ||
 		turn.ThreadID == "" || len(turn.ThreadID) > 256 || strings.ContainsRune(turn.ThreadID, '\x00') {

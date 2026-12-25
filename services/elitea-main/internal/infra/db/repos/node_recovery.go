@@ -84,12 +84,12 @@ FROM chat_message_group response
 JOIN chat_conversations conversation ON conversation.id=response.conversation_id
 JOIN chat_message_group question ON question.id=response.reply_to_id AND question.conversation_id=conversation.id
 JOIN chat_participants author ON author.id=question.author_participant_id AND author.entity_name='user'
-JOIN elitea_runtime.agent_execution_jobs binding ON binding.client_message_id=response.uuid::text
+JOIN elitea_runtime.agent_execution_jobs binding ON binding.client_message_id=response.id::text
  AND binding.execution_id=response.task_id AND binding.client_execution_generation=response.meta->>'execution_generation'
 JOIN elitea_runtime.execution_jobs j USING(execution_id,generation)
 JOIN elitea_runtime.command_outbox command USING(execution_id,generation)
 JOIN centry.project project ON project.id=j.resource_project_id
-WHERE response.uuid=$1::uuid AND j.tenant_id=$2::uuid::text
+WHERE response.id=$1::uuid AND j.tenant_id=$2::uuid::text
  AND j.resource_project_id=$2 AND j.projection_project_id=$2
  AND j.actor_id=$3::uuid::text AND j.capability_id=binding.capability_id
  AND j.capability_id IN ('agent.execute.application.v1','agent.execute.adhoc.v1')

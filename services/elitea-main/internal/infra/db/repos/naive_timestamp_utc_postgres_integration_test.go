@@ -81,7 +81,7 @@ func TestPostgresNaiveChatTimestampsAreUTCWallClock(t *testing.T) {
 	// A message group bumps its conversation's updated_at (tenant/0145's
 	// trigger, rewritten by tenant/0150).
 	if _, err := pool.Exec(ctx, `
-INSERT INTO p_00000000000000000000000000000001.chat_message_group (uuid, author_participant_id, conversation_id, meta, is_streaming, created_at)
+INSERT INTO p_00000000000000000000000000000001.chat_message_group (id, author_participant_id, conversation_id, meta, is_streaming, created_at)
 SELECT gen_random_uuid(), m.participant_id, m.conversation_id, '{}'::jsonb, FALSE, now() AT TIME ZONE 'UTC'
 FROM p_00000000000000000000000000000001.chat_participant_mapping m WHERE m.conversation_id = $1::uuid LIMIT 1`, conversation.ID); err != nil {
 		t.Fatalf("insert message group: %v", err)
@@ -123,7 +123,7 @@ FROM p_00000000000000000000000000000001.chat_participant_mapping m WHERE m.conve
 // value it wrote is read back.
 type naiveWriterCase struct {
 	name  string
-	write func(t *testing.T, ctx context.Context, pool *pgxpool.Pool, groupID int64)
+	write func(t *testing.T, ctx context.Context, pool *pgxpool.Pool, groupID objectids.MessageID)
 	read  string // one naive timestamp; $1 is the seeded message group id
 }
 
@@ -151,9 +151,9 @@ func TestPostgresNamedNaiveWritersStoreTheUTCWallClock(t *testing.T) {
 	if err != nil {
 		t.Fatalf("create conversation: %v", err)
 	}
-	var groupID int64
+	var groupID objectids.MessageID
 	if err := pool.QueryRow(ctx, `
-INSERT INTO p_00000000000000000000000000000001.chat_message_group (uuid, author_participant_id, conversation_id, meta, is_streaming, created_at)
+INSERT INTO p_00000000000000000000000000000001.chat_message_group (id, author_participant_id, conversation_id, meta, is_streaming, created_at)
 SELECT gen_random_uuid(), m.participant_id, m.conversation_id, '{}'::jsonb, TRUE, now() AT TIME ZONE 'UTC'
 FROM p_00000000000000000000000000000001.chat_participant_mapping m WHERE m.conversation_id = $1::uuid LIMIT 1
 RETURNING id`, conversation.ID).Scan(&groupID); err != nil {
@@ -164,7 +164,7 @@ RETURNING id`, conversation.ID).Scan(&groupID); err != nil {
 	cases := []naiveWriterCase{
 		{
 			name: "agent_skills.go persistCurrentAgentTraceInvokedSkills -> chat_message_group.updated_at",
-			write: func(t *testing.T, ctx context.Context, pool *pgxpool.Pool, groupID int64) {
+			write: func(t *testing.T, ctx context.Context, pool *pgxpool.Pool, groupID objectids.MessageID) {
 				withoutNaiveClockProbe(t, ctx, pool, func(tx pgx.Tx) error {
 					return persistCurrentAgentTraceInvokedSkills(ctx, pgxExecutor{queryer: tx}, "p_00000000000000000000000000000001", groupID,
 						json.RawMessage(`[{"skill_id":"00000000-0000-0000-0000-000000000001","name":"naive-utc-skill"}]`))
@@ -174,7 +174,7 @@ RETURNING id`, conversation.ID).Scan(&groupID); err != nil {
 		},
 		{
 			name: "agent_stream_text.go appendCurrentAgentProvisionalText -> chat_message_items.created_at",
-			write: func(t *testing.T, ctx context.Context, pool *pgxpool.Pool, groupID int64) {
+			write: func(t *testing.T, ctx context.Context, pool *pgxpool.Pool, groupID objectids.MessageID) {
 				withoutNaiveClockProbe(t, ctx, pool, func(tx pgx.Tx) error {
 					return appendCurrentAgentProvisionalText(ctx, pgxExecutor{queryer: tx}, "p_00000000000000000000000000000001", groupID,
 						"execution-naive-utc", 1, "streamed")

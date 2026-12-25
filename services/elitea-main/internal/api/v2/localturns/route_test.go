@@ -102,13 +102,13 @@ func TestStartPassesTheFloorAndAnswersTheRoutedOrder(t *testing.T) {
 	var body struct {
 		Executor string `json:"executor"`
 		Floor    struct {
-			QuestionID string  `json:"question_id"`
-			Position   int     `json:"position"`
-			Targets    []int64 `json:"targets"`
+			QuestionID string                    `json:"question_id"`
+			Position   int                       `json:"position"`
+			Targets    []objectids.ParticipantID `json:"targets"`
 			Agents     []struct {
-				ParticipantID int64  `json:"participant_id"`
-				Name          string `json:"name"`
-				Executor      string `json:"executor"`
+				ParticipantID objectids.ParticipantID `json:"participant_id"`
+				Name          string                  `json:"name"`
+				Executor      string                  `json:"executor"`
 			} `json:"agents"`
 		} `json:"floor"`
 	}

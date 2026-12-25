@@ -221,14 +221,14 @@ type currentApplicationStartBody struct {
 		// is never accepted from the client; the server reads it by id.
 		Skills json.RawMessage `json:"skills"`
 	} `json:"payload"`
-	ProjectID        objectids.ProjectID `json:"project_id"`
-	ParticipantID    int64               `json:"participant_id"`
-	ConversationUUID string              `json:"conversation_uuid"`
-	QuestionID       string              `json:"question_id"`
-	InteractionUUID  string              `json:"interaction_uuid"`
-	AttachmentsInfo  json.RawMessage     `json:"attachments_info"`
-	LLMSettings      json.RawMessage     `json:"llm_settings"`
-	MCPTokens        json.RawMessage     `json:"mcp_tokens"`
+	ProjectID        objectids.ProjectID     `json:"project_id"`
+	ParticipantID    objectids.ParticipantID `json:"participant_id"`
+	ConversationUUID string                  `json:"conversation_uuid"`
+	QuestionID       string                  `json:"question_id"`
+	InteractionUUID  string                  `json:"interaction_uuid"`
+	AttachmentsInfo  json.RawMessage         `json:"attachments_info"`
+	LLMSettings      json.RawMessage         `json:"llm_settings"`
+	MCPTokens        json.RawMessage         `json:"mcp_tokens"`
 	// The people this message TAGS (#977). Two spellings, and both are read:
 	// the platform's own wire is snake_case, but the composer builds its
 	// payload with `userIds` (`buildDefaultMessagePayload`,
@@ -260,7 +260,7 @@ type currentApplicationStartBody struct {
 	// AddressedTo are the agents this message is for (ADR-0050 decision
 	// 7c): at most 16 positive unique participant ids. Empty or absent: the
 	// conversation's floor decides.
-	AddressedTo []int64 `json:"addressed_to"`
+	AddressedTo []objectids.ParticipantID `json:"addressed_to"`
 	// Orchestrator controls whether an unpinned turn runs in autonomous
 	// Orchestrator mode or plain ad-hoc model mode.
 	Orchestrator *startOrchestratorBody `json:"orchestrator"`
@@ -278,14 +278,14 @@ type currentRegenerationBody struct {
 		MCPTokens       json.RawMessage `json:"mcp_tokens"`
 		UserIDs         json.RawMessage `json:"user_ids"`
 	} `json:"payload"`
-	ProjectID        objectids.ProjectID `json:"project_id"`
-	ParticipantID    int64               `json:"participant_id"`
-	ConversationUUID string              `json:"conversation_uuid"`
-	QuestionID       string              `json:"question_id"`
-	MessageID        string              `json:"message_id"`
-	StreamID         string              `json:"stream_id"`
-	RegenerationID   string              `json:"regeneration_id"`
-	UpdatedItems     json.RawMessage     `json:"updated_items"`
+	ProjectID        objectids.ProjectID     `json:"project_id"`
+	ParticipantID    objectids.ParticipantID `json:"participant_id"`
+	ConversationUUID string                  `json:"conversation_uuid"`
+	QuestionID       string                  `json:"question_id"`
+	MessageID        string                  `json:"message_id"`
+	StreamID         string                  `json:"stream_id"`
+	RegenerationID   string                  `json:"regeneration_id"`
+	UpdatedItems     json.RawMessage         `json:"updated_items"`
 }
 
 type currentContinuationBody struct {
@@ -429,7 +429,7 @@ func (handler *currentApplicationStartHandler) Start(writer http.ResponseWriter,
 	// sender) is an ordinary message. A client that sent it as people-only names
 	// no participant and no model, though, so there is nobody to run it: it is
 	// stored rather than refused (422), and notifies nobody.
-	noAnswerer := body.ParticipantID <= 0 && absentJSON(body.LLMSettings)
+	noAnswerer := body.ParticipantID.IsZero() && absentJSON(body.LLMSettings)
 	if handler.useCase.IsPeopleOnly(request.Context(), peopleRequest) ||
 		(noAnswerer && agentexecutionapp.HumanOrigin(origin) &&
 			agentexecutionapp.PeopleOnly(mentioned, body.SendingToEveryone, body.AddressedTo)) {
@@ -460,7 +460,7 @@ func (handler *currentApplicationStartHandler) Start(writer http.ResponseWriter,
 	var outcome agentexecutionapp.CurrentApplicationStartOutcome
 	switch contract {
 	case CurrentApplicationStartContract:
-		if body.ParticipantID <= 0 || !absentJSON(body.LLMSettings) {
+		if body.ParticipantID.IsZero() || !absentJSON(body.LLMSettings) {
 			writeUnsupportedBecause(writer, []string{"the message names no agent of this conversation to answer it"})
 			return
 		}
@@ -489,7 +489,7 @@ func (handler *currentApplicationStartHandler) Start(writer http.ResponseWriter,
 	case CurrentAdhocStartContract, CurrentOrchestratorStartContract:
 		// A plain model chat has no floor (ADR-0050 decision 7c); unpinned
 		// orchestrator turns only apply when addressed_to is empty.
-		if body.ParticipantID < 0 || !currentJSONObject(body.LLMSettings) || body.ReleaseID != 0 ||
+		if body.ParticipantID.IsZero() || !currentJSONObject(body.LLMSettings) || body.ReleaseID != 0 ||
 			len(body.AddressedTo) > 0 {
 			writeUnsupported(writer)
 			return
@@ -600,7 +600,7 @@ func (handler *currentApplicationStartHandler) Regenerate(writer http.ResponseWr
 		writeUnsupported(writer)
 		return
 	}
-	if body.ProjectID != projectID || body.ParticipantID < 0 ||
+	if body.ProjectID != projectID || body.ParticipantID.IsZero() ||
 		body.MessageID != responseMessageID || body.StreamID != responseMessageID ||
 		body.Payload.UserInput == "" ||
 		!emptyJSONArray(body.Payload.AttachmentsInfo) ||

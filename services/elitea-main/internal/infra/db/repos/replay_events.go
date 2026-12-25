@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"math"
 
 	executionsapi "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/executions"
@@ -149,7 +150,7 @@ ORDER BY r.cursor NULLS LAST`,
 		var executionPresent, cursorRecognized, visible bool
 		var event executionsapi.DurableEvent
 		var digestBytes []byte
-		var addressedTo []int32
+		var addressedTo []objectids.ParticipantID
 		if err := rows.Scan(
 			&prunedThrough,
 			&highCursor,
@@ -266,7 +267,7 @@ ORDER BY recent.cursor`, projectionProjectID, executionID, int64(throughCursor),
 	events := []executionsapi.DurableEvent{}
 	for rows.Next() {
 		var cursor, participantID int64
-		var addressedTo []int32
+		var addressedTo []objectids.ParticipantID
 		var event executionsapi.DurableEvent
 		if err := rows.Scan(&cursor, &event.Type, &event.Data, &participantID, &addressedTo); err != nil {
 			return nil, fmt.Errorf("scan preceding execution event: %w", err)

@@ -130,7 +130,7 @@ func TestDeletingAConfigurationKeepsAStillReferencedSecret(t *testing.T) {
 				}
 			case "participant":
 				if _, err := pool.Exec(ctx, fmt.Sprintf(`
-					INSERT INTO %s.chat_participants (uuid, entity_name, entity_meta)
+					INSERT INTO %s.chat_participants (id, entity_name, entity_meta)
 					VALUES (gen_random_uuid(), 'toolkit',
 						jsonb_build_object('settings', jsonb_build_object('token', $1::text)))`,
 					schemaOf(storedCheckProject)), reference); err != nil {

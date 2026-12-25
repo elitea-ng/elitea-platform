@@ -42,7 +42,7 @@ const newestLocalMessageSQL = `NOT EXISTS (
 
 // localHandingTurn is the calling turn of a hand_floor call.
 type localHandingTurn struct {
-	participant  int64
+	participant  objectids.ParticipantID
 	conversation string
 	question     string
 }
@@ -119,7 +119,7 @@ func (r *LocalTurnsRepo) HandLocalFloor(
 		}
 		actor := scope.ActorUserID.String()
 		var (
-			targets []int32
+			targets []objectids.ParticipantID
 			stopped string
 			newest  bool
 		)
@@ -203,7 +203,7 @@ FROM %[1]s.chat_message_group AS message
 JOIN %[1]s.chat_conversations AS conversation ON conversation.id = message.conversation_id
 WHERE conversation.id = $1::uuid AND message.cause = 'delegation' AND message.reply_to_id IS NULL
   AND message.meta -> '%[2]s' ->> 'question_id' = $2
-ORDER BY message.id`, schema, localturn.ConsultMetaKey), turn.conversation, turn.question)
+ORDER BY message.seq`, schema, localturn.ConsultMetaKey), turn.conversation, turn.question)
 	if err != nil {
 		return localturn.HandView{}, err
 	}
@@ -410,7 +410,7 @@ func insertLocalHandQuestion(
 	)
 	err := tx.QueryRow(ctx, fmt.Sprintf(`
 INSERT INTO %[1]s.chat_message_group
-    (uuid, author_participant_id, conversation_id, sent_to_id, meta, is_streaming, created_at,
+    (id, author_participant_id, conversation_id, sent_to_id, meta, is_streaming, created_at,
      addressed_to, visibility, cause)
 VALUES ($1::uuid, $2, $3, $4, $5::jsonb, FALSE, GREATEST(
     clock_timestamp() AT TIME ZONE 'UTC',
@@ -491,13 +491,13 @@ SELECT EXISTS (
 
 // insertLocalSideMessage writes one consult side message and its text.
 func insertLocalSideMessage(
-	ctx context.Context, tx pgx.Tx, schema string, conversationID objectids.ConversationID, from int64, to int64, replyTo *int64,
+	ctx context.Context, tx pgx.Tx, schema string, conversationID objectids.ConversationID, from int64, to int64, replyTo *objectids.MessageID,
 	meta []byte, at time.Time, text string,
 ) (int64, error) {
 	var group int64
 	err := tx.QueryRow(ctx, fmt.Sprintf(`
 INSERT INTO %[1]s.chat_message_group
-    (uuid, author_participant_id, conversation_id, sent_to_id, reply_to_id, meta, is_streaming, created_at,
+    (id, author_participant_id, conversation_id, sent_to_id, reply_to_id, meta, is_streaming, created_at,
      addressed_to, visibility, cause)
 VALUES (gen_random_uuid(), $1, $2, $3, $4, $5::jsonb, FALSE, $6::timestamp, ARRAY[$3::integer], 'side', 'delegation')
 RETURNING id`, schema), from, conversationID, to, replyTo, string(meta), at).Scan(&group)

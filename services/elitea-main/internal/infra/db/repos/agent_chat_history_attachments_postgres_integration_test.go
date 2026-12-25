@@ -369,7 +369,7 @@ WITH target_group AS (
     SELECT id FROM chat_message_group WHERE uuid = $1::uuid
 ), item AS (
     INSERT INTO chat_message_items (
-        uuid, item_type, order_index, meta, message_group_id
+        id, item_type, order_index, meta, message_group_id
     , created_at)
     SELECT gen_random_uuid(), 'attachment_message', $2, '{}'::jsonb, target_group.id, now() AT TIME ZONE 'UTC'
     FROM target_group
@@ -395,7 +395,7 @@ WITH target_group AS (
     SELECT id FROM chat_message_group WHERE uuid = $1::uuid
 ), item AS (
     INSERT INTO chat_message_items (
-        uuid, item_type, order_index, meta, message_group_id
+        id, item_type, order_index, meta, message_group_id
     , created_at)
     SELECT gen_random_uuid(), 'text_message', $2, '{}'::jsonb, target_group.id, now() AT TIME ZONE 'UTC'
     FROM target_group

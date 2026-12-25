@@ -21,7 +21,7 @@ import (
 // ThreadCandidate is one participant of a work thread that a cloud turn may
 // address: an agent (application) or the model (dummy).
 type ThreadCandidate struct {
-	ParticipantID int64
+	ParticipantID objectids.ParticipantID
 	Agent         bool
 	// VersionID is an agent participant's mapped version; 0 for the model,
 	// or an agent mapped without one.

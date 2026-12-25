@@ -23,7 +23,7 @@ func addThreadAgent(t *testing.T, pool *pgxpool.Pool, conversationID objectids.C
 	ctx := context.Background()
 	var id int64
 	if err := pool.QueryRow(ctx, `
-INSERT INTO p_00000000000000000000000000000001.chat_participants (uuid, entity_name, entity_meta, meta)
+INSERT INTO p_00000000000000000000000000000001.chat_participants (id, entity_name, entity_meta, meta)
 VALUES (gen_random_uuid(), 'application', jsonb_build_object('id', $1::text, 'name', $2::text, 'project_id', $3::text), '{}'::json)
 RETURNING id`, g7App(uint64(application)).String(), name, g7Project(1).String()).Scan(&id); err != nil {
 		t.Fatalf("seed agent: %v", err)

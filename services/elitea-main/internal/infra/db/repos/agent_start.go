@@ -949,7 +949,7 @@ func (repository *CurrentAgentStartRepository) ResolveCurrentAdhoc(
 		return agentexecutionapp.CurrentAdhocTarget{}, agentexecutionapp.ErrInvalidCurrentAgentStart
 	}
 	projectID, projectIDValid := currentAgentDatabaseID(request.ProjectID)
-	if !projectIDValid || request.TargetParticipantID > math.MaxInt32 {
+	if !projectIDValid {
 		return agentexecutionapp.CurrentAdhocTarget{}, agentexecutionapp.ErrInvalidCurrentAgentStart
 	}
 	conversationUUID, err := currentConversationID(request.ConversationUUID)
@@ -986,7 +986,7 @@ func (repository *CurrentAgentStartRepository) ResolveCurrentAdhoc(
 				if !ok {
 					return errors.New("current application nesting query is unavailable")
 				}
-				if request.TargetParticipantID == 0 && !request.OrchestratorEnabled && !request.OrchestratorExplicitlyDisabled {
+				if request.TargetParticipantID.IsZero() && !request.OrchestratorEnabled && !request.OrchestratorExplicitlyDisabled {
 					// ADR-0050 phase 0 (issue 1602): no target names the
 					// conversation's plain model only when no more than one
 					// agent sits in it. With several agents the person wrote
@@ -1024,8 +1024,8 @@ func (repository *CurrentAgentStartRepository) ResolveCurrentAdhoc(
 					return agentexecutionapp.UnsupportedStartRefused(agentexecutionapp.RefusalHistoryInvalid)
 				}
 				conversationMeta := json.RawMessage(row.ConversationMetaJson)
-				if row.TargetParticipantID <= 0 ||
-					(request.TargetParticipantID > 0 && int64(row.TargetParticipantID) != request.TargetParticipantID) ||
+				if row.TargetParticipantID.IsZero() ||
+					(request.TargetParticipantID.Valid() && int64(row.TargetParticipantID) != request.TargetParticipantID) ||
 					!json.Valid(llmSettings) || !json.Valid(tools) || !json.Valid(chatHistory) ||
 					!json.Valid(conversationMeta) {
 					return agentexecutionapp.UnsupportedStartRefused(agentexecutionapp.RefusalTargetInvalid)

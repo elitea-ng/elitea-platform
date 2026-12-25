@@ -1187,7 +1187,7 @@ RETURNING id`, schema), applicationID, owner).Scan(&versionID); err != nil {
 func seedStreamingResponse(t *testing.T, pool *pgxpool.Pool, schema, conversationUUID string) {
 	t.Helper()
 	if _, err := pool.Exec(context.Background(), fmt.Sprintf(`
-INSERT INTO %[1]s.chat_message_group (uuid, conversation_id, author_participant_id, is_streaming, meta, created_at)
+INSERT INTO %[1]s.chat_message_group (id, conversation_id, author_participant_id, is_streaming, meta, created_at)
 SELECT gen_random_uuid(), conversation.id, mapping.participant_id, TRUE, '{}'::jsonb, now() AT TIME ZONE 'UTC'
   FROM %[1]s.chat_conversations AS conversation
   JOIN %[1]s.chat_participant_mapping AS mapping ON mapping.conversation_id = conversation.id

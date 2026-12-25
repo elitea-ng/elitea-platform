@@ -23,17 +23,18 @@ package repos
 import (
 	"context"
 	"encoding/json"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"testing"
 )
 
 // seedTranscriptCanvasItem writes a `canvas_message` item, its chat_messages_canvas row
 // and one version, and returns the item id and its uuid — the id a client
 // addresses the canvas by.
-func seedTranscriptCanvasItem(t *testing.T, repo *ConversationsRepo, groupID, orderIndex int, name, canvasType, content, language string) (itemID int, itemUUID string) {
+func seedTranscriptCanvasItem(t *testing.T, repo *ConversationsRepo, groupID, orderIndex int, name, canvasType, content, language string) (itemID objectids.ObjectID, itemUUID string) {
 	t.Helper()
 	if err := repo.pool.QueryRow(context.Background(), `
 WITH item AS (
-    INSERT INTO p_00000000000000000000000000000001.chat_message_items (uuid, item_type, order_index, message_group_id, created_at)
+    INSERT INTO p_00000000000000000000000000000001.chat_message_items (id, item_type, order_index, message_group_id, created_at)
     VALUES (gen_random_uuid(), 'canvas_message', $1, $2, now() AT TIME ZONE 'UTC')
     RETURNING id, uuid::text
 ), canvas AS (

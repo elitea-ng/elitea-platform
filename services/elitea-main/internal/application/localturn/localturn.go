@@ -158,7 +158,7 @@ type StartRequest struct {
 	UserInput        string
 	// ParticipantID names the conversation's agent participant that answers;
 	// 0 means the conversation's model (dummy) participant.
-	ParticipantID int64
+	ParticipantID objectids.ParticipantID
 	// AuditRoute is the matched route pattern for the audit event.
 	AuditRoute string
 	// Unattended is the turn's grant (ADR-0045); nil for an attended turn.
@@ -166,7 +166,7 @@ type StartRequest struct {
 	// AddressedTo are the agent participants the person addressed (ADR-0050
 	// decision 7c, issue 1806); empty is no address. Main routes the message
 	// by the conversation's floor (floor.go).
-	AddressedTo []int64
+	AddressedTo []objectids.ParticipantID
 	// FloorTurn names a later turn of a routed message: the turn at
 	// Position of the message whose first turn's question is QuestionID.
 	// Nil for a person's message.
@@ -187,7 +187,7 @@ type StartOutcome struct {
 	QuestionID        string
 	ResponseMessageID string
 	ConversationUUID  string
-	ParticipantID     int64
+	ParticipantID     objectids.ParticipantID
 	ExpiresAt         time.Time
 	Created           bool
 	// Executor is where the answering agent runs: ExecutorLocal or
@@ -214,14 +214,14 @@ type StartRecord struct {
 	ConversationUUID  string
 	QuestionID        string
 	ResponseMessageID string
-	ParticipantID     int64
+	ParticipantID     objectids.ParticipantID
 	MemoriesUsed      int
 	TTL               time.Duration
 	// Grant is the admitted grant; nil for an attended turn.
 	Grant *StartGrant
 	// FloorTargets is the routed order of a person's message (the first is
 	// ParticipantID); empty when the floor does not apply.
-	FloorTargets []int64
+	FloorTargets []objectids.ParticipantID
 	// FloorTurn is set on a later turn of a routed message.
 	FloorTurn *FloorTurnRef
 
@@ -300,7 +300,7 @@ type StartedTurn struct {
 
 	ExecutionID       string
 	ResponseMessageID string
-	ParticipantID     int64
+	ParticipantID     objectids.ParticipantID
 	ExpiresAt         time.Time
 	Created           bool
 	// Chain is the turn's chain link; nil for an attended turn.
@@ -309,7 +309,7 @@ type StartedTurn struct {
 	// belongs to (its own question id for the first turn); empty when the
 	// floor does not apply.
 	FloorQuestionID string
-	FloorTargets    []int64
+	FloorTargets    []objectids.ParticipantID
 	// Executor is where the answering participant runs: ExecutorLocal or
 	// ExecutorCloud (its mapping's entity_settings.executor).
 	Executor string
@@ -773,7 +773,7 @@ var localTurnNamespace = uuid.MustParse("6a0e7a36-63d1-4f3b-9a51-0c2d1d6b2a29")
 func validStart(request StartRequest) bool {
 	return request.ProjectID.Valid() &&
 		request.ActorUserID.Valid() &&
-		request.TokenID != "" && request.ParticipantID >= 0 && request.ParticipantID <= 2147483647 &&
+		request.TokenID != "" && request.ParticipantID.Valid() &&
 		ValidUUID(request.ConversationUUID) && ValidUUID(request.QuestionID) &&
 		validText(request.UserInput, MaxUserMessageBytes, false) &&
 		validAddressedTo(request.AddressedTo) && validFloorTurn(request)

@@ -22,6 +22,7 @@ package repos
 import (
 	"context"
 	"encoding/json"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"testing"
 )
 
@@ -40,11 +41,11 @@ WITH conversation AS (
     VALUES (gen_random_uuid(), 'attachment transcript', '00000000-0000-0000-0000-000000000007', 'agent', now() AT TIME ZONE 'UTC')
     RETURNING id
 ), participant AS (
-    INSERT INTO p_00000000000000000000000000000001.chat_participants (uuid, entity_name, entity_meta)
+    INSERT INTO p_00000000000000000000000000000001.chat_participants (id, entity_name, entity_meta)
     VALUES (gen_random_uuid(), 'user', '{"id": "00000000-0000-0000-0000-000000000042", "project_id": "00000000-0000-0000-0000-000000000001"}'::jsonb)
     RETURNING id
 )
-INSERT INTO p_00000000000000000000000000000001.chat_message_group (uuid, author_participant_id, conversation_id, created_at)
+INSERT INTO p_00000000000000000000000000000001.chat_message_group (id, author_participant_id, conversation_id, created_at)
 SELECT gen_random_uuid(), participant.id, conversation.id, now() AT TIME ZONE 'UTC' FROM conversation, participant
 RETURNING id, (SELECT id::text FROM conversation)`).Scan(&groupID, &conversationUUID); err != nil {
 		t.Fatalf("seed conversation and message group: %v", err)
@@ -56,7 +57,7 @@ func seedAttachmentTextItem(t *testing.T, repo *ConversationsRepo, groupID, orde
 	t.Helper()
 	if _, err := repo.pool.Exec(context.Background(), `
 WITH item AS (
-    INSERT INTO p_00000000000000000000000000000001.chat_message_items (uuid, item_type, order_index, message_group_id, created_at)
+    INSERT INTO p_00000000000000000000000000000001.chat_message_items (id, item_type, order_index, message_group_id, created_at)
     VALUES (gen_random_uuid(), 'text_message', $1, $2, now() AT TIME ZONE 'UTC')
     RETURNING id
 )
@@ -72,14 +73,14 @@ INSERT INTO p_00000000000000000000000000000001.chat_messages_text (id, content) 
 // "attachment with no content chunks" case.
 func seedAttachmentPayloadItem(t *testing.T, repo *ConversationsRepo, groupID, orderIndex int, name, bucket, attachmentType, content string) int {
 	t.Helper()
-	var itemID int
+	var itemID objectids.ObjectID
 	var contentArg any
 	if content != "" {
 		contentArg = content
 	}
 	if err := repo.pool.QueryRow(context.Background(), `
 WITH item AS (
-    INSERT INTO p_00000000000000000000000000000001.chat_message_items (uuid, item_type, order_index, message_group_id, created_at)
+    INSERT INTO p_00000000000000000000000000000001.chat_message_items (id, item_type, order_index, message_group_id, created_at)
     VALUES (gen_random_uuid(), 'attachment_message', $1, $2, now() AT TIME ZONE 'UTC')
     RETURNING id
 )
@@ -413,7 +414,7 @@ func TestListMessagesKeepsEachGroupsAttachmentOnItsOwnRow(t *testing.T) {
 	// A second group in the SAME conversation, carrying no file at all.
 	var secondGroup int
 	if err := repo.pool.QueryRow(context.Background(), `
-INSERT INTO p_00000000000000000000000000000001.chat_message_group (uuid, author_participant_id, conversation_id, created_at)
+INSERT INTO p_00000000000000000000000000000001.chat_message_group (id, author_participant_id, conversation_id, created_at)
 SELECT gen_random_uuid(), mg.author_participant_id, mg.conversation_id, now() AT TIME ZONE 'UTC'
 FROM p_00000000000000000000000000000001.chat_message_group mg WHERE mg.id = $1
 RETURNING id`, firstGroup).Scan(&secondGroup); err != nil {

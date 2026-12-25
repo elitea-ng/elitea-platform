@@ -145,6 +145,11 @@ func mapProject(ctx context.Context, tx pgx.Tx, n int64) (map[string]any, error)
 	}
 	detail := map[string]any{}
 	for _, k := range activeKinds() {
+		if !k.Shared && !k.InMap && k.Parent == "" && k.KeepSeq {
+			if err := numberRows(ctx, tx, k, schema); err != nil {
+				return nil, fmt.Errorf("number the rows of %s of project %d: %w", k.Table, n, err)
+			}
+		}
 		if k.Shared || !k.InMap || k.Parent != "" {
 			continue
 		}

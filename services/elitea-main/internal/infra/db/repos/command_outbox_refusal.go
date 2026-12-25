@@ -133,7 +133,7 @@ SET is_streaming = FALSE,
 FROM elitea_runtime.agent_execution_jobs AS binding
 WHERE binding.execution_id = $1
   AND binding.generation = $2
-  AND response.uuid::text = binding.client_message_id
+  AND response.id::text = binding.client_message_id
   AND response.task_id = binding.execution_id
   AND response.meta ->> 'execution_generation' = binding.client_execution_generation`, schema),
 		executionID, int64(generation), message, refusalChatErrorCodes[code]); err != nil {

@@ -112,19 +112,19 @@ func NewHandler(pool *pgxpool.Pool) *Handler { return &Handler{pool: pool} }
 // toolkit type) the reference carries so a reloaded chip renders without a
 // detail fetch; it never holds the heavy fields.
 type listItem struct {
-	ID                int64      `json:"id"`
-	MessageGroupID    int64      `json:"message_group_id"`
-	Kind              string     `json:"kind"`
-	ToolName          *string    `json:"tool_name"`
-	ParentAgentName   *string    `json:"parent_agent_name"`
-	ParentAgentCallID *string    `json:"parent_agent_call_id"`
-	StartedAt         *time.Time `json:"started_at"`
-	FinishedAt        *time.Time `json:"finished_at"`
-	IsError           bool       `json:"is_error"`
-	StepType          *string    `json:"step_type"`
-	ModelName         *string    `json:"model_name"`
-	FinishReason      *string    `json:"finish_reason"`
-	Attrs             any        `json:"attrs"`
+	ID                int64               `json:"id"`
+	MessageGroupID    objectids.MessageID `json:"message_group_id"`
+	Kind              string              `json:"kind"`
+	ToolName          *string             `json:"tool_name"`
+	ParentAgentName   *string             `json:"parent_agent_name"`
+	ParentAgentCallID *string             `json:"parent_agent_call_id"`
+	StartedAt         *time.Time          `json:"started_at"`
+	FinishedAt        *time.Time          `json:"finished_at"`
+	IsError           bool                `json:"is_error"`
+	StepType          *string             `json:"step_type"`
+	ModelName         *string             `json:"model_name"`
+	FinishReason      *string             `json:"finish_reason"`
+	Attrs             any                 `json:"attrs"`
 }
 
 // detailItem adds the heavy columns to the light projection.
@@ -138,8 +138,8 @@ type detailItem struct {
 
 // listQuery is the parsed and validated query string.
 type listQuery struct {
-	messageGroupID  *int64
-	messageGroupIDs []int64
+	messageGroupID  *objectids.MessageID
+	messageGroupIDs []objectids.MessageID
 	kind            string
 	limit           int
 	offset          int
@@ -327,7 +327,7 @@ SELECT trace.id, trace.message_group_id, trace.kind, trace.tool_name,
 FROM %s.chat_message_trace_step AS trace
 JOIN %s.chat_message_group AS message_group ON message_group.id = trace.message_group_id
 WHERE %s
-ORDER BY trace.started_at ASC NULLS LAST, trace.id ASC
+ORDER BY trace.started_at ASC NULLS LAST, trace.seq ASC
 LIMIT %s OFFSET %s`,
 		schema, schema, where, args.add(query.limit), args.add(query.offset))
 

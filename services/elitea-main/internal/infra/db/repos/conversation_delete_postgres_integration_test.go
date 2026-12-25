@@ -29,6 +29,7 @@ package repos
 
 import (
 	"context"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"testing"
 )
 
@@ -72,9 +73,9 @@ RETURNING id::text, id::text`).Scan(&numericID, &conversationUUID); err != nil {
 		t.Fatalf("seed conversation: %v", err)
 	}
 
-	var participantID int
+	var participantID objectids.ParticipantID
 	if err := repo.pool.QueryRow(ctx, `
-INSERT INTO p_00000000000000000000000000000001.chat_participants (uuid, entity_name, entity_meta)
+INSERT INTO p_00000000000000000000000000000001.chat_participants (id, entity_name, entity_meta)
 VALUES (gen_random_uuid(), 'user', '{"id": "00000000-0000-0000-0000-000000000007"}'::jsonb) RETURNING id`).Scan(&participantID); err != nil {
 		t.Fatalf("seed participant: %v", err)
 	}
@@ -88,11 +89,11 @@ VALUES ($1::uuid, $2, now() AT TIME ZONE 'UTC')`, numericID, participantID); err
 		var groupUUID string
 		if err := repo.pool.QueryRow(ctx, `
 WITH grp AS (
-    INSERT INTO p_00000000000000000000000000000001.chat_message_group (uuid, author_participant_id, conversation_id, created_at)
+    INSERT INTO p_00000000000000000000000000000001.chat_message_group (id, author_participant_id, conversation_id, created_at)
     VALUES (gen_random_uuid(), $1, $2::uuid, now() AT TIME ZONE 'UTC')
     RETURNING id, uuid
 ), item AS (
-    INSERT INTO p_00000000000000000000000000000001.chat_message_items (uuid, item_type, order_index, message_group_id, created_at)
+    INSERT INTO p_00000000000000000000000000000001.chat_message_items (id, item_type, order_index, message_group_id, created_at)
     SELECT gen_random_uuid(), 'text_message', 0, grp.id, now() AT TIME ZONE 'UTC' FROM grp
     RETURNING id
 ), txt AS (
@@ -210,7 +211,7 @@ WHERE uuid = $2::uuid`, groupUUIDs[1], groupUUIDs[0]); err != nil {
 		t.Fatalf("delete the last group while another group points at it: %v", err)
 	}
 
-	var replyTo *int
+	var replyTo *objectids.MessageID
 	if err := repo.pool.QueryRow(ctx,
 		`SELECT reply_to_id FROM p_00000000000000000000000000000001.chat_message_group WHERE uuid = $1::uuid`, groupUUIDs[0]).
 		Scan(&replyTo); err != nil {
@@ -258,11 +259,11 @@ func seedGroupAuthoredBy(t *testing.T, repo *ConversationsRepo, conversationID, 
 	var groupUUID string
 	if err := repo.pool.QueryRow(context.Background(), `
 WITH participant AS (
-    INSERT INTO p_00000000000000000000000000000001.chat_participants (uuid, entity_name, entity_meta)
+    INSERT INTO p_00000000000000000000000000000001.chat_participants (id, entity_name, entity_meta)
     VALUES (gen_random_uuid(), $2, jsonb_build_object('id', $3::text))
     RETURNING id
 ), grp AS (
-    INSERT INTO p_00000000000000000000000000000001.chat_message_group (uuid, author_participant_id, conversation_id, created_at)
+    INSERT INTO p_00000000000000000000000000000001.chat_message_group (id, author_participant_id, conversation_id, created_at)
     SELECT gen_random_uuid(), participant.id, $1::uuid, now() AT TIME ZONE 'UTC' FROM participant
     RETURNING uuid
 )
@@ -551,7 +552,7 @@ func TestDeleteMessagePairDetachesOutsideReferences(t *testing.T) {
 	}
 
 	// The answer group survives, and no longer points at the removed question.
-	var replyTo *int
+	var replyTo *objectids.MessageID
 	if err := repo.pool.QueryRow(ctx,
 		`SELECT reply_to_id FROM p_00000000000000000000000000000001.chat_message_group WHERE uuid = $1::uuid`, groupUUIDs[1]).
 		Scan(&replyTo); err != nil {
@@ -571,7 +572,7 @@ func seedAttachmentItem(t *testing.T, repo *ConversationsRepo, groupUUID, bucket
 	t.Helper()
 	if _, err := repo.pool.Exec(context.Background(), `
 WITH item AS (
-    INSERT INTO p_00000000000000000000000000000001.chat_message_items (uuid, item_type, order_index, message_group_id, created_at)
+    INSERT INTO p_00000000000000000000000000000001.chat_message_items (id, item_type, order_index, message_group_id, created_at)
     SELECT gen_random_uuid(), 'attachment_message', 1, id, now() AT TIME ZONE 'UTC'
     FROM p_00000000000000000000000000000001.chat_message_group WHERE uuid = $1::uuid
     RETURNING id

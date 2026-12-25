@@ -26,7 +26,7 @@ func seedContextViewMessage(t *testing.T, repo *ConversationsRepo, conversationI
 	t.Helper()
 	var id string
 	if err := repo.pool.QueryRow(context.Background(), tq(`
-INSERT INTO p_00000000000000000000000000000001.chat_message_group (uuid, author_participant_id, conversation_id, meta, created_at)
+INSERT INTO p_00000000000000000000000000000001.chat_message_group (id, author_participant_id, conversation_id, meta, created_at)
 VALUES (gen_random_uuid(), $1, $2::uuid, jsonb_build_object('note', $3::text), now() AT TIME ZONE 'UTC')
 RETURNING uuid::text`), authorID, conversationID, text).Scan(&id); err != nil {
 		t.Fatalf("seed message: %v", err)
@@ -36,7 +36,7 @@ RETURNING uuid::text`), authorID, conversationID, text).Scan(&id); err != nil {
 
 func participantIDOf(t *testing.T, repo *ConversationsRepo, entityName string, id int) int {
 	t.Helper()
-	var participantID int
+	var participantID objectids.ParticipantID
 	want := objectids.ObjectIDFromTestNumber(uint64(id)).String()
 	if err := repo.pool.QueryRow(context.Background(), tq(`
 SELECT id FROM p_00000000000000000000000000000001.chat_participants WHERE entity_name = $1 AND entity_meta->>'id' = $2`),

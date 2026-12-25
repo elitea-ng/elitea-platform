@@ -37,7 +37,7 @@ const participantOfResponseSQL = `
 SELECT conversation.id
 FROM chat_message_group response
 JOIN chat_conversations conversation ON conversation.id = response.conversation_id
-WHERE response.uuid = $1::uuid
+WHERE response.id = $1::uuid
  AND EXISTS (
    SELECT 1 FROM chat_participant_mapping mapping
    JOIN chat_participants participant ON participant.id = mapping.participant_id AND participant.entity_name = 'user'
@@ -452,7 +452,7 @@ SELECT NULLIF(left(btrim(COALESCE(NULLIF(btrim(participant.entity_meta ->> 'user
                                   NULLIF(btrim(participant.entity_meta ->> 'name'), ''), '')), 128), '')
 FROM chat_participants participant
 WHERE participant.entity_name = 'user' AND participant.entity_meta ->> 'id' = $1::uuid::text
-ORDER BY participant.id LIMIT 1`, personID).Scan(&name); err != nil && !errors.Is(err, pgx.ErrNoRows) {
+ORDER BY participant.seq LIMIT 1`, personID).Scan(&name); err != nil && !errors.Is(err, pgx.ErrNoRows) {
 			return fmt.Errorf("read the person's name: %w", err)
 		}
 		if name != nil {

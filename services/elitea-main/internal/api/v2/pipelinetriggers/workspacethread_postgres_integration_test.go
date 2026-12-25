@@ -105,9 +105,9 @@ VALUES ('Local work', TRUE, $1, '{}'::jsonb, 'elitea', now() AT TIME ZONE 'UTC')
 RETURNING id, id::text`, homeSchema), user).Scan(&conversationID, &conversationUUID); err != nil {
 		t.Fatalf("seed thread: %v", err)
 	}
-	var participantID int64
+	var participantID objectids.ParticipantID
 	if err := h.pool.QueryRow(ctx, fmt.Sprintf(`
-INSERT INTO %s.chat_participants (uuid, entity_name, entity_meta, meta)
+INSERT INTO %s.chat_participants (id, entity_name, entity_meta, meta)
 VALUES (gen_random_uuid(), 'user', jsonb_build_object('id', $1::uuid), '{}'::json)
 RETURNING id`, homeSchema), user).Scan(&participantID); err != nil {
 		t.Fatalf("seed user participant: %v", err)
@@ -486,7 +486,7 @@ func TestARotationKeepsTheThreadTarget(t *testing.T) {
 func seedTriggerQuestions(t *testing.T, h *harness, thread string, triggerID int64, n int) {
 	t.Helper()
 	if _, err := h.pool.Exec(context.Background(), fmt.Sprintf(`
-INSERT INTO %[1]s.chat_message_group (uuid, conversation_id, author_participant_id, is_streaming, meta, created_at)
+INSERT INTO %[1]s.chat_message_group (id, conversation_id, author_participant_id, is_streaming, meta, created_at)
 SELECT gen_random_uuid(), conversation.id, mapping.participant_id, FALSE,
        jsonb_build_object('trigger_id', $2::bigint), now() AT TIME ZONE 'UTC'
   FROM %[1]s.chat_conversations AS conversation

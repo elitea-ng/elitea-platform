@@ -174,7 +174,7 @@ func TestPostgresCurrentApplicationTurnAllowsASecondMessageOnTheSameConversation
 SELECT count(*),
        count(*) FILTER (WHERE sent_to_id = 21),
        count(*) FILTER (WHERE reply_to_id IS NOT NULL),
-       array_agg(text.content ORDER BY message_group.id)
+       array_agg(text.content ORDER BY message_group.seq)
            FILTER (WHERE text.content IS NOT NULL)
 FROM chat_message_group AS message_group
 LEFT JOIN chat_message_items AS item
@@ -416,14 +416,14 @@ WHERE id = '10000000-0000-4000-8000-000000000031'`,
 			name: "context message history",
 			apply: `WITH message_group AS (
     INSERT INTO chat_message_group (
-        uuid, author_participant_id, conversation_id, sent_to_id, meta, is_streaming
+        id, author_participant_id, conversation_id, sent_to_id, meta, is_streaming
     , created_at) VALUES (
         '80000000-0000-4000-8000-000000000039', 20, '10000000-0000-4000-8000-000000000031', 21, '{}'::jsonb, false
     , now() AT TIME ZONE 'UTC')
     RETURNING id
 ), message_item AS (
     INSERT INTO chat_message_items (
-        uuid, item_type, order_index, meta, message_group_id
+        id, item_type, order_index, meta, message_group_id
     , created_at)
     SELECT '90000000-0000-4000-8000-000000000039',
            'context_message', 0, '{}'::jsonb, message_group.id, now() AT TIME ZONE 'UTC'
@@ -1189,10 +1189,10 @@ WHERE uuid = $1`, response); err != nil {
 	}
 	laterAnswer := mustCurrentPGUUID(t, "40000000-0000-4000-8000-000000000032")
 	if _, err := tx.Exec(t.Context(), `
-INSERT INTO chat_message_group (uuid, author_participant_id, conversation_id, reply_to_id, meta, created_at, is_streaming)
+INSERT INTO chat_message_group (id, author_participant_id, conversation_id, reply_to_id, meta, created_at, is_streaming)
 SELECT $2, 21, question.conversation_id, question.id, '{}'::jsonb,
        now() AT TIME ZONE 'UTC', FALSE
-FROM chat_message_group AS question WHERE question.uuid = $1::uuid`, questionID, laterAnswer); err != nil {
+FROM chat_message_group AS question WHERE question.id = $1::uuid`, questionID, laterAnswer); err != nil {
 		t.Fatal(err)
 	}
 	later, err := queries.ResolveCurrentRegeneration(t.Context(), sqlcgen.ResolveCurrentRegenerationParams{
@@ -1270,7 +1270,7 @@ SELECT response.is_streaming,
        (SELECT count(*) FROM chat_message_items WHERE message_group_id = response.id),
        (SELECT count(*) FROM chat_message_trace_step WHERE message_group_id = response.id)
 FROM chat_message_group AS response
-WHERE response.uuid = $1`, response).Scan(
+WHERE response.id = $1`, response).Scan(
 		&isStreaming, &taskID, &storedGeneration, &invokedSkills, &items, &traces,
 	); err != nil {
 		t.Fatal(err)
@@ -1284,7 +1284,7 @@ WHERE response.uuid = $1`, response).Scan(
 	if err := tx.QueryRow(t.Context(), `
 SELECT COALESCE(string_agg(key, ','), '')
 FROM chat_message_group AS response, jsonb_object_keys(response.meta) AS key
-WHERE response.uuid = $1
+WHERE response.id = $1
   AND key IN ('executed_by', 'local_execution_id', 'local_work', 'hitl_exchanges', 'memories_used',
               'workspace_epoch', 'workspace_commit')`,
 		response).Scan(&leftover); err != nil {
@@ -1311,7 +1311,7 @@ WITH response_group AS (
     RETURNING id
 ), response_item AS (
     INSERT INTO chat_message_items (
-        uuid, item_type, order_index, meta, message_group_id
+        id, item_type, order_index, meta, message_group_id
     , created_at)
     SELECT gen_random_uuid(), 'text_message', 0, '{}'::jsonb, response_group.id, now() AT TIME ZONE 'UTC'
     FROM response_group
@@ -1373,7 +1373,7 @@ WITH response AS (
     WHERE uuid = $1
     RETURNING id
 ), item AS (
-    INSERT INTO chat_message_items (uuid, item_type, order_index, meta, message_group_id, created_at)
+    INSERT INTO chat_message_items (id, item_type, order_index, meta, message_group_id, created_at)
     SELECT gen_random_uuid(), 'text_message', 1, '{}'::jsonb, response.id, now() AT TIME ZONE 'UTC'
     FROM response
     RETURNING id
@@ -1567,7 +1567,7 @@ SELECT response.is_streaming,
        ),
        (SELECT count(*) FROM chat_message_trace_step WHERE message_group_id = response.id)
 FROM chat_message_group AS response
-WHERE response.uuid = $1`, responseID).Scan(
+WHERE response.id = $1`, responseID).Scan(
 		&isStreaming, &taskID, &hasPending, &resolvedIDs, &traceCount,
 	); err != nil {
 		t.Fatal(err)
@@ -1722,7 +1722,7 @@ SELECT response.is_streaming,
            )
        )
 FROM chat_message_group AS response
-WHERE response.uuid = $1`, responseID).Scan(
+WHERE response.id = $1`, responseID).Scan(
 		&isStreaming, &taskID, &hasSingularPending, &hasPluralPending, &resolvedIDs,
 	); err != nil {
 		t.Fatal(err)
@@ -1857,7 +1857,7 @@ SELECT response.is_streaming,
            )
        )
 FROM chat_message_group AS response
-WHERE response.uuid = $1`, responseID).Scan(
+WHERE response.id = $1`, responseID).Scan(
 		&isStreaming, &taskID, &hasPending, &resolvedIDs,
 	); err != nil {
 		t.Fatal(err)
@@ -2018,11 +2018,11 @@ func insertPostgresSupportContext(
 	if _, err := tx.Exec(t.Context(), `
 WITH context_item AS (
     INSERT INTO chat_message_items (
-        uuid, item_type, order_index, meta, message_group_id
+        id, item_type, order_index, meta, message_group_id
     , created_at)
     SELECT gen_random_uuid(), 'context_message', -1, '{}'::jsonb, message_group.id, now() AT TIME ZONE 'UTC'
     FROM chat_message_group AS message_group
-    WHERE message_group.uuid = $1::uuid
+    WHERE message_group.id = $1::uuid
     RETURNING id
 )
 INSERT INTO chat_messages_context (id, context_data, context_type)
@@ -2264,7 +2264,7 @@ SELECT text_item.content, question.updated_at IS NOT NULL
 FROM chat_message_group AS question
 JOIN chat_message_items AS item ON item.message_group_id = question.id AND item.item_type = 'text_message'
 JOIN chat_messages_text AS text_item ON text_item.id = item.id
-WHERE question.uuid = $1`, mustCurrentPGUUID(t, questionID)).Scan(&content, &stamped); err != nil {
+WHERE question.id = $1`, mustCurrentPGUUID(t, questionID)).Scan(&content, &stamped); err != nil {
 			t.Fatal(err)
 		}
 		return content, stamped
@@ -2277,10 +2277,10 @@ WHERE question.uuid = $1`, mustCurrentPGUUID(t, questionID)).Scan(&content, &sta
 	// The item the question really carries — the ordinary edit.
 	var itemUUID pgtype.UUID
 	if err := tx.QueryRow(t.Context(), `
-SELECT item.uuid
+SELECT item.id
 FROM chat_message_group AS question
 JOIN chat_message_items AS item ON item.message_group_id = question.id AND item.item_type = 'text_message'
-WHERE question.uuid = $1`, mustCurrentPGUUID(t, questionID)).Scan(&itemUUID); err != nil {
+WHERE question.id = $1`, mustCurrentPGUUID(t, questionID)).Scan(&itemUUID); err != nil {
 		t.Fatal(err)
 	}
 

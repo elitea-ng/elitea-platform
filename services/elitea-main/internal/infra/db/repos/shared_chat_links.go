@@ -120,7 +120,7 @@ func (r *SharedChatLinksRepo) ListByConversation(ctx context.Context, projectIDS
 	return links, nil
 }
 
-func (r *SharedChatLinksRepo) Revoke(ctx context.Context, projectIDStr string, conversationID objectids.ConversationID, linkID int64) error {
+func (r *SharedChatLinksRepo) Revoke(ctx context.Context, projectIDStr string, conversationID objectids.ConversationID, linkID objectids.ObjectID) error {
 	projectID, err := projectRowID(projectIDStr)
 	if err != nil {
 		return sharedchat.ErrNoLink
@@ -190,7 +190,7 @@ func (r *SharedChatLinksRepo) ResolveByTokenHash(ctx context.Context, tokenHash 
 	return out, nil
 }
 
-func (r *SharedChatLinksRepo) RecordAccess(ctx context.Context, linkID int64) error {
+func (r *SharedChatLinksRepo) RecordAccess(ctx context.Context, linkID objectids.ObjectID) error {
 	const q = `
 		UPDATE elitea_chat.shared_chat_links
 		SET access_count = access_count + 1, last_accessed_at = now()
@@ -209,7 +209,7 @@ func (r *SharedChatLinksRepo) RecordAccess(ctx context.Context, linkID int64) er
 // it is one forgotten field away from leaking all of them. This selects only
 // the columns the anonymous response is allowed to contain, so the SQL itself
 // is the allow-list.
-func (r *SharedChatLinksRepo) SharedTranscript(ctx context.Context, projectID string, conversationID objectids.ConversationID, groupIDs []int64) (string, []sharedchat.SharedMessage, error) {
+func (r *SharedChatLinksRepo) SharedTranscript(ctx context.Context, projectID string, conversationID objectids.ConversationID, groupIDs []objectids.MessageID) (string, []sharedchat.SharedMessage, error) {
 	s, err := tenantSchema(projectID)
 	if err != nil {
 		return "", nil, fmt.Errorf("shared chat links: transcript: %w", err)
@@ -264,7 +264,7 @@ func (r *SharedChatLinksRepo) SharedTranscript(ctx context.Context, projectID st
 		LEFT JOIN %s.chat_participants p ON p.id = mg.author_participant_id%s
 		WHERE mg.conversation_id = $1
 			AND (cardinality($2::bigint[]) = 0 OR mg.id = ANY($2::bigint[]))
-		ORDER BY mg.created_at ASC, mg.id ASC
+		ORDER BY mg.created_at ASC, mg.seq ASC
 		LIMIT $3`, authorNameCol, s, s, authorJoin)
 
 	rows, err := r.pool.Query(ctx, groupQ, conversationID, groups, sharedchatMessageLimit)
@@ -326,7 +326,7 @@ func (r *SharedChatLinksRepo) SharedTranscript(ctx context.Context, projectID st
 	defer itemRows.Close()
 
 	for itemRows.Next() {
-		var groupID int64
+		var groupID objectids.MessageID
 		var itemType, content, attachmentName, attachmentType string
 		if err := itemRows.Scan(&groupID, &itemType, &content, &attachmentName, &attachmentType); err != nil {
 			return "", nil, fmt.Errorf("shared chat links: scan transcript item: %w", err)

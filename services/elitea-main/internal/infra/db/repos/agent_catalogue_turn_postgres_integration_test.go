@@ -216,7 +216,7 @@ const (
 	catalogueTurnToolingParticipant   int64 = 28
 )
 
-func catalogueTurnRequest(participantID int64) agentexecutionapp.CurrentApplicationStartRequest {
+func catalogueTurnRequest(participantID objectids.ParticipantID) agentexecutionapp.CurrentApplicationStartRequest {
 	return agentexecutionapp.CurrentApplicationStartRequest{
 		ProjectID:           catalogueTurnProject,
 		ActorUserID:         objectids.UserIDFromTestNumber(11),

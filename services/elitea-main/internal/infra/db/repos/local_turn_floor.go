@@ -67,7 +67,7 @@ JOIN %[1]s.chat_participant_mapping AS mapping ON mapping.conversation_id = conv
 JOIN %[1]s.chat_participants AS participant
   ON participant.id = mapping.participant_id AND participant.entity_name = 'application'
 WHERE conversation.id = $1::uuid
-ORDER BY participant.id`, schema), conversationUUID, projectID)
+ORDER BY participant.seq`, schema), conversationUUID, projectID)
 	if err != nil {
 		return localturn.ConversationFloor{}, fmt.Errorf("local turn floor: read the agents: %w", err)
 	}
@@ -84,7 +84,7 @@ ORDER BY participant.id`, schema), conversationUUID, projectID)
 
 // localTurnExecutor is the executor of the answering participant's mapping:
 // cloud only for an `application` participant whose entity_settings say so.
-func localTurnExecutor(ctx context.Context, tx pgx.Tx, schema string, conversationID objectids.ConversationID, participantID int64) (string, error) {
+func localTurnExecutor(ctx context.Context, tx pgx.Tx, schema string, conversationID objectids.ConversationID, participantID objectids.ParticipantID) (string, error) {
 	var executor string
 	err := tx.QueryRow(ctx, fmt.Sprintf(`
 SELECT CASE WHEN participant.entity_name = 'application'
@@ -106,7 +106,7 @@ LIMIT 1`, schema), conversationID, participantID).Scan(&executor)
 type localTurnFloorFields struct {
 	questionID *string
 	position   int
-	targets    []int32
+	targets    []objectids.ParticipantID
 	// hand is the queued hand-off a handed turn starts (admitLocalHand).
 	hand *localturn.HandOff
 }
@@ -140,7 +140,7 @@ func admitLocalTurnFloor(
 		return admitLocalHand(ctx, tx, record, actor, targetID)
 	}
 	var (
-		targets   []int32
+		targets   []objectids.ParticipantID
 		committed bool
 		newest    bool
 	)

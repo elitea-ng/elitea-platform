@@ -87,7 +87,7 @@ func (h *localHands) seed(key, entity, meta, settings string) int64 {
 	ctx := context.Background()
 	var id int64
 	if err := h.pool.QueryRow(ctx, `
-INSERT INTO p_00000000000000000000000000000001.chat_participants (uuid, entity_name, entity_meta, meta)
+INSERT INTO p_00000000000000000000000000000001.chat_participants (id, entity_name, entity_meta, meta)
 VALUES (gen_random_uuid(), $1, $2::jsonb, '{}'::json) RETURNING id`, entity, meta).Scan(&id); err != nil {
 		h.t.Fatalf("seed participant: %v", err)
 	}
@@ -112,7 +112,7 @@ func (h *localHands) seedAgent(key, name, executor string) int64 {
 		objectids.ApplicationIDFromTestNumber(uint64(49+index)), objectids.ProjectIDFromTestNumber(1), name), settings)
 }
 
-func (h *localHands) start(participant int64, addressed []int64, floor *localturn.FloorTurnRef) (localturn.StartOutcome, error) {
+func (h *localHands) start(participant objectids.ParticipantID, addressed []int64, floor *localturn.FloorTurnRef) (localturn.StartOutcome, error) {
 	return h.service.Start(context.Background(), localturn.StartRequest{
 		ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: localHandsUser, TokenID: h.credential.TokenID, NativeClientID: h.credential.NativeClientID,
 		ConversationUUID: h.uuid, QuestionID: uuid.NewString(), UserInput: "Fix the build",
@@ -120,7 +120,7 @@ func (h *localHands) start(participant int64, addressed []int64, floor *localtur
 	})
 }
 
-func (h *localHands) mustStart(participant int64, addressed []int64, floor *localturn.FloorTurnRef) localturn.StartOutcome {
+func (h *localHands) mustStart(participant objectids.ParticipantID, addressed []int64, floor *localturn.FloorTurnRef) localturn.StartOutcome {
 	h.t.Helper()
 	started, err := h.start(participant, addressed, floor)
 	if err != nil {
@@ -272,8 +272,8 @@ SELECT question.author_participant_id, question.cause, question.visibility, ques
 FROM p_00000000000000000000000000000001.chat_message_group AS question
 JOIN p_00000000000000000000000000000001.chat_message_items AS item ON item.message_group_id = question.id
 JOIN p_00000000000000000000000000000001.chat_messages_text AS text ON text.id = item.id
-JOIN p_00000000000000000000000000000001.chat_message_group AS answer ON answer.uuid = $2::uuid
-WHERE question.uuid = $1::uuid`, received.QuestionID, received.ResponseMessageID).
+JOIN p_00000000000000000000000000000001.chat_message_group AS answer ON answer.id = $2::uuid
+WHERE question.id = $1::uuid`, received.QuestionID, received.ResponseMessageID).
 		Scan(&author, &cause, &side, &addressed, &text, &answerCause, &answerReplies); err != nil {
 		t.Fatal(err)
 	}

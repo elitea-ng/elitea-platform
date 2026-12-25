@@ -1298,7 +1298,7 @@ WITH conversation AS (
             'support', now() AT TIME ZONE 'UTC')
     RETURNING id
 ), participant AS (
-    INSERT INTO p_00000000000000000000000000000007.chat_participants (uuid, entity_name, entity_meta, meta)
+    INSERT INTO p_00000000000000000000000000000007.chat_participants (id, entity_name, entity_meta, meta)
     VALUES (gen_random_uuid(), 'application',
             jsonb_build_object('id', $2::uuid, 'project_id', $3::uuid), '{}'::json)
     RETURNING id

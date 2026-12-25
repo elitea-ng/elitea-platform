@@ -79,7 +79,7 @@ func addUserParticipant(t *testing.T, pool *pgxpool.Pool, conversationUUID strin
 	t.Helper()
 	if _, err := pool.Exec(t.Context(), tq(`
 WITH participant AS (
-    INSERT INTO p_00000000000000000000000000000001.chat_participants (uuid, entity_name, entity_meta)
+    INSERT INTO p_00000000000000000000000000000001.chat_participants (id, entity_name, entity_meta)
     VALUES (gen_random_uuid(), 'user', jsonb_build_object('id', $2::uuid)) RETURNING id
 )
 INSERT INTO p_00000000000000000000000000000001.chat_participant_mapping (conversation_id, participant_id, created_at)

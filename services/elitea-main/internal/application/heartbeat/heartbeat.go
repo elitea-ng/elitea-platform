@@ -214,7 +214,7 @@ type Post struct {
 // ActTarget is where an act runs.
 type ActTarget struct {
 	ConversationUUID string
-	ParticipantID    int64
+	ParticipantID    objectids.ParticipantID
 	// Created: the conversation was made for this act; it is discarded
 	// when the start is refused.
 	Created bool

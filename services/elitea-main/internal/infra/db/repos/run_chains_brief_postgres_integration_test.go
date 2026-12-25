@@ -178,7 +178,7 @@ func TestPostgresRunBriefReplayedAdmissionKeepsTheSettledMeta(t *testing.T) {
 	conversation := seedLocalTurnConversation(t, pool, user)
 	var response string
 	if err := pool.QueryRow(ctx, tq(`
-INSERT INTO p_00000000000000000000000000000001.chat_message_group (uuid, author_participant_id, conversation_id, meta, created_at)
+INSERT INTO p_00000000000000000000000000000001.chat_message_group (id, author_participant_id, conversation_id, meta, created_at)
 SELECT gen_random_uuid(), m.participant_id, c.id, '{}'::jsonb, now() AT TIME ZONE 'UTC'
 FROM p_00000000000000000000000000000001.chat_conversations AS c
 JOIN p_00000000000000000000000000000001.chat_participant_mapping AS m ON m.conversation_id = c.id
@@ -252,7 +252,7 @@ func TestPostgresRunBriefTranscriptCarriesRedactedToolArguments(t *testing.T) {
 			uuid string
 		)
 		if err := pool.QueryRow(ctx, tq(`
-INSERT INTO p_00000000000000000000000000000001.chat_message_group (uuid, author_participant_id, conversation_id, reply_to_id, is_streaming, created_at)
+INSERT INTO p_00000000000000000000000000000001.chat_message_group (id, author_participant_id, conversation_id, reply_to_id, is_streaming, created_at)
 SELECT gen_random_uuid(), m.participant_id, c.id, $2, FALSE, now() AT TIME ZONE 'UTC'
 FROM p_00000000000000000000000000000001.chat_conversations AS c JOIN p_00000000000000000000000000000001.chat_participant_mapping AS m ON m.conversation_id = c.id
 WHERE c.id = $1::uuid LIMIT 1
@@ -261,7 +261,7 @@ RETURNING id, uuid::text`), conversation, reply).Scan(&id, &uuid); err != nil {
 		}
 		var item int
 		if err := pool.QueryRow(ctx, tq(`
-INSERT INTO p_00000000000000000000000000000001.chat_message_items (uuid, item_type, order_index, meta, message_group_id, created_at)
+INSERT INTO p_00000000000000000000000000000001.chat_message_items (id, item_type, order_index, meta, message_group_id, created_at)
 VALUES (gen_random_uuid(), 'text_message', 0, '{}'::jsonb, $1, now() AT TIME ZONE 'UTC') RETURNING id`), id).
 			Scan(&item); err != nil {
 			t.Fatal(err)

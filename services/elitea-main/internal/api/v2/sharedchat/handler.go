@@ -5,6 +5,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/pathproject"
 	"net/http"
 	"strconv"
@@ -219,10 +220,10 @@ func (h *Handler) List(w http.ResponseWriter, r *http.Request) {
 }
 
 type createRequest struct {
-	Expiry          string  `json:"expiry"`
-	Scope           string  `json:"scope"`
-	Password        string  `json:"password"`
-	MessageGroupIDs []int64 `json:"message_group_ids"`
+	Expiry          string                `json:"expiry"`
+	Scope           string                `json:"scope"`
+	Password        string                `json:"password"`
+	MessageGroupIDs []objectids.MessageID `json:"message_group_ids"`
 }
 
 // CreateResult is the ONLY response that ever carries a token.

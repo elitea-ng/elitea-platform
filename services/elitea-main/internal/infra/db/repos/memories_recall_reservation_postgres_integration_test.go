@@ -56,15 +56,15 @@ RETURNING id`, userID).Scan(&conversationID); err != nil {
 	}
 	userMessageAt := func(owner string, minutesAgo int) {
 		t.Helper()
-		var participantID int
+		var participantID objectids.ParticipantID
 		if err := pool.QueryRow(ctx, `
-INSERT INTO p_00000000000000000000000000000001.chat_participants (uuid, entity_name, entity_meta, meta)
+INSERT INTO p_00000000000000000000000000000001.chat_participants (id, entity_name, entity_meta, meta)
 VALUES (gen_random_uuid(), 'user', jsonb_build_object('id', $1::uuid), '{}'::json)
 RETURNING id`, mustParseUserID(t, owner)).Scan(&participantID); err != nil {
 			t.Fatalf("seed participant: %v", err)
 		}
 		if _, err := pool.Exec(ctx, `
-INSERT INTO p_00000000000000000000000000000001.chat_message_group (uuid, author_participant_id, conversation_id, created_at)
+INSERT INTO p_00000000000000000000000000000001.chat_message_group (id, author_participant_id, conversation_id, created_at)
 VALUES (gen_random_uuid(), $1, $2, (now() AT TIME ZONE 'UTC') - make_interval(mins => $3))`,
 			participantID, conversationID, minutesAgo); err != nil {
 			t.Fatalf("seed user message: %v", err)

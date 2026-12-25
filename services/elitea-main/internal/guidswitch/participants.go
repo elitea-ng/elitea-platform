@@ -66,3 +66,28 @@ ON CONFLICT (kind, project_id, old_id) DO NOTHING`, c.scopeSQL(sc, ident), numbe
 	}
 	return map[string]any{"participants that are gone": total}, nil
 }
+
+// rewriteSessionThreads changes the thread that an answer remembers in a chat with
+// several agents, "<GUID of the chat>:<number of the participant>", to the form
+// that a new turn writes ("<GUID of the chat>:<GUID of the participant>"). A
+// regeneration goes on in the thread that its answer remembers, and it must be the
+// thread of the next turn of the same agent. The sessions themselves are built
+// again after the switch (agentstate.go).
+func rewriteSessionThreads(ctx context.Context, tx pgx.Tx, schema string, project int64) (int64, error) {
+	groups := pgx.Identifier{schema, "chat_message_group"}.Sanitize()
+	var ready bool
+	if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM pg_attribute WHERE attrelid = to_regclass($1) AND attname = 'meta' AND NOT attisdropped)`, groups).Scan(&ready); err != nil || !ready {
+		return 0, err
+	}
+	tag, err := tx.Exec(ctx, fmt.Sprintf(`
+UPDATE %s AS message
+   SET meta = jsonb_set(message.meta, '{thread_id}', to_jsonb(split_part(message.meta ->> 'thread_id', ':', 1) || ':' || known.guid::text))
+  FROM elitea_switch.guid_map AS known
+ WHERE message.meta ->> 'thread_id' ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}:[0-9]{1,18}$'
+   AND known.kind = $1 AND known.project_id = $2
+   AND known.old_id = CASE WHEN message.meta ->> 'thread_id' ~ ':[0-9]{1,18}$' THEN split_part(message.meta ->> 'thread_id', ':', 2)::bigint END`, groups), KindParticipant, project)
+	if err != nil {
+		return 0, fmt.Errorf("rewrite the session threads of %s: %w", groups, err)
+	}
+	return tag.RowsAffected(), nil
+}

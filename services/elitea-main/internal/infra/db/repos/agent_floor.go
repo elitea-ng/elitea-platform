@@ -110,7 +110,7 @@ JOIN %[1]s.chat_participant_mapping AS mapping ON mapping.conversation_id = conv
 JOIN %[1]s.chat_participants AS participant
   ON participant.id = mapping.participant_id AND participant.entity_name = 'application'
 WHERE conversation.id = $1::uuid
-ORDER BY participant.id`, schema), conversationUUID)
+ORDER BY participant.seq`, schema), conversationUUID)
 	if err != nil {
 		return agentexecutionapp.ConversationFloor{}, fmt.Errorf("agent floor: read the agents: %w", err)
 	}
@@ -204,7 +204,7 @@ func floorTriggerOrigin(origin string) string {
 // floorRun is what the floor reads of an agent execution.
 type floorRun struct {
 	projectID        objectids.ProjectID
-	participantID    int64
+	participantID    objectids.ParticipantID
 	conversationUUID string
 	generation       string
 	responseID       string
@@ -212,7 +212,7 @@ type floorRun struct {
 
 func readFloorRun(ctx context.Context, queryer rowQueryer, executionID string) (floorRun, bool, error) {
 	var run floorRun
-	var participant *int32
+	var participant *objectids.ParticipantID
 	var project objectids.ProjectID
 	err := queryer.QueryRow(ctx, `
 SELECT job.projection_project_id, binding.participant_id, binding.client_stream_id,
@@ -232,7 +232,7 @@ ORDER BY job.generation DESC LIMIT 1`, executionID).Scan(
 		}
 		return floorRun{}, false, fmt.Errorf("agent floor: read the run: %w", err)
 	}
-	if participant == nil || *participant <= 0 || !project.Valid() {
+	if participant == nil || *participant.IsZero() || !project.Valid() {
 		return floorRun{}, false, nil
 	}
 	run.projectID, run.participantID = project, int64(*participant)
@@ -446,7 +446,7 @@ ORDER BY position LIMIT 1`, key.ProjectID, key.ConversationUUID, key.QuestionID)
 		}
 		return next, true, nil
 	}
-	if next.FromParticipantID > 0 {
+	if next.FromParticipantID.Valid() {
 		if err := tx.QueryRow(ctx, `
 SELECT EXISTS (SELECT 1 FROM elitea_runtime.agent_floor_turns
                WHERE project_id = $1 AND conversation_uuid = $2::uuid AND question_id = $3::uuid AND state = 'QUEUED'
@@ -520,7 +520,7 @@ WITH peers AS (
     FROM runs
     JOIN elitea_runtime.agent_execution_jobs AS binding
       ON binding.execution_id = runs.execution_id AND binding.participant_id = runs.id
-    JOIN %[1]s.chat_message_group AS answer ON answer.uuid = CASE
+    JOIN %[1]s.chat_message_group AS answer ON answer.id = CASE
         WHEN binding.client_message_id ~* '^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$' THEN binding.client_message_id::uuid END
     JOIN LATERAL (
         SELECT string_agg(text.content, E'\n' ORDER BY item.order_index) AS content
@@ -528,7 +528,7 @@ WITH peers AS (
         JOIN %[1]s.chat_messages_text AS text ON text.id = item.id
         WHERE item.message_group_id = answer.id
     ) AS said ON said.content <> ''
-    ORDER BY runs.id, answer.id DESC
+    ORDER BY runs.id, answer.seq DESC
 )
 SELECT peers.id, COALESCE(answers.content, '')
 FROM peers LEFT JOIN answers ON answers.id = peers.id
@@ -545,7 +545,7 @@ ORDER BY peers.position`, schema),
 	if err != nil {
 		return fmt.Errorf("agent floor: read the peers' answers: %w", err)
 	}
-	next.FromParticipantID = 0
+	next.FromParticipantID = objectids.ParticipantID{}
 	for _, peer := range answers {
 		name, err := readFloorAgentName(ctx, tx, key.ProjectID, key.ConversationUUID, peer.ID)
 		if err != nil {
@@ -560,8 +560,8 @@ ORDER BY peers.position`, schema),
 	if handedBack != turntaking.ReturnNote {
 		next.Answers = append(next.Answers, agentexecutionapp.FloorPeerAnswer{Name: "hand-off", Text: handedBack})
 	}
-	if askedByPerson || next.FromParticipantID == 0 {
-		next.Cause, next.FromParticipantID, next.FromName = turntaking.CauseHumanMessage, 0, ""
+	if askedByPerson || next.FromParticipantID.IsZero() {
+		next.Cause, next.FromParticipantID, next.FromName = turntaking.CauseHumanMessage, objectids.ParticipantID{}, ""
 	}
 	return nil
 }
@@ -609,7 +609,7 @@ WHERE project_id = $1 AND conversation_uuid = $2::uuid AND question_id = $3::uui
 // PauseFloorTurns skips the exchange's QUEUED turns while participantID, the
 // agent of the settled run, waits for a person, except the floor's returns
 // to the agents that wait for it.
-func (r *AgentFloorRepository) PauseFloorTurns(ctx context.Context, key agentexecutionapp.FloorExchangeKey, participantID int64) error {
+func (r *AgentFloorRepository) PauseFloorTurns(ctx context.Context, key agentexecutionapp.FloorExchangeKey, participantID objectids.ParticipantID) error {
 	if _, err := r.pool.Exec(ctx, `
 UPDATE elitea_runtime.agent_floor_turns
 SET state = 'SKIPPED', skip_code = $4, updated_at = clock_timestamp()
@@ -666,7 +666,7 @@ func (r *AgentFloorRepository) ResolveHandFloorRun(
 	if generation == 0 || generation > 1<<63-1 {
 		return storage.HandFloorRun{}, storage.ErrContentUnauthorized
 	}
-	var participant *int32
+	var participant *objectids.ParticipantID
 	var stream string
 	err := r.pool.QueryRow(ctx, `
 SELECT binding.participant_id, binding.client_stream_id
@@ -681,7 +681,7 @@ WHERE job.execution_id = $1 AND job.generation = $2 AND job.resource_project_id 
 	if err != nil {
 		return storage.HandFloorRun{}, fmt.Errorf("agent floor: read the claimed run: %w", err)
 	}
-	if participant == nil || *participant <= 0 {
+	if participant == nil || *participant.IsZero() {
 		// A model chat has no floor.
 		return storage.HandFloorRun{}, storage.ErrContentRejected
 	}
@@ -886,14 +886,14 @@ func appendFloorSystemMessage(ctx context.Context, tx pgx.Tx, projectID objectid
 	if err != nil {
 		return fmt.Errorf("agent floor: system message conversation: %w", err)
 	}
-	var participantID int64
+	var participantID objectids.ParticipantID
 	err = tx.QueryRow(ctx, fmt.Sprintf(`
 SELECT id FROM %s.chat_participants
 WHERE entity_name = 'system' AND entity_meta ->> 'kind' = $1
 ORDER BY id LIMIT 1`, schema), floorTurnSystemKind).Scan(&participantID)
 	if errors.Is(err, pgx.ErrNoRows) {
 		err = tx.QueryRow(ctx, fmt.Sprintf(`
-INSERT INTO %s.chat_participants (uuid, entity_name, entity_meta, meta)
+INSERT INTO %s.chat_participants (id, entity_name, entity_meta, meta)
 VALUES (gen_random_uuid(), 'system', jsonb_build_object('kind', $1::text), '{}'::json)
 RETURNING id`, schema), floorTurnSystemKind).Scan(&participantID)
 	}
@@ -901,10 +901,10 @@ RETURNING id`, schema), floorTurnSystemKind).Scan(&participantID)
 		return fmt.Errorf("agent floor: system participant: %w", err)
 	}
 	meta, _ := json.Marshal(map[string]any{"turn_taking": "stopped", "stopped": stopped})
-	var groupID int64
+	var groupID objectids.MessageID
 	if err := tx.QueryRow(ctx, fmt.Sprintf(`
 INSERT INTO %[1]s.chat_message_group
-    (uuid, author_participant_id, conversation_id, meta, is_streaming, created_at)
+    (id, author_participant_id, conversation_id, meta, is_streaming, created_at)
 VALUES (gen_random_uuid(), $1, $2, $3::jsonb, FALSE, GREATEST(
     clock_timestamp() AT TIME ZONE 'UTC',
     (SELECT max(created_at) + interval '1 millisecond'

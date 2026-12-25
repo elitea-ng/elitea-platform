@@ -52,7 +52,7 @@ WHERE participant.entity_name = 'application'`), w.conversationID).Scan(&h.agent
 	}
 	if err := w.pool.QueryRow(t.Context(), tq(`
 WITH participant AS (
-  INSERT INTO p_00000000000000000000000000000001.chat_participants (uuid, entity_name, entity_meta)
+  INSERT INTO p_00000000000000000000000000000001.chat_participants (id, entity_name, entity_meta)
   VALUES (gen_random_uuid(), 'application', '{"id":"00000000-0000-0000-0000-000000000002","project_id":"00000000-0000-0000-0000-000000000001"}'::jsonb) RETURNING id),
 mapped AS (
   INSERT INTO p_00000000000000000000000000000001.chat_participant_mapping (conversation_id, participant_id, created_at)
@@ -182,7 +182,7 @@ func TestIdleCompactionArmsAdmitsOnceAndProjectsQuietly(t *testing.T) {
 		t.Fatalf("idle jobs = %d", n)
 	}
 	var idleExecution string
-	var participant int64
+	var participant objectids.ParticipantID
 	var stream, message, sioEvent string
 	if err := h.pool.QueryRow(t.Context(), `
 SELECT row.idle_execution_id, binding.participant_id, binding.client_stream_id, binding.client_message_id, binding.sio_event

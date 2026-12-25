@@ -47,7 +47,7 @@ func (h *interruptHarness) pauseStaticResponse(responseID string) rootPauseOutco
 	if err != nil {
 		h.t.Fatalf("project static pause: %v", err)
 	}
-	var groupID int64
+	var groupID objectids.MessageID
 	if err := tx.QueryRow(h.t.Context(), `SELECT id FROM chat_message_group WHERE uuid = $1::uuid`, responseID).
 		Scan(&groupID); err != nil {
 		h.t.Fatal(err)

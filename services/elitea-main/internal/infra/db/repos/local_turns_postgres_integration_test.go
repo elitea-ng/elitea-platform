@@ -82,7 +82,7 @@ RETURNING id, id::text`, user).Scan(&fixture.conversationID, &fixture.conversati
 	}{{"user", `{"id": "` + user.String() + `"}`}, {"dummy", `{}`}} {
 		var id int
 		if err := pool.QueryRow(ctx, `
-INSERT INTO p_00000000000040008000000000000001.chat_participants (uuid, entity_name, entity_meta, meta)
+INSERT INTO p_00000000000040008000000000000001.chat_participants (id, entity_name, entity_meta, meta)
 VALUES (gen_random_uuid(), $1, $2::jsonb, '{}'::json) RETURNING id`, participant.entity, participant.meta).Scan(&id); err != nil {
 			t.Fatalf("seed participant: %v", err)
 		}
@@ -360,7 +360,7 @@ INSERT INTO elitea_storage.objects (bucket_id, key, byte_length) VALUES ($1::big
 SELECT count(*) FILTER (WHERE s.kind = 'tool_call' AND s.tool_name = 'shell' AND s.tool_output = '1 failed'),
        count(*) FILTER (WHERE s.kind = 'thinking_step')
 FROM p_00000000000040008000000000000001.chat_message_trace_step s JOIN p_00000000000040008000000000000001.chat_message_group g ON g.id = s.message_group_id
-WHERE g.uuid = $1::uuid`, started.ResponseMessageID).Scan(&toolSteps, &thinkingSteps); err != nil {
+WHERE g.id = $1::uuid`, started.ResponseMessageID).Scan(&toolSteps, &thinkingSteps); err != nil {
 		t.Fatal(err)
 	}
 	if toolSteps != 1 || thinkingSteps != 1 {
@@ -409,7 +409,7 @@ VALUES (gen_random_uuid(), 'expiring', $1, 'elitea', now() AT TIME ZONE 'UTC') R
 	for _, seed := range []string{`('user', '{"id": "00000000-0000-0000-0000-000000004511"}')`, `('dummy', '{}')`} {
 		if _, err := pool.Exec(ctx, `
 WITH p AS (
-    INSERT INTO p_00000000000040008000000000000001.chat_participants (uuid, entity_name, entity_meta, meta)
+    INSERT INTO p_00000000000040008000000000000001.chat_participants (id, entity_name, entity_meta, meta)
     SELECT gen_random_uuid(), v.name, v.meta::jsonb, '{}'::json FROM (VALUES `+seed+`) AS v(name, meta)
     RETURNING id
 )
@@ -477,7 +477,7 @@ VALUES (gen_random_uuid(), 'memory across turns', $1, 'elitea', now() AT TIME ZO
 	for _, seed := range []string{`('user', '{"id": "00000000-0000-0000-0000-000000004521"}')`, `('dummy', '{}')`} {
 		if _, err := pool.Exec(ctx, `
 WITH p AS (
-    INSERT INTO p_00000000000040008000000000000001.chat_participants (uuid, entity_name, entity_meta, meta)
+    INSERT INTO p_00000000000040008000000000000001.chat_participants (id, entity_name, entity_meta, meta)
     SELECT gen_random_uuid(), v.name, v.meta::jsonb, '{}'::json FROM (VALUES `+seed+`) AS v(name, meta)
     RETURNING id
 )
@@ -535,7 +535,7 @@ WHERE m.conversation_id = $1 AND p.entity_name = 'dummy'`, conversationID).Scan(
 	}
 	var during time.Time
 	if err := pool.QueryRow(ctx, `
-INSERT INTO p_00000000000040008000000000000001.chat_message_group (uuid, author_participant_id, conversation_id, meta, is_streaming, created_at)
+INSERT INTO p_00000000000040008000000000000001.chat_message_group (id, author_participant_id, conversation_id, meta, is_streaming, created_at)
 VALUES (gen_random_uuid(), $1, $2, '{}'::jsonb, FALSE, (clock_timestamp() AT TIME ZONE 'UTC') + interval '2 seconds')
 RETURNING created_at`, dummyID, conversationID).Scan(&during); err != nil {
 		t.Fatal(err)
@@ -551,7 +551,7 @@ RETURNING created_at`, dummyID, conversationID).Scan(&during); err != nil {
 	var questionAt, answerAt time.Time
 	if err := pool.QueryRow(ctx, `
 SELECT q.created_at, a.created_at FROM p_00000000000040008000000000000001.chat_message_group q, p_00000000000040008000000000000001.chat_message_group a
-WHERE q.uuid = $1::uuid AND a.uuid = $2::uuid`, "21111111-2222-4333-8444-555555555555", first.ResponseMessageID).
+WHERE q.id = $1::uuid AND a.id = $2::uuid`, "21111111-2222-4333-8444-555555555555", first.ResponseMessageID).
 		Scan(&questionAt, &answerAt); err != nil {
 		t.Fatal(err)
 	}
@@ -600,7 +600,7 @@ RETURNING id, id::text`, user).Scan(&conversationID, &conversationUUID); err != 
 	} {
 		var id int64
 		if err := pool.QueryRow(ctx, `
-INSERT INTO p_00000000000040008000000000000001.chat_participants (uuid, entity_name, entity_meta, meta)
+INSERT INTO p_00000000000040008000000000000001.chat_participants (id, entity_name, entity_meta, meta)
 VALUES (gen_random_uuid(), $1, $2::jsonb, '{}'::json) RETURNING id`, participant.entity, participant.meta).Scan(&id); err != nil {
 			t.Fatalf("seed participant: %v", err)
 		}
@@ -691,7 +691,7 @@ VALUES (gen_random_uuid(), 'confirmations', $1, 'elitea', now() AT TIME ZONE 'UT
 	for _, seed := range []string{`('user', '{"id": "00000000-0000-0000-0000-000000004531"}')`, `('dummy', '{}')`} {
 		if _, err := pool.Exec(ctx, `
 WITH p AS (
-    INSERT INTO p_00000000000040008000000000000001.chat_participants (uuid, entity_name, entity_meta, meta)
+    INSERT INTO p_00000000000040008000000000000001.chat_participants (id, entity_name, entity_meta, meta)
     SELECT gen_random_uuid(), v.name, v.meta::jsonb, '{}'::json FROM (VALUES `+seed+`) AS v(name, meta)
     RETURNING id
 )

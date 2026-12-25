@@ -47,12 +47,12 @@ func newTurnFixture(t *testing.T) *turnFixture {
 meta = '{"name":"Agent"}'::json WHERE entity_name = 'application' RETURNING id`)
 	h.exec(`UPDATE p_00000000000000000000000000000001.chat_participant_mapping SET entity_settings = '{"version_id":"00000000-0000-0000-0000-000000000041","variables":[]}'::jsonb
 WHERE participant_id = $1`, f.application)
-	f.scan(&f.model, `INSERT INTO p_00000000000000000000000000000001.chat_participants (uuid, entity_name, entity_meta, meta)
+	f.scan(&f.model, `INSERT INTO p_00000000000000000000000000000001.chat_participants (id, entity_name, entity_meta, meta)
 VALUES (gen_random_uuid(), 'dummy', '{}'::jsonb, '{}'::json) RETURNING id`)
 	h.exec(`INSERT INTO p_00000000000000000000000000000001.chat_participant_mapping (conversation_id, participant_id, created_at)
 VALUES ($1, $2, now() AT TIME ZONE 'UTC')`, h.conversationID, f.model)
-	f.scan(&f.question, `SELECT question.uuid::text FROM p_00000000000000000000000000000001.chat_message_group answer
-JOIN p_00000000000000000000000000000001.chat_message_group question ON question.id = answer.reply_to_id WHERE answer.uuid = $1::uuid`, h.response)
+	f.scan(&f.question, `SELECT question.id::text FROM p_00000000000000000000000000000001.chat_message_group answer
+JOIN p_00000000000000000000000000000001.chat_message_group question ON question.id = answer.reply_to_id WHERE answer.id = $1::uuid`, h.response)
 	return f
 }
 
@@ -148,9 +148,9 @@ func (f *turnFixture) continueCutAnswer() error {
 // its answer, and the given turn is the last pair.
 func (f *turnFixture) turnsInOrder(last turn) {
 	f.t.Helper()
-	rows, err := f.pool.Query(f.t.Context(), `SELECT message.uuid::text, COALESCE(question.uuid::text, '')
+	rows, err := f.pool.Query(f.t.Context(), `SELECT message.id::text, COALESCE(question.id::text, '')
 FROM p_00000000000000000000000000000001.chat_message_group message LEFT JOIN p_00000000000000000000000000000001.chat_message_group question ON question.id = message.reply_to_id
-WHERE message.conversation_id = $1 ORDER BY message.created_at, message.id`, f.conversationID)
+WHERE message.conversation_id = $1 ORDER BY message.created_at, message.seq`, f.conversationID)
 	if err != nil {
 		f.t.Fatal(err)
 	}

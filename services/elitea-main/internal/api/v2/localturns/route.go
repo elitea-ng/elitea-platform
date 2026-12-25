@@ -107,15 +107,15 @@ type handler struct {
 }
 
 type startBody struct {
-	QuestionID    string `json:"question_id"`
-	UserInput     string `json:"user_input"`
-	ParticipantID int64  `json:"participant_id"`
+	QuestionID    string                  `json:"question_id"`
+	UserInput     string                  `json:"user_input"`
+	ParticipantID objectids.ParticipantID `json:"participant_id"`
 	// Unattended is the turn's grant (ADR-0045, client contract 1.30).
 	Unattended *unattendedBody `json:"unattended"`
 	// AddressedTo are the agents the person addressed, and FloorTurn a
 	// later turn of a routed message (ADR-0050 decision 7f, contract 1.47).
-	AddressedTo []int64        `json:"addressed_to"`
-	FloorTurn   *floorTurnBody `json:"floor_turn"`
+	AddressedTo []objectids.ParticipantID `json:"addressed_to"`
+	FloorTurn   *floorTurnBody            `json:"floor_turn"`
 }
 
 type floorTurnBody struct {

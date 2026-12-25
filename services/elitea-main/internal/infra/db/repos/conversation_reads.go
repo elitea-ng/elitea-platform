@@ -84,14 +84,14 @@ func (r *ConversationsRepo) MarkConversationRead(ctx context.Context, projectID,
 			return fmt.Errorf("conversations: read marker: conversation: %w", err)
 		}
 
-		var messageGroupID *int64
+		var messageGroupID *objectids.MessageID
 		var readAt time.Time
 		if messagePredicate == "" {
 			err = tx.QueryRow(ctx, fmt.Sprintf(`SELECT clock_timestamp() AT TIME ZONE 'UTC',
 				(SELECT g.id FROM %s.chat_message_group g WHERE g.conversation_id = $1
-				  ORDER BY g.created_at DESC, g.id DESC LIMIT 1)`, s), id).Scan(&readAt, &messageGroupID)
+				  ORDER BY g.created_at DESC, g.seq DESC LIMIT 1)`, s), id).Scan(&readAt, &messageGroupID)
 		} else {
-			var groupID int64
+			var groupID objectids.MessageID
 			err = tx.QueryRow(ctx, fmt.Sprintf(`SELECT g.id, COALESCE(g.updated_at, g.created_at)
 				FROM %s.chat_message_group g WHERE g.conversation_id = $1 AND %s`, s, messagePredicate),
 				id, messageID).Scan(&groupID, &readAt)
