@@ -457,9 +457,8 @@ jobs:
               mirrors = ["mirror.gcr.io"]
 
       - name: Log in to GHCR
-        uses: docker/login-action@v4
+        uses: ./.github/actions/ghcr-login
         with:
-          registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
@@ -526,6 +525,11 @@ jobs:
         run: >
           node scripts/ci/factory-runner-smoke.mjs
           "${{ env.REGISTRY }}/${{ matrix.image.name }}:${{ needs.release.outputs.new_release_version }}-${{ matrix.platform.suffix }}"
+
+      # ghcr-login has no post-job logout: drop the credential before the job ends.
+      - name: Log out of ghcr.io (the ghcr-login action has no post-job logout)
+        if: always()
+        run: docker logout ghcr.io
 
   # ── Job 3: Scan, manifest and sign each image this release pushed ────────────
   #
@@ -736,9 +740,8 @@ jobs:
       - uses: ./.github/actions/dockerhub-mirror
 
       - name: Log in to GHCR
-        uses: docker/login-action@v4
+        uses: ./.github/actions/ghcr-login
         with:
-          registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
@@ -796,6 +799,11 @@ jobs:
       #
       # Merge the two platform digests into a single multi-arch manifest. Only
       # reachable when the gate step above passed.
+
+      # ghcr-login has no post-job logout: drop the credential before the job ends.
+      - name: Log out of ghcr.io (the ghcr-login action has no post-job logout)
+        if: always()
+        run: docker logout ghcr.io
 
   publish-image:
     name: Publish ${{ matrix.image.name }}
@@ -955,9 +963,8 @@ jobs:
               mirrors = ["mirror.gcr.io"]
 
       - name: Log in to GHCR
-        uses: docker/login-action@v4
+        uses: ./.github/actions/ghcr-login
         with:
-          registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
@@ -1086,6 +1093,11 @@ jobs:
           sbom-path: sbom-linux-arm64.cdx.json
           push-to-registry: true
 
+      # ghcr-login has no post-job logout: drop the credential before the job ends.
+      - name: Log out of ghcr.io (the ghcr-login action has no post-job logout)
+        if: always()
+        run: docker logout ghcr.io
+
   # ── Job 4: Package and push the Helm charts to the GHCR OCI registry ────────
   # The images are only half of a release. Until this job existed, a consumer
   # could `docker pull ghcr.io/elitea-ng/elitea-main:1.2.3` but had no way to
@@ -1172,12 +1184,11 @@ jobs:
       # upload "UNAUTHORIZED: unauthenticated: User cannot be authenticated with
       # the token provided" while the push seconds earlier had succeeded.
       #
-      # Every other job in this workflow already uses docker/login-action, which
+      # Every other job in this workflow already logs Docker in to GHCR, which
       # is why image signing works and chart signing did not.
       - name: Log in to GHCR (Docker keychain — used by cosign)
-        uses: docker/login-action@v4
+        uses: ./.github/actions/ghcr-login
         with:
-          registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
@@ -1443,6 +1454,11 @@ jobs:
         run: |
           VERSION="${{ needs.release.outputs.new_release_version }}"
           helm show chart "oci://${REGISTRY}/charts/${{ matrix.chart }}" --version "$VERSION"
+
+      # ghcr-login has no post-job logout: drop the credential before the job ends.
+      - name: Log out of ghcr.io (the ghcr-login action has no post-job logout)
+        if: always()
+        run: docker logout ghcr.io
 
   # ── Job 5: Desktop — package, sign and notarise; attach to the release ───────
   #
