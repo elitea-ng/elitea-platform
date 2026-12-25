@@ -1,0 +1,9 @@
+./internal/infra/db/repos
+./internal/api/v2/evaluation
+./internal/api/v2/analytics
+./internal/api/v2/releasegates
+./internal/api/v2/agentmonitoring
+./internal/releasegate
+./internal/scheduledeval
+./internal/agentmonitoring
+./internal/application/projectprovisioning
