@@ -118,8 +118,11 @@ export function mappingFromRows(rows) {
  * What is wrong, as sentences, and what was not checked and why.
  *   requireRows   every kind that has a table must have been seeded (the rehearsal)
  *   rowChanges    kinds whose row count may change, with the reason
+ *   rowsMayGrow   the platform has run since the conversion (a leg that opens it): a table may hold
+ *                 more rows than before, never fewer; the numbers in seq of a table that grew are not
+ *                 compared (the new rows have numbers of their own)
  */
-export function kindProblems(kinds, { before, after, mapping, requireRows = false, rowChanges = {} }) {
+export function kindProblems(kinds, { before, after, mapping, requireRows = false, rowChanges = {}, rowsMayGrow = false }) {
   const problems = [];
   const notChecked = [];
   const mapped = new Set();
@@ -136,14 +139,15 @@ export function kindProblems(kinds, { before, after, mapping, requireRows = fals
       continue;
     }
     const wantRows = rowChanges[k.name] ?? b.rows;
-    if (a.rows !== wantRows) problems.push(`${k.name}: ${a.rows} rows after the switch, ${wantRows} before`);
+    const grown = rowsMayGrow && a.rows > wantRows;
+    if (a.rows !== wantRows && !grown) problems.push(`${k.name}: ${a.rows} rows after the switch, ${wantRows} before`);
     if (a.tables !== b.tables) problems.push(`${k.name}: ${a.tables} tables after the switch, ${b.tables} before`);
     if (a.uuidTables !== a.tables) problems.push(`${k.name}: the id column is a uuid in ${a.uuidTables} of ${a.tables} tables`);
     if (a.nil !== 0) problems.push(`${k.name}: ${a.nil} rows have the nil GUID`);
     if (k.keepSeq) {
       if (a.seqTables !== a.tables) problems.push(`${k.name}: seq is missing in ${a.tables - a.seqTables} of ${a.tables} tables`);
       else if (a.seqNull !== 0) problems.push(`${k.name}: ${a.seqNull} rows have no seq`);
-      else if (a.seqsum !== b.idsum) problems.push(`${k.name}: the numbers in seq add up to ${a.seqsum}, the old ids to ${b.idsum}`);
+      else if (a.seqsum !== b.idsum && !grown) problems.push(`${k.name}: the numbers in seq add up to ${a.seqsum}, the old ids to ${b.idsum}`);
     }
     if (k.inMap && !k.parent) {
       mapped.add(k.name);

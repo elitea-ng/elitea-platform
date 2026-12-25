@@ -58,6 +58,14 @@ test("a kind that keeps its number must hold the old ids in seq", () => {
   assert.ok(run({ after: { ...after, message_item: { ...after.message_item, seqTables: 0 } } }).problems.includes("message_item: seq is missing in 3 of 3 tables"));
 });
 
+test("on a leg that opens the platform a table may have grown, never shrunk", () => {
+  const grown = { ...after, tag: { ...after.tag, rows: 3, seqsum: 9 } };
+  assert.ok(run({ after: grown }).problems.includes("tag: 3 rows after the switch, 2 before"));
+  assert.deepEqual(run({ after: grown, rowsMayGrow: true }).problems, []);
+  const lost = { ...after, tag: { ...after.tag, rows: 1 } };
+  assert.ok(run({ after: lost, rowsMayGrow: true }).problems.includes("tag: 1 rows after the switch, 2 before"));
+});
+
 test("the mapping has as many rows as the table, with the same old numbers; a kind that is not mapped has none", () => {
   assert.ok(run({ mapping: { ...mapping, agent: { rows: 5, sum: 8, nil: 0 } } }).problems.includes("agent: the mapping has 5 rows, the table had 4"));
   assert.ok(run({ mapping: { ...mapping, agent: { rows: 4, sum: 9, nil: 0 } } }).problems.some((p) => p.startsWith("agent: the old numbers of the mapping")));
