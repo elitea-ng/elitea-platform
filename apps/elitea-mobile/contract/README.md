@@ -35,7 +35,12 @@ string with format `uuid`; names do not change. The generated file holds `string
 uuid` string has no separate type in `openapi-typescript`), so the app's own id types, its stored ids
 and its links change in the same step as the app's minimum contract major (`SUPPORTED_CONTRACT_MAJOR`
 in `src/api/discovery.ts`) and its version, which the server's minimum for native clients (2.0.0)
-requires. User ids and the numbers of messages, folders, participants, notifications and listings stay.
+requires. Users, messages, folders, participants, notifications and all other objects have GUIDs too.
+
+An object has one id, `id`: the second fields `uuid` and `uid` are gone, and so are the ids of the address from
+the request bodies (`project_id`, `conversation_uuid`, `message_id`, `stream_id`). The body of a queued message
+does not name its project or its conversation; the outbox row does. `listProjects` is
+`/projects/project/default`, without a placeholder id.
 
 ## Client contract 1.1
 
