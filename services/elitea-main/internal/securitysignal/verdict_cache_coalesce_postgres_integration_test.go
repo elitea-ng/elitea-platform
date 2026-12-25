@@ -38,7 +38,7 @@ func TestTenCallsOfOneRunAreOneLedgerRowAndOneWindow(t *testing.T) {
 			"detector": map[string]any{"component": guardrailoutcome.SignalComponent, "name": guardrailoutcome.DetectorInjectionHeuristic,
 				"type": guardrailoutcome.DetectorTypeInjectionHeuristic},
 			"labels":     []string{"confidence:low", "found_in:tool_result", "origin:server", "prompt_injection", "slot:prompt_injection"},
-			"project_id": "00000000-0000-0000-0000-000000000007", "user_id": 11, "execution_id": "0193a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a77",
+			"project_id": "00000000-0000-0000-0000-000000000007", "user_id": "00000000-0000-0000-0000-000000000011", "execution_id": "0193a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a77",
 			"stage": "input", "route": "/llm/v1/chat/completions",
 			"time":   clock.Now().Add(time.Duration(call) * time.Second).Format(time.RFC3339Nano),
 			"origin": "server", "actor_role": "affected",

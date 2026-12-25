@@ -70,18 +70,18 @@ type failureFixtureMessage struct {
 	Signature string `json:"signature"`
 	Body      string `json:"body"`
 	Row       struct {
-		Table        string   `json:"table"`
-		OccurredAt   string   `json:"occurred_at"`
-		ProjectID    int64    `json:"project_id"`
-		UserID       int64    `json:"user_id"`
-		ExecutionID  string   `json:"execution_id"`
-		Route        string   `json:"route"`
-		Stage        string   `json:"stage"`
-		DetectorType string   `json:"detector_type"`
-		Outcome      string   `json:"outcome"`
-		Labels       []string `json:"labels"`
-		Status       int      `json:"status"`
-		ErrorCode    string   `json:"error_code"`
+		Table        string           `json:"table"`
+		OccurredAt   string           `json:"occurred_at"`
+		ProjectID    int64            `json:"project_id"`
+		UserID       objectids.UserID `json:"user_id"`
+		ExecutionID  string           `json:"execution_id"`
+		Route        string           `json:"route"`
+		Stage        string           `json:"stage"`
+		DetectorType string           `json:"detector_type"`
+		Outcome      string           `json:"outcome"`
+		Labels       []string         `json:"labels"`
+		Status       int              `json:"status"`
+		ErrorCode    string           `json:"error_code"`
 	} `json:"row"`
 }
 
@@ -347,12 +347,12 @@ func insertFixtureRow(t *testing.T, pool *pgxpool.Pool, m failureFixtureMessage)
 		_, err = pool.Exec(ctx, `INSERT INTO gateway.guardrail_verdicts
 			(occurred_at, project_id, user_id, execution_id, route, stage, row_name, detector, detector_type, action, outcome, fail_mode, labels, event_id)
 			VALUES ($1, $2, $3, $4, $5, $6, 'row', 'det', $7, 'block', $8, 'open', $9, $10::uuid)`,
-			at, testProjectOf(r.ProjectID), objectids.UserIDFromTestNumber(uint64(r.UserID)), r.ExecutionID, r.Route, r.Stage, r.DetectorType, r.Outcome, r.Labels, m.EventID)
+			at, testProjectOf(r.ProjectID), r.UserID, r.ExecutionID, r.Route, r.Stage, r.DetectorType, r.Outcome, r.Labels, m.EventID)
 	case "gateway.llm_request_logs":
 		_, err = pool.Exec(ctx, `INSERT INTO gateway.llm_request_logs
 			(occurred_at, project_id, user_id, execution_id, route, method, status, error_code, event_id)
 			VALUES ($1, $2, $3, $4, $5, 'POST', $6, $7, $8::uuid)`,
-			at, testProjectOf(r.ProjectID), objectids.UserIDFromTestNumber(uint64(r.UserID)), r.ExecutionID, r.Route, r.Status, r.ErrorCode, m.EventID)
+			at, testProjectOf(r.ProjectID), r.UserID, r.ExecutionID, r.Route, r.Status, r.ErrorCode, m.EventID)
 	default:
 		t.Fatalf("%s: unknown backstop table %q", m.Name, r.Table)
 	}

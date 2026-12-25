@@ -98,8 +98,8 @@ func TestSecuritySignalProjectOverridesRoundTripAndOnlyRaise(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := []string{
-		objectids.V4FromTestNumber[objectids.ProjectID](31).String() + " access.authz_denied=medium by 7",
-		objectids.V4FromTestNumber[objectids.ProjectID](31).String() + " access.escalation_refused:rejected:role_self_escalation=critical by 7",
+		objectids.V4FromTestNumber[objectids.ProjectID](31).String() + " access.authz_denied=medium by 00000000-0000-0000-0000-000000000007",
+		objectids.V4FromTestNumber[objectids.ProjectID](31).String() + " access.escalation_refused:rejected:role_self_escalation=critical by 00000000-0000-0000-0000-000000000007",
 	}
 	if strings.Join(got, "|") != strings.Join(want, "|") {
 		t.Fatalf("rows = %q, want %q", got, want)
@@ -201,7 +201,7 @@ func TestSavingFullAddressesRaisesSinkChanged(t *testing.T) {
 		t.Helper()
 		if err := pgx.BeginFunc(t.Context(), pool, func(tx pgx.Tx) error {
 			return signalconfig.RecordSecuritySignalsConfigChangeTx(t.Context(), tx, prior,
-				map[string]any{signalconfig.KeySecuritySignalsAddressTruncation: value}, "7")
+				map[string]any{signalconfig.KeySecuritySignalsAddressTruncation: value}, "00000000-0000-0000-0000-000000000007")
 		}); err != nil {
 			t.Fatalf("save %s: %v", value, err)
 		}
