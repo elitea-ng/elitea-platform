@@ -1,0 +1,3 @@
+./internal/api/v2/adminmcp
+./internal/securitysignal
+./internal/transport/runtimegrpc/output
