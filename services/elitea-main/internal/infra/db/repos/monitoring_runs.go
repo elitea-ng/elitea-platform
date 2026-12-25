@@ -29,10 +29,10 @@ func NewMonitoringRuns(pool *pgxpool.Pool) *MonitoringRuns { return &MonitoringR
 type MonitoringRunStart struct {
 	ApplicationID        objectids.ApplicationID
 	ApplicationVersionID objectids.ApplicationVersionID
-	Mode                 string           // history or hybrid
-	Trigger              string           // on_demand or scheduled
-	ConsentID            int64            // zero for none
-	CreatedBy            objectids.UserID // zero for none
+	Mode                 string             // history or hybrid
+	Trigger              string             // on_demand or scheduled
+	ConsentID            objectids.ObjectID // zero for none
+	CreatedBy            objectids.UserID   // zero for none
 }
 
 // CreateRun writes the run row in status running and returns its id. The id
@@ -128,8 +128,8 @@ func (r *MonitoringRuns) RecordResults(ctx context.Context, projectID string, ru
 		if err != nil {
 			return fmt.Errorf("monitoring runs: encode the scores: %w", err)
 		}
-		var release *int64
-		if result.AnsweringReleaseID > 0 {
+		var release *objectids.ReleaseID
+		if result.AnsweringReleaseID.Valid() {
 			release = &result.AnsweringReleaseID
 		}
 		var reason, rationale *string

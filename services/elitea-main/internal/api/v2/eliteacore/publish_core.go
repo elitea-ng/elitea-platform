@@ -9,7 +9,6 @@ import (
 	"log/slog"
 	"net/http"
 	"reflect"
-	"strconv"
 	"strings"
 	"time"
 
@@ -251,7 +250,7 @@ type publishWrite struct {
 type publishOutcome struct {
 	cloneID   objectids.ApplicationVersionID
 	twin      catalogTwinTargets
-	releaseID int64
+	releaseID objectids.ReleaseID
 }
 
 // publishTx clones the version into a published row and records the
@@ -448,8 +447,8 @@ func publishResponse(appID objectids.ApplicationID, versionID objectids.Applicat
 		response["catalog_version_id"] = outcome.twin.VersionID.String()
 	}
 	// Omitted only when the deployment records no releases.
-	if outcome.releaseID > 0 {
-		response["release_id"] = strconv.FormatInt(outcome.releaseID, 10)
+	if outcome.releaseID.Valid() {
+		response["release_id"] = outcome.releaseID.String()
 	}
 	return response
 }
@@ -535,7 +534,7 @@ func (h *Handler) PublishCandidateTx(ctx context.Context, tx pgx.Tx, candidate a
 	if refusal != nil {
 		return agentlifecycle.PublishedCandidate{}, refusal
 	}
-	if outcome.releaseID <= 0 {
+	if !outcome.releaseID.Valid() {
 		return agentlifecycle.PublishedCandidate{}, errors.New("publish: no release recorded")
 	}
 	return agentlifecycle.PublishedCandidate{

@@ -158,7 +158,7 @@ type Admission struct {
 	// ReleaseID is the agent release the run executes (ADR-0040 decision
 	// 2); zero for any other run. The admission writes it to
 	// agent_execution_jobs.release_id.
-	ReleaseID int64
+	ReleaseID objectids.ReleaseID
 	// BindingVersionID is the version whose agent binding the admission
 	// binds when it differs from the run's version: the release's own
 	// version row for a release run (release.go). Zero binds the run's

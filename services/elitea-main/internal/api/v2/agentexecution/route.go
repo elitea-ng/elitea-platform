@@ -253,7 +253,7 @@ type currentApplicationStartBody struct {
 	// ReleaseID runs one agent release of the participant's application
 	// (ADR-0040 decision 2), published or withdrawn. Absent or zero runs
 	// the participant's version.
-	ReleaseID int64 `json:"release_id"`
+	ReleaseID objectids.ReleaseID `json:"release_id"`
 	// Unattended is the person's unattended grant (ADR-0045, client
 	// contract 1.30); absent for an attended run.
 	Unattended *startUnattendedBody `json:"unattended"`
@@ -489,7 +489,7 @@ func (handler *currentApplicationStartHandler) Start(writer http.ResponseWriter,
 	case CurrentAdhocStartContract, CurrentOrchestratorStartContract:
 		// A plain model chat has no floor (ADR-0050 decision 7c); unpinned
 		// orchestrator turns only apply when addressed_to is empty.
-		if body.ParticipantID < 0 || !currentJSONObject(body.LLMSettings) || body.ReleaseID != 0 ||
+		if body.ParticipantID < 0 || !currentJSONObject(body.LLMSettings) || body.ReleaseID.Valid() ||
 			len(body.AddressedTo) > 0 {
 			writeUnsupported(writer)
 			return
@@ -1039,7 +1039,7 @@ func writePipelineLimit(writer http.ResponseWriter, refusal error) {
 
 // ignoredRunInputs names the run inputs of a people-only message that no turn
 // reads (ChatMessagePosted.ignored), in a fixed order.
-func ignoredRunInputs(llmSettings, mcpTokens json.RawMessage, skills []objectids.SkillID, unattended bool, releaseID int64) []string {
+func ignoredRunInputs(llmSettings, mcpTokens json.RawMessage, skills []objectids.SkillID, unattended bool, releaseID objectids.ReleaseID) []string {
 	var ignored []string
 	if !absentJSON(llmSettings) {
 		ignored = append(ignored, "llm_settings")
@@ -1053,7 +1053,7 @@ func ignoredRunInputs(llmSettings, mcpTokens json.RawMessage, skills []objectids
 	if unattended {
 		ignored = append(ignored, "unattended")
 	}
-	if releaseID != 0 {
+	if releaseID.Valid() {
 		ignored = append(ignored, "release_id")
 	}
 	return ignored

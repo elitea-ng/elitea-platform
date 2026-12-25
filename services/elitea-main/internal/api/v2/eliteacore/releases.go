@@ -20,7 +20,7 @@ import (
 // release and an unpublish never leaves a reverted version's release
 // published. *repos.AgentReleases satisfies it.
 type ReleaseRecorder interface {
-	RecordPublishedTx(ctx context.Context, tx pgx.Tx, projectID objectids.ProjectID, applicationID objectids.ApplicationID, versionID, sourceVersionID objectids.ApplicationVersionID, name string, actorID objectids.UserID) (int64, error)
+	RecordPublishedTx(ctx context.Context, tx pgx.Tx, projectID objectids.ProjectID, applicationID objectids.ApplicationID, versionID, sourceVersionID objectids.ApplicationVersionID, name string, actorID objectids.UserID) (objectids.ReleaseID, error)
 	WithdrawVersionsTx(ctx context.Context, tx pgx.Tx, projectID objectids.ProjectID, versionIDs []objectids.ApplicationVersionID, actorID objectids.UserID) error
 }
 
@@ -53,15 +53,15 @@ func releaseActorID(r *http.Request) objectids.UserID {
 }
 
 // recordPublishedRelease records the release of the version a publish
-// created, in the publish transaction. It answers 0 when the deployment
-// records no releases.
-func (h *Handler) recordPublishedRelease(ctx context.Context, tx pgx.Tx, actorID objectids.UserID, projectID string, applicationID objectids.ApplicationID, versionID, sourceVersionID objectids.ApplicationVersionID, name string) (int64, error) {
+// created, in the publish transaction. It answers the zero id when the
+// deployment records no releases.
+func (h *Handler) recordPublishedRelease(ctx context.Context, tx pgx.Tx, actorID objectids.UserID, projectID string, applicationID objectids.ApplicationID, versionID, sourceVersionID objectids.ApplicationVersionID, name string) (objectids.ReleaseID, error) {
 	if h.releases == nil {
-		return 0, nil
+		return objectids.ReleaseID{}, nil
 	}
 	project, ok := objectids.Param[objectids.ProjectID](projectID)
 	if !ok {
-		return 0, fmt.Errorf("project id %q is not a project GUID", projectID)
+		return objectids.ReleaseID{}, fmt.Errorf("project id %q is not a project GUID", projectID)
 	}
 	return h.releases.RecordPublishedTx(ctx, tx, project, applicationID, versionID, sourceVersionID, name, actorID)
 }

@@ -56,7 +56,7 @@ type TurnResult struct {
 	ResponseGroupUUID  string
 	Digest             [32]byte
 	AnsweringVersionID objectids.ApplicationVersionID
-	AnsweringReleaseID int64
+	AnsweringReleaseID objectids.ReleaseID
 	Label              string
 	Status             string
 	// Reason is a registry code for Status error or skipped, else empty.

@@ -68,14 +68,14 @@ type Store interface {
 	MarkDue(ctx context.Context, projectID objectids.ProjectID, applicationID objectids.ApplicationID, actorID objectids.UserID, reason string) (agentlifecycle.Registry, error)
 	ListRegistry(ctx context.Context, filter agentlifecycle.RegistryFilter) ([]agentlifecycle.Registry, int, error)
 	CreateChangeRequest(ctx context.Context, request agentlifecycle.NewChangeRequest) (agentlifecycle.ChangeRequest, error)
-	GetChangeRequest(ctx context.Context, projectID objectids.ProjectID, applicationID objectids.ApplicationID, changeID int64) (agentlifecycle.ChangeRequest, error)
+	GetChangeRequest(ctx context.Context, projectID objectids.ProjectID, applicationID objectids.ApplicationID, changeID objectids.ObjectID) (agentlifecycle.ChangeRequest, error)
 	ListChangeRequests(ctx context.Context, projectID objectids.ProjectID, applicationID objectids.ApplicationID) ([]agentlifecycle.ChangeRequest, error)
-	SubmitChangeRequest(ctx context.Context, projectID objectids.ProjectID, applicationID objectids.ApplicationID, changeID int64, actorID objectids.UserID) (agentlifecycle.ChangeRequest, error)
+	SubmitChangeRequest(ctx context.Context, projectID objectids.ProjectID, applicationID objectids.ApplicationID, changeID objectids.ObjectID, actorID objectids.UserID) (agentlifecycle.ChangeRequest, error)
 	ApproveChangeRequest(ctx context.Context, approval repos.Approval) (repos.ApprovalOutcome, error)
-	RejectChangeRequest(ctx context.Context, projectID objectids.ProjectID, applicationID objectids.ApplicationID, changeID int64, actorID objectids.UserID, reason string) (agentlifecycle.ChangeRequest, error)
-	WithdrawChangeRequest(ctx context.Context, projectID objectids.ProjectID, applicationID objectids.ApplicationID, changeID int64, actorID objectids.UserID, governance bool, reason string) (agentlifecycle.ChangeRequest, error)
-	OverrideGate(ctx context.Context, projectID objectids.ProjectID, applicationID objectids.ApplicationID, changeID int64, actorID objectids.UserID, governance bool, reason string) (agentlifecycle.ChangeRequest, error)
-	GateResult(ctx context.Context, projectID objectids.ProjectID, gateID int64) (agentlifecycle.GateResult, error)
+	RejectChangeRequest(ctx context.Context, projectID objectids.ProjectID, applicationID objectids.ApplicationID, changeID objectids.ObjectID, actorID objectids.UserID, reason string) (agentlifecycle.ChangeRequest, error)
+	WithdrawChangeRequest(ctx context.Context, projectID objectids.ProjectID, applicationID objectids.ApplicationID, changeID objectids.ObjectID, actorID objectids.UserID, governance bool, reason string) (agentlifecycle.ChangeRequest, error)
+	OverrideGate(ctx context.Context, projectID objectids.ProjectID, applicationID objectids.ApplicationID, changeID objectids.ObjectID, actorID objectids.UserID, governance bool, reason string) (agentlifecycle.ChangeRequest, error)
+	GateResult(ctx context.Context, projectID objectids.ProjectID, gateID objectids.ObjectID) (agentlifecycle.GateResult, error)
 	RecordAttestation(ctx context.Context, attestation agentlifecycle.Attestation) (agentlifecycle.Attestation, error)
 	ListAttestations(ctx context.Context, projectID objectids.ProjectID, subjectType agentlifecycle.SubjectType, subjectID string) ([]agentlifecycle.Attestation, error)
 	RevokeAttestation(ctx context.Context, projectID objectids.ProjectID, attestationID objectids.ObjectID, actorID objectids.UserID, reason string) (agentlifecycle.Attestation, error)
@@ -117,7 +117,7 @@ type RegistryRecord struct {
 	OutOfScopeUse      string                  `json:"out_of_scope_use"`
 	DataClasses        []string                `json:"data_classes"`
 	CertificationState string                  `json:"certification_state"`
-	CertifiedReleaseID *int64                  `json:"certified_release_id"`
+	CertifiedReleaseID *objectids.ReleaseID    `json:"certified_release_id"`
 	CertifiedAt        *time.Time              `json:"certified_at"`
 	RecertifyBy        *time.Time              `json:"recertify_by"`
 	StateReason        string                  `json:"state_reason"`
@@ -139,21 +139,21 @@ type Approval struct {
 
 // Gate is the release gate of a change request in a response.
 type Gate struct {
-	ID         int64    `json:"id"`
-	State      string   `json:"state"`
-	Failures   []string `json:"failures"`
-	Overridden bool     `json:"overridden"`
+	ID         objectids.ObjectID `json:"id"`
+	State      string             `json:"state"`
+	Failures   []string           `json:"failures"`
+	Overridden bool               `json:"overridden"`
 }
 
 // ChangeRequest is one change request in a response.
 type ChangeRequest struct {
-	ID                          int64                           `json:"id"`
+	ID                          objectids.ObjectID              `json:"id"`
 	ApplicationID               objectids.ApplicationID         `json:"application_id"`
 	Kind                        string                          `json:"kind"`
 	State                       string                          `json:"state"`
 	RiskTier                    string                          `json:"risk_tier"`
 	CandidateVersionID          *objectids.ApplicationVersionID `json:"candidate_version_id"`
-	CandidateRevisionID         *int64                          `json:"candidate_revision_id"`
+	CandidateRevisionID         *objectids.ObjectID             `json:"candidate_revision_id"`
 	VersionName                 string                          `json:"version_name"`
 	Category                    string                          `json:"category"`
 	Summary                     string                          `json:"summary"`
@@ -161,13 +161,13 @@ type ChangeRequest struct {
 	SelfApproved                bool                            `json:"self_approved"`
 	RequiredApprovals           int                             `json:"required_approvals"`
 	RequiredGovernanceApprovals int                             `json:"required_governance_approvals"`
-	GateID                      *int64                          `json:"gate_id"`
+	GateID                      *objectids.ObjectID             `json:"gate_id"`
 	Gate                        *Gate                           `json:"gate,omitempty"`
 	OverrideReason              string                          `json:"override_reason"`
 	OverriddenBy                *objectids.UserID               `json:"overridden_by"`
 	OverriddenAt                *time.Time                      `json:"overridden_at"`
-	CurrentReleaseID            *int64                          `json:"current_release_id"`
-	ReleaseID                   *int64                          `json:"release_id"`
+	CurrentReleaseID            *objectids.ReleaseID            `json:"current_release_id"`
+	ReleaseID                   *objectids.ReleaseID            `json:"release_id"`
 	DecidedBy                   *objectids.UserID               `json:"decided_by"`
 	DecidedAt                   *time.Time                      `json:"decided_at"`
 	DecisionReason              string                          `json:"decision_reason"`
@@ -212,6 +212,14 @@ func person(value objectids.UserID) *objectids.UserID {
 	return &value
 }
 
+// optional is the id, or nil for no object.
+func optional[T interface{ Valid() bool }](value T) *T {
+	if !value.Valid() {
+		return nil
+	}
+	return &value
+}
+
 func positive(value int64) *int64 {
 	if value <= 0 {
 		return nil
@@ -242,7 +250,7 @@ func registryRecord(r agentlifecycle.Registry) RegistryRecord {
 		ProjectID: r.ProjectID, ApplicationID: r.ApplicationID, ApplicationName: r.ApplicationName,
 		BusinessOwnerID: person(r.BusinessOwnerID), TechnicalOwnerID: person(r.TechnicalOwnerID),
 		RiskTier: string(r.Tier), IntendedUse: r.IntendedUse, OutOfScopeUse: r.OutOfScopeUse, DataClasses: classes,
-		CertificationState: string(r.State), CertifiedReleaseID: positive(r.CertifiedReleaseID),
+		CertificationState: string(r.State), CertifiedReleaseID: optional(r.CertifiedReleaseID),
 		CertifiedAt: r.CertifiedAt, RecertifyBy: r.RecertifyBy, StateReason: r.StateReason,
 		StateChangedAt: r.StateChangedAt, SuspensionID: positive(r.SuspensionID), UpdatedAt: r.UpdatedAt,
 		CircuitBreaker: breakerOverride(r.CircuitBreaker),
@@ -264,12 +272,12 @@ func changeRequest(c agentlifecycle.ChangeRequest) ChangeRequest {
 	}
 	return ChangeRequest{
 		ID: c.ID, ApplicationID: c.ApplicationID, Kind: string(c.Kind), State: string(c.State), RiskTier: string(c.Tier),
-		CandidateVersionID: positiveVersion(c.CandidateVersionID), CandidateRevisionID: positive(c.CandidateRevisionID),
+		CandidateVersionID: positiveVersion(c.CandidateVersionID), CandidateRevisionID: optional(c.CandidateRevisionID),
 		VersionName: c.VersionName, Category: c.Category, Summary: c.Summary, ProposedBy: person(c.ProposedBy),
 		SelfApproved: c.SelfApproved, RequiredApprovals: c.RequiredApprovals,
-		RequiredGovernanceApprovals: c.RequiredGovernanceApprovals, GateID: positive(c.GateID),
+		RequiredGovernanceApprovals: c.RequiredGovernanceApprovals, GateID: optional(c.GateID),
 		OverrideReason: c.OverrideReason, OverriddenBy: person(c.OverriddenBy), OverriddenAt: c.OverriddenAt,
-		CurrentReleaseID: positive(c.CurrentReleaseID), ReleaseID: positive(c.ReleaseID),
+		CurrentReleaseID: optional(c.CurrentReleaseID), ReleaseID: optional(c.ReleaseID),
 		DecidedBy: person(c.DecidedBy), DecidedAt: c.DecidedAt, DecisionReason: c.DecisionReason,
 		CreatedAt: c.CreatedAt, SubmittedAt: c.SubmittedAt, PublishedAt: c.PublishedAt, Approvals: approvals,
 	}
@@ -472,6 +480,12 @@ func writeRegistryCSV(w http.ResponseWriter, rows []agentlifecycle.Registry) {
 	_ = out.Write([]string{"project_id", "application_id", "application_name", "business_owner_id",
 		"technical_owner_id", "risk_tier", "certification_state", "certified_release_id", "certified_at",
 		"recertify_by", "state_reason", "data_classes", "intended_use", "out_of_scope_use", "suspension_id"})
+	release := func(value objectids.ReleaseID) string {
+		if !value.Valid() {
+			return ""
+		}
+		return value.String()
+	}
 	id := func(value int64) string {
 		if value <= 0 {
 			return ""
@@ -493,7 +507,7 @@ func writeRegistryCSV(w http.ResponseWriter, rows []agentlifecycle.Registry) {
 	for _, row := range rows {
 		_ = out.Write([]string{row.ProjectID.String(), row.ApplicationID.String(), csvSafe(row.ApplicationName),
 			owner(row.BusinessOwnerID), owner(row.TechnicalOwnerID), string(row.Tier), string(row.State),
-			id(row.CertifiedReleaseID), stamp(row.CertifiedAt), stamp(row.RecertifyBy), csvSafe(row.StateReason),
+			release(row.CertifiedReleaseID), stamp(row.CertifiedAt), stamp(row.RecertifyBy), csvSafe(row.StateReason),
 			strings.Join(row.DataClasses, ";"), csvSafe(row.IntendedUse), csvSafe(row.OutOfScopeUse), id(row.SuspensionID)})
 	}
 	out.Flush()
@@ -541,7 +555,7 @@ func (h *Handler) GetChangeRequest(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	body := changeRequest(change)
-	if change.GateID > 0 {
+	if change.GateID.Valid() {
 		if result, err := h.store.GateResult(r.Context(), projectID, change.GateID); err == nil {
 			failures := result.Failures
 			if failures == nil {
@@ -640,7 +654,7 @@ func (h *Handler) ApproveChangeRequest(w http.ResponseWriter, r *http.Request) {
 	response := map[string]any{"change_request": changeRequest(outcome.Change), "complete": outcome.Complete}
 	if outcome.Published != nil {
 		response["published"] = map[string]any{
-			"version_id": outcome.Published.PublishedVersionID, "release_id": positive(outcome.Published.ReleaseID),
+			"version_id": outcome.Published.PublishedVersionID, "release_id": optional(outcome.Published.ReleaseID),
 			"version_name": outcome.Published.VersionName,
 		}
 	}
@@ -855,13 +869,12 @@ func (h *Handler) application(w http.ResponseWriter, r *http.Request) (objectids
 	return projectID, applicationID, true
 }
 
-func (h *Handler) change(w http.ResponseWriter, r *http.Request) (objectids.ProjectID, objectids.ApplicationID, int64, bool) {
+func (h *Handler) change(w http.ResponseWriter, r *http.Request) (objectids.ProjectID, objectids.ApplicationID, objectids.ObjectID, bool) {
 	projectID, applicationID, ok := h.application(w, r)
 	if !ok {
-		return objectids.ProjectID{}, objectids.ApplicationID{}, 0, false
+		return objectids.ProjectID{}, objectids.ApplicationID{}, objectids.ObjectID{}, false
 	}
-	changeID, ok := pathID(w, r, "changeRequestID")
-	return projectID, applicationID, changeID, ok
+	return projectID, applicationID, pathID(r, "changeRequestID"), true
 }
 
 func (h *Handler) holdsGovernance(w http.ResponseWriter, r *http.Request) (bool, bool) {
@@ -877,13 +890,11 @@ func (h *Handler) holdsGovernance(w http.ResponseWriter, r *http.Request) (bool,
 	return holds, true
 }
 
-func pathID(w http.ResponseWriter, r *http.Request, name string) (int64, bool) {
-	value, err := strconv.ParseInt(chi.URLParam(r, name), 10, 32)
-	if err != nil || value <= 0 {
-		writeRefusal(w, agentlifecycle.Refuse(agentlifecycle.InvalidCode, "The path's "+name+" is not a valid id."))
-		return 0, false
-	}
-	return value, true
+// pathID reads an id of the path. Text that is not a GUID is the zero id, which
+// no object has, so it answers as an object that does not exist.
+func pathID(r *http.Request, name string) objectids.ObjectID {
+	id, _ := objectids.Param[objectids.ObjectID](chi.URLParam(r, name))
+	return id
 }
 
 func signedIn(w http.ResponseWriter, r *http.Request) (objectids.UserID, bool) {

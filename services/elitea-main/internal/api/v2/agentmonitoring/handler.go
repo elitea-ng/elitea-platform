@@ -73,7 +73,7 @@ type Store interface {
 	RemoveAgent(ctx context.Context, tenantProjectID objectids.ProjectID, applicationID objectids.ApplicationID, by objectids.UserID) (bool, error)
 	AppendConsent(ctx context.Context, tenantProjectID objectids.ProjectID, state string, decidedBy objectids.UserID, note string, since time.Time) (agentmonitoring.ConsentRecord, bool, error)
 	RunDetail(ctx context.Context, tenantProjectID objectids.ProjectID, applicationID objectids.ApplicationID, runID int64) (agentmonitoring.RunDetail, error)
-	TurnText(ctx context.Context, tenantProjectID objectids.ProjectID, applicationID objectids.ApplicationID, runID, turnID, consentID int64) (agentmonitoring.TurnText, error)
+	TurnText(ctx context.Context, tenantProjectID objectids.ProjectID, applicationID objectids.ApplicationID, runID, turnID int64, consentID objectids.ObjectID) (agentmonitoring.TurnText, error)
 	// RunNowRefusal is nil, or ErrRunInProgress or ErrRunTooSoon.
 	RunNowRefusal(ctx context.Context, tenantProjectID objectids.ProjectID, applicationID objectids.ApplicationID) error
 }
@@ -335,7 +335,7 @@ func effectiveCaps(platform agentmonitoring.PlatformSettings) Caps {
 
 func consentView(c agentmonitoring.Consent) Consent {
 	out := Consent{State: "none"}
-	if c.ID > 0 {
+	if c.ID.Valid() {
 		out.State = "revoked"
 		if c.Granted {
 			out.State = "granted"

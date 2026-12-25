@@ -201,7 +201,7 @@ type CurrentSkillPackageResolver interface {
 // (ADR-0051 amendment 1, A1.6): trusting needs a project skill, so the person
 // adds the skill first.
 type CurrentListingSkill struct {
-	ListingID   int64
+	ListingID   objectids.ListingID
 	VersionID   objectids.SkillVersionID
 	Name        string
 	Description string
@@ -358,7 +358,7 @@ func (service *CurrentApplicationStartService) resolvePinsAndPicks(
 // snapshot the runtime admits like any other: its id names the listing and the
 // version, its scope says where it came from, and it is untrusted.
 func listingSkillSnapshot(skill CurrentListingSkill) (map[string]any, error) {
-	if skill.ListingID <= 0 || !skill.VersionID.Valid() || strings.TrimSpace(skill.Name) == "" ||
+	if !skill.ListingID.Valid() || !skill.VersionID.Valid() || strings.TrimSpace(skill.Name) == "" ||
 		strings.TrimSpace(skill.Instructions) == "" {
 		return nil, ErrProjectSkillUnknown
 	}

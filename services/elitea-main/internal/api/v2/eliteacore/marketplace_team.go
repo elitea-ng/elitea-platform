@@ -179,7 +179,7 @@ func (h *Handler) publishTeam(ctx context.Context, team agentteams.Stored, body 
 		return nil, fail()
 	}
 	return map[string]any{
-		"listing_id": strconv.FormatInt(listingID, 10), "version_id": versionID.String(),
+		"listing_id": listingID.String(), "version_id": versionID.String(),
 		"version_name": versionName, "digest": hex.EncodeToString(snap.Digest[:]),
 	}, nil
 }
@@ -205,9 +205,9 @@ func (h *Handler) MarketplaceTeamHire(w http.ResponseWriter, r *http.Request) {
 		hireError(w, http.StatusBadRequest, "invalid_request", "The request body is not valid.")
 		return
 	}
-	listingID, listingErr := strconv.ParseInt(body.ListingID, 10, 64)
+	listingID, listingOK := objectids.Param[objectids.ListingID](body.ListingID)
 	versionID, versionOK := objectids.Param[objectids.ObjectID](body.VersionID)
-	if !parseProjectID(projectIDText).Valid() || listingErr != nil || !versionOK || listingID <= 0 {
+	if !parseProjectID(projectIDText).Valid() || !listingOK || !versionOK {
 		hireError(w, http.StatusBadRequest, "invalid_request", "listing_id, version_id and the project must be ids.")
 		return
 	}
@@ -265,7 +265,7 @@ func memberFailure(failure *hireFailure, ref marketplace.TeamMemberRef) *hireFai
 	return &hireFailure{status: failure.status, body: out}
 }
 
-func (h *Handler) performTeamHire(ctx context.Context, projectIDText string, listingID int64, versionID objectids.ObjectID,
+func (h *Handler) performTeamHire(ctx context.Context, projectIDText string, listingID objectids.ListingID, versionID objectids.ObjectID,
 	body teamHireBody, actorID objectids.UserID) (teamHireResult, *hireFailure) {
 	fail := func() *hireFailure {
 		return failHire(http.StatusInternalServerError, "internal_error", "Failed to hire the team.")

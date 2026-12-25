@@ -147,7 +147,7 @@ type Agent struct {
 
 // Release is what the wake reads of the agent's current release.
 type Release struct {
-	ReleaseID int64
+	ReleaseID objectids.ReleaseID
 	VersionID objectids.ApplicationVersionID
 	AgentName string
 	Meta      map[string]any
@@ -181,7 +181,7 @@ type Wake struct {
 	WakeID           string
 	ProjectID        objectids.ProjectID
 	ApplicationID    objectids.ApplicationID
-	ReleaseID        int64
+	ReleaseID        objectids.ReleaseID
 	VersionID        objectids.ApplicationVersionID
 	OwnerUserID      objectids.UserID
 	Outcome          string

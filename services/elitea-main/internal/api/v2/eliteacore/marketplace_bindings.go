@@ -34,7 +34,7 @@ type bindingJSON struct {
 
 func (h *Handler) readBindings(ctx context.Context, q relationQuerier, projectID objectids.ProjectID, appID objectids.ApplicationID, lock bool) (marketplace.StoredVersion, []marketplace.Binding, bool, error) {
 	var (
-		listingID int64
+		listingID objectids.ListingID
 		versionID objectids.ApplicationVersionID
 	)
 	var raw []byte

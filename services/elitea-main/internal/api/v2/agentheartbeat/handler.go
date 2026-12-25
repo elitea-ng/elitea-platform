@@ -135,7 +135,7 @@ type Governance struct {
 
 // ReleaseView is the published release's block, as the heartbeat reads it.
 type ReleaseView struct {
-	ReleaseID  int64                          `json:"release_id"`
+	ReleaseID  objectids.ReleaseID            `json:"release_id"`
 	VersionID  objectids.ApplicationVersionID `json:"version_id"`
 	Mode       string                         `json:"mode"`
 	Interval   string                         `json:"interval"`

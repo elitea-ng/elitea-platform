@@ -73,9 +73,9 @@ const (
 // Store is *repos.AgentProposals.
 type Store interface {
 	ListProposals(ctx context.Context, projectID objectids.ProjectID, filter repos.AgentProposalFilter) ([]repos.AgentProposal, int, error)
-	GetProposal(ctx context.Context, projectID objectids.ProjectID, proposalID int64) (repos.AgentProposal, error)
-	DismissProposal(ctx context.Context, projectID objectids.ProjectID, proposalID int64, userID objectids.UserID) error
-	MarkProposalCreated(ctx context.Context, projectID objectids.ProjectID, proposalID int64, userID objectids.UserID, applicationID objectids.ApplicationID) error
+	GetProposal(ctx context.Context, projectID objectids.ProjectID, proposalID objectids.ObjectID) (repos.AgentProposal, error)
+	DismissProposal(ctx context.Context, projectID objectids.ProjectID, proposalID objectids.ObjectID, userID objectids.UserID) error
+	MarkProposalCreated(ctx context.Context, projectID objectids.ProjectID, proposalID objectids.ObjectID, userID objectids.UserID, applicationID objectids.ApplicationID) error
 	SeedAgentMemory(ctx context.Context, projectID objectids.ProjectID, applicationID objectids.ApplicationID, userID objectids.UserID, entries []repos.CopiedMemory, action, resource string) (int, error)
 	MemoryEntriesForCopy(ctx context.Context, projectID objectids.ProjectID, applicationID objectids.ApplicationID, ids []int64) ([]repos.CopiedMemory, error)
 	IsForkOfBy(ctx context.Context, projectID objectids.ProjectID, applicationID objectids.ApplicationID, userID objectids.UserID, sourceProjectID objectids.ProjectID, sourceApplicationID objectids.ApplicationID) (bool, error)
@@ -294,7 +294,7 @@ func (h *Handler) MarkCreated(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	seeded, err := h.store.SeedAgentMemory(r.Context(), projectID, body.ApplicationID, user, seeds,
-		"agent.proposal.seeded", strconv.FormatInt(proposalID, 10))
+		"agent.proposal.seeded", proposalID.String())
 	if err != nil {
 		// The agent and the link stand; the seeds are a convenience the
 		// person can add in the Memory tab.
@@ -433,22 +433,19 @@ func projectPath(w http.ResponseWriter, r *http.Request) (objectids.ProjectID, b
 	return id, true
 }
 
-func proposalPath(w http.ResponseWriter, r *http.Request) (objectids.ProjectID, int64, bool) {
+func proposalPath(w http.ResponseWriter, r *http.Request) (objectids.ProjectID, objectids.ObjectID, bool) {
 	projectID, ok := projectPath(w, r)
 	if !ok {
-		return objectids.ProjectID{}, 0, false
+		return objectids.ProjectID{}, objectids.ObjectID{}, false
 	}
-	proposalID, ok := pathID(w, r, "proposalID")
-	return projectID, proposalID, ok
+	return projectID, pathID(r, "proposalID"), true
 }
 
-func pathID(w http.ResponseWriter, r *http.Request, name string) (int64, bool) {
-	value, err := strconv.ParseInt(chi.URLParam(r, name), 10, 64)
-	if err != nil || value <= 0 {
-		apierr.Write(w, apierr.BadRequest("the path's "+name+" is not a valid id"))
-		return 0, false
-	}
-	return value, true
+// pathID reads an id of the path. Text that is not a GUID is the zero id, which
+// no object has, so it answers as an object that does not exist.
+func pathID(r *http.Request, name string) objectids.ObjectID {
+	id, _ := objectids.Param[objectids.ObjectID](chi.URLParam(r, name))
+	return id
 }
 
 func decode(w http.ResponseWriter, r *http.Request, target any) bool {

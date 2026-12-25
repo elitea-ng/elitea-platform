@@ -67,7 +67,7 @@ func (s serviceSuspender) SuspendAgent(ctx context.Context, actorUserID objectid
 // announceYank tells the people of every holder of a yanked version, and
 // suspends the installed agents when asked. It logs and carries on: the yank is
 // already recorded, and a notification that fails must not undo it.
-func (h *Handler) announceYank(ctx context.Context, listingID int64, versionID objectids.ObjectID, reason string, actor objectids.UserID, suspend bool) {
+func (h *Handler) announceYank(ctx context.Context, listingID objectids.ListingID, versionID objectids.ObjectID, reason string, actor objectids.UserID, suspend bool) {
 	holders, err := marketplace.HoldersOf(ctx, h.pool, listingID, versionID)
 	if err != nil {
 		slog.ErrorContext(ctx, "marketplace yank: list the holders failed", "listing_id", listingID, "error", err)

@@ -297,12 +297,12 @@ type Override struct {
 
 // GateResult is a gate with its runs and outcome.
 type GateResult struct {
-	ID                 int64                           `json:"id"`
+	ID                 objectids.ObjectID              `json:"id"`
 	TenantProjectID    objectids.ProjectID             `json:"-"`
 	ApplicationID      objectids.ApplicationID         `json:"application_id"`
 	Kind               string                          `json:"kind"`
 	CandidateVersionID objectids.ApplicationVersionID  `json:"candidate_version_id"`
-	CurrentReleaseID   *int64                          `json:"current_release_id"`
+	CurrentReleaseID   *objectids.ReleaseID            `json:"current_release_id"`
 	BaselineVersionID  *objectids.ApplicationVersionID `json:"baseline_version_id"`
 	State              string                          `json:"state"`
 	Suites             []SuiteConfig                   `json:"suites"`

@@ -151,7 +151,7 @@ type NewRun struct {
 	ApplicationID objectids.ApplicationID
 	VersionID     objectids.ApplicationVersionID
 	Mode, Trigger string
-	ConsentID     int64
+	ConsentID     objectids.ObjectID
 	Actor         objectids.UserID
 	// Want is the most turns the run may judge (the per agent cap) and DailyCap
 	// the project's ceiling for the UTC day that starts at Day.

@@ -35,7 +35,7 @@ import (
 // ReleaseDriftChecker reports whether a recorded release drifted.
 // *AgentReleases satisfies it.
 type ReleaseDriftChecker interface {
-	ReleaseDrifted(ctx context.Context, projectID objectids.ProjectID, applicationID objectids.ApplicationID, releaseID int64) (bool, error)
+	ReleaseDrifted(ctx context.Context, projectID objectids.ProjectID, applicationID objectids.ApplicationID, releaseID objectids.ReleaseID) (bool, error)
 }
 
 // CertificationSuspender writes the kill switch rows of lapsed agents, in
@@ -238,7 +238,7 @@ LIMIT $1`, DriftBatch)
 	}
 	type candidate struct {
 		key         registryKey
-		releaseID   int64
+		releaseID   objectids.ReleaseID
 		certifiedAt time.Time
 	}
 	var batch []candidate
@@ -273,7 +273,7 @@ LIMIT $1`, DriftBatch)
 			if err != nil {
 				continue
 			}
-			if gateID > 0 {
+			if gateID.Valid() {
 				reason = agentlifecycle.ReasonGateRegressed
 			}
 		}

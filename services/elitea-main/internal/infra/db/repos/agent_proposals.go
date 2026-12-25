@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"strconv"
 	"time"
 
 	"github.com/google/uuid"
@@ -198,7 +197,7 @@ func (s *AgentProposals) Propose(ctx context.Context, run storage.ProposeAgentRu
 		if err := lockProposer(ctx, tx, run.ProjectID, run.ApplicationID); err != nil {
 			return err
 		}
-		var existing int64
+		var existing objectids.ObjectID
 		err := tx.QueryRow(ctx, `
 SELECT id FROM elitea_lifecycle.agent_proposals
 WHERE project_id = $1 AND execution_id = $2 AND ephemeral_agent_id = $3`,
@@ -229,7 +228,7 @@ WHERE project_id = $1 AND proposer_application_id = $2`,
 			outcome = storage.ProposalOutcome{Status: agentproposal.OutcomeLimit}
 			return nil
 		}
-		var id int64
+		var id objectids.ObjectID
 		if err := tx.QueryRow(ctx, `
 INSERT INTO elitea_lifecycle.agent_proposals
     (project_id, proposer_application_id, proposed_for_user_id, execution_id, conversation_uuid,
@@ -243,7 +242,7 @@ RETURNING id`,
 		}
 		outcome = storage.ProposalOutcome{Status: agentproposal.OutcomeProposed, ProposalID: id}
 		return s.append(ctx, tx, run.ProjectID, "agent.proposal.proposed", "agent:"+run.ApplicationID.String(),
-			strconv.FormatInt(id, 10), run.ExecutionID)
+			id.String(), run.ExecutionID)
 	})
 	if err != nil {
 		return storage.ProposalOutcome{}, fmt.Errorf("agent proposals: propose: %w", err)
@@ -265,7 +264,7 @@ func (s *AgentProposals) append(ctx context.Context, tx pgx.Tx, projectID object
 
 // AgentProposal is one proposal as the inbox and the review form read it.
 type AgentProposal struct {
-	ID                    int64                        `json:"id"`
+	ID                    objectids.ObjectID           `json:"id"`
 	ProjectID             objectids.ProjectID          `json:"project_id"`
 	ProposerApplicationID objectids.ApplicationID      `json:"proposer_application_id"`
 	ProposerName          string                       `json:"proposer_name"`
@@ -417,7 +416,7 @@ FROM elitea_lifecycle.agent_proposals AS p
 LEFT JOIN %[1]s.applications AS app ON app.id = p.proposer_application_id
 WHERE p.project_id = $1 AND ($2 = 'all' OR p.status = $2)
   AND ($3::uuid IS NULL OR p.conversation_uuid = $3::uuid)
-ORDER BY p.created_at DESC, p.id DESC
+ORDER BY p.created_at DESC, p.seq DESC
 LIMIT $4 OFFSET $5`, schema, proposalColumns, proposalEvidenceJoin), projectID, status, conversation, limit, max(filter.Offset, 0))
 	if err != nil {
 		return nil, 0, fmt.Errorf("agent proposals: list: %w", err)
@@ -456,7 +455,7 @@ func scanProposalWithName(row pgx.Row) (AgentProposal, error) {
 }
 
 // GetProposal reads one proposal of the project.
-func (s *AgentProposals) GetProposal(ctx context.Context, projectID objectids.ProjectID, proposalID int64) (AgentProposal, error) {
+func (s *AgentProposals) GetProposal(ctx context.Context, projectID objectids.ProjectID, proposalID objectids.ObjectID) (AgentProposal, error) {
 	schema, err := tenantschema.Quote(projectID.String())
 	if err != nil {
 		return AgentProposal{}, err
@@ -475,7 +474,7 @@ WHERE p.project_id = $1 AND p.id = $2`, schema, proposalColumns, proposalEvidenc
 
 // DismissProposal dismisses an open proposal. Its spec is suppressed for
 // the proposing agent for SuppressFor from now.
-func (s *AgentProposals) DismissProposal(ctx context.Context, projectID objectids.ProjectID, proposalID int64, userID objectids.UserID) error {
+func (s *AgentProposals) DismissProposal(ctx context.Context, projectID objectids.ProjectID, proposalID objectids.ObjectID, userID objectids.UserID) error {
 	return s.decide(ctx, projectID, proposalID, userID, func(tx pgx.Tx) (pgconn.CommandTag, error) {
 		return tx.Exec(ctx, `
 UPDATE elitea_lifecycle.agent_proposals
@@ -490,7 +489,7 @@ WHERE project_id = $1 AND id = $2 AND status = 'proposed'`, projectID, proposalI
 // proposal, its first version written by the caller, and linked to no other
 // proposal (ErrNotYourNewAgent otherwise). The new agent's registry row is
 // the create route's own (tier low); nothing here sets a tier.
-func (s *AgentProposals) MarkProposalCreated(ctx context.Context, projectID objectids.ProjectID, proposalID int64, userID objectids.UserID, applicationID objectids.ApplicationID) error {
+func (s *AgentProposals) MarkProposalCreated(ctx context.Context, projectID objectids.ProjectID, proposalID objectids.ObjectID, userID objectids.UserID, applicationID objectids.ApplicationID) error {
 	schema, err := tenantschema.Quote(projectID.String())
 	if err != nil {
 		return err
@@ -524,7 +523,7 @@ WHERE project_id = $1 AND id = $2 AND status = 'proposed'`, projectID, proposalI
 	}, "agent.proposal.created")
 }
 
-func (s *AgentProposals) decide(ctx context.Context, projectID objectids.ProjectID, proposalID int64, userID objectids.UserID, update func(pgx.Tx) (pgconn.CommandTag, error), action string) error {
+func (s *AgentProposals) decide(ctx context.Context, projectID objectids.ProjectID, proposalID objectids.ObjectID, userID objectids.UserID, update func(pgx.Tx) (pgconn.CommandTag, error), action string) error {
 	return pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		var status string
 		err := tx.QueryRow(ctx, `
@@ -546,7 +545,7 @@ SELECT status FROM elitea_lifecycle.agent_proposals WHERE project_id = $1 AND id
 		if tag.RowsAffected() != 1 {
 			return ErrProposalDecided
 		}
-		return s.append(ctx, tx, projectID, action, userref.Ref(userID), strconv.FormatInt(proposalID, 10), "")
+		return s.append(ctx, tx, projectID, action, userref.Ref(userID), proposalID.String(), "")
 	})
 }
 

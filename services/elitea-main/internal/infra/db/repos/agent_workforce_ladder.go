@@ -10,7 +10,6 @@ import (
 	"errors"
 	"fmt"
 	"slices"
-	"strconv"
 
 	"github.com/jackc/pgx/v5"
 
@@ -108,7 +107,7 @@ WHERE tenant_project_id = $1 AND application_id = $2`, agent.ProjectID, agent.Ap
 //
 // A narrowing that changes nothing in a version (the toolkit is not
 // attached, the capability is absent) records no release for it.
-func (s *AgentWorkforce) demote(ctx context.Context, tx pgx.Tx, agent WorkforceAgent, narrowing agentworkforce.Narrowing, actorID objectids.UserID, proposalID int64) (map[string]any, error) {
+func (s *AgentWorkforce) demote(ctx context.Context, tx pgx.Tx, agent WorkforceAgent, narrowing agentworkforce.Narrowing, actorID objectids.UserID, proposalID objectids.ObjectID) (map[string]any, error) {
 	schema, err := tenantschema.Quote(agent.ProjectID.String())
 	if err != nil {
 		return nil, agentworkforce.Refuse(agentworkforce.InvalidCode, "The project id is invalid.")
@@ -152,7 +151,7 @@ ORDER BY created_at DESC, id DESC LIMIT 1 FOR UPDATE`, schema), agent.Applicatio
 		// release_id is the narrowed release the head points at now; it is
 		// absent when the head's own version had nothing to narrow (the
 		// head stayed where it was).
-		if releases.ReleaseID > 0 {
+		if releases.ReleaseID.Valid() {
 			applied["release_id"] = releases.ReleaseID
 			applied["published_version_id"] = releases.VersionID
 		}
@@ -189,7 +188,7 @@ type narrowedRelease struct {
 	// ReleaseID is the release recorded from the narrowed version; zero
 	// when the version did not change, or when the head's version did not
 	// change (publishNarrowing says why).
-	ReleaseID          int64                 `json:"release_id"`
+	ReleaseID          objectids.ReleaseID   `json:"release_id"`
 	DetachedToolkitIDs []objectids.ToolkitID `json:"detached_toolkit_ids"`
 }
 
@@ -199,13 +198,13 @@ type narrowedPublish struct {
 	// VersionID and ReleaseID: the published release the head points at
 	// after the demotion, when the demotion recorded it.
 	VersionID objectids.ApplicationVersionID
-	ReleaseID int64
+	ReleaseID objectids.ReleaseID
 }
 
 // publishNarrowing narrows every published version of the agent and
 // records a release from each one it changed (demote has the rules). The
 // head release's version goes last, so the head ends on its new release.
-func (s *AgentWorkforce) publishNarrowing(ctx context.Context, tx pgx.Tx, agent WorkforceAgent, schema string, narrowing agentworkforce.Narrowing, actorID objectids.UserID, proposalID int64) (narrowedPublish, error) {
+func (s *AgentWorkforce) publishNarrowing(ctx context.Context, tx pgx.Tx, agent WorkforceAgent, schema string, narrowing agentworkforce.Narrowing, actorID objectids.UserID, proposalID objectids.ObjectID) (narrowedPublish, error) {
 	out := narrowedPublish{Versions: []narrowedRelease{}}
 	type versionRow struct {
 		id   objectids.ApplicationVersionID
@@ -288,7 +287,7 @@ FOR UPDATE OF h`, agent.ProjectID, agent.ApplicationID).Scan(&headVersionID)
 		return out, nil
 	}
 	releases := &AgentReleases{publicProjectID: func() objectids.ProjectID { return publicproject.ID() }}
-	recorded := []int64{}
+	recorded := []objectids.ReleaseID{}
 	for i, row := range rows {
 		if !changed[i] {
 			continue
@@ -308,7 +307,7 @@ FOR UPDATE OF h`, agent.ProjectID, agent.ApplicationID).Scan(&headVersionID)
 	if _, err := tx.Exec(ctx, `
 UPDATE elitea_lifecycle.application_release_heads SET reason = $3
 WHERE tenant_project_id = $1 AND application_id = $2 AND release_id = $4`,
-		agent.ProjectID, agent.ApplicationID, fmt.Sprintf("Demotion approved on workforce proposal %d.", proposalID), out.ReleaseID); err != nil {
+		agent.ProjectID, agent.ApplicationID, fmt.Sprintf("Demotion approved on workforce proposal %s.", proposalID), out.ReleaseID); err != nil {
 		return out, fmt.Errorf("agent workforce: label the release head: %w", err)
 	}
 	return out, s.appendDemotionPublished(ctx, tx, agent, actorID, proposalID, recorded)
@@ -316,10 +315,10 @@ WHERE tenant_project_id = $1 AND application_id = $2 AND release_id = $4`,
 
 // appendDemotionPublished records, in the decision's transaction, that a
 // demotion narrowed the published versions and the releases it recorded.
-func (s *AgentWorkforce) appendDemotionPublished(ctx context.Context, tx pgx.Tx, agent WorkforceAgent, actorID objectids.UserID, proposalID int64, recorded []int64) error {
+func (s *AgentWorkforce) appendDemotionPublished(ctx context.Context, tx pgx.Tx, agent WorkforceAgent, actorID objectids.UserID, proposalID objectids.ObjectID, recorded []objectids.ReleaseID) error {
 	reasons := []string{"agent:" + agent.ApplicationID.String()}
 	for _, id := range recorded {
-		reasons = append(reasons, "release:"+strconv.FormatInt(id, 10))
+		reasons = append(reasons, "release:"+id.String())
 	}
 	return s.append(ctx, tx, agent.ProjectID, "agent.workforce.demotion_published", personRef(actorID),
 		proposalRef(proposalID), "", reasons...)
@@ -497,13 +496,13 @@ WHERE conversation.meta -> 'floor' ->> 'lead_participant_id' IN (
 
 /* ── suspend ───────────────────────────────────────────────────────────── */
 
-func suspendForDismissal(ctx context.Context, tx pgx.Tx, agent WorkforceAgent, actorID objectids.UserID, proposalID int64) (int64, error) {
+func suspendForDismissal(ctx context.Context, tx pgx.Tx, agent WorkforceAgent, actorID objectids.UserID, proposalID objectids.ObjectID) (int64, error) {
 	if agent.SuspensionID > 0 {
 		return 0, agentworkforce.Refuse(agentworkforce.StateConflictCode, "The agent is already suspended.")
 	}
 	created, err := (&ExecutionSuspensionRepository{}).CreateSuspensionTx(ctx, tx, safety.NewSuspension{
 		Target:  safety.Target{Scope: safety.ScopeAgent, ProjectID: agent.ProjectID, ApplicationID: agent.ApplicationID},
-		Reason:  fmt.Sprintf("Dismissal ladder: suspension approved on workforce proposal %d.", proposalID),
+		Reason:  fmt.Sprintf("Dismissal ladder: suspension approved on workforce proposal %s.", proposalID),
 		ActorID: actorID, Source: safety.SourceDismissal, ResumeRequires: safety.ResumeAnyAdmin,
 		Detail: map[string]any{"workforce_proposal_id": proposalID},
 	})
@@ -569,14 +568,14 @@ WHERE id = $3 AND scope = 'agent' AND project_id = $1 AND scope_key = $2 AND res
 
 // retireSnapshot is what retirement changed, so a reinstatement restores it.
 type retireSnapshot struct {
-	PublishedVersions []snapshotVersion `json:"published_versions"`
-	WithdrawnReleases []int64           `json:"withdrawn_releases"`
-	HeadReleaseID     int64             `json:"head_release_id"`
-	Rosters           []snapshotRoster  `json:"rosters"`
-	Leads             []snapshotLead    `json:"leads"`
-	Schedules         []int64           `json:"schedules"`
-	Triggers          []int64           `json:"triggers"`
-	Teams             []snapshotTeam    `json:"teams"`
+	PublishedVersions []snapshotVersion     `json:"published_versions"`
+	WithdrawnReleases []objectids.ReleaseID `json:"withdrawn_releases"`
+	HeadReleaseID     objectids.ReleaseID   `json:"head_release_id"`
+	Rosters           []snapshotRoster      `json:"rosters"`
+	Leads             []snapshotLead        `json:"leads"`
+	Schedules         []int64               `json:"schedules"`
+	Triggers          []int64               `json:"triggers"`
+	Teams             []snapshotTeam        `json:"teams"`
 	// Heartbeat: retirement disabled the agent's heartbeat row (#1618).
 	Heartbeat bool `json:"heartbeat,omitempty"`
 	// PublicTwins: the catalogue entries retirement removed.
@@ -651,7 +650,8 @@ RETURNING old.id, old.status`, schema, schema), []any{agent.ApplicationID}, func
 	}
 	if err := tx.QueryRow(ctx, `
 SELECT COALESCE((SELECT release_id FROM elitea_lifecycle.application_release_heads
-                 WHERE tenant_project_id = $1 AND application_id = $2), 0)`,
+                 WHERE tenant_project_id = $1 AND application_id = $2),
+                '00000000-0000-0000-0000-000000000000'::uuid)`,
 		agent.ProjectID, agent.ApplicationID).Scan(&snap.HeadReleaseID); err != nil {
 		return nil, fmt.Errorf("agent workforce: read the release head: %w", err)
 	}
@@ -659,7 +659,7 @@ SELECT COALESCE((SELECT release_id FROM elitea_lifecycle.application_release_hea
 SELECT id FROM elitea_lifecycle.application_releases
 WHERE tenant_project_id = $1 AND application_version_id = ANY($2) AND state = 'published'`,
 		[]any{agent.ProjectID, versionIDs}, func(rows pgx.Rows) error {
-			var id int64
+			var id objectids.ReleaseID
 			if err := rows.Scan(&id); err != nil {
 				return err
 			}
@@ -1015,12 +1015,12 @@ UPDATE %s.application_versions SET status = $2 WHERE id = $1 AND application_id 
 	if len(snap.WithdrawnReleases) > 0 {
 		if _, err := tx.Exec(ctx, `
 UPDATE elitea_lifecycle.application_releases SET state = 'published', withdrawn_at = NULL, withdrawn_by = NULL
-WHERE tenant_project_id = $1 AND id = ANY($2::bigint[]) AND state = 'withdrawn'`,
+WHERE tenant_project_id = $1 AND id = ANY($2::uuid[]) AND state = 'withdrawn'`,
 			agent.ProjectID, snap.WithdrawnReleases); err != nil {
 			return nil, fmt.Errorf("agent workforce: restore the releases: %w", err)
 		}
 	}
-	if snap.HeadReleaseID > 0 {
+	if snap.HeadReleaseID.Valid() {
 		if _, err := tx.Exec(ctx, `
 INSERT INTO elitea_lifecycle.application_release_heads (tenant_project_id, application_id, release_id, pointed_by, cause, reason)
 VALUES ($1, $2, $3, $4, 'rollback', 'Reinstated by the agent workforce.')
@@ -1122,7 +1122,7 @@ WHERE project_id = $1 AND application_id = $2 AND kind = 'auto_hire' AND status 
 			return nil, fmt.Errorf("agent workforce: close the earlier hire: %w", err)
 		}
 		if _, err := s.insertAction(ctx, tx, agent.ProjectID, agent.ApplicationID, agentworkforce.ActionAutoHire,
-			agentworkforce.RuleAutoHire, "", 0, agentworkforce.ActionApplied, &probationUntil,
+			agentworkforce.RuleAutoHire, "", objectids.ObjectID{}, agentworkforce.ActionApplied, &probationUntil,
 			map[string]any{"reinstated": true, "probation_until": probationUntil}, true); err != nil {
 			return nil, err
 		}

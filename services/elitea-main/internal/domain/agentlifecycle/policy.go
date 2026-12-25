@@ -211,9 +211,9 @@ func EvaluateApproval(request ApprovalRequest) (complete bool, err error) {
 }
 
 // CheckGate refuses an approval the gate does not allow: pending, or failed
-// without an override. gateID 0 (no gate suite) always allows.
-func CheckGate(gateID int64, result GateResult, overridden bool) error {
-	if gateID == 0 || overridden {
+// without an override. The zero gateID (no gate suite) always allows.
+func CheckGate(gateID objectids.ObjectID, result GateResult, overridden bool) error {
+	if !gateID.Valid() || overridden {
 		return nil
 	}
 	switch result.State {

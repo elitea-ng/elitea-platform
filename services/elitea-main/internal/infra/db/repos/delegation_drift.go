@@ -104,7 +104,7 @@ func encodeClosure(closure dg.Closure) ([]byte, error) {
 // one transaction. The grant is read again under its lock: a grant that is no
 // longer in the state the verdict was made for (it was revoked, superseded or
 // re-approved meanwhile) is left alone.
-func (s *DelegationGrants) ApplyDrift(ctx context.Context, projectID objectids.ProjectID, grantID int64, expect dg.State, verdict dg.Verdict, closure dg.Closure) (dg.DriftApplied, error) {
+func (s *DelegationGrants) ApplyDrift(ctx context.Context, projectID objectids.ProjectID, grantID objectids.ObjectID, expect dg.State, verdict dg.Verdict, closure dg.Closure) (dg.DriftApplied, error) {
 	schema, err := tenantSchema(projectID.String())
 	if err != nil {
 		return dg.DriftApplied{}, err

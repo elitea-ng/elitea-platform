@@ -461,8 +461,8 @@ func (h *Handler) recordAndApplyUpgrade(ctx context.Context, req upgradeRequest)
 			slog.ErrorContext(ctx, "marketplace upgrade: record the change request failed", "error", err)
 			return internal()
 		}
-		if change.ID > 0 {
-			result["change_request_id"] = marketplace.IDText(change.ID)
+		if change.ID.Valid() {
+			result["change_request_id"] = change.ID.String()
 		}
 	}
 	if selfApprove {
@@ -618,7 +618,7 @@ func (h *Handler) settleListingHolders(ctx context.Context, projectID string, ap
 	if h.pool == nil {
 		return
 	}
-	var listingID int64
+	var listingID objectids.ListingID
 	err := h.pool.QueryRow(ctx, `
 SELECT id FROM elitea_marketplace.listings WHERE kind = 'agent' AND source_project_id = $1 AND source_entity_id = $2`,
 		parseProjectID(projectID), objectids.ObjectID(appID)).Scan(&listingID)

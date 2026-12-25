@@ -65,7 +65,7 @@ func (r *ConversationSkillsRepo) scanPins(ctx context.Context, projectID objecti
 		var (
 			pin                  conversationskills.Pin
 			skillID              *objectids.SkillID
-			listingID            *int64
+			listingID            *objectids.ListingID
 			listingVer           *objectids.SkillVersionID
 			pinnedAt             time.Time
 			instructions, parent string
@@ -244,7 +244,7 @@ func (r *ConversationSkillsRepo) one(ctx context.Context, schema string, project
 	return pins[0], nil
 }
 
-func (r *ConversationSkillsRepo) PinListing(ctx context.Context, projectID, conversationID string, listingID int64, versionID objectids.SkillVersionID) (conversationskills.Pin, bool, error) {
+func (r *ConversationSkillsRepo) PinListing(ctx context.Context, projectID, conversationID string, listingID objectids.ListingID, versionID objectids.SkillVersionID) (conversationskills.Pin, bool, error) {
 	actor, err := r.actor(ctx)
 	if err != nil {
 		return conversationskills.Pin{}, false, err
@@ -409,13 +409,13 @@ WHERE c.id = $1::uuid ORDER BY cs.id`, schema), conversationUUID)
 		return result, fmt.Errorf("conversation skills: read pins: %w", err)
 	}
 	type listingRef struct {
-		listing int64
+		listing objectids.ListingID
 		version objectids.SkillVersionID
 	}
 	var listings []listingRef
 	for rows.Next() {
 		var skillID *objectids.SkillID
-		var listingID *int64
+		var listingID *objectids.ListingID
 		var versionID *objectids.SkillVersionID
 		if err := rows.Scan(&skillID, &listingID, &versionID); err != nil {
 			rows.Close()

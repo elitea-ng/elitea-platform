@@ -61,7 +61,7 @@ type Gates interface {
 	PutSuite(ctx context.Context, tenantProjectID objectids.ProjectID, suite releasegate.SuiteConfig) (releasegate.SuiteConfig, error)
 	DeleteSuite(ctx context.Context, tenantProjectID objectids.ProjectID, applicationID objectids.ApplicationID, datasetID int64) (bool, error)
 	ListGates(ctx context.Context, tenantProjectID objectids.ProjectID, applicationID objectids.ApplicationID, limit int) ([]releasegate.GateResult, error)
-	Result(ctx context.Context, tenantProjectID objectids.ProjectID, gateID int64) (releasegate.GateResult, error)
+	Result(ctx context.Context, tenantProjectID objectids.ProjectID, gateID objectids.ObjectID) (releasegate.GateResult, error)
 }
 
 var _ Gates = (*releasegate.Gate)(nil)
@@ -319,10 +319,8 @@ func (h *Handler) GetGate(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	gateID, ok := pathID(w, r, "gateID", "invalid gate id")
-	if !ok {
-		return
-	}
+	// Text that is not a GUID is the zero id, which no gate has.
+	gateID, _ := objectids.Param[objectids.ObjectID](chi.URLParam(r, "gateID"))
 	gate, err := h.gates.Result(r.Context(), projectID, gateID)
 	if err != nil {
 		writeError(r.Context(), w, err)

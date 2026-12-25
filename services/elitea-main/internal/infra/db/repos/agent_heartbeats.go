@@ -466,7 +466,7 @@ func (s *AgentHeartbeats) RecordWake(ctx context.Context, wake heartbeat.Wake) e
 INSERT INTO elitea_runtime.agent_heartbeats
     (wake_id, project_id, application_id, release_id, version_id, owner_user_id, outcome, reason_code,
      reason, digest_sha256, triage_spend_usd, execution_id, conversation_uuid, paused_until)
-VALUES ($1::uuid, $2::uuid, $3::uuid, NULLIF($4::bigint, 0), NULLIF($5::uuid, '00000000-0000-0000-0000-000000000000'::uuid), $6::uuid, $7::text,
+VALUES ($1::uuid, $2::uuid, $3::uuid, NULLIF($4::uuid, '00000000-0000-0000-0000-000000000000'::uuid), NULLIF($5::uuid, '00000000-0000-0000-0000-000000000000'::uuid), $6::uuid, $7::text,
         $8::text, $9::text, NULLIF($10::text, ''),
         COALESCE((SELECT sum(`+requestLogCostSQL+`)
                   FROM gateway.llm_request_logs AS l
@@ -483,7 +483,7 @@ ON CONFLICT (wake_id) DO NOTHING`,
 		if _, err := tx.Exec(ctx, fmt.Sprintf(`
 UPDATE %s.agent_heartbeat_settings
 SET next_wake_at = $2, last_wake_at = clock_timestamp(), last_skip_reason = '',
-    release_id = NULLIF($3, 0), paused_until = $4,
+    release_id = NULLIF($3::uuid, '00000000-0000-0000-0000-000000000000'::uuid), paused_until = $4,
     cursor_at = COALESCE($5, cursor_at), updated_at = clock_timestamp()
 WHERE application_id = $1`, schema),
 			wake.ApplicationID, wake.Next, wake.ReleaseID, wake.PausedUntil, wake.CursorAt); err != nil {
@@ -796,7 +796,7 @@ type HeartbeatSettings struct {
 	OwnerUserID          objectids.UserID        `json:"owner_user_id"`
 	MandateID            *string                 `json:"mandate_id"`
 	HomeConversationUUID *string                 `json:"home_conversation_uuid"`
-	ReleaseID            *int64                  `json:"release_id"`
+	ReleaseID            *objectids.ReleaseID    `json:"release_id"`
 	NextWakeAt           time.Time               `json:"next_wake_at"`
 	LastWakeAt           *time.Time              `json:"last_wake_at"`
 	PausedUntil          *time.Time              `json:"paused_until"`
@@ -868,18 +868,18 @@ ON CONFLICT (application_id) DO UPDATE SET
 
 // HeartbeatEntry is one heartbeat row, as the history route answers it.
 type HeartbeatEntry struct {
-	ID               int64      `json:"id"`
-	WakeID           string     `json:"wake_id"`
-	WokeAt           time.Time  `json:"woke_at"`
-	Outcome          string     `json:"outcome"`
-	ReasonCode       string     `json:"reason_code"`
-	Reason           string     `json:"reason"`
-	ReleaseID        *int64     `json:"release_id"`
-	DigestSHA256     *string    `json:"digest_sha256"`
-	TriageSpendUSD   float64    `json:"triage_spend_usd"`
-	ExecutionID      *string    `json:"execution_id"`
-	ConversationUUID *string    `json:"conversation_uuid"`
-	PausedUntil      *time.Time `json:"paused_until"`
+	ID               objectids.ObjectID   `json:"id"`
+	WakeID           string               `json:"wake_id"`
+	WokeAt           time.Time            `json:"woke_at"`
+	Outcome          string               `json:"outcome"`
+	ReasonCode       string               `json:"reason_code"`
+	Reason           string               `json:"reason"`
+	ReleaseID        *objectids.ReleaseID `json:"release_id"`
+	DigestSHA256     *string              `json:"digest_sha256"`
+	TriageSpendUSD   float64              `json:"triage_spend_usd"`
+	ExecutionID      *string              `json:"execution_id"`
+	ConversationUUID *string              `json:"conversation_uuid"`
+	PausedUntil      *time.Time           `json:"paused_until"`
 }
 
 // ListHeartbeats reads one agent's heartbeat history, newest first.
@@ -895,7 +895,7 @@ SELECT id, wake_id::text, woke_at, outcome, reason_code, reason, release_id, dig
        triage_spend_usd::float8, execution_id, conversation_uuid::text, paused_until
 FROM elitea_runtime.agent_heartbeats
 WHERE project_id = $1 AND application_id = $2
-ORDER BY woke_at DESC, id DESC
+ORDER BY woke_at DESC, seq DESC
 LIMIT $3 OFFSET $4`, projectID, applicationID, limit, offset)
 	if err != nil {
 		return nil, 0, fmt.Errorf("agent heartbeat: read the history: %w", err)

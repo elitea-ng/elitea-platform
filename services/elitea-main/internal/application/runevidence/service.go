@@ -96,7 +96,7 @@ type RunContext struct {
 	Generation       int64
 	ProjectID        objectids.ProjectID
 	ApplicationID    *objectids.ApplicationID
-	ReleaseID        *int64
+	ReleaseID        *objectids.ReleaseID
 	DefinitionDigest []byte
 	Actor            string
 	ActorUserID      *objectids.UserID

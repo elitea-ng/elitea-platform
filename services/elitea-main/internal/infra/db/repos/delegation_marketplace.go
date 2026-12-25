@@ -191,9 +191,9 @@ WHERE state IN ('pending', 'approved', 'stale')
 	if err != nil {
 		return fmt.Errorf("delegation grants: find the orphaned grants: %w", err)
 	}
-	var ids []int64
+	var ids []objectids.ObjectID
 	for rows.Next() {
-		var id int64
+		var id objectids.ObjectID
 		if err := rows.Scan(&id); err != nil {
 			rows.Close()
 			return err

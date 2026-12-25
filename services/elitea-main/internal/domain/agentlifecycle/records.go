@@ -18,7 +18,7 @@ type Registry struct {
 	OutOfScopeUse      string
 	DataClasses        []string
 	State              CertificationState
-	CertifiedReleaseID int64
+	CertifiedReleaseID objectids.ReleaseID
 	CertifiedAt        *time.Time
 	RecertifyBy        *time.Time
 	// StateReason says why the state last moved (a due reason, a lapse).
@@ -65,14 +65,14 @@ type RegistryFilter struct {
 
 // ChangeRequest is one change request (decision 3).
 type ChangeRequest struct {
-	ID                          int64
+	ID                          objectids.ObjectID
 	ProjectID                   objectids.ProjectID
 	ApplicationID               objectids.ApplicationID
 	Kind                        ChangeKind
 	State                       ChangeState
 	Tier                        Tier
 	CandidateVersionID          objectids.ApplicationVersionID
-	CandidateRevisionID         int64
+	CandidateRevisionID         objectids.ObjectID
 	VersionName                 string
 	Category                    string
 	Summary                     string
@@ -80,12 +80,12 @@ type ChangeRequest struct {
 	SelfApproved                bool
 	RequiredApprovals           int
 	RequiredGovernanceApprovals int
-	GateID                      int64
+	GateID                      objectids.ObjectID
 	OverrideReason              string
 	OverriddenBy                objectids.UserID
 	OverriddenAt                *time.Time
-	CurrentReleaseID            int64
-	ReleaseID                   int64
+	CurrentReleaseID            objectids.ReleaseID
+	ReleaseID                   objectids.ReleaseID
 	DecidedBy                   objectids.UserID
 	DecidedAt                   *time.Time
 	DecisionReason              string
@@ -122,7 +122,7 @@ type DirectPublish struct {
 	ApplicationID      objectids.ApplicationID
 	SourceVersionID    objectids.ApplicationVersionID
 	PublishedVersionID objectids.ApplicationVersionID
-	ReleaseID          int64
+	ReleaseID          objectids.ReleaseID
 	VersionName        string
 	Category           string
 	ActorID            objectids.UserID
@@ -149,7 +149,7 @@ type PublishedCandidate struct {
 	ApplicationID      objectids.ApplicationID
 	PublishedVersionID objectids.ApplicationVersionID
 	SourceVersionID    objectids.ApplicationVersionID
-	ReleaseID          int64
+	ReleaseID          objectids.ReleaseID
 	VersionName        string
 }
 
@@ -192,7 +192,7 @@ type NewMarketplaceChange struct {
 	NeedsChange bool
 	Kind        ChangeKind
 	Summary     string
-	ListingID   int64
+	ListingID   objectids.ListingID
 	// VersionID is the version of the listing: an agent version, a skill
 	// version or a team version, so it is an ObjectID.
 	VersionID objectids.ObjectID
@@ -218,7 +218,7 @@ type NewDelegationChange struct {
 	ProjectID objectids.ProjectID
 	// ApplicationID is the CALLER of the edge: the agent whose editors approve.
 	ApplicationID objectids.ApplicationID
-	GrantID       int64
+	GrantID       objectids.ObjectID
 	ProposedBy    objectids.UserID
 	Summary       string
 }
@@ -230,7 +230,7 @@ type NewDelegationChange struct {
 type DelegationApply struct {
 	ProjectID     objectids.ProjectID
 	ApplicationID objectids.ApplicationID
-	GrantID       int64
+	GrantID       objectids.ObjectID
 	ProposerID    objectids.UserID
 	ApproverIDs   []objectids.UserID
 	// FinalApproverID is the approval that completed the request.
@@ -245,7 +245,7 @@ type MarketplaceApply struct {
 	ProjectID     objectids.ProjectID
 	ApplicationID objectids.ApplicationID
 	Kind          ChangeKind
-	ListingID     int64
+	ListingID     objectids.ListingID
 	VersionID     objectids.ObjectID
 	Digest        [32]byte
 	Payload       json.RawMessage

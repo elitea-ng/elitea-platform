@@ -4741,14 +4741,14 @@ func (h *Handler) Fork(w http.ResponseWriter, r *http.Request) {
 			// A fork of a published version records which listing version it
 			// came from, so an upstream update has a base to diff against
 			// (ADR-0051 decision 3). A fork of anything else has no such version.
-			var originListing int64
+			var originListing objectids.ListingID
 			var originVersion objectids.ObjectID
 			var originDigest [32]byte
 			if sourceVersion, isGUID := objectids.Param[objectids.ObjectID](fmt.Sprint(v["id"])); isGUID {
 				if match, found, lookupErr := marketplace.LookupByCatalogueVersion(ctx, h.pool, marketplace.KindAgent, sourceVersion); lookupErr == nil && found {
 					originListing, originVersion, originDigest = match.ListingID, sourceVersion, match.Digest
 					forkMeta[marketplace.MetaOriginKind] = marketplace.OriginForked
-					forkMeta[marketplace.MetaOriginListingID] = strconv.FormatInt(match.ListingID, 10)
+					forkMeta[marketplace.MetaOriginListingID] = match.ListingID.String()
 					forkMeta[marketplace.MetaOriginVersionID] = sourceVersion.String()
 					forkMeta[marketplace.MetaOriginDigest] = hex.EncodeToString(match.Digest[:])
 					forkMeta[marketplace.MetaOriginVersionName] = match.VersionName
@@ -4805,7 +4805,7 @@ func (h *Handler) Fork(w http.ResponseWriter, r *http.Request) {
 				continue
 			}
 			createdVersionID = vID
-			if originListing > 0 {
+			if originListing.Valid() {
 				if err := marketplace.RecordInstall(ctx, h.pool, marketplace.Install{
 					ProjectID: forkProject, EntityKind: marketplace.KindAgent, EntityID: objectids.ObjectID(appID),
 					ListingID: originListing, VersionID: originVersion, Digest: originDigest,

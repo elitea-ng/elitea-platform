@@ -172,8 +172,8 @@ func (h *Handler) MarketplaceListing(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx := r.Context()
 	projectID := parseProjectID(chi.URLParam(r, "projectID"))
-	listingID, err := strconv.ParseInt(chi.URLParam(r, "listingID"), 10, 64)
-	if !projectID.Valid() || err != nil || listingID <= 0 {
+	listingID, listingOK := objectids.Param[objectids.ListingID](chi.URLParam(r, "listingID"))
+	if !projectID.Valid() || !listingOK {
 		writeJSON(w, http.StatusNotFound, map[string]any{"error": "listing not found"})
 		return
 	}

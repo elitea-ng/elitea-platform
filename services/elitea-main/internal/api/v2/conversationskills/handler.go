@@ -57,7 +57,7 @@ type Pin struct {
 	SkillID *objectids.SkillID `json:"skill_id,omitempty"`
 	// ListingID and ListingVersionID name the pinned Marketplace listing
 	// version, for kind `listing`.
-	ListingID        *int64                    `json:"listing_id,omitempty"`
+	ListingID        *objectids.ListingID      `json:"listing_id,omitempty"`
 	ListingVersionID *objectids.SkillVersionID `json:"listing_version_id,omitempty"`
 	Name             string                    `json:"name"`
 	Description      string                    `json:"description"`
@@ -83,7 +83,7 @@ type Repository interface {
 	PinSkill(ctx context.Context, projectID, conversationID string, skillID objectids.SkillID) (pin Pin, created bool, err error)
 	// PinListing pins a listing version of a skill listing that is listed and
 	// whose version is not yanked or withdrawn.
-	PinListing(ctx context.Context, projectID, conversationID string, listingID int64, versionID objectids.SkillVersionID) (pin Pin, created bool, err error)
+	PinListing(ctx context.Context, projectID, conversationID string, listingID objectids.ListingID, versionID objectids.SkillVersionID) (pin Pin, created bool, err error)
 	Unpin(ctx context.Context, projectID, conversationID string, pinID int64) error
 	// ModelSkills reads the conversation's "Let the model use project skills"
 	// (ADR-0050 amendment 3, decision 3); a conversation that never changed it
@@ -142,13 +142,13 @@ func (h *Handler) List(w http.ResponseWriter, r *http.Request) {
 
 type pinBody struct {
 	SkillID          *objectids.SkillID        `json:"skill_id"`
-	ListingID        *int64                    `json:"listing_id"`
+	ListingID        *objectids.ListingID      `json:"listing_id"`
 	ListingVersionID *objectids.SkillVersionID `json:"listing_version_id"`
 }
 
 func (b pinBody) valid() bool {
 	project := b.SkillID != nil && b.ListingID == nil && b.ListingVersionID == nil && (*b.SkillID).Valid()
-	listing := b.SkillID == nil && b.ListingID != nil && b.ListingVersionID != nil && *b.ListingID > 0 && (*b.ListingVersionID).Valid()
+	listing := b.SkillID == nil && b.ListingID != nil && b.ListingVersionID != nil && b.ListingID.Valid() && (*b.ListingVersionID).Valid()
 	return project || listing
 }
 

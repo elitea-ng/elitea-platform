@@ -525,13 +525,13 @@ func (e *DelegationEdges) notifyCallers(ctx context.Context, tx pgx.Tx, schema s
 			"caller_application_id": caller,
 			"count":                 len(group),
 		}
-		ids := make([]int64, 0, len(group))
+		ids := make([]objectids.ObjectID, 0, len(group))
 		for _, grant := range group {
 			ids = append(ids, grant.ID)
 		}
 		meta["grant_ids"] = ids
 		for _, person := range people {
-			key := fmt.Sprintf("delegation-legacy-%s-%s-%d-%s", projectID, caller, group[0].ID, person)
+			key := fmt.Sprintf("delegation-legacy-%s-%s-%s-%s", projectID, caller, group[0].ID, person)
 			if err := marketplace.Notify(ctx, tx, key, projectID, person, NotifyLegacyPending, meta); err != nil {
 				return 0, err
 			}
