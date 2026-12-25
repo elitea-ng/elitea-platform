@@ -49,7 +49,7 @@ func seedAccounts(t *testing.T, pool *pgxpool.Pool, n int) {
 	t.Helper()
 	if _, err := pool.Exec(context.Background(), `
 INSERT INTO public.auth_core__user (id, email)
-SELECT 500 + k, 'person' || k || '@example.com' FROM generate_series(1, $1) AS k`, n); err != nil {
+SELECT lpad((500 + k)::text, 32, '0')::uuid, 'person' || k || '@example.com' FROM generate_series(1, $1) AS k`, n); err != nil {
 		t.Fatalf("seed accounts: %v", err)
 	}
 }

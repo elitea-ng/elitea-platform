@@ -27,7 +27,7 @@ func TestCurrentAgentCancelSQLFencesTerminalJobsAndPreservesCurrentProjection(t 
 		}
 	}
 	for _, fragment := range []string{
-		"job.actor_id = $3::bigint::text",
+		"job.actor_id = $3::uuid::text",
 		"job.desired_state = 'CANCELLED'",
 	} {
 		if !strings.Contains(isCurrentAgentCancellationReplay, fragment) {

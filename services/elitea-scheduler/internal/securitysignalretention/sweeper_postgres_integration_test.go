@@ -51,7 +51,33 @@ var databaseSequence atomic.Uint64
 // its pool configuration and a pool.
 func newLedgerDB(t *testing.T) (*pgxpool.Config, *pgxpool.Pool) {
 	t.Helper()
-	return newLedgerDBWith(t, migrationFiles)
+	cfg, pool := newLedgerDBWith(t, migrationFiles)
+	convertCatalog(t, pool)
+	return cfg, pool
+}
+
+// guidFiles are the migrations that give the evidence tables their GUID
+// columns: the audit rows and the holds (0432), the ledgers (0433) and the
+// people (0436).
+var guidFiles = []string{
+	"0432_audit_guid_chains.sql",
+	"0433_ledger_guid_chains.sql",
+	"0436_user_guid_evidence.sql",
+}
+
+// convertCatalog brings the empty tables to the converted catalog, the only one
+// the scheduler runs on.
+func convertCatalog(t *testing.T, pool *pgxpool.Pool) {
+	t.Helper()
+	if _, err := pool.Exec(context.Background(), `CREATE SCHEMA IF NOT EXISTS centry`); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range guidFiles {
+		applyFile(t, pool, name)
+	}
+	if err := testpg.RetypeIDColumns(context.Background(), pool); err != nil {
+		t.Fatal(err)
+	}
 }
 
 // newLedgerDBWith is newLedgerDB with the given migrations only.

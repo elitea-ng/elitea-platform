@@ -25,16 +25,13 @@ var projectDeletionFiles = []string{
 	"0296_security_signal_coalescing.sql",
 	"0298_security_signal_rule_counters.sql",
 	"0309_security_signal_project_deletion.sql",
-	// The GUID form of the partitions (the windows' check comes from 0296).
-	"0432_audit_guid_chains.sql",
-	"0433_ledger_guid_chains.sql",
 }
 
 // newProjectDB builds the ledger database with the project deletion tables;
 // skip lists migrations to leave out (a corpus without the counters).
 func newProjectDB(t *testing.T, skip ...string) *pgxpool.Pool {
 	t.Helper()
-	_, pool := newLedgerDB(t)
+	_, pool := newLedgerDBWith(t, migrationFiles)
 	if _, err := pool.Exec(context.Background(), `
 CREATE SCHEMA IF NOT EXISTS centry;
 CREATE TABLE IF NOT EXISTS centry.project (id bigint PRIMARY KEY)`); err != nil {
@@ -49,10 +46,8 @@ CREATE TABLE IF NOT EXISTS centry.project (id bigint PRIMARY KEY)`); err != nil 
 			applyFile(t, pool, name)
 		}
 	}
-	// The catalog of the converted database: project ids are GUIDs.
-	if err := testpg.RetypeIDColumns(context.Background(), pool); err != nil {
-		t.Fatal(err)
-	}
+	// The GUID form of the partitions comes last (the windows' check is from 0296).
+	convertCatalog(t, pool)
 	return pool
 }
 
@@ -443,7 +438,7 @@ SELECT partition, 1, 1, hash FROM elitea_runtime.security_signals WHERE partitio
 	exec(t, pool, `INSERT INTO centry.project_deletions (project_id, cleanup) SELECT ('00000000-0000-4000-8000-' || lpad(to_hex(g), 12, '0'))::uuid, '{}' FROM generate_series(1, $1) AS g`, held)
 	exec(t, pool, `
 INSERT INTO elitea_runtime.legal_holds (scope, project_guid, reason, created_by)
-SELECT 'project', ('00000000-0000-4000-8000-' || lpad(to_hex(g), 12, '0'))::uuid, 'matter', 1 FROM generate_series(1, $1) AS g`, held)
+SELECT 'project', ('00000000-0000-4000-8000-' || lpad(to_hex(g), 12, '0'))::uuid, 'matter', '00000000-0000-0000-0000-000000000001' FROM generate_series(1, $1) AS g`, held)
 	fillPartition(t, pool, gp(900), 2, false, nil)
 	recordDeletion(t, pool, gp(900))
 

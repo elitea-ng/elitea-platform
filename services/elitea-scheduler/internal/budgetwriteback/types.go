@@ -65,7 +65,7 @@ type BudgetDelta struct {
 	EventID string `json:"event_id"`
 
 	// Scope ∈ {project, team, customer, global}. ScopeID is the id within the
-	// scope (the GUID of a project, a user number, "<project GUID>:<user number>" for a member, etc.). Together with PeriodStart they key
+	// scope (the GUID of a project, the GUID of a user, "<project GUID>:<user GUID>" for a member, etc.). Together with PeriodStart they key
 	// the accumulator row.
 	Scope   string `json:"scope"`
 	ScopeID string `json:"scope_id"`

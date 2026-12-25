@@ -87,12 +87,10 @@ func TestSweepRemovesOnlyWhatIsPastRetention(t *testing.T) {
 			t.Fatalf("%s: %v", sql, err)
 		}
 	}
-	var userID, liveAnchor, idleAnchor int64
-	if err := pool.QueryRow(ctx, `INSERT INTO public.auth_core__user (email) VALUES ('u@example.test') RETURNING id`).Scan(&userID); err != nil {
-		t.Fatal(err)
-	}
-	_ = pool.QueryRow(ctx, `INSERT INTO public.auth_core__token (user_id, name) VALUES ($1, 'native:x') RETURNING id`, userID).Scan(&liveAnchor)
-	_ = pool.QueryRow(ctx, `INSERT INTO public.auth_core__token (user_id, name) VALUES ($1, 'native:x') RETURNING id`, userID).Scan(&idleAnchor)
+	userID := objectids.UserIDFromTestNumber(1)
+	liveAnchor, idleAnchor := objectids.TokenIDFromTestNumber(1), objectids.TokenIDFromTestNumber(2)
+	exec(`INSERT INTO public.auth_core__user (id, email) VALUES ($1, 'u@example.test')`, userID)
+	exec(`INSERT INTO public.auth_core__token (id, user_id, name) VALUES ($1, $3, 'native:x'), ($2, $3, 'native:x')`, liveAnchor, idleAnchor, userID)
 	exec(`INSERT INTO elitea_identity.token_project_binding (token_id, project_id) VALUES ($1, $2)`, idleAnchor, objectids.ProjectIDFromTestNumber(7))
 
 	day := 24 * time.Hour
