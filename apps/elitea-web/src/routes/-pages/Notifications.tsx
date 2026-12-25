@@ -289,13 +289,13 @@ export function NotificationsPage() {
       />
       {/* The desktop's native notices: a literal MODE test, so the web build drops the switch. */}
       {import.meta.env.MODE === 'desktop' && (
-        <Box sx={{ paddingInline: '1.5rem', paddingBlock: '0.75rem' }}>
+        <Box sx={{ paddingInline: 3, paddingBlock: 1.5 }}>
           <SystemNoticesToggle />
         </Box>
       )}
       {/* Web push (ADR-0045): the browser only — the desktop app has native notices. */}
       {import.meta.env.MODE !== 'desktop' && (
-        <Box sx={{ paddingInline: '1.5rem', paddingBlock: '0.75rem', '&:empty': { display: 'none' } }}>
+        <Box sx={{ paddingInline: 3, paddingBlock: 1.5, '&:empty': { display: 'none' } }}>
           <WebPushToggle projectId={personalProjectId} />
         </Box>
       )}
@@ -368,7 +368,8 @@ const getStyles = (): {
     display: 'flex',
     flexDirection: 'column',
     overflow: 'auto',
-    padding: '1rem 1.5rem',
+    py: 2,
+    px: 3,
   },
   /* `NotificationTableToolbar.jsx`'s `rightSection`: `0.6rem` between the
    * two action buttons. */

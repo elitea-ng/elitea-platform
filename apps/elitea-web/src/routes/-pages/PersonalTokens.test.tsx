@@ -121,7 +121,7 @@ describe('Personal Tokens — a failed read is not an empty list', () => {
     mountWith('p1');
 
     const css = rulesOf(await screen.findByText('Create token'));
-    expect(css).toMatch(/background-color:\s*var\(--[\w-]*primary-main/);
+    expect(css).toMatch(/background-color:\s*var\(--[\w-]*role-primary\)/);
     expect(css).toMatch(/[^-]color:\s*var\(--[\w-]*role-onPrimary/);
   });
 });
