@@ -466,7 +466,7 @@ SELECT DISTINCT account.id, COALESCE(account.name, ''), COALESCE(account.email, 
 FROM public.auth_core__user_role AS assignment
 JOIN public.auth_core__role AS role ON role.id = assignment.role_id AND role.mode = $1 AND role.name = $2
 JOIN public.auth_core__user AS account ON account.id = assignment.user_id AND account.suspended IS NOT TRUE
-ORDER BY account.id`, ModeAdministration, role)
+ORDER BY account.seq`, ModeAdministration, role)
 	if err != nil {
 		return nil, err
 	}

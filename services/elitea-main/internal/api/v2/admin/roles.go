@@ -453,7 +453,7 @@ func mergePermissionCatalogue(granted, declared []string) []string {
 
 func (h *Handler) centralRoles(ctx context.Context, mode string) ([]string, error) {
 	rows, err := h.pool.Query(ctx,
-		`SELECT name FROM public.auth_core__role WHERE mode = $1 ORDER BY id`, mode)
+		`SELECT name FROM public.auth_core__role WHERE mode = $1 ORDER BY seq`, mode)
 	if err != nil {
 		return nil, fmt.Errorf("read roles: %w", err)
 	}

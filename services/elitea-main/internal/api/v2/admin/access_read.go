@@ -100,7 +100,7 @@ FROM public.auth_core__user_role assignment
 JOIN public.auth_core__role role ON role.id = assignment.role_id AND role.mode = $1
 JOIN public.auth_core__user account ON account.id = assignment.user_id
 `+seedJoin+`
-ORDER BY lower(COALESCE(account.name, account.email, '')), account.id, role.name`,
+ORDER BY lower(COALESCE(account.name, account.email, '')), account.seq, role.name`,
 		auth.PermissionModeAdministration)
 	if err != nil {
 		return nil, fmt.Errorf("list role holders: %w", err)
