@@ -8,6 +8,8 @@ import { HttpResponse, http } from 'msw';
 import { DEFAULT_BRAND_PACK, DEFAULT_COLOR_SCHEME, buildEliteaTheme } from '@/shared/brand';
 import { ThemeProvider } from '@mui/material/styles';
 import { configureGeneratedClient, resetGeneratedClient } from '@/shared/api/generated/mutator';
+import { spacingStep } from '@/shared/ui/lib/testTheme';
+import { rulesOf } from '@/test/rulesOf';
 import { server } from '@/test/setup';
 
 import HelpCenterPage, { resolveLinks } from './HelpCenterPage';
@@ -172,6 +174,37 @@ describe('HelpCenterPage', () => {
 
     const region = await screen.findByRole('region', { name: 'Help Center content' });
     expect(region).toHaveAttribute('tabindex', '0');
+  });
+
+  it('spaces the introduction and the grid of cards on the spacing scale', async () => {
+    serveResourceValues({});
+    renderHelpCenter(<HelpCenterPage />);
+
+    const intro = getComputedStyle((await screen.findByText('Explore Help Center')).parentElement as HTMLElement);
+    expect(intro.gap).toBe(spacingStep(1));
+    expect([intro.paddingTop, intro.paddingBottom]).toEqual([spacingStep(2), spacingStep(2)]);
+
+    const card = document.querySelector(`[data-tour="${documentationConfig.tourTargetId}"]`);
+    expect(getComputedStyle(card?.parentElement as HTMLElement).gap).toBe(spacingStep(2));
+  });
+
+  it('paints the introduction, the links, the badge and the empty state in the colour roles', async () => {
+    serveResourceValues({
+      [documentationConfig.linksKey]: [
+        { title: 'Getting started', url: 'https://docs.example.com/start' },
+        { title: 'Legacy guide' },
+      ],
+    });
+    renderHelpCenter(<HelpCenterPage />);
+
+    expect(rulesOf(await screen.findByRole('link', { name: 'Getting started' }))).toContain(
+      'color: var(--el-palette-role-signal)',
+    );
+    const intro = screen.getByText('Guides, documentation, and release notes to support your work.');
+    expect(rulesOf(intro.parentElement as HTMLElement)).toContain('color: var(--el-palette-role-text)');
+    for (const muted of ['Legacy guide (undefined)', 'Latest', /^No videos yet\./]) {
+      expect(rulesOf(screen.getByText(muted))).toContain('color: var(--el-palette-role-textMuted)');
+    }
   });
 
   it('falls back to every card enabled with no links when the read fails', async () => {
