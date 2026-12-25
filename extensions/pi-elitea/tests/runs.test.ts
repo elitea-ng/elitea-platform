@@ -9,7 +9,6 @@ import { AGENT, ANSWER, CONVERSATION, PROJECT, TOKEN, captured, chunk, finished,
 import { makePi, until, withAgentDir, type Entry, type FakePi } from "./support/pi.ts";
 import { json } from "./support/stub.ts";
 import { THIRD_PROJECT, PROJECT_LIST } from "./support/ids.ts";
-import { CHAT } from "./support/ids.ts";
 
 interface Scene {
   elitea: FakeElitea;
@@ -244,7 +243,7 @@ test("a run that Pi stops to follow is reported once, with the web link", async 
     const gone = () => h.sent.filter((s) => s.message.details.phase === "not followed");
     await until(() => gone().length === 1, "the message");
     assert.match(gone()[0].message.content, /did not fail/);
-    assert.ok(gone()[0].message.content.includes(`/app/${PROJECT}/chat/${CHAT}`));
+    assert.ok(gone()[0].message.content.includes(`/app/${PROJECT}/chat/${CONVERSATION}`));
     await h.emit("agent_start");
     await h.run("elitea-runs", "check");
     await quiet();

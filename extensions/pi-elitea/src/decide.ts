@@ -70,7 +70,7 @@ async function choose(ctx: ExtensionContext, title: string, options: string[], s
 function runLines(ref: TurnRef, origin: string): string[] {
   return [
     ...(ref.about ? [`Asked:   ${safeLine(ref.about, 160)}`] : []),
-    `Run:     answer ${ref.messageId} in conversation ${ref.conversationId ? `#${ref.conversationId}` : ref.conversationUuid}`,
+    `Run:     answer ${ref.messageId} in conversation #${ref.conversationId}`,
     `Project: #${ref.projectId} on ${origin}`,
   ];
 }
@@ -280,8 +280,8 @@ export function makeDecide(deps: Deps, ctx: ExtensionContext, options: DecideOpt
     if (signal?.aborted) return waiting("Your decision was not sent.");
     try {
       const started = await deps.client.post<Record<string, unknown>>(
-        `/elitea_core/continue_predict/prompt_lib/${ref.projectId}/${encodeURIComponent(ref.conversationUuid)}`,
-        { project_id: ref.projectId, conversation_uuid: ref.conversationUuid, message_id: ref.messageId, ...body },
+        `/elitea_core/continue_predict/prompt_lib/${ref.projectId}/${encodeURIComponent(ref.conversationId)}`,
+        { message_id: ref.messageId, ...body },
         { params: { execution_contract: contract } },
       );
       return { type: "continued", ...startedIds(started) };

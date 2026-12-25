@@ -4,10 +4,9 @@ import { mkdtemp, writeFile, mkdir, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { ProjectResolver } from "../src/projects.ts";
-import { NIL_OBJECT_ID } from "../src/ids.ts";
 import { PROJECT, OTHER_PROJECT, THIRD_PROJECT, FOURTH_PROJECT, USER } from "./support/ids.ts";
 
-const LIST = `/projects/project/default/${NIL_OBJECT_ID}`;
+const LIST = "/projects/project/default";
 
 function makeClient(routes: Record<string, { status: number; body: unknown }>) {
   return {

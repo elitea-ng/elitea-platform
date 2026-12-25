@@ -36,7 +36,7 @@ export function registerRunTool(pi: ExtensionAPI, runs: Runs): void {
             details: { state: "unknown", runId: id, projectId: record.projectId } as Record<string, unknown>,
           };
         }
-        const resumeHint = `elitea_ask_resume conversationId=${record.ref.conversationUuid} answerId=${record.ref.messageId}`;
+        const resumeHint = `elitea_ask_resume conversationId=${record.ref.conversationId} answerId=${record.ref.messageId}`;
         // A print or json session ends with this turn, before a longer run does.
         const later = ctx.hasUI === false
           ? `This Pi session can end before the run. The run goes on; read its answer with: ${resumeHint}`
@@ -44,7 +44,7 @@ export function registerRunTool(pi: ExtensionAPI, runs: Runs): void {
         return {
           content: [{ type: "text" as const, text: `Run ${id} started (execution ${record.ref.executionId}). ${later}` }],
           details: {
-            state: "running", runId: id, executionId: record.ref.executionId, conversationId: record.ref.conversationUuid,
+            state: "running", runId: id, executionId: record.ref.executionId, conversationId: record.ref.conversationId,
             answerId: record.ref.messageId, projectId: record.projectId, resumeHint,
           } as Record<string, unknown>,
         };
