@@ -17,6 +17,7 @@ use crate::toolkits::policy::ToolAdmissionPolicy;
 use super::changes::{ChangeOptions, normalized_change_types};
 use super::client::{AdoReposClient, GetCommits, inline_comments};
 use super::config::AdoReposToolkitConfig;
+use super::search::SearchCode;
 
 pub(crate) const TOOLKIT_TYPE: &str = "ado_repos";
 
@@ -42,10 +43,11 @@ pub(crate) enum AdoReposToolKind {
     CreatePullRequest,
     GetCommits,
     ListRepositories,
+    SearchCode,
 }
 
 impl AdoReposToolKind {
-    pub(crate) const ALL: [Self; 16] = [
+    pub(crate) const ALL: [Self; 17] = [
         Self::ListRepositories,
         Self::ListBranchesInRepo,
         Self::SetActiveBranch,
@@ -62,6 +64,7 @@ impl AdoReposToolKind {
         Self::CommentOnPullRequest,
         Self::CreatePullRequest,
         Self::GetCommits,
+        Self::SearchCode,
     ];
 }
 
@@ -84,6 +87,7 @@ impl AdoToolKind for AdoReposToolKind {
             Self::CommentOnPullRequest => "comment_on_pull_request",
             Self::CreatePullRequest => "create_pull_request",
             Self::GetCommits => "get_commits",
+            Self::SearchCode => "search_code",
         }
     }
 
@@ -134,6 +138,9 @@ impl AdoToolKind for AdoReposToolKind {
             }
             Self::GetCommits => {
                 "Retrieves a list of commits from the repository, optionally from a commit SHA, for a path, between ISO 8601 dates, or by author."
+            }
+            Self::SearchCode => {
+                "Search code in this repository by keyword or phrase using Azure DevOps code search. Use this to locate code when the file path is unknown. Returns file metadata and short matched snippets, never full file bodies - follow up with read_file to read a match in full. Query syntax supports scope filters (`path:`, `file:`, `ext:`) and code type filters (`class:`, `def:`, `ref:`, `method:`, `comment:`, `strlit:`, `namespace:`). Code type filters only apply to C#, C, C++, Java and VB.NET files. Examples: `QueueJobsNow`, `parse_response ext:py`, `retry path:src/**/clients`, `class:PaymentProcessor`. Returns JSON with total_count, returned, truncated, next_skip, results and any service warning. Search is served from its own address (almsearch.dev.azure.com for dev.azure.com organizations) and needs at least Basic access and a token with the Code (read) scope; on Azure DevOps Server it needs the Code Search extension."
             }
         }
     }
@@ -335,6 +342,58 @@ impl AdoToolKind for AdoReposToolKind {
                     "source_branch",
                 ],
             ),
+            Self::SearchCode => schema::object(
+                &[
+                    (
+                        "query",
+                        schema::string(
+                            "Text to search for. Supports Azure DevOps code search syntax: `path:src/**/utils` to scope to a path (`**` spans segments), `file:queueRegister*` by file name, `ext:py` by extension, and code type filters such as `class:`, `def:`, `ref:`, `method:`, `comment:`, `strlit:`, `namespace:`. Code type filters only work for C#, C, C++, Java and VB.NET files - use plain text for any other language. Quote arguments containing spaces.",
+                        ),
+                    ),
+                    (
+                        "branch",
+                        schema::optional_string(
+                            "Restrict results to a branch. Only the repository default branch is indexed unless more branches were opted in via Searchable branches, so leave unset unless you know the branch is indexed.",
+                            None,
+                        ),
+                    ),
+                    (
+                        "path",
+                        schema::optional_string(
+                            "Restrict results to a repository path. A literal path such as `/src/services` matches that folder's whole subtree by whole folder names (`test` does not match `testcode`). Globs are supported: `*` and `**` both match across folders, e.g. `/testcode/**` or `src/**/utils` (a folder named utils nested below src, at least one folder deep). Combined with a `path:` in query, both must match.",
+                            None,
+                        ),
+                    ),
+                    (
+                        "top",
+                        json!({
+                            "type":["integer","null"],
+                            "default":5,
+                            "minimum":1,
+                            "maximum":1000,
+                            "description":"Maximum number of files to return (default 5, service maximum 1000). Keep this small - each result carries code snippets."
+                        }),
+                    ),
+                    (
+                        "skip",
+                        json!({
+                            "type":["integer","null"],
+                            "default":0,
+                            "minimum":0,
+                            "maximum":1000,
+                            "description":"Number of files to skip for paging. Azure DevOps rejects values above 1000, which caps total reachable results."
+                        }),
+                    ),
+                    (
+                        "include_snippets",
+                        schema::optional_bool(
+                            "Include matched code snippets. Set false for a lighter response listing only file paths and match counts.",
+                            true,
+                        ),
+                    ),
+                ],
+                &["query"],
+            ),
             Self::GetCommits => schema::object(
                 &[
                     (
@@ -381,7 +440,8 @@ impl AdoToolKind for AdoReposToolKind {
     fn is_read_only(self) -> bool {
         matches!(
             self,
-            Self::ListRepositories
+            Self::SearchCode
+                | Self::ListRepositories
                 | Self::ListBranchesInRepo
                 | Self::ListFiles
                 | Self::ListOpenPullRequests
@@ -534,6 +594,22 @@ async fn dispatch(
         AdoReposToolKind::ListBranchesInRepo => {
             reject_unknown_keys(arguments, &[])?;
             client.list_branches_in_repo().await
+        }
+        AdoReposToolKind::SearchCode => {
+            reject_unknown_keys(
+                arguments,
+                &["query", "branch", "path", "top", "skip", "include_snippets"],
+            )?;
+            client
+                .search_code(&SearchCode {
+                    query: required_str(arguments, "query", MAX_TEXT_BYTES)?,
+                    branch: optional_str(arguments, "branch", MAX_IDENTIFIER_BYTES)?,
+                    path: optional_str(arguments, "path", MAX_IDENTIFIER_BYTES)?,
+                    top: optional_i64(arguments, "top")?,
+                    skip: optional_i64(arguments, "skip")?,
+                    include_snippets: optional_bool(arguments, "include_snippets", true)?,
+                })
+                .await
         }
         AdoReposToolKind::SetActiveBranch => {
             reject_unknown_keys(arguments, &["branch_name"])?;

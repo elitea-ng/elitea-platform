@@ -70,6 +70,8 @@ mod ado_plans_tests;
 #[cfg(test)]
 mod ado_repos_tests;
 #[cfg(test)]
+mod ado_search_tests;
+#[cfg(test)]
 mod ado_targets_tests;
 #[cfg(test)]
 mod ado_test_support;
