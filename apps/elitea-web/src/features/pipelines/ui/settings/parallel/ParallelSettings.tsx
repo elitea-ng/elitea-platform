@@ -51,7 +51,7 @@ export function ParallelSettings({ node, disabled, change, remove, section = 'al
         value={extensionText(extensionValues(node['output'])[0])} types={['list']} disabled={disabled}
         change={(value) => guardedChange('output', [value])} />
       <Typography variant="bodySmall">{t('pipelines.parallel.resultEntry', 'Each result contains branch_id, node and status, with outputs from that Agent or a readable error.')}</Typography>
-      <ExtensionChoice label={t('pipelines.parallel.transition', 'Join transition')} value={extensionText(node['transition'])}
+      <ExtensionChoice names label={t('pipelines.parallel.transition', 'Join transition')} value={extensionText(node['transition'])}
         choices={['', ...targets]} disabled={disabled} change={(value) => guardedChange('transition', value === '' ? null : value)} />
     </>}
     {showAdvanced && <>

@@ -54,7 +54,6 @@ describe('AppProviders', () => {
 
   afterEach(() => {
     vi.restoreAllMocks();
-    i18n.removeResourceBundle('en', 'translation');
     // The channel-C global is document-scoped state; leaving it set would
     // silently re-theme every later test in this file.
     delete (window as unknown as Record<string, unknown>)[BRAND_PACK_GLOBAL];
