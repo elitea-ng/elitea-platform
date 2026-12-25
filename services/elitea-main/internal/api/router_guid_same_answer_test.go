@@ -24,7 +24,10 @@ const unknownGUID = "0b7c6f9e-2a4d-4d38-9a51-6f1d3c2b7e10"
 
 // textIDs are the path names that end in an id and hold a text of their own form,
 // not the GUID of an object.
-var textIDs = map[string]bool{}
+var textIDs = map[string]bool{
+	// The app makes the id of its device; the server checks its form first.
+	"deviceID": true,
+}
 
 // isIDParam says that a path parameter holds the id of an object: every name that
 // ends in id or uuid, except textIDs.
