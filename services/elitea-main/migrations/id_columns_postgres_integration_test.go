@@ -232,6 +232,10 @@ func needsIDEntry(column catalogueColumn) bool {
 	if strings.HasSuffix(column.Column, "_id") || strings.HasSuffix(column.Column, "_ids") {
 		return true
 	}
+	// A number in a column that ends in _by is the user that did it (story #4674).
+	if strings.HasSuffix(column.Column, "_by") {
+		return true
+	}
 	// Every integer array can hold ids (addressed_to, floor_targets), whatever its name.
 	if strings.HasSuffix(column.Type, "[]") {
 		return true
