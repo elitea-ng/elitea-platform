@@ -169,3 +169,69 @@ func TestTheFreshMarkerIsWrittenBeforeTheFirstMigration(t *testing.T) {
 	require.NoError(t, h.upgrade())
 	require.True(t, markedBeforeMigrate)
 }
+
+// earlySettings and earlyConverter have a check on the environment alone, as the
+// real parts do, and count how often it ran.
+type earlySettings struct {
+	upgradetest.FakeSettings
+	err error
+	ran int
+}
+
+func (s *earlySettings) CheckBeforeWindow(context.Context, upgrade.Env) error {
+	s.ran++
+	return s.err
+}
+
+type earlyConverter struct {
+	upgradetest.FakeConverter
+	err error
+	ran int
+}
+
+func (c *earlyConverter) CheckBeforeWindow(context.Context, upgrade.Env) error {
+	c.ran++
+	return c.err
+}
+
+// A refusal that needs no data is read before anything is stopped (issue 4693):
+// no maintenance, no stopped writer, no copy.
+func TestARefusalOnTheEnvironmentIsReadBeforeTheWindowOpens(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		which string
+	}{{"settings", "settings"}, {"conversion", "converter"}} {
+		t.Run(tc.name, func(t *testing.T) {
+			h := newHarness(t)
+			settings := &earlySettings{FakeSettings: upgradetest.FakeSettings{W: h.w}}
+			conv := &earlyConverter{FakeConverter: upgradetest.FakeConverter{W: h.w}}
+			boom := upgrade.Refusef("ELITEA_AI_PROJECT_ID holds %q, which is not a number", "x")
+			if tc.which == "settings" {
+				settings.err = boom
+			} else {
+				conv.err = boom
+			}
+			h.mutate = func(d *upgrade.Deps) { d.Settings, d.Converter = settings, conv }
+			err := h.upgrade()
+			exitOf(t, err, upgrade.ExitRefused)
+			require.Contains(t, err.Error(), "ELITEA_AI_PROJECT_ID")
+			require.Equal(t, 1, settings.ran)
+			require.Equal(t, 1, conv.ran, "both checks run, so that one run names every problem")
+			for _, call := range []string{"Drain.EnterMaintenance", "Fence.Stop:1", "DB.Copy", "Converter.Migrate:copy"} {
+				require.False(t, h.w.Called(call), call)
+			}
+			require.Equal(t, upgrade.StateFailed, h.latest().State)
+			require.True(t, h.latest().Refused)
+		})
+	}
+}
+
+func TestChecksOnTheEnvironmentThatPassDoNotStopTheUpgrade(t *testing.T) {
+	h := newHarness(t)
+	settings := &earlySettings{FakeSettings: upgradetest.FakeSettings{W: h.w}}
+	conv := &earlyConverter{FakeConverter: upgradetest.FakeConverter{W: h.w}}
+	h.mutate = func(d *upgrade.Deps) { d.Settings, d.Converter = settings, conv }
+	require.NoError(t, h.upgrade())
+	require.Equal(t, 1, settings.ran)
+	require.True(t, h.w.Called("DB.Swap"))
+}

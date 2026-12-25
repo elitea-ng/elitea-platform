@@ -95,7 +95,7 @@ The names are the ones in the table of the window at the end of the log.
 
 | Step | What happens | If it fails |
 | --- | --- | --- |
-| A1 probes | Tests every right on throw-away objects. Checks that every input exists. Reaches each bucket with the identity of the job: it writes, lists, reads and deletes one probe object under its own prefix, so a wrong binding of a cloud identity stops here and not in the window. | Nothing was stopped. Exit `1` or `3`. |
+| A1 probes | Tests every right on throw-away objects. Checks that every input exists. Reads the settings that decide the conversion and need no data: a public project variable that is no project number or GUID, two names of it that disagree, the same for the project and support settings, and an app, gateway or scheduler database role that the URLs contradict. All problems are listed in one refusal. Reaches each bucket with the identity of the job: it writes, lists, reads and deletes one probe object under its own prefix, so a wrong binding of a cloud identity stops here and not in the window. | Nothing was stopped. Exit `1` or `3`. |
 | A2 survey | Reads sizes and counts. Logs the estimate of the window, the `--timeout` that fits, and the disk. Refuses when the estimate is longer than `upgrade.window.maxSeconds`, and names the value to set. | Exit `1`, or `3` for a refusal. |
 | Mode | A fresh install runs the migrations on the empty database and ends. A converted database runs the ordinary migrations and ends. Anything else goes on. | |
 | B1 maintenance and open runs | Saves the replica counts, suspend values and database settings first. Turns maintenance on (callers without administration get `503`). Waits up to `upgrade.drain.runsSeconds` for open runs to end. | Returns. |
@@ -164,6 +164,25 @@ from the first stop to the end          <time>
 ```
 
 Write these times into the announcement of the next deployment of the same size. The estimate is a plan until a deployment of your size has run once.
+
+## What is checked before the window, and what after
+
+The window stops the platform, so a check that can be made before it is made before it. A check moves in front of the window only when it needs no converted data and the live database gives the same answer as the copy. A refusal there costs no outage and no copy: nothing was stopped, and the exit code is `3`.
+
+Before the window (steps A1 and A2):
+
+- the inputs: key ring, NATS files, buckets, vector store, the admin database URL, the binary of the self-check;
+- the settings of the environment: the public project, the support project, the database roles;
+- the estimate of the window against `upgrade.window.maxSeconds`.
+
+Inside the window, on the copy, because they need the migrations of this release, the catalog of the copy, the rows after the writers have stopped, or both:
+
+- the list of id columns against the catalog, and the completeness of the GUIDs of all objects;
+- the fit of the public project to the Marketplace listings, the digests and the secrets (every live secret opens);
+- the command queues and the open runs, which change until the last writer has stopped;
+- the databases of DeepWiki and Inventory.
+
+The checks of the first group run again where they act, so a run that resumes inside the window is held to them too.
 
 ## Exit codes
 
