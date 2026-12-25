@@ -61,7 +61,7 @@ fn plain_text(markup: &str) -> String {
     pieces.push(current);
     pieces
         .iter()
-        .map(str::trim)
+        .map(|piece| piece.trim())
         .filter(|piece| !piece.is_empty())
         .map(|piece| {
             piece
