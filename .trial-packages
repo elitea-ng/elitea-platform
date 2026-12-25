@@ -1,0 +1,4 @@
+./internal/guidswitch
+./internal/upgrade/...
+./internal/freshdb
+./migrations
