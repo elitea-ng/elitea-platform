@@ -6,10 +6,16 @@ package guidswitch_test
 // them, and the order of the messages is the same before and after.
 
 import (
+	"context"
 	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/require"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/conversations"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/repos"
 )
 
 // chatRows holds a chat of two agents and a person. The messages 4, 5 and 6 have
@@ -43,6 +49,11 @@ INSERT INTO p_1.chat_conversation_reads (conversation_id, user_id, last_read_mes
 INSERT INTO elitea_chat.shared_chat_links (id, token_hash, project_id, conversation_id, scope, message_group_ids, created_by) VALUES
   (81, '\x01', 1, 21, 'partial', '{5,99,6}', '1'), (82, '\x02', 1, 21, 'all', '{}', '1');
 INSERT INTO p_1.chat_sync_tombstones (kind, entity_id, entity_uuid, group_id) VALUES ('message_group', 2, gen_random_uuid(), 2);
+INSERT INTO p_1.chat_selected_conversations (user_id, conversation_id) VALUES (1, 21);
+INSERT INTO p_1.chat_canvas_version_authors (participant_id, canvas_version_id) VALUES (12, 42);
+INSERT INTO p_1.elitea_tools (id, name, type, owner_id, author_id) VALUES (901, 'template tool', 'x', 1, 1);
+INSERT INTO elitea_chat.chat_templates (id, project_id, slot, name, is_default, created_by) VALUES (92, 1, 1, 'second made', false, 1), (91, 1, 2, 'first made', true, 1);
+INSERT INTO elitea_chat.chat_template_participants (template_id, position, kind, entity_id, entity_project_id) VALUES (91, 1, 'toolkit', 901, 1), (91, 2, 'toolkit', 99999, 1);
 `
 
 func TestTheObjectsOfAChatAreGUIDsAndKeepTheirOrder(t *testing.T) {
@@ -60,6 +71,8 @@ func TestTheObjectsOfAChatAreGUIDsAndKeepTheirOrder(t *testing.T) {
 	version, frame1, frame2 := uuidOf("chat_canvas_versions", "42"), uuidOf("chat_message_context_view_frames", "71"), uuidOf("chat_message_context_view_frames", "72")
 	feedback := uuidOf("chat_message_feedback", "61")
 	link := guid(`SELECT uuid::text FROM elitea_chat.shared_chat_links WHERE id = 81`)
+	template1, template2 := guid(`SELECT uuid::text FROM elitea_chat.chat_templates WHERE id = 92`), guid(`SELECT uuid::text FROM elitea_chat.chat_templates WHERE id = 91`)
+	tool := uuidOf("elitea_tools", "901")
 
 	usersRun(t, pool)
 
@@ -91,6 +104,15 @@ func TestTheObjectsOfAChatAreGUIDsAndKeepTheirOrder(t *testing.T) {
 	require.Equal(t, []string{m5, m6}, col(`SELECT unnest(message_group_ids)::text FROM elitea_chat.shared_chat_links WHERE id = '`+link+`'`), "a message that is gone leaves the list, the order stays")
 	require.Zero(t, scalar[int](t, pool, q(`SELECT count(*) FROM $S.chat_sync_tombstones WHERE kind = 'message_group'`)))
 
+	// The templates of the project: the same list, the same default, and the participants that still exist.
+	require.Equal(t, []string{template1 + "|false", template2 + "|true"}, col(`SELECT id::text || '|' || is_default::text FROM elitea_chat.chat_templates WHERE project_id = '`+project+`' ORDER BY slot`))
+	require.Equal(t, []string{template2 + "|1|" + tool + "|" + project}, col(`SELECT template_id::text || '|' || position::text || '|' || entity_id::text || '|' || entity_project_id::text FROM elitea_chat.chat_template_participants`))
+	require.Equal(t, template2, guid(`SELECT guid::text FROM elitea_audit.guid_number_map WHERE kind = 'chat_template' AND old_number = 91`))
+
+	// Join rows keep their own number, and what they join are the new ids.
+	require.Equal(t, chat+"|integer", guid(q(`SELECT conversation_id::text || '|' || pg_typeof(id)::text FROM $S.chat_selected_conversations`)))
+	require.Equal(t, one+"|"+version, guid(q(`SELECT participant_id::text || '|' || canvas_version_id::text FROM $S.chat_canvas_version_authors`)))
+
 	// Messages and items are not in the table of old numbers; participants and folders are.
 	require.Zero(t, scalar[int](t, pool, `SELECT count(*) FROM elitea_audit.guid_number_map WHERE kind IN ('message_group', 'message_item', 'canvas_item', 'canvas_version', 'trace_step', 'context_frame')`))
 	require.Equal(t, one, guid(`SELECT guid::text FROM elitea_audit.guid_number_map WHERE kind = 'participant' AND old_project_number = 1 AND old_number = 12`))
@@ -103,4 +125,80 @@ func TestTheObjectsOfAChatAreGUIDsAndKeepTheirOrder(t *testing.T) {
 	}
 	require.Equal(t, m5, guid(q(`SELECT entity_id::text FROM $S.chat_sync_tombstones WHERE kind = 'message_group'`)))
 	require.Zero(t, scalar[int](t, pool, `SELECT count(*) FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace WHERE n.nspname = 'elitea_switch'`))
+}
+
+// Fork, rewind, read marks and shared links work on a chat that was made with numbers.
+func TestAChatOfTheOldNumbersCanBeForkedReadAndShared(t *testing.T) {
+	pool := realDatabase(t)
+	exec(t, pool, chatRows)
+	message := func(number string) string {
+		return scalar[string](t, pool, `SELECT uuid::text FROM p_1.chat_message_group WHERE id = `+number)
+	}
+	m4, m5, m6 := message("4"), message("5"), message("6")
+	chat := scalar[string](t, pool, `SELECT uuid::text FROM p_1.chat_conversations WHERE id = 21`)
+	project := scalar[string](t, pool, `SELECT uuid::text FROM centry.project WHERE id = 1`)
+
+	usersRun(t, pool)
+
+	reader := scalar[string](t, pool, `SELECT id::text FROM public.auth_core__user WHERE email = 'one@example.test'`)
+	ctx := auth.ContextWithUser(context.Background(), auth.User{ID: reader, UserID: reader})
+	repo := repos.NewConversationsRepo(pool)
+	transcript := func(id string) []string {
+		answer, err := repo.ListMessages(ctx, project, id, conversations.MessagesQuery{Limit: 50, SortBy: "created_at", SortOrder: "asc"})
+		require.NoError(t, err)
+		ids := []string{}
+		for _, item := range answer.Items {
+			ids = append(ids, item.ID)
+		}
+		return ids
+	}
+	require.Equal(t, []string{m4, m5, m6}, transcript(chat))
+
+	// A fork at the middle of three messages of one time copies the first two.
+	fork, err := repo.ForkConversation(ctx, project, chat, conversations.ForkRequest{MessageID: m5})
+	require.NoError(t, err)
+	require.Equal(t, []string{fork.MessageUUIDs[m4], fork.MessageUUIDs[m5]}, transcript(fork.UUID))
+	require.Len(t, fork.MessageUUIDs, 2)
+
+	// A rewind does the same and names the message that it was cut at.
+	rewind, err := repo.ForkConversation(ctx, project, chat, conversations.ForkRequest{MessageID: m4, Mode: conversations.ForkModeRewind})
+	require.NoError(t, err)
+	require.Equal(t, []string{rewind.MessageUUIDs[m4]}, transcript(rewind.UUID))
+	require.Equal(t, rewind.MessageUUIDs[m4], scalar[string](t, pool, `SELECT meta #>> '{forked_from,cut_message_uuid}' FROM `+schemaOf(t, project)+`.chat_conversations WHERE id = $1::uuid`, rewind.UUID))
+	require.Equal(t, []string{m4, m5, m6}, transcript(chat), "the source stays")
+
+	// The old number of a message is no fork point and no read mark.
+	_, err = repo.ForkConversation(ctx, project, chat, conversations.ForkRequest{MessageID: "5"})
+	require.Error(t, err)
+	_, err = repo.MarkConversationRead(ctx, project, chat, "5")
+	require.Error(t, err)
+
+	// No message named: read up to the last one, which only the order says.
+	state, err := repo.MarkConversationRead(ctx, project, chat, "")
+	require.NoError(t, err)
+	require.NotNil(t, state.LastReadMessageID)
+	require.Equal(t, m6, state.LastReadMessageID.String())
+	require.False(t, state.Unread)
+
+	// The links that people already gave away still open, and show the same messages.
+	links := repos.NewSharedChatLinksRepo(pool)
+	chatID, ok := objectids.Param[objectids.ConversationID](chat)
+	require.True(t, ok)
+	for token, want := range map[byte]int{1: 2, 2: 3} {
+		link, err := links.ResolveByTokenHash(ctx, []byte{token})
+		require.NoError(t, err)
+		require.Equal(t, project, link.ProjectID)
+		require.Equal(t, chatID, link.ConversationID)
+		name, messages, err := links.SharedTranscript(ctx, link.ProjectID, link.ConversationID, link.MessageGroupIDs)
+		require.NoError(t, err)
+		require.Equal(t, "floor", name)
+		require.Len(t, messages, want)
+	}
+
+	projectID, ok := objectids.Param[objectids.ProjectID](project)
+	require.True(t, ok)
+	templates, err := repos.NewChatTemplates(pool).List(ctx, projectID)
+	require.NoError(t, err)
+	require.Len(t, templates, 2)
+	require.Equal(t, []any{"second made", false, "first made", true}, []any{templates[0].Name, templates[0].Default, templates[1].Name, templates[1].Default})
 }

@@ -100,19 +100,11 @@ func idPredicate(conversationID string) (predicate string, ok bool) {
 // resolveConversationID maps the identifier a route carries onto the chat id
 // the child tables hold, and proves the chat is in this project's schema.
 //
-// DEFECT #599: every conversation child table — chat_message_group,
-// chat_messages, chat_participant_mapping, chat_selected_conversations — keys
-// on `conversation_id integer`, a FK to chat_conversations.id. The repository
-// passed the raw route parameter into those comparisons, but the routes are
-// not uniform: /messages/prompt_lib/{projectID}/{conversationID} is called
-// with the conversation UUID (apps/elitea-web .../messageApi.ts), while
-// /participants/... is called with the numeric id. Comparing an integer column
-// to a UUID makes Postgres raise `invalid input syntax for type integer`, so
-// ListMessages returned an empty transcript for every conversation and
-// DeleteMessages answered 500. Resolving here, once, means both forms address
-// the same row and no caller has to know which form its route uses.
+// Every conversation child table keys on the GUID of the conversation.
+// Resolving here, once, means that no route can address the rows of a chat
+// that is not in this project (#599).
 //
-// An identifier that is neither form, or that names no conversation, is a 404:
+// An identifier that is not a GUID, or that names no conversation, is a 404:
 // no row can ever carry it.
 func (r *ConversationsRepo) resolveConversationID(ctx context.Context, projectID, conversationID string) (objectids.ConversationID, error) {
 	predicate, ok := idPredicate(conversationID)
