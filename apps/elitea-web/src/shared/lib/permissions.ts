@@ -197,7 +197,7 @@ export const PERMISSIONS = {
    * webhook, pause another member's, change an owner, resume a suspended one,
    * set limits above the platform default, and cancel a request.
    */
-  webhooks: {
+  inboundWebhooks: {
     manage: 'models.applications.webhooks.manage',
   },
   /** The analytics reads: usage and cost, by user too. The server gates every analytics route on it. */
