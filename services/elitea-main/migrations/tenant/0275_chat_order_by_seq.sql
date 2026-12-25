@@ -1,4 +1,4 @@
--- 0277_chat_order_by_seq.sql — the indexes of a chat end in seq, not in id
+-- 0275_chat_order_by_seq.sql — the indexes of a chat end in seq, not in id
 -- (ADR-0068 Amendment 3, issue 4679).
 --
 -- The id of a message, a trace step, a canvas version and a context frame becomes

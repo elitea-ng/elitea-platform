@@ -2030,11 +2030,11 @@ func TestEmbeddedHistoriesHaveExpectedHeads(t *testing.T) {
 	// erasure and the legal hold by GUID, and a scope id of 80 characters in the
 	// budget ledger (ADR-0068 Amendment 3, issue 4674). No permission.
 	//
-	// 441: shared/0441_release_guid_and_orphan_erasure.sql, a uuid column on the
+	// 437: shared/0437_release_guid_and_orphan_erasure.sql, a uuid column on the
 	// objects 0435 left out, the erasure of the events of removed people by GUID
 	// and the order columns of the release tables (ADR-0068, issues 4682 and
-	// 4683). No permission. 437 to 440 belong to the other objects of the switch.
-	require.EqualValues(t, 441, Head(shared))
+	// 4683). No permission.
+	require.EqualValues(t, 437, Head(shared))
 
 	tenant, err := LoadManifest(platformmigrations.Files, ScopeTenant)
 	require.NoError(t, err)
@@ -2471,10 +2471,13 @@ func TestEmbeddedHistoriesHaveExpectedHeads(t *testing.T) {
 	// 274: tenant/0274_object_guid_columns.sql, the same for the project
 	// tables (ADR-0068, issue 4673). No permission.
 	//
-	// 278: tenant/0278_index_guid_and_evaluation_order.sql, the uuid column
+	// 275: tenant/0275_chat_order_by_seq.sql, the chat indexes end in seq in
+	// place of id (ADR-0068, issue 4679). No permission.
+	//
+	// 276: tenant/0276_index_guid_and_evaluation_order.sql, the uuid column
 	// of index_meta and seq of eval_human_scores and monitoring_turn_results
 	// (ADR-0068, issues 4681 and 4680). No permission.
-	require.EqualValues(t, 278, Head(tenant))
+	require.EqualValues(t, 276, Head(tenant))
 
 	// The agentstate scope is this branch's, and it is counted separately: the
 	// native runtime's ADK sessions and graph checkpoints live in their own

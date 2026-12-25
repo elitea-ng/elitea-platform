@@ -1,4 +1,4 @@
--- 0441_release_guid_and_orphan_erasure.sql — what the switch of the releases, the
+-- 0437_release_guid_and_orphan_erasure.sql — what the switch of the releases, the
 -- governance objects and the Marketplace to GUIDs needs beside the columns of
 -- shared 0435 (ADR-0068, epic 4672, issue 4682).
 --

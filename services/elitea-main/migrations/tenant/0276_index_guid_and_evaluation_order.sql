@@ -1,4 +1,4 @@
--- 0278_index_guid_and_evaluation_order.sql — a GUID for every index of a toolkit,
+-- 0276_index_guid_and_evaluation_order.sql — a GUID for every index of a toolkit,
 -- and an internal order for two evaluation tables (ADR-0068, epic 4672, issues
 -- 4681 and 4680).
 --
