@@ -108,7 +108,7 @@ func fillPartition(t *testing.T, pool *pgxpool.Pool, partition string, epochs in
 	if project == nil {
 		project = partition // the platform: the nil GUID
 	}
-	var windowID int64
+	var windowID uuid.UUID
 	if err := pool.QueryRow(context.Background(), `
 INSERT INTO elitea_runtime.security_signal_windows
     (window_key, window_start, window_end, partition, project_id, signal_type, first_event_id, first_seen, last_seen)
