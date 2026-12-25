@@ -182,3 +182,6 @@ services/elitea-main/api/openapi/client-contract/v2.lock.json
 # above: `*` crosses `/`, and both folders hold only avatar slot files.
 blueprints/teams/*/avatars/*.webp
 blueprints/agents/avatars/*.webp
+# The translations of the web app: one text file per language. A language whose
+# script takes two bytes per letter is over the size ceiling.
+apps/elitea-web/src/shared/i18n/*.json
