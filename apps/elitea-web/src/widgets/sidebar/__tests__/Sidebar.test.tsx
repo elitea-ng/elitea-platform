@@ -7,7 +7,7 @@ import type { Project } from '@/entities/project';
 import { configureGeneratedClient, resetGeneratedClient } from '@/shared/api/generated/mutator';
 import { resetConfigForTests } from '@/shared/config/get-config';
 import { PERMISSION_GROUPS, PERMISSIONS } from '@/shared/lib/permissions';
-import { spacingStep } from '@/shared/ui/lib/testTheme';
+import { remToPx, spacingStep } from '@/shared/ui/lib/testTheme';
 import { rulesOf } from '@/test/rulesOf';
 import { server } from '@/test/setup';
 import { installWebStorageShim } from '@/test/webstorage';
@@ -210,6 +210,13 @@ describe('Sidebar', () => {
     const column = current.parentElement as HTMLElement;
     expect(getComputedStyle(column).gap).toBe(spacingStep(1));
     expect(rulesOf(column)).toContain(`padding-block: ${spacingStep(1)}; padding-inline: ${spacingStep(2)};`);
+  });
+
+  it('collapsed: an icon is a square of one size, whatever its padding', async () => {
+    window.localStorage.setItem('el.sidebar.collapsed', '1');
+    const { container } = await renderSidebar();
+    const icon = getComputedStyle(container.querySelector('a[href="/agents"]') as HTMLElement);
+    expect([icon.width, icon.height, icon.boxSizing]).toEqual([remToPx('2rem'), remToPx('2rem'), 'border-box']);
   });
 
   it('a place with its label keeps one step between the icon and the word', async () => {

@@ -37,6 +37,8 @@ export function SidebarNavItem({ label, icon, to, selected, showLabel }: Sidebar
           padding: 1,
           borderRadius: theme.vars.shape.radiusMd,
           height: '2rem',
+          // Only the icon: a square in each density, because the padding follows the density and the height does not.
+          width: showLabel ? undefined : '2rem',
           // See the same pair on `pages/admin/AdminNav.tsx`'s AdminNavLink.
           // MUI's ListItemButton root sets `flex-grow: 1` for use as a row in a
           // List; these items sit in a COLUMN (`SidebarBody.tsx:142`, `flex: 1`),
