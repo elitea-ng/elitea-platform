@@ -1,0 +1,12 @@
+./internal/api/v2/security
+./internal/api/v2/securitycontent
+./internal/api/v2/runevidence
+./internal/api/v2/analytics
+./internal/api/v2/budgets
+./internal/api/v2/agentworkforce
+./internal/api/v2/applicationskills
+./internal/api/v2/artifacts
+./internal/api/v2/branding
+./internal/api/v2/browsersessions
+./internal/api/v2/canvaspresence
+./internal/api/v2/chattemplates
