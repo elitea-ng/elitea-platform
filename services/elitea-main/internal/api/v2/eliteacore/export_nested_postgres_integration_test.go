@@ -152,10 +152,14 @@ WHERE parent.name = 'QA porter'`).Scan(&childName, &settingsText); err != nil {
 		t.Errorf("the imported agent is attached to %q, want the imported pipeline", childName)
 	}
 	// The run admits an application tool whose settings are the id pair and
-	// nothing else (agentexecution, freezeCurrentStoredApplicationReference).
+	// the project that owns the linked agent, nothing else (agentexecution,
+	// freezeCurrentStoredApplicationReference; #4690).
 	var stored map[string]any
-	if err := json.Unmarshal([]byte(settingsText), &stored); err != nil || len(stored) != 2 {
-		t.Errorf("imported application tool settings = %s, want exactly application_id and application_version_id", settingsText)
+	if err := json.Unmarshal([]byte(settingsText), &stored); err != nil || len(stored) != 3 {
+		t.Errorf("imported application tool settings = %s, want exactly application_id, application_version_id and application_project_id", settingsText)
+	}
+	if _, ok := stored["application_project_id"].(string); !ok {
+		t.Errorf("imported application tool settings = %s, want the project of the linked agent", settingsText)
 	}
 }
 
