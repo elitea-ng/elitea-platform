@@ -775,7 +775,7 @@ export function parseSeedReport(text) {
 }
 
 /** The numbers of the project schemas of a database, as a SQL query that prints one number a line. */
-export const PROJECT_NUMBERS_SQL = `SELECT (regexp_match(nspname, '^p_([0-9]+)$'))[1] FROM pg_namespace WHERE nspname ~ '^p_[0-9]+$' ORDER BY 1::int`;
+export const PROJECT_NUMBERS_SQL = `SELECT substr(nspname, 3) FROM pg_namespace WHERE nspname ~ '^p_[0-9]+$' ORDER BY substr(nspname, 3)::bigint`;
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
   const projects = (process.argv[2] ?? "1,2").split(",").map(Number);
