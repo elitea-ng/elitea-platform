@@ -2292,10 +2292,16 @@ func (r *ConversationsRepo) UpdateCanvas(ctx context.Context, projectID, canvasI
 func (r *ConversationsRepo) GetMessageByUUID(ctx context.Context, projectID, messageUUID string) (map[string]any, error) {
 	s := schema(projectID)
 
+	// A message id that is no canonical GUID names no message.
+	messageID, ok := objectids.Param[objectids.MessageID](messageUUID)
+	if !ok {
+		return nil, apierr.NotFound("message not found")
+	}
+
 	// Get message group by UUID
 	q := fmt.Sprintf(`SELECT mg.id, mg.id::text, mg.author_participant_id, mg.sent_to_id, mg.reply_to_id, mg.meta,
 		mg.author_kind, mg.addressed_to, mg.visibility, mg.cause
-		FROM %s.chat_message_group mg WHERE mg.id::text = $1`, s)
+		FROM %s.chat_message_group mg WHERE mg.id = $1`, s)
 
 	var groupID objectids.MessageID
 	var groupUUID string
@@ -2304,7 +2310,7 @@ func (r *ConversationsRepo) GetMessageByUUID(ctx context.Context, projectID, mes
 	var replyToID *objectids.MessageID
 	var metaBytes []byte
 	var addressing messageAddressing
-	err := r.pool.QueryRow(ctx, q, messageUUID).Scan(&groupID, &groupUUID, &authorPID, &sentToID, &replyToID, &metaBytes,
+	err := r.pool.QueryRow(ctx, q, messageID).Scan(&groupID, &groupUUID, &authorPID, &sentToID, &replyToID, &metaBytes,
 		&addressing.authorKind, &addressing.addressedTo, &addressing.visibility, &addressing.cause)
 	if err != nil {
 		if err == pgx.ErrNoRows {

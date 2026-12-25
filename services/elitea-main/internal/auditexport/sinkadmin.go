@@ -112,7 +112,7 @@ const testSinkSQL = `
 SELECT id::text, name, type, origin, coalesce(target, ''), format, framing, max_batch_bytes, auth_mode, options, version, delivery_seq_next,
        coalesce(project_id, '00000000-0000-0000-0000-000000000000'::uuid)
   FROM elitea_runtime.audit_export_sinks
- WHERE id::text = $1 AND type <> 'internal'`
+ WHERE id = $1 AND type <> 'internal'`
 
 func (t *SinkTester) now() time.Time {
 	if t.Now != nil {
@@ -266,7 +266,7 @@ func (t *SinkTester) readRecord(ctx context.Context, sinkID string) (StoredSink,
 		options []byte
 		counter int64
 	)
-	err := t.DB.QueryRow(ctx, testSinkSQL, sinkID).Scan(&s.ID, &s.Name, &s.Type, &s.Origin, &s.Target, &s.Format, &s.Framing,
+	err := t.DB.QueryRow(ctx, testSinkSQL, sinkRowID(sinkID)).Scan(&s.ID, &s.Name, &s.Type, &s.Origin, &s.Target, &s.Format, &s.Framing,
 		&s.MaxBatchBytes, &s.AuthMode, &options, &s.Version, &counter, &s.ProjectID)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return StoredSink{}, 0, sinkError(SinkErrNotFound, "export sink not found", ErrSinkNotFound)

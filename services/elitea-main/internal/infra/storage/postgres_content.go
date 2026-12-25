@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	discovery "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/toolkitdiscovery"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth/workloadidentity"
@@ -134,14 +135,18 @@ WHERE c.claim_id = $1
 	if authorization.CapabilityID == "toolkit.available_tools.v1" {
 		expected := discovery.PreparedIdentity{ExecutionID: claim.ExecutionID, Generation: claim.Generation, ResourceProjectID: authorization.ResourceProjectID, InputBundleID: authorization.InputBundleID}
 		var envelope, envelopeDigest []byte
+		resourceProject, ok := objectids.Param[objectids.ProjectID](authorization.ResourceProjectID)
+		if !ok {
+			return ContentAuthorization{}, ErrContentUnauthorized
+		}
 		err = r.store.QueryRow(ctx, `SELECT j.command_id,j.tenant_id,j.projection_project_id::text,b.manifest_digest,e.entry_id,
           o.prepared_signed_envelope_bytes,o.prepared_signed_envelope_digest
           FROM elitea_runtime.execution_jobs j
           JOIN elitea_runtime.command_outbox o USING(execution_id,generation)
           JOIN elitea_runtime.input_bundles b ON b.input_bundle_id=j.input_bundle_id
           JOIN elitea_runtime.input_bundle_entries e ON e.input_bundle_id=j.input_bundle_id AND e.semantic_role='toolkit.available_tools.settings'
-          WHERE j.execution_id=$1 AND j.generation=$2 AND j.input_bundle_id=$3 AND j.resource_project_id::text=$4
-          AND j.capability_id='toolkit.available_tools.v1'`, claim.ExecutionID, claim.Generation, authorization.InputBundleID, authorization.ResourceProjectID).
+          WHERE j.execution_id=$1 AND j.generation=$2 AND j.input_bundle_id=$3 AND j.resource_project_id=$4
+          AND j.capability_id='toolkit.available_tools.v1'`, claim.ExecutionID, claim.Generation, authorization.InputBundleID, resourceProject).
 			Scan(&expected.CommandID, &expected.TenantID, &expected.ProjectionProjectID, &expected.InputBundleDigest, &expected.SettingsEntryID, &envelope, &envelopeDigest)
 		if err == nil {
 			authorization.ToolkitType, err = discovery.PreparedToolkitType(envelope, envelopeDigest, expected)
@@ -164,16 +169,20 @@ func (r *PostgresContentRepository) OpenContent(
 	immutableVersion string,
 ) (io.ReadCloser, error) {
 	var content []byte
+	project, ok := objectids.Param[objectids.ProjectID](resourceProjectID)
+	if !ok {
+		return nil, ErrContentNotFound
+	}
 	err := r.store.QueryRow(ctx, `
 SELECT e.content_bytes
 FROM elitea_runtime.input_bundle_entries AS e
 JOIN elitea_runtime.input_bundles AS b
   ON b.input_bundle_id = e.input_bundle_id
-WHERE b.resource_project_id::text = $1
+WHERE b.resource_project_id = $1
   AND b.input_bundle_id = $2
   AND e.content_reference = $3
   AND e.entry_version = $4`,
-		resourceProjectID,
+		project,
 		inputBundleID,
 		contentID,
 		immutableVersion,

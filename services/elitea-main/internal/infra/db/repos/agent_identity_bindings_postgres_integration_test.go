@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"errors"
 	"fmt"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -381,6 +382,14 @@ func TestMandatesRoundTripAndApproverCheck(t *testing.T) {
 	listed, err := mandates.ListMandates(ctx, mandate.ListFilter{TenantProjectID: identityTenant(7), State: mandate.StateActive})
 	require.NoError(t, err)
 	require.Len(t, listed, 1)
+
+	// The binding filter is a GUID: its canonical spelling lists the mandate; upper
+	// case and anything that is not a GUID name no binding and list nothing.
+	for spelling, count := range map[string]int{binding.ID: 1, strings.ToUpper(binding.ID): 0, "7": 0, "not-a-guid": 0} {
+		byBinding, err := mandates.ListMandates(ctx, mandate.ListFilter{TenantProjectID: identityTenant(7), AgentBindingID: spelling})
+		require.NoError(t, err, spelling)
+		require.Len(t, byBinding, count, spelling)
+	}
 
 	// An autonomous mandate naming a user is refused by the table as well.
 	_, err = pool.Exec(ctx, `UPDATE elitea_identity.mandates SET subject_user_id = '00000000-0000-0000-0000-000000000005' WHERE id = $1::uuid`, created.ID)

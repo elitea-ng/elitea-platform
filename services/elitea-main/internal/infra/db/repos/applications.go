@@ -349,12 +349,14 @@ func (r *ApplicationsRepo) List(ctx context.Context, req applications.ListReques
 	// writes NAMES into its `tags[]` search param, and a name is what the row
 	// carries back. Both are accepted so neither caller needs a lookup.
 	for _, tag := range splitTagFilter(req.Tags) {
-		args = append(args, tag)
+		// A token that is not a GUID names no tag by id; the nil GUID matches none.
+		tagID, _ := objectids.Param[objectids.ObjectID](tag)
+		args = append(args, tag, tagID)
 		conditions = append(conditions, fmt.Sprintf(`EXISTS (
 			SELECT 1 FROM %[1]s.application_versions ftv
 			JOIN %[1]s.application_version_tag_association fta ON fta.version_id = ftv.id
 			JOIN %[1]s.tags ft ON ft.id = fta.tag_id
-			WHERE ftv.application_id = a.id AND (ft.name = $%[2]d OR ft.id::text = $%[2]d))`, s, len(args)))
+			WHERE ftv.application_id = a.id AND (ft.name = $%[2]d OR ft.id = $%[3]d))`, s, len(args)-1, len(args)))
 	}
 	// The agent's PUBLISH state, computed per application.
 	//

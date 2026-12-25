@@ -288,14 +288,18 @@ func (e pgxExecutor) HandingOffFence(
 	ctx context.Context, projectID objectids.ProjectID, conversationUUID objectids.ConversationID, handoffID string, epoch int64,
 ) (bool, error) {
 	var handingOff bool
+	handoff, ok := objectids.Param[objectids.ObjectID](handoffID)
+	if !ok {
+		return false, nil
+	}
 	err := e.queryer.QueryRow(ctx, `
 SELECT c.source = 'local_work' AND EXISTS (
     SELECT 1 FROM elitea_runtime.workspace_handoffs AS h
-    WHERE h.project_id = $2 AND h.conversation_uuid = c.id AND h.handoff_id::text = $3
+    WHERE h.project_id = $2 AND h.conversation_uuid = c.id AND h.handoff_id = $3
       AND h.state = 'HANDING_OFF' AND h.epoch = $4
       AND (h.expires_at IS NULL OR h.expires_at > clock_timestamp()))
 FROM chat_conversations AS c WHERE c.id = $1`,
-		conversationUUID, projectID, handoffID, epoch,
+		conversationUUID, projectID, handoff, epoch,
 	).Scan(&handingOff)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return false, nil

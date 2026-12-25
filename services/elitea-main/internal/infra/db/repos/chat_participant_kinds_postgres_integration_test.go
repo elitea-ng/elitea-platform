@@ -8,9 +8,14 @@ package repos
 
 import (
 	"context"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
+	"errors"
+	"net/http"
 	"slices"
+	"strings"
 	"testing"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/pkg/apierr"
 )
 
 func TestChatParticipantKindsStampedOnInsertAndServedByEveryRead(t *testing.T) {
@@ -114,6 +119,15 @@ SELECT id FROM grp`, author, conversationID, sentTo, replyTo).Scan(&id); err != 
 	if single["author_kind"] != "human" || single["cause"] != "human_message" || single["visibility"] != "all" ||
 		!slices.Equal(single["addressed_to"].([]objectids.ParticipantID), []objectids.ParticipantID{agent}) {
 		t.Fatalf("GetMessageByUUID = %v", single)
+	}
+	// A message is named by its canonical GUID only: upper case, a number and
+	// other text find no message, and none of them is a server error.
+	for _, spelling := range []string{strings.ToUpper(questionUUID), "7", "not-a-guid", questionUUID[:8]} {
+		_, err := repo.GetMessageByUUID(ctx, "00000000-0000-0000-0000-000000000001", spelling)
+		var apiErr *apierr.APIError
+		if !errors.As(err, &apiErr) || apiErr.Status != http.StatusNotFound {
+			t.Fatalf("GetMessageByUUID(%q) = %v, want not found", spelling, err)
+		}
 	}
 	groups, err := repo.ListMessageGroups(ctx, "00000000-0000-0000-0000-000000000001", conversationUUID, 10, "asc")
 	if err != nil || len(groups) != 3 {
