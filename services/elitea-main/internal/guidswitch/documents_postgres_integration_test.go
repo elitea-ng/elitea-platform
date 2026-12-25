@@ -72,7 +72,7 @@ VALUES (1, $1, $2, 'sub_agent', 2, $3::jsonb, $4, $3::jsonb, $5, $6::jsonb, $7::
 	exec(t, pool, insert, 1, 2, string(upper.Canonical()), upper.Digest(), upper.Digest(),
 		`[{"kind": "toolkit", "name": "toolkit:2"}, {"kind": "tool", "name": "7", "toolkit": "toolkit:2"}, {"kind": "toolkit", "name": "toolkit:99"}]`,
 		`{"callee_version_id": 2, "digest": "x", "added": [{"kind": "toolkit", "name": "toolkit:1"}]}`,
-		fmt.Sprintf(`{"1": %q, "77": %q}`, lower.Digest(), lower.Digest()))
+		fmt.Sprintf(`{"1": %q, "7700": %q}`, lower.Digest(), lower.Digest()))
 }
 
 const stale = "00000000000000000000000000000000000000000000000000000000000000aa"
