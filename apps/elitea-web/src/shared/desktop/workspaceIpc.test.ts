@@ -129,11 +129,11 @@ describe('tauriWorkspaceIpc', () => {
   });
 
   it('listens through the event plugin and unlistens with the id it was given', async () => {
-    const callbacks: ((envelope: { event: string; id: number; payload: unknown }) => void)[] = [];
+    const callbacks: ((envelope: { event: string; id: string; payload: unknown }) => void)[] = [];
     const invoke = vi.fn((command: string) => Promise.resolve(command === 'plugin:event|listen' ? 42 : undefined));
     (globalThis as { __TAURI_INTERNALS__?: unknown }).__TAURI_INTERNALS__ = {
       invoke,
-      transformCallback: (callback: (envelope: { event: string; id: number; payload: unknown }) => void) => callbacks.push(callback),
+      transformCallback: (callback: (envelope: { event: string; id: string; payload: unknown }) => void) => callbacks.push(callback),
     };
 
     const ipc = tauriWorkspaceIpc();

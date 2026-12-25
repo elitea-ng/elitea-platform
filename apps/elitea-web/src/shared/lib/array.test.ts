@@ -54,7 +54,7 @@ describe('uniqueArrayByProp', () => {
       // `array[0]` for truthiness, and `false` is falsy, so this legitimate
       // first occurrence (unique `id` — `false.id` is `undefined`) is
       // silently dropped instead of kept.
-      const input = [false, { id: 1 }] as unknown as ReadonlyArray<{ id: number }>;
+      const input = [false, { id: 1 }] as unknown as ReadonlyArray<{ id: string }>;
       const result = uniqueArrayByProp(input, 'id');
       expect(result).not.toContain(false);
       expect(result).toEqual([{ id: 1 }]);
@@ -90,9 +90,9 @@ describe('markAllDuplicatesByMultipleKeys', () => {
 describe('deduplicateVersionByAuthor', () => {
   it('returns unique name|avatar|id author signatures', () => {
     const versions = [
-      { author: { name: 'Alice', avatar: 'a.png', id: 1 } },
-      { author: { name: 'Alice', avatar: 'a.png', id: 1 } },
-      { author: { name: 'Bob', avatar: 'b.png', id: 2 } },
+      { author: { name: 'Alice', avatar: 'a.png', id: '00000001-0000-4000-8001-000000000000' } },
+      { author: { name: 'Alice', avatar: 'a.png', id: '00000001-0000-4000-8001-000000000000' } },
+      { author: { name: 'Bob', avatar: 'b.png', id: '00000002-0000-4000-8001-000000000000' } },
     ];
     expect(deduplicateVersionByAuthor(versions)).toEqual(['Alice|a.png|1', 'Bob|b.png|2']);
   });

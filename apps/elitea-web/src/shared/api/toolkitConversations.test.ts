@@ -64,7 +64,7 @@ describe('loadStoredGroups', () => {
         query = new URL(request.url).searchParams;
         return HttpResponse.json({
           message_groups: [
-            { reply_to_id: 1, meta: { capability: 'ask' }, message_items: [{ item_type: 'text_message', item_details: { content: 'answer' } }] },
+            { reply_to_id: '00000001-0000-4000-8001-000000000000', meta: { capability: 'ask' }, message_items: [{ item_type: 'text_message', item_details: { content: 'answer' } }] },
             { message_items: [{ item_type: 'attachment' }, { item_type: 'text_message', item_details: { content: 'question' } }] },
           ],
         });
