@@ -244,6 +244,8 @@ The run keeps the body of a delivery in its transcript as it arrived, inside a b
 
 A signed delivery that was admitted is remembered for 72 hours, and a copy of it is answered with the first run and starts no second run. The set is kept under the id of the webhook and not under its secret, so a rotation or a regeneration does not empty it: the same signed body is still a repeat after the secret changes.
 
+A webhook that has a grant of "run without asking" keeps these keys for as long as its secret is valid, not for 72 hours. A copy of a signed body that was captured a month ago is still a repeat. When the secret changes, the keys of the old secret are kept until its overlap ends. A regeneration, or a revoke, ends them at once. The webhook keeps this rule after the grant has ended: the secret that was made for the grant still refuses an old body.
+
 ### Run with a sample
 
 `POST inbound_webhooks/{id}:run_with_sample` runs the webhook once with a body you type, so you can try it without the sender. The request has a `body` (what the sender would post) and, for a webhook with an event filter, an `event`. The whole request may hold at most 512 KB.

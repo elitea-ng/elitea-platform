@@ -311,7 +311,16 @@ UPDATE %s.inbound_webhooks
 RETURNING %s`, schema, webhookColumns),
 			id.String(), hash, previousName, before.SecretHash, change.Overlap.Seconds(), change.Resume,
 			newOwnerOrNil(change.NewOwner)))
-		return readErr
+		if readErr != nil {
+			return readErr
+		}
+		// The keys kept for the life of the old secret are forgotten when that
+		// secret stops: at the end of its overlap, or now when it is cut.
+		var overlapEnd *time.Time
+		if change.Overlap > 0 {
+			overlapEnd = updated.PreviousValidUntil
+		}
+		return endDeliveryKeys(ctx, tx, schema, id.String(), overlapEnd)
 	})
 	if err != nil {
 		h.putSecretBack(ctx, before, oldSecret, wrotePrevious)
