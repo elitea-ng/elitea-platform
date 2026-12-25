@@ -29,7 +29,6 @@ yanked = "warn"
 # that outlives its reason is a hole. scripts/ci/cargo-deny.mjs
 # fails once an `expires` date below has passed.
 ignore = [
-  { id = "RUSTSEC-2026-0459", reason = "libsqlite3-sys 0.30.1 (bundled SQLite) via rusqlite 0.32 in elitea-desktop and elitea-local-index. Fix is rusqlite 0.41 with libsqlite3-sys 0.39, which needs sqlx 0.9.1 and a re-vendor of vendor/sqlx-postgres and vendor/sqlx-mysql (31 files differ from 0.9.0); done together with the planned sqlx move; tracked by #2313 (expires 2027-03-15)" },
   { id = "RUSTSEC-2026-0543", reason = "chrono unmaintained notice, no patch; needed by adk-core, sqlx, arrow, delta_kernel and our own crates, so it is in every lock. Goes when adk and sqlx stop using it (adk 3.x still uses it); tracked by #2313 (expires 2027-03-15)" },
   { id = "RUSTSEC-2026-0555", reason = "chrono-tz unmaintained notice, no patch; arrow-array via delta_kernel 0.32 of the delta_lake family (#2262), worker and libs/rust only. Goes when arrow or delta_kernel move off it; tracked by #2313 (expires 2027-03-15)" },
   { id = "RUSTSEC-2026-0542", reason = "humantime unmaintained notice, no patch; object_store 0.14 via delta_kernel of the delta_lake family (#2262), worker and libs/rust only. Goes when object_store drops it; tracked by #2313 (expires 2027-03-15)" },

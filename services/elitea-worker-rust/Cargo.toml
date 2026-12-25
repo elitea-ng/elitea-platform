@@ -152,7 +152,7 @@ serde = { version = "1.0.228", features = ["derive"] }
 sha2 = "=0.11.3"
 serde_json = { version = "=1.0.157", features = ["arbitrary_precision", "raw_value"] }
 serde_yaml_ng = "=0.10.0"
-sqlx = { version = "=0.9.0", default-features = false, features = ["runtime-tokio", "tls-rustls-ring-native-roots", "postgres", "mysql", "chrono", "bigdecimal", "json", "uuid"] }
+sqlx = { version = "=0.9.1", default-features = false, features = ["runtime-tokio", "tls-rustls-ring-native-roots", "postgres", "mysql", "chrono", "bigdecimal", "json", "uuid"] }
 subtle = "=2.6.1"
 tempfile = "=3.27.0"
 thiserror = "=2.0.21"
@@ -242,7 +242,6 @@ zavora-slide-pdf = { path = "../../libs/rust/vendor/zavora-slide-pdf" }
 # takes zip 9 from the registry now, and `calamine` (vendored in libs/rust) is
 # absent from this lock. This crate takes doc-extract without `documents`, so
 # no xberg spreadsheet reader links into this lock.
-# SQLx 0.9.0 guarded dial + TLS hostname separation and environment-free
-# PostgreSQL options (../../libs/rust/vendor/README.md), as in libs/rust.
+# SQLx 0.9.1 PostgreSQL driver with environment-free options
+# (../../libs/rust/vendor/README.md), as in libs/rust.
 sqlx-postgres = { path = "../../libs/rust/vendor/sqlx-postgres" }
-sqlx-mysql = { path = "../../libs/rust/vendor/sqlx-mysql" }
