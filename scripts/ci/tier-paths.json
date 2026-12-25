@@ -24,6 +24,8 @@
         "deploy/argocd/**",
         "deploy/scripts/drain-workers.sh",
         "deploy/tests/**",
+        "scripts/ci/chart-schemas.mjs",
+        "scripts/ci/chart-schemas.test.mjs",
         "scripts/ci/check-chart-deps.mjs",
         "scripts/ci/otel-collector-mtls.mjs",
         "scripts/ci/otel-collector-mtls.test.mjs",
