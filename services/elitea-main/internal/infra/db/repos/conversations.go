@@ -189,7 +189,7 @@ func (r *ConversationsRepo) ListParticipants(ctx context.Context, projectID, con
 		return nil, err
 	}
 	// The auth_core__user join resolves a DISPLAY NAME for user participants.
-	// The REST attach path stores only `entity_meta.id` (the numeric user id
+	// The REST attach path stores only `entity_meta.id` (the user id
 	// the resolver's author join needs), and the participant writer records
 	// its own disclosed gap: "The legacy runtime also resolves a user name ... this
 	// repository does not perform that lookup" (participantDisplayMeta). The

@@ -455,7 +455,7 @@ func (h *RunHandler) Results(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-// callerUserID reads the authenticated principal's numeric user id, or nil.
+// callerUserID reads the authenticated principal's user id, or nil.
 //
 // It is stored on the run because the run's model calls happen minutes after
 // this request is over: the orchestrator has no request context, so an actor it

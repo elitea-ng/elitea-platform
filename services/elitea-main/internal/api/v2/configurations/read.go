@@ -132,7 +132,7 @@ func (h *currentConfigurationReadHandler) list(w http.ResponseWriter, r *http.Re
 		// The viewer, so the project page can withhold another member's
 		// UNSHARED rows (#922). An unauthenticated request never reaches this
 		// handler — Auth runs in front of it — but a principal that carries no
-		// numeric user id (a service token) reads the page unrestricted, which
+		// user id (a service token) reads the page unrestricted, which
 		// is the behaviour every non-browser caller had before.
 		ViewerID: currentConfigurationViewerID(r.Context()),
 	})

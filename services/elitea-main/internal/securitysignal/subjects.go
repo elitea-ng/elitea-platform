@@ -233,8 +233,9 @@ func Delete(ctx context.Context, tx pgx.Tx, userID objectids.UserID) error {
 }
 
 // surrogateForm is the text form of an issued surrogate: a uuid in its
-// canonical lower-case hyphenated form. It refuses a numeric user id and an
-// email by shape; whether the table issued it is checked by Append.
+// canonical lower-case hyphenated form. It refuses an email by shape. A user id
+// has the same shape, so only the check of Append (the table issued the value)
+// tells a surrogate from a user id.
 func surrogateForm(value string) bool {
 	u, err := uuid.Parse(value)
 	return err == nil && u.String() == value

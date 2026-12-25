@@ -117,7 +117,7 @@ func HoldsCentralPermission(ctx context.Context, resolver auth.PermissionResolve
 }
 
 // ResolveCentralPermission answers whether the caller holds any of
-// `permissions` in the administration mode, and the resolved numeric user id
+// `permissions` in the administration mode, and the resolved user id
 // when it does. A native device session holds none at any administration check
 // that stands in for a route gate (ADR-0059 decision 7), and a denied
 // resolution is false, not an error.

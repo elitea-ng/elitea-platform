@@ -22,7 +22,7 @@ import (
 var DefaultProject = objectids.ProjectIDFromTestNumber(1)
 
 // DefaultUserID is the one user that a converted database has (the dev user,
-// number 1). User ids are numbers and stay numbers.
+// with the test GUID of number 1).
 var DefaultUserID = objectids.UserIDFromTestNumber(1)
 
 // ServerURLEnv names the PostgreSQL server of the tests.

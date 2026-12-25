@@ -40,7 +40,7 @@ func writeMarketplaceParamError(w http.ResponseWriter, err error) {
 	writeJSON(w, http.StatusBadRequest, body)
 }
 
-// callerUserID is the caller's numeric user id, or 0 for a principal with none.
+// callerUserID is the caller's user id, or the zero id for a principal with none.
 func callerUserID(ctx context.Context) objectids.UserID {
 	user, ok := auth.UserFromContext(ctx)
 	if !ok {

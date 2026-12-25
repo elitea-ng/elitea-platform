@@ -68,7 +68,7 @@ const (
 // database error text.
 var (
 	ErrRelinkUserNotFound     = errors.New("no account matches the user")
-	ErrRelinkAmbiguousUser    = errors.New("the email matches more than one account; give the numeric user id")
+	ErrRelinkAmbiguousUser    = errors.New("the email matches more than one account; give the user id")
 	ErrRelinkAmbiguousLink    = errors.New("the account has more than one OIDC link; name the one to change with the old subject")
 	ErrRelinkOldLinkNotFound  = errors.New("the account does not hold the named old subject")
 	ErrRelinkSubjectTaken     = errors.New("another account already holds the new subject")

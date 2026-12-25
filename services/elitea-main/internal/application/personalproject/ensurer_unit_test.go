@@ -20,9 +20,9 @@ import (
 // for every account.
 func TestNameMatchesThePersonalProjectTemplateBothResolversUse(t *testing.T) {
 	for userID, want := range map[objectids.UserID]string{
-		objectids.UserIDFromTestNumber(1):       "project_user_00000000-0000-0000-0000-000000000000-0000-0000-0000-000000000001",
-		objectids.UserIDFromTestNumber(9):       "project_user_00000000-0000-0000-0000-000000000000-0000-0000-0000-000000000009",
-		objectids.UserIDFromTestNumber(123_456): "project_user_00000000-0000-0000-0000-000000000000-0000-0000-0000-000000123456",
+		objectids.UserIDFromTestNumber(1):       "project_user_00000000-0000-0000-0000-000000000001",
+		objectids.UserIDFromTestNumber(9):       "project_user_00000000-0000-0000-0000-000000000009",
+		objectids.UserIDFromTestNumber(123_456): "project_user_00000000-0000-0000-0000-000000123456",
 	} {
 		if got := personalproject.Name(userID); got != want {
 			t.Errorf("Name(%s) = %q, want %q", userID, got, want)
