@@ -163,7 +163,7 @@ VALUES (gen_random_uuid(), $1, $2, $3, FALSE, (now() AT TIME ZONE 'UTC') - make_
 	f.text(question, "text_message", spec.question, 0)
 	f.scan(&response, `INSERT INTO p_00000000000040008000000000000001.chat_message_group (uuid, author_participant_id, conversation_id, reply_to_id, is_streaming,
         created_at, answering_version_id, answering_release_id, meta)
-VALUES (gen_random_uuid(), $1, $2, $3, $4, (now() AT TIME ZONE 'UTC') - make_interval(mins => $5), $6::uuid, $7::bigint,
+VALUES (gen_random_uuid(), $1, $2, $3, $4, (now() AT TIME ZONE 'UTC') - make_interval(mins => $5), $6::uuid, $7::uuid,
         jsonb_build_object('is_error', $8::boolean)) RETURNING id`,
 		f.agent, spec.conversation, question, spec.streaming, spec.agoMinutes, versionArg(spec.version), spec.release, spec.isError)
 	if !spec.isError {
@@ -381,7 +381,7 @@ WHERE table_schema = 'p_00000000000040008000000000000001' AND table_name IN ('mo
 // Story 0: the admission records the version that answers the turn.
 func TestAdmissionRecordsTheAnsweringVersion(t *testing.T) {
 	f := newTurnFixture(t)
-	answering := func(response string) (version *objectids.ApplicationVersionID, release *int64) {
+	answering := func(response string) (version *objectids.ApplicationVersionID, release *objectids.ReleaseID) {
 		f.t.Helper()
 		f.scan2(&version, &release, `SELECT answering_version_id, answering_release_id FROM p_00000000000000000000000000000001.chat_message_group WHERE uuid = $1::uuid`, response)
 		return version, release
@@ -427,7 +427,7 @@ func TestAdmissionRecordsTheAnsweringRelease(t *testing.T) {
 		f.exec(`INSERT INTO p_00000000000000000000000000000001.application_versions (id, application_id, name, status, author_id, llm_settings, agent_type, created_at)
 VALUES ($1::uuid, '00000000-0000-0000-0000-000000000001', $2::text, 'published', '00000000-0000-0000-0000-000000000007', '{"model_name":"test"}'::jsonb, 'agent', now() AT TIME ZONE 'UTC')`, objectids.ApplicationVersionIDFromTestNumber(id), fmt.Sprintf("published-%d", id))
 	}
-	pair := func(response string) (version *objectids.ApplicationVersionID, release *int64) {
+	pair := func(response string) (version *objectids.ApplicationVersionID, release *objectids.ReleaseID) {
 		f.t.Helper()
 		f.scan2(&version, &release, `SELECT answering_version_id, answering_release_id FROM p_00000000000000000000000000000001.chat_message_group WHERE uuid = $1::uuid`, response)
 		return version, release
@@ -445,7 +445,7 @@ VALUES ($1::uuid, '00000000-0000-0000-0000-000000000001', $2::text, 'published',
 		}}, ids.response, ids.question, true); err != nil {
 		t.Fatal(err)
 	}
-	if version, release := pair(ids.response); version == nil || *version != objectids.ApplicationVersionIDFromTestNumber(40) || release == nil || *release != 501 {
+	if version, release := pair(ids.response); version == nil || *version != objectids.ApplicationVersionIDFromTestNumber(40) || release == nil || *release != objectids.V4FromTestNumber[objectids.ReleaseID](501) {
 		t.Fatalf("release turn: version %v, release %v", version, release)
 	}
 
@@ -461,7 +461,7 @@ VALUES ($1::uuid, '00000000-0000-0000-0000-000000000001', $2::text, 'published',
 		}}, ids.response, generation, true); err != nil {
 		t.Fatal(err)
 	}
-	if version, release := pair(ids.response); version == nil || *version != objectids.ApplicationVersionIDFromTestNumber(42) || release == nil || *release != 502 {
+	if version, release := pair(ids.response); version == nil || *version != objectids.ApplicationVersionIDFromTestNumber(42) || release == nil || *release != objectids.V4FromTestNumber[objectids.ReleaseID](502) {
 		t.Fatalf("regenerated release turn: version %v, release %v", version, release)
 	}
 }

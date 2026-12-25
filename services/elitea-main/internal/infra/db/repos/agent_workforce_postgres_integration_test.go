@@ -588,8 +588,8 @@ WHERE scope = 'agent' AND project_id = '00000000-0000-4000-8000-000000000001' AN
 	if _, err := store.DecideAppeal(ctx, AppealDecision{ProjectID: wfProject, ProposalID: first.ID, Actor: managerActor(wfManager2), Grant: true}); err != nil {
 		t.Fatal(err)
 	}
-	if agent, _ := store.Agent(ctx, wfProject, wfApp(app)); agent.SuspensionID == nil || agent.SuspensionID != second.SuspensionID {
-		t.Fatalf("a stale appeal resumed the later suspension: %+v (was %d)", agent, second.SuspensionID)
+	if agent, _ := store.Agent(ctx, wfProject, wfApp(app)); agent.SuspensionID == nil || second.SuspensionID == nil || *agent.SuspensionID != *second.SuspensionID {
+		t.Fatalf("a stale appeal resumed the later suspension: %+v (was %v)", agent, second.SuspensionID)
 	}
 }
 

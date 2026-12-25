@@ -570,12 +570,13 @@ WHERE id = $3 AND scope = 'agent' AND project_id = $1 AND scope_key = $2 AND res
 type retireSnapshot struct {
 	PublishedVersions []snapshotVersion     `json:"published_versions"`
 	WithdrawnReleases []objectids.ReleaseID `json:"withdrawn_releases"`
-	HeadReleaseID     objectids.ReleaseID   `json:"head_release_id"`
-	Rosters           []snapshotRoster      `json:"rosters"`
-	Leads             []snapshotLead        `json:"leads"`
-	Schedules         []int64               `json:"schedules"`
-	Triggers          []int64               `json:"triggers"`
-	Teams             []snapshotTeam        `json:"teams"`
+	// HeadReleaseID is empty when the agent had no head release.
+	HeadReleaseID *objectids.ReleaseID `json:"head_release_id"`
+	Rosters       []snapshotRoster     `json:"rosters"`
+	Leads         []snapshotLead       `json:"leads"`
+	Schedules     []int64              `json:"schedules"`
+	Triggers      []int64              `json:"triggers"`
+	Teams         []snapshotTeam       `json:"teams"`
 	// Heartbeat: retirement disabled the agent's heartbeat row (#1618).
 	Heartbeat bool `json:"heartbeat,omitempty"`
 	// PublicTwins: the catalogue entries retirement removed.
@@ -649,9 +650,8 @@ RETURNING old.id, old.status`, schema, schema), []any{agent.ApplicationID}, func
 		versionIDs = append(versionIDs, version.ID)
 	}
 	if err := tx.QueryRow(ctx, `
-SELECT COALESCE((SELECT release_id FROM elitea_lifecycle.application_release_heads
-                 WHERE tenant_project_id = $1 AND application_id = $2),
-                '00000000-0000-0000-0000-000000000000'::uuid)`,
+SELECT (SELECT release_id FROM elitea_lifecycle.application_release_heads
+        WHERE tenant_project_id = $1 AND application_id = $2)`,
 		agent.ProjectID, agent.ApplicationID).Scan(&snap.HeadReleaseID); err != nil {
 		return nil, fmt.Errorf("agent workforce: read the release head: %w", err)
 	}
@@ -1020,14 +1020,14 @@ WHERE tenant_project_id = $1 AND id = ANY($2::uuid[]) AND state = 'withdrawn'`,
 			return nil, fmt.Errorf("agent workforce: restore the releases: %w", err)
 		}
 	}
-	if snap.HeadReleaseID.Valid() {
+	if snap.HeadReleaseID != nil && snap.HeadReleaseID.Valid() {
 		if _, err := tx.Exec(ctx, `
 INSERT INTO elitea_lifecycle.application_release_heads (tenant_project_id, application_id, release_id, pointed_by, cause, reason)
 VALUES ($1, $2, $3, $4, 'rollback', 'Reinstated by the agent workforce.')
 ON CONFLICT (tenant_project_id, application_id)
 DO UPDATE SET release_id = EXCLUDED.release_id, pointed_by = EXCLUDED.pointed_by, pointed_at = clock_timestamp(),
               cause = EXCLUDED.cause, reason = EXCLUDED.reason`,
-			agent.ProjectID, agent.ApplicationID, snap.HeadReleaseID, nullableID(actorID)); err != nil {
+			agent.ProjectID, agent.ApplicationID, *snap.HeadReleaseID, nullableID(actorID)); err != nil {
 			return nil, fmt.Errorf("agent workforce: restore the release head: %w", err)
 		}
 	}

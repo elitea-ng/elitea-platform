@@ -132,7 +132,7 @@ func (f *fakeOrchTx) Query(_ context.Context, sql string, _ ...any) (sqlRows, er
 		for _, g := range f.grants {
 			row := g
 			items = append(items, func(dest ...any) error {
-				*dest[0].(*int64) = row[0].(int64)
+				*dest[0].(*objectids.ObjectID) = row[0].(objectids.ObjectID)
 				*dest[1].(*objectids.ApplicationID) = row[1].(objectids.ApplicationID)
 				*dest[2].(*objectids.ApplicationID) = row[2].(objectids.ApplicationID)
 				*dest[3].(*string) = row[3].(string)
@@ -260,7 +260,7 @@ func TestOrchestratorCapabilitiesRepositoryGovernanceAndErrors(t *testing.T) {
 			budgetDepth:    3,
 			detailsJSON:    `{"tools":[]}`,
 			grants: [][]any{{
-				int64(77), na(1), na(15), "sub_agent", nv(25),
+				objectids.V4FromTestNumber[objectids.ObjectID](77), na(1), na(15), "sub_agent", nv(25),
 				json.RawMessage(`{"toolkits":{}}`), strings.Repeat("a", 64), "approved", true,
 			}},
 		}},

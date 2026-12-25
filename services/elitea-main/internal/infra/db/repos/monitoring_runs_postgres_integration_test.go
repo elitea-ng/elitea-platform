@@ -501,7 +501,7 @@ func TestRunFiguresCarryNoTextAndTheTextIsReadOnlyThroughItsOwnAgent(t *testing.
 	}
 	const text = "masked reading of one turn"
 	// The run was made under consent 3; that is the consent that counts below.
-	f.exec(`UPDATE p_00000000000040008000000000000001.monitoring_runs SET consent_id = 3 WHERE id = $1`, row.ID)
+	f.exec(`UPDATE p_00000000000040008000000000000001.monitoring_runs SET consent_id = $2::uuid WHERE id = $1`, row.ID, objectids.V4FromTestNumber[objectids.ObjectID](3))
 	var turnID int64
 	f.scan(&turnID, `INSERT INTO p_00000000000040008000000000000001.monitoring_turn_results (run_id, conversation_id, conversation_uuid, question_group_uuid,
   response_group_uuid, text_digest, answering_version_id, label, status, score, rationale)

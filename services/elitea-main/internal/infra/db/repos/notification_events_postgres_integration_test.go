@@ -14,7 +14,7 @@ func TestCurrentNotificationEventRepositoryPostgresScopesByUserAndCursor(t *test
 
 	if _, err := pool.Exec(ctx, `
 INSERT INTO centry.notifications (
-    uuid, is_seen, project_id, user_id, meta, event_type, created_at
+    id, is_seen, project_id, user_id, meta, event_type, created_at
 , updated_at) VALUES
     ('00000000-0000-4000-8000-000000000001', FALSE, '00000000-0000-0000-0000-000000000007', '00000000-0000-0000-0000-000000000042',
      '{"message":"first for creator"}', 'index_data_changed', '2026-07-31 10:00:00', now() AT TIME ZONE 'UTC'),
