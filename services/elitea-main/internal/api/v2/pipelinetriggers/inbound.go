@@ -400,7 +400,7 @@ func (h *Handler) serveInbound(w http.ResponseWriter, r *http.Request, call inbo
 	}
 	deliveryKey := signedDeliveryKey(trigger, r.Header, raw)
 	if deliveryKey != "" {
-		state, previous, claimErr := h.claimDelivery(r.Context(), schema, trigger.TokenID, deliveryKey)
+		state, previous, claimErr := h.claimDelivery(r.Context(), schema, trigger.TokenID, deliveryKey, trigger.KeysForSecretLife)
 		switch {
 		case claimErr != nil:
 			// Fail CLOSED. Admitting without the claim is exactly the

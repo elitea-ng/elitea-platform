@@ -207,7 +207,7 @@ func (h *Handler) handleRecheck(
 	// signature and the checks above: an unauthenticated request writes no row.
 	deliveryKey := signedDeliveryKey(trigger, r.Header, raw)
 	if deliveryKey != "" {
-		state, _, claimErr := h.claimDelivery(r.Context(), schema, trigger.TokenID, deliveryKey)
+		state, _, claimErr := h.claimDelivery(r.Context(), schema, trigger.TokenID, deliveryKey, false)
 		switch {
 		case claimErr != nil:
 			h.log().Error("pipelinetriggers: recheck delivery claim failed", "err", claimErr)
