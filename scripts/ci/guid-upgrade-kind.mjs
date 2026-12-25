@@ -513,7 +513,7 @@ async function runKilled(report, collector, values, sigBefore) {
           if (!p || p.metadata.name === last) return null;
           return stepsStarted(parseJsonLog(collector.read(p.metadata.name))).includes(k.at) ? p : null;
         },
-        { timeoutMs: 1_800_000, everyMs: 1_000, what: `the upgrade pod to start the step ${k.at}` },
+        { timeoutMs: 1_800_000, everyMs: 250, what: `the upgrade pod to start the step ${k.at}` },
       );
       await sleep(k.afterMs);
       // A kill of a pod that has already ended tests nothing.
