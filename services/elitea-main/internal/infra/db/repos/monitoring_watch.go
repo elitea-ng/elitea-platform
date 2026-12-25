@@ -78,7 +78,7 @@ func latestConsent(ctx context.Context, q consentQuerier, projectID objectids.Pr
 SELECT id, state, decided_by, decided_at, note
 FROM elitea_lifecycle.monitoring_consents
 WHERE tenant_project_id = $1
-ORDER BY id DESC
+ORDER BY seq DESC
 LIMIT 1`, projectID).Scan(&record.ID, &record.State, &record.DecidedBy, &record.DecidedAt, &note)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return agentmonitoring.ConsentRecord{}, false, nil

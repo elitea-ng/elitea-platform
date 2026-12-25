@@ -91,7 +91,7 @@ SELECT j.resource_project_id, j.actor_id, a.application_id, a.release_id,
            AND (r.application_version_id IS NULL OR b.application_version_id = r.application_version_id)
          WHERE p.execution_id = j.execution_id
            AND p.profile = 'elitea.credential-profile.governed.v1'
-         ORDER BY b.application_version_id DESC
+         ORDER BY b.created_at DESC, b.id
          LIMIT 1)
   FROM elitea_runtime.execution_jobs j
   LEFT JOIN elitea_runtime.agent_execution_jobs a

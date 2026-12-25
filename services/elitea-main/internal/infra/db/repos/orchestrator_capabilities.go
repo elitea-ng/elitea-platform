@@ -627,7 +627,7 @@ FROM %s.delegation_grants
 WHERE project_id = $1
   AND callee_entity_id = $2
   AND state IN ('approved', 'stale')
-ORDER BY id DESC
+ORDER BY seq DESC
 LIMIT 64`, schema), projectID, calleeID)
 	if err != nil {
 		if undefinedTable(err) {
