@@ -122,7 +122,7 @@ func retypeIdentityColumn(ctx context.Context, pool *pgxpool.Pool, table string,
 	// A row of the dump keeps its object: number n becomes the test GUID of n.
 	target, using := "uuid", "('00000000-0000-0000-0000-' || lpad("+column+"::text, 12, '0'))::uuid"
 	if strings.HasSuffix(*current, "[]") {
-		target, using = "uuid[]", "NULL"
+		target, using = "uuid[]", "CASE WHEN cardinality("+column+") = 0 THEN '{}'::uuid[] END"
 	}
 	statements = append(statements,
 		"ALTER TABLE "+table+" ALTER COLUMN "+column+" DROP IDENTITY IF EXISTS",

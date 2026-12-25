@@ -307,8 +307,8 @@ func TestAnErasureUnderAUserHoldIsDeferredUntilTheRelease(t *testing.T) {
 	})
 	var hold int64
 	if err := pool.QueryRow(ctx, `
-INSERT INTO elitea_runtime.legal_holds (scope, user_guid, reason, created_by) VALUES ('user', '00000000-0000-0000-0000-000000000007', 'litigation', 1)
-RETURNING id`).Scan(&hold); err != nil {
+INSERT INTO elitea_runtime.legal_holds (scope, user_guid, reason, created_by) VALUES ('user', $1, 'litigation', 1)
+RETURNING id`, anaGUID).Scan(&hold); err != nil {
 		t.Fatal(err)
 	}
 	erase := func() PersonErasure {
@@ -359,7 +359,7 @@ RETURNING id`).Scan(&hold); err != nil {
 		t.Fatalf("finish while the hold is active erased %d rows", n)
 	}
 	if _, err := pool.Exec(ctx, `
-UPDATE elitea_runtime.legal_holds SET released_at = now(), released_by = '00000000-0000-0000-0000-000000000001' WHERE id = $1`, hold); err != nil {
+UPDATE elitea_runtime.legal_holds SET released_at = now(), released_by = 1 WHERE id = $1`, hold); err != nil {
 		t.Fatal(err)
 	}
 	if n := finish(); n != 1 || emailOf() != nil {
