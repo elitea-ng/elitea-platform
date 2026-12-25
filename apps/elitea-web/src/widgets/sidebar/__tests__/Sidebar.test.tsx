@@ -1,5 +1,5 @@
 import userEvent from '@testing-library/user-event';
-import { screen, within } from '@testing-library/react';
+import { screen } from '@testing-library/react';
 import { http, HttpResponse } from 'msw';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -70,15 +70,14 @@ describe('Sidebar', () => {
   });
 
   it('hides permission-gated entries when their permission is missing (SHELL-010)', async () => {
-    const user = userEvent.setup();
     await renderSidebar(new Set());
     expect(screen.queryByTestId('shell-chats-caption')).not.toBeInTheDocument();
     expect(screen.queryByText('Credentials')).not.toBeInTheDocument();
     expect(screen.queryByText('Agents')).not.toBeInTheDocument();
-    // Ungated entries still render; Skills sits in the Workshop.
+    expect(screen.queryByTestId('shell-elitea-workshop')).not.toBeInTheDocument();
+    expect(screen.queryByText('Skills')).not.toBeInTheDocument();
+    // Ungated entries still render.
     expect(screen.getByText('Applications')).toBeInTheDocument();
-    await user.click(within(screen.getByTestId('shell-elitea-workshop')).getByRole('button'));
-    expect(screen.getByText('Skills')).toBeInTheDocument();
   });
 
   it('renders the project switcher showing the selected project name', async () => {
@@ -171,7 +170,7 @@ describe('Sidebar', () => {
     expect(screen.getByRole('link', { name: 'Agents' })).toHaveAttribute('href', '/agents');
   });
 
-  it('R3: hides "Skills" when the selected project is the public project', async () => {
+  it('shows "Skills" on the public project when models.applications.skills.list is held', async () => {
     // `projects[0]` (id 11) matches `VITE_PUBLIC_PROJECT_ID=11` stubbed above.
     await renderAtPath(
       '/agents',
@@ -182,13 +181,22 @@ describe('Sidebar', () => {
         onSelectProject={vi.fn()}
       />,
     );
-    expect(screen.queryByText('Skills')).not.toBeInTheDocument();
-    // Unrelated siblings stay visible.
+    expect(screen.getByText('Skills')).toBeInTheDocument();
     expect(screen.getByText('Toolkits & Indexes')).toBeInTheDocument();
   });
 
-  it('R3: shows "Skills" when the selected project is not the public project', async () => {
-    await renderSidebar();
-    expect(screen.getByText('Skills')).toBeInTheDocument();
+  it('hides "Skills" on the public project when models.applications.skills.list is missing', async () => {
+    const withoutSkills = new Set([...allPermissions].filter((permission) => permission !== PERMISSIONS.skills.list));
+    await renderAtPath(
+      '/agents',
+      <Sidebar
+        permissions={withoutSkills}
+        projects={projects}
+        selectedProjectId={'00000011-0000-4000-8001-000000000000'}
+        onSelectProject={vi.fn()}
+      />,
+    );
+    expect(screen.queryByText('Skills')).not.toBeInTheDocument();
+    expect(screen.getByText('Toolkits & Indexes')).toBeInTheDocument();
   });
 });

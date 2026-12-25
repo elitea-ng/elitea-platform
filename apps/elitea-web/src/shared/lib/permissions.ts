@@ -73,14 +73,16 @@ export const PERMISSIONS = {
     delete: 'models.applications.application.delete',
   },
   /**
-   * `skills.publish` is the string
-   * `internal/api/router.go` mounts the four project-scoped skill-publishing
-   * routes behind. The other skill verbs the legacy catalogue carries
-   * (`list`/`create`/`update`/`delete`) are not declared here because nothing
-   * in this app gates on them yet, and a constant with no reader is what the
-   * dead-code gate exists to catch.
+   * `skills.list` gates the Workshop Skills nav row (`PERMISSION_GROUPS.skills`),
+   * matching the backend's `GET /elitea_core/skills/prompt_lib/{projectId}` check.
+   * `skills.publish` is the string `internal/api/router.go` mounts the four
+   * project-scoped skill-publishing routes behind. The other skill verbs the
+   * legacy catalogue carries (`create`/`update`/`delete`) are not declared here
+   * because nothing in this app gates on them yet, and a constant with no reader
+   * is what the dead-code gate exists to catch.
    */
   skills: {
+    list: 'models.applications.skills.list',
     publish: 'models.applications.skills.publish',
     /** Binding an icon to a skill version (PUT upload_skill_icon); the publish check needs an icon. */
     updateIcon: 'models.applications.skills.upload_icon.update',
@@ -248,6 +250,7 @@ export const PERMISSION_GROUPS = {
   chat: [PERMISSIONS.chat.folders.get],
   agents: [PERMISSIONS.applications.list, PERMISSIONS.applications.projectList],
   pipelines: [PERMISSIONS.pipelines.list, PERMISSIONS.applications.projectList],
+  skills: [PERMISSIONS.skills.list],
   credentials: [PERMISSIONS.toolkits.list],
   artifacts: [PERMISSIONS.artifacts.view],
   toolkits: [PERMISSIONS.toolkits.list],

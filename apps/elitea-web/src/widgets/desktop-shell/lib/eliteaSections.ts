@@ -24,8 +24,8 @@ export interface EliteaItem {
   create?: { readonly url: string; readonly label: string };
 }
 
-export function eliteaItems(permissions: ReadonlySet<string>, isSelectedProjectPublic: boolean): EliteaItem[] {
-  const nav = visibleNavSections(navSections(), permissions, { isSelectedProjectPublic })
+export function eliteaItems(permissions: ReadonlySet<string>): EliteaItem[] {
+  const nav = visibleNavSections(navSections(), permissions)
     .flatMap((section) => section.items)
     .filter((item): item is typeof item & { value: Exclude<NavItemValue, 'workspaces'> } => item.value !== 'workspaces')
     .map((item) => ({ value: item.value, label: item.label, url: item.url, ...(item.create !== undefined ? { create: item.create } : {}) }));

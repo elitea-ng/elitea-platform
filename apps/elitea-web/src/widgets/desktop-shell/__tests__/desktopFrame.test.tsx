@@ -23,6 +23,7 @@ import { installTestEventSource } from '@/shared/api/sse/testing';
 import { createFakeHandoffIpc, type FakeHandoffIpc } from '@/shared/desktop/handoffIpc.fake';
 import type { Workspace } from '@/shared/desktop/workspaceIpc';
 import { createFakeWorkspaceIpc } from '@/shared/desktop/workspaceIpc.fake';
+import { PERMISSIONS } from '@/shared/lib/permissions';
 import { clearNamespace } from '@/shared/lib/storage';
 
 import { server } from '../../../test/setup';
@@ -228,12 +229,11 @@ describe('DesktopFrame sidebar', () => {
 });
 
 describe('DesktopFrame Workshop group', () => {
-  // Without permissions only Skills is offered of the five (agents, pipelines, toolkits and MCPs are gated).
+  // With only `models.applications.skills.list`, only Skills is offered of the five (agents, pipelines, toolkits and MCPs remain gated).
   it('keeps agents, pipelines and the rest in a group that is closed until opened, and remembers it', async () => {
     const user = userEvent.setup();
-    const { router } = mount();
+    const { router } = mount({ permissions: new Set([PERMISSIONS.skills.list]) });
     const sidebar = await screen.findByTestId('desktop-sidebar');
-    // Skills (the only offered row) is drawn once the server has said the project is not the public one.
     const workshop = await within(sidebar).findByTestId('shell-elitea-workshop');
     expect(within(sidebar).queryByTestId('shell-elitea-skills')).not.toBeInTheDocument();
     expect(within(workshop).getByRole('button', { name: 'Workshop' })).toHaveAttribute('aria-expanded', 'false');
@@ -245,7 +245,7 @@ describe('DesktopFrame Workshop group', () => {
   });
 
   it('opens itself when one of its pages is on screen', async () => {
-    mount({ path: '/skills' });
+    mount({ path: '/skills', permissions: new Set([PERMISSIONS.skills.list]) });
     const sidebar = await screen.findByTestId('desktop-sidebar');
     expect(await within(sidebar).findByTestId('shell-elitea-skills')).toBeInTheDocument();
   });

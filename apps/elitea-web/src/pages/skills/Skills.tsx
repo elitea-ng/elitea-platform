@@ -112,6 +112,7 @@ export function Skills(): ReactNode {
   const routeParams = useParams({ strict: false }) as { readonly tab?: string };
   const search = useSearch({ strict: false }) as { readonly sort_by?: string; readonly sort_order?: string };
   const activeTab = resolveSkillTab(routeParams.tab);
+  const onAllTab = activeTab === 'all';
   const projectId = useSelectedProjectId();
   const chat = useSkillChatActions(projectId);
   const query = useListSearchQuery();
@@ -119,7 +120,8 @@ export function Skills(): ReactNode {
   const [confirmingBulkDelete, setConfirmingBulkDelete] = useState(false);
   const [actionError, setActionError] = useState<string>();
   const [importNotice, setImportNotice] = useState<string>();
-  const skills = useSkills(projectId, query);
+  // Skip the project-scoped skills list while browsing the public catalog so non-members do not trigger a spurious 403.
+  const skills = useSkills(onAllTab ? projectId : undefined, query);
   const mutations = useSkillMutations(projectId);
   const bulk = useSkillBulkActions(projectId);
   const { selectedTags, toggleTag } = useRailTagSelection();
@@ -152,7 +154,6 @@ export function Skills(): ReactNode {
     }
   };
 
-  const onAllTab = activeTab === 'all';
   const createAction = permissions.has(PERMISSIONS.applications.create)
     ? { label: t('pages.skills.create', 'New skill'), testId: 'skills-create', onClick: openCreate }
     : undefined;

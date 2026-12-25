@@ -10143,8 +10143,8 @@
       "id": "SHELL-010",
       "domain": "shell",
       "kind": "shell",
-      "priority": "must",
-      "title": "Sidebar groups are permission-filtered",
+      "priority": "waived",
+      "title": "Sidebar groups are permission-filtered (waived — Skills follows RBAC instead of public-project hide)",
       "source": [
         "apps/elitea-ui/src/[fsd]/widgets/sidebar-root/ui/SidebarBody.jsx:184-203",
         "apps/elitea-ui/src/[fsd]/widgets/sidebar-root/ui/SidebarBody.jsx:95"
@@ -10161,12 +10161,17 @@
         "testId": "shell > sidebar-filtering"
       },
       "unit": "W-shell",
-      "status": "todo",
+      "status": "waived",
       "coverage": {
         "file": "src/widgets/sidebar/index.ts",
         "min": 85
       },
-      "waiver": null
+      "waiver": {
+        "reason": "Intentional divergence on the Skills clause of this acceptance: instead of hiding Skills unconditionally on the Public project, the sidebar gates Skills on `models.applications.skills.list` to match backend RBAC. Kept as a waiver rather than editing immutable acceptance text.",
+        "decidedBy": "PR B — public project participants and skills RBAC alignment (2026-12-25)",
+        "date": "2026-12-25",
+        "replacesBehaviour": "Each nav group displays only items whose permission group is satisfied (`skills` requires `models.applications.skills.list` on both Public and non-Public projects), and empty groups are dropped."
+      }
     },
     {
       "id": "SHELL-011",
