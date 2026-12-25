@@ -37,12 +37,12 @@ describe('findGroup', () => {
 describe('findSelectedItem', () => {
   it('picks the item that actually holds the words, not the first text item', () => {
     const group = { id: '00000901-0000-4000-8001-000000000000', message_items: [textItem('00000001-0000-4000-8001-000000000000', 'before the block'), textItem('00000003-0000-4000-8001-000000000000', 'after the block')] };
-    expect(findSelectedItem(group, 'after', undefined)?.id).toBe(3);
+    expect(findSelectedItem(group, 'after', undefined)?.id).toBe('00000003-0000-4000-8001-000000000000');
   });
 
   it('uses the row id only to break a tie between two items that both hold them', () => {
     const group = { id: '00000901-0000-4000-8001-000000000000', message_items: [textItem('00000001-0000-4000-8001-000000000000', 'the same words'), textItem('00000003-0000-4000-8001-000000000000', 'the same words')] };
-    expect(findSelectedItem(group, 'same words', '00000003-0000-4000-8001-000000000000')?.id).toBe(3);
+    expect(findSelectedItem(group, 'same words', '00000003-0000-4000-8001-000000000000')?.id).toBe('00000003-0000-4000-8001-000000000000');
     // …and an id that no longer names one of them does not veto the match: an
     // earlier create rewrites the very item a transcript row was rendered from.
     expect(findSelectedItem(group, 'same words', '00000099-0000-4000-8001-000000000000')?.id).toBe(1);

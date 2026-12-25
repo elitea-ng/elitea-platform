@@ -75,7 +75,7 @@ beforeEach(() => {
   ];
   server.use(
     http.get('*/projects/project/*', () => HttpResponse.json(projects)),
-    http.get('*/social/author/*', () => HttpResponse.json({ id: '1', name: 'Ana', personal_project_id: '00000005-0000-4000-8001-000000000000' })),
+    http.get('*/social/author/*', () => HttpResponse.json({ id: '00000001-0000-4000-8001-000000000000', name: 'Ana', personal_project_id: '00000005-0000-4000-8001-000000000000' })),
     http.get('*/elitea_core/conversation/prompt_lib/:projectId/:id', ({ params }) => {
       detailReads.push(`${String(params['projectId'])}/${String(params['id'])}`);
       const row = CHATS.find((chat) => chat.project === params['projectId'] && (chat.uuid === String(params['id']).toLowerCase() || String(chat.id) === params['id']));
@@ -102,7 +102,7 @@ function open(path: string, selected = P5) {
     history,
     context: {
       auth: {
-        getUser: () => ({ id: '1', personal_project_id: '00000005-0000-4000-8001-000000000000', permissions: ['models.chat.folders.get'], permissionsProjectId: selected }),
+        getUser: () => ({ id: '00000001-0000-4000-8001-000000000000', personal_project_id: '00000005-0000-4000-8001-000000000000', permissions: ['models.chat.folders.get'], permissionsProjectId: selected }),
         getSelectedProjectId: () => readPersistedProject()?.id,
       },
     } satisfies RouterContext,
@@ -215,8 +215,8 @@ describe('what is not an address', () => {
     // `/${P3}/chat/7abc` is `/3/…` of any page: the project is selected, and this address is what is left.
     ['a chat that only starts with a number', '/chat/7abc'],
     ['a part of a GUID', '/chat/3f2a6c1e'],
-    ['an old number of a chat', '/chat/00000007-0000-4000-8001-000000000000'],
-    ['an old number of a project and a chat', '/3/chat/00000007-0000-4000-8001-000000000000'],
+    ['an old number of a chat', '/chat/7'],
+    ['an old number of a project and a chat', '/3/chat/7'],
   ])('%s is not found', async (_what, path) => {
     open(path, P3);
     expect(await screen.findByTestId('not-found-page', {}, { timeout: 5000 })).toBeVisible();

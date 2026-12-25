@@ -39,8 +39,8 @@ const EVENTS_URL = '/api/v2/executions/00000002-0000-4000-8001-000000000000/exec
 const RESPONSE_ID = '00000000-0000-4000-8000-0000000016a0';
 const GENERATION = '00000000-0000-4000-8000-0000000016b0';
 
-const USER = { id: '900', entity_name: 'user', entity_meta: { id: '00000006-0000-4000-8001-000000000000' }, meta: { user_name: 'Reader' } };
-const AGENT_A = { id: '901', entity_name: 'application', entity_meta: { id: '00000143-0000-4000-8001-000000000000', project_id: '00000002-0000-4000-8001-000000000000', name: 'Agent A' }, entity_settings: { version_id: '00000164-0000-4000-8001-000000000000' } };
+const USER = { id: '00000900-0000-4000-8001-000000000000', entity_name: 'user', entity_meta: { id: '00000006-0000-4000-8001-000000000000' }, meta: { user_name: 'Reader' } };
+const AGENT_A = { id: '00000901-0000-4000-8001-000000000000', entity_name: 'application', entity_meta: { id: '00000143-0000-4000-8001-000000000000', project_id: '00000002-0000-4000-8001-000000000000', name: 'Agent A' }, entity_settings: { version_id: '00000164-0000-4000-8001-000000000000' } };
 const AGENT_B = { id: '00000902-0000-4000-8001-000000000000', entity_name: 'application', entity_meta: { id: '00000144-0000-4000-8001-000000000000', project_id: '00000002-0000-4000-8001-000000000000', name: 'Agent B' }, entity_settings: { version_id: '00000165-0000-4000-8001-000000000000' } };
 
 /** A asked first, then B: the history last addressed B. */
@@ -49,10 +49,10 @@ function group(id: string, fields: Partial<MessageGroupWire> & { readonly conten
     message_items: [{ id, item_details: { content: fields.content } }], ...fields };
 }
 const HISTORY = [
-  group('00000001-0000-4000-8001-000000000000', { role: 'user', author_participant_id: '900', sent_to_id: '901', content: 'hi A' }),
-  group('00000002-0000-4000-8001-000000000000', { role: 'assistant', author_participant_id: '901', reply_to_id: '900', content: 'A here' }),
-  group('00000003-0000-4000-8001-000000000000', { role: 'user', author_participant_id: '900', sent_to_id: '00000902-0000-4000-8001-000000000000', content: 'hi B' }),
-  group('00000004-0000-4000-8001-000000000000', { role: 'assistant', author_participant_id: '00000902-0000-4000-8001-000000000000', reply_to_id: '900', content: 'B here' }),
+  group('00000001-0000-4000-8001-000000000000', { role: 'user', author_participant_id: '00000900-0000-4000-8001-000000000000', sent_to_id: '00000901-0000-4000-8001-000000000000', content: 'hi A' }),
+  group('00000002-0000-4000-8001-000000000000', { role: 'assistant', author_participant_id: '00000901-0000-4000-8001-000000000000', reply_to_id: '00000900-0000-4000-8001-000000000000', content: 'A here' }),
+  group('00000003-0000-4000-8001-000000000000', { role: 'user', author_participant_id: '00000900-0000-4000-8001-000000000000', sent_to_id: '00000902-0000-4000-8001-000000000000', content: 'hi B' }),
+  group('00000004-0000-4000-8001-000000000000', { role: 'assistant', author_participant_id: '00000902-0000-4000-8001-000000000000', reply_to_id: '00000900-0000-4000-8001-000000000000', content: 'B here' }),
 ];
 const CONVERSATION = { id: '00001625-0000-4000-8001-000000000000', uuid: UUID, name: 'Two agents', participants: [USER, AGENT_A, AGENT_B], message_groups: HISTORY };
 

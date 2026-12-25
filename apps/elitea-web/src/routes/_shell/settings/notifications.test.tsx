@@ -153,7 +153,7 @@ describe('finding 2 — pagination, page size, sort and search are all reachable
     await user.click(await screen.findByRole('option', { name: '10' }));
     await waitFor(() => {
       const last = new URL(capturedUrls.at(-1)!);
-      expect(last.searchParams.get('limit')).toBe('00000010-0000-4000-8001-000000000000');
+      expect(last.searchParams.get('limit')).toBe('10');
       expect(last.searchParams.get('offset')).toBe('0');
     });
 
@@ -453,7 +453,7 @@ describe('E5.8 follow-up — ?notification=<id> highlights the pushed row', () =
 
   it('marks the row that is on the loaded page', async () => {
     serveRows();
-    mountAt(authWith('personal-1', 'other'), '?notification=10');
+    mountAt(authWith('personal-1', 'other'), '?notification=00000010-0000-4000-8001-000000000000');
 
     const rows = await screen.findAllByTestId('notifications-table-row');
     expect(rows[1]).toHaveAttribute('data-highlighted', 'true');
