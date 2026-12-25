@@ -1,0 +1,14 @@
+./internal/guidswitch
+./internal/infra/db
+./internal/infra/db/chatactivity
+./internal/infra/db/dbtest
+./internal/infra/db/migrate
+./internal/infra/db/migrations
+./internal/infra/db/projectaccess
+./internal/infra/db/provisionalgrants
+./internal/infra/db/sqlsweep
+./internal/infra/db/tenantschema
+./internal/upgrade
+./internal/upgrade/stored
+./internal/upgradesettings
+./migrations
