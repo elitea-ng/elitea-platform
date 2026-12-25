@@ -17,6 +17,7 @@ import (
 	"context"
 	"fmt"
 	"os"
+	"strings"
 	"testing"
 	"time"
 
@@ -469,6 +470,14 @@ func TestAMemberIsResolvedByIdExternalIdOrAddressAndRefusedOtherwise(t *testing.
 
 	_, err = store.ResolveMember(ctx, "nobody@corp.com")
 	require.ErrorAs(t, err, &UnknownMemberError{})
+
+	// An id is read as a canonical GUID: the same GUID in upper case, a number
+	// and text that is not a GUID name no account by id (and are no address or
+	// external id here), so each is an unknown member and none is a server error.
+	for _, value := range []string{strings.ToUpper(fmt.Sprint(alice)), "7", "not-a-guid"} {
+		_, err = store.ResolveMember(ctx, value)
+		require.ErrorAs(t, err, &UnknownMemberError{}, "value %q", value)
+	}
 
 	// N3: a platform principal resolves WITH a refusal (by address or by id),
 	// so a grant can refuse it and a removal can still name it.

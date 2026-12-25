@@ -518,7 +518,7 @@ func readTokenAdminAccess(ctx context.Context, q interface {
 	rows, err := q.Query(ctx, `
 SELECT token.id, token.admin_access, token.admin_scopes
 FROM public.auth_core__token AS token
-WHERE token.id::text = ANY($1::text[])`, tokenIDTexts(ids))
+WHERE token.id = ANY($1::uuid[])`, ids)
 	if err != nil {
 		return nil, fmt.Errorf("read token administration access: %w", err)
 	}
@@ -635,13 +635,4 @@ func WithAccessAuditAppender(appender securityaudit.Appender) Option {
 			handler.accessAudit = appender
 		}
 	}
-}
-
-// tokenIDTexts is the canonical text of each token id, for a text[] argument.
-func tokenIDTexts(ids []objectids.TokenID) []string {
-	out := make([]string, len(ids))
-	for i, id := range ids {
-		out[i] = id.String()
-	}
-	return out
 }

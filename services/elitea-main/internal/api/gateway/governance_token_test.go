@@ -54,11 +54,11 @@ func TestAScopedTokenIsRefusedTheGuardrailOutcomeOnly(t *testing.T) {
 	}{
 		{"create a guardrail", http.MethodPost, "/governance", tokenGuardrailBody, "", true},
 		{"create a throttle rule", http.MethodPost, "/governance", tokenThrottleBody, "", false},
-		{"turn a throttle rule into a guardrail", http.MethodPut, "/governance/id1", tokenGuardrailBody, "rate_limit", true},
-		{"turn a guardrail into a throttle rule", http.MethodPut, "/governance/id1", tokenThrottleBody, guardrailType, true},
-		{"edit a throttle rule", http.MethodPut, "/governance/id1", tokenThrottleBody, "rate_limit", false},
-		{"delete a guardrail", http.MethodDelete, "/governance/id1", "", guardrailType, true},
-		{"delete a throttle rule", http.MethodDelete, "/governance/id1", "", "rate_limit", false},
+		{"turn a throttle rule into a guardrail", http.MethodPut, "/governance/5d0f2a3e-9c41-4b7a-8e65-1f2b3c4d5e6f", tokenGuardrailBody, "rate_limit", true},
+		{"turn a guardrail into a throttle rule", http.MethodPut, "/governance/5d0f2a3e-9c41-4b7a-8e65-1f2b3c4d5e6f", tokenThrottleBody, guardrailType, true},
+		{"edit a throttle rule", http.MethodPut, "/governance/5d0f2a3e-9c41-4b7a-8e65-1f2b3c4d5e6f", tokenThrottleBody, "rate_limit", false},
+		{"delete a guardrail", http.MethodDelete, "/governance/5d0f2a3e-9c41-4b7a-8e65-1f2b3c4d5e6f", "", guardrailType, true},
+		{"delete a throttle rule", http.MethodDelete, "/governance/5d0f2a3e-9c41-4b7a-8e65-1f2b3c4d5e6f", "", "rate_limit", false},
 	} {
 		q := &storedKindQuerier{storedType: tc.stored}
 		rr := doTokenJSON(NewGovernanceHandler(q), tc.method, tc.target, tc.body)
@@ -93,7 +93,7 @@ func (q *raceQuerier) Exec(ctx context.Context, sql string, args ...any) (pgconn
 // not a missing permission (review of #2997).
 func TestATokenMissOnARowThatChangedIsAConflict(t *testing.T) {
 	q := &raceQuerier{storedKindQuerier{storedType: guardrailType}}
-	rr := doTokenJSON(NewGovernanceHandler(q), http.MethodDelete, "/governance/id1", "")
+	rr := doTokenJSON(NewGovernanceHandler(q), http.MethodDelete, "/governance/5d0f2a3e-9c41-4b7a-8e65-1f2b3c4d5e6f", "")
 	if rr.Code != http.StatusConflict || q.wrote {
 		t.Fatalf("delete = %d %s (wrote %v), want 409 and no write", rr.Code, rr.Body, q.wrote)
 	}
@@ -104,7 +104,7 @@ func TestASessionWritesAGuardrail(t *testing.T) {
 	gates := openGovernanceGates
 	gates.Holds = holdsOnly(adminaccess.LLMGuardrailsManage, adminaccess.LLMPolicyManage)
 	q := &storedKindQuerier{storedType: guardrailType}
-	if got := doJSONWith(NewGovernanceHandler(q), gates, http.MethodDelete, "/governance/id1", "").Code; got != http.StatusNoContent || !q.wrote {
+	if got := doJSONWith(NewGovernanceHandler(q), gates, http.MethodDelete, "/governance/5d0f2a3e-9c41-4b7a-8e65-1f2b3c4d5e6f", "").Code; got != http.StatusNoContent || !q.wrote {
 		t.Errorf("session delete of a guardrail = %d (wrote %v), want 204", got, q.wrote)
 	}
 }

@@ -396,11 +396,6 @@ func guidFrom[T ~[16]byte](value any) (T, bool) {
 	return objectids.Param[T](text)
 }
 
-func validUUID(text string) bool {
-	_, err := uuid.Parse(text)
-	return err == nil
-}
-
 // PreserveForkedFrom keeps the stored `meta.forked_from` through a meta
 // write: the client PUTs the whole document, and the key is the server's.
 func PreserveForkedFrom(current Conversation, update *Conversation) {

@@ -454,7 +454,7 @@ func loadConversationChanges(ctx context.Context, pool *pgxpool.Pool, q conversa
 		  AND (
 		      (t.kind = 'conversation' AND (
 		           t.is_private IS DISTINCT FROM true
-		           OR t.author_id::text = $1::text
+		           OR t.author_id = $1::text::uuid
 		           OR $%[5]d::boolean
 		           OR EXISTS (SELECT 1 FROM %[1]s.chat_sync_tombstones a
 		                      WHERE a.entity_id = t.entity_id

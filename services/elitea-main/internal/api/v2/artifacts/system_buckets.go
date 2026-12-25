@@ -363,23 +363,7 @@ func (h *Handler) attachmentBucketName(ctx context.Context, projectID objectids.
 	return storage.DefaultAttachmentBucket, nil
 }
 
-// canonicalUUID accepts only a lowercase canonical UUID: it becomes an
-// authorization prefix, so it must not be empty or a bare number.
 func canonicalUUID(value string) bool {
-	if len(value) != 36 {
-		return false
-	}
-	for index := range len(value) {
-		character := value[index]
-		if index == 8 || index == 13 || index == 18 || index == 23 {
-			if character != '-' {
-				return false
-			}
-			continue
-		}
-		if (character < '0' || character > '9') && (character < 'a' || character > 'f') {
-			return false
-		}
-	}
-	return true
+	_, ok := objectids.Param[objectids.ConversationID](value)
+	return ok
 }

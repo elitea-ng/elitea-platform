@@ -228,7 +228,7 @@ const SinkChangeIdentityIdentified = "identity_mode_identified"
 const sinkRecordSQL = `
 SELECT id::text, name, origin, coalesce(project_id, '00000000-0000-0000-0000-000000000000'::uuid), identity_mode, COALESCE(pseudonym_key_id, '')
   FROM elitea_runtime.audit_export_sinks
- WHERE id::text = $1
+ WHERE id = $1
    FOR UPDATE`
 
 // Identity reads a sink's identity mode and key id.
@@ -244,7 +244,7 @@ func (s *IdentityService) Identity(ctx context.Context, sinkID string) (SinkReco
 
 func readSinkRecord(ctx context.Context, tx pgx.Tx, sinkID string) (SinkRecord, error) {
 	var r SinkRecord
-	err := tx.QueryRow(ctx, sinkRecordSQL, sinkID).Scan(&r.ID, &r.Name, &r.Origin, &r.ProjectID, &r.Mode, &r.KeyID)
+	err := tx.QueryRow(ctx, sinkRecordSQL, sinkRowID(sinkID)).Scan(&r.ID, &r.Name, &r.Origin, &r.ProjectID, &r.Mode, &r.KeyID)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return SinkRecord{}, ErrSinkNotFound
 	}
@@ -317,7 +317,7 @@ func (s *IdentityService) setModeTx(ctx context.Context, tx pgx.Tx, appender aud
 	if _, err := tx.Exec(ctx, `
 UPDATE elitea_runtime.audit_export_sinks
    SET identity_mode = $2, updated_at = clock_timestamp()
- WHERE id::text = $1`, record.ID, mode); err != nil {
+ WHERE id = $1::uuid`, record.ID, mode); err != nil {
 		return "", fmt.Errorf("set the identity mode: %w", err)
 	}
 	event := sinkIdentityEvent(ActionSinkIdentityModeChanged, record, actor, reason,
@@ -417,7 +417,7 @@ func (s *IdentityService) RotatePseudonymKey(ctx context.Context, sinkID string,
 		if _, err := tx.Exec(ctx, `
 UPDATE elitea_runtime.audit_export_sinks
    SET pseudonym_key_id = $2, updated_at = clock_timestamp()
- WHERE id::text = $1`, record.ID, next); err != nil {
+ WHERE id = $1::uuid`, record.ID, next); err != nil {
 			return fmt.Errorf("pin the pseudonym key: %w", err)
 		}
 		reasons := []string{"key:" + next}

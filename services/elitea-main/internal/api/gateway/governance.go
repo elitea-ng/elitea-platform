@@ -210,8 +210,15 @@ func refuseTokenForType(w http.ResponseWriter, r *http.Request, pattern, rowType
 // read (it was a guardrail then): that is a 409 to retry, not a missing
 // permission.
 func (h *GovernanceHandler) refuseMissedWrite(ctx context.Context, w http.ResponseWriter, r *http.Request, id string) {
+	// The id is compared as a uuid, the same as the write compares it, so every
+	// spelling of an id is found here too. An id that is no uuid names no row.
+	parsed, err := uuid.Parse(id)
+	if err != nil {
+		writeError(w, http.StatusNotFound, "governance entry not found")
+		return
+	}
 	var stored string
-	err := h.db.QueryRow(ctx, `SELECT type FROM gateway.governance_config WHERE id::text = $1`, id).Scan(&stored)
+	err = h.db.QueryRow(ctx, `SELECT type FROM gateway.governance_config WHERE id = $1`, parsed).Scan(&stored)
 	writer := h.writer(r)
 	switch {
 	case err == nil && stored == guardrailType && writer.tokenNoGuardrail:
