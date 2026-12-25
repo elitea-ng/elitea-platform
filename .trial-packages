@@ -1,0 +1,10 @@
+./internal/api
+./internal/api/middleware
+./internal/api/adminsurface
+./internal/api/v2/folders
+./internal/api/v2/conversationskills
+./internal/api/v2/security
+./internal/api/v2/runevidence
+./tests/integration
+./internal/audit
+./migrations
