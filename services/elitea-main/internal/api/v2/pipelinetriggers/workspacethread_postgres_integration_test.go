@@ -782,7 +782,7 @@ func TestAGovernedThreadVersionSkipIsAudited(t *testing.T) {
 func TestAThreadOccurrenceWithNoIdentityIsRefused(t *testing.T) {
 	g, threads, versionID := newGovernedThreadHarness(t)
 	if _, err := g.pool.Exec(context.Background(), fmt.Sprintf(
-		`UPDATE %s.pipeline_schedules SET author_id = NULL WHERE version_id = $1`, homeSchema), versionID); err != nil {
+		`UPDATE %s.pipeline_schedules SET author_id = '00000000-0000-0000-0000-000000000000' WHERE version_id = $1`, homeSchema), versionID); err != nil {
 		t.Fatal(err)
 	}
 	result, err := g.handler.RunDueSchedules(context.Background(), governedNow())

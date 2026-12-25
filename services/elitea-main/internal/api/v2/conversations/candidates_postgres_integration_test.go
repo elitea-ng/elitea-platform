@@ -86,6 +86,10 @@ func candidateIDs(page candidatesPage) []objectids.UserID {
 	return ids
 }
 
+// everyone is the list of all candidates: Anna, Bob, then zed@example.com, after
+// the caller.
+var everyone = fmt.Sprint([]objectids.UserID{objectids.UserIDFromTestNumber(7), objectids.UserIDFromTestNumber(9), objectids.UserIDFromTestNumber(8), objectids.UserIDFromTestNumber(12)})
+
 func TestParticipantCandidatesOfferProjectMembersOnly(t *testing.T) {
 	_, router, conversationID := candidatesFixture(t)
 
@@ -93,8 +97,8 @@ func TestParticipantCandidatesOfferProjectMembersOnly(t *testing.T) {
 	// Ordered by lower(name), the e-mail standing in for an empty name: Alice,
 	// Anna, Bob, then zed@example.com. The system account (10), the suspended
 	// member (11) and the other project's user (13) are not offered.
-	if got := fmt.Sprint(candidateIDs(page)); got != "[7 9 8 12]" {
-		t.Fatalf("candidates = %s, want [7 9 8 12]", got)
+	if got := fmt.Sprint(candidateIDs(page)); got != everyone {
+		t.Fatalf("candidates = %s, want %s", got, everyone)
 	}
 	if page.HasMore || page.NextCursor != nil {
 		t.Fatalf("a single page reports has_more=%v next_cursor=%v", page.HasMore, page.NextCursor)
@@ -120,10 +124,10 @@ func TestParticipantCandidatesFilterByNameOrEmail(t *testing.T) {
 	_, router, conversationID := candidatesFixture(t)
 
 	cases := map[string]string{
-		"AN":          "[9]", // name substring, case-insensitive: Anna (Anne is suspended)
-		"example.com": "[7 9 8 12]",
-		"zed@":        "[12]", // e-mail substring
-		"%":           "[]",   // a LIKE wildcard is matched literally
+		"AN":          fmt.Sprint([]objectids.UserID{objectids.UserIDFromTestNumber(9)}), // name substring, case-insensitive: Anna (Anne is suspended)
+		"example.com": everyone,
+		"zed@":        fmt.Sprint([]objectids.UserID{objectids.UserIDFromTestNumber(12)}), // e-mail substring
+		"%":           "[]",                                                               // a LIKE wildcard is matched literally
 		"_":           "[]",
 	}
 	for q, want := range cases {
@@ -160,8 +164,8 @@ func TestParticipantCandidatesPageStably(t *testing.T) {
 		}
 		cursor = *page.NextCursor
 	}
-	if got := fmt.Sprint(seen); got != "[7 9 8 12]" {
-		t.Fatalf("paging one at a time saw %s, want [7 9 8 12] with no repeat or gap", got)
+	if got := fmt.Sprint(seen); got != everyone {
+		t.Fatalf("paging one at a time saw %s, want %s with no repeat or gap", got, everyone)
 	}
 }
 
