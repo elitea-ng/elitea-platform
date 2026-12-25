@@ -278,147 +278,72 @@ fn oracle() -> Arc<dyn Introspector> {
     oracle_with_clock(Arc::new(unix_now))
 }
 
+/// The grants of the tokens that are not a person's: the index, wiki, inventory
+/// and agent memory tokens of both projects.
+fn service_grants(now: i64) -> Vec<(&'static str, TokenGrant)> {
+    let later = now + 3600;
+    vec![
+        (TOKEN_A, grant(PROJECT_A, later)),
+        (TOKEN_B, grant(PROJECT_B, later)),
+        (TOKEN_EXPIRED, grant(PROJECT_A, now - 1)),
+        (TOKEN_SHORT, grant(PROJECT_A, now + 3)),
+        (TOKEN_A_WIKI, wiki_grant(PROJECT_A, later)),
+        (TOKEN_A_INV, inventory_grant(PROJECT_A, later)),
+        (TOKEN_B_INV, inventory_grant(PROJECT_B, later)),
+        (TOKEN_A_AGENT, agent_memory_grant(PROJECT_A, later)),
+        (TOKEN_B_AGENT, agent_memory_grant(PROJECT_B, later)),
+        (
+            TOKEN_COUNTED_INGEST,
+            TokenGrant {
+                conversation_unbound: true,
+                ..grant(PROJECT_A, later)
+            },
+        ),
+    ]
+}
+
+/// The grants of the tokens that may use memory: who each one is, and whether
+/// its run may read personal memory.
+fn memory_grants(now: i64) -> Vec<(&'static str, TokenGrant)> {
+    let later = now + 3600;
+    let person = |project: i64, user: i64, personal: bool| {
+        memory_grant(project, &format!("user:{}", guid(user)), personal, later)
+    };
+    vec![
+        (TOKEN_ALICE, person(PROJECT_A, 11, true)),
+        (TOKEN_ALICE_RUN2, person(PROJECT_A, 11, true)),
+        (TOKEN_ALICE_SHARED, person(PROJECT_A, 11, false)),
+        (TOKEN_ALICE_IN_B, person(PROJECT_B, 11, true)),
+        (TOKEN_BOB, person(PROJECT_A, 12, true)),
+        (TOKEN_BOB_RUN2, person(PROJECT_A, 12, true)),
+        (TOKEN_COUNTED, person(PROJECT_A, 13, true)),
+        (TOKEN_RUN_ONE, person(PROJECT_A, 14, true)),
+        (TOKEN_RUN_TWO, person(PROJECT_A, 14, true)),
+        (TOKEN_TURN_TWO, person(PROJECT_A, 14, true)),
+        (
+            TOKEN_OTHER_TOOLKIT_ONLY,
+            TokenGrant {
+                memory_toolkit_ids: vec![ToolkitId::from_uuid(guid_uuid(TOOLKIT_OTHER))],
+                ..person(PROJECT_A, 15, true)
+            },
+        ),
+        (
+            TOKEN_NO_USER,
+            memory_grant(PROJECT_A, "service:scheduler", true, later),
+        ),
+    ]
+}
+
 /// The oracle behind a claim cache read with `clock`: a test that counts
 /// introspections freezes it, so the 5-second claim lifetime cannot lapse
 /// mid-test on a slow machine.
 fn oracle_with_clock(clock: Arc<dyn Fn() -> i64 + Send + Sync>) -> Arc<dyn Introspector> {
     let now = unix_now();
-    let grants = HashMap::from([
-        (TOKEN_A.to_owned(), grant(PROJECT_A, now + 3600)),
-        (TOKEN_B.to_owned(), grant(PROJECT_B, now + 3600)),
-        (TOKEN_EXPIRED.to_owned(), grant(PROJECT_A, now - 1)),
-        (TOKEN_SHORT.to_owned(), grant(PROJECT_A, now + 3)),
-        (TOKEN_A_WIKI.to_owned(), wiki_grant(PROJECT_A, now + 3600)),
-        (
-            TOKEN_A_INV.to_owned(),
-            inventory_grant(PROJECT_A, now + 3600),
-        ),
-        (
-            TOKEN_B_INV.to_owned(),
-            inventory_grant(PROJECT_B, now + 3600),
-        ),
-        (
-            TOKEN_A_AGENT.to_owned(),
-            agent_memory_grant(PROJECT_A, now + 3600),
-        ),
-        (
-            TOKEN_B_AGENT.to_owned(),
-            agent_memory_grant(PROJECT_B, now + 3600),
-        ),
-        (
-            TOKEN_ALICE.to_owned(),
-            memory_grant(
-                PROJECT_A,
-                "user:00000000-0000-0000-0000-000000000011",
-                true,
-                now + 3600,
-            ),
-        ),
-        (
-            TOKEN_BOB.to_owned(),
-            memory_grant(
-                PROJECT_A,
-                "user:00000000-0000-0000-0000-000000000012",
-                true,
-                now + 3600,
-            ),
-        ),
-        (
-            TOKEN_BOB_RUN2.to_owned(),
-            memory_grant(
-                PROJECT_A,
-                "user:00000000-0000-0000-0000-000000000012",
-                true,
-                now + 3600,
-            ),
-        ),
-        (
-            TOKEN_ALICE_RUN2.to_owned(),
-            memory_grant(
-                PROJECT_A,
-                "user:00000000-0000-0000-0000-000000000011",
-                true,
-                now + 3600,
-            ),
-        ),
-        (
-            TOKEN_ALICE_SHARED.to_owned(),
-            memory_grant(
-                PROJECT_A,
-                "user:00000000-0000-0000-0000-000000000011",
-                false,
-                now + 3600,
-            ),
-        ),
-        (
-            TOKEN_NO_USER.to_owned(),
-            memory_grant(PROJECT_A, "service:scheduler", true, now + 3600),
-        ),
-        (
-            TOKEN_ALICE_IN_B.to_owned(),
-            memory_grant(
-                PROJECT_B,
-                "user:00000000-0000-0000-0000-000000000011",
-                true,
-                now + 3600,
-            ),
-        ),
-        (
-            TOKEN_COUNTED.to_owned(),
-            memory_grant(
-                PROJECT_A,
-                "user:00000000-0000-0000-0000-000000000013",
-                true,
-                now + 3600,
-            ),
-        ),
-        (
-            TOKEN_COUNTED_INGEST.to_owned(),
-            TokenGrant {
-                conversation_unbound: true,
-                ..grant(PROJECT_A, now + 3600)
-            },
-        ),
-        (
-            TOKEN_RUN_ONE.to_owned(),
-            memory_grant(
-                PROJECT_A,
-                "user:00000000-0000-0000-0000-000000000014",
-                true,
-                now + 3600,
-            ),
-        ),
-        (
-            TOKEN_RUN_TWO.to_owned(),
-            memory_grant(
-                PROJECT_A,
-                "user:00000000-0000-0000-0000-000000000014",
-                true,
-                now + 3600,
-            ),
-        ),
-        (
-            TOKEN_TURN_TWO.to_owned(),
-            memory_grant(
-                PROJECT_A,
-                "user:00000000-0000-0000-0000-000000000014",
-                true,
-                now + 3600,
-            ),
-        ),
-        (
-            TOKEN_OTHER_TOOLKIT_ONLY.to_owned(),
-            TokenGrant {
-                memory_toolkit_ids: vec![ToolkitId::from_uuid(guid_uuid(TOOLKIT_OTHER))],
-                ..memory_grant(
-                    PROJECT_A,
-                    "user:00000000-0000-0000-0000-000000000015",
-                    true,
-                    now + 3600,
-                )
-            },
-        ),
-    ]);
+    let grants = service_grants(now)
+        .into_iter()
+        .chain(memory_grants(now))
+        .map(|(token, grant)| (token.to_owned(), grant))
+        .collect::<HashMap<_, _>>();
     let tokens = Tokens {
         grants,
         read_personal: std::sync::Mutex::new(std::collections::HashSet::new()),
