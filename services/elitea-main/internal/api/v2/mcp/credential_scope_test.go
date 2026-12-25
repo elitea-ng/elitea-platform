@@ -39,7 +39,7 @@ func callAs(t *testing.T, user *auth.User, body string) *httptest.ResponseRecord
 }
 
 func codingUser(scopes ...string) *auth.User {
-	return &auth.User{ID: "9", UserID: "9", CredentialKind: auth.CredentialKindMCP, NativeClientID: "coding.client", CredentialScopes: scopes}
+	return &auth.User{ID: "00000000-0000-0000-0000-000000000009", UserID: "00000000-0000-0000-0000-000000000009", CredentialKind: auth.CredentialKindMCP, NativeClientID: "coding.client", CredentialScopes: scopes}
 }
 
 const listBody = `{"jsonrpc":"2.0","id":1,"method":"tools/list"}`
@@ -58,7 +58,7 @@ func TestTheListingIsCutToTheScopesOfAnMCPSession(t *testing.T) {
 		user *auth.User
 		want []string
 	}{
-		"a personal access token sees everything": {user: &auth.User{ID: "9", UserID: "9", CredentialKind: auth.CredentialKindToken}, want: []string{"reader", "researcher"}},
+		"a personal access token sees everything": {user: &auth.User{ID: "00000000-0000-0000-0000-000000000009", UserID: "00000000-0000-0000-0000-000000000009", CredentialKind: auth.CredentialKindToken}, want: []string{"reader", "researcher"}},
 		"no principal at all sees everything":     {user: nil, want: []string{"reader", "researcher"}},
 		"tools only":                              {user: codingUser(nativeauth.ScopeProjectMCPTools), want: []string{"reader"}},
 		"agents only":                             {user: codingUser(nativeauth.ScopeProjectMCPAgents), want: []string{"researcher"}},

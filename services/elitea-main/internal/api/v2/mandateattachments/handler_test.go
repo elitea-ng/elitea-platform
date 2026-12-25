@@ -58,10 +58,10 @@ func newServer(t *testing.T) (http.Handler, *targetStore, *runmandatetest.Store)
 	t.Helper()
 	mandates := runmandatetest.New()
 	mandates.PutBinding("binding-1", project, objectids.ApplicationVersionIDFromTestNumber(11))
-	mandates.PutMandate("auto", project, mandate.KindAutonomous, "binding-1", 0)
-	mandates.PutMandate("foreign", objectids.ProjectIDFromTestNumber(6), mandate.KindAutonomous, "binding-1", 0)
-	mandates.PutMandate("interactive", project, mandate.Kind("interactive_delegation"), "binding-1", 9)
-	mandates.PutMandate("narrow", project, mandate.KindAutonomous, "binding-1", 0, runmandate.CronScope("30 2 * * *"))
+	mandates.PutMandate("auto", project, mandate.KindAutonomous, "binding-1", objectids.UserID{})
+	mandates.PutMandate("foreign", objectids.ProjectIDFromTestNumber(6), mandate.KindAutonomous, "binding-1", objectids.UserID{})
+	mandates.PutMandate("interactive", project, mandate.Kind("interactive_delegation"), "binding-1", objectids.UserIDFromTestNumber(9))
+	mandates.PutMandate("narrow", project, mandate.KindAutonomous, "binding-1", objectids.UserID{}, runmandate.CronScope("30 2 * * *"))
 	store := &targetStore{attached: map[string]string{}}
 	handler, err := mandateattachments.New(store, mandates.Service())
 	if err != nil {
@@ -70,7 +70,7 @@ func newServer(t *testing.T) (http.Handler, *targetStore, *runmandatetest.Store)
 	r := chi.NewRouter()
 	r.Use(func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
-			next.ServeHTTP(w, req.WithContext(auth.ContextWithUser(req.Context(), auth.User{ID: "1", UserID: "1"})))
+			next.ServeHTTP(w, req.WithContext(auth.ContextWithUser(req.Context(), auth.User{ID: "00000000-0000-0000-0000-000000000001", UserID: "00000000-0000-0000-0000-000000000001"})))
 		})
 	})
 	r.Put("/pipeline_schedules/{projectID}/{versionID}", handler.AttachPipelineSchedule)

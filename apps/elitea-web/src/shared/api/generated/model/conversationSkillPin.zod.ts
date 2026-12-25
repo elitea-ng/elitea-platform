@@ -45,7 +45,7 @@ import { ConversationSkillTrust } from "./conversationSkillTrust.zod";
 
 export const ConversationSkillPin = zod
   .object({
-    id: zod.int(),
+    id: zod.uuid(),
     available: zod
       .boolean()
       .describe(
@@ -61,7 +61,7 @@ export const ConversationSkillPin = zod
       .optional()
       .describe("The project skill, for kind `project`."),
     listing_id: zod
-      .int()
+      .uuid()
       .optional()
       .describe("The listing, for kind `listing`."),
     listing_version_id: zod
@@ -79,7 +79,7 @@ export const ConversationSkillPin = zod
       .optional()
       .describe("The listing version's name, for kind `listing`."),
     trust: ConversationSkillTrust,
-    pinned_by: zod.int().describe("The user id of the person who pinned it."),
+    pinned_by: zod.uuid().describe("The user id of the person who pinned it."),
     pinned_at: zod.iso.datetime({ offset: true }),
   })
   .describe("One skill pinned to a conversation. It carries no skill text.");

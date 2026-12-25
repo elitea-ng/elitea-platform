@@ -116,9 +116,9 @@ type projectResolver struct {
 
 func (r projectResolver) ResolvePermissions(_ context.Context, _ auth.User, _ string, projectID string) (auth.PermissionResolution, error) {
 	if projectID != r.project {
-		return auth.PermissionResolution{UserID: 41}, nil
+		return auth.PermissionResolution{UserID: objectids.UserIDFromTestNumber(41)}, nil
 	}
-	return auth.PermissionResolution{UserID: 41, Permissions: r.granted}, nil
+	return auth.PermissionResolution{UserID: objectids.UserIDFromTestNumber(41), Permissions: r.granted}, nil
 }
 
 // gatedRouter is the route pair behind the router's gate.
@@ -134,7 +134,7 @@ func gatedRouter(pool *pgxpool.Pool, resolver auth.PermissionResolver) http.Hand
 func call(t *testing.T, router http.Handler, method string, project int, body string) (int, map[string]any) {
 	t.Helper()
 	req := httptest.NewRequest(method, fmt.Sprintf("/security_content/prompt_lib/%s", objectids.V4FromTestNumber[objectids.ProjectID](uint64(project))), bytes.NewBufferString(body))
-	req = req.WithContext(auth.ContextWithUser(req.Context(), auth.User{ID: "41", UserID: "41"}))
+	req = req.WithContext(auth.ContextWithUser(req.Context(), auth.User{ID: "00000000-0000-0000-0000-000000000041", UserID: "00000000-0000-0000-0000-000000000041"}))
 	rec := httptest.NewRecorder()
 	router.ServeHTTP(rec, req)
 	out := map[string]any{}
@@ -239,13 +239,13 @@ func TestExcerptSwitchAuditsAndRaisesTheSignal(t *testing.T) {
 	if project, _ := s.Label(securitysignal.LabelProject); project != p7.String() || !s.ProjectID.IsZero() || s.Severity != securitysignal.SeverityHigh {
 		t.Fatalf("the signal: project label %q, partition %s, severity %s", project, s.ProjectID, s.Severity)
 	}
-	if events[0].ProjectGUID != p7.String() || events[0].PrincipalRef != "user:41" || !slices.Contains(events[0].Reasons, "excerpt_enabled:true") {
+	if events[0].ProjectGUID != p7.String() || events[0].PrincipalRef != "user:00000000-0000-0000-0000-000000000041" || !slices.Contains(events[0].Reasons, "excerpt_enabled:true") {
 		t.Fatalf("the audit event: %+v", events[0])
 	}
 	var stored bool
-	var author int64
-	if err := pool.QueryRow(context.Background(), `SELECT excerpt_enabled, updated_by FROM elitea_runtime.security_signal_project_content WHERE project_id = $1`, p7).Scan(&stored, &author); err != nil || !stored || author != 41 {
-		t.Fatalf("the row: %v %d %v", stored, author, err)
+	var author objectids.UserID
+	if err := pool.QueryRow(context.Background(), `SELECT excerpt_enabled, updated_by FROM elitea_runtime.security_signal_project_content WHERE project_id = $1`, p7).Scan(&stored, &author); err != nil || !stored || author != objectids.UserIDFromTestNumber(41) {
+		t.Fatalf("the row: %v %s %v", stored, author, err)
 	}
 
 	// On again: an audit event, no second signal.

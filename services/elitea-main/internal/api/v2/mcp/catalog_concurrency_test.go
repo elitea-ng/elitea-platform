@@ -28,7 +28,7 @@ func TestAssembleToolkitToolsBoundsConcurrencyAtEightAndPreservesOrder(t *testin
 
 	var inFlight atomic.Int32
 	var maxInFlight atomic.Int32
-	resolve := func(ctx context.Context, _ string, _ int64, toolkitID objectids.ToolkitID, _ string) (map[string]map[string]any, map[string]bool, bool, error) {
+	resolve := func(ctx context.Context, _ string, _ objectids.UserID, toolkitID objectids.ToolkitID, _ string) (map[string]map[string]any, map[string]bool, bool, error) {
 		cur := inFlight.Add(1)
 		for {
 			prev := maxInFlight.Load()
@@ -53,7 +53,7 @@ func TestAssembleToolkitToolsBoundsConcurrencyAtEightAndPreservesOrder(t *testin
 		}, map[string]bool{"op": true}, true, nil
 	}
 
-	tools, err := assembleToolkitTools(context.Background(), `"p_00000000000000000000000000000007"`, 41, instances, resolve)
+	tools, err := assembleToolkitTools(context.Background(), `"p_00000000000000000000000000000007"`, objectids.UserIDFromTestNumber(41), instances, resolve)
 	require.NoError(t, err)
 	require.Len(t, tools, totalToolkits)
 	require.Greater(t, maxInFlight.Load(), int32(1), "discovery should run concurrently")
@@ -77,7 +77,7 @@ func TestAssembleToolkitToolsFailsClosedAndCancelsSiblings(t *testing.T) {
 
 	sentinelErr := errors.New("discovery failed")
 	var canceledCount atomic.Int32
-	resolve := func(ctx context.Context, _ string, _ int64, toolkitID objectids.ToolkitID, _ string) (map[string]map[string]any, map[string]bool, bool, error) {
+	resolve := func(ctx context.Context, _ string, _ objectids.UserID, toolkitID objectids.ToolkitID, _ string) (map[string]map[string]any, map[string]bool, bool, error) {
 		if toolkitID == objectids.ToolkitIDFromTestNumber(3) {
 			return nil, nil, true, sentinelErr
 		}
@@ -90,7 +90,7 @@ func TestAssembleToolkitToolsFailsClosedAndCancelsSiblings(t *testing.T) {
 		}
 	}
 
-	tools, err := assembleToolkitTools(context.Background(), `"p_00000000000000000000000000000007"`, 41, instances, resolve)
+	tools, err := assembleToolkitTools(context.Background(), `"p_00000000000000000000000000000007"`, objectids.UserIDFromTestNumber(41), instances, resolve)
 	require.ErrorIs(t, err, sentinelErr)
 	require.Nil(t, tools)
 	require.GreaterOrEqual(t, canceledCount.Load(), int32(1), "sibling discovery must observe cancellation on fail-closed error")
@@ -118,10 +118,10 @@ func TestAssembleToolkitToolsEnforcesToolLimitDeterministically(t *testing.T) {
 			selected:    rawSelected,
 		})
 	}
-	resolve := func(_ context.Context, _ string, _ int64, _ objectids.ToolkitID, _ string) (map[string]map[string]any, map[string]bool, bool, error) {
+	resolve := func(_ context.Context, _ string, _ objectids.UserID, _ objectids.ToolkitID, _ string) (map[string]map[string]any, map[string]bool, bool, error) {
 		return nil, nil, false, nil
 	}
-	_, err := assembleToolkitTools(context.Background(), `"p_00000000000000000000000000000007"`, 41, instances, resolve)
+	_, err := assembleToolkitTools(context.Background(), `"p_00000000000000000000000000000007"`, objectids.UserIDFromTestNumber(41), instances, resolve)
 	require.ErrorIs(t, err, errExternalCatalogLimit)
 }
 
@@ -135,12 +135,12 @@ func BenchmarkAssembleToolkitTools32Bounded8(b *testing.B) {
 			selected:    []byte(`["op"]`),
 		})
 	}
-	resolve := func(_ context.Context, _ string, _ int64, _ objectids.ToolkitID, _ string) (map[string]map[string]any, map[string]bool, bool, error) {
+	resolve := func(_ context.Context, _ string, _ objectids.UserID, _ objectids.ToolkitID, _ string) (map[string]map[string]any, map[string]bool, bool, error) {
 		return map[string]map[string]any{"op": {"type": "object"}}, map[string]bool{"op": true}, true, nil
 	}
 	b.ReportAllocs()
 	for range b.N {
-		tools, err := assembleToolkitTools(b.Context(), `"p_00000000000000000000000000000007"`, 41, instances, resolve)
+		tools, err := assembleToolkitTools(b.Context(), `"p_00000000000000000000000000000007"`, objectids.UserIDFromTestNumber(41), instances, resolve)
 		if err != nil || len(tools) != 32 {
 			b.Fatalf("tools=%d err=%v", len(tools), err)
 		}

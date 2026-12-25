@@ -151,7 +151,7 @@ func triggerMandateTarget(projectID objectids.ProjectID, trigger triggerRow) run
 // the response is written.
 func (h *Handler) triggerAuthority(
 	w http.ResponseWriter, r *http.Request, schema string, projectID objectids.ProjectID, trigger triggerRow,
-	record func(status int, projectID objectids.ProjectID, userID int64, versionID objectids.ApplicationVersionID, reason string),
+	record func(status int, projectID objectids.ProjectID, userID objectids.UserID, versionID objectids.ApplicationVersionID, reason string),
 ) (runmandate.Admitted, bool) {
 	// A webhook holds its mandate on its own row, already read.
 	mandateID, err := trigger.MandateID, error(nil)

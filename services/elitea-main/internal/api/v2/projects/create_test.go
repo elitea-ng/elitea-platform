@@ -359,7 +359,7 @@ func TestCreateProjectAppliesTheReservedNameRule(t *testing.T) {
 		router.ServeHTTP(recorder, request)
 		return recorder
 	}
-	for _, name := range []string{"project_user_5", "PROJECT_USER_5", "  Project_User_x", "\tproject_user_"} {
+	for _, name := range []string{"project_user_00000000-0000-0000-0000-000000000005", "PROJECT_USER_5", "  Project_User_x", "\tproject_user_"} {
 		if recorder := post(name); recorder.Code != http.StatusBadRequest || !strings.Contains(recorder.Body.String(), "reserved_project_name") {
 			t.Errorf("%q: status %d %s", name, recorder.Code, recorder.Body.String())
 		}

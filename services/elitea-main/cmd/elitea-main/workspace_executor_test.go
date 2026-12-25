@@ -83,7 +83,7 @@ func TestHandoffLiveEventsPublishTheStateWithItsAudience(t *testing.T) {
 		t.Fatal("no bus must publish nothing")
 	}
 	bus := &capturedBus{}
-	newHandoffLiveEvents(bus).HandoffChanged(context.Background(), objectids.ProjectIDFromTestNumber(7), []int64{11}, workspacehandoff.StateEvent{
+	newHandoffLiveEvents(bus).HandoffChanged(context.Background(), objectids.ProjectIDFromTestNumber(7), []objectids.UserID{objectids.UserIDFromTestNumber(11)}, workspacehandoff.StateEvent{
 		ConversationUUID: "0b9c6f4e-9a7f-4d4e-8f0e-1d2c3b4a5f60", State: workspacestore.StateCloudRunning, Epoch: 2, ReclaimPending: true,
 	})
 	if bus.channel != "project:"+objectids.ProjectIDFromTestNumber(7).String()+":workspace" || bus.eventType != workspacehandoff.EventType {
@@ -94,7 +94,7 @@ func TestHandoffLiveEventsPublishTheStateWithItsAudience(t *testing.T) {
 		t.Fatal(err)
 	}
 	if len(fields) != 5 || fields["state"] != "CLOUD_RUNNING" || fields["epoch"] != float64(2) || fields["reclaim_pending"] != true ||
-		fields["conversation_uuid"] == nil || fmt.Sprint(fields["audience"]) != "[11]" {
+		fields["conversation_uuid"] == nil || fmt.Sprint(fields["audience"]) != "[00000000-0000-0000-0000-000000000011]" {
 		t.Fatalf("payload = %s", bus.payload)
 	}
 }
@@ -107,9 +107,9 @@ func TestInterruptLiveEventsPublishOnTheAudienceFamily(t *testing.T) {
 	}
 	bus := &capturedBus{}
 	newInterruptLiveEvents(bus).PublishInterruptEvent(context.Background(), objectids.ProjectIDFromTestNumber(7), "agent_hitl_resolved",
-		map[string]any{"conversation_id": "c-1", "root_response_id": "r-1", "audience": []int64{11}})
+		map[string]any{"conversation_id": "c-1", "root_response_id": "r-1", "audience": []objectids.UserID{objectids.UserIDFromTestNumber(11)}})
 	if bus.channel != "project:"+objectids.ProjectIDFromTestNumber(7).String()+":conversations" || bus.eventType != "agent_hitl_resolved" ||
-		string(bus.payload) != `{"audience":[11],"conversation_id":"c-1","root_response_id":"r-1"}` {
+		string(bus.payload) != `{"audience":["00000000-0000-0000-0000-000000000011"],"conversation_id":"c-1","root_response_id":"r-1"}` {
 		t.Fatalf("published %q %q %s", bus.channel, bus.eventType, bus.payload)
 	}
 }

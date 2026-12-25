@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/jackc/pgx/v5"
 )
@@ -43,7 +44,7 @@ func TestUpsertMeteredPriceMarksOverriddenAndNamesTheAuthor(t *testing.T) {
 
 	r := httptest.NewRequest(http.MethodPut, "/metered-prices",
 		strings.NewReader(`{"provider":"tavily","operation":"web_search","unit":"credit","price_per_unit_usd":0.008}`))
-	r = r.WithContext(auth.ContextWithUser(r.Context(), auth.User{ID: "7", Email: "ops@example.com"}))
+	r = r.WithContext(auth.ContextWithUser(r.Context(), auth.User{ID: "00000000-0000-0000-0000-000000000007", Email: "ops@example.com"}))
 	rec := httptest.NewRecorder()
 	h.Routes(openLLMProxyGates).ServeHTTP(rec, r)
 
@@ -54,7 +55,7 @@ func TestUpsertMeteredPriceMarksOverriddenAndNamesTheAuthor(t *testing.T) {
 		db.args[2] != "credit" || db.args[3] != "0.008" {
 		t.Fatalf("upsert args = %#v", db.args)
 	}
-	if author, ok := db.args[4].(*int64); !ok || author == nil || *author != 7 {
+	if author, ok := db.args[4].(*objectids.UserID); !ok || author == nil || *author != objectids.UserIDFromTestNumber(7) {
 		t.Fatalf("author = %#v, want user id 7", db.args[4])
 	}
 	conflict := strings.Index(db.sql, "ON CONFLICT (provider, operation)")
@@ -70,7 +71,7 @@ func TestUpsertMeteredPriceMarksOverriddenAndNamesTheAuthor(t *testing.T) {
 		t.Error("the DO UPDATE half rewrites source, losing the seeded price's provenance")
 	}
 	body := decodeLLMProxyBody(t, rec)
-	if body["price_overridden"] != true || body["price_overridden_by"] != "7" || body["price_per_unit_usd"] != "0.008" {
+	if body["price_overridden"] != true || body["price_overridden_by"] != "00000000-0000-0000-0000-000000000007" || body["price_per_unit_usd"] != "0.008" {
 		t.Fatalf("response = %v", body)
 	}
 }

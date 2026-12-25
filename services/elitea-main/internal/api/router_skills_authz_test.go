@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	apimw "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware"
 	v2skills "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/skills"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
@@ -37,10 +38,10 @@ type skillsAuthzPermissionResolver struct {
 func (r skillsAuthzPermissionResolver) ResolvePermissions(_ context.Context, user auth.User, _ string, projectID string) (auth.PermissionResolution, error) {
 	byProject := r.perms[user.ID]
 	if byProject == nil {
-		return auth.PermissionResolution{UserID: 1}, nil
+		return auth.PermissionResolution{UserID: objectids.UserIDFromTestNumber(1)}, nil
 	}
 	return auth.PermissionResolution{
-		UserID:      1,
+		UserID:      objectids.UserIDFromTestNumber(1),
 		Permissions: byProject[projectID],
 	}, nil
 }
@@ -93,7 +94,7 @@ func (authzSkillStubRepo) DeleteVersionFile(_ context.Context, _, _, _, _ string
 	return nil
 }
 
-func (authzSkillStubRepo) ImportSkillPackage(_ context.Context, projectID string, _ int64, pkg v2skills.SkillPackageImport) (v2skills.Skill, error) {
+func (authzSkillStubRepo) ImportSkillPackage(_ context.Context, projectID string, _ objectids.UserID, pkg v2skills.SkillPackageImport) (v2skills.Skill, error) {
 	return v2skills.Skill{
 		ID:          "42",
 		ProjectID:   projectID,
@@ -107,7 +108,7 @@ func (authzSkillStubRepo) ImportSkillPackage(_ context.Context, projectID string
 	}, nil
 }
 
-func (authzSkillStubRepo) ImportPluginPackages(_ context.Context, projectID string, _ int64, pkgs []v2skills.SkillPackageImport) ([]v2skills.Skill, error) {
+func (authzSkillStubRepo) ImportPluginPackages(_ context.Context, projectID string, _ objectids.UserID, pkgs []v2skills.SkillPackageImport) ([]v2skills.Skill, error) {
 	out := make([]v2skills.Skill, len(pkgs))
 	for i, p := range pkgs {
 		out[i] = v2skills.Skill{ID: "50", ProjectID: projectID, Name: p.Name}
@@ -152,13 +153,13 @@ func TestSkillsPackageRoutes_AuthorizationMatrix(t *testing.T) {
 		t.Fatalf("NewManager: %v", err)
 	}
 	ownerSession, err := sessionManager.Create(context.Background(), browsersession.NewSession{
-		UserID: 101, Email: "owner@example.test", Provider: browsersession.ProviderOIDC,
+		UserID: objectids.UserIDFromTestNumber(101), Email: "owner@example.test", Provider: browsersession.ProviderOIDC,
 	})
 	if err != nil {
 		t.Fatalf("session Create: %v", err)
 	}
 	foreignSession, err := sessionManager.Create(context.Background(), browsersession.NewSession{
-		UserID: 103, Email: "foreign@example.test", Provider: browsersession.ProviderOIDC,
+		UserID: objectids.UserIDFromTestNumber(103), Email: "foreign@example.test", Provider: browsersession.ProviderOIDC,
 	})
 	if err != nil {
 		t.Fatalf("foreign session Create: %v", err)
@@ -169,20 +170,20 @@ func TestSkillsPackageRoutes_AuthorizationMatrix(t *testing.T) {
 		SkillsRepo:    authzSkillStubRepo{},
 		AuthValidator: skillsAuthzTokenValidator{
 			tokens: map[string]auth.User{
-				"owner-token":   {ID: "101", UserID: "101", Email: "owner@example.test", AuthType: "token"},
-				"viewer-token":  {ID: "102", UserID: "102", Email: "viewer@example.test", AuthType: "token"},
-				"foreign-token": {ID: "103", UserID: "103", Email: "foreign@example.test", AuthType: "token"},
-				"outsider-tok":  {ID: "104", UserID: "104", Email: "outsider@example.test", AuthType: "token"},
+				"owner-token":   {ID: "00000000-0000-0000-0000-000000000101", UserID: "00000000-0000-0000-0000-000000000101", Email: "owner@example.test", AuthType: "token"},
+				"viewer-token":  {ID: "00000000-0000-0000-0000-000000000102", UserID: "00000000-0000-0000-0000-000000000102", Email: "viewer@example.test", AuthType: "token"},
+				"foreign-token": {ID: "00000000-0000-0000-0000-000000000103", UserID: "00000000-0000-0000-0000-000000000103", Email: "foreign@example.test", AuthType: "token"},
+				"outsider-tok":  {ID: "00000000-0000-0000-0000-000000000104", UserID: "00000000-0000-0000-0000-000000000104", Email: "outsider@example.test", AuthType: "token"},
 			},
 		},
 		PrincipalValidator: activeRoutePrincipals{},
 		Auth:               AuthDeps{SessionStore: sessionManager},
 		ProjectPermissionResolver: skillsAuthzPermissionResolver{
 			perms: map[string]map[string][]string{
-				"101": {projectOf(7).String(): allPerms},
-				"102": {projectOf(7).String(): {"models.applications.skills.details"}},
-				"103": {projectOf(8).String(): allPerms},
-				"104": {},
+				"00000000-0000-0000-0000-000000000101": {projectOf(7).String(): allPerms},
+				"00000000-0000-0000-0000-000000000102": {projectOf(7).String(): {"models.applications.skills.details"}},
+				"00000000-0000-0000-0000-000000000103": {projectOf(8).String(): allPerms},
+				"00000000-0000-0000-0000-000000000104": {},
 			},
 		},
 	})
@@ -276,7 +277,7 @@ func TestSkillsPackageRoutes_AuthorizationMatrix(t *testing.T) {
 			req.AddCookie(&http.Cookie{Name: browsersession.CookieName, Value: cookieVal})
 		}
 		if forgedHeaders {
-			req.Header.Set("X-Auth-User-Id", "101")
+			req.Header.Set("X-Auth-User-Id", "00000000-0000-0000-0000-000000000101")
 			req.Header.Set("X-Auth-Email", "owner@example.test")
 		}
 		return req

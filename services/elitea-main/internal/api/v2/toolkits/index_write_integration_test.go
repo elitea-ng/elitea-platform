@@ -57,7 +57,7 @@ func newIndexWriteFixture(t *testing.T) *indexWriteFixture {
 	var toolkitID objectids.ToolkitID
 	if err := pool.QueryRow(ctx, `
 		INSERT INTO p_00000000000000000000000000000001.elitea_tools (name, type, description, settings, meta, owner_id, author_id, created_at)
-		VALUES ('index-write-fixture', 'github', '', '{}'::jsonb, '{}'::jsonb, '00000000-0000-0000-0000-000000000001', 7, now() AT TIME ZONE 'UTC')
+		VALUES ('index-write-fixture', 'github', '', '{}'::jsonb, '{}'::jsonb, '00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000007', now() AT TIME ZONE 'UTC')
 		RETURNING id`).Scan(&toolkitID); err != nil {
 		t.Fatalf("insert fixture toolkit: %v", err)
 	}
@@ -212,7 +212,7 @@ func TestIndexMetaDeleteIsScopedToTheNamedToolkit(t *testing.T) {
 	var otherToolkitID objectids.ToolkitID
 	if err := fixture.pool.QueryRow(ctx, `
 		INSERT INTO p_00000000000000000000000000000001.elitea_tools (name, type, settings, meta, owner_id, author_id, created_at)
-		VALUES ('other-toolkit', 'github', '{}'::jsonb, '{}'::jsonb, '00000000-0000-0000-0000-000000000001', 7, now() AT TIME ZONE 'UTC')
+		VALUES ('other-toolkit', 'github', '{}'::jsonb, '{}'::jsonb, '00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000007', now() AT TIME ZONE 'UTC')
 		RETURNING id`).Scan(&otherToolkitID); err != nil {
 		t.Fatalf("insert second toolkit: %v", err)
 	}

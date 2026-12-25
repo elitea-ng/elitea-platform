@@ -59,7 +59,7 @@ func TestGlobalProviderRouteChangesDeriveOneSignalEach(t *testing.T) {
 		if s.Type != securitysignal.TypeLLMRouteChanged || s.Severity != securitysignal.SeverityHigh || s.ProjectID != objectids.ProjectIDFromTestNumber(0) {
 			t.Errorf("signal %+v", s)
 		}
-		if s.Actor.Type != "user" || s.Actor.ID == "7" {
+		if s.Actor.Type != "user" || s.Actor.ID == "00000000-0000-0000-0000-000000000007" {
 			t.Errorf("actor %+v, want a subject surrogate", s.Actor)
 		}
 	}

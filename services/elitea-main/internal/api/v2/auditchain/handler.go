@@ -27,6 +27,7 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auditexport"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/pkg/apierr"
@@ -136,7 +137,7 @@ func (h *Handler) Reanchor(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	actor := actorID(r)
-	if actor <= 0 {
+	if !actor.Valid() {
 		apierr.WriteStatus(w, http.StatusForbidden, "a re-anchor needs a signed-in user")
 		return
 	}
@@ -187,13 +188,13 @@ func writeReanchorError(w http.ResponseWriter, r *http.Request, err error) {
 	}
 }
 
-func actorID(r *http.Request) int64 {
+func actorID(r *http.Request) objectids.UserID {
 	if principal, ok := auth.UserFromContext(r.Context()); ok {
-		if id, resolved := principal.OwningUserID(); resolved && id > 0 {
+		if id, resolved := principal.OwningUserID(); resolved {
 			return id
 		}
 	}
-	return 0
+	return objectids.UserID{}
 }
 
 func writeJSON(w http.ResponseWriter, status int, v any) {

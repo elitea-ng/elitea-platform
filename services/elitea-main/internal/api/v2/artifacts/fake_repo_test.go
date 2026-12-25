@@ -5,11 +5,12 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"sort"
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/artifacts"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/repos"
@@ -61,7 +62,7 @@ type fakeRepo struct {
 // through the separator.
 type fakeMemberKey struct {
 	projectID objectids.ProjectID
-	userID    int64
+	userID    objectids.UserID
 }
 
 type fakeObjectRecord struct {
@@ -438,7 +439,7 @@ func (r *fakeRepo) MarkTransferGrantConsumed(_ context.Context, id string) error
 
 // setException seeds one member's exception for one bucket. A nil slice means
 // "no access" (the legacy `[]`), which is not the same as calling this at all.
-func (r *fakeRepo) setException(projectID, userID int64, bucket string, permissions []string) {
+func (r *fakeRepo) setException(projectID int64, userID objectids.UserID, bucket string, permissions []string) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	key := fakeMemberKey{objectids.ProjectIDFromTestNumber(uint64(projectID)), userID}
@@ -452,7 +453,7 @@ func (r *fakeRepo) setException(projectID, userID int64, bucket string, permissi
 }
 
 // setProjectAdmin makes IsProjectAdmin answer true for one member.
-func (r *fakeRepo) setProjectAdmin(projectID, userID int64) {
+func (r *fakeRepo) setProjectAdmin(projectID int64, userID objectids.UserID) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.admins[fakeMemberKey{objectids.ProjectIDFromTestNumber(uint64(projectID)), userID}] = true
@@ -462,8 +463,8 @@ func (r *fakeRepo) ListBucketPermissions(_ context.Context, projectID objectids.
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	rows := []repos.BucketPermissionRow{}
-	userIDs := []int64{}
-	byUser := map[int64]map[string][]string{}
+	userIDs := []objectids.UserID{}
+	byUser := map[objectids.UserID]map[string][]string{}
 	for key, buckets := range r.exceptions {
 		if key.projectID != projectID || len(buckets) == 0 {
 			continue
@@ -471,7 +472,7 @@ func (r *fakeRepo) ListBucketPermissions(_ context.Context, projectID objectids.
 		byUser[key.userID] = buckets
 		userIDs = append(userIDs, key.userID)
 	}
-	sort.Slice(userIDs, func(i, j int) bool { return userIDs[i] < userIDs[j] })
+	sort.Slice(userIDs, func(i, j int) bool { return userIDs[i].Compare(userIDs[j]) < 0 })
 	for _, userID := range userIDs {
 		copied := map[string][]string{}
 		for bucket, permissions := range byUser[userID] {
@@ -479,15 +480,15 @@ func (r *fakeRepo) ListBucketPermissions(_ context.Context, projectID objectids.
 		}
 		rows = append(rows, repos.BucketPermissionRow{
 			UserID:            userID,
-			Name:              fmt.Sprintf("user %d", userID),
-			Email:             fmt.Sprintf("user%d@example.com", userID),
+			Name:              fmt.Sprintf("user %s", userID),
+			Email:             fmt.Sprintf("user%s@example.com", userID),
 			BucketPermissions: copied,
 		})
 	}
 	return rows, nil
 }
 
-func (r *fakeRepo) GetBucketPermission(_ context.Context, projectID objectids.ProjectID, userID int64, bucket string) ([]string, bool, error) {
+func (r *fakeRepo) GetBucketPermission(_ context.Context, projectID objectids.ProjectID, userID objectids.UserID, bucket string) ([]string, bool, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	buckets, ok := r.exceptions[fakeMemberKey{projectID, userID}]
@@ -501,7 +502,7 @@ func (r *fakeRepo) GetBucketPermission(_ context.Context, projectID objectids.Pr
 	return append([]string{}, permissions...), true, nil
 }
 
-func (r *fakeRepo) ListUserBucketPermissions(_ context.Context, projectID objectids.ProjectID, userID int64) (map[string][]string, error) {
+func (r *fakeRepo) ListUserBucketPermissions(_ context.Context, projectID objectids.ProjectID, userID objectids.UserID) (map[string][]string, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	out := map[string][]string{}
@@ -511,7 +512,7 @@ func (r *fakeRepo) ListUserBucketPermissions(_ context.Context, projectID object
 	return out, nil
 }
 
-func (r *fakeRepo) ReplaceUserBucketPermissions(_ context.Context, projectID objectids.ProjectID, userID int64, permissions map[string][]string) error {
+func (r *fakeRepo) ReplaceUserBucketPermissions(_ context.Context, projectID objectids.ProjectID, userID objectids.UserID, permissions map[string][]string) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	replacement := map[string][]string{}
@@ -525,7 +526,7 @@ func (r *fakeRepo) ReplaceUserBucketPermissions(_ context.Context, projectID obj
 	return nil
 }
 
-func (r *fakeRepo) DeleteUserBucketPermission(_ context.Context, projectID objectids.ProjectID, userID int64, bucket string) (bool, error) {
+func (r *fakeRepo) DeleteUserBucketPermission(_ context.Context, projectID objectids.ProjectID, userID objectids.UserID, bucket string) (bool, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	buckets, ok := r.exceptions[fakeMemberKey{projectID, userID}]
@@ -539,7 +540,7 @@ func (r *fakeRepo) DeleteUserBucketPermission(_ context.Context, projectID objec
 	return true, nil
 }
 
-func (r *fakeRepo) IsProjectAdmin(_ context.Context, projectID objectids.ProjectID, userID int64) (bool, error) {
+func (r *fakeRepo) IsProjectAdmin(_ context.Context, projectID objectids.ProjectID, userID objectids.UserID) (bool, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	return r.admins[fakeMemberKey{projectID, userID}], nil
@@ -569,7 +570,7 @@ func (f *fakeRepo) isWorkspaceBucket(_ context.Context, projectID objectids.Proj
 
 // BucketGate is IsWorkspaceBucket and GetBucketPermission in one call, as
 // production answers them in one query. gateCalls counts the calls.
-func (f *fakeRepo) BucketGate(ctx context.Context, projectID objectids.ProjectID, userID int64, bucket string) (repos.BucketGate, error) {
+func (f *fakeRepo) BucketGate(ctx context.Context, projectID objectids.ProjectID, userID objectids.UserID, bucket string) (repos.BucketGate, error) {
 	f.mu.Lock()
 	f.gateCalls++
 	f.mu.Unlock()

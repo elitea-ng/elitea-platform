@@ -477,7 +477,7 @@ func (h *Handler) admitThread(
 	// A schedule's author and a trigger's creator are always users; this
 	// stops a row that holds no identity from running with no owner, or
 	// with the previous turn's policy.
-	if request.ActorUserID <= 0 {
+	if !request.ActorUserID.Valid() {
 		return runOutcome{}, ErrRunForbidden
 	}
 	// The save checked the right to write to the thread (checkThreadTarget);
@@ -552,8 +552,8 @@ func (h *Handler) threadRun(ctx context.Context, request runRequest) (*agentexec
 // participant of the conversation) for the run identity at fire time. A
 // conversation the identity may not write is ErrThreadNotWritable; one that
 // is gone is workspacehandoff.ErrNotFound, the existing missing result.
-func (h *Handler) threadWritable(ctx context.Context, schema string, projectID objectids.ProjectID, userID int64, conversationUUID string) error {
-	id := strconv.FormatInt(userID, 10)
+func (h *Handler) threadWritable(ctx context.Context, schema string, projectID objectids.ProjectID, userID objectids.UserID, conversationUUID string) error {
+	id := userID.String()
 	err := repos.NewConversationsRepo(h.pool).AuthorizeChatWrite(
 		auth.ContextWithUser(ctx, auth.User{ID: id, UserID: id}),
 		projectID.String(), "conversation", conversationUUID)

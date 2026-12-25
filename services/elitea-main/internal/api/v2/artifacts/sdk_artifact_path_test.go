@@ -35,6 +35,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/artifacts"
 )
 
@@ -119,11 +120,11 @@ func TestSDKArtifactPathMatchesTheObjectPlaneAnswer(t *testing.T) {
 func TestSDKArtifactPathIsRefusedForABlockedMember(t *testing.T) {
 	h, repo, store := newACLFixture(t)
 	store.seedContent("00000000-0000-0000-0000-000000000001", "reports", "a.txt", []byte("secret"), "")
-	repo.setException(1, 7, "reports", []string{})
+	repo.setException(1, objectids.UserIDFromTestNumber(7), "reports", []string{})
 
 	rr := httptest.NewRecorder()
 	newSDKArtifactTestRouter(h).ServeHTTP(rr,
-		withMember(httptest.NewRequest(http.MethodGet, "/artifact/default/00000000-0000-0000-0000-000000000001/reports/a.txt", nil), 7))
+		withMember(httptest.NewRequest(http.MethodGet, "/artifact/default/00000000-0000-0000-0000-000000000001/reports/a.txt", nil), objectids.UserIDFromTestNumber(7)))
 
 	if rr.Code != http.StatusForbidden {
 		t.Fatalf("status = %d, want 403 for a member the bucket blocks; body=%s", rr.Code, rr.Body.String())

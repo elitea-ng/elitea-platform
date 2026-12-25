@@ -70,7 +70,7 @@ func TestAFormLoginLeavesTheInitialAdminGrantAndNoToken(t *testing.T) {
 	//    user-initiated execution; its failure is reported as
 	//    runtimeContextUnavailable("actor_pat_issuance"). A token that
 	//    validates is the execution being admitted, with no seeded SQL.
-	issued, err := authsvc.NewPurposeTokenMinter(pool).MintActorToken(ctx, int64(userID))
+	issued, err := authsvc.NewPurposeTokenMinter(pool).MintActorToken(ctx, userID)
 	if err != nil {
 		t.Fatalf("actor token mint: %v", err)
 	}
@@ -110,7 +110,7 @@ func TestRepeatedFormLoginsWriteNothingNew(t *testing.T) {
 	first := completeFormLogin(t, handler, sessions, "admin", "highly-sensitive-password")
 	second := completeFormLogin(t, handler, sessions, "admin", "highly-sensitive-password")
 	if first != second {
-		t.Fatalf("user ids = %d and %d", first, second)
+		t.Fatalf("user ids = %s and %s", first, second)
 	}
 	if tokens := ownedTokenRows(t, ctx, pool, first); len(tokens) != 0 {
 		t.Fatalf("tokens = %d, want none", len(tokens))
@@ -132,7 +132,7 @@ func completeFormLogin(
 	sessions sessionReader,
 	login string,
 	password string,
-) int64 {
+) objectids.UserID {
 	t.Helper()
 
 	beginRecorder := httptest.NewRecorder()
@@ -183,7 +183,7 @@ func completeFormLogin(
 	if err != nil {
 		t.Fatal(err)
 	}
-	if state.UserID == nil || *state.UserID <= objectids.UserIDFromTestNumber(0) {
+	if state.UserID == nil || !state.UserID.Valid() {
 		t.Fatalf("authenticated session carries user id %v", state.UserID)
 	}
 	return *state.UserID
@@ -267,7 +267,7 @@ func newFormLoginHandlerWith(
 /* ── reading the rows back ─────────────────────────────────────────────── */
 
 func administrationRoleNames(
-	t *testing.T, ctx context.Context, pool *pgxpool.Pool, userID int64,
+	t *testing.T, ctx context.Context, pool *pgxpool.Pool, userID objectids.UserID,
 ) []string {
 	t.Helper()
 	rows, err := pool.Query(ctx, `
@@ -301,7 +301,7 @@ type ownedTokenRow struct {
 }
 
 func ownedTokenRows(
-	t *testing.T, ctx context.Context, pool *pgxpool.Pool, userID int64,
+	t *testing.T, ctx context.Context, pool *pgxpool.Pool, userID objectids.UserID,
 ) []ownedTokenRow {
 	t.Helper()
 	rows, err := pool.Query(ctx, `

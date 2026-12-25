@@ -33,7 +33,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/marketplace"
 )
 
-const marketplacePublisher = 7
+var marketplacePublisher = objectids.UserIDFromTestNumber(7)
 
 type marketplaceHarness struct {
 	t         *testing.T
@@ -60,11 +60,11 @@ func newMarketplaceHarness(t *testing.T) *marketplaceHarness {
 }
 
 // newRouter mounts the Marketplace and publish routes as the caller.
-func (h *marketplaceHarness) newRouter(userID int) chi.Router {
+func (h *marketplaceHarness) newRouter(userID objectids.UserID) chi.Router {
 	router := chi.NewRouter()
 	router.Use(func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			user := auth.User{ID: strconv.Itoa(userID)}
+			user := auth.User{ID: userID.String()}
 			next.ServeHTTP(w, r.WithContext(auth.ContextWithUser(r.Context(), user)))
 		})
 	})
@@ -327,7 +327,7 @@ func (h *marketplaceHarness) projectToolkit(projectID int, toolType string) obje
 	h.t.Helper()
 	var id objectids.ToolkitID
 	if err := h.pool.QueryRow(context.Background(), fmt.Sprintf(`
-INSERT INTO %s.elitea_tools (name, type, owner_id, author_id, created_at) VALUES ($1, $2, $3, 1, now() AT TIME ZONE 'UTC') RETURNING id`, schemaOf(projectID)),
+INSERT INTO %s.elitea_tools (name, type, owner_id, author_id, created_at) VALUES ($1, $2, $3, '00000000-0000-0000-0000-000000000001', now() AT TIME ZONE 'UTC') RETURNING id`, schemaOf(projectID)),
 		"project "+toolType, toolType, projectOf(projectID)).Scan(&id); err != nil {
 		h.t.Fatalf("seed a project toolkit: %v", err)
 	}
@@ -458,7 +458,7 @@ func TestHireAboveLowTierNeedsApproval(t *testing.T) {
 	}
 
 	// The writing hirer is 11, a member of a shared project (not personal).
-	hirer := h.newRouter(11)
+	hirer := h.newRouter(objectids.UserIDFromTestNumber(11))
 	status, body := h.do(hirer, http.MethodPost, "/elitea_core/marketplace_hire/prompt_lib/00000000-0000-0000-0000-000000000002",
 		hireBody(id, versionID, "install", map[string]any{"requirement_key": key, "toolkit_id": toolkit.String()}))
 	if status != http.StatusCreated {
@@ -484,10 +484,10 @@ WHERE v.application_id = $1`, appID).Scan(&mapped); err != nil || mapped != 0 {
 	}
 
 	// The proposer cannot approve; another person can.
-	if _, err := h.lifecycle.ApproveChangeRequest(ctx, repos.Approval{ProjectID: objectids.ProjectIDFromTestNumber(2), ApplicationID: appID, ChangeID: changeID, ApproverID: 11}); err == nil {
+	if _, err := h.lifecycle.ApproveChangeRequest(ctx, repos.Approval{ProjectID: objectids.ProjectIDFromTestNumber(2), ApplicationID: appID, ChangeID: changeID, ApproverID: objectids.UserIDFromTestNumber(11)}); err == nil {
 		t.Fatal("the hirer approved their own hire")
 	}
-	outcome, err := h.lifecycle.ApproveChangeRequest(ctx, repos.Approval{ProjectID: objectids.ProjectIDFromTestNumber(2), ApplicationID: appID, ChangeID: changeID, ApproverID: 12, Governance: true})
+	outcome, err := h.lifecycle.ApproveChangeRequest(ctx, repos.Approval{ProjectID: objectids.ProjectIDFromTestNumber(2), ApplicationID: appID, ChangeID: changeID, ApproverID: objectids.UserIDFromTestNumber(12), Governance: true})
 	if err != nil {
 		t.Fatalf("approve the hire: %v", err)
 	}
@@ -529,7 +529,7 @@ func TestHireIsRefusedForAYankedVersion(t *testing.T) {
 		t.Fatalf("hire of a yanked version = %d %v, want 409 version_not_hireable", status, body)
 	}
 	// A stranger may not change the state.
-	stranger := h.newRouter(99)
+	stranger := h.newRouter(objectids.UserIDFromTestNumber(99))
 	if status, _ := h.do(stranger, http.MethodPost, stateURL, map[string]any{"state": "available"}); status != http.StatusForbidden {
 		t.Errorf("a stranger changed a version state: %d", status)
 	}
@@ -613,7 +613,7 @@ func TestPersonalProjectRefusesOrSelfApproves(t *testing.T) {
 	id := h.listingID("Release Writer")
 	versionID := h.currentVersionID(id)
 	ctx := context.Background()
-	if _, err := h.pool.Exec(ctx, `UPDATE centry.project SET name = 'project_user_11' WHERE id = '00000000-0000-0000-0000-000000000002'`); err != nil {
+	if _, err := h.pool.Exec(ctx, `UPDATE centry.project SET name = 'project_user_00000000-0000-0000-0000-000000000011' WHERE id = '00000000-0000-0000-0000-000000000002'`); err != nil {
 		t.Fatalf("make project 2 personal: %v", err)
 	}
 	toolkit := h.projectToolkit(2, "github")
@@ -622,7 +622,7 @@ func TestPersonalProjectRefusesOrSelfApproves(t *testing.T) {
 		key = item.(map[string]any)["key"].(string)
 	}
 	hire := hireBody(id, versionID, "install", map[string]any{"requirement_key": key, "toolkit_id": toolkit.String()})
-	hirer := h.newRouter(11)
+	hirer := h.newRouter(objectids.UserIDFromTestNumber(11))
 
 	status, body := h.do(hirer, http.MethodPost, "/elitea_core/marketplace_hire/prompt_lib/00000000-0000-0000-0000-000000000002", hire)
 	if status != http.StatusConflict || body["error"] != "hire_needs_shared_project" {
@@ -765,7 +765,7 @@ func TestFeaturedFlagNeedsAnAdministrator(t *testing.T) {
 	if status != http.StatusForbidden {
 		t.Errorf("featuring without the permission answered %d, want 403", status)
 	}
-	if ok, err := marketplace.SetFeatured(context.Background(), h.pool, mustInt(t, id), true, 1); err != nil || !ok {
+	if ok, err := marketplace.SetFeatured(context.Background(), h.pool, mustInt(t, id), true, objectids.UserIDFromTestNumber(1)); err != nil || !ok {
 		t.Fatalf("set featured: %v %v", ok, err)
 	}
 	if n := len(rowsOf(h.search("?featured=true"))); n != 1 {
@@ -888,7 +888,7 @@ VALUES ($1, $2, 'v1', decode(repeat('ab', 32), 'hex'), jsonb_build_object('name'
 // like of the skill names.
 func skillTwin(n int) objectids.SkillID { return objectids.SkillIDFromTestNumber(uint64(n)) }
 
-func (h *marketplaceHarness) like(entityName string, entityID fmt.Stringer, userID int) {
+func (h *marketplaceHarness) like(entityName string, entityID fmt.Stringer, userID objectids.UserID) {
 	h.t.Helper()
 	if _, err := h.pool.Exec(context.Background(), `
 INSERT INTO p_00000000000000000000000000000001.social_likes (entity_name, entity_id, user_id, created_at) VALUES ($1, $2, $3, now() AT TIME ZONE 'UTC')`,
@@ -913,11 +913,11 @@ func TestSkillListingsCarryLikesAndSortByThem(t *testing.T) {
 	// The caller (7) likes both skills; user 8 also likes the second one.
 	h.like("skill", skillTwin(501), marketplacePublisher)
 	h.like("skill", skillTwin(502), marketplacePublisher)
-	h.like("skill", skillTwin(502), 8)
+	h.like("skill", skillTwin(502), objectids.UserIDFromTestNumber(8))
 	// An agent like with the id of the first skill's twin must not count for the skill.
-	h.like("application", skillTwin(501), 9)
+	h.like("application", skillTwin(501), objectids.UserIDFromTestNumber(9))
 	// A skill like with the agent twin's id must not count for the agent.
-	h.like("skill", agentTwin, 9)
+	h.like("skill", agentTwin, objectids.UserIDFromTestNumber(9))
 
 	skills := rowsOf(h.search("?kind=skill&sort=likes"))
 	if len(skills) != 2 || skills[0]["name"] != "Loved Skill" || skills[1]["name"] != "Quiet Skill" {

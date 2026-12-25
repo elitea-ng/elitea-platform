@@ -11,12 +11,13 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"strings"
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/pipelinetriggers"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/handoffcontinue"
@@ -93,7 +94,7 @@ func newThreadHarness(t *testing.T) (*harness, *fakeThreadRuns) {
 
 // seedThread writes a conversation the user participant `user` belongs to,
 // and answers its uuid.
-func seedThread(t *testing.T, h *harness, user int64) string {
+func seedThread(t *testing.T, h *harness, user objectids.UserID) string {
 	t.Helper()
 	ctx := context.Background()
 	var conversationID objectids.ConversationID
@@ -140,7 +141,7 @@ func TestAThreadScheduleSaveChecksTheTarget(t *testing.T) {
 	h, threads := newThreadHarness(t)
 	versionID := seedPipeline(t, h.pool, homeSchema, "Thread anchor", ownerUserID)
 	thread := seedThread(t, h, ownerUserID)
-	stranger := seedThread(t, h, ownerUserID+1)
+	stranger := seedThread(t, h, objectids.UserIDFromTestNumber(43))
 	valid := map[string]any{
 		"cron": "0 7 * * *", "active": true, "target_kind": "workspace_thread",
 		"conversation_uuid": thread, "prompt": "Run the nightly checks.",
@@ -556,7 +557,7 @@ func TestAGovernedThreadTargetNeedsTheVersionsAgent(t *testing.T) {
 	threads := &fakeThreadRuns{handedOff: true}
 	g.handler = pipelinetriggers.NewPlatformHandler(
 		g.pool, g.start, g.vault,
-		multiUserPermissions{users: map[int64]bool{ownerUserID: true, subjectUserID: true}},
+		multiUserPermissions{users: map[objectids.UserID]bool{ownerUserID: true, subjectUserID: true}},
 		g.recorder, nil, nil, nil,
 		pipelinetriggers.WithGovernedRuns(g.mandates.Service()),
 		pipelinetriggers.WithThreadRuns(threads),
@@ -599,7 +600,7 @@ func TestAGovernedThreadTargetNeedsTheVersionsAgent(t *testing.T) {
 }
 
 // removeFromThread drops the user's participant mapping from the thread.
-func removeFromThread(t *testing.T, h *harness, thread string, user int64) {
+func removeFromThread(t *testing.T, h *harness, thread string, user objectids.UserID) {
 	t.Helper()
 	if _, err := h.pool.Exec(context.Background(), fmt.Sprintf(`
 DELETE FROM %[1]s.chat_participant_mapping AS mapping
@@ -732,7 +733,7 @@ func newGovernedThreadHarness(t *testing.T) (*governedHarness, *fakeThreadRuns, 
 	threads := &fakeThreadRuns{handedOff: true}
 	g.handler = pipelinetriggers.NewPlatformHandler(
 		g.pool, g.start, g.vault,
-		multiUserPermissions{users: map[int64]bool{ownerUserID: true, subjectUserID: true}},
+		multiUserPermissions{users: map[objectids.UserID]bool{ownerUserID: true, subjectUserID: true}},
 		g.recorder, nil, nil, nil,
 		pipelinetriggers.WithGovernedRuns(g.mandates.Service()),
 		pipelinetriggers.WithThreadRuns(threads),
@@ -750,7 +751,7 @@ func newGovernedThreadHarness(t *testing.T) (*governedHarness, *fakeThreadRuns, 
 		t.Fatalf("save: status = %d, body = %s", response.Code, response.Body.String())
 	}
 	g.mandates.PutBinding("binding-1", objectids.ProjectIDFromTestNumber(1), versionID)
-	g.mandates.PutMandate("auto", objectids.ProjectIDFromTestNumber(1), mandate.KindAutonomous, "binding-1", 0)
+	g.mandates.PutMandate("auto", objectids.ProjectIDFromTestNumber(1), mandate.KindAutonomous, "binding-1", objectids.UserID{})
 	g.attachSchedule(t, versionID, "auto")
 	return g, threads, versionID
 }
@@ -775,13 +776,13 @@ func TestAGovernedThreadVersionSkipIsAudited(t *testing.T) {
 	}
 }
 
-// A run identity that is not a user (an autonomous mandate on a row with no
-// author) is refused before the start, so no turn runs with the previous
+// A run identity that is not a user (an autonomous mandate on a row with
+// no author) is refused before the start, so no turn runs with the previous
 // turn's policy row.
 func TestAThreadOccurrenceWithNoIdentityIsRefused(t *testing.T) {
 	g, threads, versionID := newGovernedThreadHarness(t)
 	if _, err := g.pool.Exec(context.Background(), fmt.Sprintf(
-		`UPDATE %s.pipeline_schedules SET author_id = 0 WHERE version_id = $1`, homeSchema), versionID); err != nil {
+		`UPDATE %s.pipeline_schedules SET author_id = NULL WHERE version_id = $1`, homeSchema), versionID); err != nil {
 		t.Fatal(err)
 	}
 	result, err := g.handler.RunDueSchedules(context.Background(), governedNow())

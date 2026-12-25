@@ -14,7 +14,7 @@ import (
 
 type oneToolkit struct{ row dbrepos.CurrentToolkit }
 
-func (o oneToolkit) GetMCPVisible(context.Context, objectids.ProjectID, int32, objectids.ToolkitID) (dbrepos.CurrentToolkit, error) {
+func (o oneToolkit) GetMCPVisible(context.Context, objectids.ProjectID, objectids.UserID, objectids.ToolkitID) (dbrepos.CurrentToolkit, error) {
 	return o.row, nil
 }
 
@@ -66,7 +66,7 @@ func TestRefreshToolkitsChecksTheFingerprintAndTheAllowlistBeforeTheVault(t *tes
 	} {
 		t.Run(name, func(t *testing.T) {
 			v := &vault{}
-			_, err := toolkitsWith(t, tc.allowlist, v, row).Toolkit(t.Context(), key, 9, tc.fingerprint)
+			_, err := toolkitsWith(t, tc.allowlist, v, row).Toolkit(t.Context(), key, objectids.UserIDFromTestNumber(9), tc.fingerprint)
 			if !errors.Is(err, tc.want) && (tc.want != nil || err != nil) {
 				t.Fatalf("err = %v, want %v", err, tc.want)
 			}

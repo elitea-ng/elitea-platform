@@ -20,13 +20,13 @@ import (
 	"context"
 	"errors"
 	"log/slog"
-	"math"
 	"net/http"
 	"strconv"
 	"time"
 
 	"github.com/go-chi/chi/v5"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/audit"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal/response"
@@ -42,7 +42,7 @@ const (
 // ResponseStore lists and ends the responses (*ResponseService).
 type ResponseStore interface {
 	List(ctx context.Context, activeOnly bool) ([]response.View, error)
-	End(ctx context.Context, id, operatorID int64) (response.Response, error)
+	End(ctx context.Context, id int64, operatorID objectids.UserID) (response.Response, error)
 }
 
 // ResponseService is the production ResponseStore: the list reads the
@@ -63,7 +63,7 @@ func (s *ResponseService) List(ctx context.Context, activeOnly bool) ([]response
 }
 
 // End ends one response early.
-func (s *ResponseService) End(ctx context.Context, id, operatorID int64) (response.Response, error) {
+func (s *ResponseService) End(ctx context.Context, id int64, operatorID objectids.UserID) (response.Response, error) {
 	return s.Engine.End(ctx, id, operatorID)
 }
 
@@ -173,7 +173,7 @@ func (h *ResponsesHandler) End(w http.ResponseWriter, r *http.Request) {
 	}
 	principal, _ := auth.UserFromContext(r.Context())
 	operator, ok := principal.OwningUserID()
-	if !ok || operator > math.MaxInt32 {
+	if !ok {
 		apierr.WriteStatus(w, http.StatusUnauthorized, "ending a response needs a signed-in user")
 		return
 	}

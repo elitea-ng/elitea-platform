@@ -53,21 +53,25 @@ const webhookListLimit = 500
 
 // listWebhooks reads the webhooks of a project, newest first, at most
 // webhookListLimit of them; the second result is true when there were more.
-// A zero `versionID` means every version, `ownerID` 0 means every owner.
+// A zero `versionID` means every version, a zero `ownerID` every owner.
 func (h *Handler) listWebhooks(
-	ctx context.Context, schema string, versionID objectids.ApplicationVersionID, ownerID int64, includeRevoked bool,
+	ctx context.Context, schema string, versionID objectids.ApplicationVersionID, ownerID objectids.UserID, includeRevoked bool,
 ) ([]webhookRow, bool, error) {
 	var versionFilter any
 	if versionID.Valid() {
 		versionFilter = versionID
 	}
+	var ownerFilter any
+	if ownerID.Valid() {
+		ownerFilter = ownerID
+	}
 	rows, err := h.pool.Query(ctx, fmt.Sprintf(`
 SELECT %s FROM %s.inbound_webhooks
  WHERE ($1::uuid IS NULL OR version_id = $1::uuid)
-   AND ($2::bigint = 0 OR owner_id = $2)
+   AND ($2::uuid IS NULL OR owner_id = $2::uuid)
    AND ($3 OR state <> 'revoked')
  ORDER BY created_at DESC, id DESC
- LIMIT %d`, webhookColumns, schema, webhookListLimit+1), versionFilter, ownerID, includeRevoked)
+ LIMIT %d`, webhookColumns, schema, webhookListLimit+1), versionFilter, ownerFilter, includeRevoked)
 	if err != nil {
 		if undefinedSchemaOrTable(err) {
 			return nil, false, nil
@@ -171,7 +175,7 @@ RETURNING %s`, schema, webhookColumns), id.String(), from, to))
 // the row. They are cleared only after the vault delete worked
 // (removeRevokedSecrets, endOneOverlap).
 func (h *Handler) revokeWebhook(
-	ctx context.Context, schema string, id uuid.UUID, actorID int64,
+	ctx context.Context, schema string, id uuid.UUID, actorID objectids.UserID,
 ) (webhookRow, error) {
 	var hook webhookRow
 	err := pgx.BeginFunc(ctx, h.pool, func(tx pgx.Tx) error {

@@ -6,7 +6,6 @@ import (
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"log/slog"
 	"slices"
-	"strconv"
 	"time"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/delegationdrift"
@@ -149,8 +148,8 @@ type permissionChecker struct {
 	resolver platformauth.PermissionResolver
 }
 
-func (c permissionChecker) HasProjectPermission(ctx context.Context, userID int64, projectID objectids.ProjectID, permission string) (bool, error) {
-	id := strconv.FormatInt(userID, 10)
+func (c permissionChecker) HasProjectPermission(ctx context.Context, userID objectids.UserID, projectID objectids.ProjectID, permission string) (bool, error) {
+	id := userID.String()
 	resolution, err := c.resolver.ResolvePermissions(ctx,
 		platformauth.User{ID: id, UserID: id}, platformauth.PermissionModeDefault, projectID.String())
 	if err != nil {

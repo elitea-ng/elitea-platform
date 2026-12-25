@@ -16,7 +16,7 @@ import (
 
 type recordingInternalSkillExecutor struct {
 	projectID objectids.ProjectID
-	actorID   int64
+	actorID   objectids.UserID
 	operation internalSkillOperation
 	arguments map[string]any
 	result    internalApplicationExecution
@@ -27,7 +27,7 @@ type recordingInternalSkillExecutor struct {
 func (executor *recordingInternalSkillExecutor) Execute(
 	_ context.Context,
 	projectID objectids.ProjectID,
-	actorID int64,
+	actorID objectids.UserID,
 	operation internalSkillOperation,
 	arguments map[string]any,
 ) (internalApplicationExecution, error) {
@@ -52,7 +52,7 @@ func internalSkillRouter(
 	router := chi.NewRouter()
 	router.Use(func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
-			principal := auth.User{ID: "41", UserID: "41"}
+			principal := auth.User{ID: "00000000-0000-0000-0000-000000000041", UserID: "00000000-0000-0000-0000-000000000041"}
 			ctx := auth.ContextWithUser(request.Context(), principal)
 			next.ServeHTTP(writer, request.WithContext(ctx))
 		})
@@ -142,14 +142,14 @@ func TestInternalSkillCallUsesExactPermissionAndEndpointProject(t *testing.T) {
 		result: internalApplicationExecution{status: http.StatusOK, body: []byte(`{"ok":true}`)},
 	}
 	permissions := &recordingInternalPermissionResolver{
-		resolution: auth.PermissionResolution{UserID: 41, Permissions: []string{permission}},
+		resolution: auth.PermissionResolution{UserID: objectids.UserIDFromTestNumber(41), Permissions: []string{permission}},
 	}
 	router := internalSkillRouter(t, internalSkillTool(internalGetSkill, permission), executor, permissions)
 	result := resultOf(t, post(t, router, "/app/00000000-0000-0000-0000-000000000007/mcp/elitea_core/skills",
 		`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"internal_skill_test","arguments":{}}}`))
 
-	if executor.calls != 1 || executor.projectID != objectids.ProjectIDFromTestNumber(7) || executor.actorID != 41 {
-		t.Fatalf("executor = calls:%d project:%s actor:%d", executor.calls, executor.projectID, executor.actorID)
+	if executor.calls != 1 || executor.projectID != objectids.ProjectIDFromTestNumber(7) || executor.actorID != objectids.UserIDFromTestNumber(41) {
+		t.Fatalf("executor = calls:%d project:%s actor:%s", executor.calls, executor.projectID, executor.actorID)
 	}
 	if got := scalarArgument(executor.arguments["project_id"]); got != guidText(7) {
 		t.Fatalf("injected project_id = %q, want 7", got)
@@ -166,7 +166,7 @@ func TestInternalSkillCallRefusesForeignProjectBeforeAuthorization(t *testing.T)
 	const permission = "models.applications.skills.list"
 	executor := &recordingInternalSkillExecutor{}
 	permissions := &recordingInternalPermissionResolver{
-		resolution: auth.PermissionResolution{UserID: 41, Permissions: []string{permission}},
+		resolution: auth.PermissionResolution{UserID: objectids.UserIDFromTestNumber(41), Permissions: []string{permission}},
 	}
 	router := internalSkillRouter(t, internalSkillTool(internalListSkills, permission), executor, permissions)
 	result := resultOf(t, post(t, router, "/app/00000000-0000-0000-0000-000000000007/mcp/elitea_core/skills",
@@ -181,7 +181,7 @@ func TestInternalSkillInfrastructureFailureIsRedacted(t *testing.T) {
 	const permission = "models.applications.skills.details"
 	executor := &recordingInternalSkillExecutor{err: errors.New("postgres password=do-not-leak")}
 	permissions := &recordingInternalPermissionResolver{
-		resolution: auth.PermissionResolution{UserID: 41, Permissions: []string{permission}},
+		resolution: auth.PermissionResolution{UserID: objectids.UserIDFromTestNumber(41), Permissions: []string{permission}},
 	}
 	router := internalSkillRouter(t, internalSkillTool(internalGetSkill, permission), executor, permissions)
 	result := resultOf(t, post(t, router, "/app/00000000-0000-0000-0000-000000000007/mcp/elitea_core/skills",

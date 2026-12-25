@@ -13,7 +13,6 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
-	"strconv"
 	"strings"
 	"testing"
 
@@ -29,7 +28,7 @@ func teamImportRouter(handler *eliteacore.Handler) chi.Router {
 	router := chi.NewRouter()
 	router.Use(func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, request *http.Request) {
-			user := auth.User{ID: strconv.Itoa(importLinkPrincipal)}
+			user := auth.User{ID: importLinkPrincipal.String()}
 			next.ServeHTTP(w, request.WithContext(auth.ContextWithUser(request.Context(), user)))
 		})
 	})
@@ -199,7 +198,7 @@ func TestTeamImportRefusesATakenTeamNameAndKeepsNothing(t *testing.T) {
 	pool := newImportLinkPool(t)
 	router := teamImportRouter(eliteacore.NewHandler(pool))
 	ctx := t.Context()
-	if _, err := pool.Exec(ctx, `INSERT INTO elitea_chat.agent_teams (project_id, name, created_by) VALUES ($1, 'DEV TEAM', 7)`, projectOf(1)); err != nil {
+	if _, err := pool.Exec(ctx, `INSERT INTO elitea_chat.agent_teams (project_id, name, created_by) VALUES ($1, 'DEV TEAM', '00000000-0000-0000-0000-000000000007')`, projectOf(1)); err != nil {
 		t.Fatalf("seed the team: %v", err)
 	}
 

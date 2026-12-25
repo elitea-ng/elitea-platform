@@ -61,7 +61,7 @@ func publishThroughRoute(t *testing.T, handler *eliteacore.Handler) *httptest.Re
 		strings.NewReader(`{"version_name":"release-1"}`))
 	request.Header.Set("Content-Type", "application/json")
 	request = request.WithContext(auth.ContextWithUser(request.Context(),
-		auth.User{ID: fmt.Sprintf("%d", publishAICallerID)}))
+		auth.User{ID: publishAICallerID.String()}))
 	recorder := httptest.NewRecorder()
 	router.ServeHTTP(recorder, request)
 	return recorder

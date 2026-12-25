@@ -99,11 +99,11 @@ type Repository interface {
 	// cannot satisfy Repository without embedding the repository that answers
 	// them.
 	ListBucketPermissions(ctx context.Context, projectID objectids.ProjectID) ([]repos.BucketPermissionRow, error)
-	GetBucketPermission(ctx context.Context, projectID objectids.ProjectID, userID int64, bucket string) ([]string, bool, error)
-	ListUserBucketPermissions(ctx context.Context, projectID objectids.ProjectID, userID int64) (map[string][]string, error)
-	ReplaceUserBucketPermissions(ctx context.Context, projectID objectids.ProjectID, userID int64, permissions map[string][]string) error
-	DeleteUserBucketPermission(ctx context.Context, projectID objectids.ProjectID, userID int64, bucket string) (bool, error)
-	IsProjectAdmin(ctx context.Context, projectID objectids.ProjectID, userID int64) (bool, error)
+	GetBucketPermission(ctx context.Context, projectID objectids.ProjectID, userID objectids.UserID, bucket string) ([]string, bool, error)
+	ListUserBucketPermissions(ctx context.Context, projectID objectids.ProjectID, userID objectids.UserID) (map[string][]string, error)
+	ReplaceUserBucketPermissions(ctx context.Context, projectID objectids.ProjectID, userID objectids.UserID, permissions map[string][]string) error
+	DeleteUserBucketPermission(ctx context.Context, projectID objectids.ProjectID, userID objectids.UserID, bucket string) (bool, error)
+	IsProjectAdmin(ctx context.Context, projectID objectids.ProjectID, userID objectids.UserID) (bool, error)
 	// IsWorkspaceBucket reports the project's hidden workspace bucket
 	// (ADR-0034 decision 3), found by type whatever its name: every bucket
 	// route answers it 404 before the access list is read.
@@ -111,7 +111,7 @@ type Repository interface {
 	// BucketGate answers, in one lookup, IsWorkspaceBucket and the caller's
 	// exception (GetBucketPermission) for a bucket route's gate. userID 0
 	// is no caller.
-	BucketGate(ctx context.Context, projectID objectids.ProjectID, userID int64, bucket string) (repos.BucketGate, error)
+	BucketGate(ctx context.Context, projectID objectids.ProjectID, userID objectids.UserID, bucket string) (repos.BucketGate, error)
 }
 
 type Handler struct {

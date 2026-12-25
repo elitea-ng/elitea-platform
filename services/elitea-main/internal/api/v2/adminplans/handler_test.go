@@ -15,6 +15,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/agenticadmin/plans"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/agenticadmin/steprunner"
@@ -80,7 +81,7 @@ func (g grants) ResolvePermissions(context.Context, auth.User, string, string) (
 
 func person() auth.User {
 	return auth.User{
-		ID: "7", UserID: "7", Email: "ada@example.com", CredentialKind: auth.CredentialKindForm, BrowserSessionRef: 3,
+		ID: "00000000-0000-0000-0000-000000000007", UserID: "00000000-0000-0000-0000-000000000007", Email: "ada@example.com", CredentialKind: auth.CredentialKindForm, BrowserSessionRef: 3,
 		BrowserSessionProvider: browsersession.ProviderForm, BrowserSessionAuthenticationProven: true,
 		BrowserSessionAuthenticatedAt: time.Now().Add(-time.Minute),
 	}
@@ -165,7 +166,7 @@ func TestOpeningAPlanOnlyShowsIt(t *testing.T) {
 	if w.Code != http.StatusOK || len(store.calls) != 1 || store.calls[0] != "show" {
 		t.Fatalf("status %d, calls %v", w.Code, store.calls)
 	}
-	if store.person.UserID != 7 || store.person.Kind != auth.CredentialKindForm || store.person.BrowserSessionRef != 3 {
+	if store.person.UserID != objectids.UserIDFromTestNumber(7) || store.person.Kind != auth.CredentialKindForm || store.person.BrowserSessionRef != 3 {
 		t.Fatalf("the person is %+v", store.person)
 	}
 	if got := w.Header().Get("Cache-Control"); !strings.Contains(got, "no-store") {

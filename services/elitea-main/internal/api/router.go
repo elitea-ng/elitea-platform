@@ -2755,12 +2755,12 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 	var delegationHook v2core.DelegationGrantHook
 	// driftTrigger asks for a drift check of a project after a write that can
 	// change a callee agent (story S4); nil without the grant store.
-	var driftTrigger func(projectID objectids.ProjectID, actorID int64)
+	var driftTrigger func(projectID objectids.ProjectID, actorID objectids.UserID)
 	var delegationReview admin.DelegationReviewSource
 	if delegation := composeDelegationGrants(cfg, agentLifecycle, permissionResolver); delegation != nil {
 		delegationHook = delegation.store
 		delegationReview = adminDelegationReview{queue: delegation.store, scan: delegation.edges}
-		driftTrigger = func(projectID objectids.ProjectID, actorID int64) {
+		driftTrigger = func(projectID objectids.ProjectID, actorID objectids.UserID) {
 			delegation.trigger.ProjectChangedBy(projectID, actorID)
 		}
 		if cfg.DelegationMigrationEnabled {

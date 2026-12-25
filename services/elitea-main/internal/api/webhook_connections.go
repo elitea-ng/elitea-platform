@@ -17,7 +17,7 @@ import (
 type webhookConnections struct{ core *v2core.Handler }
 
 func (c webhookConnections) CheckWebhookConnections(
-	ctx context.Context, projectID objectids.ProjectID, versionID objectids.ApplicationVersionID, ownerID int64,
+	ctx context.Context, projectID objectids.ProjectID, versionID objectids.ApplicationVersionID, ownerID objectids.UserID,
 ) ([]v2pipelinetriggers.ConnectionProblem, error) {
 	found, err := c.core.VersionConnectionProblems(ctx, projectID, versionID, ownerID)
 	if err != nil {

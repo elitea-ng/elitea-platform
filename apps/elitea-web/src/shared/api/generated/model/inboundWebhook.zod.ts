@@ -68,7 +68,7 @@ export const InboundWebhook = zod
       .optional()
       .describe("Why the platform suspended it, when it did."),
     owner_id: zod
-      .int()
+      .uuid()
       .describe("The user whose authority a run uses. The creator."),
     address: zod
       .string()
@@ -85,7 +85,7 @@ export const InboundWebhook = zod
       .describe(
         "The effective setting. `notify_and_wait` is the platform default.",
       ),
-    created_by: zod.int(),
+    created_by: zod.uuid(),
     created_at: zod.iso.datetime({ offset: true }),
     rotated_at: zod.iso.datetime({ offset: true }).optional(),
     revoked_at: zod.iso.datetime({ offset: true }).optional(),

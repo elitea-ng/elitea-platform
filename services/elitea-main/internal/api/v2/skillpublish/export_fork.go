@@ -38,7 +38,7 @@ func (h *Handler) ExportFork(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 
 	var skillName, skillDescription, skillMetaText string
-	var authorID int
+	var authorID objectids.UserID
 	var createdAt time.Time
 	if err := h.pool.QueryRow(ctx, fmt.Sprintf(`
 		SELECT name, COALESCE(description, ''), author_id, created_at, COALESCE(meta::text, '{}')

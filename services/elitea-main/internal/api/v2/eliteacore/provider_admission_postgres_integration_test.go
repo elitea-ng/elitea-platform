@@ -43,7 +43,7 @@ import (
 func providerHubPool(t *testing.T) *pgxpool.Pool {
 	t.Helper()
 	pool := newAuditPool(t)
-	grantDescriptorPermissions(t, pool, 1)
+	grantDescriptorPermissions(t, pool, objectids.UserIDFromTestNumber(1))
 	return pool
 }
 

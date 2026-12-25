@@ -61,7 +61,7 @@ type TurnReading struct {
 
 // seen answers whether the person may see the agent at all: the agent is
 // watched in the project and not behind a folder the person cannot open.
-func (h *Handler) seen(r *http.Request, projectID objectids.ProjectID, applicationID objectids.ApplicationID, viewer int64) (agentmonitoring.Watched, bool, error) {
+func (h *Handler) seen(r *http.Request, projectID objectids.ProjectID, applicationID objectids.ApplicationID, viewer objectids.UserID) (agentmonitoring.Watched, bool, error) {
 	list, err := h.store.ListWatchedFor(r.Context(), projectID, viewer)
 	if err != nil {
 		return agentmonitoring.Watched{}, false, err

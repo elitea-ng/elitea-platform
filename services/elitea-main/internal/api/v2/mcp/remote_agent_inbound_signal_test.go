@@ -8,11 +8,12 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"strings"
 	"sync"
 	"testing"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 
 	agentexecutionapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/agentexecution"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/remoteagent"
@@ -42,7 +43,7 @@ func newSignalledInbound(t *testing.T, verifier AssertionVerifier, audit *remote
 	return inbound, signals
 }
 
-func requireOneRefusal(t *testing.T, signals *refusalSignalsStub, audit *remoteAuditStub, code, operation string, userID int64) RemoteAgentRefusal {
+func requireOneRefusal(t *testing.T, signals *refusalSignalsStub, audit *remoteAuditStub, code, operation string, userID objectids.UserID) RemoteAgentRefusal {
 	t.Helper()
 	if len(signals.got) != 1 || len(audit.events) != 1 {
 		t.Fatalf("signals %+v, audit events %d: want one of each", signals.got, len(audit.events))
@@ -81,7 +82,7 @@ func TestAssertionRefusalHandsOneSignal(t *testing.T) {
 			if recorder.Code != test.status || seen != nil || !strings.Contains(recorder.Body.String(), `"code":"`+test.code+`"`) {
 				t.Fatalf("status = %d, body = %s", recorder.Code, recorder.Body.String())
 			}
-			requireOneRefusal(t, signals, test.audit, test.code, OperationEndpoint, 42)
+			requireOneRefusal(t, signals, test.audit, test.code, OperationEndpoint, objectids.UserIDFromTestNumber(42))
 		})
 	}
 
@@ -94,7 +95,7 @@ func TestAssertionRefusalHandsOneSignal(t *testing.T) {
 	if recorder.Code != http.StatusUnauthorized {
 		t.Fatalf("status = %d", recorder.Code)
 	}
-	requireOneRefusal(t, signals, audit, remoteagent.CodeMalformed, OperationEndpoint, 0)
+	requireOneRefusal(t, signals, audit, remoteagent.CodeMalformed, OperationEndpoint, objectids.UserID{})
 
 	// An unavailable check refused nothing: the 503 is unchanged, the audit
 	// event is written, and no signal is raised.
@@ -132,7 +133,7 @@ func TestInvocationRefusalHandsOneSignal(t *testing.T) {
 	if refused.refusal == nil || !strings.Contains(fmt.Sprint(refused.refusal), remoteagent.CodeAgentCallerNeeded) {
 		t.Fatalf("refusal = %+v", refused)
 	}
-	requireOneRefusal(t, signals, audit, remoteagent.CodeAgentCallerNeeded, OperationToolsCall, 42)
+	requireOneRefusal(t, signals, audit, remoteagent.CodeAgentCallerNeeded, OperationToolsCall, objectids.UserIDFromTestNumber(42))
 }
 
 func TestScopeRefusalHandsOneSignal(t *testing.T) {
@@ -144,5 +145,5 @@ func TestScopeRefusalHandsOneSignal(t *testing.T) {
 	if !ok || !strings.Contains(fmt.Sprint(result), remoteagent.CodeScopeExceeded) {
 		t.Fatalf("result = %v", result)
 	}
-	requireOneRefusal(t, signals, audit, remoteagent.CodeScopeExceeded, OperationToolsCall, 42)
+	requireOneRefusal(t, signals, audit, remoteagent.CodeScopeExceeded, OperationToolsCall, objectids.UserIDFromTestNumber(42))
 }

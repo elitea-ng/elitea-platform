@@ -29,7 +29,7 @@ UPDATE p_00000000000000000000000000000002.entity_tool_mapping SET selected_tools
 	h.publish(agent, "v2", "Can open issues.")
 	v2 := h.versionIDByName(id, "v2")
 	v1 := h.pinnedVersion(appID)
-	status, body := h.do(h.newRouter(11), http.MethodPost, upgradeURL(appID), map[string]any{"version_id": v2})
+	status, body := h.do(h.newRouter(objectids.UserIDFromTestNumber(11)), http.MethodPost, upgradeURL(appID), map[string]any{"version_id": v2})
 	if status != http.StatusOK || body["awaiting_approval"] != true {
 		t.Fatalf("upgrade = %d %v, want a change request awaiting approval", status, body)
 	}
@@ -37,7 +37,7 @@ UPDATE p_00000000000000000000000000000002.entity_tool_mapping SET selected_tools
 	if _, err := h.pool.Exec(ctx, `DELETE FROM p_00000000000000000000000000000002.elitea_tools WHERE id = $1`, toolkit); err != nil {
 		t.Fatalf("delete the toolkit: %v", err)
 	}
-	_, err := h.lifecycle.ApproveChangeRequest(ctx, repos.Approval{ProjectID: objectids.ProjectIDFromTestNumber(2), ApplicationID: appID, ChangeID: changeID, ApproverID: 12, Governance: true})
+	_, err := h.lifecycle.ApproveChangeRequest(ctx, repos.Approval{ProjectID: objectids.ProjectIDFromTestNumber(2), ApplicationID: appID, ChangeID: changeID, ApproverID: objectids.UserIDFromTestNumber(12), Governance: true})
 	if err == nil || !strings.Contains(err.Error(), "deleted or changed") {
 		t.Fatalf("approval after the toolkit was deleted = %v, want a stale refusal that says so", err)
 	}

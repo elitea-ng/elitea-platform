@@ -45,6 +45,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
 	appmailer "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/mailer"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
@@ -106,7 +107,7 @@ func (h *Handler) UserInvite(w http.ResponseWriter, r *http.Request) {
 	}
 
 	ctx := r.Context()
-	var userID int
+	var userID objectids.UserID
 	created := false
 	err := h.pool.QueryRow(ctx,
 		`SELECT id FROM public.auth_core__user WHERE lower(email) = $1`, email).Scan(&userID)

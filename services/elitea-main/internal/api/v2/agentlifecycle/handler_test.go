@@ -45,7 +45,7 @@ func serve(t *testing.T, method, pattern, target, body string, handler http.Hand
 	router := chi.NewRouter()
 	router.Method(method, pattern, handler)
 	request := httptest.NewRequest(method, target, strings.NewReader(body))
-	request = request.WithContext(auth.ContextWithUser(request.Context(), auth.User{ID: "8", UserID: "8"}))
+	request = request.WithContext(auth.ContextWithUser(request.Context(), auth.User{ID: "00000000-0000-0000-0000-000000000008", UserID: "00000000-0000-0000-0000-000000000008"}))
 	recorder := httptest.NewRecorder()
 	router.ServeHTTP(recorder, request)
 	return recorder
@@ -59,7 +59,7 @@ func TestApproveResolvesGovernanceAndAnswersRefusals(t *testing.T) {
 	if recorder.Code != http.StatusOK {
 		t.Fatalf("status %d: %s", recorder.Code, recorder.Body)
 	}
-	if store.approval.ApproverID != 8 || !store.approval.Governance || store.approval.ChangeID != 5 || store.approval.Note != "ok" {
+	if store.approval.ApproverID != objectids.UserIDFromTestNumber(8) || !store.approval.Governance || store.approval.ChangeID != 5 || store.approval.Note != "ok" {
 		t.Fatalf("approval = %+v", store.approval)
 	}
 

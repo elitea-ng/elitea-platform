@@ -45,7 +45,7 @@ import { AnalyticsEvaluationSettlement } from "./analyticsEvaluationSettlement.z
 
 export const AnalyticsRunUser = zod
   .object({
-    user_id: zod.string(),
+    user_id: zod.uuid(),
     email: zod.string().describe("Empty when the identity tables are absent."),
     name: zod.string().optional(),
     llm_calls: zod.int(),

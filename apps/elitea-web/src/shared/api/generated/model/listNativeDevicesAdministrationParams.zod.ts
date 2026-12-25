@@ -43,7 +43,7 @@
 import * as zod from "zod";
 
 export const ListNativeDevicesAdministrationParams = zod.object({
-  user_id: zod.int().optional(),
+  user_id: zod.uuid().optional(),
   client_id: zod.string().optional(),
   state: zod.string().optional(),
   limit: zod.int().optional(),

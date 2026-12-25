@@ -212,7 +212,7 @@ WITH latest AS (
            action, timestamp,
            row_number() OVER (ORDER BY timestamp DESC, id DESC) AS position
     FROM centry.audit_events
-    WHERE user_id = $1
+    WHERE user_guid = $1
       AND timestamp >= $2
       AND acting_roles IS NOT NULL
       AND COALESCE(status_code, 0) NOT IN (401, 403)

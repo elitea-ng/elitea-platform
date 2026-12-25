@@ -20,19 +20,16 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
-	"os"
 	"testing"
 	"time"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/testpg"
 
 	"github.com/go-chi/chi/v5"
-	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	handler "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/projects"
-	dbschema "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/db/schema"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/dbtest"
 )
 
 // The two projects of the tests, by their GUIDs (ADR-0068).
@@ -42,7 +39,7 @@ var (
 )
 
 type groupBody struct {
-	ID   int    `json:"id"`
+	ID   string `json:"id"`
 	Name string `json:"name"`
 }
 
@@ -159,14 +156,11 @@ func newGroupsEnvironment(t *testing.T) (*pgxpool.Pool, chi.Router) {
 	defer cancel()
 	for _, statement := range []string{
 		fmt.Sprintf(`INSERT INTO centry.project (id, name, owner_id, keycloak_groups, create_success)
-			VALUES ('%s', 'alpha-team', 1, '{}', true), ('%s', 'beta-team', 1, '{}', true)`,
+			VALUES ('%s', 'alpha-team', '00000000-0000-0000-0000-000000000001', '{}', true), ('%s', 'beta-team', '00000000-0000-0000-0000-000000000001', '{}', true)`,
 			groupProjectID, groupOtherProjectID),
-		`INSERT INTO centry.project_group (id, name) VALUES (1, 'existing')`,
-		// The seed sets ids explicitly, so the sequence has to be moved past
-		// them or the first generated id collides with 'existing'.
-		`SELECT setval('centry.project_group_id_seq', 100, false)`,
+		`INSERT INTO centry.project_group (id, name) VALUES ('00000000-0000-0000-0000-000000000001', 'existing')`,
 		fmt.Sprintf(`INSERT INTO centry.project_group_association (project_id, group_id)
-			VALUES ('%s', 1)`, groupProjectID),
+			VALUES ('%s', '00000000-0000-0000-0000-000000000001')`, groupProjectID),
 	} {
 		if _, err := pool.Exec(ctx, statement); err != nil {
 			t.Fatalf("seed %q: %v", statement, err)
@@ -274,7 +268,7 @@ func TestGroupCreateRejectsBadInputAndWritesNothing(t *testing.T) {
 			map[string]any{"name": "   "}, http.StatusBadRequest,
 		},
 		"unknown project": {
-			"/projects/group/prompt_lib/9999",
+			"/projects/group/prompt_lib/00000000-0000-0000-0000-000000009999",
 			map[string]any{"name": "orphan"}, http.StatusBadRequest,
 		},
 		"invalid project id": {
@@ -314,13 +308,13 @@ func TestGroupDeleteDetachesWithoutDestroyingTheGroup(t *testing.T) {
 	// Attach group 1 to the second project too: the delete must detach ONE
 	// project, not the group everywhere.
 	if _, err := pool.Exec(context.Background(),
-		`INSERT INTO centry.project_group_association (project_id, group_id) VALUES ($1, 1)`,
+		`INSERT INTO centry.project_group_association (project_id, group_id) VALUES ($1, '00000000-0000-0000-0000-000000000001')`,
 		groupOtherProjectID); err != nil {
 		t.Fatal(err)
 	}
 
 	recorder := groupsDo(t, router, http.MethodDelete,
-		fmt.Sprintf("/projects/group/prompt_lib/%s/1", groupProjectID), nil)
+		fmt.Sprintf("/projects/group/prompt_lib/%s/00000000-0000-0000-0000-000000000001", groupProjectID), nil)
 	if recorder.Code != http.StatusNoContent {
 		t.Fatalf("DELETE status = %d, want 204 (body %s)", recorder.Code, recorder.Body.String())
 	}
@@ -346,13 +340,13 @@ func TestGroupDeleteDetachesWithoutDestroyingTheGroup(t *testing.T) {
 	// A detach that detaches nothing says so. The legacy runtime answers 204
 	// here, having swallowed the ValueError its list.remove raises.
 	if again := groupsDo(t, router, http.MethodDelete,
-		fmt.Sprintf("/projects/group/prompt_lib/%s/1", groupProjectID), nil,
+		fmt.Sprintf("/projects/group/prompt_lib/%s/00000000-0000-0000-0000-000000000001", groupProjectID), nil,
 	); again.Code != http.StatusNotFound {
 		t.Fatalf("repeat DELETE status = %d, want 404 (body %s)", again.Code, again.Body.String())
 	}
 	// An unknown group is a 400, as it is in the reference.
 	if unknown := groupsDo(t, router, http.MethodDelete,
-		fmt.Sprintf("/projects/group/prompt_lib/%s/9999", groupProjectID), nil,
+		fmt.Sprintf("/projects/group/prompt_lib/%s/00000000-0000-0000-0000-000000009999", groupProjectID), nil,
 	); unknown.Code != http.StatusBadRequest {
 		t.Fatalf("DELETE of an unknown group status = %d, want 400", unknown.Code)
 	}
@@ -411,7 +405,7 @@ func TestPutProjectGroupsRejectsBadInput(t *testing.T) {
 	}{
 		"no groups key":   {fmt.Sprintf("/projects/groups/prompt_lib/%s", groupProjectID), map[string]any{}},
 		"reserved name":   {fmt.Sprintf("/projects/groups/prompt_lib/%s", groupProjectID), map[string]any{"groups": []string{"no_group"}}},
-		"unknown project": {"/projects/groups/prompt_lib/9999", map[string]any{"groups": []string{"platform"}}},
+		"unknown project": {"/projects/groups/prompt_lib/00000000-0000-0000-0000-000000009999", map[string]any{"groups": []string{"platform"}}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			recorder := groupsDo(t, router, http.MethodPut, testCase.target, testCase.body)
@@ -429,66 +423,12 @@ func TestPutProjectGroupsRejectsBadInput(t *testing.T) {
 
 func newGroupsPool(t *testing.T) *pgxpool.Pool {
 	t.Helper()
-	const environment = "ELITEA_TEST_DATABASE_URL"
-	databaseURL := testpg.DSN(os.Getenv(environment))
-	if databaseURL == "" {
-		t.Skipf("set %s to run the PostgreSQL service-integration test", environment)
-	}
-
-	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
-	defer cancel()
-	adminConfig, err := pgxpool.ParseConfig(databaseURL)
-	if err != nil {
-		t.Fatalf("parse %s: %v", environment, err)
-	}
-	adminConfig.MaxConns = 2
-	adminPool, err := pgxpool.NewWithConfig(ctx, adminConfig)
-	if err != nil {
-		t.Fatalf("open PostgreSQL admin pool: %v", err)
-	}
-	if err := adminPool.Ping(ctx); err != nil {
-		adminPool.Close()
-		t.Fatalf("ping PostgreSQL: %v", err)
-	}
-
-	databaseName := fmt.Sprintf("elitea_project_groups_it_%d_%d", os.Getpid(), time.Now().UnixNano())
-	quotedDatabase := pgx.Identifier{databaseName}.Sanitize()
-	if _, err := adminPool.Exec(ctx, "CREATE DATABASE "+quotedDatabase); err != nil {
-		adminPool.Close()
-		t.Fatalf("create isolated PostgreSQL integration database: %v", err)
-	}
-
-	testConfig := adminConfig.Copy()
-	testConfig.ConnConfig.Database = databaseName
-	testConfig.MaxConns = 4
-	pool, err := pgxpool.NewWithConfig(ctx, testConfig)
-	if err != nil {
-		if _, dropErr := adminPool.Exec(context.Background(), "DROP DATABASE "+quotedDatabase+" WITH (FORCE)"); dropErr != nil {
-			t.Errorf("drop database after pool open failure: %v", dropErr)
-		}
-		adminPool.Close()
-		t.Fatalf("open isolated PostgreSQL integration database: %v", err)
-	}
-	t.Cleanup(func() {
-		pool.Close()
-		// 120 s, not the old 20 s to 30 s. This DROP queues behind the
-		// CREATE DATABASE calls of every package that `go test ./...` runs at
-		// the same time, so the wait is server load and not a hang. Two full
-		// runs failed here with "drop isolated ... database: timeout" (#409).
-		dropCtx, dropCancel := context.WithTimeout(context.Background(), 120*time.Second)
-		defer dropCancel()
-		if _, err := adminPool.Exec(dropCtx, "DROP DATABASE "+quotedDatabase+" WITH (FORCE)"); err != nil {
-			t.Errorf("drop isolated PostgreSQL integration database: %v", err)
-		}
-		adminPool.Close()
-	})
-
-	// The CURRENT legacy baseline, deliberately: its
-	// centry.project_group_association carries no primary key, so an
-	// `ON CONFLICT` in the writes would fail here and pass against the
-	// bootstrap schema.
-	if _, err := pool.Exec(ctx, dbschema.CentryProjectsBaselineSQLCProjection); err != nil {
-		t.Fatalf("apply centry baseline projection: %v", err)
+	pool := dbtest.NewBare(t).Pool
+	// The oldest installations have an association table with no primary key, so
+	// an `ON CONFLICT` in the writes would fail there: the tests keep that shape.
+	if _, err := pool.Exec(context.Background(), `
+ALTER TABLE centry.project_group_association DROP CONSTRAINT IF EXISTS project_group_association_pkey`); err != nil {
+		t.Fatalf("drop the key of the association table: %v", err)
 	}
 	return pool
 }

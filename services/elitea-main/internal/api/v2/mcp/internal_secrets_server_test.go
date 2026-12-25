@@ -16,7 +16,7 @@ import (
 
 type recordingInternalSecretExecutor struct {
 	projectID objectids.ProjectID
-	actorID   int64
+	actorID   objectids.UserID
 	operation internalSecretOperation
 	arguments map[string]any
 	result    internalApplicationExecution
@@ -27,7 +27,7 @@ type recordingInternalSecretExecutor struct {
 func (executor *recordingInternalSecretExecutor) Execute(
 	_ context.Context,
 	projectID objectids.ProjectID,
-	actorID int64,
+	actorID objectids.UserID,
 	operation internalSecretOperation,
 	arguments map[string]any,
 ) (internalApplicationExecution, error) {
@@ -52,7 +52,7 @@ func internalSecretRouter(
 	router := chi.NewRouter()
 	router.Use(func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
-			principal := auth.User{ID: "41", UserID: "41"}
+			principal := auth.User{ID: "00000000-0000-0000-0000-000000000041", UserID: "00000000-0000-0000-0000-000000000041"}
 			ctx := auth.ContextWithUser(request.Context(), principal)
 			next.ServeHTTP(writer, request.WithContext(ctx))
 		})
@@ -142,7 +142,7 @@ func TestInternalSecretCallUsesExactPermissionActorAndEndpointProject(t *testing
 		},
 	}
 	permissions := &recordingInternalPermissionResolver{
-		resolution: auth.PermissionResolution{UserID: 41, Permissions: []string{permission}},
+		resolution: auth.PermissionResolution{UserID: objectids.UserIDFromTestNumber(41), Permissions: []string{permission}},
 	}
 	router := internalSecretRouter(
 		t, internalSecretTool(internalCreateSecret, permission), executor, permissions,
@@ -150,9 +150,9 @@ func TestInternalSecretCallUsesExactPermissionActorAndEndpointProject(t *testing
 	result := resultOf(t, post(t, router, "/app/00000000-0000-0000-0000-000000000007/mcp/secrets",
 		`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"internal_secret_test","arguments":{"name":"TOKEN"}}}`))
 
-	if executor.calls != 1 || executor.projectID != objectids.ProjectIDFromTestNumber(7) || executor.actorID != 41 ||
+	if executor.calls != 1 || executor.projectID != objectids.ProjectIDFromTestNumber(7) || executor.actorID != objectids.UserIDFromTestNumber(41) ||
 		executor.operation != internalCreateSecret {
-		t.Fatalf("executor = calls:%d project:%s actor:%d operation:%q",
+		t.Fatalf("executor = calls:%d project:%s actor:%s operation:%q",
 			executor.calls, executor.projectID, executor.actorID, executor.operation)
 	}
 	if got := scalarArgument(executor.arguments["project_id"]); got != guidText(7) {
@@ -171,7 +171,7 @@ func TestInternalSecretCallRefusesForeignProjectBeforeAuthorization(t *testing.T
 	const permission = "configuration.secrets.secret.edit"
 	executor := &recordingInternalSecretExecutor{}
 	permissions := &recordingInternalPermissionResolver{
-		resolution: auth.PermissionResolution{UserID: 41, Permissions: []string{permission}},
+		resolution: auth.PermissionResolution{UserID: objectids.UserIDFromTestNumber(41), Permissions: []string{permission}},
 	}
 	router := internalSecretRouter(
 		t, internalSecretTool(internalUpdateSecret, permission), executor, permissions,
@@ -187,7 +187,7 @@ func TestInternalSecretCallRefusesForeignProjectBeforeAuthorization(t *testing.T
 func TestInternalSecretUnavailableAndInfrastructureFailuresAreSafe(t *testing.T) {
 	const permission = "configuration.secrets.secret.list"
 	permissions := &recordingInternalPermissionResolver{
-		resolution: auth.PermissionResolution{UserID: 41, Permissions: []string{permission}},
+		resolution: auth.PermissionResolution{UserID: objectids.UserIDFromTestNumber(41), Permissions: []string{permission}},
 	}
 	for _, test := range []struct {
 		name     string
@@ -228,7 +228,7 @@ func TestInternalSecretEndpointRefusesValueWithoutStoringOrEchoingIt(t *testing.
 		t.Run(string(test.operation), func(t *testing.T) {
 			vault := &recordingInternalSecretHandler{}
 			permissions := &recordingInternalPermissionResolver{
-				resolution: auth.PermissionResolution{UserID: 41, Permissions: []string{test.permission}},
+				resolution: auth.PermissionResolution{UserID: objectids.UserIDFromTestNumber(41), Permissions: []string{test.permission}},
 			}
 			router := internalSecretRouter(
 				t, internalSecretTool(test.operation, test.permission), newHandlerInternalSecretExecutor(vault), permissions,

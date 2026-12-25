@@ -15,17 +15,17 @@ jest.mock('@/theme/brandFonts', () => ({ useBrandFontFamily: () => undefined }))
 
 // ADR-0050 amendment 1, A1.3: the Skills section sits below Participants, never among them.
 const P = gid(7);
-const me = { id: 1, entity_name: 'user', entity_meta: { id: 5 }, entity_settings: {}, meta: {} };
+const me = { id: gid(1), entity_name: 'user', entity_meta: { id: gid(5) }, entity_settings: {}, meta: {} };
 const PINS = `/elitea_core/conversation_skills/prompt_lib/${gid(7)}/${gid(3)}`;
 const pin = (id: number, name: string, extra: object = {}) => ({
-  id,
+  id: gid(id),
   kind: 'project',
   skill_id: gid(100 + id),
   name,
   description: '',
   trust: { state: 'trusted' },
   available: true,
-  pinned_by: 5,
+  pinned_by: gid(5),
   pinned_at: '2026-11-16T10:00:00Z',
   ...extra,
 });
@@ -34,7 +34,7 @@ let queries: QueryClient;
 let server: FakeServer;
 const withQueries = (ui: ReactElement) => <QueryClientProvider client={queries}>{ui}</QueryClientProvider>;
 const sheet = () => (
-  <ParticipantsSheet visible onClose={() => {}} projectId={P} conversationId={gid(3)} participants={[me] as never[]} selfUserId={5} offline={false} onChanged={() => {}} />
+  <ParticipantsSheet visible onClose={() => {}} projectId={P} conversationId={gid(3)} participants={[me] as never[]} selfUserId={gid(5)} offline={false} onChanged={() => {}} />
 );
 
 beforeEach(() => {
@@ -68,10 +68,10 @@ it('leaves the section out when the workspace has no conversation skills', async
 
 it('removes a pin', async () => {
   server.on('GET', PINS, { status: 200, body: { rows: [pin(1, 'Triage')], total: 1, max: 5 } }, { status: 200, body: { rows: [], total: 0, max: 5 } });
-  server.on('DELETE', `/elitea_core/conversation_skill/prompt_lib/${gid(7)}/${gid(3)}/1`, { status: 204 });
+  server.on('DELETE', `/elitea_core/conversation_skill/prompt_lib/${gid(7)}/${gid(3)}/${gid(1)}`, { status: 204 });
   await render(withQueries(sheet()));
   await fireEvent.press(await screen.findByLabelText('Remove Triage from this conversation'));
-  await waitFor(() => expect(server.requests.some((r) => r.method === 'DELETE' && r.url.pathname.endsWith(`/conversation_skill/prompt_lib/${gid(7)}/${gid(3)}/1`))).toBe(true));
+  await waitFor(() => expect(server.requests.some((r) => r.method === 'DELETE' && r.url.pathname.endsWith(`/conversation_skill/prompt_lib/${gid(7)}/${gid(3)}/${gid(1)}`))).toBe(true));
 });
 
 it('adds a project skill that is not pinned yet', async () => {

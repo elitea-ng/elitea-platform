@@ -70,8 +70,8 @@ type Store interface {
 	Approve(ctx context.Context, decision repos.Decision) (repos.WorkforceProposal, error)
 	Reject(ctx context.Context, decision repos.Decision) (repos.WorkforceProposal, error)
 	AskOwner(ctx context.Context, decision repos.Decision) (repos.WorkforceProposal, error)
-	OwnerComment(ctx context.Context, projectID objectids.ProjectID, proposalID, userID int64, comment string) (repos.WorkforceProposal, error)
-	Appeal(ctx context.Context, projectID objectids.ProjectID, proposalID, userID int64, reason string) (repos.WorkforceProposal, error)
+	OwnerComment(ctx context.Context, projectID objectids.ProjectID, proposalID int64, userID objectids.UserID, comment string) (repos.WorkforceProposal, error)
+	Appeal(ctx context.Context, projectID objectids.ProjectID, proposalID int64, userID objectids.UserID, reason string) (repos.WorkforceProposal, error)
 	DecideAppeal(ctx context.Context, decision repos.AppealDecision) (repos.WorkforceProposal, error)
 	Reinstate(ctx context.Context, projectID objectids.ProjectID, applicationID objectids.ApplicationID, actor repos.WorkforceActor, reason string) (repos.WorkforceAgent, error)
 }
@@ -109,7 +109,7 @@ func (h *Handler) ready(w http.ResponseWriter) bool {
 func (h *Handler) actor(w http.ResponseWriter, r *http.Request, projectID objectids.ProjectID) (repos.WorkforceActor, bool) {
 	principal, _ := auth.UserFromContext(r.Context())
 	id, ok := principal.OwningUserID()
-	if !ok || id <= 0 {
+	if !ok {
 		apierr.WriteStatus(w, http.StatusUnauthorized, "this action needs a signed-in user")
 		return repos.WorkforceActor{}, false
 	}
@@ -465,19 +465,19 @@ type textBody struct {
 
 // Comment records the owner's comment on a proposal routed to them.
 func (h *Handler) Comment(w http.ResponseWriter, r *http.Request) {
-	h.ownerText(w, r, func(ctx context.Context, projectID objectids.ProjectID, proposalID, userID int64, text string) (repos.WorkforceProposal, error) {
+	h.ownerText(w, r, func(ctx context.Context, projectID objectids.ProjectID, proposalID int64, userID objectids.UserID, text string) (repos.WorkforceProposal, error) {
 		return h.store.OwnerComment(ctx, projectID, proposalID, userID, text)
 	})
 }
 
 // Appeal is the owner's appeal of an approved decision.
 func (h *Handler) Appeal(w http.ResponseWriter, r *http.Request) {
-	h.ownerText(w, r, func(ctx context.Context, projectID objectids.ProjectID, proposalID, userID int64, text string) (repos.WorkforceProposal, error) {
+	h.ownerText(w, r, func(ctx context.Context, projectID objectids.ProjectID, proposalID int64, userID objectids.UserID, text string) (repos.WorkforceProposal, error) {
 		return h.store.Appeal(ctx, projectID, proposalID, userID, text)
 	})
 }
 
-func (h *Handler) ownerText(w http.ResponseWriter, r *http.Request, do func(context.Context, objectids.ProjectID, int64, int64, string) (repos.WorkforceProposal, error)) {
+func (h *Handler) ownerText(w http.ResponseWriter, r *http.Request, do func(context.Context, objectids.ProjectID, int64, objectids.UserID, string) (repos.WorkforceProposal, error)) {
 	if !h.ready(w) {
 		return
 	}

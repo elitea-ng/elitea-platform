@@ -27,14 +27,14 @@ import (
 type challengeResolver struct {
 	mu       sync.Mutex
 	project  objectids.ProjectID
-	actor    int32
+	actor    objectids.UserID
 	toolkit  objectids.ToolkitID
 	toolType string
 	settings map[string]any
 	calls    int
 }
 
-func (r *challengeResolver) ResolveDelegatedAuthToolkitSettings(_ context.Context, project objectids.ProjectID, actor int32, toolkit objectids.ToolkitID) (toolkitexecutionapp.DelegatedAuthToolkitSettings, bool, error) {
+func (r *challengeResolver) ResolveDelegatedAuthToolkitSettings(_ context.Context, project objectids.ProjectID, actor objectids.UserID, toolkit objectids.ToolkitID) (toolkitexecutionapp.DelegatedAuthToolkitSettings, bool, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.calls++
@@ -58,7 +58,7 @@ func newChallengeFixture(t *testing.T, toolType string, settings map[string]any)
 	t.Cleanup(server.Close)
 	server.Client().Transport.(*http.Transport).TLSClientConfig.InsecureSkipVerify = true //nolint:gosec // test server
 	guard := &bindingGuard{target: server.Listener.Addr().String()}
-	resolver := &challengeResolver{project: objectids.ProjectIDFromTestNumber(7), actor: 11, toolkit: objectids.ToolkitIDFromTestNumber(19), toolType: toolType, settings: settings}
+	resolver := &challengeResolver{project: objectids.ProjectIDFromTestNumber(7), actor: objectids.UserIDFromTestNumber(11), toolkit: objectids.ToolkitIDFromTestNumber(19), toolType: toolType, settings: settings}
 	handler := NewHandler(nil,
 		WithHTTPClient(server.Client()),
 		WithMCPAuthorizationEgressGuard(guard),

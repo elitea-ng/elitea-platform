@@ -3416,7 +3416,7 @@ export const getPinEntityUrl = (
  * centry.social_pins key defined by migrations/shared/0064_centry_social_pins.sql.
  *
  * Client contract 1.4 (entity_type `conversation`, entity_id the
- * conversation's numeric id): the pin is the project's, shared by its
+ * conversation's id): the pin is the project's, shared by its
  * members, and shows as `is_pinned` on the conversation's list row. A
  * new pin re-delivers that row in the `changes_since` delta of every
  * member who can see the conversation, so a pin set in the web app

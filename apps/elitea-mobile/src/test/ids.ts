@@ -1,7 +1,6 @@
 /**
  * GUIDs for the tests, taken from the examples of the contract (`services/elitea-main/api/openapi/v2.yaml`).
- * A test that needs two objects of one kind uses the OTHER_ constant. Ids of users, messages, message
- * items, notifications and participants are numbers and stay literals.
+ * A test that needs two objects of one kind uses the OTHER_ constant.
  */
 export const PROJECT = '254d24d7-d582-43db-8eba-218657890e39';
 export const OTHER_PROJECT = '850fe5f8-922f-41ae-9a89-10ad6999b6ab';
@@ -83,14 +82,14 @@ const handed = new Map<number, string>();
 /**
  * A distinct GUID for the small number a test used before contract 2.0: the same number gives the
  * same GUID in one test file, and two numbers never share one. The first calls take the named ids
- * above, the rest the further examples.
+ * above, the rest the further examples, then made-up ones.
  */
 export function gid(n: number): string {
   const known = handed.get(n);
   if (known !== undefined) return known;
   const pool = [PROJECT, OTHER_PROJECT, THIRD_PROJECT, CHAT, OTHER_CHAT, THIRD_CHAT, AGENT, OTHER_AGENT, THIRD_AGENT, VERSION, OTHER_VERSION, TOOLKIT, SKILL, ...MORE];
-  const next = pool.find((candidate) => ![...handed.values()].includes(candidate));
-  if (next === undefined) throw new Error('gid: no more example GUIDs');
+  // Past the examples: a made-up GUID that carries the number, so a test may use as many as it needs.
+  const next = pool.find((candidate) => ![...handed.values()].includes(candidate)) ?? `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
   handed.set(n, next);
   return next;
 }

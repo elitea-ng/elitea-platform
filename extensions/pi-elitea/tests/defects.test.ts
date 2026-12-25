@@ -11,7 +11,7 @@ import { registerTools } from "../src/tools.ts";
 import { PROJECT, TOKEN, startElitea, type FakeElitea } from "./support/elitea.ts";
 import { makePi, until, withAgentDir } from "./support/pi.ts";
 import { json } from "./support/stub.ts";
-import { OTHER_PROJECT, PROJECT_LIST } from "./support/ids.ts";
+import { OTHER_PROJECT, PROJECT_LIST, USER } from "./support/ids.ts";
 
 async function withServer(body: (elitea: FakeElitea, dir: string) => Promise<void>) {
   const elitea = await startElitea();
@@ -48,7 +48,7 @@ const listClient = (state: { personal: string; profileUp: boolean }) => ({
   async get(path: string) {
     if (path === PROJECT_LIST) return [{ id: OTHER_PROJECT, name: "Shared" }, { id: PROJECT, name: "Personal" }];
     if (!state.profileUp) throw new ApiError("server", "down", 500);
-    return { id: "42", personal_project_id: state.personal };
+    return { id: USER, personal_project_id: state.personal };
   },
 }) as unknown as ApiClient;
 

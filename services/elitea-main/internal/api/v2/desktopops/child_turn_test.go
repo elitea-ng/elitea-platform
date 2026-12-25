@@ -3,7 +3,6 @@ package desktopops
 import (
 	"context"
 	"encoding/json"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"net/http/httptest"
 	"strconv"
@@ -12,6 +11,8 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 
 	"github.com/go-chi/chi/v5"
 
@@ -108,7 +109,7 @@ func (f *fakeChildStore) DiscardChildConversation(_ context.Context, _ objectids
 	f.discarded = append(f.discarded, conversationUUID)
 }
 
-func (f *fakeChildStore) ReadChildTurn(_ context.Context, _ objectids.ProjectID, _ int64, parent string, child string) (localturn.ChildTurnState, error) {
+func (f *fakeChildStore) ReadChildTurn(_ context.Context, _ objectids.ProjectID, _ objectids.UserID, parent string, child string) (localturn.ChildTurnState, error) {
 	f.reads = append(f.reads, parent+"/"+child)
 	if child != f.state.ExecutionID {
 		return localturn.ChildTurnState{}, localturn.ErrChildTurnNotFound
@@ -183,7 +184,7 @@ func TestChildTurnRequiresLiveParentExecution(t *testing.T) {
 	h, turns, _, _, _, _ := childHandler()
 	request := httptest.NewRequest(http.MethodPost, childStartURL, strings.NewReader(childBody("x", "k1")))
 	request.Header.Set("Content-Type", "application/json")
-	request = request.WithContext(auth.ContextWithUser(request.Context(), auth.User{ID: "7", UserID: "7", AuthType: "session"}))
+	request = request.WithContext(auth.ContextWithUser(request.Context(), auth.User{ID: "00000000-0000-0000-0000-000000000007", UserID: "00000000-0000-0000-0000-000000000007", AuthType: "session"}))
 	mux := chi.NewRouter()
 	mux.Post(ChildTurnStartPath, h.start)
 	recorder := httptest.NewRecorder()
@@ -345,7 +346,7 @@ func (g *gatedChildStarts) StartCurrentApplication(_ context.Context, request ag
 // concurrent requests share them safely.
 type concurrentTurns struct{}
 
-func (concurrentTurns) Live(_ context.Context, _ objectids.ProjectID, _ int64, _ localturn.Credential, executionID string) (localturn.LiveTurn, error) {
+func (concurrentTurns) Live(_ context.Context, _ objectids.ProjectID, _ objectids.UserID, _ localturn.Credential, executionID string) (localturn.LiveTurn, error) {
 	return localturn.LiveTurn{ApplicationID: objectids.ApplicationIDFromTestNumber(11), VersionID: objectids.ApplicationVersionIDFromTestNumber(12), ExecutionID: executionID}, nil
 }
 

@@ -310,7 +310,7 @@ export const getListBucketPermissionsResponseMock = (
     { length: faker.number.int({ min: 1, max: 10 }) },
     (_, i) => i + 1,
   ).map(() => ({
-    user_id: faker.number.int(),
+    user_id: faker.string.uuid(),
     name: faker.helpers.arrayElement([
       faker.string.alpha({ length: { min: 10, max: 20 } }),
       undefined,
@@ -332,7 +332,7 @@ export const getListBucketPermissionsResponseMock = (
 export const getSetBucketPermissionsResponseMock = (
   overrideResponse: Partial<Extract<BucketPermissionRow, object>> = {},
 ): BucketPermissionRow => ({
-  user_id: faker.number.int(),
+  user_id: faker.string.uuid(),
   name: faker.helpers.arrayElement([
     faker.string.alpha({ length: { min: 10, max: 20 } }),
     undefined,

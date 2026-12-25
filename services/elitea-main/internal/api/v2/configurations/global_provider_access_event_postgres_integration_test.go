@@ -34,7 +34,7 @@ func providerEventRouter(pool *pgxpool.Pool, options ...configurations.Option) c
 	r.Use(func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
 			next.ServeHTTP(w, req.WithContext(auth.ContextWithUser(req.Context(),
-				auth.User{ID: "7", UserID: "7", CredentialKind: auth.CredentialKindSession})))
+				auth.User{ID: "00000000-0000-0000-0000-000000000007", UserID: "00000000-0000-0000-0000-000000000007", CredentialKind: auth.CredentialKindSession})))
 		})
 	})
 	r.Mount("/gateway/providers", handler.GlobalProviderRoutes(openCatalogueGatesExternal))
@@ -110,7 +110,7 @@ func TestGlobalProviderRouteChangesAppendOneAccessChangedEventEach(t *testing.T)
 
 	events := providerEvents(t, pool)
 	if len(events) != 1 || events[0].Action != "admin.access.global_provider_route" ||
-		events[0].Subject != subject || events[0].Principal != "user:7" ||
+		events[0].Subject != subject || events[0].Principal != "user:00000000-0000-0000-0000-000000000007" ||
 		strings.Join(events[0].Fields, ",") != "created,data.api_base,type" {
 		t.Fatalf("events = %+v", events)
 	}

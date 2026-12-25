@@ -44,15 +44,17 @@ type fakeStore struct {
 func (s *fakeStore) List(context.Context, objectids.ProjectID) ([]domain.Stored, error) {
 	return nil, s.err
 }
-func (s *fakeStore) Create(_ context.Context, _ objectids.ProjectID, _ int64, template domain.Template) (domain.Stored, error) {
+func (s *fakeStore) Create(_ context.Context, _ objectids.ProjectID, _ objectids.UserID, template domain.Template) (domain.Stored, error) {
 	s.saved = append(s.saved, template)
-	return domain.Stored{ID: 1, Name: template.Name}, s.err
+	return domain.Stored{ID: objectids.ObjectIDFromTestNumber(1), Name: template.Name}, s.err
 }
-func (s *fakeStore) Update(_ context.Context, _ objectids.ProjectID, _ int64, template domain.Template) (domain.Stored, error) {
+func (s *fakeStore) Update(_ context.Context, _ objectids.ProjectID, _ objectids.ObjectID, template domain.Template) (domain.Stored, error) {
 	s.saved = append(s.saved, template)
-	return domain.Stored{ID: 1, Name: template.Name}, s.err
+	return domain.Stored{ID: objectids.ObjectIDFromTestNumber(1), Name: template.Name}, s.err
 }
-func (s *fakeStore) Delete(context.Context, objectids.ProjectID, int64) error { return s.err }
+func (s *fakeStore) Delete(context.Context, objectids.ProjectID, objectids.ObjectID) error {
+	return s.err
+}
 
 func serve(store *fakeStore, method, path, body string) *httptest.ResponseRecorder {
 	handler := chattemplates.NewHandler(store, publicProject)
@@ -61,7 +63,7 @@ func serve(store *fakeStore, method, path, body string) *httptest.ResponseRecord
 	router.Put(chattemplates.TemplatePath, handler.Update)
 	router.Delete(chattemplates.TemplatePath, handler.Delete)
 	request := httptest.NewRequest(method, path, strings.NewReader(body))
-	request = request.WithContext(auth.ContextWithUser(request.Context(), auth.User{ID: "7", UserID: "7"}))
+	request = request.WithContext(auth.ContextWithUser(request.Context(), auth.User{ID: "00000000-0000-0000-0000-000000000007", UserID: "00000000-0000-0000-0000-000000000007"}))
 	recorder := httptest.NewRecorder()
 	router.ServeHTTP(recorder, request)
 	return recorder

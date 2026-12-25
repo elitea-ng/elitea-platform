@@ -55,7 +55,7 @@ func TestCompleteReturnsTheFirstNonEmptyChoiceContent(t *testing.T) {
 	if captured.path != "/llm/v1/chat/completions" {
 		t.Errorf("path = %q, want /llm/v1/chat/completions", captured.path)
 	}
-	if captured.project != servedProject || captured.user != "42" {
+	if captured.project != servedProject || captured.user != "00000000-0000-0000-0000-000000000042" {
 		t.Errorf("identity headers = project %q user %q, want 7 / 42", captured.project, captured.user)
 	}
 	if got := captured.body["model"]; got != "gpt-4o" {

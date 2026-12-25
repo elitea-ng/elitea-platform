@@ -4,6 +4,12 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"strings"
+	"testing"
+
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/eliteacore"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/entitydiscovery"
@@ -11,38 +17,33 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/dbtest"
 	"github.com/go-chi/chi/v5"
-	"net/http"
-	"net/http/httptest"
-	"net/url"
-	"strings"
-	"testing"
 )
 
 func TestInternalDiscoveryPostgresCountsVisibilityFiltersAndEnvelopes(t *testing.T) {
 	t.Setenv("ELITEA_AI_PROJECT_ID", homeProjectText)
 	pool := newInternalApplicationsPool(t)
-	ctx := auth.ContextWithUser(context.Background(), auth.User{ID: "41", UserID: "41"})
+	ctx := auth.ContextWithUser(context.Background(), auth.User{ID: "00000000-0000-0000-0000-000000000041", UserID: "00000000-0000-0000-0000-000000000041"})
 	// @N stands for the GUID of the test number N; $1 is the home project.
 	seedSQL := (`
  INSERT INTO ` + homeSchemaText + `.applications(id,name,description,owner_id, created_at, updated_at) VALUES
  (@10,'Visible agent','agent text',$1, now() AT TIME ZONE 'UTC', now() AT TIME ZONE 'UTC'),(@20,'Mixed pipeline','pipeline text',$1, now() AT TIME ZONE 'UTC', now() AT TIME ZONE 'UTC'),(@30,'Hidden agent','hidden text',$1, now() AT TIME ZONE 'UTC', now() AT TIME ZONE 'UTC');
  INSERT INTO ` + homeSchemaText + `.application_versions(id,application_id,name,author_id,agent_type,status, created_at) VALUES
- (@101,@10,'base',41,'openai','draft', now() AT TIME ZONE 'UTC'),(@102,@10,'published',42,'openai','published', now() AT TIME ZONE 'UTC'),
- (@201,@20,'base',41,'openai','draft', now() AT TIME ZONE 'UTC'),(@202,@20,'pipeline',42,'pipeline','published', now() AT TIME ZONE 'UTC'),(@301,@30,'base',41,'openai','draft', now() AT TIME ZONE 'UTC');
- INSERT INTO ` + homeSchemaText + `.skills(id,name,description,owner_id,author_id, created_at) VALUES (@40,'Skill option','find skill description',$1,41, now() AT TIME ZONE 'UTC');
- INSERT INTO ` + homeSchemaText + `.skill_versions(id,skill_id,name,instructions,author_id, created_at) VALUES (@401,@40,'base','instructions',41, now() AT TIME ZONE 'UTC');
+ (@101,@10,'base','00000000-0000-0000-0000-000000000041','openai','draft', now() AT TIME ZONE 'UTC'),(@102,@10,'published','00000000-0000-0000-0000-000000000042','openai','published', now() AT TIME ZONE 'UTC'),
+ (@201,@20,'base','00000000-0000-0000-0000-000000000041','openai','draft', now() AT TIME ZONE 'UTC'),(@202,@20,'pipeline','00000000-0000-0000-0000-000000000042','pipeline','published', now() AT TIME ZONE 'UTC'),(@301,@30,'base','00000000-0000-0000-0000-000000000041','openai','draft', now() AT TIME ZONE 'UTC');
+ INSERT INTO ` + homeSchemaText + `.skills(id,name,description,owner_id,author_id, created_at) VALUES (@40,'Skill option','find skill description',$1,'00000000-0000-0000-0000-000000000041', now() AT TIME ZONE 'UTC');
+ INSERT INTO ` + homeSchemaText + `.skill_versions(id,skill_id,name,instructions,author_id, created_at) VALUES (@401,@40,'base','instructions','00000000-0000-0000-0000-000000000041', now() AT TIME ZONE 'UTC');
  ALTER TABLE ` + homeSchemaText + `.tags ALTER COLUMN data TYPE json USING data::json;
  INSERT INTO ` + homeSchemaText + `.tags(id,name,data) VALUES (1,'common','{"color":"blue"}'),(2,'pipeline-only',NULL),(3,'skill-only',NULL),(4,'hidden-only',NULL),(5,'unattached',NULL);
  INSERT INTO ` + homeSchemaText + `.application_version_tag_association(version_id,tag_id) VALUES (@101,1),(@102,1),(@201,1),(@201,2),(@301,4);
  INSERT INTO ` + homeSchemaText + `.skill_version_tag_association(version_id,tag_id) VALUES (@401,1),(@401,3);
- INSERT INTO ` + homeSchemaText + `.elitea_tools(id,name,type,owner_id,author_id,settings, created_at) VALUES (@50,'','github',$1,41,'{"elitea_title":"Readable toolkit","token":"secret-canary"}', now() AT TIME ZONE 'UTC');
+ INSERT INTO ` + homeSchemaText + `.elitea_tools(id,name,type,owner_id,author_id,settings, created_at) VALUES (@50,'','github',$1,'00000000-0000-0000-0000-000000000041','{"elitea_title":"Readable toolkit","token":"secret-canary"}', now() AT TIME ZONE 'UTC');
  INSERT INTO ` + homeSchemaText + `.configuration(uuid,project_id,label,elitea_title,type,section,data, created_at) VALUES (gen_random_uuid(),$1,'Credential option','credential_option','github','credentials','{"token":"secret-canary"}', now() AT TIME ZONE 'UTC');
  CREATE TABLE IF NOT EXISTS ` + homeSchemaText + `.entity_folders(id integer PRIMARY KEY);
  CREATE TABLE IF NOT EXISTS ` + homeSchemaText + `.social_folder_items(folder_id integer,entity text,entity_id uuid);
- CREATE TABLE IF NOT EXISTS ` + homeSchemaText + `.folder_access_overrides(folder_id integer,user_id integer,access_level text);
+ CREATE TABLE IF NOT EXISTS ` + homeSchemaText + `.folder_access_overrides(folder_id integer,user_id uuid,access_level text);
  INSERT INTO ` + homeSchemaText + `.social_folder_items(folder_id,entity,entity_id) VALUES (1,'agent',@30);
- INSERT INTO ` + homeSchemaText + `.folder_access_overrides(folder_id,user_id,access_level) VALUES (1,41,'no_access');
- INSERT INTO ` + homeSchemaText + `.social_likes(entity_name,entity_id,user_id, created_at) VALUES ('application',@10,41, now() AT TIME ZONE 'UTC');
+ INSERT INTO ` + homeSchemaText + `.folder_access_overrides(folder_id,user_id,access_level) VALUES (1,'00000000-0000-0000-0000-000000000041','no_access');
+ INSERT INTO ` + homeSchemaText + `.social_likes(entity_name,entity_id,user_id, created_at) VALUES ('application',@10,'00000000-0000-0000-0000-000000000041', now() AT TIME ZONE 'UTC');
  `)
 	err := execEach(ctx, pool, withGUIDs(seedSQL), dbtest.DefaultProject)
 	if err != nil {
@@ -53,7 +54,7 @@ func TestInternalDiscoveryPostgresCountsVisibilityFiltersAndEnvelopes(t *testing
 	if err != nil || page.Total != 1 || len(page.Rows) != 1 || page.Rows[0].ApplicationCount == nil || *page.Rows[0].ApplicationCount != 1 {
 		t.Fatalf("application tags=%+v err=%v", page, err)
 	}
-	pipeline, err := svc.Tags(ctx, homeProjectText, entitydiscovery.Filters{Coverage: "pipeline", Limit: 1000, Statuses: []string{"published"}, AuthorID: 41})
+	pipeline, err := svc.Tags(ctx, homeProjectText, entitydiscovery.Filters{Coverage: "pipeline", Limit: 1000, Statuses: []string{"published"}, AuthorID: objectids.UserIDFromTestNumber(41)})
 	if err != nil || pipeline.Total != 2 {
 		t.Fatalf("mixed entity pipeline=%+v err=%v", pipeline, err)
 	}
@@ -76,7 +77,7 @@ func TestInternalDiscoveryPostgresCountsVisibilityFiltersAndEnvelopes(t *testing
 	}
 	for _, filters := range []entitydiscovery.Filters{
 		{Coverage: "application", Limit: 10, Query: "no-match"}, {Coverage: "pipeline", Limit: 10, MyLiked: true},
-		{Coverage: "application", Limit: 10, Search: "no-match"}, {Coverage: "application", Limit: 10, AuthorID: 99},
+		{Coverage: "application", Limit: 10, Search: "no-match"}, {Coverage: "application", Limit: 10, AuthorID: objectids.UserIDFromTestNumber(99)},
 	} {
 		page, err := svc.Tags(ctx, homeProjectText, filters)
 		if err != nil || page.Total != 0 {
@@ -101,7 +102,7 @@ func TestInternalDiscoveryPostgresCountsVisibilityFiltersAndEnvelopes(t *testing
 		t.Fatal("credential total changes the current envelope")
 	}
 	// MCP invokes the same read only after permission and project checks.
-	resolver := &recordingInternalPermissionResolver{resolution: auth.PermissionResolution{UserID: 41, Permissions: []string{"models.promptlib_shared.search"}}}
+	resolver := &recordingInternalPermissionResolver{resolution: auth.PermissionResolution{UserID: objectids.UserIDFromTestNumber(41), Permissions: []string{"models.promptlib_shared.search"}}}
 	mcpHandler := NewHandler(pool, nil, nil, resolver)
 	mcpRequest := httptest.NewRequest(http.MethodPost, "/app/00000000-0000-0000-0000-000000000001/mcp/elitea_core/discovery", nil).WithContext(ctx)
 	mcpResult := mcpHandler.callInternalDiscoveryTool(mcpRequest, objectids.ProjectIDFromTestNumber(1), internalDiscoveryTools()[1], map[string]any{"entities": []any{"application", "pipeline", "toolkit", "credential", "skill", "tag"}})
@@ -120,7 +121,7 @@ func TestInternalDiscoveryPostgresCountsVisibilityFiltersAndEnvelopes(t *testing
 		t.Fatalf("REST result=%d %s", rec.Code, rec.Body.String())
 	}
 	// A different actor does not inherit actor 41's explicit denial.
-	actor42 := auth.ContextWithUser(ctx, auth.User{ID: "42", UserID: "42"})
+	actor42 := auth.ContextWithUser(ctx, auth.User{ID: "00000000-0000-0000-0000-000000000042", UserID: "00000000-0000-0000-0000-000000000042"})
 	visible, err := svc.Tags(actor42, homeProjectText, entitydiscovery.Filters{Coverage: "application", Limit: 10})
 	if err != nil || visible.Total != 2 {
 		t.Fatalf("actor isolation=%+v err=%v", visible, err)

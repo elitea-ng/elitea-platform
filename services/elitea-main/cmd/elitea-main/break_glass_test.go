@@ -9,7 +9,6 @@ import (
 	"bytes"
 	"context"
 	"regexp"
-	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -18,6 +17,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securityaudit"
 )
@@ -40,8 +40,8 @@ func runBreakGlassAgainst(t *testing.T, dsn string, args ...string) breakGlassRu
 func startTestElevation(t *testing.T, pool *pgxpool.Pool) adminaccess.ElevationRecord {
 	t.Helper()
 	ctx := t.Context()
-	person := func(role string) int64 {
-		var id int64
+	person := func(role string) objectids.UserID {
+		var id objectids.UserID
 		if err := pool.QueryRow(ctx, `INSERT INTO public.auth_core__user (email, name) VALUES ($1, 'Break-glass test') RETURNING id`,
 			"break-glass-"+uuid.NewString()+"@autotest.local").Scan(&id); err != nil {
 			t.Fatalf("seed a person: %v", err)
@@ -274,10 +274,10 @@ func TestParseSealedExpiry(t *testing.T) {
 
 // seedBreakGlassPerson creates an active account and answers its id and
 // e-mail address.
-func seedBreakGlassPerson(t *testing.T, pool *pgxpool.Pool) (int64, string) {
+func seedBreakGlassPerson(t *testing.T, pool *pgxpool.Pool) (objectids.UserID, string) {
 	t.Helper()
 	email := "sealed-" + uuid.NewString() + "@autotest.local"
-	var id int64
+	var id objectids.UserID
 	if err := pool.QueryRow(t.Context(), `INSERT INTO public.auth_core__user (email, name) VALUES ($1, 'Sealed test') RETURNING id`,
 		email).Scan(&id); err != nil {
 		t.Fatalf("seed a person: %v", err)
@@ -321,7 +321,7 @@ func issueThroughCommand(t *testing.T, pool *pgxpool.Pool, dsn string, args ...s
 func TestBreakGlassIssuePrintsTheSecretOnlyOnStdout(t *testing.T) {
 	pool, dsn := newMigrateTestDatabase(t)
 	person, _ := seedBreakGlassPerson(t, pool)
-	issued := issueThroughCommand(t, pool, dsn, "--user", strconv.FormatInt(person, 10), "--label", "envelope A")
+	issued := issueThroughCommand(t, pool, dsn, "--user", person.String(), "--label", "envelope A")
 	if issued.credential == "" || strings.Count(issued.run.stdout, issued.verifier) != 1 {
 		t.Fatalf("stdout does not show the credential exactly once:\n%s", issued.run.stdout)
 	}
@@ -408,7 +408,7 @@ WHERE event -> 'data' ->> 'action' = 'admin.elevation.credential_issued'
 func TestBreakGlassIssueSplitPrintsTwoHalves(t *testing.T) {
 	pool, dsn := newMigrateTestDatabase(t)
 	person, _ := seedBreakGlassPerson(t, pool)
-	issued := issueThroughCommand(t, pool, dsn, "--user", strconv.FormatInt(person, 10), "--split")
+	issued := issueThroughCommand(t, pool, dsn, "--user", person.String(), "--split")
 	if issued.credential != "" {
 		t.Fatalf("a split issue printed the whole credential:\n%s", issued.run.stdout)
 	}
@@ -434,7 +434,7 @@ func TestBreakGlassIssueSplitPrintsTwoHalves(t *testing.T) {
 func TestBreakGlassIssueExpiry(t *testing.T) {
 	pool, dsn := newMigrateTestDatabase(t)
 	person, _ := seedBreakGlassPerson(t, pool)
-	user := strconv.FormatInt(person, 10)
+	user := person.String()
 	plain := issueThroughCommand(t, pool, dsn, "--user", user)
 	if got := plain.stored.ExpiresAt.Sub(plain.stored.IssuedAt); got != 365*24*time.Hour {
 		t.Fatalf("the default lifetime is %s, want 365 days", got)
@@ -458,7 +458,7 @@ func TestBreakGlassIssueAndRevokeRefusals(t *testing.T) {
 	if _, err := pool.Exec(t.Context(), `UPDATE public.auth_core__user SET suspended = true WHERE id = $1`, suspended); err != nil {
 		t.Fatal(err)
 	}
-	for _, user := range []string{strconv.FormatInt(suspended, 10), "nobody@autotest.local"} {
+	for _, user := range []string{suspended.String(), "nobody@autotest.local"} {
 		run := runBreakGlassAgainst(t, dsn, "issue", "--user", user)
 		if run.code == breakGlassExitOK || credentialLine.MatchString(run.stdout) {
 			t.Fatalf("issue for %s: exit %d\n%s", user, run.code, run.stdout)
@@ -468,7 +468,7 @@ func TestBreakGlassIssueAndRevokeRefusals(t *testing.T) {
 	if err := pool.QueryRow(t.Context(), `SELECT count(*) FROM elitea_auth.sealed_credentials`).Scan(&stored); err != nil || stored != 0 {
 		t.Fatalf("refused issues stored %d credentials (%v)", stored, err)
 	}
-	issued := issueThroughCommand(t, pool, dsn, "--user", strconv.FormatInt(person, 10))
+	issued := issueThroughCommand(t, pool, dsn, "--user", person.String())
 	id := issued.stored.ID.String()
 
 	refused := runBreakGlassAgainst(t, dsn, "revoke", id, uuid.NewString())
@@ -548,7 +548,7 @@ func TestBreakGlassUnboundIssueUsesTheReservedAccount(t *testing.T) {
 	if !strings.Contains(first.run.stdout, "created the reserved account "+adminaccess.ReservedBreakGlassEmail) {
 		t.Fatalf("the first unbound issue did not say it created the account:\n%s", first.run.stdout)
 	}
-	var reservedID int64
+	var reservedID objectids.UserID
 	var roles, memberships int
 	if err := pool.QueryRow(t.Context(), `
 SELECT u.id,
@@ -559,7 +559,7 @@ FROM public.auth_core__user u WHERE lower(u.email) = $1`, adminaccess.ReservedBr
 		t.Fatalf("read the reserved account: %v", err)
 	}
 	if first.stored.UserID != reservedID || roles != 0 || memberships != 0 {
-		t.Fatalf("credential bound to %s (reserved %d); the account holds %d roles and %d memberships",
+		t.Fatalf("credential bound to %s (reserved %s); the account holds %d roles and %d memberships",
 			first.stored.UserID, reservedID, roles, memberships)
 	}
 	if first.stored.Label != "envelope A, safe 2" {
@@ -579,7 +579,7 @@ WHERE event -> 'data' ->> 'action' = 'admin.elevation.credential_issued'
 
 	second := issueThroughCommand(t, pool, dsn, "--unbound", "--ticket", "CHG-12", "--label", "envelope B", "--level", "super_admin")
 	if second.stored.UserID != reservedID || strings.Contains(second.run.stdout, "created the reserved account") {
-		t.Fatalf("the second unbound issue did not reuse account %d: bound to %s\n%s",
+		t.Fatalf("the second unbound issue did not reuse account %s: bound to %s\n%s",
 			reservedID, second.stored.UserID, second.run.stdout)
 	}
 	var accounts int

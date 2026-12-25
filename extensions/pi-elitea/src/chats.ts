@@ -45,10 +45,11 @@ export function recall(ctx: ExtensionContext, origin: string, projectId: ObjectI
     const data = asRecord(entry.data);
     if (data?.origin !== origin || data.projectId !== projectId || data.agentId !== agentId) continue;
     const conversation = asRecord(data.conversation);
-    if (typeof conversation?.uuid !== "string" || typeof conversation.participantId !== "number") return null;
+    const participantId = parseObjectId(conversation?.participantId);
+    if (typeof conversation?.uuid !== "string" || participantId === null) return null;
     return {
       uuid: conversation.uuid,
-      participantId: conversation.participantId,
+      participantId,
       agent: asString(conversation.agent) ?? `agent #${agentId}`,
       ...(typeof conversation.id === "string" ? { id: conversation.id } : {}),
     };
@@ -76,16 +77,16 @@ export async function readConversation(client: ApiClient, projectId: ObjectId, i
     throw new ApiError("not-found", `Conversation ${safeLine(id, 60)} is not in this project`);
   }
   // The id is for people and web links; a server that sends something else gets the uuid.
-  const numeric = plainId(detail.id) ?? uuid;
+  const chatId = plainId(detail.id) ?? uuid;
   const agents: AgentRow[] = [];
   for (const raw of Array.isArray(detail.participants) ? detail.participants : []) {
     const row = asRecord(raw);
     const agentId = parseObjectId(asRecord(row?.entity_meta)?.id);
     if (row?.entity_name !== "application" || agentId === null) continue;
     const participant = agentParticipant([row], agentId);
-    if (participant) agents.push({ agentId, conversation: { uuid, id: numeric, participantId: participant.id, agent: participant.agent } });
+    if (participant) agents.push({ agentId, conversation: { uuid, id: chatId, participantId: participant.id, agent: participant.agent } });
   }
-  return { uuid, id: numeric, name: safeLine(detail.name, 120) || "(no name)", agents };
+  return { uuid, id: chatId, name: safeLine(detail.name, 120) || "(no name)", agents };
 }
 
 /** The explicit conversation of a follow-up question; the agent must take part in it. */

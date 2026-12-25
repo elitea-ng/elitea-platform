@@ -1,10 +1,10 @@
 #!/usr/bin/env node
-// The Go types of the generated server (ADR-0068, story #4475).
+// The Go types of the generated server (ADR-0068, stories #4475 and #4684).
 //
 // v2.yaml says every id is a string with format uuid. oapi-codegen turns that into
 // openapi_types.UUID for all of them, so a toolkit id and a project id are the same
 // type. This script copies the spec and adds x-go-type to each id that
-// contract-2.rules.json settles, so the generated server uses libs/go/objectids:
+// the rules of contract-2.mjs settle, so the generated server uses libs/go/objectids:
 //
 //   a property (request body, response)  objectids.ProjectID, ... (a list is a slice)
 //   a path or query parameter            objectids.Ref[objectids.ProjectID], ...
@@ -41,6 +41,16 @@ const KIND_TYPES = {
   conversation: 'ConversationID',
   team: 'AgentTeamID',
   entity: 'ObjectID',
+  user: 'UserID',
+  role: 'RoleID',
+  message: 'MessageID',
+  participant: 'ParticipantID',
+  configuration: 'ConfigurationID',
+  release: 'ReleaseID',
+  listing: 'ListingID',
+  notification: 'NotificationID',
+  folder: 'FolderID',
+  object: 'ObjectID',
 };
 
 /** goTypeOf: the objectids type of an id of this kind. A version is a skill version when its name or place says skill. */
@@ -73,7 +83,7 @@ export function annotate(document, rules) {
   const unsettled = [];
   const skipped = [];
   const seen = new Set();
-  for (const candidate of collect(document)) {
+  for (const candidate of collect(document, rules.collect)) {
     const verdict = classify(rules, { name: candidate.name, pointer: candidate.pointer });
     if (!verdict) {
       unsettled.push(candidate.pointer);

@@ -211,7 +211,7 @@ func TestTheIDIsAString(t *testing.T) {
 
 	require.Equal(t, http.StatusOK, recorder.Code)
 	body := decodeBody(t, recorder)
-	require.Equal(t, "42", body["id"], "a SCIM id is a string; a number round-trips through a float")
+	require.Equal(t, "00000000-0000-0000-0000-000000000042", body["id"], "a SCIM id is a string; a number round-trips through a float")
 	require.Equal(t, contentType, recorder.Header().Get("Content-Type"))
 }
 
@@ -228,6 +228,23 @@ func TestAnAbsentExternalIDIsOmitted(t *testing.T) {
 func TestAnUnknownUserIsNotFound(t *testing.T) {
 	recorder := serve(t, newRecordingDirectory(), http.MethodGet, "/Users/00000000-0000-0000-0000-000000000999", "")
 	require.Equal(t, http.StatusNotFound, recorder.Code)
+}
+
+// An id that is not a GUID names nobody: the old number of a person, a GUID in
+// capitals and any other text are all 404.
+func TestAUserIDThatIsNoGUIDIsNotFound(t *testing.T) {
+	for _, id := range []string{"42", "0", "-1", "00000000-0000-0000-0000-00000000004A", "not-an-id"} {
+		directory := newRecordingDirectory()
+		for method, body := range map[string]string{
+			http.MethodGet:    "",
+			http.MethodPut:    `{"schemas":["urn:ietf:params:scim:schemas:core:2.0:User"],"userName":"bob@corp.com"}`,
+			http.MethodPatch:  `{"schemas":["urn:ietf:params:scim:api:messages:2.0:PatchOp"],"Operations":[{"op":"replace","path":"active","value":false}]}`,
+			http.MethodDelete: "",
+		} {
+			recorder := serve(t, directory, method, "/Users/"+id, body)
+			require.Equal(t, http.StatusNotFound, recorder.Code, "%s /Users/%s", method, id)
+		}
+	}
 }
 
 /* ── create ────────────────────────────────────────────────────────────── */
@@ -712,7 +729,7 @@ func TestAProtectedAccountIsRefusedWithMutabilityAndTheReason(t *testing.T) {
 		require.True(t, present, request.method)
 		require.Equal(t, request.detail, annotation.Action)
 		require.Equal(t, "user", annotation.EntityType)
-		require.Equal(t, int64(42), *annotation.EntityID)
+		require.Equal(t, objectids.UserIDFromTestNumber(42).String(), annotation.EntityGUID.String())
 	}
 	require.Equal(t, "alice@corp.com", directory.users[objectids.UserIDFromTestNumber(42)].UserName)
 }

@@ -74,10 +74,10 @@ export const AgentAttestationCreate = zod.object({
     .string()
     .regex(agentAttestationCreateSubjectIdRegExp)
     .describe(
-      "The GUID of an agent or the number of a release; the reference of a toolkit or an index.",
+      "The GUID of an agent or of a release; the reference of a toolkit or an index.",
     ),
   attester: zod.string().min(1).max(agentAttestationCreateAttesterMax),
-  attester_user_id: zod.int().min(1).optional(),
+  attester_user_id: zod.uuid().optional(),
   valid_until: zod.iso.datetime({ offset: true }).optional(),
   evidence_url: zod.url().max(agentAttestationCreateEvidenceUrlMax).optional(),
   note: zod.string().max(agentAttestationCreateNoteMax).optional(),

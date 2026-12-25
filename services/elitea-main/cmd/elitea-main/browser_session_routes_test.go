@@ -42,7 +42,7 @@ func browserSessionRequest(t *testing.T, path string) *http.Request {
 	request := httptest.NewRequest(http.MethodGet, path, nil)
 	request.AddCookie(&http.Cookie{
 		Name:  "elitea_session",
-		Value: signedSessionCookie(t, browserSessionTestSecret, "42", time.Now().Add(time.Hour)),
+		Value: signedSessionCookie(t, browserSessionTestSecret, "00000000-0000-0000-0000-000000000042", time.Now().Add(time.Hour)),
 	})
 	return request
 }
@@ -207,12 +207,12 @@ type avatarStoreStub struct {
 	avatar string
 }
 
-func (s *avatarStoreStub) GetCurrentAvatar(context.Context, int64) (*string, error) {
+func (s *avatarStoreStub) GetCurrentAvatar(context.Context, objectids.UserID) (*string, error) {
 	s.calls++
 	return &s.avatar, nil
 }
 
-func (s *avatarStoreStub) SetCurrentAvatar(context.Context, int64, string) error {
+func (s *avatarStoreStub) SetCurrentAvatar(context.Context, objectids.UserID, string) error {
 	s.calls++
 	return nil
 }

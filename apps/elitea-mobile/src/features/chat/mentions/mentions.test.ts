@@ -7,16 +7,17 @@ import {
   replaceRange,
   type TriggerChar,
 } from '@/features/chat/mentions/mentions';
+import { gid } from '@/test/ids';
 
 const ALL: TriggerChar[] = ['@', '#', '~', '/'];
 const at = (text: string, caret = text.length) => detectTrigger(text, { start: caret, end: caret }, ALL);
 
 const people = [
-  { userId: 9, name: 'Ann' },
-  { userId: 42, name: 'Anna' },
-  { userId: 7, name: 'Bob Stone' },
-  { userId: 11, name: '李雷' },
-  { userId: 12, name: 'Zoë 🚀' },
+  { userId: gid(9), name: 'Ann' },
+  { userId: gid(42), name: 'Anna' },
+  { userId: gid(7), name: 'Bob Stone' },
+  { userId: gid(11), name: '李雷' },
+  { userId: gid(12), name: 'Zoë 🚀' },
 ];
 
 describe('detectTrigger', () => {
@@ -69,25 +70,25 @@ describe('replaceRange', () => {
 
 describe('deriveMentions (the web rule)', () => {
   it('prefers the longest name: "@Anna" is Anna even when Ann exists', () => {
-    expect(deriveMentions('hi @Anna', people)).toEqual({ userIds: [42], everyone: false });
-    expect(deriveMentions('hi @Ann', people)).toEqual({ userIds: [9], everyone: false });
+    expect(deriveMentions('hi @Anna', people)).toEqual({ userIds: [gid(42)], everyone: false });
+    expect(deriveMentions('hi @Ann', people)).toEqual({ userIds: [gid(9)], everyone: false });
   });
 
   it('needs a word boundary after the name', () => {
     expect(deriveMentions('@Annabel hi', people).userIds).toEqual([]);
     for (const end of ['.', ',', '!', '?', ';', ':', '\n', ' ', '']) {
-      expect(deriveMentions(`@Anna${end}`, people).userIds).toEqual([42]);
+      expect(deriveMentions(`@Anna${end}`, people).userIds).toEqual([gid(42)]);
     }
   });
 
   it('is case-insensitive and reads multi-word, CJK and emoji names', () => {
-    expect(deriveMentions('@bob stone please', people).userIds).toEqual([7]);
-    expect(deriveMentions('@李雷 你好', people).userIds).toEqual([11]);
-    expect(deriveMentions('cc @Zoë 🚀!', people).userIds).toEqual([12]);
+    expect(deriveMentions('@bob stone please', people).userIds).toEqual([gid(7)]);
+    expect(deriveMentions('@李雷 你好', people).userIds).toEqual([gid(11)]);
+    expect(deriveMentions('cc @Zoë 🚀!', people).userIds).toEqual([gid(12)]);
   });
 
   it('dedupes and keeps the order of first mention', () => {
-    expect(deriveMentions('@Anna @Ann @Anna', people).userIds).toEqual([42, 9]);
+    expect(deriveMentions('@Anna @Ann @Anna', people).userIds).toEqual([gid(42), gid(9)]);
   });
 
   it('reads @Everyone, unless the conversation does not offer it', () => {
@@ -97,12 +98,12 @@ describe('deriveMentions (the web rule)', () => {
 
   it('follows edits after a pick: a deleted name is no mention, a typed one is', () => {
     expect(deriveMentions('hi Anna ', people).userIds).toEqual([]);
-    expect(deriveMentions('hi @Bob Stone and @Ann', people).userIds).toEqual([7, 9]);
-    expect(deriveMentions('mail ann@Anna.io', people).userIds).toEqual([42]);
+    expect(deriveMentions('hi @Bob Stone and @Ann', people).userIds).toEqual([gid(7), gid(9)]);
+    expect(deriveMentions('mail ann@Anna.io', people).userIds).toEqual([gid(42)]);
   });
 
   it('never matches an empty or blank name', () => {
-    expect(findMentions('@ x', [{ userId: 1, name: ' ' }], { everyone: false })).toEqual([]);
+    expect(findMentions('@ x', [{ userId: gid(1), name: ' ' }], { everyone: false })).toEqual([]);
   });
 });
 

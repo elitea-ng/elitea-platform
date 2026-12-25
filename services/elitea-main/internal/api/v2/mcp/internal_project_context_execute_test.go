@@ -69,7 +69,7 @@ func TestInternalProjectContextOperationsUsePathProjectAndAuthenticatedActor(t *
 		t.Run(test.name, func(t *testing.T) {
 			handler := &recordingInternalProjectContextHandler{}
 			executor := newHandlerInternalProjectContextExecutor(handler)
-			result, err := executor.Execute(context.Background(), objectids.ProjectIDFromTestNumber(7), 41, test.operation, map[string]any{
+			result, err := executor.Execute(context.Background(), objectids.ProjectIDFromTestNumber(7), objectids.UserIDFromTestNumber(41), test.operation, map[string]any{
 				"content": "rules", "enabled": false,
 				"activation_description": "when billing is discussed",
 				"project_id":             guidText(999),
@@ -85,7 +85,7 @@ func TestInternalProjectContextOperationsUsePathProjectAndAuthenticatedActor(t *
 				t.Fatalf("project path ID = %q, want 7", got)
 			}
 			user, ok := auth.UserFromContext(handler.request.Context())
-			if !ok || user.UserID != "41" {
+			if !ok || user.UserID != "00000000-0000-0000-0000-000000000041" {
 				t.Fatalf("request actor = %+v/%v, want user 41", user, ok)
 			}
 			if test.operation == internalUpdateProjectContext {
@@ -108,13 +108,13 @@ func TestInternalProjectContextExecutorRejectsInvalidRequestsBeforeInvocation(t 
 		name      string
 		ctx       context.Context
 		projectID int64
-		actorID   int64
+		actorID   objectids.UserID
 		operation internalProjectContextOperation
 	}{
-		{name: "nil context", projectID: 7, actorID: 41, operation: internalGetProjectContext},
-		{name: "invalid project", ctx: context.Background(), actorID: 41, operation: internalGetProjectContext},
+		{name: "nil context", projectID: 7, actorID: objectids.UserIDFromTestNumber(41), operation: internalGetProjectContext},
+		{name: "invalid project", ctx: context.Background(), actorID: objectids.UserIDFromTestNumber(41), operation: internalGetProjectContext},
 		{name: "invalid actor", ctx: context.Background(), projectID: 7, operation: internalGetProjectContext},
-		{name: "unknown operation", ctx: context.Background(), projectID: 7, actorID: 41, operation: "unknown"},
+		{name: "unknown operation", ctx: context.Background(), projectID: 7, actorID: objectids.UserIDFromTestNumber(41), operation: "unknown"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			handler := &recordingInternalProjectContextHandler{}

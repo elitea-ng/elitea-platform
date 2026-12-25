@@ -26,12 +26,8 @@ type microsoftLoginCredentials struct{ handler *Handler }
 
 // Load reads the credential by its uuid in the project's schema. A credential of
 // another project names no row in this schema, so it is not found.
-//
-// It implements microsoftlogin.Credentials, whose project is still a number
-// (#4465); the first line gives it its type.
-func (c microsoftLoginCredentials) Load(ctx context.Context, project objectids.ProjectID, credentialID string) (microsoftlogin.Credential, error) {
+func (c microsoftLoginCredentials) Load(ctx context.Context, projectID objectids.ProjectID, credentialID string) (microsoftlogin.Credential, error) {
 	h := c.handler
-	projectID := project
 	schema, err := tenantschema.Quote(projectID.String())
 	if err != nil {
 		return microsoftlogin.Credential{}, microsoftlogin.ErrCredentialNotFound

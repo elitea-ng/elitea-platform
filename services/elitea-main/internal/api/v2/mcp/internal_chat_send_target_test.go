@@ -11,10 +11,10 @@ import (
 )
 
 func TestInternalChatSendTargetPreservesApplicationModelAndIdentity(t *testing.T) {
-	ctx := auth.ContextWithUser(context.Background(), auth.User{ID: "token-identity", UserID: "3"})
+	ctx := auth.ContextWithUser(context.Background(), auth.User{ID: "token-identity", UserID: "00000000-0000-0000-0000-000000000003"})
 	conversation := func(w http.ResponseWriter, r *http.Request) {
 		user, _ := auth.UserFromContext(r.Context())
-		if user.ID != "token-identity" || user.UserID != "3" {
+		if user.ID != "token-identity" || user.UserID != "00000000-0000-0000-0000-000000000003" {
 			t.Fatal("principal changed")
 		}
 		_, _ = w.Write([]byte(`{"id":"9","uuid":"chat-uuid","project_id":"00000000-0000-0000-0000-000000000002","participants":[{"id":7,"entity_name":"application"},{"id":8,"entity_name":"dummy"}]}`))

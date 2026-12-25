@@ -51,13 +51,13 @@ func (s *stack) project(id int64) {
 	s.t.Helper()
 	if _, err := s.pool.Exec(context.Background(), `
 		INSERT INTO centry.project (id, name, owner_id, keycloak_groups, create_success)
-		VALUES ($1::uuid, 'project_' || ($2::bigint)::text, 1, '{}', true)`, gid(id), id); err != nil {
+		VALUES ($1::uuid, 'project_' || ($2::bigint)::text, '00000000-0000-0000-0000-000000000001', '{}', true)`, gid(id), id); err != nil {
 		s.t.Fatalf("seed project %d: %v", id, err)
 	}
 }
 
 // role gives the person the role (by name) in the project, as its only one.
-func (s *stack) role(projectID, userID int64, name string) {
+func (s *stack) role(projectID int64, userID objectids.UserID, name string) {
 	s.t.Helper()
 	ctx := context.Background()
 	if _, err := s.pool.Exec(ctx, `DELETE FROM public.auth_core__project_user_role WHERE project_id = $1 AND user_id = $2`,
@@ -92,7 +92,7 @@ func (s *stack) validatorOf(uri string) *domain.ResourceValidator {
 }
 
 // signInFor approves and exchanges a sign-in for a resource.
-func (s *stack) signInFor(userID int64, resource string) agentTokens {
+func (s *stack) signInFor(userID objectids.UserID, resource string) agentTokens {
 	s.t.Helper()
 	status, grant := s.agentToken(map[string]string{"grant_type": "authorization_code",
 		"code": s.approve(userID, agentClientID, agentRedirect, resource, agentScope), "resource": resource})

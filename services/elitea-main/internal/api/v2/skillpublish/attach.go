@@ -95,7 +95,11 @@ func (h *Handler) AttachPublicSkill(w http.ResponseWriter, r *http.Request) {
 
 	publicID := publicProjectID()
 	publicQuoted := publicSchema()
-	userID := actingUserID(ctx, 1)
+	userID := actingUserID(ctx, objectids.UserID{})
+	if !userID.Valid() {
+		writeJSON(w, http.StatusUnauthorized, map[string]any{"error": "authentication required"})
+		return
+	}
 
 	// A yanked, withdrawn or delisted version is not added (ADR-0051
 	// decision 2). A version the Marketplace has no record of is added as
@@ -137,7 +141,7 @@ func (h *Handler) AttachPublicSkill(w http.ResponseWriter, r *http.Request) {
 		if err := marketplace.RecordInstall(ctx, h.pool, marketplace.Install{
 			ProjectID: project, EntityKind: marketplace.KindSkill, EntityID: objectids.ObjectID(localSkillID),
 			ListingID: listingID, VersionID: objectids.ObjectID(body.PublicVersionID), Digest: listingDigest,
-			Mode: marketplace.ModeFork, ToolsOn: true, InstalledBy: int64(userID),
+			Mode: marketplace.ModeFork, ToolsOn: true, InstalledBy: userID,
 		}); err != nil {
 			slog.WarnContext(ctx, "attach public skill: the marketplace record failed", "error", err)
 		}
@@ -244,7 +248,7 @@ func (h *Handler) insertAttachment(ctx context.Context, schema, entityType strin
 // the reference. A loop that then fails leaves an unmapped local copy, which the
 // next attach of the same pair reuses — self-healing, so no cleanup path is
 // needed.
-func (h *Handler) resolveOrForkLocalSkill(ctx context.Context, project objectids.ProjectID, schema, publicQuoted, publicID string, body attachRequest, userID int) (objectids.SkillID, objectids.SkillVersionID, bool) {
+func (h *Handler) resolveOrForkLocalSkill(ctx context.Context, project objectids.ProjectID, schema, publicQuoted, publicID string, body attachRequest, userID objectids.UserID) (objectids.SkillID, objectids.SkillVersionID, bool) {
 	var (
 		skillID   objectids.SkillID
 		versionID objectids.SkillVersionID

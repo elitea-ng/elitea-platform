@@ -47,7 +47,7 @@ import { MarketplaceFeedbackScorecard } from "./marketplaceFeedbackScorecard.zod
 
 export const MarketplaceFeedbackItem = zod
   .object({
-    id: zod.string(),
+    id: zod.uuid(),
     kind: zod.string().describe("`review`, `workforce_report` or `signal`."),
     version_id: zod.uuid(),
     version_name: zod.string(),

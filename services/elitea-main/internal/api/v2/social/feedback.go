@@ -41,7 +41,7 @@ var ErrInvalidCurrentFeedbackCreateRoute = errors.New("invalid current feedback-
 type CurrentFeedbackCreator interface {
 	CreateCurrentFeedback(
 		ctx context.Context,
-		userID int64,
+		userID objectids.UserID,
 		projectID objectids.ProjectID,
 		description string,
 		rating int,
@@ -54,7 +54,7 @@ type CurrentFeedbackCreator interface {
 type CurrentFeedbackLister interface {
 	ListCurrentFeedback(
 		ctx context.Context,
-		callerID int64,
+		callerID objectids.UserID,
 		projectID objectids.ProjectID,
 		ownOnly bool,
 		page repos.FeedbackPage,

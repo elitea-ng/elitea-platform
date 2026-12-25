@@ -124,25 +124,25 @@ type splitSCIMClients struct{ clients []scimclient.Client }
 func (s *splitSCIMClients) List(context.Context) ([]scimclient.Client, error) { return s.clients, nil }
 
 func (s *splitSCIMClients) Create(
-	_ context.Context, name, method string, _ *time.Time, _ *int,
+	_ context.Context, name, method string, _ *time.Time, _ *objectids.UserID,
 ) (scimclient.Issued, error) {
-	client := scimclient.Client{ID: int64(len(s.clients) + 1), Name: name, AuthMethod: method,
+	client := scimclient.Client{ID: objectids.ScimClientIDFromTestNumber(uint64(len(s.clients) + 1)), Name: name, AuthMethod: method,
 		ClientID: "scim-" + name, SecretHint: "…9a", CreatedAt: time.Unix(1, 0)}
 	s.clients = append(s.clients, client)
 	return scimclient.Issued{Client: client, Secret: splitMarker}, nil
 }
 
-func (s *splitSCIMClients) Rotate(_ context.Context, id int64) (scimclient.Issued, error) {
+func (s *splitSCIMClients) Rotate(_ context.Context, id objectids.ScimClientID) (scimclient.Issued, error) {
 	return scimclient.Issued{Client: scimclient.Client{ID: id}, Secret: splitMarker}, nil
 }
 
-func (s *splitSCIMClients) Revoke(_ context.Context, id int64) (scimclient.Client, error) {
+func (s *splitSCIMClients) Revoke(_ context.Context, id objectids.ScimClientID) (scimclient.Client, error) {
 	now := time.Unix(2, 0)
 	return scimclient.Client{ID: id, RevokedAt: &now}, nil
 }
 
-func (s *splitSCIMClients) Delete(context.Context, int64) error { return nil }
-func (s *splitSCIMClients) AccessTokenTTL() time.Duration       { return time.Hour }
+func (s *splitSCIMClients) Delete(context.Context, objectids.ScimClientID) error { return nil }
+func (s *splitSCIMClients) AccessTokenTTL() time.Duration                        { return time.Hour }
 
 type splitBindings struct{}
 
@@ -161,12 +161,12 @@ func (splitBindings) CreateBindingChecked(
 }
 
 func (splitBindings) UpdateBindingChecked(
-	context.Context, int64, scimdirectory.BindingSpec, scimdirectory.BindingCheck,
+	context.Context, objectids.ScimGroupID, scimdirectory.BindingSpec, scimdirectory.BindingCheck,
 ) (scimdirectory.Group, error) {
 	return scimdirectory.Group{ID: objectids.ScimGroupIDFromTestNumber(1)}, nil
 }
 
-func (splitBindings) DeleteBindingChecked(context.Context, int64, int64, scimdirectory.BindingCheck) error {
+func (splitBindings) DeleteBindingChecked(context.Context, objectids.ScimGroupID, objectids.UserID, scimdirectory.BindingCheck) error {
 	return nil
 }
 
@@ -402,8 +402,8 @@ func TestTheSettingsHalfCannotDeleteRebindRotateOrToggle(t *testing.T) {
 			oidcBody("New", "https://idp.example.com"), admin.CodeIdentityTrustSuperAdminRequired},
 		{http.MethodPost, "/identity_providers/administration/corporate/rebind",
 			`{"from_issuer":"https://old.example.com"}`, admin.CodeIdentityRebindSuperAdminRequired},
-		{http.MethodPost, "/scim_clients/administration/1/rotate", "", admin.CodeSCIMClientSuperAdminRequired},
-		{http.MethodDelete, "/scim_clients/administration/1", "", admin.CodeSCIMClientSuperAdminRequired},
+		{http.MethodPost, "/scim_clients/administration/00000000-0000-0000-0000-000000000001/rotate", "", admin.CodeSCIMClientSuperAdminRequired},
+		{http.MethodDelete, "/scim_clients/administration/00000000-0000-0000-0000-000000000001", "", admin.CodeSCIMClientSuperAdminRequired},
 	} {
 		recorder := splitDo(router, call.method, call.target, call.body)
 		if got := refusal(t, recorder); got != call.code {
@@ -421,7 +421,7 @@ func TestTheSettingsHalfCannotDeleteRebindRotateOrToggle(t *testing.T) {
 	if missing := splitDo(router, http.MethodDelete, "/identity_providers/administration/typo", ""); missing.Code != http.StatusNotFound {
 		t.Errorf("delete of a missing key = %d %s, want 404", missing.Code, missing.Body)
 	}
-	if revoked := splitDo(router, http.MethodPost, "/scim_clients/administration/1/revoke", ""); revoked.Code != http.StatusOK {
+	if revoked := splitDo(router, http.MethodPost, "/scim_clients/administration/00000000-0000-0000-0000-000000000001/revoke", ""); revoked.Code != http.StatusOK {
 		t.Errorf("SCIM client revoke = %d %s, want 200", revoked.Code, revoked.Body)
 	}
 }
@@ -496,9 +496,9 @@ func TestTheViewHalfReadsAndWritesNothing(t *testing.T) {
 		{http.MethodDelete, "/identity_providers/administration/corporate", ""},
 		{http.MethodPost, "/identity_providers/administration/corporate/rebind", `{"from_issuer":"https://old.example.com"}`},
 		{http.MethodPost, "/scim_clients/administration", `{"name":"entra","auth_method":"bearer"}`},
-		{http.MethodPost, "/scim_clients/administration/1/rotate", ""},
-		{http.MethodPost, "/scim_clients/administration/1/revoke", ""},
-		{http.MethodDelete, "/scim_clients/administration/1", ""},
+		{http.MethodPost, "/scim_clients/administration/00000000-0000-0000-0000-000000000001/rotate", ""},
+		{http.MethodPost, "/scim_clients/administration/00000000-0000-0000-0000-000000000001/revoke", ""},
+		{http.MethodDelete, "/scim_clients/administration/00000000-0000-0000-0000-000000000001", ""},
 		{http.MethodPost, "/scim_group_bindings/administration", `{"display_name":"Team","project_id":"00000000-0000-0000-0000-000000000001","role_name":"viewer"}`},
 		{http.MethodPut, "/scim_group_bindings/administration/1", `{"display_name":"Team","project_id":"00000000-0000-0000-0000-000000000001","role_name":"viewer"}`},
 		{http.MethodDelete, "/scim_group_bindings/administration/1", ""},

@@ -17,11 +17,12 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
 )
 
-func userSuspend(userID int) string {
-	return fmt.Sprintf("/u/admin/user_suspend/administration/%d", userID)
+func userSuspend(userID objectids.UserID) string {
+	return fmt.Sprintf("/u/admin/user_suspend/administration/%s", userID)
 }
 
 // expectLastAdministrator asserts the 409 and its reason.
@@ -43,22 +44,22 @@ func expectLastAdministrator(t *testing.T, recorder *httptest.ResponseRecorder) 
 	}
 }
 
-func accountExists(t *testing.T, env escalationEnvironment, id int) bool {
+func accountExists(t *testing.T, env escalationEnvironment, id objectids.UserID) bool {
 	t.Helper()
 	var exists bool
 	if err := env.pool.QueryRow(t.Context(),
 		`SELECT EXISTS (SELECT 1 FROM public.auth_core__user WHERE id = $1)`, id).Scan(&exists); err != nil {
-		t.Fatalf("read account %d: %v", id, err)
+		t.Fatalf("read account %s: %v", id, err)
 	}
 	return exists
 }
 
-func accountSuspended(t *testing.T, env escalationEnvironment, id int) bool {
+func accountSuspended(t *testing.T, env escalationEnvironment, id objectids.UserID) bool {
 	t.Helper()
 	var suspended bool
 	if err := env.pool.QueryRow(t.Context(),
 		`SELECT suspended FROM public.auth_core__user WHERE id = $1`, id).Scan(&suspended); err != nil {
-		t.Fatalf("read account %d: %v", id, err)
+		t.Fatalf("read account %s: %v", id, err)
 	}
 	return suspended
 }

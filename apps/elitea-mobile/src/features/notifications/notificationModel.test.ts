@@ -18,7 +18,7 @@ const typedMeta = {
   message_id: '0b7e5d3a-1c2f-4e6a-8b9d-0a1b2c3d4e5f',
   project_id: gid(7),
   sender_user_id: 9,
-  sender: { id: 9, name: 'Alice Smith' },
+  sender: { id: gid(9), name: 'Alice Smith' },
 };
 
 // What a pre-Go deployment wrote: numeric conversation id, initiator_name, no sender.
@@ -40,7 +40,7 @@ describe('describeNotification', () => {
   });
 
   it('copes with an unresolved sender and a missing or bad conversation id', () => {
-    expect(describeNotification({ event_type: 'chat_user_mentioned', meta: { sender: { id: 9, name: '' } } })).toMatchObject({
+    expect(describeNotification({ event_type: 'chat_user_mentioned', meta: { sender: { id: gid(9), name: '' } } })).toMatchObject({
       title: 'You were mentioned',
       conversationRef: null,
     });
@@ -50,7 +50,7 @@ describe('describeNotification', () => {
   });
 
   it('keeps a sender name to one bounded line', () => {
-    const view = describeNotification({ event_type: 'chat_user_mentioned', meta: { sender: { id: 1, name: `A\n${'b'.repeat(200)}` } } });
+    const view = describeNotification({ event_type: 'chat_user_mentioned', meta: { sender: { id: gid(1), name: `A\n${'b'.repeat(200)}` } } });
     expect(view.title).toBe(`A ${'b'.repeat(78)} mentioned you`);
   });
 
@@ -62,7 +62,7 @@ describe('describeNotification', () => {
         conversation_name: 'Release plan',
         project_id: gid(7),
         project_name: 'QA TEAM',
-        actor: { id: 9, name: 'Alice Smith' },
+        actor: { id: gid(9), name: 'Alice Smith' },
         initiator_name: 'Alice Smith',
         message: 'Alice Smith added you to [Release plan]() in the QA TEAM project.',
       },
@@ -88,7 +88,7 @@ describe('describeNotification', () => {
     expect(
       describeNotification({
         event_type: 'user_was_added_to_some_project_as_teammate',
-        meta: { project_id: gid(21), project_name: 'QA TEAM', actor: { id: 9, name: 'Alice' }, message: 'You have been added to [QA TEAM]() project.' },
+        meta: { project_id: gid(21), project_name: 'QA TEAM', actor: { id: gid(9), name: 'Alice' }, message: 'You have been added to [QA TEAM]() project.' },
       }),
     ).toMatchObject({ title: 'You were added to a project', detail: 'You have been added to QA TEAM project.', icon: 'personAdd', target: null });
     expect(describeNotification({ event_type: 'user_was_added_to_some_project_as_teammate', meta: { project_name: 'Ops' } }).detail).toBe(
@@ -126,7 +126,7 @@ describe('the type filter (client contract 1.3 inbox)', () => {
   });
 
   it('filters by type; All keeps everything', () => {
-    expect(applyFilter(rows, 'chat_user_mentioned').map((r) => r.id)).toEqual([9]);
+    expect(applyFilter(rows, 'chat_user_mentioned').map((r) => r.id)).toEqual([gid(9)]);
     expect(applyFilter(rows, 'all')).toHaveLength(3);
   });
 });

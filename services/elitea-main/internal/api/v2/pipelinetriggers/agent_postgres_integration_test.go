@@ -23,7 +23,7 @@ import (
 
 // seedAgent writes one application and one ordinary AGENT version that
 // declares the given variables, and returns the version id.
-func seedAgent(t *testing.T, pool *pgxpool.Pool, schema, name string, owner int64, variables ...string) objectids.ApplicationVersionID {
+func seedAgent(t *testing.T, pool *pgxpool.Pool, schema, name string, owner objectids.UserID, variables ...string) objectids.ApplicationVersionID {
 	t.Helper()
 	ctx := context.Background()
 	var applicationID objectids.ApplicationID

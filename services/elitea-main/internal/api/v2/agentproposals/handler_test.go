@@ -2,11 +2,12 @@ package agentproposals
 
 import (
 	"context"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 
 	"github.com/go-chi/chi/v5"
 
@@ -40,22 +41,22 @@ func (f *fakeStore) GetProposal(_ context.Context, _ objectids.ProjectID, propos
 	}}, nil
 }
 
-func (f *fakeStore) DismissProposal(context.Context, objectids.ProjectID, int64, int64) error {
+func (f *fakeStore) DismissProposal(context.Context, objectids.ProjectID, int64, objectids.UserID) error {
 	f.dismissed = true
 	return f.decideErr
 }
 
-func (f *fakeStore) MarkProposalCreated(_ context.Context, _ objectids.ProjectID, _, _ int64, applicationID objectids.ApplicationID) error {
+func (f *fakeStore) MarkProposalCreated(_ context.Context, _ objectids.ProjectID, _ int64, _ objectids.UserID, applicationID objectids.ApplicationID) error {
 	f.created = applicationID
 	return f.decideErr
 }
 
-func (f *fakeStore) SeedAgentMemory(_ context.Context, projectID objectids.ProjectID, applicationID objectids.ApplicationID, _ int64, entries []repos.CopiedMemory, _ string, _ string) (int, error) {
+func (f *fakeStore) SeedAgentMemory(_ context.Context, projectID objectids.ProjectID, applicationID objectids.ApplicationID, _ objectids.UserID, entries []repos.CopiedMemory, _ string, _ string) (int, error) {
 	f.seedTo, f.seeded = [2]string{projectID.String(), applicationID.String()}, entries
 	return len(entries), nil
 }
 
-func (f *fakeStore) IsForkOfBy(context.Context, objectids.ProjectID, objectids.ApplicationID, int64, objectids.ProjectID, objectids.ApplicationID) (bool, error) {
+func (f *fakeStore) IsForkOfBy(context.Context, objectids.ProjectID, objectids.ApplicationID, objectids.UserID, objectids.ProjectID, objectids.ApplicationID) (bool, error) {
 	return !f.notFork, nil
 }
 
@@ -66,7 +67,7 @@ func (f *fakeStore) MemoryEntriesForCopy(_ context.Context, projectID objectids.
 
 type fakeOwners bool
 
-func (f fakeOwners) IsAgentOwner(context.Context, objectids.ProjectID, objectids.ApplicationID, int64) (bool, error) {
+func (f fakeOwners) IsAgentOwner(context.Context, objectids.ProjectID, objectids.ApplicationID, objectids.UserID) (bool, error) {
 	return bool(f), nil
 }
 
@@ -92,7 +93,7 @@ func serve(t *testing.T, store *fakeStore, owner bool, held map[string]bool, per
 	router.Post(CreatedPath, handler.MarkCreated)
 	router.Post(CopyMemoryPath, handler.CopyMemory)
 	request := httptest.NewRequest(method, path, strings.NewReader(body))
-	request = request.WithContext(auth.ContextWithUser(request.Context(), auth.User{ID: "4", UserID: "4", AuthType: "user"}))
+	request = request.WithContext(auth.ContextWithUser(request.Context(), auth.User{ID: "00000000-0000-0000-0000-000000000004", UserID: "00000000-0000-0000-0000-000000000004", AuthType: "user"}))
 	recorder := httptest.NewRecorder()
 	router.ServeHTTP(recorder, request)
 	return recorder

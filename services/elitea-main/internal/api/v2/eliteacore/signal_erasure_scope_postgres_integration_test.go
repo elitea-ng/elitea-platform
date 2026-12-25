@@ -8,25 +8,16 @@ package eliteacore_test
 import (
 	"context"
 	"fmt"
-	"io/fs"
 	"net/http"
 	"testing"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/eliteacore"
-	platformmigrations "github.com/elitea-ng/elitea-platform/services/elitea-main/migrations"
 )
 
 func TestProjectRemovalLeavesTheSignalMappingUntouched(t *testing.T) {
 	pool := newUsersWritePostgresPool(t)
 	prepareUsersWriteFixture(t, pool)
 	ctx := context.Background()
-	body, err := fs.ReadFile(platformmigrations.Files, "shared/0295_security_signal_subjects.sql")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := pool.Exec(ctx, string(body)); err != nil {
-		t.Fatalf("apply the subjects migration: %v", err)
-	}
 	router := usersWriteRouter(eliteacore.NewHandler(pool, eliteacore.WithPermissionResolver(superAdminCaller{})))
 	const leaving = "e2e-member@autotest.local"
 	userID := memberUserID(t, readMembers(t, router), leaving)

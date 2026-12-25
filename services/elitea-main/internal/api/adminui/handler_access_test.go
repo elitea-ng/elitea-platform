@@ -45,7 +45,7 @@ func TestServeSPA_AccessReasonCookiePath(t *testing.T) {
 		"expired cookie is unauthenticated": {
 			cfg: Config{Resolver: adminResolver("admin.auth.users")},
 			cookie: signedSessionCookie(t, map[string]any{
-				"uid": "42", "exp": float64(time.Now().Add(-time.Hour).Unix()),
+				"uid": "00000000-0000-0000-0000-000000000042", "exp": float64(time.Now().Add(-time.Hour).Unix()),
 			}),
 			want: "unauthenticated",
 		},
@@ -107,22 +107,22 @@ func TestServeSPA_AccessReasonForwardedIdentity(t *testing.T) {
 	}{
 		"admin": {
 			cfg:    Config{FormSessions: authtest.FormSessions{}, Resolver: adminResolver("admin.auth.users")},
-			signIn: "42", want: "granted",
+			signIn: "00000000-0000-0000-0000-000000000042", want: "granted",
 		},
 		"suspended": {
 			cfg:    Config{FormSessions: authtest.FormSessions{}, Resolver: failingResolver(auth.ErrPrincipalInactive)},
-			signIn: "42", want: "denied",
+			signIn: "00000000-0000-0000-0000-000000000042", want: "denied",
 		},
 		"resolver fault": {
 			cfg:    Config{FormSessions: authtest.FormSessions{}, Resolver: failingResolver(errors.New("boom"))},
-			signIn: "42", want: "unavailable",
+			signIn: "00000000-0000-0000-0000-000000000042", want: "unavailable",
 		},
 		"rejected Form session": {
 			cfg: Config{
 				FormSessions: authtest.FormSessions{Err: apimw.ErrFormSessionRejected},
 				Resolver:     adminResolver("admin.auth.users"),
 			},
-			signIn: "42", want: "unauthenticated",
+			signIn: "00000000-0000-0000-0000-000000000042", want: "unauthenticated",
 		},
 		"no Form cookie": {
 			cfg:  Config{FormSessions: authtest.FormSessions{}, Resolver: adminResolver("admin.auth.users")},

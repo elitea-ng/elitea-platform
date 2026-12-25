@@ -74,7 +74,7 @@ export const ListTagsParams = zod.object({
     .optional(),
   query: zod.string().max(listTagsParamsQueryMax).optional(),
   search: zod.string().max(listTagsParamsSearchMax).optional(),
-  author_id: zod.int().min(1).optional(),
+  author_id: zod.uuid().optional(),
   statuses: zod.string().optional(),
   my_liked: zod.boolean().optional(),
   trend_start_period: zod

@@ -22,7 +22,6 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/pathproject"
 	"io"
 	"log/slog"
-	"math"
 	"net/http"
 	"strconv"
 	"time"
@@ -82,22 +81,22 @@ type Suspension struct {
 	ApplicationID  *objectids.ApplicationID `json:"application_id"`
 	ToolkitType    *string                  `json:"toolkit_type"`
 	Reason         string                   `json:"reason"`
-	ActorID        int64                    `json:"actor_id"`
+	ActorID        objectids.UserID         `json:"actor_id"`
 	Source         string                   `json:"source"`
 	ResumeRequires string                   `json:"resume_requires"`
 	CreatedAt      time.Time                `json:"created_at"`
 	CancelledRuns  int                      `json:"cancelled_runs"`
 	Active         bool                     `json:"active"`
 	ResumedAt      *time.Time               `json:"resumed_at"`
-	ResumedBy      *int64                   `json:"resumed_by"`
+	ResumedBy      *objectids.UserID        `json:"resumed_by"`
 	ResumeReason   *string                  `json:"resume_reason"`
 	// Breaker is what the circuit breaker recorded about its trip (the
 	// rule and the observed values); null for every other source.
 	Breaker *BreakerDetail `json:"breaker"`
 	// ResumeApprovedBy and ResumeApprovedAt are the first of the two
 	// platform administrators a breaker suspension at two_person needs.
-	ResumeApprovedBy *int64     `json:"resume_approved_by"`
-	ResumeApprovedAt *time.Time `json:"resume_approved_at"`
+	ResumeApprovedBy *objectids.UserID `json:"resume_approved_by"`
+	ResumeApprovedAt *time.Time        `json:"resume_approved_at"`
 }
 
 // BreakerDetail is a breaker suspension's record of its trip.
@@ -366,7 +365,7 @@ func (h *Handler) actor(w http.ResponseWriter, r *http.Request, projectID object
 	}
 	principal, _ := auth.UserFromContext(r.Context())
 	userID, ok := principal.OwningUserID()
-	if !ok || userID > math.MaxInt32 {
+	if !ok {
 		apierr.WriteStatus(w, http.StatusUnauthorized, "the change needs a signed-in user")
 		return safetyapp.Actor{}, false
 	}

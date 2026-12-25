@@ -50,7 +50,7 @@ func newHopRig(t *testing.T) *hopRig {
 		t.Fatal(err)
 	}
 	rig := &hopRig{
-		manager: manager, store: store, bound: bound, person: "7",
+		manager: manager, store: store, bound: bound, person: "00000000-0000-0000-0000-000000000007",
 		session: &http.Cookie{Name: browsersession.CookieName, Value: value},
 		instant: time.Now().Add(-time.Minute).UTC().Truncate(time.Second),
 	}
@@ -256,7 +256,10 @@ func TestAHoppedSAMLSignInRenewsOnlyTheBoundSession(t *testing.T) {
 			},
 		},
 		"another person signed in": {
-			setup: func(_ *testing.T, rig *hopRig) *http.Cookie { rig.person = "8"; return rig.session },
+			setup: func(_ *testing.T, rig *hopRig) *http.Cookie {
+				rig.person = "00000000-0000-0000-0000-000000000008"
+				return rig.session
+			},
 		},
 		"no newer AuthnInstant": {
 			setup:   func(_ *testing.T, rig *hopRig) *http.Cookie { return rig.session },

@@ -61,7 +61,7 @@ func TestCurrentIndexScheduleDeleteRoutePreservesContract(t *testing.T) {
 	response := httptest.NewRecorder()
 	route.ServeHTTP(response, request)
 	if response.Code != http.StatusOK || deleter.calls != 1 ||
-		deleter.request.ProjectID != objectids.ProjectIDFromTestNumber(7) || deleter.request.ActorUserID != 11 ||
+		deleter.request.ProjectID != objectids.ProjectIDFromTestNumber(7) || deleter.request.ActorUserID != objectids.UserIDFromTestNumber(11) ||
 		deleter.request.ToolkitID != objectids.ToolkitIDFromTestNumber(9) ||
 		deleter.request.IndexMetaID != "docs" ||
 		deleter.request.TargetUserID == nil ||
@@ -102,7 +102,7 @@ func TestCurrentIndexScheduleDeleteRouteAppliesRBACBeforeApplication(t *testing.
 				string,
 				string,
 			) (auth.PermissionResolution, error) {
-				resolution := auth.PermissionResolution{UserID: 11}
+				resolution := auth.PermissionResolution{UserID: objectids.UserIDFromTestNumber(11)}
 				if test.permission {
 					resolution.Permissions = []string{
 						handler.SourceOnlyIndexScheduleDeletePermission,
@@ -162,7 +162,7 @@ func newCurrentScheduleDeleteRoute(
 
 func currentScheduleDeleteRequest(path string) *http.Request {
 	request := httptest.NewRequest(http.MethodDelete, path, nil)
-	authtest.SignIn(request, "11")
+	authtest.SignIn(request, "00000000-0000-0000-0000-000000000011")
 	request.RemoteAddr = "10.0.0.8:43120"
 	return request
 }

@@ -56,8 +56,8 @@ type Repository interface {
 	List(ctx context.Context, projectID objectids.ProjectID) ([]repos.HTTPActionRuleRecord, error)
 	Get(ctx context.Context, projectID objectids.ProjectID, ruleID int64) (repos.HTTPActionRuleRecord, error)
 	ListNames(ctx context.Context, projectID objectids.ProjectID) ([]repos.HTTPActionRuleName, error)
-	Create(ctx context.Context, projectID objectids.ProjectID, actorID int64, rule httpaction.Rule) (repos.HTTPActionRuleRecord, error)
-	Update(ctx context.Context, projectID objectids.ProjectID, ruleID, actorID int64, rule httpaction.Rule, expectedRevision int64) (repos.HTTPActionRuleRecord, error)
+	Create(ctx context.Context, projectID objectids.ProjectID, actorID objectids.UserID, rule httpaction.Rule) (repos.HTTPActionRuleRecord, error)
+	Update(ctx context.Context, projectID objectids.ProjectID, ruleID int64, actorID objectids.UserID, rule httpaction.Rule, expectedRevision int64) (repos.HTTPActionRuleRecord, error)
 }
 
 // Handler serves the five routes. A nil resolver refuses every route (403), a
@@ -195,21 +195,21 @@ type writeRequest struct {
 
 // admit decodes, validates and egress-checks one write body, and names the
 // acting user. It writes the refusal itself.
-func (h *Handler) admit(w http.ResponseWriter, r *http.Request, projectID objectids.ProjectID) (httpaction.Rule, *int64, int64, bool) {
+func (h *Handler) admit(w http.ResponseWriter, r *http.Request, projectID objectids.ProjectID) (httpaction.Rule, *int64, objectids.UserID, bool) {
 	user, _ := auth.UserFromContext(r.Context())
 	actorID, ok := user.OwningUserID()
 	if !ok {
 		apierr.Write(w, apierr.Forbidden("an HTTP action rule write needs a user principal"))
-		return httpaction.Rule{}, nil, 0, false
+		return httpaction.Rule{}, nil, objectids.UserID{}, false
 	}
 	if h.guard == nil {
 		apierr.Write(w, apierr.BadRequest("this deployment cannot validate HTTP action rule origins; contact an administrator"))
-		return httpaction.Rule{}, nil, 0, false
+		return httpaction.Rule{}, nil, objectids.UserID{}, false
 	}
 	body, err := decode(w, r)
 	if err != nil {
 		apierr.Write(w, err)
-		return httpaction.Rule{}, nil, 0, false
+		return httpaction.Rule{}, nil, objectids.UserID{}, false
 	}
 	for _, required := range []struct {
 		field   string
@@ -219,7 +219,7 @@ func (h *Handler) admit(w http.ResponseWriter, r *http.Request, projectID object
 	} {
 		if required.missing {
 			apierr.Write(w, apierr.BadRequest("HTTP action rule "+required.field+" is required"))
-			return httpaction.Rule{}, nil, 0, false
+			return httpaction.Rule{}, nil, objectids.UserID{}, false
 		}
 	}
 	rule := httpaction.Rule{
@@ -230,17 +230,17 @@ func (h *Handler) admit(w http.ResponseWriter, r *http.Request, projectID object
 	rule.Normalize()
 	if err := rule.Validate(); err != nil {
 		apierr.Write(w, ruleRefusal(err))
-		return httpaction.Rule{}, nil, 0, false
+		return httpaction.Rule{}, nil, objectids.UserID{}, false
 	}
 	if rule.ConfigurationID > 0 {
 		if h.resolver == nil {
 			apierr.Write(w, apierr.Forbidden("insufficient permissions"))
-			return httpaction.Rule{}, nil, 0, false
+			return httpaction.Rule{}, nil, objectids.UserID{}, false
 		}
 		resolution, err := h.resolver.ResolvePermissions(r.Context(), user, auth.PermissionModeDefault, projectID.String())
 		if err != nil || !slices.Contains(resolution.Permissions, permissionConfigurationDetails) {
 			apierr.Write(w, apierr.Forbidden("an HTTP action rule referencing a configuration requires configuration access"))
-			return httpaction.Rule{}, nil, 0, false
+			return httpaction.Rule{}, nil, objectids.UserID{}, false
 		}
 	}
 	if err := h.guard.Validate(r.Context(), rule.Origin); err != nil {
@@ -250,7 +250,7 @@ func (h *Handler) admit(w http.ResponseWriter, r *http.Request, projectID object
 		} else {
 			h.fail(w, r, "check origin", err)
 		}
-		return httpaction.Rule{}, nil, 0, false
+		return httpaction.Rule{}, nil, objectids.UserID{}, false
 	}
 	return rule, body.Revision, actorID, true
 }

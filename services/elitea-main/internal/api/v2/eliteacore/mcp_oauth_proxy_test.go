@@ -27,14 +27,14 @@ type delegatedAuthSettingsStub struct {
 	err       error
 	calls     int
 	projectID objectids.ProjectID
-	actorID   int32
+	actorID   objectids.UserID
 	toolkitID objectids.ToolkitID
 	// withoutProvenance leaves ProjectOwnedSettings nil, as a resolver
 	// composed without the provenance twin would.
 	withoutProvenance bool
 }
 
-func (stub *delegatedAuthSettingsStub) ResolveDelegatedAuthToolkitSettings(_ context.Context, projectID objectids.ProjectID, actorID int32, toolkitID objectids.ToolkitID) (toolkitexecutionapp.DelegatedAuthToolkitSettings, bool, error) {
+func (stub *delegatedAuthSettingsStub) ResolveDelegatedAuthToolkitSettings(_ context.Context, projectID objectids.ProjectID, actorID objectids.UserID, toolkitID objectids.ToolkitID) (toolkitexecutionapp.DelegatedAuthToolkitSettings, bool, error) {
 	stub.calls++
 	stub.projectID = projectID
 	stub.actorID = actorID
@@ -161,8 +161,8 @@ func TestMCPOAuthProxyResolvesStoredOpenAPISettingsAtBoundEndpoint(t *testing.T)
 	if _, leaked := response["client_secret"]; leaked {
 		t.Fatalf("stored client secret crossed the browser boundary: %#v", response)
 	}
-	if resolver.calls != 1 || resolver.projectID != objectids.ProjectIDFromTestNumber(7) || resolver.actorID != 11 || resolver.toolkitID != objectids.ToolkitIDFromTestNumber(19) {
-		t.Fatalf("resolver call = %d identity = %s/%d/%s", resolver.calls, resolver.projectID, resolver.actorID, resolver.toolkitID)
+	if resolver.calls != 1 || resolver.projectID != objectids.ProjectIDFromTestNumber(7) || resolver.actorID != objectids.UserIDFromTestNumber(11) || resolver.toolkitID != objectids.ToolkitIDFromTestNumber(19) {
+		t.Fatalf("resolver call = %d identity = %s/%s/%s", resolver.calls, resolver.projectID, resolver.actorID, resolver.toolkitID)
 	}
 }
 
@@ -290,8 +290,8 @@ func TestMCPOAuthProxyUsedDCRLoadsOnlyStoredScope(t *testing.T) {
 	handler.MCPOAuthProxy(recorder, request)
 
 	assertStatus(t, recorder, http.StatusOK)
-	if resolver.calls != 1 || resolver.projectID != objectids.ProjectIDFromTestNumber(7) || resolver.actorID != 11 || resolver.toolkitID != objectids.ToolkitIDFromTestNumber(19) {
-		t.Fatalf("resolver call = %d identity = %s/%d/%s", resolver.calls, resolver.projectID, resolver.actorID, resolver.toolkitID)
+	if resolver.calls != 1 || resolver.projectID != objectids.ProjectIDFromTestNumber(7) || resolver.actorID != objectids.UserIDFromTestNumber(11) || resolver.toolkitID != objectids.ToolkitIDFromTestNumber(19) {
+		t.Fatalf("resolver call = %d identity = %s/%s/%s", resolver.calls, resolver.projectID, resolver.actorID, resolver.toolkitID)
 	}
 }
 

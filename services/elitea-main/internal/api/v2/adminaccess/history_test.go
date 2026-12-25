@@ -21,6 +21,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	registry "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware"
 	console "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/adminaccess"
@@ -117,7 +118,7 @@ func TestTheAccessHistoryIsForAHolderOfAccessRolesView(t *testing.T) {
 	handler := console.NewHistoryHandler([]console.HistorySource{fakeHistory{kind: console.HistoryKindRoleGrant}}, nil)
 	router := historyRouter(d, handler)
 	for i, persona := range personas {
-		id := int64(400 + i)
+		id := objectids.UserIDFromTestNumber(uint64(400 + i))
 		d.users[id] = []string{persona}
 		want := http.StatusForbidden
 		switch persona {
@@ -128,8 +129,8 @@ func TestTheAccessHistoryIsForAHolderOfAccessRolesView(t *testing.T) {
 			t.Errorf("%s reads the history with %d, want %d", persona, status, want)
 		}
 	}
-	d.users[500] = nil
-	if status, _ := readHistory(t, router, *session(500), ""); status != http.StatusForbidden {
+	d.users[objectids.UserIDFromTestNumber(500)] = nil
+	if status, _ := readHistory(t, router, *session(objectids.UserIDFromTestNumber(500)), ""); status != http.StatusForbidden {
 		t.Errorf("a caller with no role reads the history with %d", status)
 	}
 }
@@ -167,7 +168,7 @@ func TestTheAccessHistoryRouteHasARegistryEntryAndAMatrixRow(t *testing.T) {
 func TestTheAccessHistoryMergesItsSourcesAndPagesByCursor(t *testing.T) {
 	t.Parallel()
 	d := newDirectory()
-	d.users[1] = []string{registry.RoleSecurityAuditor}
+	d.users[objectids.UserIDFromTestNumber(1)] = []string{registry.RoleSecurityAuditor}
 	sources := []console.HistorySource{
 		fakeHistory{kind: console.HistoryKindRoleGrant, entries: fakeEntries("role_grant", 9, 2, 5, 1)},
 		fakeHistory{kind: console.HistoryKindElevation, entries: fakeEntries("elevation", 5, 7), noRole: true},
@@ -181,7 +182,7 @@ func TestTheAccessHistoryMergesItsSourcesAndPagesByCursor(t *testing.T) {
 	for _, limit := range []string{"1", "2", "5", "6"} {
 		got, query := []string{}, url.Values{"limit": {limit}}
 		for range len(want) + 1 {
-			status, page := readHistory(t, router, *session(1), query.Encode())
+			status, page := readHistory(t, router, *session(objectids.UserIDFromTestNumber(1)), query.Encode())
 			if status != http.StatusOK || page.Total != int64(len(want)) {
 				t.Fatalf("limit %s: %d total %d", limit, status, page.Total)
 			}
@@ -200,12 +201,12 @@ func TestTheAccessHistoryMergesItsSourcesAndPagesByCursor(t *testing.T) {
 	// A kind reads its source only; a role filter leaves out the kinds with
 	// no role.
 	for query, total := range map[string]int64{"kind=elevation": 1, "role=admin": 2, "role=admin&kind=elevation": 0} {
-		if _, page := readHistory(t, router, *session(1), query); page.Total != total || int64(len(page.Rows)) != total {
+		if _, page := readHistory(t, router, *session(objectids.UserIDFromTestNumber(1)), query); page.Total != total || int64(len(page.Rows)) != total {
 			t.Errorf("%s = %d %v, want %d rows", query, page.Total, page.Rows, total)
 		}
 	}
 	// Past the end of the list an offset answers an empty page.
-	if _, page := readHistory(t, router, *session(1), "offset=40"); len(page.Rows) != 0 || page.NextCursor != nil {
+	if _, page := readHistory(t, router, *session(objectids.UserIDFromTestNumber(1)), "offset=40"); len(page.Rows) != 0 || page.NextCursor != nil {
 		t.Errorf("offset past the end = %+v", page)
 	}
 }
@@ -213,7 +214,7 @@ func TestTheAccessHistoryMergesItsSourcesAndPagesByCursor(t *testing.T) {
 func TestTheAccessHistoryRefusesAQueryItCannotAnswer(t *testing.T) {
 	t.Parallel()
 	d := newDirectory()
-	d.users[1] = []string{registry.RoleSecurityAuditor}
+	d.users[objectids.UserIDFromTestNumber(1)] = []string{registry.RoleSecurityAuditor}
 	router := historyRouter(d, console.NewHistoryHandler(
 		[]console.HistorySource{fakeHistory{kind: console.HistoryKindRoleGrant}}, nil))
 	for _, query := range []string{
@@ -225,22 +226,22 @@ func TestTheAccessHistoryRefusesAQueryItCannotAnswer(t *testing.T) {
 		// Instants no entry has, and the database cannot hold.
 		"cursor=9223372036854775807.role_grant.1", "cursor=-9223372036854775808.role_grant.1",
 	} {
-		if status, _ := readHistory(t, router, *session(1), query); status != http.StatusBadRequest {
+		if status, _ := readHistory(t, router, *session(objectids.UserIDFromTestNumber(1)), query); status != http.StatusBadRequest {
 			t.Errorf("?%s = %d, want 400", query, status)
 		}
 	}
-	if status, _ := readHistory(t, router, *session(1),
-		"limit=200&offset=10000&user_id=3&kind=role_grant&from=2026-11-01T00:00:00Z&to=2026-11-01T00:00:00Z"); status != http.StatusOK {
+	if status, _ := readHistory(t, router, *session(objectids.UserIDFromTestNumber(1)),
+		"limit=200&offset=10000&user_id=00000000-0000-0000-0000-000000000003&kind=role_grant&from=2026-11-01T00:00:00Z&to=2026-11-01T00:00:00Z"); status != http.StatusOK {
 		t.Errorf("an accepted query = %d, want 200", status)
 	}
 
 	failing := historyRouter(d, console.NewHistoryHandler(
 		[]console.HistorySource{fakeHistory{kind: console.HistoryKindRoleGrant, err: errors.New("down")}}, nil))
-	if status, _ := readHistory(t, failing, *session(1), ""); status != http.StatusInternalServerError {
+	if status, _ := readHistory(t, failing, *session(objectids.UserIDFromTestNumber(1)), ""); status != http.StatusInternalServerError {
 		t.Errorf("a source that fails = %d, want 500", status)
 	}
 	empty := historyRouter(d, console.NewHistoryHandler(console.NewPostgresHistorySources(nil, nil), nil))
-	if status, _ := readHistory(t, empty, *session(1), ""); status != http.StatusServiceUnavailable {
+	if status, _ := readHistory(t, empty, *session(objectids.UserIDFromTestNumber(1)), ""); status != http.StatusServiceUnavailable {
 		t.Errorf("no source = %d, want 503", status)
 	}
 }
@@ -250,19 +251,19 @@ func TestTheAccessHistoryRefusesAQueryItCannotAnswer(t *testing.T) {
 func TestOnlyAStandingReviewerSessionAsksForElevationReasonText(t *testing.T) {
 	t.Parallel()
 	d := newDirectory()
-	d.users[1] = []string{registry.RoleSecurityAuditor}
-	form := *session(1)
+	d.users[objectids.UserIDFromTestNumber(1)] = []string{registry.RoleSecurityAuditor}
+	form := *session(objectids.UserIDFromTestNumber(1))
 	form.CredentialKind, form.BrowserSessionRef = auth.CredentialKindForm, 9
-	browser := *session(1)
+	browser := *session(objectids.UserIDFromTestNumber(1))
 	browser.BrowserSessionRef = 8
 	sealed := browser
 	sealed.CredentialKind = auth.CredentialKindSealed
 	token := browser
-	token.CredentialKind, token.BrowserSessionRef, token.TokenID = auth.CredentialKindToken, 0, "5"
-	holder := func(_ context.Context, userID int64, permission string) (bool, error) {
-		return userID == 1 && permission == registry.AccessBreakglassReview, nil
+	token.CredentialKind, token.BrowserSessionRef, token.TokenID = auth.CredentialKindToken, 0, "00000000-0000-0000-0000-000000000005"
+	holder := func(_ context.Context, userID objectids.UserID, permission string) (bool, error) {
+		return userID == objectids.UserIDFromTestNumber(1) && permission == registry.AccessBreakglassReview, nil
 	}
-	nobody := func(context.Context, int64, string) (bool, error) { return false, nil }
+	nobody := func(context.Context, objectids.UserID, string) (bool, error) { return false, nil }
 	for name, test := range map[string]struct {
 		caller auth.User
 		holds  console.StandingPermissionReader

@@ -4,10 +4,11 @@ import (
 	"bytes"
 	"context"
 	"errors"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"net/http/httptest"
 	"testing"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 
 	"github.com/go-chi/chi/v5"
 
@@ -19,14 +20,14 @@ type fakeSwitch struct {
 	err   error
 	got   *bool
 	set   bool
-	actor int64
+	actor objectids.UserID
 }
 
 func (f *fakeSwitch) State(_ context.Context, id objectids.ProjectID) (handoffapp.ProjectSwitchState, error) {
 	return handoffapp.ProjectSwitchState{ProjectID: id, Source: handoffapp.ProjectSwitchDefault}, f.err
 }
 
-func (f *fakeSwitch) Set(_ context.Context, id objectids.ProjectID, actorID int64, enabled *bool) (handoffapp.ProjectSwitchState, error) {
+func (f *fakeSwitch) Set(_ context.Context, id objectids.ProjectID, actorID objectids.UserID, enabled *bool) (handoffapp.ProjectSwitchState, error) {
 	f.got, f.set, f.actor = enabled, true, actorID
 	return handoffapp.ProjectSwitchState{ProjectID: id, Explicit: enabled}, f.err
 }
@@ -34,7 +35,7 @@ func (f *fakeSwitch) Set(_ context.Context, id objectids.ProjectID, actorID int6
 const p7 = "00000000-0000-0000-0000-000000000007"
 
 func serve(handler *Handler, method, id, body string) *httptest.ResponseRecorder {
-	return serveAs(handler, &auth.User{ID: "41", UserID: "41"}, method, id, body)
+	return serveAs(handler, &auth.User{ID: "00000000-0000-0000-0000-000000000041", UserID: "00000000-0000-0000-0000-000000000041"}, method, id, body)
 }
 
 func serveAs(handler *Handler, user *auth.User, method, id, body string) *httptest.ResponseRecorder {
@@ -54,12 +55,12 @@ func serveAs(handler *Handler, user *auth.User, method, id, body string) *httpte
 // before anything is written.
 func TestHandlerPassesTheActor(t *testing.T) {
 	fake := &fakeSwitch{}
-	if got := serve(NewHandler(fake), http.MethodPut, p7, `{"enabled": false}`); got.Code != http.StatusOK || fake.actor != 41 {
-		t.Fatalf("PUT = %d, actor %d; want 200 and 41", got.Code, fake.actor)
+	if got := serve(NewHandler(fake), http.MethodPut, p7, `{"enabled": false}`); got.Code != http.StatusOK || fake.actor != objectids.UserIDFromTestNumber(41) {
+		t.Fatalf("PUT = %d, actor %s; want 200 and 41", got.Code, fake.actor)
 	}
 	for name, user := range map[string]*auth.User{
 		"anonymous": nil,
-		"token":     {ID: "t", TokenID: "9", AuthType: "token"},
+		"token":     {ID: "t", TokenID: "00000000-0000-0000-0000-000000000009", AuthType: "token"},
 	} {
 		fake := &fakeSwitch{}
 		if got := serveAs(NewHandler(fake), user, http.MethodPut, p7, `{"enabled": false}`); got.Code != http.StatusUnauthorized || fake.set {

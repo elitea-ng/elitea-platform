@@ -44,8 +44,8 @@ type Service interface {
 	List(ctx context.Context, projectID objectids.ProjectID, callerID objectids.ApplicationID, history bool) ([]appgrants.View, error)
 	Get(ctx context.Context, projectID objectids.ProjectID, callerID objectids.ApplicationID, grantID int64) (appgrants.View, error)
 	Propose(ctx context.Context, req appgrants.ProposeRequest) (appgrants.View, error)
-	Approve(ctx context.Context, projectID objectids.ProjectID, callerID objectids.ApplicationID, grantID, approver int64, choose []dg.Item) (appgrants.View, error)
-	Revoke(ctx context.Context, projectID objectids.ProjectID, callerID objectids.ApplicationID, grantID, actor int64) (appgrants.View, error)
+	Approve(ctx context.Context, projectID objectids.ProjectID, callerID objectids.ApplicationID, grantID int64, approver objectids.UserID, choose []dg.Item) (appgrants.View, error)
+	Revoke(ctx context.Context, projectID objectids.ProjectID, callerID objectids.ApplicationID, grantID int64, actor objectids.UserID) (appgrants.View, error)
 	Preview(ctx context.Context, req appgrants.PreviewRequest) (appgrants.Preview, error)
 }
 
@@ -83,10 +83,10 @@ type Grant struct {
 	Items               []Item                         `json:"items"`
 	RequestedItems      []Item                         `json:"requested_items"`
 	Omitted             []Item                         `json:"omitted"`
-	ProposedBy          *int64                         `json:"proposed_by,omitempty"`
-	ApprovedBy          *int64                         `json:"approved_by,omitempty"`
+	ProposedBy          *objectids.UserID              `json:"proposed_by,omitempty"`
+	ApprovedBy          *objectids.UserID              `json:"approved_by,omitempty"`
 	ApprovedAt          *time.Time                     `json:"approved_at,omitempty"`
-	RevokedBy           *int64                         `json:"revoked_by,omitempty"`
+	RevokedBy           *objectids.UserID              `json:"revoked_by,omitempty"`
 	RevokedAt           *time.Time                     `json:"revoked_at,omitempty"`
 	SupersededBy        *int64                         `json:"superseded_by,omitempty"`
 	CreatedAt           time.Time                      `json:"created_at"`
@@ -146,7 +146,7 @@ func items(in []dg.Item) []Item {
 }
 
 // grant is the wire form. viewer is the signed-in user, 0 when unknown.
-func grant(v appgrants.View, viewer int64) Grant {
+func grant(v appgrants.View, viewer objectids.UserID) Grant {
 	g := v.Grant
 	out := Grant{
 		ID: g.ID, CallerApplicationID: g.Edge.CallerEntityID, CalleeApplicationID: g.Edge.CalleeEntityID,
@@ -164,7 +164,7 @@ func grant(v appgrants.View, viewer int64) Grant {
 		out.ChangeRequestID, out.ChangeState = &id, &state
 	}
 	out.SecondApproverRequired = v.SecondApproverRequired
-	if v.SecondApproverRequired && viewer > 0 && g.ProposedBy != nil && *g.ProposedBy == viewer {
+	if v.SecondApproverRequired && viewer.Valid() && g.ProposedBy != nil && *g.ProposedBy == viewer {
 		reason := dg.ApproveBlockedReasonSecondApprover
 		out.ApproveBlockedReason = &reason
 	}
@@ -197,17 +197,17 @@ func grantID(r *http.Request) (int64, error) {
 }
 
 // viewerOf is the signed-in user's id, 0 when none.
-func viewerOf(r *http.Request) int64 {
+func viewerOf(r *http.Request) objectids.UserID {
 	principal, _ := auth.UserFromContext(r.Context())
 	id, _ := principal.OwningUserID()
 	return id
 }
 
-func actor(r *http.Request) (int64, error) {
+func actor(r *http.Request) (objectids.UserID, error) {
 	principal, _ := auth.UserFromContext(r.Context())
 	id, ok := principal.OwningUserID()
-	if !ok || id <= 0 {
-		return 0, apierr.Unauthorized("this action needs a signed-in user")
+	if !ok {
+		return objectids.UserID{}, apierr.Unauthorized("this action needs a signed-in user")
 	}
 	return id, nil
 }

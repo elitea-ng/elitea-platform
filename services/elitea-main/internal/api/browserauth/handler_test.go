@@ -1248,7 +1248,7 @@ func TestEveryFormFailureBranchGivesOneSignalWithItsReason(t *testing.T) {
 		provision               identity.ProvisionResult
 		provisionErr            error
 		want                    browserapp.SignInFailureReason
-		wantUser                int64
+		wantUser                objectids.UserID
 		wantAccount             string
 	}{
 		"a wrong password for a known login names the account as affected": {
@@ -1268,14 +1268,14 @@ func TestEveryFormFailureBranchGivesOneSignalWithItsReason(t *testing.T) {
 		},
 		"a suspended account after the right password is the actor": {
 			login: "admin", password: "secret", provision: identity.ProvisionResult{UserID: objectids.UserIDFromTestNumber(71), Suspended: true},
-			want: browserapp.SignInAccountSuspended, wantUser: 71,
+			want: browserapp.SignInAccountSuspended, wantUser: objectids.UserIDFromTestNumber(71),
 		},
 		"provisioning reports a suspended identity": {
 			login: "admin", password: "secret", provisionErr: identity.ErrIdentitySuspended, want: browserapp.SignInAccountSuspended,
 		},
 		"provisioning reports a suspended identity with its account": {
 			login: "admin", password: "secret", provisionErr: &identity.SuspendedIdentityError{UserID: objectids.UserIDFromTestNumber(72)},
-			want: browserapp.SignInAccountSuspended, wantUser: 72,
+			want: browserapp.SignInAccountSuspended, wantUser: objectids.UserIDFromTestNumber(72),
 		},
 		"provisioning reports a conflict": {
 			login: "admin", password: "secret", provisionErr: identity.ErrIdentityConflict, want: browserapp.SignInIdentityConflict,
@@ -1301,8 +1301,8 @@ func TestEveryFormFailureBranchGivesOneSignalWithItsReason(t *testing.T) {
 			refusal := got[0]
 			if refusal.Kind != accesssignal.KindAuthnFailed || refusal.Reason != string(testCase.want) ||
 				refusal.Plane != string(browserapp.SignInPlaneForm) || refusal.ClientKey != "203.0.113.7" ||
-				refusal.UserID != testCase.wantUser || refusal.AccountIdentifier != testCase.wantAccount {
-				t.Fatalf("signal = %+v, want reason %q user %d account %q", refusal, testCase.want, testCase.wantUser, testCase.wantAccount)
+				refusal.UserGUID != testCase.wantUser || refusal.AccountIdentifier != testCase.wantAccount {
+				t.Fatalf("signal = %+v, want reason %q user %s account %q", refusal, testCase.want, testCase.wantUser, testCase.wantAccount)
 			}
 		})
 	}

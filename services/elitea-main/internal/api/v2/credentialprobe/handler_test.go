@@ -134,7 +134,7 @@ func probePath() string {
 	return "/api/v2/projects/00000000-0000-0000-0000-000000000007/credential_references/" + refID + ":probe"
 }
 
-var caller = &auth.User{ID: "42", UserID: "42"}
+var caller = &auth.User{ID: "00000000-0000-0000-0000-000000000042", UserID: "00000000-0000-0000-0000-000000000042"}
 
 func TestProbeNeedsTheProbeCapabilityNotUse(t *testing.T) {
 	audit := &fakeAudit{}

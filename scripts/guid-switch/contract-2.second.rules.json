@@ -1,5 +1,5 @@
 {
-  "$comment": "The second rule set of contract-2.mjs (epic #4672, issue #4673): the objects that the first set left as numbers. It is laid over contract-2.rules.json with --second, and it is NOT applied: the contract in v2.yaml stays what the first set made it, and the script refuses to write with --second. A kind names the object in the example values; 'object' is the long tail (an evaluation run, a rule, a tag) that has no typed id of its own. What the second set leaves as numbers on purpose: run_id, step_id, turn_id, row_id, link_id, response_id and the revision ids (rows of a journal or ids that are strings elsewhere), group_id and owner_id (more than one meaning), the id of a participant's entity_meta (a user or an agent). Each story that moves a kind checks its lines here before the set is applied.",
+  "$comment": "The second rule set of contract-2.mjs (epic #4672, issue #4684): users, roles, messages, participants, configurations, releases, listings, notifications, folders and every other object that the first set left as a number. It is laid over contract-2.rules.json and both are applied. A kind names the object in the example values; 'object' is an object without a typed id of its own (an evaluation run, a rule, a tag), and an entity whose kind a sibling field names. A `stay` line says why a field is no object id: a position in a sealed journal, a row that joins two objects, the one settings row of a project, or a text that can hold more than an id.",
   "unstay": {
     "names": [
       "user_id",
@@ -40,7 +40,8 @@
       "tag_id",
       "pin_id",
       "notification_id",
-      "entry_id"
+      "entry_id",
+      "response_id"
     ],
     "patterns": [
       "(^|_)user_id$",
@@ -87,13 +88,52 @@
     "route_id": "object",
     "tag_id": "object",
     "pin_id": "object",
-    "entry_id": "object"
+    "entry_id": "object",
+    "response_id": "object",
+    "response_message_id": "message",
+    "publisher_id": "user",
+    "suite_id": "object",
+    "case_id": "object",
+    "dataset_case_id": "object",
+    "excluded_case_id": "object",
+    "dimension_id": "object",
+    "feedback_id": "object",
+    "before_run_id": "object",
+    "memory_id": "object",
+    "addressed_to": "participant",
+    "handoff_to": "participant",
+    "superseded_by": "object",
+    "created_by": "user",
+    "updated_by": "user",
+    "revoked_by": "user",
+    "trusted_by": "user",
+    "pinned_by": "user",
+    "proposed_by": "user",
+    "approved_by": "user",
+    "withdrawn_by": "user",
+    "published_by": "user",
+    "retired_by": "user",
+    "overridden_by": "user",
+    "decided_by": "user",
+    "recorded_by": "user",
+    "resumed_by": "user",
+    "resume_approved_by": "user",
+    "released_by": "user",
+    "requested_by": "user",
+    "granted_by": "user",
+    "auto_feedback_by": "user",
+    "confirmed_by": "user"
   },
   "patterns": [
     {
       "match": "(^|_)user_id$",
       "kind": "user",
       "why": "a person, whatever its role"
+    },
+    {
+      "match": "(^|_)author_id$",
+      "kind": "user",
+      "why": "a person"
     },
     {
       "match": "(^|_)participant_id$",
@@ -142,7 +182,51 @@
     "DelegationGrant": "object",
     "ConnectorRequest": "object",
     "MessageTraceStep": "object",
-    "PersonalAccessToken": "object"
+    "PersonalAccessToken": "object",
+    "ConversationArchivedBy": "user",
+    "SupportAssistantUser": "user",
+    "AccessPosturePerson": "user",
+    "SealedCredentialBoundUser": "user",
+    "ElevationPerson": "user",
+    "GlobalUserInviteResult": "user",
+    "UserInviteResult": "user",
+    "ProvisionalMember": "user",
+    "MarketplacePublisher": "user",
+    "SocialAuthorProfile": "user",
+    "SocialAuthorSummary": "user",
+    "SocialTrendingAuthor": "user",
+    "UserRolesUpdateRequest": "user",
+    "AttachmentMessageItem": "message",
+    "AttachmentMessageItemDetails": "message",
+    "ConversationExportMessage": "message",
+    "StoredConnectionCheckRow": "configuration",
+    "ProjectContext": "configuration",
+    "SyncTombstone": "object",
+    "ConversationSkillPin": "object",
+    "VersionRevision": "object",
+    "MonitoringTurnFigure": "object",
+    "MonitoringRunFigures": "object",
+    "MonitoringTurnReading": "object",
+    "AgentHeartbeatEntry": "object",
+    "AccessReviewRoleChange": "object",
+    "AccessReviewToken": "object",
+    "AgentChangeRequestGate": "object",
+    "SecuritySignalResponse": "object",
+    "SecuritySignalRoute": "object",
+    "VersionTag": "object",
+    "PublicApplicationTag": "object",
+    "ModerationRequestRow": "object",
+    "SkillPackageFile": "object",
+    "AdministrationAccessToken": "object",
+    "SearchOption": "object",
+    "CreateFeedbackResponse": "object",
+    "FeedbackItem": "object",
+    "ManagedRoleBinding": "object",
+    "AdministrationRoleGrant": "object",
+    "ProjectGroup": "object",
+    "MarketplaceFeedbackItem": "object",
+    "MarketplaceFeedbackSaved": "object",
+    "MarketplaceFeedbackActionResult": "object"
   },
   "contexts": [
     {
@@ -162,8 +246,334 @@
     {
       "name": "configuration_ids",
       "pointer": "^#/paths/~1configurations~1check_stored_connections~1",
+      "decision": "guid",
+      "kind": "configuration",
+      "why": "the stored configurations to check"
+    },
+    {
+      "name": "id",
+      "pointer": "^#/components/schemas/(ConversationParticipant|ConversationParticipantCreate)/properties/entity_meta/properties/id$",
+      "decision": "guid",
+      "kind": "object",
+      "why": "a user, an agent, a pipeline or a toolkit, by the `entity_name` next to it"
+    },
+    {
+      "name": "id",
+      "pointer": "^#/components/schemas/AgentMemoryList/properties/people/items/properties/id$",
+      "decision": "guid",
+      "kind": "user",
+      "why": "a person"
+    },
+    {
+      "name": "id",
+      "pointer": "^#/components/schemas/AgentWorkforceImpact/properties/suspension/properties/id$",
+      "decision": "guid",
+      "kind": "object",
+      "why": "the suspension"
+    },
+    {
+      "name": "id",
+      "pointer": "^#/components/schemas/EvalRunSnapshot/properties/cases/items/properties/id$",
+      "decision": "guid",
+      "kind": "object",
+      "why": "an evaluation case"
+    },
+    {
+      "name": "id",
+      "pointer": "^#/components/schemas/GroupsListResponse/properties/items/items/properties/id$",
+      "decision": "guid",
+      "kind": "object",
+      "why": "a project group"
+    },
+    {
+      "name": "id",
+      "pointer": "^#/paths/~1admin~1users~1(default|administration)~1\\{project_id\\}/delete/",
+      "decision": "guid",
+      "kind": "user",
+      "why": "the people to delete"
+    },
+    {
+      "name": "id",
+      "pointer": "^#/paths/~1admin~1legal_holds~1",
+      "decision": "guid",
+      "kind": "object",
+      "why": "a legal hold"
+    },
+    {
+      "name": "id",
+      "pointer": "^#/paths/~1configurations~1revalidate~1",
+      "decision": "guid",
+      "kind": "configuration",
+      "why": "a stored configuration"
+    },
+    {
+      "name": "ids",
+      "pointer": "^#/components/schemas/NotificationBulkDeleteRequest/",
+      "decision": "guid",
+      "kind": "notification",
+      "why": "notifications"
+    },
+    {
+      "name": "ids",
+      "pointer": "^#/components/schemas/UserRolesUpdateRequest/",
+      "decision": "guid",
+      "kind": "user",
+      "why": "people"
+    },
+    {
+      "name": "user_id",
+      "pointer": "^#/components/schemas/UserRolesUpdateRequest/",
       "decision": "stay",
-      "why": "its items are a string or an integer (a number or a uuid today); the story of the configuration kind rewrites it by hand"
+      "why": "one id or several, joined by commas"
+    },
+    {
+      "name": "user_id",
+      "pointer": "^#/components/schemas/ModeRoleAssignRequest/",
+      "decision": "stay",
+      "why": "a user GUID or an email address"
+    },
+    {
+      "name": "request_id",
+      "pointer": "^#/components/parameters/ConnectorRequestId/",
+      "decision": "guid",
+      "kind": "object",
+      "why": "a connector request"
+    },
+    {
+      "name": "owner_id",
+      "pointer": "^#/components/schemas/(AccessReviewToken|CredentialInventoryCredential|CredentialRevokeResult|AdministrationAccessToken|ProjectWithGroups|InboundWebhook)/",
+      "decision": "guid",
+      "kind": "user",
+      "why": "the person who owns it"
+    },
+    {
+      "name": "owner_id",
+      "pointer": "^#/paths/~1admin~1agent_registry/",
+      "decision": "guid",
+      "kind": "user",
+      "why": "a person in a filter"
+    },
+    {
+      "name": "entry_id",
+      "pointer": "^#/components/schemas/EditorTestInputReference/",
+      "decision": "stay",
+      "why": "an entry of one input bundle, by its own text id"
+    },
+    {
+      "name": "grant_id",
+      "pointer": "^#/components/schemas/(PermissionTrimmingItem|TransferGrantResponse)/",
+      "decision": "stay",
+      "why": "a GUID already, as plain text"
+    },
+    {
+      "name": "grant_id",
+      "pointer": "^#/paths/~1artifacts~1grants~1",
+      "decision": "stay",
+      "why": "a GUID already, as plain text"
+    },
+    {
+      "name": "message_group_ids",
+      "pointer": "message_traces~1.*/get/parameters/2/schema$",
+      "decision": "stay",
+      "why": "message ids joined by commas"
+    },
+    {
+      "name": "tags",
+      "pointer": "^#/paths/~1elitea_core~1(applications~1prompt_lib~1\\{project_id\\}|public_skills~1prompt_lib)/get/",
+      "decision": "stay",
+      "why": "tag names or ids joined by commas"
+    },
+    {
+      "name": "template_id",
+      "pointer": "^#/paths/~1elitea_core~1chat_templates~1",
+      "decision": "guid",
+      "kind": "object",
+      "why": "a chat template"
+    },
+    {
+      "name": "group_id",
+      "pointer": "^#/paths/~1projects~1group~1",
+      "decision": "guid",
+      "kind": "object",
+      "why": "a project group"
+    },
+    {
+      "name": "step_id",
+      "pointer": "^#/paths/~1elitea_core~1message_trace~1",
+      "decision": "guid",
+      "kind": "object",
+      "why": "a trace step"
+    },
+    {
+      "name": "candidate_revision_id",
+      "pointer": "^#/components/schemas/AgentChangeRequest/",
+      "decision": "guid",
+      "kind": "object",
+      "why": "a version revision"
+    },
+    {
+      "name": "run_id",
+      "pointer": "^#/components/schemas/(MonitoringTurnReading|MonitoringTrendPoint|AnalyticsEvaluationRun|EvalRunResult|EvalHumanScore|EvalEnhanceProposal)/",
+      "decision": "guid",
+      "kind": "object",
+      "why": "a monitoring run or an evaluation run"
+    },
+    {
+      "name": "run_id",
+      "pointer": "^#/paths/~1projects~1\\{project_id\\}~1agent_monitoring~1",
+      "decision": "guid",
+      "kind": "object",
+      "why": "a monitoring run"
+    },
+    {
+      "name": "run_id",
+      "pointer": "^#/paths/~1elitea_core~1eval_",
+      "decision": "guid",
+      "kind": "object",
+      "why": "an evaluation run"
+    },
+    {
+      "name": "turn_id",
+      "pointer": "^#/paths/~1projects~1\\{project_id\\}~1agent_monitoring~1",
+      "decision": "guid",
+      "kind": "object",
+      "why": "a judged turn of a monitoring run"
+    },
+    {
+      "name": "canvas_id",
+      "pointer": "^#/paths/~1elitea_core~1canvas~1",
+      "decision": "guid",
+      "kind": "message",
+      "why": "a canvas is a message item and has its id"
+    },
+    {
+      "name": "targets",
+      "pointer": "^#/components/schemas/LocalTurnFloorStarted/",
+      "decision": "guid",
+      "kind": "participant",
+      "why": "the agents that answer"
+    },
+    {
+      "name": "from",
+      "pointer": "^#/components/schemas/LocalTurnHandFloorConsult/",
+      "decision": "guid",
+      "kind": "participant",
+      "why": "the agent that asks"
+    },
+    {
+      "name": "to",
+      "pointer": "^#/components/schemas/LocalTurnHandFloorConsult/",
+      "decision": "guid",
+      "kind": "participant",
+      "why": "the agent that is asked"
+    },
+    {
+      "name": "tags",
+      "pointer": "^#/paths/.*/parameters/",
+      "decision": "guid",
+      "kind": "object",
+      "why": "tags in a filter"
+    },
+    {
+      "name": "updated_by",
+      "pointer": "^#/components/schemas/PlatformRoutine/",
+      "decision": "stay",
+      "why": "a text that can hold more than a user GUID: \"user:<GUID>\", a worker, or \"system:\" for the platform"
+    },
+    {
+      "name": "published_by",
+      "pointer": "^#/components/schemas/PublishedAgentVersion/",
+      "decision": "stay",
+      "why": "whatever text the publishing path stored in the version"
+    },
+    {
+      "name": "id",
+      "pointer": "^#/components/schemas/(AuditSpan|ElevationReviewChange|AdministrationCentralOverrideEntry|AdministrationAccessReviewExportEntry)/properties/id$",
+      "decision": "stay",
+      "why": "the position of a row in the sealed audit journal: evidence, not an object; the row keeps the number it was sealed with"
+    },
+    {
+      "name": "id",
+      "pointer": "^#/components/schemas/AuditExportChainLink/properties/id$",
+      "decision": "stay",
+      "why": "the position of a link in the sealed audit chain"
+    },
+    {
+      "name": "row_id",
+      "pointer": "^#/components/schemas/AuditChainBreak/",
+      "decision": "stay",
+      "why": "the position of a row in the sealed audit journal"
+    },
+    {
+      "name": "link_id",
+      "pointer": "^#/components/schemas/(ChainAcknowledgedBreak|AuditExportChainBreak)/",
+      "decision": "stay",
+      "why": "the position of a link in the sealed audit chain"
+    },
+    {
+      "name": "id",
+      "pointer": "^#/components/schemas/VersionToolRef/properties/id$",
+      "decision": "stay",
+      "why": "the row that joins a version and a toolkit; the toolkit is `tool_id`, and the row has no object of its own"
+    },
+    {
+      "name": "id",
+      "pointer": "^#/components/schemas/ProjectQuota/properties/id$",
+      "decision": "stay",
+      "why": "the one quota row of a project; the project is `project_id`, and the row has no object of its own"
+    },
+    {
+      "name": "proposed_by",
+      "pointer": "^#/components/schemas/(CredentialUseGrant|CredentialGovernanceChange|AgentIdentityBinding|Mandate|CredentialReference|ExternalAgentIdentity)/",
+      "decision": "stay",
+      "why": "a text that can hold more than a user GUID: \"user:<GUID>\", a worker, or \"system:\" for the platform"
+    },
+    {
+      "name": "approved_by",
+      "pointer": "^#/components/schemas/(CredentialUseGrant|CredentialGovernanceChange|AgentIdentityBinding|Mandate|CredentialReference|ExternalAgentIdentity)/",
+      "decision": "stay",
+      "why": "a text that can hold more than a user GUID: \"user:<GUID>\", a worker, or \"system:\" for the platform"
+    },
+    {
+      "name": "confirmed_by",
+      "pointer": "^#/components/schemas/(CredentialUseGrant|CredentialGovernanceChange|AgentIdentityBinding|Mandate|CredentialReference|ExternalAgentIdentity)/",
+      "decision": "stay",
+      "why": "a text that can hold more than a user GUID: \"user:<GUID>\", a worker, or \"system:\" for the platform"
+    },
+    {
+      "name": "created_by",
+      "pointer": "^#/components/schemas/(CredentialUseGrant|CredentialGovernanceChange|AgentIdentityBinding|Mandate|CredentialReference|ExternalAgentIdentity)/",
+      "decision": "stay",
+      "why": "a text that can hold more than a user GUID: \"user:<GUID>\", a worker, or \"system:\" for the platform"
+    },
+    {
+      "name": "confirmed_by",
+      "pointer": "^#/components/schemas/(ElevationProvisionalGrant)/",
+      "decision": "stay",
+      "why": "a person as an object; the id is ElevationPerson.id"
+    },
+    {
+      "name": "granted_by",
+      "pointer": "^#/components/schemas/(ElevationProvisionalGrant)/",
+      "decision": "stay",
+      "why": "a person as an object; the id is ElevationPerson.id"
     }
+  ],
+  "collect": [
+    "addressed_to",
+    "handoff_to",
+    "targets",
+    "from",
+    "to",
+    "tags"
+  ],
+  "textFixes": [
+    {"why": "an HTTP action rule without a credential has null (a GUID field has no 0)", "from": "Main resolves at call time; 0 means no credential.", "to": "Main resolves at call time; null means no credential."},
+    {"why": "an HTTP action rule without a credential has null (a GUID field has no 0)", "from": "          items: { type: string }\n        configuration_id: { type: string, format: uuid }\n        toolkit: { type: string }", "to": "          items: { type: string }\n        configuration_id: { type: string, format: uuid, nullable: true }\n        toolkit: { type: string }"},
+    {"why": "an HTTP action rule without a credential has null (a GUID field has no 0)", "from": "          items: { type: string, maxLength: 64 }\n        configuration_id: { type: string, format: uuid }\n        toolkit:", "to": "          items: { type: string, maxLength: 64 }\n        configuration_id: { type: string, format: uuid, nullable: true }\n        toolkit:"},
+    {"why": "the ids of memories are GUIDs", "from": "`local_work` (at most 200, with `memories_saved_total`) and\n            counted in the commit's audit entry.\n          items: { type: integer, format: int64, minimum: 1 }", "to": "`local_work` (at most 200, with `memories_saved_total`) and\n            counted in the commit's audit entry.\n          items: { type: string, format: uuid }"},
+    {"why": "the ids of memories are GUIDs", "from": "            Stored and audited as `memories_saved` is.\n          items: { type: integer, format: int64, minimum: 1 }", "to": "            Stored and audited as `memories_saved` is.\n          items: { type: string, format: uuid }"},
+    {"why": "the projects granted a toolkit type are project GUIDs", "from": "          description: The projects granted the toolkit type; empty for a platform-wide approval.\n          items: { type: integer, format: int64 }", "to": "          description: The projects granted the toolkit type; empty for a platform-wide approval.\n          items: { type: string, format: uuid }"},
+    {"why": "the users of a bulk invite are user GUIDs", "from": "          items: { type: integer, format: int64 }\n          description: Platform user ids, from the admin user listing.", "to": "          items: { type: string, format: uuid }\n          description: User GUIDs, from the admin user listing."}
   ]
 }

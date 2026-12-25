@@ -39,7 +39,7 @@ type ConnectionProblem struct {
 // ConnectionChecker answers for one version and one owner. An empty answer
 // means every connection works. An error means the check could not be made.
 type ConnectionChecker interface {
-	CheckWebhookConnections(ctx context.Context, projectID objectids.ProjectID, versionID objectids.ApplicationVersionID, ownerID int64) ([]ConnectionProblem, error)
+	CheckWebhookConnections(ctx context.Context, projectID objectids.ProjectID, versionID objectids.ApplicationVersionID, ownerID objectids.UserID) ([]ConnectionProblem, error)
 }
 
 // UseConnectionChecker wires the connection check. It is called once while
@@ -54,7 +54,7 @@ func (h *Handler) UseConnectionChecker(checker ConnectionChecker) {
 // ready. It reports whether the request is finished. With no checker composed
 // there is no verdict, and no verdict is not a refusal.
 func (h *Handler) connectionsRefused(
-	w http.ResponseWriter, r *http.Request, projectID objectids.ProjectID, versionID objectids.ApplicationVersionID, ownerID int64,
+	w http.ResponseWriter, r *http.Request, projectID objectids.ProjectID, versionID objectids.ApplicationVersionID, ownerID objectids.UserID,
 ) bool {
 	if h.connections == nil {
 		return false

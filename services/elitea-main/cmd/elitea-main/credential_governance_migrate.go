@@ -304,7 +304,7 @@ func runMigrateReferences(ctx context.Context, args []string, lookup func(string
 		// rendered canonically before it is recorded or compared.
 		_, canonical, err := repos.CanonicalUserID(opts.operator)
 		if err != nil {
-			_, _ = fmt.Fprintln(stderr, "--apply needs --operator: the numeric auth_core user id of the operator who stages")
+			_, _ = fmt.Fprintln(stderr, "--apply needs --operator: the auth_core user id (a GUID) of the operator who stages")
 			return 2
 		}
 		opts.operator = canonical

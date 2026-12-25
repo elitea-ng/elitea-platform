@@ -47,7 +47,7 @@ import { MemorySummarization } from "./memorySummarization.zod";
 export const SocialAuthorProfile = zod
   .object({
     id: zod
-      .string()
+      .uuid()
       .describe(
         'NOTE(W2): scanned from su.user_id (social/handler.go:88) but unconditionally overwritten with intToStr(0) at :114, then replaced with the auth-context user.ID at :118-120 whenever it reads "0" or "" — which it always does. Bug-for-bug: this field is ALWAYS auth.User.ID, never the DB row\'s su.user_id.\n',
       ),

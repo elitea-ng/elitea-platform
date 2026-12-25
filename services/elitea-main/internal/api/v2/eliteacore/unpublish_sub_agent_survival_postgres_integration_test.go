@@ -85,7 +85,7 @@ func seedSubAgentFixture(t *testing.T, pool *pgxpool.Pool) subAgentFixture {
 	var toolID objectids.ToolkitID
 	if err := pool.QueryRow(ctx, `
 INSERT INTO p_00000000000000000000000000000001.elitea_tools (name, type, description, settings, meta, owner_id, author_id, created_at)
-VALUES ('survival sub-agent', 'application', '', $1, '{}'::jsonb, '00000000-0000-0000-0000-000000000001', 1, now() AT TIME ZONE 'UTC') RETURNING id`, settings).
+VALUES ('survival sub-agent', 'application', '', $1, '{}'::jsonb, '00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000001', now() AT TIME ZONE 'UTC') RETURNING id`, settings).
 		Scan(&toolID); err != nil {
 		t.Fatalf("seed sub-agent tool row: %v", err)
 	}

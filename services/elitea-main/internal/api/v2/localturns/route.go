@@ -205,21 +205,21 @@ type commitBody struct {
 // caller is the token principal both operations require. A local turn is a
 // desktop (native token) or programmatic (PAT) operation; a browser session
 // has no local machine to run it on.
-func caller(writer http.ResponseWriter, request *http.Request) (auth.User, int64, bool) {
+func caller(writer http.ResponseWriter, request *http.Request) (auth.User, objectids.UserID, bool) {
 	user, ok := auth.UserFromContext(request.Context())
 	if !ok {
 		desktopwire.WriteError(writer, http.StatusUnauthorized, "unauthorized", "authentication required")
-		return auth.User{}, 0, false
+		return auth.User{}, objectids.UserID{}, false
 	}
 	actor, ok := user.OwningUserID()
 	if !ok {
 		desktopwire.WriteError(writer, http.StatusUnauthorized, "unauthorized", "authentication required")
-		return auth.User{}, 0, false
+		return auth.User{}, objectids.UserID{}, false
 	}
 	if user.TokenID == "" || !strings.EqualFold(user.AuthType, "token") {
 		desktopwire.WriteError(writer, http.StatusForbidden, "local_turn_requires_token",
 			"Local turns need a native app token or a personal access token.")
-		return auth.User{}, 0, false
+		return auth.User{}, objectids.UserID{}, false
 	}
 	return user, actor, true
 }

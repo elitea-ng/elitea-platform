@@ -36,11 +36,11 @@ var sealedListClock = time.Date(2026, 11, 25, 9, 0, 0, 0, time.UTC)
 type fakeSealedLister struct {
 	rows  []console.ListedSealedCredential
 	err   error
-	actor int64
+	actor objectids.UserID
 	calls int
 }
 
-func (f *fakeSealedLister) ListSealedCredentials(_ context.Context, actor int64) ([]console.ListedSealedCredential, error) {
+func (f *fakeSealedLister) ListSealedCredentials(_ context.Context, actor objectids.UserID) ([]console.ListedSealedCredential, error) {
 	f.calls++
 	f.actor = actor
 	return f.rows, f.err
@@ -64,8 +64,8 @@ func serveSealedList(t *testing.T, handler *console.SealedCredentialsHandler, re
 func sealedListDirectory() *directory {
 	d := newDirectory()
 	d.roles["breakglass_manager"] = []string{registry.AccessBreakglassManage}
-	d.users[1] = []string{"breakglass_manager"}
-	d.users[2] = []string{registry.RoleLLMManager}
+	d.users[objectids.UserIDFromTestNumber(1)] = []string{"breakglass_manager"}
+	d.users[objectids.UserIDFromTestNumber(2)] = []string{registry.RoleLLMManager}
 	return d
 }
 
@@ -86,8 +86,8 @@ func TestTheSealedCredentialListAnswersAHolderAndRefusesEveryoneElse(t *testing.
 	if rec.Code != http.StatusOK {
 		t.Fatalf("holder: %d %s", rec.Code, rec.Body)
 	}
-	if lister.actor != 1 {
-		t.Errorf("the read was recorded for actor %d, want 1", lister.actor)
+	if lister.actor != objectids.UserIDFromTestNumber(1) {
+		t.Errorf("the read was recorded for actor %s, want 1", lister.actor)
 	}
 	if strings.Contains(rec.Body.String(), "0123456789abcdef01234567") || strings.Contains(rec.Body.String(), "selector") {
 		t.Fatalf("the list carries the selector: %s", rec.Body)
@@ -98,7 +98,7 @@ func TestTheSealedCredentialListAnswersAHolderAndRefusesEveryoneElse(t *testing.
 			ID, Label, Level, State string
 			Split, Unbound          bool
 			BoundUser               struct {
-				ID    int64
+				ID    objectids.UserID
 				Email string
 			} `json:"bound_user"`
 			UsedAt *time.Time `json:"used_at"`
@@ -112,7 +112,7 @@ func TestTheSealedCredentialListAnswersAHolderAndRefusesEveryoneElse(t *testing.
 	}
 	row := body.Rows[0]
 	if row.ID != id.String() || row.Level != registry.ElevationLevelSuperAdmin || row.State != registry.SealedStateActive ||
-		!row.Split || !row.Unbound || row.BoundUser.ID != 9 || row.BoundUser.Email != registry.ReservedBreakGlassEmail ||
+		!row.Split || !row.Unbound || row.BoundUser.ID != objectids.UserIDFromTestNumber(9) || row.BoundUser.Email != registry.ReservedBreakGlassEmail ||
 		row.UsedAt != nil {
 		t.Fatalf("row = %+v", row)
 	}
@@ -167,7 +167,7 @@ func TestTheSealedCredentialListOnPostgreSQL(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	var person int64
+	var person objectids.UserID
 	if err := pool.QueryRow(ctx, `
 INSERT INTO public.auth_core__user (email, name) VALUES ('custodian@autotest.local', 'Custodian') RETURNING id`).Scan(&person); err != nil {
 		t.Fatal(err)
@@ -219,9 +219,9 @@ INSERT INTO public.auth_core__user (email, name) VALUES ('custodian@autotest.loc
 			Label     string `json:"label"`
 			Unbound   bool   `json:"unbound"`
 			BoundUser struct {
-				ID    int64  `json:"id"`
-				Name  string `json:"name"`
-				Email string `json:"email"`
+				ID    objectids.UserID `json:"id"`
+				Name  string           `json:"name"`
+				Email string           `json:"email"`
 			} `json:"bound_user"`
 		} `json:"rows"`
 	}

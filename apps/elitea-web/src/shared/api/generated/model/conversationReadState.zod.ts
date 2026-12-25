@@ -44,17 +44,17 @@ import * as zod from "zod";
 
 export const ConversationReadState = zod
   .object({
-    conversation_id: zod.uuid().describe("The conversation's numeric id."),
+    conversation_id: zod.uuid().describe("The conversation's id."),
     read_at: zod.iso
       .datetime({ offset: true })
       .describe(
         "The read marker, in UTC. It never moves back: a read of an older message keeps the newer marker.\n",
       ),
     last_read_message_id: zod
-      .int()
+      .uuid()
       .optional()
       .describe(
-        "The numeric id of the message group the marker points to. Absent when the conversation has no message.\n",
+        "The id of the message group the marker points to. Absent when the conversation has no message.\n",
       ),
     unread: zod
       .boolean()

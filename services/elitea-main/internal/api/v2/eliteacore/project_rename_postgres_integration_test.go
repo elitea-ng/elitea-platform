@@ -19,14 +19,16 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/eliteacore"
 )
 
 const (
 	renameTeamProject     = 6201
 	renamePersonalProject = 6202
-	renameOwner           = 6299
 )
+
+var renameOwner = objectids.UserIDFromTestNumber(6299)
 
 func seedRenameProjects(t *testing.T, pool *pgxpool.Pool) {
 	t.Helper()
@@ -35,7 +37,7 @@ func seedRenameProjects(t *testing.T, pool *pgxpool.Pool) {
 	if _, err := pool.Exec(ctx, `
 INSERT INTO centry.project (id, name, owner_id, create_success)
 VALUES ($1, 'team project', $3, true),
-       ($2, 'project_user_' || $3::text, $3, true)
+       ($2, 'project_user_' || $3::uuid::text, $3, true)
 ON CONFLICT (id) DO NOTHING`, projectOf(renameTeamProject), projectOf(renamePersonalProject), renameOwner); err != nil {
 		t.Fatalf("seed the projects: %v", err)
 	}
@@ -105,7 +107,7 @@ func TestUpdateProjectInfoRefusesTheReservedPrefix(t *testing.T) {
 	seedRenameProjects(t, pool)
 	handler := eliteacore.NewHandler(pool)
 
-	for _, name := range []string{"project_user_1", "Project_User_7", "  project_user_x"} {
+	for _, name := range []string{"project_user_00000000-0000-0000-0000-000000000001", "Project_User_7", "  project_user_x"} {
 		recorder := putProjectInfo(t, handler, renameTeamProject, `{"name":"`+name+`"}`)
 		if recorder.Code != http.StatusBadRequest || !strings.Contains(recorder.Body.String(), "reserved_project_name") {
 			t.Fatalf("rename to %q = %d %s, want 400 reserved_project_name", name, recorder.Code, recorder.Body.String())

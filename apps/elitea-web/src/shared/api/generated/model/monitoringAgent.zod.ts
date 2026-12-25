@@ -74,7 +74,7 @@ export const MonitoringAgent = zod
       .array(MonitoringTrendPoint)
       .max(monitoringAgentTrendMax)
       .describe("Scores of the last finished runs, oldest first."),
-    last_run_id: zod.int().nullable(),
+    last_run_id: zod.uuid().nullable(),
     last_run_status: zod
       .enum(["running", "finished", "errored", "cancelled"])
       .optional(),

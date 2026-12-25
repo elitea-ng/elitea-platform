@@ -97,11 +97,11 @@ func (p draftPermissions) ResolvePermissions(_ context.Context, _ auth.User, _, 
 	if p.denied {
 		permissions = nil
 	}
-	return auth.PermissionResolution{UserID: 1, Permissions: permissions}, nil
+	return auth.PermissionResolution{UserID: objectids.UserIDFromTestNumber(1), Permissions: permissions}, nil
 }
 func draftActor(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		next.ServeHTTP(w, r.WithContext(auth.ContextWithUser(r.Context(), auth.User{ID: "1", UserID: "1"})))
+		next.ServeHTTP(w, r.WithContext(auth.ContextWithUser(r.Context(), auth.User{ID: "00000000-0000-0000-0000-000000000001", UserID: "00000000-0000-0000-0000-000000000001"})))
 	})
 }
 func TestSkillEditRefusesCreateOnlyCallerBeforeStoredRead(t *testing.T) {

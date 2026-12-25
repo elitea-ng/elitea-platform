@@ -42,7 +42,7 @@ func (r *recordedAudit) Record(_ context.Context, event audit.Event) {
 }
 
 func refreshSource() refreshapp.Source {
-	return refreshapp.Source{Key: refreshapp.Key{ProjectID: objectids.ProjectIDFromTestNumber(7), ToolkitID: objectids.ToolkitIDFromTestNumber(40), SourceID: objectids.ToolkitIDFromTestNumber(41)}, Enabled: true, ActorUserID: 9,
+	return refreshapp.Source{Key: refreshapp.Key{ProjectID: objectids.ProjectIDFromTestNumber(7), ToolkitID: objectids.ToolkitIDFromTestNumber(40), SourceID: objectids.ToolkitIDFromTestNumber(41)}, Enabled: true, ActorUserID: objectids.UserIDFromTestNumber(9),
 		ScopeHash: "scope-1", Fingerprint: "print-1", Settings: map[string]any{"llm_model": "m"}}
 }
 
@@ -85,7 +85,7 @@ func TestRefreshInventoryCallsTheFacadeAsTheConfirmingPersonAndNeverConfirms(t *
 		t.Fatalf("configuration = %v", bodies[0]["configuration"])
 	}
 	if len(events.events) != 1 || events.events[0].Action != "inventory.refresh.admitted" ||
-		events.events[0].UserID == nil || *events.events[0].UserID != 9 {
+		events.events[0].UserGUID == nil || *events.events[0].UserGUID != objectids.UserIDFromTestNumber(9) {
 		t.Fatalf("the admission is audited as the person: %+v", events.events)
 	}
 	run, err := caller.Poll(t.Context(), refreshSource(), id)
@@ -93,7 +93,7 @@ func TestRefreshInventoryCallsTheFacadeAsTheConfirmingPersonAndNeverConfirms(t *
 		t.Fatalf("poll = %+v %v", run, err)
 	}
 	for _, person := range persons {
-		if person != "9" {
+		if person != "00000000-0000-0000-0000-000000000009" {
 			t.Fatalf("a call ran as %q, want the person who switched it on, 9", person)
 		}
 	}

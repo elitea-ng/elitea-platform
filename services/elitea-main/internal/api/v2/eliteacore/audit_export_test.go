@@ -34,7 +34,7 @@ func exportSpans() []auditSpan {
 	at := time.Date(2026, 3, 4, 10, 0, 0, 0, time.UTC)
 	email := "ada@autotest.local"
 	formula := "=HYPERLINK(\"x\")"
-	user := int64(7)
+	user := objectids.UserIDFromTestNumber(7)
 	trace := "4bf92f3577b34da6a3ce929d0e0e4736"
 	return []auditSpan{
 		{ID: 91, Timestamp: &at, UserID: &user, UserEmail: &email, EventType: "api", Action: "legal_hold.create", TraceID: &trace},
@@ -127,7 +127,7 @@ func TestAuditExportAnswersCSVWithTheFilteredRowsAndAuditsIt(t *testing.T) {
 		t.Fatalf("records = %+v", f.records)
 	}
 	record := f.records[0]
-	if record.Format != "csv" || record.Rows != 2 || record.Total != 2 || record.Truncated || record.UserID != 3 {
+	if record.Format != "csv" || record.Rows != 2 || record.Total != 2 || record.Truncated || record.UserID != objectids.UserIDFromTestNumber(3) {
 		t.Errorf("record = %+v", record)
 	}
 	name := auditExportEntityName(record)

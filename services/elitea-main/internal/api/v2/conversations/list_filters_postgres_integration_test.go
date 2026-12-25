@@ -16,11 +16,12 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/dbtest"
 	"net/http"
 	"net/http/httptest"
 	"testing"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/dbtest"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -43,7 +44,7 @@ func toolkitText(n uint64) string { return objectids.ToolkitIDFromTestNumber(n).
 
 // seedConversation inserts one row with the meta document the wiki chat store
 // writes, so the filters are exercised against the shape they will meet.
-func seedConversation(t *testing.T, pool *pgxpool.Pool, name, source string, author int, meta map[string]any) {
+func seedConversation(t *testing.T, pool *pgxpool.Pool, name, source string, author objectids.UserID, meta map[string]any) {
 	t.Helper()
 	encoded, err := json.Marshal(meta)
 	if err != nil {
@@ -51,7 +52,7 @@ func seedConversation(t *testing.T, pool *pgxpool.Pool, name, source string, aut
 	}
 	if _, err := pool.Exec(context.Background(),
 		`INSERT INTO p_00000000000000000000000000000001.chat_conversations (name, author_id, meta, source, created_at) VALUES ($1, $2, $3::jsonb, $4, now() AT TIME ZONE 'UTC')`,
-		name, objectids.UserIDFromTestNumber(uint64(author)), string(encoded), source); err != nil {
+		name, author, string(encoded), source); err != nil {
 		t.Fatalf("seed %q: %v", name, err)
 	}
 	if _, err := pool.Exec(context.Background(), `WITH participant AS (
@@ -108,11 +109,11 @@ func listNames(t *testing.T, pool *pgxpool.Pool, query string, callerID string) 
 
 func seedTheListingCorpus(t *testing.T, pool *pgxpool.Pool) {
 	t.Helper()
-	seedConversation(t, pool, "an ordinary chat", "elitea", 7, map[string]any{})
-	seedConversation(t, pool, "my wiki chat", "deepwiki", 7, wikiMeta(toolkitText(42)))
-	seedConversation(t, pool, "my other wiki's chat", "deepwiki", 7, wikiMeta(toolkitText(43)))
-	seedConversation(t, pool, "somebody else's wiki chat", "deepwiki", 8, wikiMeta(toolkitText(42)))
-	seedConversation(t, pool, "a support conversation", "support", 7,
+	seedConversation(t, pool, "an ordinary chat", "elitea", objectids.UserIDFromTestNumber(7), map[string]any{})
+	seedConversation(t, pool, "my wiki chat", "deepwiki", objectids.UserIDFromTestNumber(7), wikiMeta(toolkitText(42)))
+	seedConversation(t, pool, "my other wiki's chat", "deepwiki", objectids.UserIDFromTestNumber(7), wikiMeta(toolkitText(43)))
+	seedConversation(t, pool, "somebody else's wiki chat", "deepwiki", objectids.UserIDFromTestNumber(8), wikiMeta(toolkitText(42)))
+	seedConversation(t, pool, "a support conversation", "support", objectids.UserIDFromTestNumber(7),
 		map[string]any{"is_hidden": true, "conversation_type": "support"})
 }
 
@@ -123,7 +124,7 @@ func TestTheDefaultListingStillExcludesHiddenConversations(t *testing.T) {
 	pool := newListFiltersPool(t)
 	seedTheListingCorpus(t, pool)
 
-	got := listNames(t, pool, "", "7")
+	got := listNames(t, pool, "", "00000000-0000-0000-0000-000000000007")
 	if fmt.Sprint(got) != fmt.Sprint([]string{"an ordinary chat"}) {
 		t.Fatalf("the default listing returned %v, want the ordinary chat alone", got)
 	}
@@ -136,7 +137,7 @@ func TestTheDrawersQueryReturnsThisToolkitsOwnConversations(t *testing.T) {
 	seedTheListingCorpus(t, pool)
 
 	got := listNames(t, pool,
-		"source=deepwiki&entity_name=toolkit&entity_meta_id="+toolkitText(42)+"&hidden=only&mine=true", "7")
+		"source=deepwiki&entity_name=toolkit&entity_meta_id="+toolkitText(42)+"&hidden=only&mine=true", "00000000-0000-0000-0000-000000000007")
 	if fmt.Sprint(got) != fmt.Sprint([]string{"my wiki chat"}) {
 		t.Fatalf("the drawer's query returned %v, want my wiki chat alone", got)
 	}
@@ -148,12 +149,12 @@ func TestMineExcludesAnotherMembersConversations(t *testing.T) {
 	seedTheListingCorpus(t, pool)
 
 	withoutMine := listNames(t, pool,
-		"source=deepwiki&entity_name=toolkit&entity_meta_id="+toolkitText(42)+"&hidden=only", "7")
+		"source=deepwiki&entity_name=toolkit&entity_meta_id="+toolkitText(42)+"&hidden=only", "00000000-0000-0000-0000-000000000007")
 	if len(withoutMine) != 1 {
 		t.Fatalf("without mine=true the listing returned %v, want only the caller's private chat", withoutMine)
 	}
 	withMine := listNames(t, pool,
-		"source=deepwiki&entity_name=toolkit&entity_meta_id="+toolkitText(42)+"&hidden=only&mine=true", "7")
+		"source=deepwiki&entity_name=toolkit&entity_meta_id="+toolkitText(42)+"&hidden=only&mine=true", "00000000-0000-0000-0000-000000000007")
 	for _, name := range withMine {
 		if name == "somebody else's wiki chat" {
 			t.Fatalf("mine=true returned another member's conversation: %v", withMine)
@@ -186,7 +187,7 @@ func TestAnUnknownHiddenValueTakesTheDefault(t *testing.T) {
 	seedTheListingCorpus(t, pool)
 
 	for _, value := range []string{"true", "1", "yes", "include", ""} {
-		got := listNames(t, pool, "hidden="+value, "7")
+		got := listNames(t, pool, "hidden="+value, "00000000-0000-0000-0000-000000000007")
 		if fmt.Sprint(got) != fmt.Sprint([]string{"an ordinary chat"}) {
 			t.Fatalf("hidden=%q returned %v, want the ordinary chat alone", value, got)
 		}
@@ -199,15 +200,15 @@ func TestAnUnknownHiddenValueTakesTheDefault(t *testing.T) {
 func TestTheDefaultListingLeavesOutLocalWorkThreads(t *testing.T) {
 	pool := newListFiltersPool(t)
 	seedTheListingCorpus(t, pool)
-	seedConversation(t, pool, "a local work thread", LocalWorkSource, 7, map[string]any{})
+	seedConversation(t, pool, "a local work thread", LocalWorkSource, objectids.UserIDFromTestNumber(7), map[string]any{})
 
-	if got := listNames(t, pool, "", "7"); fmt.Sprint(got) != fmt.Sprint([]string{"an ordinary chat"}) {
+	if got := listNames(t, pool, "", "00000000-0000-0000-0000-000000000007"); fmt.Sprint(got) != fmt.Sprint([]string{"an ordinary chat"}) {
 		t.Fatalf("the default listing returned %v, want the ordinary chat alone", got)
 	}
-	if got := listNames(t, pool, "source=local_work", "7"); fmt.Sprint(got) != fmt.Sprint([]string{"a local work thread"}) {
+	if got := listNames(t, pool, "source=local_work", "00000000-0000-0000-0000-000000000007"); fmt.Sprint(got) != fmt.Sprint([]string{"a local work thread"}) {
 		t.Fatalf("source=local_work returned %v, want the local work thread alone", got)
 	}
-	if got := listNames(t, pool, "source=elitea", "7"); fmt.Sprint(got) != fmt.Sprint([]string{"an ordinary chat"}) {
+	if got := listNames(t, pool, "source=elitea", "00000000-0000-0000-0000-000000000007"); fmt.Sprint(got) != fmt.Sprint([]string{"an ordinary chat"}) {
 		t.Fatalf("source=elitea returned %v", got)
 	}
 }

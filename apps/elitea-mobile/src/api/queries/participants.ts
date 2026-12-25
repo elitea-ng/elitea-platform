@@ -1,11 +1,10 @@
 import { useQuery } from '@tanstack/react-query';
-import { z } from 'zod';
 
 import { sessionApiClient, type ApiClient } from '@/api/client';
 import type { components } from '@/api/generated/elitea.gen';
 import { queryKeys } from '@/api/queries/keys';
 import { fetchAgentVersion } from '@/api/queries/agents';
-import { type ObjectId, requireId } from '@/api/ids';
+import { isObjectId, type ObjectId, requireId } from '@/api/ids';
 
 /**
  * Conversation participants from mobile (client contract 1.1):
@@ -48,9 +47,6 @@ function failureOf(status: number): ParticipantError {
   if (status === 400 || status === 422) return new ParticipantError('invalid', status);
   return new ParticipantError('failed', status);
 }
-
-/** The participant row id must be a positive integer before it goes in a path. */
-const RowId = z.number().int().positive();
 
 /** Adds participants; answers the rows of this request (an existing one comes back as is). */
 export async function addParticipants(
@@ -100,7 +96,7 @@ export async function addAgentParticipant(
     ],
     client,
   );
-  if (!row || !RowId.safeParse(row.id).success) throw new ParticipantError('failed');
+  if (!row || !isObjectId(row.id)) throw new ParticipantError('failed');
   return row;
 }
 
@@ -108,10 +104,10 @@ export async function addAgentParticipant(
 export async function addPersonParticipant(
   projectId: ObjectId,
   conversationId: string,
-  person: { userId: number; name: string },
+  person: { userId: ObjectId; name: string },
   client: ApiClient = sessionApiClient(),
 ): Promise<Participant> {
-  if (!Number.isSafeInteger(person.userId) || person.userId <= 0) throw new ParticipantError('invalid');
+  if (!isObjectId(person.userId)) throw new ParticipantError('invalid');
   const [row] = await addParticipants(
     projectId,
     conversationId,
@@ -125,10 +121,10 @@ export async function addPersonParticipant(
 export async function removeParticipant(
   projectId: ObjectId,
   conversationId: string,
-  participantId: number,
+  participantId: ObjectId,
   client: ApiClient = sessionApiClient(),
 ): Promise<void> {
-  if (!RowId.safeParse(participantId).success) throw new ParticipantError('invalid');
+  if (!isObjectId(participantId)) throw new ParticipantError('invalid');
   const { response } = await client.DELETE('/elitea_core/participant/prompt_lib/{project_id}/{conversation_id}/{participant_id}', {
     params: { path: { project_id: projectId, conversation_id: conversationId, participant_id: participantId } },
   });
@@ -136,7 +132,7 @@ export async function removeParticipant(
 }
 
 export interface CandidatePage {
-  rows: { userId: number; name: string; email: string | null; alreadyParticipant: boolean }[];
+  rows: { userId: ObjectId; name: string; email: string | null; alreadyParticipant: boolean }[];
   nextCursor: string | null;
 }
 
@@ -165,10 +161,10 @@ export async function fetchParticipantCandidates(
     throw failureOf(response.status);
   }
   const rows = (Array.isArray(data?.rows) ? data.rows : [])
-    .filter((r) => Number.isSafeInteger(r?.user_id) && r.user_id > 0)
+    .filter((r) => isObjectId(r?.user_id))
     .map((r) => ({
       userId: r.user_id,
-      name: typeof r.name === 'string' && r.name.trim() !== '' ? r.name.trim() : `User ${r.user_id}`,
+      name: typeof r.name === 'string' && r.name.trim() !== '' ? r.name.trim() : 'A person without a name',
       email: typeof r.email === 'string' && r.email !== '' ? r.email : null,
       alreadyParticipant: r.already_participant === true,
     }));
@@ -182,7 +178,7 @@ export const ADD_BATCH_SIZE = 100;
 
 export interface TeamCandidates {
   /** The project members who are not in the conversation yet. */
-  people: { userId: number; name: string }[];
+  people: { userId: ObjectId; name: string }[];
   /** False when the walk stopped at `WHOLE_TEAM_MAX_PAGES` with more pages left. */
   complete: boolean;
 }
@@ -199,7 +195,7 @@ export async function fetchTeamCandidates(
   signal?: AbortSignal,
   maxPages: number = WHOLE_TEAM_MAX_PAGES,
 ): Promise<TeamCandidates | null> {
-  const people = new Map<number, { userId: number; name: string }>();
+  const people = new Map<ObjectId, { userId: ObjectId; name: string }>();
   let cursor: string | null = null;
   for (let page = 0; page < maxPages; page += 1) {
     let got: CandidatePage | null;
@@ -229,7 +225,7 @@ export interface TeamAddResult {
 export async function addPeopleInBatches(
   projectId: ObjectId,
   conversationId: string,
-  people: readonly { userId: number; name: string }[],
+  people: readonly { userId: ObjectId; name: string }[],
   onProgress?: (done: number, total: number) => void,
   client: ApiClient = sessionApiClient(),
 ): Promise<TeamAddResult> {

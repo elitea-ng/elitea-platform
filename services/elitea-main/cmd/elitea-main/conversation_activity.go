@@ -23,8 +23,8 @@ type conversationActivityBus struct {
 func (b conversationActivityBus) Publish(ctx context.Context, projectID objectids.ProjectID, audience conversationactivity.Audience, frame conversationactivity.Frame) error {
 	b.publisher.Emit(ctx, projectID.String(), conversationactivity.EventType, struct {
 		conversationactivity.Frame
-		Audience        []int64 `json:"audience,omitempty"`
-		AudienceProject bool    `json:"audience_project,omitempty"`
+		Audience        []objectids.UserID `json:"audience,omitempty"`
+		AudienceProject bool               `json:"audience_project,omitempty"`
 	}{Frame: frame, Audience: audience.Users, AudienceProject: audience.Project})
 	return nil
 }

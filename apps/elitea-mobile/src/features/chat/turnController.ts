@@ -339,7 +339,7 @@ export class TurnController {
       request: {
         projectId: target.projectId,
         conversationUuid: target.conversationUuid,
-        participantId: 0,
+        participantId: null,
         questionId: newQuestionId(),
         userInput: '',
       },

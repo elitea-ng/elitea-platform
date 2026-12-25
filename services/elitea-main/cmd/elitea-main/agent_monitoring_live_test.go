@@ -71,7 +71,7 @@ type fakeStart struct {
 	agents []*v2evaluation.SnapshotAgent
 }
 
-func (f *fakeStart) Start(_ context.Context, _ string, in v2evaluation.RunStartInput, _ *int, agent *v2evaluation.SnapshotAgent) (v2evaluation.Run, error) {
+func (f *fakeStart) Start(_ context.Context, _ string, in v2evaluation.RunStartInput, _ *objectids.UserID, agent *v2evaluation.SnapshotAgent) (v2evaluation.Run, error) {
 	f.inputs = append(f.inputs, in)
 	f.agents = append(f.agents, agent)
 	return v2evaluation.Run{ID: "77"}, nil
@@ -131,7 +131,7 @@ func TestALiveEvaluationRunHasNoToolsAndIsMadeForTheActor(t *testing.T) {
 		starter: start,
 	}
 	id, err := evals.Start(t.Context(), agentmonitoring.LiveStart{
-		ProjectID: objectids.ProjectIDFromTestNumber(1), ApplicationID: objectids.ApplicationIDFromTestNumber(3), VersionID: objectids.ApplicationVersionIDFromTestNumber(9), DatasetID: "30", DimensionIDs: []string{"1", "2", "3", "4", "5", "6"}, Actor: 7, UUID: "2b1f2a3c-0000-4000-8000-000000000001",
+		ProjectID: objectids.ProjectIDFromTestNumber(1), ApplicationID: objectids.ApplicationIDFromTestNumber(3), VersionID: objectids.ApplicationVersionIDFromTestNumber(9), DatasetID: "30", DimensionIDs: []string{"1", "2", "3", "4", "5", "6"}, Actor: objectids.UserIDFromTestNumber(7), UUID: "2b1f2a3c-0000-4000-8000-000000000001",
 	})
 	if err != nil || id != "77" || len(start.inputs) != 1 {
 		t.Fatalf("id %q err = %v", id, err)
@@ -146,12 +146,13 @@ func TestALiveEvaluationRunHasNoToolsAndIsMadeForTheActor(t *testing.T) {
 	}
 	// A default version that changed since the plan stops the start.
 	evals.suites = fakeSuites{versions: map[objectids.ApplicationID]scheduledeval.Version{objectids.ApplicationIDFromTestNumber(3): {ID: objectids.ApplicationVersionIDFromTestNumber(10)}}}
-	if _, err := evals.Start(t.Context(), agentmonitoring.LiveStart{ProjectID: objectids.ProjectIDFromTestNumber(1), ApplicationID: objectids.ApplicationIDFromTestNumber(3), VersionID: objectids.ApplicationVersionIDFromTestNumber(9), DatasetID: "30", DimensionIDs: []string{"1"}, Actor: 7}); err == nil {
+	if _, err := evals.Start(t.Context(), agentmonitoring.LiveStart{ProjectID: objectids.ProjectIDFromTestNumber(1), ApplicationID: objectids.ApplicationIDFromTestNumber(3), VersionID: objectids.ApplicationVersionIDFromTestNumber(9), DatasetID: "30", DimensionIDs: []string{"1"}, Actor: objectids.UserIDFromTestNumber(7)}); err == nil {
 		t.Fatal("a stale version started")
 	}
 }
 
-// An id outside the 32-bit id columns is refused, never cut to another row's id.
+// An id outside the 32-bit id columns is refused, never cut to another row's id,
+// and a run needs the person who started it.
 func TestALiveRunRefusesAnIDOutsideTheColumn(t *testing.T) {
 	for _, id := range []int64{0, -3, 1 << 31, 1<<32 + 3} {
 		if got, err := rowID("agent", id); err == nil {
@@ -165,8 +166,8 @@ func TestALiveRunRefusesAnIDOutsideTheColumn(t *testing.T) {
 	version := scheduledeval.Version{ID: objectids.ApplicationVersionIDFromTestNumber(9)}
 	evals := monitoringEvaluations{suites: fakeSuites{versions: map[objectids.ApplicationID]scheduledeval.Version{objectids.ApplicationIDFromTestNumber(3): version}}, starter: start}
 	if _, err := evals.Start(t.Context(), agentmonitoring.LiveStart{
-		ProjectID: objectids.ProjectIDFromTestNumber(1), ApplicationID: objectids.ApplicationIDFromTestNumber(3), VersionID: objectids.ApplicationVersionIDFromTestNumber(9), DatasetID: "30", DimensionIDs: []string{"1"}, Actor: 1<<32 + 7,
+		ProjectID: objectids.ProjectIDFromTestNumber(1), ApplicationID: objectids.ApplicationIDFromTestNumber(3), VersionID: objectids.ApplicationVersionIDFromTestNumber(9), DatasetID: "30", DimensionIDs: []string{"1"}, Actor: objectids.UserID{},
 	}); err == nil || len(start.inputs) != 0 {
-		t.Fatalf("started %d runs for an actor that does not exist, err = %v", len(start.inputs), err)
+		t.Fatalf("started %d runs for no actor, err = %v", len(start.inputs), err)
 	}
 }

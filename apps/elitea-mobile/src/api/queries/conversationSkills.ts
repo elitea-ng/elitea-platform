@@ -1,10 +1,9 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { z } from 'zod';
 
 import { sessionApiClient, type ApiClient } from '@/api/client';
 import type { components } from '@/api/generated/elitea.gen';
 import { queryKeys } from '@/api/queries/keys';
-import { type ObjectId, objectIdSchema, parseObjectId, requireId } from '@/api/ids';
+import { isObjectId, type ObjectId, objectIdSchema, parseObjectId, requireId } from '@/api/ids';
 
 /**
  * The skills pinned to a conversation (client contract 1.57, ADR-0050 amendment 1):
@@ -53,7 +52,6 @@ function failureOf(status: number): SkillPinError {
   return new SkillPinError('failed', status);
 }
 
-const RowId = z.number().int().positive();
 const SkillId = objectIdSchema;
 
 /**
@@ -81,7 +79,7 @@ export async function fetchConversationSkillsRead(
     throw failureOf(response.status);
   }
   return {
-    pins: (Array.isArray(data?.rows) ? data.rows : []).filter((row) => RowId.safeParse(row?.id).success),
+    pins: (Array.isArray(data?.rows) ? data.rows : []).filter((row) => isObjectId(row?.id)),
     modelSkills: data?.model_skills !== false,
   };
 }
@@ -168,10 +166,10 @@ export async function pinConversationSkill(
 export async function unpinConversationSkill(
   projectId: ObjectId,
   conversationId: string,
-  pinId: number,
+  pinId: ObjectId,
   client: ApiClient = sessionApiClient(),
 ): Promise<void> {
-  if (!RowId.safeParse(pinId).success) throw new SkillPinError('failed');
+  if (!isObjectId(pinId)) throw new SkillPinError('failed');
   const { response } = await client.DELETE('/elitea_core/conversation_skill/prompt_lib/{project_id}/{conversation_id}/{pin_id}', {
     params: { path: { project_id: projectId, conversation_id: conversationId, pin_id: pinId } },
   });

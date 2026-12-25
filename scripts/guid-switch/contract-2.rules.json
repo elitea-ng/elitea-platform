@@ -1,5 +1,5 @@
 {
-  "$comment": "Rules for contract-2.mjs (ADR-0068, story #4473). The record: projects, chats, agents and pipelines, toolkits and MCP toolkits, skills, agent teams and the versions of agents and skills move to GUIDs; rows that point to them move their reference and keep their own number; messages, folders, datasets, runs, configurations, buckets, notifications, listings, releases, tags and outbound webhooks stay; users stay. A name decides first, a context (a pointer, for a name used for more than one thing) decides before the name. Kinds only name the objects in the generated example values.",
+  "$comment": "Rules for contract-2.mjs (ADR-0068, story #4473), the first set: projects, chats, agents and pipelines, toolkits and MCP toolkits, skills, agent teams and the versions of agents and skills. Every other object is in contract-2.second.rules.json, which is laid over this file and wins where both name a field; a `stay` line here may be taken back there. A name decides first, a context (a pointer, for a name used for more than one thing) decides before the name. Kinds only name the objects in the generated example values.",
   "names": {
     "project_id": "project",
     "application_id": "agent",
@@ -528,14 +528,14 @@
       "to": "        projects:\n          type: array\n          items: { type: string, format: uuid }\n        types:\n"
     },
     {
-      "why": "entity_meta.id of a participant holds a user id (a number, users stay) or a GUID",
-      "from": "            id:\n              type: integer\n              description: The entity id (user, application, pipeline or toolkit). Absent for `llm` and `dummy`.\n",
-      "to": "            id:\n              oneOf:\n                - { type: integer, format: int64 }\n                - { type: string, format: uuid }\n              description: The entity id. A `user` participant carries the user id (a number); an application, pipeline or toolkit carries a GUID. Absent for `llm` and `dummy`.\n"
+      "why": "entity_meta.id of a participant holds the GUID of a user or of an entity",
+      "from": "            id:\n              type: string\n              format: uuid\n              description: The entity id (user, application, pipeline or toolkit). Absent for `llm` and `dummy`.\n",
+      "to": "            id:\n              type: string\n              format: uuid\n              description: The GUID of a user, an application, a pipeline or a toolkit; `entity_name` says which. Absent for `llm` and `dummy`.\n"
     },
     {
-      "why": "entity_meta.id of a participant holds a user id (a number, users stay) or a GUID",
-      "from": "            id:\n              type: integer\n              description: The user, application, pipeline or toolkit id.\n",
-      "to": "            id:\n              oneOf:\n                - { type: integer, format: int64 }\n                - { type: string, format: uuid }\n              description: The user id (a number) of a `user` participant, or the GUID of an application, pipeline or toolkit.\n"
+      "why": "entity_meta.id of a participant holds the GUID of a user or of an entity",
+      "from": "            id:\n              type: string\n              format: uuid\n              description: The user, application, pipeline or toolkit id.\n",
+      "to": "            id:\n              type: string\n              format: uuid\n              description: The GUID of a user, an application, a pipeline or a toolkit; `entity_name` says which.\n"
     },
     {
       "why": "SecuritySignalTarget.id is a GUID for an agent and an opaque surrogate for a person: a plain string, not a uuid format",
@@ -688,9 +688,9 @@
       "to": "        An agent not saved yet has no id: getNewAgentRunCaps answers the tier\n        of a new agent (low), the tier an imported agent is checked against.\n        Requires"
     },
     {
-      "why": "the id of an option is a GUID for an agent, pipeline, skill or toolkit and the number of a configuration row for a credential (the rows are the row JSON of each table)",
-      "from": "    SearchOption:\n      type: object\n      required: [id, name]\n      properties:\n        id: { type: integer }\n",
-      "to": "    SearchOption:\n      type: object\n      required: [id, name]\n      properties:\n        id:\n          oneOf:\n            - { type: string, format: uuid }\n            - { type: integer, format: int64 }\n          description: The GUID of an agent, pipeline, skill or toolkit; the number of a credential (a configuration row).\n"
+      "why": "the id of an option is the GUID of the entity or the credential",
+      "from": "    SearchOption:\n      type: object\n      required: [id, name]\n      properties:\n        id: { type: string, format: uuid }\n",
+      "to": "    SearchOption:\n      type: object\n      required: [id, name]\n      properties:\n        id: { type: string, format: uuid, description: 'The GUID of the agent, pipeline, skill, toolkit or credential.' }\n"
     },
     {
       "why": "the overall bucket sums every version and has no version: its version_id is null (a GUID field has no 0)",

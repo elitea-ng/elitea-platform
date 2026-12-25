@@ -44,10 +44,10 @@ import * as zod from "zod";
 
 export const EvalRunResult = zod
   .object({
-    id: zod.string(),
-    run_id: zod.string(),
-    dataset_case_id: zod.string(),
-    dimension_id: zod.string(),
+    id: zod.uuid(),
+    run_id: zod.uuid(),
+    dataset_case_id: zod.uuid(),
+    dimension_id: zod.uuid(),
     status: zod.enum(["ok", "error", "pending_human", "skipped"]),
     native_score: zod.number().nullable(),
     normalized_score: zod.number().nullable(),

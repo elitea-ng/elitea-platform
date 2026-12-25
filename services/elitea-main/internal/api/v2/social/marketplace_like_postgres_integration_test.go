@@ -22,9 +22,9 @@ import (
 )
 
 const (
-	likeMember    = "11" // a member of the public project
-	likeStranger  = "12" // signed in, a member of project 7 only
-	likeSuspended = "13" // a stranger whose account is suspended
+	likeMember    = "00000000-0000-0000-0000-000000000011" // a member of the public project
+	likeStranger  = "00000000-0000-0000-0000-000000000012" // signed in, a member of project 7 only
+	likeSuspended = "00000000-0000-0000-0000-000000000013" // a stranger whose account is suspended
 )
 
 // Project 1 is the public project, 7 an ordinary one. The public project holds
@@ -34,14 +34,14 @@ func prepareMarketplaceLikeDatabase(t *testing.T, pool *pgxpool.Pool) {
 	t.Helper()
 	ctx := context.Background()
 	public, seven := socialProject(1), socialProject(7)
-	seedSocialUser(t, pool, 11, "member@public.example", "Member", false)
-	seedSocialUser(t, pool, 12, "stranger@seven.example", "Stranger", false)
-	seedSocialUser(t, pool, 13, "suspended@seven.example", "Suspended", true)
-	seedProjectRole(t, pool, public, 101, "member")
-	seedProjectRole(t, pool, seven, 701, "member")
-	grantProjectRole(t, pool, public, 11, 101)
-	grantProjectRole(t, pool, seven, 12, 701)
-	grantProjectRole(t, pool, seven, 13, 701)
+	seedSocialUser(t, pool, objectids.UserIDFromTestNumber(11), "member@public.example", "Member", false)
+	seedSocialUser(t, pool, objectids.UserIDFromTestNumber(12), "stranger@seven.example", "Stranger", false)
+	seedSocialUser(t, pool, objectids.UserIDFromTestNumber(13), "suspended@seven.example", "Suspended", true)
+	seedProjectRole(t, pool, public, objectids.RoleIDFromTestNumber(101), "member")
+	seedProjectRole(t, pool, seven, objectids.RoleIDFromTestNumber(701), "member")
+	grantProjectRole(t, pool, public, objectids.UserIDFromTestNumber(11), objectids.RoleIDFromTestNumber(101))
+	grantProjectRole(t, pool, seven, objectids.UserIDFromTestNumber(12), objectids.RoleIDFromTestNumber(701))
+	grantProjectRole(t, pool, seven, objectids.UserIDFromTestNumber(13), objectids.RoleIDFromTestNumber(701))
 	for _, listing := range []struct {
 		kind, state string
 		twin, home  objectids.ObjectID
@@ -198,7 +198,7 @@ func TestMarketplaceUnlikeOfADelistedListing(t *testing.T) {
 	prepareMarketplaceLikeDatabase(t, pool)
 	router := projectScopeRouter(pool)
 	if _, err := pool.Exec(context.Background(),
-		`INSERT INTO `+tenantOf(socialProject(1))+`.social_likes (entity_name, entity_id, user_id, created_at) VALUES ('application', $1, 12, now() AT TIME ZONE 'utc')`,
+		`INSERT INTO `+tenantOf(socialProject(1))+`.social_likes (entity_name, entity_id, user_id, created_at) VALUES ('application', $1, '00000000-0000-0000-0000-000000000012', now() AT TIME ZONE 'utc')`,
 		objectids.ObjectIDFromTestNumber(602)); err != nil {
 		t.Fatal(err)
 	}

@@ -7,9 +7,9 @@ import (
 	"context"
 	"fmt"
 	"net/http"
-	"strconv"
 	"testing"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/eliteacore"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/notifications"
 )
@@ -46,11 +46,11 @@ func TestUsersCreateTellsTheInvitedNewMembersOnly(t *testing.T) {
 	}
 
 	invited := memberUserID(t, readMembers(t, router), "notify-new@autotest.local")
-	invitedID, err := strconv.ParseInt(invited, 10, 64)
-	if err != nil {
-		t.Fatalf("invited id %q: %v", invited, err)
+	invitedID, ok := objectids.Param[objectids.UserID](invited)
+	if !ok {
+		t.Fatalf("invited id %q is no GUID", invited)
 	}
-	want := notifications.UserAddedToProject{ProjectID: usersWriteProjectID, RecipientUserID: invitedID, ActorUserID: 1}
+	want := notifications.UserAddedToProject{ProjectID: usersWriteProjectID, RecipientUserID: invitedID, ActorUserID: objectids.UserIDFromTestNumber(1)}
 	if len(notifier.project) != 1 || notifier.project[0] != want {
 		t.Fatalf("notifications = %+v, want only %+v", notifier.project, want)
 	}

@@ -75,10 +75,10 @@ type Store interface {
 	GetHeartbeatSettings(ctx context.Context, projectID objectids.ProjectID, applicationID objectids.ApplicationID) (repos.HeartbeatSettings, error)
 	SaveHeartbeatSettings(ctx context.Context, projectID objectids.ProjectID, applicationID objectids.ApplicationID, update repos.HeartbeatSettingsUpdate) (repos.HeartbeatSettings, error)
 	ListHeartbeats(ctx context.Context, projectID objectids.ProjectID, applicationID objectids.ApplicationID, limit, offset int) ([]repos.HeartbeatEntry, int, error)
-	HeartbeatGovernanceOf(ctx context.Context, projectID objectids.ProjectID, applicationID objectids.ApplicationID, userID int64) (repos.HeartbeatGovernance, error)
+	HeartbeatGovernanceOf(ctx context.Context, projectID objectids.ProjectID, applicationID objectids.ApplicationID, userID objectids.UserID) (repos.HeartbeatGovernance, error)
 	CurrentRelease(ctx context.Context, agent heartbeat.Agent) (heartbeat.Release, bool, error)
 	ProjectEnabled(ctx context.Context, projectID objectids.ProjectID) (bool, error)
-	SetProjectEnabled(ctx context.Context, projectID objectids.ProjectID, actorID int64, enabled bool) error
+	SetProjectEnabled(ctx context.Context, projectID objectids.ProjectID, actorID objectids.UserID, enabled bool) error
 	Settings(ctx context.Context) (platformconfig.ProactivitySettings, error)
 }
 
@@ -147,7 +147,7 @@ type ReleaseView struct {
 type request struct {
 	projectID     objectids.ProjectID
 	applicationID objectids.ApplicationID
-	userID        int64
+	userID        objectids.UserID
 }
 
 func (h *Handler) request(w http.ResponseWriter, r *http.Request, withApplication bool) (request, bool) {
@@ -169,7 +169,7 @@ func (h *Handler) request(w http.ResponseWriter, r *http.Request, withApplicatio
 		req.applicationID = applicationID
 	}
 	principal, _ := auth.UserFromContext(r.Context())
-	if req.userID, ok = principal.OwningUserID(); !ok || req.userID <= 0 {
+	if req.userID, ok = principal.OwningUserID(); !ok {
 		apierr.WriteStatus(w, http.StatusUnauthorized, "this action needs a signed-in user")
 		return request{}, false
 	}

@@ -1154,7 +1154,7 @@ func TestEntitlementExportSCIMClientsRoundTrip(t *testing.T) {
 	denied := configRouter(admin.NewHandler(pool, admin.WithPermissionResolver(
 		grantingResolver("platform.config.manage"))), &principal)
 	if recorder := configDo(t, denied, http.MethodPut, target,
-		map[string]any{"values": map[string]any{"scim_client_ids": []any{3}}}); recorder.Code != http.StatusForbidden {
+		map[string]any{"values": map[string]any{"scim_client_ids": []any{"00000000-0000-0000-0000-000000000003"}}}); recorder.Code != http.StatusForbidden {
 		t.Fatalf("PUT without entitlements.export = %d, want 403 (body %s)", recorder.Code, recorder.Body.String())
 	}
 
@@ -1166,10 +1166,10 @@ func TestEntitlementExportSCIMClientsRoundTrip(t *testing.T) {
 	}
 	if recorder := configDo(t, router, http.MethodPut, target,
 		map[string]any{"values": map[string]any{"scim_client_ids": []any{"3"}}}); recorder.Code != http.StatusBadRequest {
-		t.Fatalf("PUT of a string id = %d, want 400 (body %s)", recorder.Code, recorder.Body.String())
+		t.Fatalf("PUT of an old number = %d, want 400 (body %s)", recorder.Code, recorder.Body.String())
 	}
 	if recorder := configDo(t, router, http.MethodPut, target,
-		map[string]any{"values": map[string]any{"scim_client_ids": []any{3, 11}}}); recorder.Code != http.StatusOK {
+		map[string]any{"values": map[string]any{"scim_client_ids": []any{"00000000-0000-0000-0000-000000000003", "00000000-0000-0000-0000-000000000011"}}}); recorder.Code != http.StatusOK {
 		t.Fatalf("PUT = %d, want 200 (body %s)", recorder.Code, recorder.Body.String())
 	}
 	settings, err = platformconfig.LoadEntitlementExportSettings(context.Background(), pool)
@@ -1329,7 +1329,7 @@ func TestSecuritySignalsSaveStoresValuesWithOneConfigChangedEvent(t *testing.T) 
 	events := securitySignalsConfigEvents(t, pool)
 	// The changed keys, then each override set (registry names and
 	// severities, never free text), by the author's user id.
-	want := "platform_config:security_signals 7 key:content_level_ceiling,key:severity_overrides," +
+	want := "platform_config:security_signals 00000000-0000-0000-0000-000000000007 key:content_level_ceiling,key:severity_overrides," +
 		"override:critical:access.escalation_refused:rejected:role_self_escalation,override:high:access.authz_denied"
 	if len(events) != 1 || events[0] != want {
 		t.Fatalf("events = %q, want exactly [%q]", events, want)
@@ -1355,7 +1355,7 @@ WHERE event->'data'->>'action' = 'config.security_signals.changed'`).Scan(&event
 		t.Fatalf("second PUT status = %d", recorder.Code)
 	}
 	if events := securitySignalsConfigEvents(t, pool); len(events) != 2 ||
-		events[1] != "platform_config:security_signals 7 key:content_level_ceiling" {
+		events[1] != "platform_config:security_signals 00000000-0000-0000-0000-000000000007 key:content_level_ceiling" {
 		t.Fatalf("events after the second save = %q", events)
 	}
 
@@ -1370,7 +1370,7 @@ WHERE event->'data'->>'action' = 'config.security_signals.changed'`).Scan(&event
 		t.Fatalf("third PUT status = %d", recorder.Code)
 	}
 	if events := securitySignalsConfigEvents(t, pool); len(events) != 3 || events[2] !=
-		"platform_config:security_signals 7 key:severity_overrides,override:info:access.authz_denied,"+
+		"platform_config:security_signals 00000000-0000-0000-0000-000000000007 key:severity_overrides,override:info:access.authz_denied,"+
 			"override_removed:access.escalation_refused:rejected:role_self_escalation,control_disabled:severity_lowered" {
 		t.Fatalf("events after the third save = %q", events)
 	}

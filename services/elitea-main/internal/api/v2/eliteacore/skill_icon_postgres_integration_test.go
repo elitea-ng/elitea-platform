@@ -52,13 +52,13 @@ func seedSkillIconSkill(t *testing.T, pool *pgxpool.Pool, name string) (skillID,
 	var skill objectids.SkillID
 	var version objectids.SkillVersionID
 	if err := pool.QueryRow(ctx,
-		`INSERT INTO p_00000000000000000000000000000001.skills (name, description, owner_id, author_id, created_at) VALUES ($1, 'seed', '00000000-0000-0000-0000-000000000001', 1, now() AT TIME ZONE 'UTC') RETURNING id`,
+		`INSERT INTO p_00000000000000000000000000000001.skills (name, description, owner_id, author_id, created_at) VALUES ($1, 'seed', '00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000001', now() AT TIME ZONE 'UTC') RETURNING id`,
 		name).Scan(&skill); err != nil {
 		t.Fatalf("seed skill: %v", err)
 	}
 	if err := pool.QueryRow(ctx,
 		`INSERT INTO p_00000000000000000000000000000001.skill_versions (skill_id, name, instructions, author_id, status, created_at)
-		 VALUES ($1, 'base', 'do the thing', 1, 'draft', now() AT TIME ZONE 'UTC') RETURNING id`,
+		 VALUES ($1, 'base', 'do the thing', '00000000-0000-0000-0000-000000000001', 'draft', now() AT TIME ZONE 'UTC') RETURNING id`,
 		skill).Scan(&version); err != nil {
 		t.Fatalf("seed skill version: %v", err)
 	}

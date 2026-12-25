@@ -21,7 +21,6 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/pathproject"
 	"io"
 	"net/http"
-	"strconv"
 	"strings"
 
 	"github.com/go-chi/chi/v5"
@@ -187,13 +186,11 @@ func routeAttachment(w http.ResponseWriter, r *http.Request, origin runmandate.O
 			a.VersionID = id
 		}
 	}
-	var err error
 	user, ok := auth.UserFromContext(r.Context())
-	raw := user.UserID
-	if raw == "" {
-		raw = user.ID
+	if ok {
+		a.ActorID, ok = user.OwningUserID()
 	}
-	if a.ActorID, err = strconv.ParseInt(raw, 10, 64); !ok || err != nil || a.ActorID <= 0 {
+	if !ok {
 		writeError(w, http.StatusUnauthorized, "authentication is required", "")
 		return a, false
 	}

@@ -43,7 +43,7 @@
 import * as zod from "zod";
 
 export const ConversationExportMessage = zod.object({
-  id: zod.string(),
+  id: zod.uuid(),
   uid: zod
     .string()
     .optional()

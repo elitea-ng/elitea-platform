@@ -30,7 +30,7 @@ func saveBindingAs(t *testing.T, handler *Handler, principal *auth.User) *httpte
 	t.Helper()
 	router := chi.NewRouter()
 	router.Put("/bindings/{id}", handler.SCIMGroupBindingSave)
-	request := httptest.NewRequest(http.MethodPut, "/bindings/7",
+	request := httptest.NewRequest(http.MethodPut, "/bindings/00000000-0000-0000-0000-000000000007",
 		strings.NewReader(`{"display_name":"Team","project_id":"00000000-0000-0000-0000-000000000001","role_name":"admin"}`))
 	if principal != nil {
 		request = request.WithContext(auth.ContextWithUser(request.Context(), *principal))
@@ -71,8 +71,8 @@ func TestEveryBindingWriteFailsClosedForACallerWhoIsNotASuperAdmin(t *testing.T)
 	const body = `{"display_name":"Team","project_id":"00000000-0000-0000-0000-000000000001","role_name":"admin"}`
 	for _, call := range []struct{ method, target, body string }{
 		{http.MethodPost, "/bindings", body},
-		{http.MethodPut, "/bindings/7", body},
-		{http.MethodDelete, "/bindings/7", ""},
+		{http.MethodPut, "/bindings/00000000-0000-0000-0000-000000000007", body},
+		{http.MethodDelete, "/bindings/00000000-0000-0000-0000-000000000007", ""},
 	} {
 		request := httptest.NewRequest(call.method, call.target, strings.NewReader(call.body))
 		request = request.WithContext(auth.ContextWithUser(request.Context(), auth.User{ID: objectids.UserIDFromTestNumber(5).String(), UserID: objectids.UserIDFromTestNumber(5).String()}))

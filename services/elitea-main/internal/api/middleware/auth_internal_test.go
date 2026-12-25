@@ -14,7 +14,7 @@ import (
 func TestSessionCookieDoesNotFabricateLegacyRole(t *testing.T) {
 	secret := "0123456789abcdef0123456789abcdef"
 	payload, err := json.Marshal(map[string]any{
-		"uid":   "7",
+		"uid":   "00000000-0000-0000-0000-000000000007",
 		"email": "user@example.com",
 		"exp":   time.Now().Add(time.Hour).Unix(),
 	})

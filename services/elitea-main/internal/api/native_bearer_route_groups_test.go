@@ -30,6 +30,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	apimw "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware"
 	agentexecutionapi "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/agentexecution"
 	v2artifacts "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/artifacts"
@@ -56,7 +57,7 @@ func (p nativeDevicePermissions) ResolvePermissions(ctx context.Context, user au
 	if mode == auth.PermissionModeAdministration {
 		return p.admin.ResolvePermissions(ctx, user, mode, projectID)
 	}
-	return auth.PermissionResolution{UserID: 1, Permissions: slices.Clone(p.granted)}, nil
+	return auth.PermissionResolution{UserID: objectids.UserIDFromTestNumber(1), Permissions: slices.Clone(p.granted)}, nil
 }
 
 func (p nativeDevicePermissions) ResolveMembershipPermissions(ctx context.Context, user auth.User, mode string) (auth.PermissionResolution, error) {
@@ -65,7 +66,7 @@ func (p nativeDevicePermissions) ResolveMembershipPermissions(ctx context.Contex
 
 func nativeDevice() auth.User {
 	return auth.User{
-		ID: "1", UserID: "1", TokenID: "5", AuthType: "token", NativeClientID: "desktop",
+		ID: "00000000-0000-0000-0000-000000000001", UserID: "00000000-0000-0000-0000-000000000001", TokenID: "00000000-0000-0000-0000-000000000005", AuthType: "token", NativeClientID: "desktop",
 		CredentialKind: auth.CredentialKindNative,
 	}
 }

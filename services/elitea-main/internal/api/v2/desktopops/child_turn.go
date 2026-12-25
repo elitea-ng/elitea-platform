@@ -182,7 +182,7 @@ type childTurnBody struct {
 
 // childStart is what one start's audit event records.
 type childStart struct {
-	actor             int64
+	actor             objectids.UserID
 	project           objectids.ProjectID
 	application       objectids.ApplicationID
 	version           objectids.ApplicationVersionID
@@ -194,21 +194,21 @@ type childStart struct {
 
 // childCaller answers the caller of a child route: a token caller's owning
 // user, or false after writing the refusal.
-func childCaller(writer http.ResponseWriter, request *http.Request) (auth.User, int64, bool) {
+func childCaller(writer http.ResponseWriter, request *http.Request) (auth.User, objectids.UserID, bool) {
 	user, ok := auth.UserFromContext(request.Context())
 	if !ok {
 		desktopwire.WriteError(writer, http.StatusUnauthorized, "unauthorized", "authentication required")
-		return auth.User{}, 0, false
+		return auth.User{}, objectids.UserID{}, false
 	}
 	actor, ok := user.OwningUserID()
 	if !ok {
 		desktopwire.WriteError(writer, http.StatusUnauthorized, "unauthorized", "authentication required")
-		return auth.User{}, 0, false
+		return auth.User{}, objectids.UserID{}, false
 	}
 	if user.TokenID == "" || !strings.EqualFold(user.AuthType, "token") {
 		desktopwire.WriteError(writer, http.StatusForbidden, childTurnRequiresTok,
 			"Cloud child turns need a native app token or a personal access token.")
-		return auth.User{}, 0, false
+		return auth.User{}, objectids.UserID{}, false
 	}
 	return user, actor, true
 }
@@ -306,7 +306,7 @@ func (h *childTurnHandler) start(writer http.ResponseWriter, request *http.Reque
 	// all pass a check made before any of them is charged; refunded below
 	// when this request admitted nothing (a failed start, or a replay of a
 	// turn already admitted).
-	limitKey := "actor:" + strconv.FormatInt(actor, 10)
+	limitKey := "actor:" + actor.String()
 	if admitted, retry := h.limiter.Take(limitKey); !admitted {
 		call.outcome = "rate_limited"
 		if conversation.Created {
@@ -379,7 +379,7 @@ func (h *childTurnHandler) start(writer http.ResponseWriter, request *http.Reque
 
 // writeDelegationRefused answers a child the edge's delegation rule refused:
 // 403 `delegation_refused` with the notice the desktop shows.
-func (h *childTurnHandler) writeDelegationRefused(ctx context.Context, writer http.ResponseWriter, projectID objectids.ProjectID, actor int64, notice delegationnotice.Notice) {
+func (h *childTurnHandler) writeDelegationRefused(ctx context.Context, writer http.ResponseWriter, projectID objectids.ProjectID, actor objectids.UserID, notice delegationnotice.Notice) {
 	body := map[string]any{
 		"error": "delegation_refused",
 		"message": "The nested agent needs something its caller does not hold, and this delegation has no approved grant. " +
@@ -393,7 +393,7 @@ func (h *childTurnHandler) writeDelegationRefused(ctx context.Context, writer ht
 
 // stamped is the notice as the caller is served it: what they may do about it
 // (`can_review`, and the people to ask), derived now and never stored.
-func (h *childTurnHandler) stamped(ctx context.Context, projectID objectids.ProjectID, actor int64, notice delegationnotice.Notice) map[string]any {
+func (h *childTurnHandler) stamped(ctx context.Context, projectID objectids.ProjectID, actor objectids.UserID, notice delegationnotice.Notice) map[string]any {
 	encoded, err := json.Marshal(notice)
 	if err != nil {
 		return nil
@@ -416,8 +416,8 @@ type permissionChecker struct {
 	resolver auth.PermissionResolver
 }
 
-func (c permissionChecker) HasProjectPermission(ctx context.Context, userID int64, project objectids.ProjectID, permission string) (bool, error) {
-	id := strconv.FormatInt(userID, 10)
+func (c permissionChecker) HasProjectPermission(ctx context.Context, userID objectids.UserID, project objectids.ProjectID, permission string) (bool, error) {
+	id := userID.String()
 	resolution, err := c.resolver.ResolvePermissions(ctx,
 		auth.User{ID: id, UserID: id}, auth.PermissionModeDefault, project.String())
 	if err != nil {
@@ -662,7 +662,7 @@ func (h *childTurnHandler) record(ctx context.Context, call *childStart, status 
 	project := call.project
 	h.audit.Record(context.WithoutCancel(ctx), audit.Event{
 		Timestamp:  h.now().UTC(),
-		UserID:     audit.ID(call.actor),
+		UserGUID:   audit.UserGUID(call.actor),
 		ProjectID:  &project,
 		EventType:  audit.EventTypeAgent,
 		Action:     action,

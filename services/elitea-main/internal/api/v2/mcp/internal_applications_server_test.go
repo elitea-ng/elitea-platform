@@ -16,7 +16,7 @@ import (
 
 type recordingInternalApplicationExecutor struct {
 	projectID objectids.ProjectID
-	actorID   int64
+	actorID   objectids.UserID
 	operation internalApplicationOperation
 	arguments map[string]any
 	result    internalApplicationExecution
@@ -27,7 +27,7 @@ type recordingInternalApplicationExecutor struct {
 func (executor *recordingInternalApplicationExecutor) Execute(
 	_ context.Context,
 	projectID objectids.ProjectID,
-	actorID int64,
+	actorID objectids.UserID,
 	operation internalApplicationOperation,
 	arguments map[string]any,
 ) (internalApplicationExecution, error) {
@@ -72,7 +72,7 @@ func internalApplicationRouter(
 	router := chi.NewRouter()
 	router.Use(func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
-			principal := auth.User{ID: "41", UserID: "41"}
+			principal := auth.User{ID: "00000000-0000-0000-0000-000000000041", UserID: "00000000-0000-0000-0000-000000000041"}
 			ctx := auth.ContextWithUser(request.Context(), principal)
 			next.ServeHTTP(writer, request.WithContext(ctx))
 		})
@@ -156,7 +156,7 @@ func TestInternalApplicationCallUsesItsExactPermissionAndDoesNotNeedAgentRuntime
 		result: internalApplicationExecution{status: http.StatusOK, body: []byte(`{"ok":true}`)},
 	}
 	permissions := &recordingInternalPermissionResolver{
-		resolution: auth.PermissionResolution{UserID: 41, Permissions: []string{permission}},
+		resolution: auth.PermissionResolution{UserID: objectids.UserIDFromTestNumber(41), Permissions: []string{permission}},
 	}
 	router := internalApplicationRouter(
 		t, internalApplicationTool(internalGetVersion, permission), executor, permissions,
@@ -164,8 +164,8 @@ func TestInternalApplicationCallUsesItsExactPermissionAndDoesNotNeedAgentRuntime
 	result := resultOf(t, post(t, router, "/app/00000000-0000-0000-0000-000000000007/mcp/elitea_core/applications",
 		`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"internal_test","arguments":{}}}`))
 
-	if executor.calls != 1 || executor.projectID != objectids.ProjectIDFromTestNumber(7) || executor.actorID != 41 {
-		t.Fatalf("executor = calls:%d project:%s actor:%d", executor.calls, executor.projectID, executor.actorID)
+	if executor.calls != 1 || executor.projectID != objectids.ProjectIDFromTestNumber(7) || executor.actorID != objectids.UserIDFromTestNumber(41) {
+		t.Fatalf("executor = calls:%d project:%s actor:%s", executor.calls, executor.projectID, executor.actorID)
 	}
 	if got := scalarArgument(executor.arguments["project_id"]); got != guidText(7) {
 		t.Fatalf("injected project_id = %q, want 7", got)
@@ -182,7 +182,7 @@ func TestInternalApplicationCallRefusesForeignProjectBeforeExecution(t *testing.
 	const permission = "models.applications.applications.list"
 	executor := &recordingInternalApplicationExecutor{}
 	permissions := &recordingInternalPermissionResolver{
-		resolution: auth.PermissionResolution{UserID: 41, Permissions: []string{permission}},
+		resolution: auth.PermissionResolution{UserID: objectids.UserIDFromTestNumber(41), Permissions: []string{permission}},
 	}
 	router := internalApplicationRouter(
 		t, internalApplicationTool(internalListApplications, permission), executor, permissions,
@@ -198,7 +198,7 @@ func TestInternalApplicationCallRefusesForeignProjectBeforeExecution(t *testing.
 func TestInternalApplicationCallFailsClosedOnMissingPermission(t *testing.T) {
 	executor := &recordingInternalApplicationExecutor{}
 	permissions := &recordingInternalPermissionResolver{
-		resolution: auth.PermissionResolution{UserID: 41, Permissions: []string{"some.other.permission"}},
+		resolution: auth.PermissionResolution{UserID: objectids.UserIDFromTestNumber(41), Permissions: []string{"some.other.permission"}},
 	}
 	router := internalApplicationRouter(
 		t, internalApplicationTool(internalCreateApplication, "models.applications.applications.create"),
@@ -216,7 +216,7 @@ func TestInternalApplicationInfrastructureFailureIsRedacted(t *testing.T) {
 	const permission = "models.applications.application.details"
 	executor := &recordingInternalApplicationExecutor{err: errors.New("postgres password=do-not-leak")}
 	permissions := &recordingInternalPermissionResolver{
-		resolution: auth.PermissionResolution{UserID: 41, Permissions: []string{permission}},
+		resolution: auth.PermissionResolution{UserID: objectids.UserIDFromTestNumber(41), Permissions: []string{permission}},
 	}
 	router := internalApplicationRouter(
 		t, internalApplicationTool(internalGetApplication, permission), executor, permissions,
@@ -237,7 +237,7 @@ func TestInternalApplicationHTTPServerFailureIsRedacted(t *testing.T) {
 		body:   []byte(`{"error":"connection failed for password=do-not-leak"}`),
 	}}
 	permissions := &recordingInternalPermissionResolver{
-		resolution: auth.PermissionResolution{UserID: 41, Permissions: []string{permission}},
+		resolution: auth.PermissionResolution{UserID: objectids.UserIDFromTestNumber(41), Permissions: []string{permission}},
 	}
 	router := internalApplicationRouter(
 		t, internalApplicationTool(internalGetApplication, permission), executor, permissions,
@@ -260,7 +260,7 @@ func TestInternalApplicationBusinessFailureRemainsAToolResult(t *testing.T) {
 		},
 	}
 	permissions := &recordingInternalPermissionResolver{
-		resolution: auth.PermissionResolution{UserID: 41, Permissions: []string{permission}},
+		resolution: auth.PermissionResolution{UserID: objectids.UserIDFromTestNumber(41), Permissions: []string{permission}},
 	}
 	router := internalApplicationRouter(
 		t, internalApplicationTool(internalPatchInstructions, permission), executor, permissions,

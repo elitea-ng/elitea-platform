@@ -72,7 +72,7 @@ type triggerRow struct {
 	// LastExecutionID is the execution the last admitted call started
 	// (0159).
 	LastExecutionID *string
-	CreatedBy       int64
+	CreatedBy       objectids.UserID
 	CreatedAt       time.Time
 	RotatedAt       *time.Time
 	RevokedAt       *time.Time
@@ -111,7 +111,7 @@ type scheduleRow struct {
 	Timezone        *string
 	Active          bool
 	UserInput       string
-	AuthorID        int64
+	AuthorID        objectids.UserID
 	CreatedAt       time.Time
 	UpdatedAt       time.Time
 	LastRun         *time.Time
@@ -296,7 +296,7 @@ func undefinedSchemaOrTable(err error) bool {
 // when the body names none (triggers.go), so a rotation keeps the thread,
 // the prompt and the grant, and a kind change clears them.
 func upsertTrigger(
-	ctx context.Context, db pgx.Tx, schema string, applicationID objectids.ApplicationID, versionID objectids.ApplicationVersionID, actorID int64,
+	ctx context.Context, db pgx.Tx, schema string, applicationID objectids.ApplicationID, versionID objectids.ApplicationVersionID, actorID objectids.UserID,
 	tokenID string, hash []byte, secretName string, mode triggerAuthMode, controls triggerControls,
 	target threadTarget,
 ) (triggerRow, error) {
@@ -334,7 +334,7 @@ RETURNING %s`, schema, triggerColumns),
 // revokeTrigger stamps the row rather than deleting it. It is idempotent: a
 // second revoke of an already revoked trigger keeps the FIRST timestamp, which
 // is the one that answers "when did this stop working".
-func (h *Handler) revokeTrigger(ctx context.Context, schema string, versionID objectids.ApplicationVersionID, actorID int64) (triggerRow, error) {
+func (h *Handler) revokeTrigger(ctx context.Context, schema string, versionID objectids.ApplicationVersionID, actorID objectids.UserID) (triggerRow, error) {
 	return scanTrigger(h.pool.QueryRow(ctx, fmt.Sprintf(`
 UPDATE %s.pipeline_triggers
    SET revoked_at = COALESCE(revoked_at, now()),
@@ -400,7 +400,7 @@ func (h *Handler) scheduleByVersion(ctx context.Context, schema string, versionI
 // `workspace_thread` the thread, the prompt and the grant. A pipeline
 // target writes NULL into all three.
 func upsertSchedule(
-	ctx context.Context, db pgx.Tx, schema string, applicationID objectids.ApplicationID, versionID objectids.ApplicationVersionID, authorID int64,
+	ctx context.Context, db pgx.Tx, schema string, applicationID objectids.ApplicationID, versionID objectids.ApplicationVersionID, authorID objectids.UserID,
 	cron string, timezone *string, active bool, userInput string, kind string, target threadTarget,
 ) (scheduleRow, error) {
 	return scanSchedule(db.QueryRow(ctx, fmt.Sprintf(`

@@ -3,12 +3,13 @@ package agentmonitoring
 import (
 	"context"
 	"errors"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"sync"
 	"testing"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 
 	"github.com/go-chi/chi/v5"
 
@@ -118,7 +119,7 @@ func TestNoTextWithoutTheEvidencePermission(t *testing.T) {
 		t.Fatalf("admin turn text: %d %s", rec.Code, rec.Body)
 	}
 	// The view is recorded with the viewer, the run and the conversation, no text.
-	if len(viewed.events) != 1 || viewed.events[0].Viewer != 7 || viewed.events[0].RunID != 9 || viewed.events[0].ConversationUUID != "c-1" {
+	if len(viewed.events) != 1 || viewed.events[0].Viewer != objectids.UserIDFromTestNumber(7) || viewed.events[0].RunID != 9 || viewed.events[0].ConversationUUID != "c-1" {
 		t.Fatalf("events = %+v", viewed.events)
 	}
 }
@@ -182,7 +183,7 @@ func TestRunNowIsForManagersAndTheCallerIsTheActor(t *testing.T) {
 	if rec.Code != http.StatusAccepted || !strings.Contains(rec.Body.String(), `"status":"accepted"`) {
 		t.Fatalf("admin run now = %d %s", rec.Code, rec.Body)
 	}
-	if len(starter.targets) != 1 || starter.targets[0].Actor != 7 || starter.targets[0].ProjectID != objectids.ProjectIDFromTestNumber(1) ||
+	if len(starter.targets) != 1 || starter.targets[0].Actor != objectids.UserIDFromTestNumber(7) || starter.targets[0].ProjectID != objectids.ProjectIDFromTestNumber(1) ||
 		starter.targets[0].ApplicationID != objectids.ApplicationIDFromTestNumber(5) || starter.targets[0].Mode != "live" {
 		t.Fatalf("targets = %+v", starter.targets)
 	}
@@ -225,7 +226,7 @@ func TestARunNowOutlivesItsRequest(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 	req := httptest.NewRequest(http.MethodPost, runBase, nil).WithContext(ctx)
-	req = req.WithContext(auth.ContextWithAuthenticatedUser(req.Context(), auth.User{ID: "7", UserID: "7", Name: "admin", AuthType: "session"}, auth.AuthenticationSourceSession))
+	req = req.WithContext(auth.ContextWithAuthenticatedUser(req.Context(), auth.User{ID: "00000000-0000-0000-0000-000000000007", UserID: "00000000-0000-0000-0000-000000000007", Name: "admin", AuthType: "session"}, auth.AuthenticationSourceSession))
 	router.ServeHTTP(httptest.NewRecorder(), req)
 	if len(starter.targets) != 1 || starter.ctxErr != nil {
 		t.Fatalf("targets %d, the run's context error = %v", len(starter.targets), starter.ctxErr)

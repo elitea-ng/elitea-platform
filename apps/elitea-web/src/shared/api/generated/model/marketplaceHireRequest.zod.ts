@@ -47,7 +47,7 @@ export const marketplaceHireRequestNameMax = 255;
 
 export const MarketplaceHireRequest = zod
   .object({
-    listing_id: zod.string(),
+    listing_id: zod.uuid(),
     version_id: zod.uuid(),
     mode: zod.string().describe("`install` or `fork`."),
     name: zod
@@ -57,7 +57,7 @@ export const MarketplaceHireRequest = zod
       .describe("A name override."),
     bindings: zod.array(MarketplaceBinding).optional(),
     proposal_id: zod
-      .string()
+      .uuid()
       .optional()
       .describe(
         "The open hire_listing proposal of a workforce manager this hire settles (ADR-0051 decision 6). It must name the same listing; the hire and its approval are one transaction.\n",

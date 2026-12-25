@@ -74,7 +74,7 @@ func TestAuthRefusesWhatTheFormSessionDoesNotProve(t *testing.T) {
 			prepare: func(r *http.Request) {
 				r.Header.Set("X-Auth-Type", "user")
 				r.Header.Set("X-Auth-ID", "1")
-				r.Header.Set("X-Auth-User-ID", "1")
+				r.Header.Set("X-Auth-User-ID", "00000000-0000-0000-0000-000000000001")
 			},
 			want: http.StatusUnauthorized,
 		},

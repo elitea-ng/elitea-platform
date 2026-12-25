@@ -47,7 +47,7 @@ import { MarketplaceWidening } from "./marketplaceWidening.zod";
 export const MarketplaceOrigin = zod
   .object({
     mode: zod.string().describe("`installed` or `forked`."),
-    listing_id: zod.string(),
+    listing_id: zod.uuid(),
     listing_name: zod.string(),
     listing_state: zod
       .string()

@@ -42,6 +42,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	v2auth "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/auth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth/browsersession"
 )
@@ -74,7 +75,7 @@ func TestALogoutRefusesEverySecondHolderOfTheSameCookie(t *testing.T) {
 	})
 
 	value, err := manager.Create(context.Background(), browsersession.NewSession{
-		UserID: 11, Email: "member@autotest.local", Provider: browsersession.ProviderOIDC,
+		UserID: objectids.UserIDFromTestNumber(11), Email: "member@autotest.local", Provider: browsersession.ProviderOIDC,
 	})
 	if err != nil {
 		t.Fatalf("Create: %v", err)
@@ -158,7 +159,7 @@ func TestASessionOutlivesEveryRequestThatIsNotALogout(t *testing.T) {
 	})
 
 	value, err := manager.Create(context.Background(), browsersession.NewSession{
-		UserID: 11, Provider: browsersession.ProviderOIDC,
+		UserID: objectids.UserIDFromTestNumber(11), Provider: browsersession.ProviderOIDC,
 	})
 	if err != nil {
 		t.Fatalf("Create: %v", err)

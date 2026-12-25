@@ -12,6 +12,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	v2analytics "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/analytics"
 	v2artifacts "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/artifacts"
 	v2convs "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/conversations"
@@ -107,7 +108,7 @@ const (
 func newProjectRouteWalkRouter(t *testing.T) chi.Router {
 	t.Helper()
 	pool, _ := newRecordingPostgresPool(t)
-	members := &projectMembers{members: map[[2]int]bool{{7, 1}: true}}
+	members := &projectMembers{members: map[projectMember]bool{{7, objectids.UserIDFromTestNumber(1)}: true}}
 	return NewRouter(RouterConfig{
 		Pool:               pool,
 		AuthValidator:      testTokenValidator{user: authenticatedTestUser()},
@@ -170,7 +171,7 @@ func projectRoutes(t *testing.T, router chi.Router) []walkedRoute {
 func walkConcretePath(pattern string) string {
 	path := projectParam.ReplaceAllString(pattern, walkForeignProject)
 	path = strings.ReplaceAll(path, "{mode}", "default")
-	path = otherParam.ReplaceAllString(path, "1")
+	path = otherParam.ReplaceAllString(path, "00000000-0000-0000-0000-000000000001")
 	return strings.ReplaceAll(path, "*", "x")
 }
 

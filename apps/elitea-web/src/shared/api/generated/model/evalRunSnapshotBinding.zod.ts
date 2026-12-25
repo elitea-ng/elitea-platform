@@ -44,7 +44,7 @@ import * as zod from "zod";
 
 export const EvalRunSnapshotBinding = zod
   .object({
-    dimension_id: zod.string().optional(),
+    dimension_id: zod.uuid().optional(),
     engine: zod
       .enum(["ai", "human", "code", "path"])
       .optional()

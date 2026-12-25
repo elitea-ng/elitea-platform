@@ -3,9 +3,10 @@ package mcp
 import (
 	"encoding/base64"
 	"errors"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"testing"
 	"time"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/vaultkey"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/vaultseal/vaultsealtest"
@@ -20,7 +21,7 @@ func TestResumeCursorKeyIDs(t *testing.T) {
 		t.Fatal(err)
 	}
 	now := time.Now()
-	value := resumeCursor{StreamID: "s", ProjectID: objectids.ProjectIDFromTestNumber(1), ActorID: 1, RequestID: []byte(`1`), ExecutionID: "e",
+	value := resumeCursor{StreamID: "s", ProjectID: objectids.ProjectIDFromTestNumber(1), ActorID: objectids.UserIDFromTestNumber(1), RequestID: []byte(`1`), ExecutionID: "e",
 		ResponseMessageID: "m", ApplicationID: objectids.ApplicationIDFromTestNumber(1), ApplicationVersionID: objectids.ApplicationVersionIDFromTestNumber(1), ToolName: "t", ExpiresAt: now.Add(time.Hour).Unix()}
 	sealed, err := codec.seal(value, now)
 	if err != nil {

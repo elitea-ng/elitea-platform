@@ -75,7 +75,7 @@ func servePolicy(t *testing.T, store *fakePolicyStore, manager bool, method, pat
 	router.Post(ActionKeepPath, handler.KeepAction)
 	router.Post(ActionObjectPath, handler.ObjectAction)
 	request := httptest.NewRequest(method, path, strings.NewReader(body))
-	request = request.WithContext(auth.ContextWithUser(request.Context(), auth.User{ID: "4", UserID: "4", AuthType: "user"}))
+	request = request.WithContext(auth.ContextWithUser(request.Context(), auth.User{ID: "00000000-0000-0000-0000-000000000004", UserID: "00000000-0000-0000-0000-000000000004", AuthType: "user"}))
 	recorder := httptest.NewRecorder()
 	router.ServeHTTP(recorder, request)
 	return recorder

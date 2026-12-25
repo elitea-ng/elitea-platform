@@ -53,10 +53,10 @@ func TestMonitoringSwitchNeedsABrowserSessionAndRecordsWhenItWentOn(t *testing.T
 		source auth.AuthenticationSource
 		token  string
 	}{
-		"token":                          {auth.AuthenticationSourceToken, "99"},
+		"token":                          {auth.AuthenticationSourceToken, "00000000-0000-0000-0000-000000000099"},
 		"api key":                        {auth.AuthenticationSourceAPIKey, "99"},
 		"no source":                      {auth.AuthenticationSourceUnknown, ""},
-		"a session that carries a token": {auth.AuthenticationSourceSession, "99"},
+		"a session that carries a token": {auth.AuthenticationSourceSession, "00000000-0000-0000-0000-000000000099"},
 	} {
 		pool, router := monitoringRouter(t, setup.source, setup.token)
 		rec := saveMonitoring(t, router, map[string]any{"chat_history_enabled": true})

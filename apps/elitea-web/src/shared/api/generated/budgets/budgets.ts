@@ -1379,7 +1379,7 @@ export type getMemberBudgetResponseError = (
 export type getMemberBudgetResponse =
   getMemberBudgetResponseSuccess | getMemberBudgetResponseError;
 
-export const getGetMemberBudgetUrl = (projectId: string, userId: number) => {
+export const getGetMemberBudgetUrl = (projectId: string, userId: string) => {
   return `/elitea_core/user_budget/prompt_lib/${projectId}/user_budget/${userId}`;
 };
 
@@ -1395,7 +1395,7 @@ export const getGetMemberBudgetUrl = (projectId: string, userId: number) => {
  */
 export const getMemberBudget = async (
   projectId: string,
-  userId: number,
+  userId: string,
   options?: Parameters<typeof eliteaFetch>[1],
 ): Promise<getMemberBudgetResponse> => {
   return eliteaFetch<getMemberBudgetResponse>(
@@ -1409,7 +1409,7 @@ export const getMemberBudget = async (
 
 export const getGetMemberBudgetQueryKey = (
   projectId: string,
-  userId: number,
+  userId: string,
 ) => {
   return [
     `/elitea_core/user_budget/prompt_lib/${projectId}/user_budget/${userId}`,
@@ -1426,7 +1426,7 @@ export const getGetMemberBudgetQueryOptions = <
     | N500Response,
 >(
   projectId: string,
-  userId: number,
+  userId: string,
   options?: {
     query?: Partial<
       UseQueryOptions<
@@ -1483,7 +1483,7 @@ export function useGetMemberBudget<
     | N500Response,
 >(
   projectId: string,
-  userId: number,
+  userId: string,
   options: {
     query: Partial<
       UseQueryOptions<
@@ -1516,7 +1516,7 @@ export function useGetMemberBudget<
     | N500Response,
 >(
   projectId: string,
-  userId: number,
+  userId: string,
   options?: {
     query?: Partial<
       UseQueryOptions<
@@ -1549,7 +1549,7 @@ export function useGetMemberBudget<
     | N500Response,
 >(
   projectId: string,
-  userId: number,
+  userId: string,
   options?: {
     query?: Partial<
       UseQueryOptions<
@@ -1578,7 +1578,7 @@ export function useGetMemberBudget<
     | N500Response,
 >(
   projectId: string,
-  userId: number,
+  userId: string,
   options?: {
     query?: Partial<
       UseQueryOptions<
@@ -1650,7 +1650,7 @@ export type getMemberBudgetAdminResponse =
 
 export const getGetMemberBudgetAdminUrl = (
   projectId: string,
-  userId: number,
+  userId: string,
 ) => {
   return `/elitea_core/user_budget/administration/${projectId}/user_budget/${userId}`;
 };
@@ -1660,7 +1660,7 @@ export const getGetMemberBudgetAdminUrl = (
  */
 export const getMemberBudgetAdmin = async (
   projectId: string,
-  userId: number,
+  userId: string,
   options?: Parameters<typeof eliteaFetch>[1],
 ): Promise<getMemberBudgetAdminResponse> => {
   return eliteaFetch<getMemberBudgetAdminResponse>(
@@ -1674,7 +1674,7 @@ export const getMemberBudgetAdmin = async (
 
 export const getGetMemberBudgetAdminQueryKey = (
   projectId: string,
-  userId: number,
+  userId: string,
 ) => {
   return [
     `/elitea_core/user_budget/administration/${projectId}/user_budget/${userId}`,
@@ -1686,7 +1686,7 @@ export const getGetMemberBudgetAdminQueryOptions = <
   TError = N400Response | N401Response | N403Response | N500Response,
 >(
   projectId: string,
-  userId: number,
+  userId: string,
   options?: {
     query?: Partial<
       UseQueryOptions<
@@ -1736,7 +1736,7 @@ export function useGetMemberBudgetAdmin<
   TError = N400Response | N401Response | N403Response | N500Response,
 >(
   projectId: string,
-  userId: number,
+  userId: string,
   options: {
     query: Partial<
       UseQueryOptions<
@@ -1764,7 +1764,7 @@ export function useGetMemberBudgetAdmin<
   TError = N400Response | N401Response | N403Response | N500Response,
 >(
   projectId: string,
-  userId: number,
+  userId: string,
   options?: {
     query?: Partial<
       UseQueryOptions<
@@ -1792,7 +1792,7 @@ export function useGetMemberBudgetAdmin<
   TError = N400Response | N401Response | N403Response | N500Response,
 >(
   projectId: string,
-  userId: number,
+  userId: string,
   options?: {
     query?: Partial<
       UseQueryOptions<
@@ -1816,7 +1816,7 @@ export function useGetMemberBudgetAdmin<
   TError = N400Response | N401Response | N403Response | N500Response,
 >(
   projectId: string,
-  userId: number,
+  userId: string,
   options?: {
     query?: Partial<
       UseQueryOptions<
@@ -1885,7 +1885,7 @@ export type setMemberBudgetResponseError = (
 export type setMemberBudgetResponse =
   setMemberBudgetResponseSuccess | setMemberBudgetResponseError;
 
-export const getSetMemberBudgetUrl = (projectId: string, userId: number) => {
+export const getSetMemberBudgetUrl = (projectId: string, userId: string) => {
   return `/elitea_core/user_budget/administration/${projectId}/user_budget/${userId}`;
 };
 
@@ -1901,7 +1901,7 @@ export const getSetMemberBudgetUrl = (projectId: string, userId: number) => {
  */
 export const setMemberBudget = async (
   projectId: string,
-  userId: number,
+  userId: string,
   budgetWrite: BudgetWrite,
   options?: Parameters<typeof eliteaFetch>[1],
 ): Promise<setMemberBudgetResponse> => {
@@ -1942,7 +1942,7 @@ export const setMemberBudget = async (
 
 export const getSetMemberBudgetQueryKey = (
   projectId: string,
-  userId: number,
+  userId: string,
   budgetWrite?: BudgetWrite,
 ) => {
   return [
@@ -1957,7 +1957,7 @@ export const getSetMemberBudgetQueryOptions = <
   TError = ErrorResponse | N401Response | N403Response | N500Response,
 >(
   projectId: string,
-  userId: number,
+  userId: string,
   budgetWrite: BudgetWrite,
   options?: {
     query?: Partial<
@@ -2011,7 +2011,7 @@ export function useSetMemberBudget<
   TError = ErrorResponse | N401Response | N403Response | N500Response,
 >(
   projectId: string,
-  userId: number,
+  userId: string,
   budgetWrite: BudgetWrite,
   options: {
     query: Partial<
@@ -2040,7 +2040,7 @@ export function useSetMemberBudget<
   TError = ErrorResponse | N401Response | N403Response | N500Response,
 >(
   projectId: string,
-  userId: number,
+  userId: string,
   budgetWrite: BudgetWrite,
   options?: {
     query?: Partial<
@@ -2069,7 +2069,7 @@ export function useSetMemberBudget<
   TError = ErrorResponse | N401Response | N403Response | N500Response,
 >(
   projectId: string,
-  userId: number,
+  userId: string,
   budgetWrite: BudgetWrite,
   options?: {
     query?: Partial<
@@ -2094,7 +2094,7 @@ export function useSetMemberBudget<
   TError = ErrorResponse | N401Response | N403Response | N500Response,
 >(
   projectId: string,
-  userId: number,
+  userId: string,
   budgetWrite: BudgetWrite,
   options?: {
     query?: Partial<
@@ -2165,7 +2165,7 @@ export type clearMemberBudgetResponseError = (
 export type clearMemberBudgetResponse =
   clearMemberBudgetResponseSuccess | clearMemberBudgetResponseError;
 
-export const getClearMemberBudgetUrl = (projectId: string, userId: number) => {
+export const getClearMemberBudgetUrl = (projectId: string, userId: string) => {
   return `/elitea_core/user_budget/administration/${projectId}/user_budget/${userId}`;
 };
 
@@ -2186,7 +2186,7 @@ export const getClearMemberBudgetUrl = (projectId: string, userId: number) => {
  */
 export const clearMemberBudget = async (
   projectId: string,
-  userId: number,
+  userId: string,
   options?: Parameters<typeof eliteaFetch>[1],
 ): Promise<clearMemberBudgetResponse> => {
   return eliteaFetch<clearMemberBudgetResponse>(
@@ -2200,7 +2200,7 @@ export const clearMemberBudget = async (
 
 export const getClearMemberBudgetQueryKey = (
   projectId: string,
-  userId: number,
+  userId: string,
 ) => {
   return [
     "DELETE",
@@ -2213,7 +2213,7 @@ export const getClearMemberBudgetQueryOptions = <
   TError = N400Response | N401Response | N403Response | N500Response,
 >(
   projectId: string,
-  userId: number,
+  userId: string,
   options?: {
     query?: Partial<
       UseQueryOptions<
@@ -2262,7 +2262,7 @@ export function useClearMemberBudget<
   TError = N400Response | N401Response | N403Response | N500Response,
 >(
   projectId: string,
-  userId: number,
+  userId: string,
   options: {
     query: Partial<
       UseQueryOptions<
@@ -2290,7 +2290,7 @@ export function useClearMemberBudget<
   TError = N400Response | N401Response | N403Response | N500Response,
 >(
   projectId: string,
-  userId: number,
+  userId: string,
   options?: {
     query?: Partial<
       UseQueryOptions<
@@ -2318,7 +2318,7 @@ export function useClearMemberBudget<
   TError = N400Response | N401Response | N403Response | N500Response,
 >(
   projectId: string,
-  userId: number,
+  userId: string,
   options?: {
     query?: Partial<
       UseQueryOptions<
@@ -2342,7 +2342,7 @@ export function useClearMemberBudget<
   TError = N400Response | N401Response | N403Response | N500Response,
 >(
   projectId: string,
-  userId: number,
+  userId: string,
   options?: {
     query?: Partial<
       UseQueryOptions<

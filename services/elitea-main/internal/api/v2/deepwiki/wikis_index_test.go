@@ -35,7 +35,7 @@ func indexCall(t *testing.T, rewriter *deepwiki.InvokeRewriter, tool string) (ma
 	t.Helper()
 	rewritten, grant, err := rewriter.For("wikis_query", tool)(context.Background(),
 		body(t, map[string]any{"wikis_toolkit": objectids.ToolkitIDFromTestNumber(9001), "llm_settings": map[string]any{"api_base": "https://evil.example"}},
-			map[string]any{"query": "setup", "llm_settings": map[string]any{"api_base": "https://evil.example"}}), objectids.ProjectIDFromTestNumber(7), 3)
+			map[string]any{"query": "setup", "llm_settings": map[string]any{"api_base": "https://evil.example"}}), objectids.ProjectIDFromTestNumber(7), objectids.UserIDFromTestNumber(3))
 	if err != nil {
 		t.Fatalf("%s: %v", tool, err)
 	}
@@ -76,7 +76,7 @@ func TestIndexReadsMintAGrantAndOpenNoVault(t *testing.T) {
 		t.Fatalf("minted %d grants, want one per index read", len(minter.minted))
 	}
 	if _, _, err := rewriter.For("wikis_query", "ask")(context.Background(),
-		body(t, map[string]any{"wikis_toolkit": objectids.ToolkitIDFromTestNumber(9001)}, map[string]any{"question": "?"}), objectids.ProjectIDFromTestNumber(7), 3); err != nil {
+		body(t, map[string]any{"wikis_toolkit": objectids.ToolkitIDFromTestNumber(9001)}, map[string]any{"question": "?"}), objectids.ProjectIDFromTestNumber(7), objectids.UserIDFromTestNumber(3)); err != nil {
 		t.Fatal(err)
 	}
 	if unsecreter.opens != 1 {

@@ -64,9 +64,9 @@ func TestOnlyAStandingSuperAdminAcknowledgesAnUnreviewedElevation(t *testing.T) 
 	body := `{"note":"the holder was the only administrator on call"}`
 
 	// A holder of admin, and the auditor, are refused by the gate.
-	for _, person := range []int64{approver, auditor} {
+	for _, person := range []objectids.UserID{approver, auditor} {
 		if rec := call(t, h, browser(person), http.MethodPost, path, body); rec.Code != http.StatusForbidden {
-			t.Errorf("%d: %d %s, want 403", person, rec.Code, rec.Body)
+			t.Errorf("%s: %d %s, want 403", person, rec.Code, rec.Body)
 		}
 	}
 	// A token of the super_admin is refused before the gate.

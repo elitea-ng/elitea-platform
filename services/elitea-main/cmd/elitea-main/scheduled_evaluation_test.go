@@ -55,8 +55,10 @@ func TestARemovedUserIsRefused(t *testing.T) {
 		"removed":        {err: fmt.Errorf("resolve: %w", auth.ErrPermissionDenied)},
 		"database error": {err: down, wantErr: down},
 	} {
-		check := deniedIsRefused(func(context.Context, objectids.ProjectID, int64) (bool, error) { return test.allowed, test.err })
-		if allowed, err := check(context.Background(), objectids.ProjectIDFromTestNumber(1), 11); allowed != test.want || !errors.Is(err, test.wantErr) {
+		check := deniedIsRefused(func(context.Context, objectids.ProjectID, objectids.UserID) (bool, error) {
+			return test.allowed, test.err
+		})
+		if allowed, err := check(context.Background(), objectids.ProjectIDFromTestNumber(1), objectids.UserIDFromTestNumber(11)); allowed != test.want || !errors.Is(err, test.wantErr) {
 			t.Errorf("%s: %v, %v", name, allowed, err)
 		}
 	}

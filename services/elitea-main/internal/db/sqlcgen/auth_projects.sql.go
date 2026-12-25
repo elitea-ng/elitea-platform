@@ -106,7 +106,7 @@ SELECT
     project.keycloak_groups,
     project.create_success,
     project.suspended,
-    project_group.id AS group_id,
+    association.group_id,
     project_group.name AS group_name
 FROM candidate_projects AS project
 JOIN member_projects AS membership ON membership.project_id = project.id
@@ -141,15 +141,15 @@ type ListCurrentUserProjectsParams struct {
 }
 
 type ListCurrentUserProjectsRow struct {
-	ID             pgtype.UUID       `db:"id" json:"id"`
-	Name           string            `db:"name" json:"name"`
-	OwnerID        pgtype.UUID       `db:"owner_id" json:"owner_id"`
-	Plugins        []string          `db:"plugins" json:"plugins"`
-	KeycloakGroups []byte            `db:"keycloak_groups" json:"keycloak_groups"`
-	CreateSuccess  bool              `db:"create_success" json:"create_success"`
-	Suspended      bool              `db:"suspended" json:"suspended"`
-	GroupID        objectids.GroupID `db:"group_id" json:"group_id"`
-	GroupName      *string           `db:"group_name" json:"group_name"`
+	ID             pgtype.UUID        `db:"id" json:"id"`
+	Name           string             `db:"name" json:"name"`
+	OwnerID        pgtype.UUID        `db:"owner_id" json:"owner_id"`
+	Plugins        []string           `db:"plugins" json:"plugins"`
+	KeycloakGroups []byte             `db:"keycloak_groups" json:"keycloak_groups"`
+	CreateSuccess  bool               `db:"create_success" json:"create_success"`
+	Suspended      bool               `db:"suspended" json:"suspended"`
+	GroupID        *objectids.GroupID `db:"group_id" json:"group_id"`
+	GroupName      *string            `db:"group_name" json:"group_name"`
 }
 
 func (q *Queries) ListCurrentUserProjects(ctx context.Context, arg ListCurrentUserProjectsParams) ([]ListCurrentUserProjectsRow, error) {

@@ -58,7 +58,7 @@ func refreshInvoke(
 	if confirmation != nil {
 		request = request.WithContext(refreshapp.WithConfirmation(request.Context(), *confirmation))
 	}
-	authtest.SignIn(request, "11")
+	authtest.SignIn(request, "00000000-0000-0000-0000-000000000011")
 	response := httptest.NewRecorder()
 	route.ServeHTTP(response, request)
 	return response, *bodies

@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	apimw "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/repos"
@@ -25,17 +26,17 @@ import (
 
 type httpActionPrincipal struct {
 	name    string
-	userID  int
+	userID  objectids.UserID
 	project int // the project the user is a member of; 0 = none
 	role    string
 }
 
 var httpActionPrincipals = []httpActionPrincipal{
-	{"admin", 17101, 1, "admin"},
-	{"editor", 17102, 1, "editor"},
-	{"viewer", 17103, 1, "viewer"},
-	{"foreign admin", 17104, 2, "admin"},
-	{"no project", 17105, 0, ""},
+	{"admin", objectids.UserIDFromTestNumber(17101), 1, "admin"},
+	{"editor", objectids.UserIDFromTestNumber(17102), 1, "editor"},
+	{"viewer", objectids.UserIDFromTestNumber(17103), 1, "viewer"},
+	{"foreign admin", objectids.UserIDFromTestNumber(17104), 2, "admin"},
+	{"no project", objectids.UserIDFromTestNumber(17105), 0, ""},
 }
 
 type httpActionResolver map[string][]net.IPAddr
@@ -56,12 +57,12 @@ func TestHTTPActionRulesAuthorizationMatrixOnACleanDatabase(t *testing.T) {
 	for _, principal := range httpActionPrincipals {
 		if _, err := pool.Exec(ctx, `
 INSERT INTO public.auth_core__user (id, email, name) VALUES ($1, $2, $2) ON CONFLICT (id) DO NOTHING`,
-			principal.userID, fmt.Sprintf("http-action-%d@test.local", principal.userID)); err != nil {
+			principal.userID, fmt.Sprintf("http-action-%s@test.local", principal.userID)); err != nil {
 			t.Fatal(err)
 		}
 		if _, err := pool.Exec(ctx, `
 INSERT INTO public.auth_core__token (id, uuid, user_id, name) VALUES ($1, $2, $1, 'matrix')`,
-			principal.userID, fmt.Sprintf("http-action-pat-%d", principal.userID)); err != nil {
+			principal.userID, principal.userID.String()); err != nil {
 			t.Fatal(err)
 		}
 		if principal.project != 0 {
@@ -132,7 +133,7 @@ SELECT $1, $2, id FROM public.auth_core__project_role WHERE project_id = $1 AND 
 	}
 
 	// The rule every read and update below names: created by the admin.
-	status, response := serve("token-17101", http.MethodPost, "/api/v2/httpactions/prompt_lib/00000000-0000-0000-0000-000000000001/rules", body(0))
+	status, response := serve("token-00000000-0000-0000-0000-000000017101", http.MethodPost, "/api/v2/httpactions/prompt_lib/00000000-0000-0000-0000-000000000001/rules", body(0))
 	if status != http.StatusCreated {
 		t.Fatalf("the admin's create answered %d: %s", status, response)
 	}
@@ -201,7 +202,7 @@ SELECT $1, $2, id FROM public.auth_core__project_role WHERE project_id = $1 AND 
 			}
 			for _, shape := range []string{"token", "session"} {
 				before := ruleCount()
-				status, response := serve(fmt.Sprintf("%s-%d", shape, principal.userID), r.method, r.path, payload())
+				status, response := serve(fmt.Sprintf("%s-%s", shape, principal.userID), r.method, r.path, payload())
 				checked++
 				if status != want {
 					t.Errorf("%s by %s (%s) answered %d, want %d: %s", r.name, principal.name, shape, status, want, response)
@@ -220,17 +221,17 @@ SELECT $1, $2, id FROM public.auth_core__project_role WHERE project_id = $1 AND 
 
 	// The foreign admin's own project: its rule names are reachable, and
 	// project 1's rule id answers exactly what a missing id answers.
-	if status, response := serve("token-17104", http.MethodGet, "/api/v2/httpactions/prompt_lib/00000000-0000-0000-0000-000000000002/rule-names", ""); status != http.StatusOK ||
+	if status, response := serve("token-00000000-0000-0000-0000-000000017104", http.MethodGet, "/api/v2/httpactions/prompt_lib/00000000-0000-0000-0000-000000000002/rule-names", ""); status != http.StatusOK ||
 		strings.Contains(response, "matrix_") {
 		t.Fatalf("the foreign admin's own rule names answered %d: %s", status, response)
 	}
 	crossProject := fmt.Sprintf("/api/v2/httpactions/prompt_lib/00000000-0000-0000-0000-000000000002/rules/%d", rule.ID)
-	statusCross, responseCross := serve("token-17104", http.MethodGet, crossProject, "")
-	statusMissing, responseMissing := serve("token-17104", http.MethodGet, "/api/v2/httpactions/prompt_lib/00000000-0000-0000-0000-000000000002/rules/999999", "")
+	statusCross, responseCross := serve("token-00000000-0000-0000-0000-000000017104", http.MethodGet, crossProject, "")
+	statusMissing, responseMissing := serve("token-00000000-0000-0000-0000-000000017104", http.MethodGet, "/api/v2/httpactions/prompt_lib/00000000-0000-0000-0000-000000000002/rules/999999", "")
 	if statusCross != http.StatusNotFound || statusCross != statusMissing || responseCross != responseMissing {
 		t.Fatalf("another project's rule id answered %d %s; a missing one %d %s", statusCross, responseCross, statusMissing, responseMissing)
 	}
-	if status, _ := serve("token-17104", http.MethodPut, crossProject, body(revision())); status != http.StatusNotFound {
+	if status, _ := serve("token-00000000-0000-0000-0000-000000017104", http.MethodPut, crossProject, body(revision())); status != http.StatusNotFound {
 		t.Fatalf("an update of another project's rule id answered %d", status)
 	}
 	t.Logf("%d authenticated route x principal x shape cases", checked)

@@ -57,7 +57,7 @@ export const SteeringMessage = zod
       .describe(
         "The server's queue position. Order the messages of an answer by it (ascending): the worker injects them in this order, and a message carried over from an older answer has a lower value than the newer turn's own messages. Not a count: values have gaps.\n",
       ),
-    author_id: zod.int().describe("The user who queued it."),
+    author_id: zod.uuid().describe("The user who queued it."),
     content: zod.string(),
     state: zod
       .string()

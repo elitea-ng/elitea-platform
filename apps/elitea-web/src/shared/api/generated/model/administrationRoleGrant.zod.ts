@@ -45,15 +45,15 @@ import * as zod from "zod";
 export const AdministrationRoleGrant = zod
   .object({
     kind: zod.enum(["role_grant"]),
-    id: zod.int(),
-    user_id: zod.int(),
+    id: zod.uuid(),
+    user_id: zod.uuid(),
     user_name: zod.string().nullable(),
     user_email: zod.string().nullable(),
     role_name: zod.string(),
     role_mode: zod.string(),
     action: zod.string().describe("`granted` or `revoked`."),
     actor_user_id: zod
-      .int()
+      .uuid()
       .nullable()
       .describe(
         "The account that made the change; null for `bootstrap` and `migration`.",

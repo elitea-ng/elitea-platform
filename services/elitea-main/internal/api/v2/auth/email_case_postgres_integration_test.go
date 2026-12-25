@@ -14,6 +14,7 @@ import (
 	"context"
 	"testing"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/stretchr/testify/require"
 )
 
@@ -23,7 +24,7 @@ func TestASAMLFirstLoginWithMixedCaseAdoptsTheSCIMProvisionedAccount(t *testing.
 	pool := newProvisioningPool(t)
 	ctx := context.Background()
 
-	var provisioned int
+	var provisioned objectids.UserID
 	require.NoError(t, pool.QueryRow(ctx,
 		`INSERT INTO auth_core__user (email, name) VALUES ('alice@contoso.com', 'Alice') RETURNING id`,
 	).Scan(&provisioned))
@@ -51,7 +52,7 @@ func TestAnOIDCFirstLoginAdoptsAMixedCaseLegacyAccount(t *testing.T) {
 	pool := newProvisioningPool(t)
 	ctx := context.Background()
 
-	var legacy int
+	var legacy objectids.UserID
 	require.NoError(t, pool.QueryRow(ctx,
 		`INSERT INTO auth_core__user (email, name) VALUES ('Bob@Corp.com', 'Bob') RETURNING id`,
 	).Scan(&legacy))

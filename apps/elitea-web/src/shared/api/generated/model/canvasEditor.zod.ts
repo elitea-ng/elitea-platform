@@ -45,7 +45,7 @@ import * as zod from "zod";
 export const CanvasEditor = zod
   .object({
     user_id: zod
-      .string()
+      .uuid()
       .describe(
         "The server-derived principal id. ADDED to the reference shape, which matched editors by display-name string comparison alone — two people with the same display name defeat that.\n",
       ),

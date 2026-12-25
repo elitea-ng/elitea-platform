@@ -47,7 +47,7 @@ ON CONFLICT (id) DO UPDATE SET email = EXCLUDED.email, name = EXCLUDED.name, sus
 `); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := pool.Exec(context.Background(), `INSERT INTO public.auth_core__project_user_role (project_id, user_id, role_id) VALUES ($1,'00000000-0000-0000-0000-000000000010','00000000-0000-0000-0000-000000000002'),($1,'00000000-0000-0000-0000-000000000011','00000000-0000-0000-0000-000000000002'),($1,'00000000-0000-0000-0000-000000000012','00000000-0000-0000-0000-000000000002'),($2,'00000000-0000-0000-0000-000000000013','00000000-0000-0000-0000-000000000003')`,
+	if _, err := pool.Exec(context.Background(), `INSERT INTO public.auth_core__project_user_role (project_id, user_id, role_id) VALUES ($1, '00000000-0000-0000-0000-000000000010', (SELECT id FROM public.auth_core__project_role WHERE project_id = $1 AND name = 'viewer')),($1, '00000000-0000-0000-0000-000000000011', (SELECT id FROM public.auth_core__project_role WHERE project_id = $1 AND name = 'viewer')),($1, '00000000-0000-0000-0000-000000000012', (SELECT id FROM public.auth_core__project_role WHERE project_id = $1 AND name = 'viewer')),($2, '00000000-0000-0000-0000-000000000013', (SELECT id FROM public.auth_core__project_role WHERE project_id = $2 AND name = 'admin'))`,
 		dbtest.DefaultProject, objectids.ProjectIDFromTestNumber(2)); err != nil {
 		t.Fatal(err)
 	}
@@ -58,7 +58,7 @@ ON CONFLICT (id) DO UPDATE SET email = EXCLUDED.email, name = EXCLUDED.name, sus
 	router.Post("/{projectID}/conversations/{conversationID}/participants", handler.AddParticipant)
 	router.Get("/{projectID}/conversations/{conversationID}/candidates", handler.ListParticipantCandidates)
 
-	created, err := repo.Create(chatActor("7"), testProject, conversations.Conversation{Name: "Candidates"})
+	created, err := repo.Create(chatActor("00000000-0000-0000-0000-000000000007"), testProject, conversations.Conversation{Name: "Candidates"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -89,7 +89,7 @@ func candidateIDs(page candidatesPage) []objectids.UserID {
 func TestParticipantCandidatesOfferProjectMembersOnly(t *testing.T) {
 	_, router, conversationID := candidatesFixture(t)
 
-	page := listCandidates(t, router, "7", conversationID, url.Values{}, http.StatusOK)
+	page := listCandidates(t, router, "00000000-0000-0000-0000-000000000007", conversationID, url.Values{}, http.StatusOK)
 	// Ordered by lower(name), the e-mail standing in for an empty name: Alice,
 	// Anna, Bob, then zed@example.com. The system account (10), the suspended
 	// member (11) and the other project's user (13) are not offered.
@@ -107,10 +107,10 @@ func TestParticipantCandidatesOfferProjectMembersOnly(t *testing.T) {
 	}
 
 	// Adding Bob flips his flag.
-	callChatAuthority(t, router, "7", http.MethodPost,
+	callChatAuthority(t, router, "00000000-0000-0000-0000-000000000007", http.MethodPost,
 		fmt.Sprintf("/00000000-0000-0000-0000-000000000001/conversations/%s/participants", conversationID),
 		`{"entity_name":"user","entity_meta":{"id":"00000000-0000-0000-0000-000000000008","user_name":"Bob Jones"}}`, http.StatusOK)
-	page = listCandidates(t, router, "7", conversationID, url.Values{"q": {"bob"}}, http.StatusOK)
+	page = listCandidates(t, router, "00000000-0000-0000-0000-000000000007", conversationID, url.Values{"q": {"bob"}}, http.StatusOK)
 	if len(page.Rows) != 1 || page.Rows[0].UserID != objectids.UserIDFromTestNumber(8) || !page.Rows[0].AlreadyParticipant {
 		t.Fatalf("after adding Bob, q=bob answered %+v", page.Rows)
 	}
@@ -127,7 +127,7 @@ func TestParticipantCandidatesFilterByNameOrEmail(t *testing.T) {
 		"_":           "[]",
 	}
 	for q, want := range cases {
-		page := listCandidates(t, router, "7", conversationID, url.Values{"q": {q}}, http.StatusOK)
+		page := listCandidates(t, router, "00000000-0000-0000-0000-000000000007", conversationID, url.Values{"q": {q}}, http.StatusOK)
 		if got := fmt.Sprint(candidateIDs(page)); got != want {
 			t.Errorf("q=%q answered %s, want %s", q, got, want)
 		}
@@ -147,7 +147,7 @@ func TestParticipantCandidatesPageStably(t *testing.T) {
 		if cursor != "" {
 			query.Set("cursor", cursor)
 		}
-		page := listCandidates(t, router, "7", conversationID, query, http.StatusOK)
+		page := listCandidates(t, router, "00000000-0000-0000-0000-000000000007", conversationID, query, http.StatusOK)
 		seen = append(seen, candidateIDs(page)...)
 		if !page.HasMore {
 			if page.NextCursor != nil {
@@ -174,13 +174,13 @@ func TestParticipantCandidatesRefuseBadInputAndOutsiders(t *testing.T) {
 		{"limit": {"101"}},
 		{"cursor": {"not-a-cursor"}},
 	} {
-		listCandidates(t, router, "7", conversationID, query, http.StatusBadRequest)
+		listCandidates(t, router, "00000000-0000-0000-0000-000000000007", conversationID, query, http.StatusBadRequest)
 	}
 	// The conversation is private to its author: another project member
 	// cannot see it, so it does not exist for them.
-	listCandidates(t, router, "8", conversationID, url.Values{}, http.StatusNotFound)
+	listCandidates(t, router, "00000000-0000-0000-0000-000000000008", conversationID, url.Values{}, http.StatusNotFound)
 	// A user who is not a member of the project at all.
-	recorder := callChatAuthorityAnyStatus(t, router, "13", http.MethodGet,
+	recorder := callChatAuthorityAnyStatus(t, router, "00000000-0000-0000-0000-000000000013", http.MethodGet,
 		fmt.Sprintf("/00000000-0000-0000-0000-000000000001/conversations/%s/candidates", conversationID))
 	if recorder != http.StatusForbidden && recorder != http.StatusNotFound {
 		t.Fatalf("a non-member answered %d, want 403 or 404", recorder)

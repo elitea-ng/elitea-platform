@@ -142,7 +142,7 @@ func TestCurrentConfigurationMutationRouteBindsExactPathsPermissionsAndDependenc
 func TestCurrentConfigurationCreateUsesAuthenticatedAuthorAndReturnsSealedDTO(t *testing.T) {
 	createdAt := time.Date(2026, time.July, 22, 12, 0, 0, 0, time.UTC)
 	label := "Team GitHub"
-	authorID := int32(42)
+	authorID := objectids.UserIDFromTestNumber(42)
 	mutator := &currentConfigurationMutatorStub{
 		create: func(_ context.Context, request configurationapp.CurrentConfigurationCreateRequest) (configurationapp.CurrentConfiguration, error) {
 			if request.ProjectID != objectids.ProjectIDFromTestNumber(7) || request.AuthorID != authorID || request.EliteaTitle != "team_github" ||
@@ -164,10 +164,10 @@ func TestCurrentConfigurationCreateUsesAuthenticatedAuthorAndReturnsSealedDTO(t 
 	permissionCalls := 0
 	permissions := permissionResolverFunc(func(_ context.Context, user auth.User, mode, projectID string) (auth.PermissionResolution, error) {
 		permissionCalls++
-		if user.UserID != "11" || mode != auth.PermissionModeDefault || projectID != "00000000-0000-0000-0000-000000000007" {
+		if user.UserID != "00000000-0000-0000-0000-000000000011" || mode != auth.PermissionModeDefault || projectID != "00000000-0000-0000-0000-000000000007" {
 			t.Fatalf("permission input user=%+v mode=%q project=%q", user, mode, projectID)
 		}
-		return auth.PermissionResolution{UserID: int64(authorID), Permissions: []string{handler.CurrentConfigurationCreatePermission}}, nil
+		return auth.PermissionResolution{UserID: authorID, Permissions: []string{handler.CurrentConfigurationCreatePermission}}, nil
 	})
 	route := newCurrentConfigurationMutationRoute(t, mutator, permissions)
 	request := currentMutationRequest(
@@ -184,7 +184,7 @@ func TestCurrentConfigurationCreateUsesAuthenticatedAuthorAndReturnsSealedDTO(t 
 	for _, fragment := range []string{
 		`"id":9`, `"project_id":"00000000-0000-0000-0000-000000000007"`, `"elitea_title":"team_github"`, `"label":"Team GitHub"`,
 		`"type":"github"`, `"section":"credentials"`, `"password":"{{secret.configuration.9.password}}"`,
-		`"status_ok":true`, `"source":"user"`, `"author_id":42`, `"is_pinned":false`,
+		`"status_ok":true`, `"source":"user"`, `"author_id":"00000000-0000-0000-0000-000000000042"`, `"is_pinned":false`,
 	} {
 		if !strings.Contains(response.Body.String(), fragment) {
 			t.Fatalf("response %s does not contain %s", response.Body.String(), fragment)
@@ -220,7 +220,7 @@ func TestCurrentConfigurationCreatePreservesCurrentNullableLabel(t *testing.T) {
 			}
 			route := newCurrentConfigurationMutationRoute(t, mutator, allowCurrentMutationPermission(
 				handler.CurrentConfigurationCreatePermission,
-				42,
+				objectids.UserIDFromTestNumber(42),
 			))
 			response := httptest.NewRecorder()
 			route.ServeHTTP(response, currentMutationRequest(
@@ -238,7 +238,7 @@ func TestCurrentConfigurationCreatePreservesCurrentNullableLabel(t *testing.T) {
 func TestCurrentConfigurationUpdatePreservesPublicFieldPresence(t *testing.T) {
 	mutator := &currentConfigurationMutatorStub{
 		update: func(_ context.Context, request configurationapp.CurrentConfigurationUpdateRequest) (configurationapp.CurrentConfiguration, error) {
-			if request.ProjectID != objectids.ProjectIDFromTestNumber(7) || request.ConfigurationID != 9 || request.AuthorID != 42 {
+			if request.ProjectID != objectids.ProjectIDFromTestNumber(7) || request.ConfigurationID != 9 || request.AuthorID != objectids.UserIDFromTestNumber(42) {
 				t.Fatalf("unexpected trusted identities: %+v", request)
 			}
 			if request.EliteaTitle != nil || !request.LabelSet || request.Label != nil ||
@@ -256,7 +256,7 @@ func TestCurrentConfigurationUpdatePreservesPublicFieldPresence(t *testing.T) {
 	}
 	route := newCurrentConfigurationMutationRoute(t, mutator, allowCurrentMutationPermission(
 		handler.CurrentConfigurationUpdatePermission,
-		42,
+		objectids.UserIDFromTestNumber(42),
 	))
 	response := httptest.NewRecorder()
 	route.ServeHTTP(response, currentMutationRequest(
@@ -277,7 +277,7 @@ func TestCurrentConfigurationUpdatePreservesPublicFieldPresence(t *testing.T) {
 func TestCurrentConfigurationDeleteReturnsExactNoContentContract(t *testing.T) {
 	mutator := &currentConfigurationMutatorStub{
 		delete: func(_ context.Context, request configurationapp.CurrentConfigurationDeleteRequest) error {
-			if request.ProjectID != objectids.ProjectIDFromTestNumber(7) || request.ConfigurationID != 9 || request.AuthorID != 42 {
+			if request.ProjectID != objectids.ProjectIDFromTestNumber(7) || request.ConfigurationID != 9 || request.AuthorID != objectids.UserIDFromTestNumber(42) {
 				t.Fatalf("unexpected delete request: %+v", request)
 			}
 			return nil
@@ -285,7 +285,7 @@ func TestCurrentConfigurationDeleteReturnsExactNoContentContract(t *testing.T) {
 	}
 	route := newCurrentConfigurationMutationRoute(t, mutator, allowCurrentMutationPermission(
 		handler.CurrentConfigurationDeletePermission,
-		42,
+		objectids.UserIDFromTestNumber(42),
 	))
 	response := httptest.NewRecorder()
 	route.ServeHTTP(response, currentMutationRequest(
@@ -305,7 +305,7 @@ func TestCurrentConfigurationMutationRejectsUntrustedTopLevelFields(t *testing.T
 	route := newCurrentConfigurationMutationRoute(t, mutator, permissionResolverFunc(
 		func(context.Context, auth.User, string, string) (auth.PermissionResolution, error) {
 			return auth.PermissionResolution{
-				UserID: 42,
+				UserID: objectids.UserIDFromTestNumber(42),
 				Permissions: []string{
 					handler.CurrentConfigurationCreatePermission,
 					handler.CurrentConfigurationUpdatePermission,
@@ -354,7 +354,7 @@ func TestCurrentConfigurationCreateStrictlyRejectsAmbiguousOrInvalidJSON(t *test
 	mutator := &currentConfigurationMutatorStub{}
 	route := newCurrentConfigurationMutationRoute(t, mutator, allowCurrentMutationPermission(
 		handler.CurrentConfigurationCreatePermission,
-		42,
+		objectids.UserIDFromTestNumber(42),
 	))
 	valid := `{"elitea_title":"team_github","label":"Team GitHub","type":"github","data":{}}`
 	oversized := `{"elitea_title":"team_github","label":"Team GitHub","type":"github","data":{"padding":"` +
@@ -400,7 +400,7 @@ func TestCurrentConfigurationMutationAuthenticatesAndAuthorizesBeforeReadingBody
 	mutator := &currentConfigurationMutatorStub{}
 	deniedRoute := newCurrentConfigurationMutationRoute(t, mutator, permissionResolverFunc(
 		func(context.Context, auth.User, string, string) (auth.PermissionResolution, error) {
-			return auth.PermissionResolution{UserID: 42}, nil
+			return auth.PermissionResolution{UserID: objectids.UserIDFromTestNumber(42)}, nil
 		},
 	))
 
@@ -420,7 +420,7 @@ func TestCurrentConfigurationMutationAuthenticatesAndAuthorizesBeforeReadingBody
 			request.Header.Set("Content-Type", "application/json")
 			request.RemoteAddr = "10.0.0.8:43120"
 			if test.authorized {
-				authtest.SignIn(request, "11")
+				authtest.SignIn(request, "00000000-0000-0000-0000-000000000011")
 			}
 			response := httptest.NewRecorder()
 			deniedRoute.ServeHTTP(response, request)
@@ -462,7 +462,7 @@ func TestCurrentConfigurationMutationMapsSafeServiceErrors(t *testing.T) {
 			}
 			route := newCurrentConfigurationMutationRoute(t, mutator, allowCurrentMutationPermission(
 				handler.CurrentConfigurationUpdatePermission,
-				42,
+				objectids.UserIDFromTestNumber(42),
 			))
 			response := httptest.NewRecorder()
 			route.ServeHTTP(response, currentMutationRequest(
@@ -485,7 +485,7 @@ func newCurrentConfigurationMutationRoute(
 ) *handler.CurrentConfigurationMutationRoute {
 	t.Helper()
 	principal := currentReadPrincipalValidatorFunc(func(_ context.Context, user auth.User) (auth.User, error) {
-		if user.ID != "11" || user.UserID != "11" || user.AuthType != "session" {
+		if user.ID != "00000000-0000-0000-0000-000000000011" || user.UserID != "00000000-0000-0000-0000-000000000011" || user.AuthType != "session" {
 			t.Fatalf("unexpected forwarded principal: %+v", user)
 		}
 		return user, nil
@@ -503,7 +503,7 @@ func newCurrentConfigurationMutationRoute(
 	return route
 }
 
-func allowCurrentMutationPermission(permission string, userID int64) auth.PermissionResolver {
+func allowCurrentMutationPermission(permission string, userID objectids.UserID) auth.PermissionResolver {
 	return permissionResolverFunc(func(_ context.Context, _ auth.User, mode, projectID string) (auth.PermissionResolution, error) {
 		if mode != auth.PermissionModeDefault || projectID != "00000000-0000-0000-0000-000000000007" {
 			return auth.PermissionResolution{}, errors.New("unexpected permission scope")
@@ -514,7 +514,7 @@ func allowCurrentMutationPermission(permission string, userID int64) auth.Permis
 
 func currentMutationRequest(method, path, body string) *http.Request {
 	request := httptest.NewRequest(method, path, strings.NewReader(body))
-	authtest.SignIn(request, "11")
+	authtest.SignIn(request, "00000000-0000-0000-0000-000000000011")
 	request.Header.Set("Content-Type", "application/json")
 	request.RemoteAddr = "10.0.0.8:43120"
 	return request
