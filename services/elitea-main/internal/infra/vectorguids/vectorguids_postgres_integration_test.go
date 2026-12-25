@@ -722,16 +722,18 @@ func TestTheCleanUpKeepsTheOldPointsOfASourceWithNoCopy(t *testing.T) {
 	w := newWorld(t)
 	w.seed(2)
 	w.mapTable(t)
-	// Nothing was moved: the old points are the only ones, and must stay.
+	// Nothing was moved: the old points are the only ones, and must stay. Only the
+	// memory of agents goes, because it is embedded again from its text.
 	err := NewCleaner(w.pool, w.store, nil).RemoveNumberKeys(context.Background())
 	require.ErrorIs(t, err, ErrKept)
 	old := 0
 	for _, p := range w.store.snapshot() {
+		require.NotEqual(t, sourceAgent, p.source)
 		if p.number != "" && p.source != sourceIndex {
 			old++
 		}
 	}
-	require.Equal(t, 14, old)
+	require.Equal(t, 10, old)
 }
 
 func TestTheCleanUpDeletesNothingWithoutTheMap(t *testing.T) {

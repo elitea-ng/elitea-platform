@@ -50,7 +50,6 @@ func TestCurrentFeedbackCreateHTTPPostgresParityAndNegativeSecurity(t *testing.T
 		referrer   string
 		userAgent  string
 		wantStatus int
-		wantBody   string
 	}{
 		{
 			name:     "canonical default alias and PAT owner authority",
@@ -64,7 +63,6 @@ func TestCurrentFeedbackCreateHTTPPostgresParityAndNegativeSecurity(t *testing.T
 			referrer:   "https://elitea.example/app/chat",
 			userAgent:  "EliteaUI/current",
 			wantStatus: http.StatusCreated,
-			wantBody:   "{\"id\":1}\n",
 		},
 		{
 			name:       "implicit default alias and editor role",
@@ -74,7 +72,6 @@ func TestCurrentFeedbackCreateHTTPPostgresParityAndNegativeSecurity(t *testing.T
 			userID:     "00000000-0000-0000-0000-000000000042",
 			body:       `{"description":"editor feedback","rating":4,"referrer":"https://attacker.invalid/body"}`,
 			wantStatus: http.StatusCreated,
-			wantBody:   "{\"id\":2}\n",
 		},
 		{
 			name:       "viewer role and baseline empty description",
@@ -84,7 +81,6 @@ func TestCurrentFeedbackCreateHTTPPostgresParityAndNegativeSecurity(t *testing.T
 			userID:     "00000000-0000-0000-0000-000000000043",
 			body:       `{"description":"","rating":0}`,
 			wantStatus: http.StatusCreated,
-			wantBody:   "{\"id\":3}\n",
 		},
 	} {
 		t.Run(test.name, func(t *testing.T) {
@@ -99,7 +95,7 @@ func TestCurrentFeedbackCreateHTTPPostgresParityAndNegativeSecurity(t *testing.T
 				test.referrer,
 				test.userAgent,
 			))
-			if response.Code != test.wantStatus || response.Body.String() != test.wantBody ||
+			if response.Code != test.wantStatus || !createdFeedbackBody(response.Body.String()) ||
 				response.Header().Get("Content-Type") != "application/json" {
 				t.Fatalf(
 					"status=%d content_type=%q body=%q",
@@ -302,7 +298,7 @@ func assertCurrentFeedbackRows(t *testing.T, pool *pgxpool.Pool) {
 	rows, err := pool.Query(context.Background(), `
 SELECT user_id, referrer, description, rating, user_agent, project_id
 FROM centry.social_feedbacks
-ORDER BY id`)
+ORDER BY seq`)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -435,4 +431,16 @@ ALTER TABLE centry.social_feedbacks
     ADD CONSTRAINT social_feedbacks_test_reject CHECK (description <> 'reject-current-feedback')`); err != nil {
 		t.Fatalf("prepare current Social feedback database: %v", err)
 	}
+}
+
+// createdFeedbackBody reports an answer that holds the GUID of the new row and
+// nothing else.
+func createdFeedbackBody(body string) bool {
+	id, ok := strings.CutPrefix(body, `{"id":"`)
+	if !ok {
+		return false
+	}
+	id, ok = strings.CutSuffix(id, "\"}\n")
+	_, valid := objectids.Param[objectids.ObjectID](id)
+	return ok && valid
 }

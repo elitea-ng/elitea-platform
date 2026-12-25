@@ -145,7 +145,7 @@ func TestTagList_RepoError(t *testing.T) {
 func TestTagCreate_StoresTheTagAndAnswersTheStoredRow(t *testing.T) {
 	repo := &mockRepo{}
 
-	payload, _ := json.Marshal(handler.Tag{Name: "new-tag", Data: map[string]any{"color": "blue"}})
+	payload := []byte(`{"name":"new-tag","data":{"color":"blue"}}`)
 
 	testRouter := chi.NewRouter()
 	h := handler.NewHandler(repo)
@@ -173,7 +173,7 @@ func TestTagCreate_StoresTheTagAndAnswersTheStoredRow(t *testing.T) {
 		t.Fatalf("failed to decode response: %v", err)
 	}
 	if tag.ID != objectids.ObjectIDFromTestNumber(77) {
-		t.Errorf("response id = %d, want the id the store chose (77) — an id of 0 addresses nothing", tag.ID)
+		t.Errorf("response id = %s, want the id the store chose (77)", tag.ID)
 	}
 	if tag.Name != "new-tag" {
 		t.Errorf("expected name 'new-tag', got %q", tag.Name)

@@ -236,14 +236,14 @@ func TestNilGuardRefusesWrites(t *testing.T) {
 	}
 	body := validBody()
 	body["revision"] = 1
-	if response := serve(t, h, http.MethodPut, rulesPath+"/4", body); response.Code != http.StatusBadRequest || len(repo.updated) != 0 {
+	if response := serve(t, h, http.MethodPut, rulesPath+"/00000000-0000-0000-0000-000000000004", body); response.Code != http.StatusBadRequest || len(repo.updated) != 0 {
 		t.Fatalf("nil guard update = %d", response.Code)
 	}
 }
 
 func TestNilRepositoryAnswersUnavailable(t *testing.T) {
 	h := NewHandler(nil, testGuard(t, ""), grantAll{})
-	for _, path := range []string{rulesPath, rulesPath + "/4", "/httpactions/prompt_lib/00000000-0000-0000-0000-000000000003/rule-names"} {
+	for _, path := range []string{rulesPath, rulesPath + "/00000000-0000-0000-0000-000000000004", "/httpactions/prompt_lib/00000000-0000-0000-0000-000000000003/rule-names"} {
 		if response := serve(t, h, http.MethodGet, path, nil); response.Code != http.StatusServiceUnavailable {
 			t.Fatalf("GET %s without a repository = %d", path, response.Code)
 		}
@@ -253,13 +253,13 @@ func TestNilRepositoryAnswersUnavailable(t *testing.T) {
 func TestUpdateNeedsRevisionAndPassesIt(t *testing.T) {
 	repo := &fakeRepo{}
 	h := NewHandler(repo, testGuard(t, ""), grantAll{})
-	if response := serve(t, h, http.MethodPut, rulesPath+"/4", validBody()); response.Code != http.StatusBadRequest ||
+	if response := serve(t, h, http.MethodPut, rulesPath+"/00000000-0000-0000-0000-000000000004", validBody()); response.Code != http.StatusBadRequest ||
 		!strings.Contains(response.Body.String(), "revision") {
 		t.Fatalf("update without revision = %d %s", response.Code, response.Body.String())
 	}
 	body := validBody()
 	body["revision"] = 3
-	response := serve(t, h, http.MethodPut, rulesPath+"/4", body)
+	response := serve(t, h, http.MethodPut, rulesPath+"/00000000-0000-0000-0000-000000000004", body)
 	if response.Code != http.StatusOK || repo.expected != 3 || repo.actor != objectids.UserIDFromTestNumber(5) {
 		t.Fatalf("update = %d (expected %d, actor %s)", response.Code, repo.expected, repo.actor)
 	}
@@ -289,7 +289,7 @@ func TestRepositoryErrorsMapToStatuses(t *testing.T) {
 		body := validBody()
 		body["revision"] = 1
 		for _, request := range []struct{ method, path string }{
-			{http.MethodPost, rulesPath}, {http.MethodPut, rulesPath + "/4"}, {http.MethodGet, rulesPath + "/4"},
+			{http.MethodPost, rulesPath}, {http.MethodPut, rulesPath + "/00000000-0000-0000-0000-000000000004"}, {http.MethodGet, rulesPath + "/00000000-0000-0000-0000-000000000004"},
 		} {
 			if request.method == http.MethodGet && test.status == http.StatusConflict {
 				continue

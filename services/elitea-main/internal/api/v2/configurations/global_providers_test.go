@@ -87,26 +87,25 @@ func scanFakeTimestamp(index int, column string, target any, value *time.Time) e
 }
 
 func (f *fakeProviderRows) Scan(targets ...any) error {
-	if len(targets) != 10 {
+	if len(targets) != 9 {
 		return errors.New("column count mismatch")
 	}
 	*(targets[0].(*objectids.ConfigurationID)) = objectids.ConfigurationIDFromTestNumber(1)
-	*(targets[1].(*string)) = "00000000-0000-0000-0000-000000000001"
-	*(targets[2].(*string)) = "label"
-	*(targets[3].(*string)) = "platform-openai"
-	*(targets[4].(*string)) = "open_ai"
-	*(targets[5].(*[]byte)) = f.data
-	*(targets[6].(*bool)) = true
-	*(targets[7].(*string)) = ""
+	*(targets[1].(*string)) = "label"
+	*(targets[2].(*string)) = "platform-openai"
+	*(targets[3].(*string)) = "open_ai"
+	*(targets[4].(*[]byte)) = f.data
+	*(targets[5].(*bool)) = true
+	*(targets[6].(*string)) = ""
 	created := fakeRowTimestamp
-	if err := scanFakeTimestamp(8, "created_at", targets[8], &created); err != nil {
+	if err := scanFakeTimestamp(7, "created_at", targets[7], &created); err != nil {
 		return err
 	}
 	updated := &created
 	if f.neverUpdated {
 		updated = nil
 	}
-	return scanFakeTimestamp(9, "updated_at", targets[9], updated)
+	return scanFakeTimestamp(8, "updated_at", targets[8], updated)
 }
 
 // TestASurfaceWithNoPublicProjectRefusesRatherThanGuessing.
@@ -510,8 +509,8 @@ func TestTheMountedSurfaceAnswersThePathsTheClientCalls(t *testing.T) {
 		// 404 here would be the Test-connection button on the platform
 		// credential screen failing on a deployment where everything else is
 		// correct.
-		{http.MethodPost, "/gateway/providers/4/check"},
-		{http.MethodPost, "/gateway/providers/4/revalidate"},
+		{http.MethodPost, "/gateway/providers/00000000-0000-0000-0000-000000000004/check"},
+		{http.MethodPost, "/gateway/providers/00000000-0000-0000-0000-000000000004/revalidate"},
 	} {
 		recorder := httptest.NewRecorder()
 		root.ServeHTTP(recorder, httptest.NewRequest(probe.method, probe.path, nil))
@@ -692,8 +691,8 @@ func gatedProviderRouter(t *testing.T, handler *Handler, resolver auth.Permissio
 // request reached the handler.
 func TestTheStoredProviderRoutesTakeTheManageGate(t *testing.T) {
 	for _, target := range []string{
-		"/gateway/providers/4/check",
-		"/gateway/providers/4/revalidate",
+		"/gateway/providers/00000000-0000-0000-0000-000000000004/check",
+		"/gateway/providers/00000000-0000-0000-0000-000000000004/revalidate",
 	} {
 		for name, test := range map[string]struct {
 			granted []string
@@ -735,8 +734,8 @@ func TestTheStoredProviderRoutesRefuseWithNoPublicProject(t *testing.T) {
 	})
 
 	for _, target := range []string{
-		"/gateway/providers/4/check",
-		"/gateway/providers/4/revalidate",
+		"/gateway/providers/00000000-0000-0000-0000-000000000004/check",
+		"/gateway/providers/00000000-0000-0000-0000-000000000004/revalidate",
 	} {
 		recorder := httptest.NewRecorder()
 		router.ServeHTTP(recorder, httptest.NewRequest(http.MethodPost, target, nil))
@@ -778,8 +777,8 @@ func TestAFailedSectionReadIsNotReportedAsADeletedCredential(t *testing.T) {
 		want   int
 		field  string
 	}{
-		{"/gateway/providers/4/check", http.StatusBadRequest, "success"},
-		{"/gateway/providers/4/revalidate", http.StatusInternalServerError, "error"},
+		{"/gateway/providers/00000000-0000-0000-0000-000000000004/check", http.StatusBadRequest, "success"},
+		{"/gateway/providers/00000000-0000-0000-0000-000000000004/revalidate", http.StatusInternalServerError, "error"},
 	} {
 		recorder := httptest.NewRecorder()
 		router.ServeHTTP(recorder, httptest.NewRequest(http.MethodPost, test.target, nil))

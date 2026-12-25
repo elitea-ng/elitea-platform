@@ -301,7 +301,7 @@ func TestGlobalProviderListingReportsAuthMode(t *testing.T) {
 	scan := func(data string) GlobalProvider {
 		t.Helper()
 		item, err := scanGlobalProvider(func(dest ...any) error {
-			*dest[5].(*[]byte) = []byte(data)
+			*dest[4].(*[]byte) = []byte(data)
 			return nil
 		})
 		if err != nil {
@@ -366,7 +366,7 @@ func TestFederatedFieldsAreListedAndFollowTheMode(t *testing.T) {
 	item, err := scanGlobalProvider(func(dest ...any) error {
 		*(dest[0].(*objectids.ConfigurationID)) = objectids.ConfigurationIDFromTestNumber(1)
 		*dest[4].(*string) = "amazon_bedrock"
-		*dest[5].(*[]byte) = data
+		*dest[4].(*[]byte) = data
 		return nil
 	})
 	if err != nil {

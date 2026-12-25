@@ -363,26 +363,25 @@ func modelRowScan(data string) func(...any) error {
 // destination type is what is being pinned.
 func modelRowScanUpdated(data string, updated bool) func(...any) error {
 	return func(targets ...any) error {
-		if len(targets) != 10 {
+		if len(targets) != 9 {
 			return errors.New("column count mismatch")
 		}
 		*(targets[0].(*objectids.ConfigurationID)) = objectids.ConfigurationIDFromTestNumber(1)
-		*(targets[1].(*string)) = "00000000-0000-0000-0000-000000000001"
-		*(targets[2].(*string)) = "gpt-4o"
-		*(targets[3].(*string)) = "llm_model"
-		*(targets[4].(*string)) = "llm"
-		*(targets[5].(*[]byte)) = []byte(data)
-		*(targets[6].(*bool)) = true
-		*(targets[7].(*string)) = ""
+		*(targets[1].(*string)) = "gpt-4o"
+		*(targets[2].(*string)) = "llm_model"
+		*(targets[3].(*string)) = "llm"
+		*(targets[4].(*[]byte)) = []byte(data)
+		*(targets[5].(*bool)) = true
+		*(targets[6].(*string)) = ""
 		created := fakeRowTimestamp
-		if err := scanFakeTimestamp(8, "created_at", targets[8], &created); err != nil {
+		if err := scanFakeTimestamp(7, "created_at", targets[7], &created); err != nil {
 			return err
 		}
 		var updatedAt *time.Time
 		if updated {
 			updatedAt = &created
 		}
-		return scanFakeTimestamp(9, "updated_at", targets[9], updatedAt)
+		return scanFakeTimestamp(8, "updated_at", targets[8], updatedAt)
 	}
 }
 

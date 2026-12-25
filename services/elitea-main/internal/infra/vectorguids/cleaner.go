@@ -176,6 +176,11 @@ func (c *Cleaner) listGroups(ctx context.Context, number string) ([]*vectorv1.Ol
 // drop deletes the old points of one group. guid is empty for a project that is
 // not in the map.
 func (c *Cleaner) drop(ctx context.Context, number, guid string, group *vectorv1.OldKeyGroup) error {
+	// The memory of an agent has no copy to wait for: its text is in the
+	// database, and the server embeds every active entry again under its GUID.
+	if group.GetSource() == vectorv1.Source_SOURCE_AGENT_MEMORY {
+		guid = ""
+	}
 	callCtx, cancel := context.WithTimeout(ctx, callTimeout)
 	defer cancel()
 	_, err := c.vectors.DropOldKeys(callCtx, &vectorv1.DropOldKeysRequest{ProjectNumber: number, Group: group, ProjectGuid: guid})

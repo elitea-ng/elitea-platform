@@ -170,7 +170,7 @@ func TestCreateValidationAndEgressBoundaries(t *testing.T) {
 		{name: "read rule with marker_table refused", mutate: func(b map[string]any) { b["marker_table"] = "elitea_effects" }, want: http.StatusBadRequest, field: "marker_table"},
 		{name: "write rule injection marker refused", mutate: func(b map[string]any) { b["mode"] = "write"; b["marker_table"] = "t; DROP TABLE x" }, want: http.StatusBadRequest, field: "marker_table"},
 		{name: "unsupported dialect", mutate: func(b map[string]any) { b["dialect"] = "sqlite" }, want: http.StatusBadRequest, field: "dialect"},
-		{name: "zero configuration_id refused", mutate: func(b map[string]any) { b["configuration_id"] = 0 }, want: http.StatusBadRequest, field: "configuration_id"},
+		{name: "zero configuration_id refused", mutate: func(b map[string]any) { b["configuration_id"] = 0 }, want: http.StatusBadRequest},
 		{name: "empty configuration_id refused", mutate: func(b map[string]any) { b["configuration_id"] = objectids.ConfigurationID{} }, want: http.StatusBadRequest},
 		{name: "old number as configuration_id refused", mutate: func(b map[string]any) { b["configuration_id"] = 7 }, want: http.StatusBadRequest},
 		{name: "missing configuration_id", mutate: func(b map[string]any) { delete(b, "configuration_id") }, want: http.StatusBadRequest, field: "configuration_id"},
@@ -280,20 +280,20 @@ func TestNilGuardNilRepoAndUpdateRevision(t *testing.T) {
 		t.Fatalf("nil guard create = %d", response.Code)
 	}
 	hNilRepo := NewHandler(nil, testGuard(t, ""), grantAll{})
-	for _, path := range []string{rulesPath, rulesPath + "/4", "/dbactions/prompt_lib/00000000-0000-0000-0000-000000000003/rule-names"} {
+	for _, path := range []string{rulesPath, rulesPath + "/00000000-0000-0000-0000-000000000004", "/dbactions/prompt_lib/00000000-0000-0000-0000-000000000003/rule-names"} {
 		if response := serve(t, hNilRepo, http.MethodGet, path, nil); response.Code != http.StatusServiceUnavailable {
 			t.Fatalf("GET %s without repo = %d", path, response.Code)
 		}
 	}
 
 	h := NewHandler(repo, testGuard(t, ""), grantAll{})
-	if response := serve(t, h, http.MethodPut, rulesPath+"/4", validBody()); response.Code != http.StatusBadRequest ||
+	if response := serve(t, h, http.MethodPut, rulesPath+"/00000000-0000-0000-0000-000000000004", validBody()); response.Code != http.StatusBadRequest ||
 		!strings.Contains(response.Body.String(), "revision") {
 		t.Fatalf("update without revision = %d %s", response.Code, response.Body.String())
 	}
 	body := validBody()
 	body["revision"] = 3
-	response := serve(t, h, http.MethodPut, rulesPath+"/4", body)
+	response := serve(t, h, http.MethodPut, rulesPath+"/00000000-0000-0000-0000-000000000004", body)
 	if response.Code != http.StatusOK || repo.expected != 3 || repo.actor != objectids.UserIDFromTestNumber(5) ||
 		repo.expectedTarget != (repos.DBActionConfigurationTarget{Host: "warehouse.example.com", Port: 5432}) {
 		t.Fatalf("update = %d (expected %d, actor %s, target %+v)", response.Code, repo.expected, repo.actor, repo.expectedTarget)
@@ -318,8 +318,8 @@ func TestRepositoryErrorsMapToStatuses(t *testing.T) {
 		body["revision"] = 1
 		for _, req := range []struct{ method, path string }{
 			{http.MethodPost, rulesPath},
-			{http.MethodPut, rulesPath + "/4"},
-			{http.MethodGet, rulesPath + "/4"},
+			{http.MethodPut, rulesPath + "/00000000-0000-0000-0000-000000000004"},
+			{http.MethodGet, rulesPath + "/00000000-0000-0000-0000-000000000004"},
 		} {
 			if req.method == http.MethodGet && tc.status == http.StatusConflict {
 				continue

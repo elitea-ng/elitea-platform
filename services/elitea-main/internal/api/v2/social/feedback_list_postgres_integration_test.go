@@ -110,7 +110,7 @@ func feedbackDo(router http.Handler, method, actor, target, body string) *httpte
 type feedbackListBody struct {
 	Total int64 `json:"total"`
 	Rows  []struct {
-		ID          int64                `json:"id"`
+		ID          objectids.ObjectID   `json:"id"`
 		UserID      objectids.UserID     `json:"user_id"`
 		ProjectID   *objectids.ProjectID `json:"project_id"`
 		Referrer    *string              `json:"referrer"`
@@ -174,9 +174,11 @@ func TestFeedbackWriteThenListRoundTrip(t *testing.T) {
 	create.Header.Set("User-Agent", "EliteaUI/test")
 	recorder := httptest.NewRecorder()
 	router.ServeHTTP(recorder, create)
-	if recorder.Code != http.StatusCreated || recorder.Body.String() != "{\"id\":1}\n" {
+	if recorder.Code != http.StatusCreated || !createdFeedbackBody(recorder.Body.String()) {
 		t.Fatalf("create: status %d body %q", recorder.Code, recorder.Body)
 	}
+
+	created := recorder.Body.String()
 
 	// The alias path writes too.
 	if r := feedbackDo(router, http.MethodPost, "00000000-0000-0000-0000-000000000043", "/api/v2/social/feedbacks/00000000-0000-0000-0000-000000000007",
@@ -190,7 +192,7 @@ func TestFeedbackWriteThenListRoundTrip(t *testing.T) {
 			t.Fatalf("%s: %+v", target, body)
 		}
 		row := body.Rows[0]
-		if row.ID != 1 || row.UserID != objectids.UserIDFromTestNumber(42) || row.ProjectID == nil || *row.ProjectID != socialProject(7) ||
+		if `{"id":"`+row.ID.String()+"\"}\n" != created || row.UserID != objectids.UserIDFromTestNumber(42) || row.ProjectID == nil || *row.ProjectID != socialProject(7) ||
 			row.Description != "round trip" || row.Rating != 4 ||
 			row.Referrer == nil || *row.Referrer != "https://elitea.example/app" ||
 			row.UserAgent == nil || *row.UserAgent != "EliteaUI/test" {
