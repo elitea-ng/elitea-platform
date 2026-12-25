@@ -63,7 +63,8 @@ func identityColumns() ([]identityColumn, error) {
 // migration files and so cannot use the converted template. Every shared
 // column that migrations/id_columns.json moves, and that names a user, role,
 // project role, scope, group, token, SCIM client or SCIM group binding, and is
-// still a number column, becomes uuid (uuid[]). It is the same rule as the
+// still a number column, becomes uuid (uuid[]); an id gets the default of the
+// switch, a random GUID. It is the same rule as the
 // scheduler's RetypeIDColumns, limited to these tables, and it reads the same
 // list. Keys and checks on a moving column are dropped first and its default
 // goes; so does a trigger that names the column (the guard of deleted accounts of
@@ -141,6 +142,10 @@ func retypeIdentityColumn(ctx context.Context, pool *pgxpool.Pool, table string,
 		"ALTER TABLE "+table+" ALTER COLUMN "+column+" DROP IDENTITY IF EXISTS",
 		"ALTER TABLE "+table+" ALTER COLUMN "+column+" DROP DEFAULT",
 		"ALTER TABLE "+table+" ALTER COLUMN "+column+" TYPE "+target+" USING "+using)
+	if c.Column == "id" {
+		// A new row names itself, as after the switch.
+		statements = append(statements, "ALTER TABLE "+table+" ALTER COLUMN "+column+" SET DEFAULT gen_random_uuid()")
+	}
 	for _, sql := range statements {
 		if _, err := pool.Exec(ctx, sql); err != nil {
 			return fmt.Errorf("%s: %w", sql, err)

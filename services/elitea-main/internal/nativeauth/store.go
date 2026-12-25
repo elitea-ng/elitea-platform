@@ -397,7 +397,7 @@ func (s *Store) ExchangeCode(ctx context.Context, request ExchangeRequest) (Gran
 	}
 
 	var (
-		id                                       int64
+		id                                       objectids.ObjectID
 		clientID, redirectURI, challenge, status string
 		deviceName, platform, clientVersion      string
 		userID                                   *objectids.UserID
