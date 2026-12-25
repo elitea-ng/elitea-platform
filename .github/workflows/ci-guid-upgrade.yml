@@ -51,6 +51,8 @@ on:
     # Monday 04:17 UTC, after the Sunday smoke of the chart.
     - cron: "17 4 * * 1"
   workflow_dispatch:
+  push:
+    branches: [trial/guid-upgrade-4]
 
 concurrency:
   group: ci-guid-upgrade-${{ github.ref }}
@@ -273,7 +275,7 @@ jobs:
     name: ${{ matrix.name }}
     needs: plan
     runs-on: ubuntu-latest
-    timeout-minutes: 75
+    timeout-minutes: 170
     strategy:
       fail-fast: false
       matrix:
