@@ -11,6 +11,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	apimw "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware/authtest"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
@@ -88,7 +89,7 @@ func TestServeSPA_FormSessionGetsTheOperatorsAccess(t *testing.T) {
 			_ context.Context, principal auth.User, mode, _ string,
 		) (auth.PermissionResolution, error) {
 			seenPrincipal, seenMode = principal, mode
-			return auth.PermissionResolution{UserID: 42, Permissions: granted}, nil
+			return auth.PermissionResolution{UserID: objectids.UserIDFromTestNumber(42), Permissions: granted}, nil
 		}),
 		Emails: emailFunc(func(_ context.Context, userID int64) (string, error) {
 			if userID != 42 {
@@ -130,7 +131,7 @@ func TestServeSPA_ForgedXAuthHeadersGetNothing(t *testing.T) {
 			_ context.Context, _ auth.User, _, _ string,
 		) (auth.PermissionResolution, error) {
 			t.Error("the resolver must not run for X-Auth-* headers")
-			return auth.PermissionResolution{UserID: 1, Permissions: []string{"admin.auth.users"}}, nil
+			return auth.PermissionResolution{UserID: objectids.UserIDFromTestNumber(1), Permissions: []string{"admin.auth.users"}}, nil
 		}),
 	}
 	dir := t.TempDir()
@@ -168,7 +169,7 @@ func TestServeSPA_UnprovenFormSessionGetsNothing(t *testing.T) {
 				_ context.Context, _ auth.User, _, _ string,
 			) (auth.PermissionResolution, error) {
 				t.Error("the resolver must not run for an unproven Form session")
-				return auth.PermissionResolution{UserID: 1, Permissions: []string{"admin.auth.users"}}, nil
+				return auth.PermissionResolution{UserID: objectids.UserIDFromTestNumber(1), Permissions: []string{"admin.auth.users"}}, nil
 			})
 
 			injected := serveFormSession(t, cfg, "1")
@@ -221,7 +222,7 @@ func TestServeSPA_FormSessionSurvivesAnEmailLookupFailure(t *testing.T) {
 		Resolver: resolverFunc(func(
 			_ context.Context, _ auth.User, _, _ string,
 		) (auth.PermissionResolution, error) {
-			return auth.PermissionResolution{UserID: 42, Permissions: []string{"admin.auth.users"}}, nil
+			return auth.PermissionResolution{UserID: objectids.UserIDFromTestNumber(42), Permissions: []string{"admin.auth.users"}}, nil
 		}),
 		Emails: emailFunc(func(context.Context, int64) (string, error) {
 			return "", errors.New("database unavailable")
@@ -248,7 +249,7 @@ func TestServeSPA_SessionCookieStillResolvesWithoutAFormCookie(t *testing.T) {
 		Resolver: resolverFunc(func(
 			_ context.Context, _ auth.User, _, _ string,
 		) (auth.PermissionResolution, error) {
-			return auth.PermissionResolution{UserID: 42, Permissions: []string{"admin.auth.users"}}, nil
+			return auth.PermissionResolution{UserID: objectids.UserIDFromTestNumber(42), Permissions: []string{"admin.auth.users"}}, nil
 		}),
 	}
 
@@ -285,7 +286,7 @@ func TestServeSPA_PersonalisedPageIsNotCacheable(t *testing.T) {
 		Resolver: resolverFunc(func(
 			_ context.Context, _ auth.User, _, _ string,
 		) (auth.PermissionResolution, error) {
-			return auth.PermissionResolution{UserID: 42, Permissions: []string{"admin.auth.users"}}, nil
+			return auth.PermissionResolution{UserID: objectids.UserIDFromTestNumber(42), Permissions: []string{"admin.auth.users"}}, nil
 		}),
 		Emails: emailFunc(func(context.Context, int64) (string, error) {
 			return "operator@example.com", nil

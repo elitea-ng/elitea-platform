@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/accesssignal"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/agenticadmin/steprunner"
@@ -73,7 +74,7 @@ const handRequestID = "4bf92f3577b34da6a3ce929d0e0e4736"
 func newHandRig() *handRig {
 	r := &handRig{
 		resolution: auth.PermissionResolution{
-			UserID: 7, Permissions: []string{adminaccess.AdminAuthUsers, adminaccess.AccessRolesView}, Roles: []string{"user_admin"},
+			UserID: objectids.UserIDFromTestNumber(7), Permissions: []string{adminaccess.AdminAuthUsers, adminaccess.AccessRolesView}, Roles: []string{"user_admin"},
 		},
 		roles:  handRoles{held: []v2adminconsole.Role{{Name: "user_admin"}}},
 		audit:  &handAudit{},

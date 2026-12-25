@@ -16,6 +16,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/accesssignal"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/accesssignal/accesssignaltest"
 	apimw "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware"
@@ -374,7 +375,7 @@ func TestFormAuthorizeAdmitsBeforeVerificationAndRotatesCookie(t *testing.T) {
 func TestFormLifecycleAcrossRealHTTPAndApplicationBoundaries(t *testing.T) {
 	sessions := &componentSessionStore{records: make(map[string]sessionstate.State)}
 	transactions := &componentTransactionStore{records: make(map[string]browserflow.Transaction)}
-	provisioner := &componentProvisioner{result: identity.ProvisionResult{UserID: 71}}
+	provisioner := &componentProvisioner{result: identity.ProvisionResult{UserID: objectids.UserIDFromTestNumber(71)}}
 	flow, err := browserapp.NewService(
 		sessions,
 		transactions,
@@ -1185,7 +1186,7 @@ func newFormSignalRig(t *testing.T) *formSignalRig {
 	sessions := &componentSessionStore{records: make(map[string]sessionstate.State)}
 	transactions := &componentTransactionStore{records: make(map[string]browserflow.Transaction)}
 	rig := &formSignalRig{
-		provisioner: &signalProvisioner{result: identity.ProvisionResult{UserID: 71}},
+		provisioner: &signalProvisioner{result: identity.ProvisionResult{UserID: objectids.UserIDFromTestNumber(71)}},
 		sink:        &accesssignaltest.Recorder{},
 	}
 	flow, err := browserapp.NewService(sessions, transactions, rig.provisioner, componentPrincipalValidator{}, 5*time.Minute)
@@ -1266,14 +1267,14 @@ func TestEveryFormFailureBranchGivesOneSignalWithItsReason(t *testing.T) {
 			login: "admin", password: "secret", noCookie: true, want: browserapp.SignInStaleTransaction,
 		},
 		"a suspended account after the right password is the actor": {
-			login: "admin", password: "secret", provision: identity.ProvisionResult{UserID: 71, Suspended: true},
+			login: "admin", password: "secret", provision: identity.ProvisionResult{UserID: objectids.UserIDFromTestNumber(71), Suspended: true},
 			want: browserapp.SignInAccountSuspended, wantUser: 71,
 		},
 		"provisioning reports a suspended identity": {
 			login: "admin", password: "secret", provisionErr: identity.ErrIdentitySuspended, want: browserapp.SignInAccountSuspended,
 		},
 		"provisioning reports a suspended identity with its account": {
-			login: "admin", password: "secret", provisionErr: &identity.SuspendedIdentityError{UserID: 72},
+			login: "admin", password: "secret", provisionErr: &identity.SuspendedIdentityError{UserID: objectids.UserIDFromTestNumber(72)},
 			want: browserapp.SignInAccountSuspended, wantUser: 72,
 		},
 		"provisioning reports a conflict": {
@@ -1285,7 +1286,7 @@ func TestEveryFormFailureBranchGivesOneSignalWithItsReason(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			rig := newFormSignalRig(t)
-			if testCase.provision.UserID != 0 {
+			if testCase.provision.UserID != objectids.UserIDFromTestNumber(0) {
 				rig.provisioner.result = testCase.provision
 			}
 			rig.provisioner.err = testCase.provisionErr

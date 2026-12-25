@@ -11,6 +11,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/db/sqlcgen"
 )
 
@@ -40,7 +41,7 @@ func issueV2(t *testing.T, store *patV2Store, tokenID int32) string {
 		t.Fatal(err)
 	}
 	store.rows[tokenID] = sqlcgen.GetActivePATPrincipalByIDForSecretRow{
-		TokenID: tokenID, UserID: 7, Email: "owner@example.test", SecretHash: secret.Hash(),
+		TokenID: tokenID, UserID: objectids.UserIDFromTestNumber(7), Email: "owner@example.test", SecretHash: secret.Hash(),
 	}
 	return secret.Bearer(int64(tokenID))
 }

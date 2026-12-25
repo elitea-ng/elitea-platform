@@ -80,7 +80,7 @@ VALUES
 	validator := NewLocalValidator(pool, "unrelated-legacy-key")
 	before := time.Now().UTC()
 
-	actorToken, err := minter.MintActorToken(ctx, 7)
+	actorToken, err := minter.MintActorToken(ctx, objectids.UserIDFromTestNumber(7))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -97,7 +97,7 @@ VALUES
 	assertPurposeRow(ctx, t, pool, principal.TokenID, PurposeRun, before)
 
 	// A second mint is a second row: nothing is cached or shared.
-	again, err := minter.MintActorToken(ctx, 7)
+	again, err := minter.MintActorToken(ctx, objectids.UserIDFromTestNumber(7))
 	if err != nil || again == actorToken {
 		t.Fatalf("second actor mint: same=%t err=%v", again == actorToken, err)
 	}
@@ -116,7 +116,7 @@ VALUES
 	if err != nil {
 		t.Fatal(err)
 	}
-	if systemToken.ProjectID() != objectids.ProjectIDFromTestNumber(42) || systemToken.UserID() != 74 {
+	if systemToken.ProjectID() != objectids.ProjectIDFromTestNumber(42) || systemToken.UserID() != objectids.UserIDFromTestNumber(74) {
 		t.Fatalf("project-system identity = project %d, user %d", systemToken.ProjectID(), systemToken.UserID())
 	}
 	systemPrincipal, err := validator.ValidateToken(ctx, systemToken.Token())
@@ -133,7 +133,7 @@ VALUES
 			t.Fatalf("project %d error = %v, want ErrTokenRejected", projectID, err)
 		}
 	}
-	if userID, err := minter.CheckProjectSystemIdentity(ctx, objectids.ProjectIDFromTestNumber(42)); err != nil || userID != 74 {
+	if userID, err := minter.CheckProjectSystemIdentity(ctx, objectids.ProjectIDFromTestNumber(42)); err != nil || userID != objectids.UserIDFromTestNumber(74) {
 		t.Fatalf("CheckProjectSystemIdentity = %d, %v", userID, err)
 	}
 

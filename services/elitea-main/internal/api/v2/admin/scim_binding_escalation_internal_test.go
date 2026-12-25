@@ -15,6 +15,7 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/stretchr/testify/require"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 )
@@ -22,7 +23,7 @@ import (
 type fixedResolver []string
 
 func (f fixedResolver) ResolvePermissions(context.Context, auth.User, string, string) (auth.PermissionResolution, error) {
-	return auth.PermissionResolution{UserID: 5, Permissions: f}, nil
+	return auth.PermissionResolution{UserID: objectids.UserIDFromTestNumber(5), Permissions: f}, nil
 }
 
 func saveBindingAs(t *testing.T, handler *Handler, principal *auth.User) *httptest.ResponseRecorder {

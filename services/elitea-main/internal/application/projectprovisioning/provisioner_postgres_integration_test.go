@@ -130,7 +130,7 @@ ON CONFLICT (name, mode) DO NOTHING`); err != nil {
 	provisioner := newTestProvisioner(t, pool, migrate.New(pool, platformmigrations.Files))
 	result, err := provisioner.Provision(ctx, projectprovisioning.Request{
 		Name:        "Acceptance Project",
-		OwnerID:     1,
+		OwnerID:     objectids.UserIDFromTestNumber(1),
 		Plugins:     []string{"configuration", "models"},
 		AdminEmails: []string{"OWNER@example.test"}, // case-insensitive on purpose
 		AdminRoles:  []string{"admin"},
@@ -340,7 +340,7 @@ func TestProvisionIsIdempotent(t *testing.T) {
 
 	provisioner := newTestProvisioner(t, pool, migrate.New(pool, platformmigrations.Files))
 	request := projectprovisioning.Request{
-		Name: "Idempotent Project", OwnerID: 1, Limits: projectprovisioning.DefaultLimits(),
+		Name: "Idempotent Project", OwnerID: objectids.UserIDFromTestNumber(1), Limits: projectprovisioning.DefaultLimits(),
 	}
 	first, err := provisioner.Provision(ctx, request)
 	if err != nil {
@@ -397,7 +397,7 @@ func TestProvisionLeavesNothingBehindWhenAStepFails(t *testing.T) {
 
 	provisioner := newTestProvisioner(t, pool, failingMigrator{err: errors.New("corpus unavailable")})
 	result, err := provisioner.Provision(ctx, projectprovisioning.Request{
-		Name: "Doomed Project", OwnerID: 1, Limits: projectprovisioning.DefaultLimits(),
+		Name: "Doomed Project", OwnerID: objectids.UserIDFromTestNumber(1), Limits: projectprovisioning.DefaultLimits(),
 	})
 	if err == nil {
 		t.Fatal("provision reported success while the tenant corpus could not be applied")
@@ -502,12 +502,12 @@ func TestProvisionRejectsAnEmptyNameAndAnUnknownOwner(t *testing.T) {
 	provisioner := newTestProvisioner(t, pool, migrate.New(pool, platformmigrations.Files))
 
 	if _, err := provisioner.Provision(ctx, projectprovisioning.Request{
-		Name: "   ", OwnerID: 1,
+		Name: "   ", OwnerID: objectids.UserIDFromTestNumber(1),
 	}); !errors.Is(err, projectprovisioning.ErrNameRequired) {
 		t.Errorf("blank name err = %v, want ErrNameRequired", err)
 	}
 	if _, err := provisioner.Provision(ctx, projectprovisioning.Request{
-		Name: "No Owner", OwnerID: 0,
+		Name: "No Owner", OwnerID: objectids.UserIDFromTestNumber(0),
 	}); !errors.Is(err, projectprovisioning.ErrOwnerRequired) {
 		t.Errorf("missing owner err = %v, want ErrOwnerRequired", err)
 	}
@@ -525,7 +525,7 @@ func TestProvisionRefusesAnUnknownAdministrator(t *testing.T) {
 	provisioner := newTestProvisioner(t, pool, migrate.New(pool, platformmigrations.Files))
 	result, err := provisioner.Provision(ctx, projectprovisioning.Request{
 		Name:        "Typo Project",
-		OwnerID:     1,
+		OwnerID:     objectids.UserIDFromTestNumber(1),
 		AdminEmails: []string{"nobody@example.test"},
 		AdminRoles:  []string{"admin"},
 		Limits:      projectprovisioning.DefaultLimits(),
@@ -557,7 +557,7 @@ func TestDeprovisionRemovesEverythingProvisionCreated(t *testing.T) {
 
 	provisioner := newTestProvisioner(t, pool, migrate.New(pool, platformmigrations.Files))
 	created, err := provisioner.Provision(ctx, projectprovisioning.Request{
-		Name: "Doomed", OwnerID: 1, Limits: projectprovisioning.DefaultLimits(),
+		Name: "Doomed", OwnerID: objectids.UserIDFromTestNumber(1), Limits: projectprovisioning.DefaultLimits(),
 	})
 	if err != nil {
 		t.Fatalf("provision: %v", err)
@@ -647,13 +647,13 @@ func TestDeprovisionRevokesTokenBindingsForThatProjectOnly(t *testing.T) {
 
 	provisioner := newTestProvisioner(t, pool, migrate.New(pool, platformmigrations.Files))
 	doomed, err := provisioner.Provision(ctx, projectprovisioning.Request{
-		Name: "Doomed With A Bound Key", OwnerID: 1, Limits: projectprovisioning.DefaultLimits(),
+		Name: "Doomed With A Bound Key", OwnerID: objectids.UserIDFromTestNumber(1), Limits: projectprovisioning.DefaultLimits(),
 	})
 	if err != nil {
 		t.Fatalf("provision doomed: %v", err)
 	}
 	kept, err := provisioner.Provision(ctx, projectprovisioning.Request{
-		Name: "Kept With A Bound Key", OwnerID: 1, Limits: projectprovisioning.DefaultLimits(),
+		Name: "Kept With A Bound Key", OwnerID: objectids.UserIDFromTestNumber(1), Limits: projectprovisioning.DefaultLimits(),
 	})
 	if err != nil {
 		t.Fatalf("provision kept: %v", err)
@@ -926,7 +926,7 @@ func TestDeprovisionRemovesAProjectThatRanAnExecution(t *testing.T) {
 
 	provisioner := newTestProvisioner(t, pool, migrate.New(pool, platformmigrations.Files))
 	created, err := provisioner.Provision(ctx, projectprovisioning.Request{
-		Name: "Ran An Execution", OwnerID: 1, Limits: projectprovisioning.DefaultLimits(),
+		Name: "Ran An Execution", OwnerID: objectids.UserIDFromTestNumber(1), Limits: projectprovisioning.DefaultLimits(),
 	})
 	if err != nil {
 		t.Fatalf("provision: %v", err)
@@ -1027,7 +1027,7 @@ func TestDeprovisionKeepsTheTenantSchemaWhenTheProjectRowCannotGo(t *testing.T) 
 
 	provisioner := newTestProvisioner(t, pool, migrate.New(pool, platformmigrations.Files))
 	created, err := provisioner.Provision(ctx, projectprovisioning.Request{
-		Name: "Blocked Delete", OwnerID: 1, Limits: projectprovisioning.DefaultLimits(),
+		Name: "Blocked Delete", OwnerID: objectids.UserIDFromTestNumber(1), Limits: projectprovisioning.DefaultLimits(),
 	})
 	if err != nil {
 		t.Fatalf("provision: %v", err)

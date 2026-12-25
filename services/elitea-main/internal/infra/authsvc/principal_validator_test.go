@@ -54,8 +54,8 @@ func TestPrincipalValidatorTokenCrossChecksOwnerDespiteNumericIDCollision(t *tes
 			// Token row 42 deliberately belongs to user 7. The user table may
 			// also contain row 42; it must never be inferred as this token's owner.
 			return sqlcgen.GetActivePATPrincipalByIDRow{
-				TokenID: 42,
-				UserID:  7,
+				TokenID: objectids.TokenIDFromTestNumber(42),
+				UserID:  objectids.UserIDFromTestNumber(7),
 				Email:   "owner@example.test",
 			}, nil
 		},
@@ -83,8 +83,8 @@ func TestPrincipalValidatorRejectsMismatchedClaimedTokenOwner(t *testing.T) {
 	validator := &PrincipalValidator{queries: principalQueriesStub{
 		activePAT: func(context.Context, int32) (sqlcgen.GetActivePATPrincipalByIDRow, error) {
 			return sqlcgen.GetActivePATPrincipalByIDRow{
-				TokenID: 42,
-				UserID:  7,
+				TokenID: objectids.TokenIDFromTestNumber(42),
+				UserID:  objectids.UserIDFromTestNumber(7),
 				Email:   "owner@example.test",
 			}, nil
 		},
@@ -157,7 +157,7 @@ func TestPrincipalValidatorUsesAuthoritativeActiveUserAttributes(t *testing.T) {
 				t.Fatalf("user ID = %d, want 7", userID)
 			}
 			return sqlcgen.GetActiveUserPrincipalByIDRow{
-				UserID: 7,
+				UserID: objectids.UserIDFromTestNumber(7),
 				Email:  "owner@example.test",
 			}, nil
 		},
@@ -247,19 +247,19 @@ func TestPrincipalValidatorReloadsTokenProjectBinding(t *testing.T) {
 	}{
 		{
 			name:       "bound to an active project",
-			row:        sqlcgen.GetActivePATPrincipalByIDRow{TokenID: 42, UserID: 7, ProjectID: bound, BoundProjectActive: true},
+			row:        sqlcgen.GetActivePATPrincipalByIDRow{TokenID: objectids.TokenIDFromTestNumber(42), UserID: objectids.UserIDFromTestNumber(7), ProjectID: bound, BoundProjectActive: true},
 			wantID:     ptr(objectids.ProjectIDFromTestNumber(5)),
 			wantActive: ptr(true),
 		},
 		{
 			name:       "bound to a suspended project",
-			row:        sqlcgen.GetActivePATPrincipalByIDRow{TokenID: 42, UserID: 7, ProjectID: bound, BoundProjectActive: false},
+			row:        sqlcgen.GetActivePATPrincipalByIDRow{TokenID: objectids.TokenIDFromTestNumber(42), UserID: objectids.UserIDFromTestNumber(7), ProjectID: bound, BoundProjectActive: false},
 			wantID:     ptr(objectids.ProjectIDFromTestNumber(5)),
 			wantActive: ptr(false),
 		},
 		{
 			name:    "unbound row replaces a claimed binding",
-			row:     sqlcgen.GetActivePATPrincipalByIDRow{TokenID: 42, UserID: 7},
+			row:     sqlcgen.GetActivePATPrincipalByIDRow{TokenID: objectids.TokenIDFromTestNumber(42), UserID: objectids.UserIDFromTestNumber(7)},
 			claimed: ptr(objectids.ProjectIDFromTestNumber(9)),
 		},
 	}

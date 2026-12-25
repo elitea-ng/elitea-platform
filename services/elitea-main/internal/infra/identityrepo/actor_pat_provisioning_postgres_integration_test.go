@@ -18,6 +18,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/identity"
 )
 
@@ -104,7 +105,7 @@ func provisionForm(
 	if err != nil {
 		t.Fatal(err)
 	}
-	if result.UserID <= 0 {
+	if result.UserID <= objectids.UserIDFromTestNumber(0) {
 		t.Fatalf("result = %+v", result)
 	}
 	return result

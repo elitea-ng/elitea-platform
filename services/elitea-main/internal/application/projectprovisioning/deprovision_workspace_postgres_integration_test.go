@@ -128,7 +128,7 @@ func (r *workspaceRig) provisioner(t *testing.T, withWorkspace bool) *projectpro
 
 func (r *workspaceRig) provision(ctx context.Context, t *testing.T, p *projectprovisioning.Provisioner, name string) objectids.ProjectID {
 	t.Helper()
-	created, err := p.Provision(ctx, projectprovisioning.Request{Name: name, OwnerID: 1, Limits: projectprovisioning.DefaultLimits()})
+	created, err := p.Provision(ctx, projectprovisioning.Request{Name: name, OwnerID: objectids.UserIDFromTestNumber(1), Limits: projectprovisioning.DefaultLimits()})
 	if err != nil {
 		t.Fatalf("provision %s: %v", name, err)
 	}

@@ -21,8 +21,8 @@ func testBinding() Binding {
 		ClaimID:     "claim-1",
 		FenceToken:  bytes.Repeat([]byte{7}, 32),
 		ProjectID:   objectids.ProjectIDFromTestNumber(42),
-		UserID:      9,
-		TokenID:     11,
+		UserID:      objectids.UserIDFromTestNumber(9),
+		TokenID:     objectids.TokenIDFromTestNumber(11),
 	}
 }
 

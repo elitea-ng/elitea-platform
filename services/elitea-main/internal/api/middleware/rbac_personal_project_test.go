@@ -9,6 +9,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 )
@@ -24,7 +25,7 @@ func grantingUser42(permissions ...string) permissionResolverFunc {
 		if projectID != "7" {
 			return auth.PermissionResolution{}, auth.ErrPermissionDenied
 		}
-		return auth.PermissionResolution{UserID: 42, Permissions: permissions}, nil
+		return auth.PermissionResolution{UserID: objectids.UserIDFromTestNumber(42), Permissions: permissions}, nil
 	}
 }
 
@@ -51,7 +52,7 @@ func serveSettingsWrite(
 		resolver, auth.PermissionModeDefault, check, contextEdit, settingsEdit,
 	)).Put("/{projectID}", func(w http.ResponseWriter, r *http.Request) {
 		user, _ := auth.UserFromContext(r.Context())
-		if owner, ok := user.OwningUserID(); !ok || owner != 42 {
+		if owner, ok := user.OwningUserID(); !ok || owner != objectids.UserIDFromTestNumber(42) {
 			t.Fatalf("resolved owner = (%d, %v), want (42, true)", owner, ok)
 		}
 		w.WriteHeader(http.StatusNoContent)

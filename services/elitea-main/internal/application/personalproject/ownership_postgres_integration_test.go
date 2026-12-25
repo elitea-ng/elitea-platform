@@ -18,7 +18,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/personalproject"
 )
 
-func seedProjectRow(t *testing.T, pool *pgxpool.Pool, name string, ownerID int64) string {
+func seedProjectRow(t *testing.T, pool *pgxpool.Pool, name string, ownerID objectids.UserID) string {
 	t.Helper()
 	var id objectids.ProjectID
 	if err := pool.QueryRow(context.Background(),
@@ -47,7 +47,7 @@ func TestIsOwnPersonalProject(t *testing.T) {
 	for _, tc := range []struct {
 		name      string
 		projectID string
-		userID    int64
+		userID    objectids.UserID
 		want      bool
 	}{
 		{"own personal project", personal, owner, true},
@@ -69,7 +69,7 @@ func TestIsOwnPersonalProject(t *testing.T) {
 				t.Fatalf("IsOwnPersonalProject: %v", err)
 			}
 			if got != tc.want {
-				t.Fatalf("IsOwnPersonalProject(%s, %d) = %v, want %v", tc.projectID, tc.userID, got, tc.want)
+				t.Fatalf("IsOwnPersonalProject(%s, %s) = %v, want %v", tc.projectID, tc.userID, got, tc.want)
 			}
 		})
 	}

@@ -65,7 +65,7 @@ ON CONFLICT DO NOTHING;`)
 		if err != nil {
 			t.Fatal(err)
 		}
-		if result.UserID <= 0 {
+		if result.UserID <= objectids.UserIDFromTestNumber(0) {
 			t.Fatalf("result = %+v", result)
 		}
 		assertUser(t, ctx, pool, result.UserID, "initial-admin@example.test", "Initial Admin", true, false)

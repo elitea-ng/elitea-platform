@@ -4,6 +4,8 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 func TestEntitlementExportSettingsFromValues(t *testing.T) {
@@ -26,10 +28,10 @@ func TestEntitlementExportSettingsFromValues(t *testing.T) {
 			}
 		})
 	}
-	if DefaultEntitlementExportSettings().AllowsSCIMClient(1) {
+	if DefaultEntitlementExportSettings().AllowsSCIMClient(objectids.ScimClientIDFromTestNumber(1)) {
 		t.Fatal("the default lists a client")
 	}
-	if !(EntitlementExportSettings{SCIMClientIDs: []int64{2, 5}}).AllowsSCIMClient(5) {
+	if !(EntitlementExportSettings{SCIMClientIDs: []int64{2, 5}}).AllowsSCIMClient(objectids.ScimClientIDFromTestNumber(5)) {
 		t.Fatal("a listed client is refused")
 	}
 }

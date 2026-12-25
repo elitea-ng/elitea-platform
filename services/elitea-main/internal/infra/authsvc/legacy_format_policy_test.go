@@ -13,6 +13,7 @@ import (
 	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
 	"go.opentelemetry.io/otel/sdk/metric/metricdata"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/db/sqlcgen"
 )
@@ -62,7 +63,7 @@ func legacyPolicyValidator(t *testing.T, policy LegacyFormatPolicy) (*LocalValid
 	validator := (&LocalValidator{
 		secretKey: []byte(legacyPolicyTestKey),
 		queries: activePATQueriesFunc(func(context.Context, string) (sqlcgen.GetActivePATPrincipalByUUIDRow, error) {
-			return sqlcgen.GetActivePATPrincipalByUUIDRow{TokenID: 42, UserID: 7, Email: "owner@example.test"}, nil
+			return sqlcgen.GetActivePATPrincipalByUUIDRow{TokenID: objectids.TokenIDFromTestNumber(42), UserID: objectids.UserIDFromTestNumber(7), Email: "owner@example.test"}, nil
 		}),
 	}).WithLegacyFormatPolicy(policy)
 	return validator, token

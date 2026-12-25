@@ -17,6 +17,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/legacyrbac"
 )
@@ -46,7 +47,7 @@ func TestMembershipPermissionsSeeAProjectTheCallerIsNotAskedAbout(t *testing.T) 
 	if err != nil {
 		t.Fatal(err)
 	}
-	if resolution.UserID != 9 {
+	if resolution.UserID != objectids.UserIDFromTestNumber(9) {
 		t.Fatalf("resolved user = %d, want 9", resolution.UserID)
 	}
 	if len(resolution.Permissions) != 1 || resolution.Permissions[0] != "projects.projects.project.view" {

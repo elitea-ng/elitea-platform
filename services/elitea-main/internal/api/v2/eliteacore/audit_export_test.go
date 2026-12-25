@@ -22,6 +22,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
@@ -263,7 +264,7 @@ func TestAuditExportRefusesAnUnknownFormatOrView(t *testing.T) {
 type gateResolver struct{ permissions []string }
 
 func (g gateResolver) ResolvePermissions(context.Context, auth.User, string, string) (auth.PermissionResolution, error) {
-	return auth.PermissionResolution{UserID: 3, Permissions: g.permissions}, nil
+	return auth.PermissionResolution{UserID: objectids.UserIDFromTestNumber(3), Permissions: g.permissions}, nil
 }
 
 // The route takes the gate of the reads (internal/api/router.go): a caller

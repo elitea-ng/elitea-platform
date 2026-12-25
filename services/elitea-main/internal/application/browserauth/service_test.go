@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/identity"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth/browserflow"
@@ -32,7 +33,7 @@ func TestBrowserAuthenticationLifecycleRotatesAndRevalidates(t *testing.T) {
 	clock := &testClock{now: now}
 	sessions := newMemorySessionStore()
 	transactions := newMemoryTransactionStore()
-	provisioner := &provisionerStub{result: identity.ProvisionResult{UserID: 42}}
+	provisioner := &provisionerStub{result: identity.ProvisionResult{UserID: objectids.UserIDFromTestNumber(42)}}
 	validator := &principalValidatorStub{validate: func(_ context.Context, principal auth.User) (auth.User, error) {
 		principal.Email = "user@example.test"
 		principal.Roles = []string{"viewer"}
@@ -99,7 +100,7 @@ func TestBrowserAuthenticationLifecycleRotatesAndRevalidates(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !completed.Done || completed.UserID == nil || *completed.UserID != 42 ||
+	if !completed.Done || completed.UserID == nil || *completed.UserID != objectids.UserIDFromTestNumber(42) ||
 		completed.Provider == nil || *completed.Provider != "oidc" ||
 		string(completed.ProviderAttributes) != string(assertion.ProviderAttributes) {
 		t.Fatalf("completed state = %+v", completed)
@@ -595,7 +596,7 @@ func TestAuthorizeFailsClosedForExpiredInactiveOrMismatchedState(t *testing.T) {
 				t,
 				sessions,
 				newMemoryTransactionStore(),
-				&provisionerStub{result: identity.ProvisionResult{UserID: 42}},
+				&provisionerStub{result: identity.ProvisionResult{UserID: objectids.UserIDFromTestNumber(42)}},
 				validator,
 				&testClock{now: now},
 			)
@@ -910,7 +911,7 @@ func newTestService(t *testing.T) (
 	clock := &testClock{now: now}
 	sessions := newMemorySessionStore()
 	transactions := newMemoryTransactionStore()
-	provisioner := &provisionerStub{result: identity.ProvisionResult{UserID: 42}}
+	provisioner := &provisionerStub{result: identity.ProvisionResult{UserID: objectids.UserIDFromTestNumber(42)}}
 	validator := &principalValidatorStub{}
 	service := mustService(t, sessions, transactions, provisioner, validator, clock)
 	return service, sessions, transactions, provisioner, validator, clock

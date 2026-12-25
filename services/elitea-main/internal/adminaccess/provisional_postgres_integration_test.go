@@ -257,7 +257,7 @@ func TestAnUnauthorizedReviewLeavesTheProvisionalRoleUnconfirmed(t *testing.T) {
 	if n := standingRoles(t, pool, grantee); n != 0 {
 		t.Fatalf("the grantee holds %d standing roles, want none", n)
 	}
-	if grantsOf(t, pool, ended.ID)[0].ConfirmedBy != 0 {
+	if grantsOf(t, pool, ended.ID)[0].ConfirmedBy != objectids.UserIDFromTestNumber(0) {
 		t.Fatal("an unauthorized review confirmed the grant")
 	}
 	var history int
@@ -362,7 +362,7 @@ func TestAReviewerCannotConfirmAGrantGivenToThemselves(t *testing.T) {
 	if n := standingRoles(t, pool, auditor); n != 1 {
 		t.Fatalf("the reviewer holds %d standing roles, want only security_auditor", n)
 	}
-	if grantsOf(t, pool, ended.ID)[0].ConfirmedBy != 0 {
+	if grantsOf(t, pool, ended.ID)[0].ConfirmedBy != objectids.UserIDFromTestNumber(0) {
 		t.Fatal("a self-confirmation confirmed the grant")
 	}
 }
@@ -426,7 +426,7 @@ func TestNoReviewerLeavesTheProvisionalGrantsUnconfirmed(t *testing.T) {
 	}); !errors.Is(err, adminaccess.ErrElevationNotReviewable) {
 		t.Fatalf("a confirmation of a terminal review: %v, want %v", err, adminaccess.ErrElevationNotReviewable)
 	}
-	if grantsOf(t, pool, ended.ID)[0].ConfirmedBy != 0 || standingRoles(t, pool, grantee) != 0 {
+	if grantsOf(t, pool, ended.ID)[0].ConfirmedBy != objectids.UserIDFromTestNumber(0) || standingRoles(t, pool, grantee) != 0 {
 		t.Fatal("a grant of an unreviewed elevation was confirmed")
 	}
 }

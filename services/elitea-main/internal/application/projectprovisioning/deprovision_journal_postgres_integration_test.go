@@ -140,7 +140,7 @@ func TestRowDeleteFailureLeavesTheProjectUnchangedAndUsable(t *testing.T) {
 
 	provisioner := newPurgingProvisioner(t, pool, newPurgeStore())
 	created, err := provisioner.Provision(ctx, projectprovisioning.Request{
-		Name: "Row Stays", OwnerID: 1, Limits: projectprovisioning.DefaultLimits(),
+		Name: "Row Stays", OwnerID: objectids.UserIDFromTestNumber(1), Limits: projectprovisioning.DefaultLimits(),
 	})
 	if err != nil {
 		t.Fatalf("provision: %v", err)
@@ -247,7 +247,7 @@ func TestAdmissionRacingTheDecision(t *testing.T) {
 			projectprovisioning.WithProjectVault(v2secrets.NewHandler(pool)),
 			projectprovisioning.WithDecisionTimeouts(time.Minute, time.Minute))
 		created, err := provisioner.Provision(ctx, projectprovisioning.Request{
-			Name: "Admission Loses", OwnerID: 1, Limits: projectprovisioning.DefaultLimits(),
+			Name: "Admission Loses", OwnerID: objectids.UserIDFromTestNumber(1), Limits: projectprovisioning.DefaultLimits(),
 		})
 		if err != nil {
 			t.Fatal(err)
@@ -398,7 +398,7 @@ func TestCleanupFailureLeavesAJournalRowTheReconcilerFinishes(t *testing.T) {
 		projectprovisioning.WithArtifactBuckets(store),
 		projectprovisioning.WithProjectVault(v2secrets.NewHandler(pool)))
 	created, err := provisioner.Provision(ctx, projectprovisioning.Request{
-		Name: "Journal Finishes", OwnerID: 1, Limits: projectprovisioning.DefaultLimits(),
+		Name: "Journal Finishes", OwnerID: objectids.UserIDFromTestNumber(1), Limits: projectprovisioning.DefaultLimits(),
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -655,7 +655,7 @@ func provisionDeletableProject(ctx context.Context, t *testing.T, pool *pgxpool.
 	provisioner := projectprovisioning.New(pool, migrate.New(pool, platformmigrations.Files), nil,
 		projectprovisioning.WithProjectVault(v2secrets.NewHandler(pool)))
 	result, err := provisioner.Provision(ctx, projectprovisioning.Request{
-		Name: name, OwnerID: 1, Limits: projectprovisioning.DefaultLimits(),
+		Name: name, OwnerID: objectids.UserIDFromTestNumber(1), Limits: projectprovisioning.DefaultLimits(),
 	})
 	if err != nil {
 		t.Fatalf("provision: %v (steps=%+v)", err, result.Steps)

@@ -21,6 +21,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	registry "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
 	apimw "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware"
 	console "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/adminaccess"
@@ -74,9 +75,9 @@ func TestTheSealedCredentialListAnswersAHolderAndRefusesEveryoneElse(t *testing.
 	lister := &fakeSealedLister{rows: []console.ListedSealedCredential{{
 		SealedCredential: registry.SealedCredential{
 			ID: id, Selector: "0123456789abcdef01234567", Label: "envelope A", Level: registry.ElevationLevelSuperAdmin,
-			UserID: 9, Split: true, IssuedAt: sealedListClock.Add(-time.Hour), ExpiresAt: sealedListClock.Add(time.Hour),
+			UserID: objectids.UserIDFromTestNumber(9), Split: true, IssuedAt: sealedListClock.Add(-time.Hour), ExpiresAt: sealedListClock.Add(time.Hour),
 		},
-		Account: console.BoundAccount{ID: 9, Name: "Break-glass account", Email: registry.ReservedBreakGlassEmail, Reserved: true},
+		Account: console.BoundAccount{ID: objectids.UserIDFromTestNumber(9), Name: "Break-glass account", Email: registry.ReservedBreakGlassEmail, Reserved: true},
 	}}}
 	handler := console.NewSealedCredentialsHandler(lister).WithClock(func() time.Time { return sealedListClock })
 	d := sealedListDirectory()

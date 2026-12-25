@@ -51,7 +51,7 @@ func TestDeprovisionAnnouncesTheRemovedVaultAfterTheCommit(t *testing.T) {
 		projectprovisioning.WithProjectVault(v2secrets.NewHandler(pool)),
 		projectprovisioning.WithCredentialChanges(changes))
 	created, err := provisioner.Provision(ctx, projectprovisioning.Request{
-		Name: "Vault Announced", OwnerID: 1, Limits: projectprovisioning.DefaultLimits(),
+		Name: "Vault Announced", OwnerID: objectids.UserIDFromTestNumber(1), Limits: projectprovisioning.DefaultLimits(),
 	})
 	if err != nil {
 		t.Fatalf("provision: %v", err)

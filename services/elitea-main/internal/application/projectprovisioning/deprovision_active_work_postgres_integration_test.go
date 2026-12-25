@@ -55,7 +55,7 @@ func TestDeprovisionRefusesWhileProjectWorkIsActive(t *testing.T) {
 	// resource the walk would remove (and a successful delete can finish).
 	provisioner := newPurgingProvisioner(t, pool, newPurgeStore())
 	created, err := provisioner.Provision(ctx, projectprovisioning.Request{
-		Name: "Busy Project", OwnerID: 1, Limits: projectprovisioning.DefaultLimits(),
+		Name: "Busy Project", OwnerID: objectids.UserIDFromTestNumber(1), Limits: projectprovisioning.DefaultLimits(),
 	})
 	if err != nil {
 		t.Fatalf("provision: %v", err)

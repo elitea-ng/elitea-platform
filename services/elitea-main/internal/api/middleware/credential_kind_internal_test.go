@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/legacyrbac"
@@ -24,7 +25,7 @@ func (credentialTableResolver) ResolvePermissions(
 ) (auth.PermissionResolution, error) {
 	owner := []string{adminaccess.AdminAuthUsers, adminaccess.RuntimeAdminPublishedAgents, adminaccess.PlatformMaintenanceManage}
 	return auth.PermissionResolution{
-		UserID:      1,
+		UserID:      objectids.UserIDFromTestNumber(1),
 		Permissions: legacyrbac.AdministrationSet(principal.CredentialKind, legacyrbac.TokenAdminAccess{}, owner),
 	}, nil
 }

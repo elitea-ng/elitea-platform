@@ -35,6 +35,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	browserapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/browserauth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/identity"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth/browserflow"
@@ -182,7 +183,7 @@ func completeFormLogin(
 	if err != nil {
 		t.Fatal(err)
 	}
-	if state.UserID == nil || *state.UserID <= 0 {
+	if state.UserID == nil || *state.UserID <= objectids.UserIDFromTestNumber(0) {
 		t.Fatalf("authenticated session carries user id %v", state.UserID)
 	}
 	return *state.UserID

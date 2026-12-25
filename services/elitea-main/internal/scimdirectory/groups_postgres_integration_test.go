@@ -755,7 +755,7 @@ func TestTheAdministrationMigrationKeepsEveryProjectBindingUnchanged(t *testing.
 	modes, err = pgx.CollectRows(rows, pgx.RowTo[string])
 	require.NoError(t, err)
 	require.Equal(t, []string{BindingModeProject, BindingModeProject}, modes)
-	group, err := NewStore(pool).GetGroup(ctx, 41)
+	group, err := NewStore(pool).GetGroup(ctx, objectids.ScimGroupIDFromTestNumber(41))
 	require.NoError(t, err)
 	require.Equal(t, project, group.ProjectID)
 	require.Equal(t, "editor", group.RoleName)

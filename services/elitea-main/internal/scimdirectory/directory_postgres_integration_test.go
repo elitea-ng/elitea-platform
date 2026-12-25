@@ -15,6 +15,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/dbtest"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/testpg"
 
@@ -411,7 +412,7 @@ func TestApplyUserChangesIsAtomicAndChecksUniquenessCaseInsensitively(t *testing
 	require.NoError(t, err)
 	require.Equal(t, "", updated.ExternalID)
 
-	_, err = store.ApplyUserChanges(ctx, 999999, UserChanges{Active: &inactive})
+	_, err = store.ApplyUserChanges(ctx, objectids.UserIDFromTestNumber(999999), UserChanges{Active: &inactive})
 	require.ErrorIs(t, err, ErrNotFound)
 }
 

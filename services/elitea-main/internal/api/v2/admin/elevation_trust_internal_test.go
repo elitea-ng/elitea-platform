@@ -22,6 +22,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 )
@@ -35,7 +36,7 @@ func (e elevatedResolver) resolution() auth.PermissionResolution {
 	const id = "0b7c2d4e-0000-4000-8000-0000000e1e71"
 	set := role.Set()
 	return auth.PermissionResolution{
-		UserID: 5, Permissions: set, ElevatedPermissions: set, ElevationSessionRef: 9,
+		UserID: objectids.UserIDFromTestNumber(5), Permissions: set, ElevatedPermissions: set, ElevationSessionRef: 9,
 		ElevationID: id, ElevationIDs: []string{id},
 		Elevations: []auth.ElevationGrant{{ID: id, Level: e.level, Path: e.path}},
 	}

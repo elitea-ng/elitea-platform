@@ -17,6 +17,7 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/stretchr/testify/require"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/scimdirectory"
@@ -33,7 +34,7 @@ func (s standingWithElevation) ResolvePermissions(context.Context, auth.User, st
 	elevated := role.Set()
 	const id = "0b7c2d4e-0000-4000-8000-0000000e2550"
 	return auth.PermissionResolution{
-		UserID: 5, Permissions: append(append([]string{}, s.standing...), elevated...),
+		UserID: objectids.UserIDFromTestNumber(5), Permissions: append(append([]string{}, s.standing...), elevated...),
 		ElevatedPermissions: elevated, ElevationSessionRef: 9,
 		ElevationID: id, ElevationIDs: []string{id},
 		Elevations: []auth.ElevationGrant{{ID: id, Level: adminaccess.ElevationLevelAdmin, Path: adminaccess.ElevationPathApproved}},
@@ -114,7 +115,7 @@ func TestAnElevatedSessionCannotBindAGroupToAnAdministrationRole(t *testing.T) {
 // Moving or deleting an existing administration binding takes the role from
 // its members: the same rule as writing it.
 func TestChangingOrDeletingAnAdministrationBindingNeedsTheTrustPermission(t *testing.T) {
-	current := &scimdirectory.Group{ID: 7, DisplayName: "LLM Managers",
+	current := &scimdirectory.Group{ID: objectids.ScimGroupIDFromTestNumber(7), DisplayName: "LLM Managers",
 		Mode: scimdirectory.BindingModeAdministration, RoleName: "llm_manager"}
 	projectBody := `{"display_name":"LLM Managers","project_id":"00000000-0000-0000-0000-000000000001","role_name":"viewer"}`
 	adminRole, _ := adminaccess.LookupBuiltInRole(adminaccess.RoleAdmin)
@@ -186,7 +187,7 @@ func TestALastAdministratorRefusalFromTheStoreIsA409(t *testing.T) {
 // refused: a client that does not know the mode would move the binding to a
 // project and take the role from every member (review finding 2).
 func TestAChangeOfAnAdministrationBindingNamesItsMode(t *testing.T) {
-	current := &scimdirectory.Group{ID: 7, DisplayName: "LLM Managers",
+	current := &scimdirectory.Group{ID: objectids.ScimGroupIDFromTestNumber(7), DisplayName: "LLM Managers",
 		Mode: scimdirectory.BindingModeAdministration, RoleName: "llm_manager"}
 	store := &stubBindingStore{current: current}
 	recorder, decoded := adminBindingAs(t, fixedResolver{adminaccess.SuperAdminPermission}, store,

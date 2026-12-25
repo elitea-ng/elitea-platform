@@ -31,7 +31,7 @@ func runTokenFixture(t *testing.T, live *bool) (string, *runtoken.Validator) {
 	}
 	token, err := signer.Issue(runtoken.Binding{
 		ExecutionID: "exec-1", Generation: 1, ClaimID: "claim-1",
-		FenceToken: bytes.Repeat([]byte{1}, 32), ProjectID: runProjectID, UserID: 9, TokenID: 11,
+		FenceToken: bytes.Repeat([]byte{1}, 32), ProjectID: runProjectID, UserID: objectids.UserIDFromTestNumber(9), TokenID: objectids.TokenIDFromTestNumber(11),
 	})
 	if err != nil {
 		t.Fatal(err)

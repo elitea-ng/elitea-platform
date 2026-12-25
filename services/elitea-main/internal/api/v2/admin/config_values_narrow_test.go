@@ -21,6 +21,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/agenticadmin"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api"
@@ -64,7 +65,7 @@ type configGrantResolver struct{ granted []string }
 func (c configGrantResolver) ResolvePermissions(
 	context.Context, auth.User, string, string,
 ) (auth.PermissionResolution, error) {
-	return auth.PermissionResolution{UserID: 1, Permissions: append([]string(nil), c.granted...)}, nil
+	return auth.PermissionResolution{UserID: objectids.UserIDFromTestNumber(1), Permissions: append([]string(nil), c.granted...)}, nil
 }
 
 func (c configGrantResolver) ResolveMembershipPermissions(

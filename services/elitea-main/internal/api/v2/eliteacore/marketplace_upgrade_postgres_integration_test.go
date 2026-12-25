@@ -326,7 +326,7 @@ func (f *fakeSuspender) SuspendAgent(_ context.Context, actor int64, project obj
 type adminResolver struct{}
 
 func (adminResolver) ResolvePermissions(context.Context, auth.User, string, string) (auth.PermissionResolution, error) {
-	return auth.PermissionResolution{UserID: 1, Permissions: []string{eliteacore.PublishedAgentsListPermission}}, nil
+	return auth.PermissionResolution{UserID: objectids.UserIDFromTestNumber(1), Permissions: []string{eliteacore.PublishedAgentsListPermission}}, nil
 }
 
 // TestYankTellsHoldersAndAnAdministratorMayAlsoSuspend proves the yank notice:

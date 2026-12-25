@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"testing"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
 	apimw "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
@@ -63,7 +64,7 @@ func admitted(t *testing.T, r routeKey, principal auth.User) adminaccess.Admissi
 	return adminaccess.AdmissionRequest{
 		Method: r.method, Pattern: r.pattern, Action: r.action,
 		Principal:        principal,
-		Resolution:       &auth.PermissionResolution{UserID: 1, Permissions: []string{entry.Permission}},
+		Resolution:       &auth.PermissionResolution{UserID: objectids.UserIDFromTestNumber(1), Permissions: []string{entry.Permission}},
 		Reason:           adminaccess.ReasonInput{Code: adminaccess.ReasonRequest},
 		SignedInRecently: func() bool { return true },
 		ElevationActive:  func(context.Context) (bool, error) { return false, nil },
@@ -368,7 +369,7 @@ func TestAnMCPSessionIsRefusedOnEveryCriticalEntry(t *testing.T) {
 			Method: entry.Method, Pattern: entry.Pattern, Action: entry.Name,
 			Principal: auth.User{ID: "1", UserID: "1", TokenID: "9", CredentialKind: auth.CredentialKindMCP,
 				CredentialScopes: adminaccess.AgentScopes()},
-			Resolution:      &auth.PermissionResolution{UserID: 1, Permissions: adminaccess.Names()},
+			Resolution:      &auth.PermissionResolution{UserID: objectids.UserIDFromTestNumber(1), Permissions: adminaccess.Names()},
 			Reason:          adminaccess.ReasonInput{Code: adminaccess.ReasonRequest},
 			ElevationActive: func(context.Context) (bool, error) { return false, nil },
 		}
@@ -461,7 +462,7 @@ func TestAConsoleOnlyEntryIsNeverOpenToAnMCPSession(t *testing.T) {
 				Method: entry.Method, Pattern: entry.Pattern, Action: entry.Name,
 				Principal: auth.User{ID: "1", UserID: "1", TokenID: "9", CredentialKind: auth.CredentialKindMCP,
 					CredentialScopes: adminaccess.AgentScopes()},
-				Resolution:       &auth.PermissionResolution{UserID: 1, Permissions: adminaccess.Names()},
+				Resolution:       &auth.PermissionResolution{UserID: objectids.UserIDFromTestNumber(1), Permissions: adminaccess.Names()},
 				Reason:           adminaccess.ReasonInput{Code: adminaccess.ReasonRequest},
 				ElevationActive:  func(context.Context) (bool, error) { return false, nil },
 				ApprovalConsumed: true, Plan: plan,
@@ -501,7 +502,7 @@ func TestAnEntryWithNoPermissionIsOpenToAnMCPSessionThatHoldsAScope(t *testing.T
 	request := func(principal auth.User) adminaccess.AdmissionRequest {
 		return adminaccess.AdmissionRequest{
 			Entries: []adminaccess.Action{entry}, Principal: principal,
-			Resolution:      &auth.PermissionResolution{UserID: 1, Permissions: []string{adminaccess.AdminAuthUsers}},
+			Resolution:      &auth.PermissionResolution{UserID: objectids.UserIDFromTestNumber(1), Permissions: []string{adminaccess.AdminAuthUsers}},
 			ElevationActive: func(context.Context) (bool, error) { return false, nil },
 		}
 	}

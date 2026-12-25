@@ -138,7 +138,7 @@ func TestAProjectDeleteUnderAnElevationIsAnnouncedInItsTransaction(t *testing.T)
 	pool := newProvisioningPool(t)
 	provisioner := newTestProvisioner(t, pool, migrate.New(pool, platformmigrations.Files))
 	created, err := provisioner.Provision(t.Context(), projectprovisioning.Request{
-		Name: "Announced", OwnerID: 1, Limits: projectprovisioning.DefaultLimits(),
+		Name: "Announced", OwnerID: objectids.UserIDFromTestNumber(1), Limits: projectprovisioning.DefaultLimits(),
 	})
 	if err != nil {
 		t.Fatalf("provision: %v", err)

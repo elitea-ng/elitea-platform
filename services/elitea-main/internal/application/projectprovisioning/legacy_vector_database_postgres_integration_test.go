@@ -36,7 +36,7 @@ import (
 func provisionAtHighID(ctx context.Context, t *testing.T, pool *pgxpool.Pool, provisioner *projectprovisioning.Provisioner) objectids.ProjectID {
 	t.Helper()
 	created, err := provisioner.Provision(ctx, projectprovisioning.Request{
-		Name: "Legacy PgVector " + strconv.FormatInt(time.Now().UnixNano(), 10), OwnerID: 1,
+		Name: "Legacy PgVector " + strconv.FormatInt(time.Now().UnixNano(), 10), OwnerID: objectids.UserIDFromTestNumber(1),
 		Limits: projectprovisioning.DefaultLimits(),
 	})
 	if err != nil {

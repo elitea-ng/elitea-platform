@@ -18,6 +18,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securityaudit"
 )
@@ -133,7 +134,7 @@ func TestARequestWritesItsRowItsEventAndOneNoticePerApprover(t *testing.T) {
 
 	written := mustRequest(t, pool, request)
 	e := written.Elevation
-	if e.Path != adminaccess.ElevationPathApproved || e.Decision != "" || e.Level != "" || e.ApproverUserID != 0 ||
+	if e.Path != adminaccess.ElevationPathApproved || e.Decision != "" || e.Level != "" || e.ApproverUserID != objectids.UserIDFromTestNumber(0) ||
 		e.Duration != time.Hour || e.UserID != request.UserID || e.RequesterUserID != request.UserID ||
 		e.BrowserSessionRef != request.BrowserSessionRef || e.Ticket != "INC-42" || !e.StartedAt.IsZero() {
 		t.Fatalf("request row = %+v", e)
@@ -259,7 +260,7 @@ func TestWithApprovalOffTheSystemApproves(t *testing.T) {
 	written := mustRequest(t, pool, request)
 	e := written.Elevation
 	if e.Path != adminaccess.ElevationPathSelf || e.Decision != adminaccess.ElevationDecisionApproved ||
-		e.Level != adminaccess.ElevationLevelAdmin || e.ApproverUserID != 0 || !e.DecidedAt.Equal(request.At) {
+		e.Level != adminaccess.ElevationLevelAdmin || e.ApproverUserID != objectids.UserIDFromTestNumber(0) || !e.DecidedAt.Equal(request.At) {
 		t.Fatalf("approval-off row = %+v", e)
 	}
 	if written.Notices != 0 || len(requestNotices(t, pool, e.ID)) != 0 {
@@ -350,7 +351,7 @@ func TestALateAnswerRecordsTheExpiry(t *testing.T) {
 		t.Fatalf("a late answer: %v", err)
 	}
 	if record.Decision != adminaccess.ElevationDecisionRequestExpired ||
-		!record.DecidedAt.Equal(request.RequestedAt.Add(requestLifetime)) || record.ApproverUserID != 0 {
+		!record.DecidedAt.Equal(request.RequestedAt.Add(requestLifetime)) || record.ApproverUserID != objectids.UserIDFromTestNumber(0) {
 		t.Fatalf("the expiry = %+v", record)
 	}
 	if stored := readElevation(t, pool, request.ID); stored.Decision != adminaccess.ElevationDecisionRequestExpired {

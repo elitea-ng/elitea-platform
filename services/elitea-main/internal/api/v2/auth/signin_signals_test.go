@@ -22,6 +22,7 @@ import (
 	saml2 "github.com/russellhaering/gosaml2"
 	"golang.org/x/oauth2"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/accesssignal"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/accesssignal/accesssignaltest"
 	browserapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/browserauth"
@@ -171,7 +172,7 @@ func TestEveryOIDCCallbackRefusalGivesOneSignalWithItsReason(t *testing.T) {
 			status: http.StatusForbidden, want: browserapp.SignInEmailUnverified,
 		},
 		"a suspended account names that account as the actor": {
-			provision: &suspendedError{userID: 42}, status: http.StatusForbidden, want: browserapp.SignInAccountSuspended, wantUser: 42,
+			provision: &suspendedError{userID: objectids.UserIDFromTestNumber(42)}, status: http.StatusForbidden, want: browserapp.SignInAccountSuspended, wantUser: 42,
 		},
 		"a suspended account whose id was not read": {
 			provision: errUserSuspended, status: http.StatusForbidden, want: browserapp.SignInAccountSuspended,
@@ -300,7 +301,7 @@ func TestEverySAMLACSRefusalGivesOneSignalWithItsReason(t *testing.T) {
 			status: http.StatusBadRequest, want: browserapp.SignInEmailMissing,
 		},
 		"a suspended account names that account as the actor": {
-			call: samlCall{provisioned: &suspendedError{userID: 9}}, status: http.StatusForbidden,
+			call: samlCall{provisioned: &suspendedError{userID: objectids.UserIDFromTestNumber(9)}}, status: http.StatusForbidden,
 			want: browserapp.SignInAccountSuspended, wantUser: 9,
 		},
 		"the reserved break-glass account": {

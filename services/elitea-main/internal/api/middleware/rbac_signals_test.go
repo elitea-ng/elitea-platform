@@ -17,6 +17,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/accesssignal"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
@@ -45,7 +46,7 @@ var callersOwnSet = []string{"models.applications.view", "secret.caller.only", "
 
 func holding(perms ...string) permissionResolverFunc {
 	return func(context.Context, auth.User, string, string) (auth.PermissionResolution, error) {
-		return auth.PermissionResolution{UserID: 42, Permissions: perms}, nil
+		return auth.PermissionResolution{UserID: objectids.UserIDFromTestNumber(42), Permissions: perms}, nil
 	}
 }
 
@@ -158,7 +159,7 @@ func TestResolverDenialIsOneAuthzDenied(t *testing.T) {
 func TestMembershipGateRefusalIsOneAuthzDenied(t *testing.T) {
 	sink := &recordingSink{}
 	resolver := membershipResolverFunc(func(context.Context, auth.User, string) (auth.PermissionResolution, error) {
-		return auth.PermissionResolution{UserID: 42, Permissions: callersOwnSet}, nil
+		return auth.PermissionResolution{UserID: objectids.UserIDFromTestNumber(42), Permissions: callersOwnSet}, nil
 	})
 	rec := serveSignals(t, sink, "/api/v2/projects", "/api/v2/projects",
 		middleware.RequireResolvedMembershipPermissions(resolver, "default", "projects.projects.view"))

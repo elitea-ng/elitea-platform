@@ -18,6 +18,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	v2secrets "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/secrets"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/projectprovisioning"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/migrate"
@@ -39,7 +40,7 @@ func TestProvisionSealsARandomSecretsHeaderValue(t *testing.T) {
 
 	provisioner := newTestProvisioner(t, pool, migrate.New(pool, platformmigrations.Files))
 	first, err := provisioner.Provision(ctx, projectprovisioning.Request{
-		Name: "Header Valued Project", OwnerID: 1, Limits: projectprovisioning.DefaultLimits(),
+		Name: "Header Valued Project", OwnerID: objectids.UserIDFromTestNumber(1), Limits: projectprovisioning.DefaultLimits(),
 	})
 	if err != nil {
 		t.Fatalf("provision: %v (steps=%+v)", err, first.Steps)
@@ -63,7 +64,7 @@ func TestProvisionSealsARandomSecretsHeaderValue(t *testing.T) {
 	// must not share a value: one leaked value would otherwise open every
 	// project.
 	second, err := provisioner.Provision(ctx, projectprovisioning.Request{
-		Name: "Second Header Valued Project", OwnerID: 1, Limits: projectprovisioning.DefaultLimits(),
+		Name: "Second Header Valued Project", OwnerID: objectids.UserIDFromTestNumber(1), Limits: projectprovisioning.DefaultLimits(),
 	})
 	if err != nil {
 		t.Fatalf("provision the second project: %v (steps=%+v)", err, second.Steps)
@@ -113,7 +114,7 @@ func TestProvisionCompensationRemovesTheHeaderValue(t *testing.T) {
 			failingBucketBootstrapper{err: errors.New("object store unavailable")}),
 	)
 	result, err := provisioner.Provision(ctx, projectprovisioning.Request{
-		Name: "Doomed After Its Header Value", OwnerID: 1, Limits: projectprovisioning.DefaultLimits(),
+		Name: "Doomed After Its Header Value", OwnerID: objectids.UserIDFromTestNumber(1), Limits: projectprovisioning.DefaultLimits(),
 	})
 	if err == nil {
 		t.Fatal("provision reported success while the bucket step could not run")
@@ -157,7 +158,7 @@ func TestBackfillGivesAnExistingProjectAHeaderValue(t *testing.T) {
 
 	provisioner := newTestProvisioner(t, pool, migrate.New(pool, platformmigrations.Files))
 	result, err := provisioner.Provision(ctx, projectprovisioning.Request{
-		Name: "Provisioned Before The Fix", OwnerID: 1, Limits: projectprovisioning.DefaultLimits(),
+		Name: "Provisioned Before The Fix", OwnerID: objectids.UserIDFromTestNumber(1), Limits: projectprovisioning.DefaultLimits(),
 	})
 	if err != nil {
 		t.Fatalf("provision: %v (steps=%+v)", err, result.Steps)

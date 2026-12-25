@@ -17,6 +17,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/accesssignal"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
 	nativeapi "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/nativeauth"
@@ -494,7 +495,7 @@ func TestAnAgentClientThatEndsWhileThePageIsOpen(t *testing.T) {
 	open := f.open(nil)
 	disabled := agentClient()
 	disabled.Enabled = false
-	if _, err := f.store.UpsertClient(t.Context(), disabled, 0); err != nil {
+	if _, err := f.store.UpsertClient(t.Context(), disabled, objectids.UserIDFromTestNumber(0)); err != nil {
 		t.Fatal(err)
 	}
 	f.registry.Invalidate()

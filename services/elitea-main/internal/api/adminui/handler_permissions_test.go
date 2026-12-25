@@ -16,6 +16,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 )
 
@@ -116,7 +117,7 @@ func TestServeSPA_UserWithNoAdminRoleIsDenied(t *testing.T) {
 	) (auth.PermissionResolution, error) {
 		seenPrincipal, seenMode, seenProject = principal, mode, projectID
 		// A rank-and-file user holds no administration-mode role.
-		return auth.PermissionResolution{UserID: 42, Permissions: []string{}}, nil
+		return auth.PermissionResolution{UserID: objectids.UserIDFromTestNumber(42), Permissions: []string{}}, nil
 	})}
 
 	injected := serveAdminIndex(t, cfg, validCookie(t))
@@ -185,7 +186,7 @@ func TestServeSPA_AdminIsGranted(t *testing.T) {
 	cfg := Config{Resolver: resolverFunc(func(
 		context.Context, auth.User, string, string,
 	) (auth.PermissionResolution, error) {
-		return auth.PermissionResolution{UserID: 42, Permissions: granted}, nil
+		return auth.PermissionResolution{UserID: objectids.UserIDFromTestNumber(42), Permissions: granted}, nil
 	})}
 
 	injected := serveAdminIndex(t, cfg, validCookie(t))

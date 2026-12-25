@@ -15,6 +15,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth/browsersession"
 )
 
@@ -237,7 +238,7 @@ func TestAStepUpReleasesTheDelegationsOfTheRetiredCookie(t *testing.T) {
 	r.AddCookie(cookie)
 	w := httptest.NewRecorder()
 	issued, replaced := issueOrStepUpBrowserSession(w, manager, "unused-secret", true, session.Ref,
-		browsersession.NewSession{UserID: 7, Email: "person@example.test", Provider: browsersession.ProviderOIDC,
+		browsersession.NewSession{UserID: objectids.UserIDFromTestNumber(7), Email: "person@example.test", Provider: browsersession.ProviderOIDC,
 			AuthenticatedAt: time.Now().Add(-time.Second), AuthenticationProven: true}, r)
 	if !issued || replaced != cookie.Value {
 		t.Fatalf("issued %v, replaced %q; want the retired value %q", issued, replaced, cookie.Value)
@@ -253,7 +254,7 @@ func TestAStepUpReleasesTheDelegationsOfTheRetiredCookie(t *testing.T) {
 	// A sign-in that wrote a new session retires nothing.
 	fresh := httptest.NewRequest(http.MethodGet, "/auth/oidc/callback", nil)
 	issued, replaced = issueOrStepUpBrowserSession(httptest.NewRecorder(), manager, "unused-secret", true, 0,
-		browsersession.NewSession{UserID: 7, Email: "person@example.test", Provider: browsersession.ProviderOIDC}, fresh)
+		browsersession.NewSession{UserID: objectids.UserIDFromTestNumber(7), Email: "person@example.test", Provider: browsersession.ProviderOIDC}, fresh)
 	if !issued || replaced != "" {
 		t.Fatalf("an ordinary sign-in: issued %v, replaced %q", issued, replaced)
 	}

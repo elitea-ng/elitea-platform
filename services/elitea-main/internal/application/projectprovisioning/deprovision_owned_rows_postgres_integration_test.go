@@ -243,7 +243,7 @@ func TestDeprovisionRemovesTheProjectOwnedRowsThatHaveNoForeignKey(t *testing.T)
 	store := newPurgeStore()
 	provisioner := newPurgingProvisioner(t, pool, store)
 	created, err := provisioner.Provision(ctx, projectprovisioning.Request{
-		Name: "Owned Rows", OwnerID: 1, Limits: projectprovisioning.DefaultLimits(),
+		Name: "Owned Rows", OwnerID: objectids.UserIDFromTestNumber(1), Limits: projectprovisioning.DefaultLimits(),
 	})
 	if err != nil {
 		t.Fatalf("provision: %v", err)
@@ -315,7 +315,7 @@ func TestDeprovisionKeepsABucketWhosePurgeFailed(t *testing.T) {
 	store := newPurgeStore()
 	provisioner := newPurgingProvisioner(t, pool, store)
 	created, err := provisioner.Provision(ctx, projectprovisioning.Request{
-		Name: "Purge Fails", OwnerID: 1, Limits: projectprovisioning.DefaultLimits(),
+		Name: "Purge Fails", OwnerID: objectids.UserIDFromTestNumber(1), Limits: projectprovisioning.DefaultLimits(),
 	})
 	if err != nil {
 		t.Fatalf("provision: %v", err)
@@ -388,7 +388,7 @@ func TestDeprovisionWithoutAnObjectStoreKeepsLiveBuckets(t *testing.T) {
 
 	provisioner := newTestProvisioner(t, pool, migrate.New(pool, platformmigrations.Files))
 	created, err := provisioner.Provision(ctx, projectprovisioning.Request{
-		Name: "No Object Store", OwnerID: 1, Limits: projectprovisioning.DefaultLimits(),
+		Name: "No Object Store", OwnerID: objectids.UserIDFromTestNumber(1), Limits: projectprovisioning.DefaultLimits(),
 	})
 	if err != nil {
 		t.Fatalf("provision: %v", err)
@@ -421,7 +421,7 @@ func TestDeprovisionKeepsHeldApprovalRowsUntilTheHoldIsReleased(t *testing.T) {
 
 	provisioner := newPurgingProvisioner(t, pool, newPurgeStore())
 	created, err := provisioner.Provision(ctx, projectprovisioning.Request{
-		Name: "Held Approvals", OwnerID: 1, Limits: projectprovisioning.DefaultLimits(),
+		Name: "Held Approvals", OwnerID: objectids.UserIDFromTestNumber(1), Limits: projectprovisioning.DefaultLimits(),
 	})
 	if err != nil {
 		t.Fatalf("provision: %v", err)
@@ -485,7 +485,7 @@ func TestDeprovisionPurgesTheHiddenWorkspaceAndIndexBuckets(t *testing.T) {
 	store := newPurgeStore()
 	provisioner := newPurgingProvisioner(t, pool, store)
 	created, err := provisioner.Provision(ctx, projectprovisioning.Request{
-		Name: "Workspace Bucket", OwnerID: 1, Limits: projectprovisioning.DefaultLimits(),
+		Name: "Workspace Bucket", OwnerID: objectids.UserIDFromTestNumber(1), Limits: projectprovisioning.DefaultLimits(),
 	})
 	if err != nil {
 		t.Fatalf("provision: %v", err)
@@ -537,7 +537,7 @@ func TestDeprovisionWhileARunStoresResultsAndTheConsentIsWithdrawn(t *testing.T)
 	provisioner := newPurgingProvisioner(t, pool, newPurgeStore())
 	for round := range 4 {
 		created, err := provisioner.Provision(ctx, projectprovisioning.Request{
-			Name: fmt.Sprintf("Race %d", round), OwnerID: 1, Limits: projectprovisioning.DefaultLimits(),
+			Name: fmt.Sprintf("Race %d", round), OwnerID: objectids.UserIDFromTestNumber(1), Limits: projectprovisioning.DefaultLimits(),
 		})
 		if err != nil {
 			t.Fatalf("provision: %v", err)
@@ -623,7 +623,7 @@ func TestDeprovisionTriesTheSchemaDropAgainAfterADeadlock(t *testing.T) {
 	defer cancel()
 	provisioner := newPurgingProvisioner(t, pool, newPurgeStore())
 	created, err := provisioner.Provision(ctx, projectprovisioning.Request{
-		Name: "Deadlock", OwnerID: 1, Limits: projectprovisioning.DefaultLimits(),
+		Name: "Deadlock", OwnerID: objectids.UserIDFromTestNumber(1), Limits: projectprovisioning.DefaultLimits(),
 	})
 	if err != nil {
 		t.Fatalf("provision: %v", err)

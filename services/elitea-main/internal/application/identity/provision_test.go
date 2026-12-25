@@ -118,7 +118,7 @@ func TestProvisionDerivesCurrentBaselineCommand(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if result.UserID != 42 {
+			if result.UserID != objectids.UserIDFromTestNumber(42) {
 				t.Fatalf("user ID = %d, want 42", result.UserID)
 			}
 			if repository.calls != 1 {
@@ -373,7 +373,7 @@ func TestProvisionRejectsSuspendedAndInvalidRepositoryResults(t *testing.T) {
 		{
 			name: "suspended",
 			result: ProvisionResult{
-				UserID:    42,
+				UserID:    objectids.UserIDFromTestNumber(42),
 				Suspended: true,
 			},
 			want: ErrIdentitySuspended,
@@ -458,10 +458,10 @@ func TestProvisionRefusesAnAssertionWithoutAUsableEmail(t *testing.T) {
 // A suspended account carries its id, so the refused sign-in names it as
 // the actor (#2357 review).
 func TestProvisionNamesTheSuspendedAccount(t *testing.T) {
-	repository := &repositoryStub{result: ProvisionResult{UserID: 42, Suspended: true}}
+	repository := &repositoryStub{result: ProvisionResult{UserID: objectids.UserIDFromTestNumber(42), Suspended: true}}
 	_, err := mustProvisionService(t, repository).Provision(context.Background(), ProvisionRequest{Assertion: validAssertion(nil)})
 	var suspended *SuspendedIdentityError
-	if !errors.As(err, &suspended) || suspended.UserID != 42 || err.Error() != ErrIdentitySuspended.Error() {
+	if !errors.As(err, &suspended) || suspended.UserID != objectids.UserIDFromTestNumber(42) || err.Error() != ErrIdentitySuspended.Error() {
 		t.Fatalf("error = %#v, want the suspended account 42", err)
 	}
 }

@@ -77,7 +77,7 @@ func (s *stubBindingStore) CreateBindingChecked(
 		}
 	}
 	group := scimdirectory.Group{
-		ID: 7, DisplayName: spec.DisplayName, Mode: spec.Mode, ProjectID: spec.ProjectID, RoleName: spec.RoleName,
+		ID: objectids.ScimGroupIDFromTestNumber(7), DisplayName: spec.DisplayName, Mode: spec.Mode, ProjectID: spec.ProjectID, RoleName: spec.RoleName,
 	}
 	s.created = append(s.created, group)
 	s.specs = append(s.specs, spec)
@@ -206,11 +206,11 @@ func TestTheStoresRefusalsAreNamedOnTheWire(t *testing.T) {
 
 func TestAListingReportsWhoTheGroupGrantedAndWhoItMerelyFound(t *testing.T) {
 	store := &stubBindingStore{groups: []scimdirectory.Group{{
-		ID: 7, DisplayName: "Platform Team", ProjectID: objectids.ProjectIDFromTestNumber(12), ProjectName: "Platform",
+		ID: objectids.ScimGroupIDFromTestNumber(7), DisplayName: "Platform Team", ProjectID: objectids.ProjectIDFromTestNumber(12), ProjectName: "Platform",
 		RoleName: "editor",
 		Members: []scimdirectory.GroupMember{
-			{UserID: 1, UserName: "alice@corp.com", Granted: true},
-			{UserID: 2, UserName: "bob@corp.com", Granted: false},
+			{UserID: objectids.UserIDFromTestNumber(1), UserName: "alice@corp.com", Granted: true},
+			{UserID: objectids.UserIDFromTestNumber(2), UserName: "bob@corp.com", Granted: false},
 		},
 	}}}
 	handler := NewHandler(nil, WithSCIMGroupBindings(store))

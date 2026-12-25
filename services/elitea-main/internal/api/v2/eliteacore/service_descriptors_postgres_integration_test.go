@@ -38,6 +38,7 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
 	apimw "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware"
 	adminapi "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/admin"
@@ -384,7 +385,7 @@ type descriptorSectionReader struct{}
 func (descriptorSectionReader) ResolvePermissions(
 	context.Context, auth.User, string, string,
 ) (auth.PermissionResolution, error) {
-	return auth.PermissionResolution{UserID: 1, Permissions: []string{adminaccess.ConfigurationServiceDescriptors}}, nil
+	return auth.PermissionResolution{UserID: objectids.UserIDFromTestNumber(1), Permissions: []string{adminaccess.ConfigurationServiceDescriptors}}, nil
 }
 
 func TestConfigurationSectionDefersToTheDescriptorsPage(t *testing.T) {

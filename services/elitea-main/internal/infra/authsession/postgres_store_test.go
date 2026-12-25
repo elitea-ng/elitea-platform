@@ -14,6 +14,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	sessionstate "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth/session"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/authstatetest"
 )
@@ -94,7 +95,7 @@ func TestPostgresStoreCreateReadKeepsSensitiveStateOutOfOpaqueID(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got.SchemaVersion != sessionstate.CurrentSchemaVersion || !got.Done || got.UserID == nil || *got.UserID != 42 {
+	if got.SchemaVersion != sessionstate.CurrentSchemaVersion || !got.Done || got.UserID == nil || *got.UserID != objectids.UserIDFromTestNumber(42) {
 		t.Fatalf("read state = %+v", got)
 	}
 	if string(got.ProviderAttributes) != string(state.ProviderAttributes) {
@@ -255,7 +256,7 @@ func TestPostgresStoreRotateAndReplaceCommitsAuthenticatedStateAtomically(t *tes
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !got.Done || got.UserID == nil || *got.UserID != 42 {
+	if !got.Done || got.UserID == nil || *got.UserID != objectids.UserIDFromTestNumber(42) {
 		t.Fatalf("replacement state = %+v", got)
 	}
 	if ttl := remainingLifetime(t, pool, rotatedID); ttl <= 29*time.Minute || ttl > 30*time.Minute {
@@ -608,7 +609,7 @@ func TestPostgresStoreConsumeForLogoutLinearizesAgainstRotation(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if !consumed.Done || consumed.UserID == nil || *consumed.UserID != 42 {
+		if !consumed.Done || consumed.UserID == nil || *consumed.UserID != objectids.UserIDFromTestNumber(42) {
 			t.Fatalf("consumed state = %+v", consumed)
 		}
 		if _, err := store.RotateAndReplace(context.Background(), createdID, completedState(now.Add(2*time.Hour))); !errors.Is(err, ErrNotFound) {

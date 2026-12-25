@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/google/uuid"
 )
 
@@ -254,7 +255,7 @@ func jsonbLike(t *testing.T, canonical []byte) []byte {
 // sampleAccessEvent is a role assignment as the admin routes append it.
 func sampleAccessEvent() SecurityEvent {
 	event := NewAdminAccessChanged(AdminAccessChanged{
-		ActorUserID: 7,
+		ActorUserID: objectids.UserIDFromTestNumber(7),
 		SubjectType: "user",
 		SubjectID:   "42",
 		Change: AccessChange{

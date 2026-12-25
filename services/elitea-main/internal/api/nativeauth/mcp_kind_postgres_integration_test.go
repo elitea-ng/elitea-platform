@@ -390,24 +390,24 @@ func TestTheKindOfAClientIsFixed(t *testing.T) {
 	s := agentStack(t, nil)
 	ctx := t.Context()
 	agent := agentClient()
-	if _, err := s.store.UpsertClient(ctx, agent, 0); err != nil {
+	if _, err := s.store.UpsertClient(ctx, agent, objectids.UserIDFromTestNumber(0)); err != nil {
 		t.Fatalf("save an agent client: %v", err)
 	}
 	asApp := domain.Client{ClientID: agentClientID, DisplayName: "x", Enabled: true, RedirectURIs: []string{"http://127.0.0.1/cb"}}
-	if _, err := s.store.UpsertClient(ctx, asApp, 0); !errors.Is(err, domain.ErrClientKindFixed) {
+	if _, err := s.store.UpsertClient(ctx, asApp, objectids.UserIDFromTestNumber(0)); !errors.Is(err, domain.ErrClientKindFixed) {
 		t.Fatalf("mcp to app: %v", err)
 	}
 	app := fileClient()
-	if _, err := s.store.UpsertClient(ctx, app, 0); err != nil {
+	if _, err := s.store.UpsertClient(ctx, app, objectids.UserIDFromTestNumber(0)); err != nil {
 		t.Fatalf("save an app: %v", err)
 	}
 	app.Kind, app.RedirectURIs = domain.KindMCP, []string{"http://127.0.0.1/cb"}
-	if _, err := s.store.UpsertClient(ctx, app, 0); !errors.Is(err, domain.ErrClientKindFixed) {
+	if _, err := s.store.UpsertClient(ctx, app, objectids.UserIDFromTestNumber(0)); !errors.Is(err, domain.ErrClientKindFixed) {
 		t.Fatalf("app to mcp: %v", err)
 	}
 	var invalid *domain.ClientValidationError
 	if _, err := s.store.UpsertClient(ctx, domain.Client{ClientID: "dev.a.new", DisplayName: "x", Kind: "agent",
-		RedirectURIs: []string{"http://127.0.0.1/cb"}}, 0); !errors.As(err, &invalid) {
+		RedirectURIs: []string{"http://127.0.0.1/cb"}}, objectids.UserIDFromTestNumber(0)); !errors.As(err, &invalid) {
 		t.Fatalf("an unknown kind: %v", err)
 	}
 
@@ -446,7 +446,7 @@ func TestADisabledOrRemovedAgentClientIsRefusedOnTheNextCall(t *testing.T) {
 	_, grant := s.agentExchange(s.approve(userID, agentClientID, agentRedirect, agentResource, agentScope))
 	disabled := agentClient()
 	disabled.Enabled = false
-	if _, err := s.store.UpsertClient(ctx, disabled, 0); err != nil {
+	if _, err := s.store.UpsertClient(ctx, disabled, objectids.UserIDFromTestNumber(0)); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := validator.Authenticate(ctx, grant.AccessToken); !errors.Is(err, auth.ErrCredentialRejected) {

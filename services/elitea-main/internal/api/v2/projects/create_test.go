@@ -113,9 +113,9 @@ func grantingResolver(mode string, permissions ...string) auth.PermissionResolve
 		_ context.Context, _ auth.User, requestedMode, _ string,
 	) (auth.PermissionResolution, error) {
 		if requestedMode != mode {
-			return auth.PermissionResolution{UserID: 7}, nil
+			return auth.PermissionResolution{UserID: objectids.UserIDFromTestNumber(7)}, nil
 		}
-		return auth.PermissionResolution{UserID: 7, Permissions: permissions}, nil
+		return auth.PermissionResolution{UserID: objectids.UserIDFromTestNumber(7), Permissions: permissions}, nil
 	})
 }
 
@@ -253,7 +253,7 @@ func TestCreateProjectPassesTheAuthenticatedOwnerAndHardcodedRole(t *testing.T) 
 	if recorder.Code != http.StatusCreated {
 		t.Fatalf("status = %d, want 201; body=%s", recorder.Code, recorder.Body.String())
 	}
-	if captured.OwnerID != 7 {
+	if captured.OwnerID != objectids.UserIDFromTestNumber(7) {
 		t.Errorf("owner id = %d, want 7 (the authenticated caller, not the body's 999)", captured.OwnerID)
 	}
 	if len(captured.AdminRoles) != 1 || captured.AdminRoles[0] != "admin" {

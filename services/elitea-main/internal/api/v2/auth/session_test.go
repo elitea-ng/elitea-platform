@@ -9,6 +9,8 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"testing"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 func TestSessionTokenRequiresExpirationAndPositiveUserID(t *testing.T) {
@@ -18,7 +20,7 @@ func TestSessionTokenRequiresExpirationAndPositiveUserID(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if id, ok := sessionClaimUserID(claims); !ok || id != 7 {
+	if id, ok := sessionClaimUserID(claims); !ok || id != objectids.UserIDFromTestNumber(7) {
 		t.Fatalf("session user ID = %d, %v; want 7", id, ok)
 	}
 

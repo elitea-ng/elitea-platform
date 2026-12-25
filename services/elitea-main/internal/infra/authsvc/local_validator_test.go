@@ -54,8 +54,8 @@ func TestLocalValidatorAcceptsBaselinePyJWTHS512TokenAndPreservesTypedIDs(t *tes
 				t.Fatalf("lookup UUID = %q, want %q", gotUUID, uuid)
 			}
 			return sqlcgen.GetActivePATPrincipalByUUIDRow{
-				TokenID: 42,
-				UserID:  7,
+				TokenID: objectids.TokenIDFromTestNumber(42),
+				UserID:  objectids.UserIDFromTestNumber(7),
 				Email:   "owner@example.test",
 			}, nil
 		}),
@@ -114,8 +114,8 @@ func TestLocalValidatorReportsStoredTokenProjectBinding(t *testing.T) {
 				queries: activePATQueriesFunc(func(context.Context, string) (sqlcgen.GetActivePATPrincipalByUUIDRow, error) {
 					lookups++
 					return sqlcgen.GetActivePATPrincipalByUUIDRow{
-						TokenID:   42,
-						UserID:    7,
+						TokenID:   objectids.TokenIDFromTestNumber(42),
+						UserID:    objectids.UserIDFromTestNumber(7),
 						Email:     "owner@example.test",
 						ProjectID: objectids.PGOpt(test.stored),
 					}, nil
@@ -159,8 +159,8 @@ func TestLocalValidatorIgnoresTokenAndPrincipalNamesForBinding(t *testing.T) {
 		secretKey: []byte(secret),
 		queries: activePATQueriesFunc(func(context.Context, string) (sqlcgen.GetActivePATPrincipalByUUIDRow, error) {
 			return sqlcgen.GetActivePATPrincipalByUUIDRow{
-				TokenID: 42,
-				UserID:  7,
+				TokenID: objectids.TokenIDFromTestNumber(42),
+				UserID:  objectids.UserIDFromTestNumber(7),
 				Email:   ":system:project:99:@centry.user",
 			}, nil
 		}),
@@ -222,8 +222,8 @@ func TestLocalValidatorReportsBoundProjectLifecycleState(t *testing.T) {
 				queries: activePATQueriesFunc(func(context.Context, string) (sqlcgen.GetActivePATPrincipalByUUIDRow, error) {
 					lookups++
 					return sqlcgen.GetActivePATPrincipalByUUIDRow{
-						TokenID:            42,
-						UserID:             7,
+						TokenID:            objectids.TokenIDFromTestNumber(42),
+						UserID:             objectids.UserIDFromTestNumber(7),
 						Email:              "owner@example.test",
 						ProjectID:          objectids.PGOpt(test.stored),
 						BoundProjectActive: test.active,

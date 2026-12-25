@@ -17,6 +17,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth/browsersession"
@@ -67,10 +68,10 @@ func init() {
 func sealedStoreFixture() *sealedStore {
 	return &sealedStore{
 		stubSessionStore: stubSessionStore{session: browsersession.Session{
-			ID: "ordinary", UserID: 41, Provider: browsersession.ProviderOIDC, Ref: 12,
+			ID: "ordinary", UserID: objectids.UserIDFromTestNumber(41), Provider: browsersession.ProviderOIDC, Ref: 12,
 		}},
 		sealed: browsersession.Session{
-			ID: "sealed", UserID: 42, Provider: browsersession.ProviderSealed, Ref: sealedUserRef,
+			ID: "sealed", UserID: objectids.UserIDFromTestNumber(42), Provider: browsersession.ProviderSealed, Ref: sealedUserRef,
 			AuthenticatedAt: time.Date(2026, 11, 24, 10, 0, 0, 0, time.UTC),
 		},
 	}

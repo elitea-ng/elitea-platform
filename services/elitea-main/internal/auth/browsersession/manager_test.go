@@ -7,6 +7,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 // memoryStore is the Store an in-process test drives. It records every write so
@@ -141,7 +143,7 @@ func TestSessionLifecycle(t *testing.T) {
 				IdleTimeout: time.Hour, AbsoluteLifetime: 24 * time.Hour,
 			})
 			value, err := manager.Create(context.Background(), NewSession{
-				UserID: 7, Email: "owner@example.test", Provider: ProviderOIDC,
+				UserID: objectids.UserIDFromTestNumber(7), Email: "owner@example.test", Provider: ProviderOIDC,
 			})
 			if err != nil {
 				t.Fatalf("Create: %v", err)
@@ -163,7 +165,7 @@ func TestSessionLifecycle(t *testing.T) {
 			if test.want != nil {
 				return
 			}
-			if session.UserID != 7 || session.Email != "owner@example.test" {
+			if session.UserID != objectids.UserIDFromTestNumber(7) || session.Email != "owner@example.test" {
 				t.Fatalf("session = %+v, want user 7", session)
 			}
 			if user := session.User(); user.UserID != "7" || user.AuthType != "session" {
@@ -182,7 +184,7 @@ func TestAbsoluteDeadlineIsNotMovedByActivity(t *testing.T) {
 		IdleTimeout: time.Hour, AbsoluteLifetime: 3 * time.Hour,
 	})
 	value, err := manager.Create(context.Background(), NewSession{
-		UserID: 7, Provider: ProviderSAML,
+		UserID: objectids.UserIDFromTestNumber(7), Provider: ProviderSAML,
 	})
 	if err != nil {
 		t.Fatalf("Create: %v", err)
@@ -207,7 +209,7 @@ func TestTouchIsThrottled(t *testing.T) {
 	manager, store, dial := newTestManager(t, Policy{
 		IdleTimeout: time.Hour, AbsoluteLifetime: 24 * time.Hour,
 	})
-	value, err := manager.Create(context.Background(), NewSession{UserID: 7, Provider: ProviderOIDC})
+	value, err := manager.Create(context.Background(), NewSession{UserID: objectids.UserIDFromTestNumber(7), Provider: ProviderOIDC})
 	if err != nil {
 		t.Fatalf("Create: %v", err)
 	}
@@ -237,7 +239,7 @@ func TestATouchFailureDoesNotRefuseAValidSession(t *testing.T) {
 	manager, store, dial := newTestManager(t, Policy{
 		IdleTimeout: time.Hour, AbsoluteLifetime: 24 * time.Hour,
 	})
-	value, err := manager.Create(context.Background(), NewSession{UserID: 7, Provider: ProviderOIDC})
+	value, err := manager.Create(context.Background(), NewSession{UserID: objectids.UserIDFromTestNumber(7), Provider: ProviderOIDC})
 	if err != nil {
 		t.Fatalf("Create: %v", err)
 	}
@@ -253,7 +255,7 @@ func TestATouchFailureDoesNotRefuseAValidSession(t *testing.T) {
 func TestAStoreOutageIsNotASignOut(t *testing.T) {
 	t.Parallel()
 	manager, store, _ := newTestManager(t, Policy{AbsoluteLifetime: 24 * time.Hour})
-	value, err := manager.Create(context.Background(), NewSession{UserID: 7, Provider: ProviderForm})
+	value, err := manager.Create(context.Background(), NewSession{UserID: objectids.UserIDFromTestNumber(7), Provider: ProviderForm})
 	if err != nil {
 		t.Fatalf("Create: %v", err)
 	}
@@ -273,19 +275,19 @@ func TestAStoreOutageIsNotASignOut(t *testing.T) {
 func TestRevokeUserEndsEverySessionOfOneAccount(t *testing.T) {
 	t.Parallel()
 	manager, _, _ := newTestManager(t, Policy{AbsoluteLifetime: 24 * time.Hour})
-	first, err := manager.Create(context.Background(), NewSession{UserID: 7, Provider: ProviderOIDC})
+	first, err := manager.Create(context.Background(), NewSession{UserID: objectids.UserIDFromTestNumber(7), Provider: ProviderOIDC})
 	if err != nil {
 		t.Fatalf("Create: %v", err)
 	}
-	second, err := manager.Create(context.Background(), NewSession{UserID: 7, Provider: ProviderOIDC})
+	second, err := manager.Create(context.Background(), NewSession{UserID: objectids.UserIDFromTestNumber(7), Provider: ProviderOIDC})
 	if err != nil {
 		t.Fatalf("Create: %v", err)
 	}
-	other, err := manager.Create(context.Background(), NewSession{UserID: 8, Provider: ProviderOIDC})
+	other, err := manager.Create(context.Background(), NewSession{UserID: objectids.UserIDFromTestNumber(8), Provider: ProviderOIDC})
 	if err != nil {
 		t.Fatalf("Create: %v", err)
 	}
-	count, err := manager.RevokeUser(context.Background(), 7)
+	count, err := manager.RevokeUser(context.Background(), objectids.UserIDFromTestNumber(7))
 	if err != nil || count != 2 {
 		t.Fatalf("RevokeUser = %d, %v; want 2, nil", count, err)
 	}
@@ -358,7 +360,7 @@ func TestASessionRecordsItsAuthenticationTime(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			value, err := manager.Create(ctx, NewSession{
-				UserID: 7, Provider: ProviderOIDC,
+				UserID: objectids.UserIDFromTestNumber(7), Provider: ProviderOIDC,
 				AuthenticatedAt: testCase.provider, AuthenticationTimeUnknown: testCase.unknown,
 			})
 			if err != nil {
@@ -371,7 +373,7 @@ func TestASessionRecordsItsAuthenticationTime(t *testing.T) {
 		})
 	}
 
-	value, err := manager.Create(ctx, NewSession{UserID: 7, Provider: ProviderSAML})
+	value, err := manager.Create(ctx, NewSession{UserID: objectids.UserIDFromTestNumber(7), Provider: ProviderSAML})
 	if err != nil {
 		t.Fatalf("Create: %v", err)
 	}
@@ -397,14 +399,14 @@ func TestASessionIsProvenOnlyWhenThePlaneSaysSoAndTheTimeIsKnown(t *testing.T) {
 		want    bool
 	}{
 		"a proven time": {
-			request: NewSession{UserID: 7, Provider: ProviderSAML, AuthenticatedAt: dial.Now().Add(-time.Minute), AuthenticationProven: true},
+			request: NewSession{UserID: objectids.UserIDFromTestNumber(7), Provider: ProviderSAML, AuthenticatedAt: dial.Now().Add(-time.Minute), AuthenticationProven: true},
 			want:    true,
 		},
 		"a sign-in time the plane does not vouch for": {
-			request: NewSession{UserID: 7, Provider: ProviderSAML},
+			request: NewSession{UserID: objectids.UserIDFromTestNumber(7), Provider: ProviderSAML},
 		},
 		"an unknown time cannot be proven": {
-			request: NewSession{UserID: 7, Provider: ProviderSAML, AuthenticationTimeUnknown: true, AuthenticationProven: true},
+			request: NewSession{UserID: objectids.UserIDFromTestNumber(7), Provider: ProviderSAML, AuthenticationTimeUnknown: true, AuthenticationProven: true},
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -549,7 +551,7 @@ func TestANilManagerIsAWorkingNoValue(t *testing.T) {
 	if _, err := manager.Validate(context.Background(), "s1.anything"); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("Validate on a nil manager = %v, want ErrNotFound", err)
 	}
-	if _, err := manager.Create(context.Background(), NewSession{UserID: 1, Provider: ProviderOIDC}); err == nil {
+	if _, err := manager.Create(context.Background(), NewSession{UserID: objectids.UserIDFromTestNumber(1), Provider: ProviderOIDC}); err == nil {
 		t.Fatal("a nil manager minted a session")
 	}
 }

@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"testing"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/go-chi/chi/v5"
@@ -171,7 +172,7 @@ func TestRequireResolvedPermissionsUsesDatabaseResolutionAndPropagatesOwner(t *t
 			t.Fatalf("unexpected resolution input: principal=%+v mode=%q project=%q", principal, mode, projectID)
 		}
 		return auth.PermissionResolution{
-			UserID:      42,
+			UserID:      objectids.UserIDFromTestNumber(42),
 			Permissions: []string{"configurations.configuration.create"},
 		}, nil
 	})
@@ -187,7 +188,7 @@ func TestRequireResolvedPermissionsUsesDatabaseResolutionAndPropagatesOwner(t *t
 			t.Fatal("resolved user missing from context")
 		}
 		ownerID, ok := user.OwningUserID()
-		if !ok || ownerID != 42 {
+		if !ok || ownerID != objectids.UserIDFromTestNumber(42) {
 			t.Fatalf("resolved owner = (%d, %v), want (42, true)", ownerID, ok)
 		}
 		w.WriteHeader(http.StatusNoContent)
@@ -263,7 +264,7 @@ func TestRequireResolvedPermissionsFailsClosed(t *testing.T) {
 			name:     "exact permission missing",
 			withUser: true,
 			resolver: permissionResolverFunc(func(context.Context, auth.User, string, string) (auth.PermissionResolution, error) {
-				return auth.PermissionResolution{UserID: 1, Permissions: []string{"configurations.configuration.details"}}, nil
+				return auth.PermissionResolution{UserID: objectids.UserIDFromTestNumber(1), Permissions: []string{"configurations.configuration.details"}}, nil
 			}),
 			wantStatus: http.StatusForbidden,
 		},
@@ -331,7 +332,7 @@ func TestRequireCentralPermissions_AllowsWhenTheResolverGrantsIt(t *testing.T) {
 		_ context.Context, _ auth.User, mode, projectID string,
 	) (auth.PermissionResolution, error) {
 		seenMode, seenProject = mode, projectID
-		return auth.PermissionResolution{UserID: 7, Permissions: []string{"admin.auth.users"}}, nil
+		return auth.PermissionResolution{UserID: objectids.UserIDFromTestNumber(7), Permissions: []string{"admin.auth.users"}}, nil
 	})
 
 	router, reached := centralRoute(t, resolver, "admin.auth.users")
@@ -358,7 +359,7 @@ func TestRequireCentralPermissions_DeniesWithoutThePermission(t *testing.T) {
 	resolver := permissionResolverFunc(func(
 		_ context.Context, _ auth.User, _, _ string,
 	) (auth.PermissionResolution, error) {
-		return auth.PermissionResolution{UserID: 7, Permissions: []string{"projects.projects"}}, nil
+		return auth.PermissionResolution{UserID: objectids.UserIDFromTestNumber(7), Permissions: []string{"projects.projects"}}, nil
 	})
 
 	router, reached := centralRoute(t, resolver, "admin.auth.users")
@@ -376,7 +377,7 @@ func TestRequireCentralPermissions_DeniesWithoutAPrincipalOrResolver(t *testing.
 	granting := permissionResolverFunc(func(
 		_ context.Context, _ auth.User, _, _ string,
 	) (auth.PermissionResolution, error) {
-		return auth.PermissionResolution{UserID: 7, Permissions: []string{"admin.auth.users"}}, nil
+		return auth.PermissionResolution{UserID: objectids.UserIDFromTestNumber(7), Permissions: []string{"admin.auth.users"}}, nil
 	})
 
 	router, reached := centralRoute(t, granting, "admin.auth.users")
@@ -493,7 +494,7 @@ func TestRequireResolvedMembershipPermissions(t *testing.T) {
 					t.Fatalf("mode = %q", mode)
 				}
 				return auth.PermissionResolution{
-					UserID:      9,
+					UserID:      objectids.UserIDFromTestNumber(9),
 					Permissions: []string{"projects.projects.project.view"},
 				}, nil
 			}),
@@ -505,7 +506,7 @@ func TestRequireResolvedMembershipPermissions(t *testing.T) {
 			resolver: membershipResolverFunc(func(
 				context.Context, auth.User, string,
 			) (auth.PermissionResolution, error) {
-				return auth.PermissionResolution{UserID: 8, Permissions: []string{}}, nil
+				return auth.PermissionResolution{UserID: objectids.UserIDFromTestNumber(8), Permissions: []string{}}, nil
 			}),
 			user:       &auth.User{ID: "8", UserID: "8"},
 			wantStatus: http.StatusForbidden,

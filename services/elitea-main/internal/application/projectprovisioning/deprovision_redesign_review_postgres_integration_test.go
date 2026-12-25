@@ -61,7 +61,7 @@ func newScriptedProvisioner(t *testing.T, pool *pgxpool.Pool, remover projectpro
 func provisionPlain(ctx context.Context, t *testing.T, provisioner *projectprovisioning.Provisioner, name string) objectids.ProjectID {
 	t.Helper()
 	result, err := provisioner.Provision(ctx, projectprovisioning.Request{
-		Name: name, OwnerID: 1, Limits: projectprovisioning.DefaultLimits(),
+		Name: name, OwnerID: objectids.UserIDFromTestNumber(1), Limits: projectprovisioning.DefaultLimits(),
 	})
 	if err != nil {
 		t.Fatalf("provision %q: %v (steps=%+v)", name, err, result.Steps)

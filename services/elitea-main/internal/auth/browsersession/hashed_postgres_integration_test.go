@@ -15,6 +15,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/migrate"
 	migrations "github.com/elitea-ng/elitea-platform/services/elitea-main/migrations"
 )
@@ -50,7 +51,7 @@ func TestPostgresSessionIsStoredByHash(t *testing.T) {
 	}
 	ctx := context.Background()
 
-	value, err := manager.Create(ctx, NewSession{UserID: 42, Email: "owner@example.test", Provider: ProviderOIDC})
+	value, err := manager.Create(ctx, NewSession{UserID: objectids.UserIDFromTestNumber(42), Email: "owner@example.test", Provider: ProviderOIDC})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -71,7 +72,7 @@ func TestPostgresSessionIsStoredByHash(t *testing.T) {
 
 	// Lookup and touch.
 	session, err := manager.Validate(ctx, value)
-	if err != nil || session.UserID != 42 || session.ID != id {
+	if err != nil || session.UserID != objectids.UserIDFromTestNumber(42) || session.ID != id {
 		t.Fatalf("Validate = %+v, %v", session, err)
 	}
 	dial.advance(2 * TouchInterval)
@@ -100,19 +101,19 @@ func TestPostgresSessionIsStoredByHash(t *testing.T) {
 	}
 
 	// Revoke every session of a person (logout-everywhere, admin revocation).
-	first, err := manager.Create(ctx, NewSession{UserID: 43, Provider: ProviderSAML})
+	first, err := manager.Create(ctx, NewSession{UserID: objectids.UserIDFromTestNumber(43), Provider: ProviderSAML})
 	if err != nil {
 		t.Fatal(err)
 	}
-	second, err := manager.Create(ctx, NewSession{UserID: 43, Provider: ProviderOIDC})
+	second, err := manager.Create(ctx, NewSession{UserID: objectids.UserIDFromTestNumber(43), Provider: ProviderOIDC})
 	if err != nil {
 		t.Fatal(err)
 	}
-	survivor, err := manager.Create(ctx, NewSession{UserID: 44, Provider: ProviderOIDC})
+	survivor, err := manager.Create(ctx, NewSession{UserID: objectids.UserIDFromTestNumber(44), Provider: ProviderOIDC})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if revoked, err := manager.RevokeUser(ctx, 43); err != nil || revoked != 2 {
+	if revoked, err := manager.RevokeUser(ctx, objectids.UserIDFromTestNumber(43)); err != nil || revoked != 2 {
 		t.Fatalf("RevokeUser = %d, %v; want 2", revoked, err)
 	}
 	for _, gone := range []string{first, second} {
@@ -144,7 +145,7 @@ func TestPostgresAPreviousReleaseInsertIsHashed(t *testing.T) {
 	if rowHolds(ctx, t, pool, id) {
 		t.Fatal("the previous release's insert stored the identifier")
 	}
-	if session, err := store.Get(ctx, id); err != nil || session.UserID != 7 {
+	if session, err := store.Get(ctx, id); err != nil || session.UserID != objectids.UserIDFromTestNumber(7) {
 		t.Fatalf("Get = %+v, %v", session, err)
 	}
 	// The previous release reads, touches, steps up and revokes by the
@@ -215,7 +216,7 @@ func TestPostgresSessionsFromBeforeTheMigrationStayValid(t *testing.T) {
 		t.Fatal(err)
 	}
 	session, err := manager.Validate(ctx, CookieValue(live))
-	if err != nil || session.UserID != 7 || session.Ref != refBefore {
+	if err != nil || session.UserID != objectids.UserIDFromTestNumber(7) || session.Ref != refBefore {
 		t.Fatalf("a pre-upgrade cookie = %+v, %v; want the same session (ref %d)", session, err, refBefore)
 	}
 	if _, err := manager.Validate(ctx, CookieValue(revoked)); !errors.Is(err, ErrRevoked) {
@@ -319,7 +320,7 @@ func TestTheRollbackSQLGivesThePreviousReleaseItsTable(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if session, err := store.Get(ctx, id); err != nil || session.UserID != 8 {
+	if session, err := store.Get(ctx, id); err != nil || session.UserID != objectids.UserIDFromTestNumber(8) {
 		t.Fatalf("after the re-run = %+v, %v; want the previous release's session", session, err)
 	}
 }

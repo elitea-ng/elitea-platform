@@ -8,6 +8,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 )
@@ -62,7 +63,7 @@ func TestKindsWithoutAStandingSetResolveNothing(t *testing.T) {
 		if err != nil {
 			t.Fatalf("%+v: %v", principal, err)
 		}
-		if resolution.UserID != 1 || len(resolution.Permissions) != 0 || resolution.Permissions == nil {
+		if resolution.UserID != objectids.UserIDFromTestNumber(1) || len(resolution.Permissions) != 0 || resolution.Permissions == nil {
 			t.Fatalf("%+v resolves %+v, want user 1 and an empty, non-nil set", principal, resolution)
 		}
 		if store.queries != 0 {

@@ -12,6 +12,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securityaudit"
 )
@@ -127,13 +128,13 @@ func TestAnOperatorNoteLeavesTheStateAsItIs(t *testing.T) {
 	}
 	notes, err := adminaccess.ElevationNotes(t.Context(), pool, active.ID)
 	if err != nil || len(notes) != 1 || notes[0].ID != result.NoteID || notes[0].Text != itemsNoteMarker ||
-		notes[0].AuthorUserID != 0 || notes[0].Source != adminaccess.NoteSourceOperator {
+		notes[0].AuthorUserID != objectids.UserIDFromTestNumber(0) || notes[0].Source != adminaccess.NoteSourceOperator {
 		t.Fatalf("notes = %+v (%v)", notes, err)
 	}
 	for name, note := range map[string]adminaccess.ElevationNote{
 		"empty":                 {ID: active.ID, Text: " ", Source: adminaccess.NoteSourceOperator, At: now},
 		"a NUL byte":            {ID: active.ID, Text: "a\x00b", Source: adminaccess.NoteSourceOperator, At: now},
-		"operator with person":  {ID: active.ID, Text: "x", Source: adminaccess.NoteSourceOperator, AuthorUserID: 3, At: now},
+		"operator with person":  {ID: active.ID, Text: "x", Source: adminaccess.NoteSourceOperator, AuthorUserID: objectids.UserIDFromTestNumber(3), At: now},
 		"operator acknowledges": {ID: active.ID, Text: "x", Source: adminaccess.NoteSourceOperator, Acknowledge: true, At: now},
 		"console without one":   {ID: active.ID, Text: "x", Source: adminaccess.NoteSourceConsole, At: now},
 	} {

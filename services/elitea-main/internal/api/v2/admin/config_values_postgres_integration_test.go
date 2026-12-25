@@ -1173,7 +1173,7 @@ func TestEntitlementExportSCIMClientsRoundTrip(t *testing.T) {
 		t.Fatalf("PUT = %d, want 200 (body %s)", recorder.Code, recorder.Body.String())
 	}
 	settings, err = platformconfig.LoadEntitlementExportSettings(context.Background(), pool)
-	if err != nil || !settings.AllowsSCIMClient(3) || !settings.AllowsSCIMClient(11) || settings.AllowsSCIMClient(4) {
+	if err != nil || !settings.AllowsSCIMClient(objectids.ScimClientIDFromTestNumber(3)) || !settings.AllowsSCIMClient(objectids.ScimClientIDFromTestNumber(11)) || settings.AllowsSCIMClient(objectids.ScimClientIDFromTestNumber(4)) {
 		t.Fatalf("stored = %v, %v; want [3 11]", settings, err)
 	}
 }

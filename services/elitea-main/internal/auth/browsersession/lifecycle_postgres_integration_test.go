@@ -13,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	sessionstate "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth/session"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/authsession"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/nativeauth"
@@ -33,18 +34,18 @@ func TestPostgresLifecycleAuditsStartAndEveryEnd(t *testing.T) {
 	}
 	ctx := context.Background()
 
-	idle, err := manager.Create(ctx, NewSession{UserID: 1, Email: "idle@example.test", Provider: ProviderOIDC})
+	idle, err := manager.Create(ctx, NewSession{UserID: objectids.UserIDFromTestNumber(1), Email: "idle@example.test", Provider: ProviderOIDC})
 	if err != nil {
 		t.Fatal(err)
 	}
-	logout, err := manager.Create(ctx, NewSession{UserID: 2, Provider: ProviderSAML})
+	logout, err := manager.Create(ctx, NewSession{UserID: objectids.UserIDFromTestNumber(2), Provider: ProviderSAML})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := manager.Create(ctx, NewSession{UserID: 3, Provider: ProviderForm}); err != nil {
+	if _, err := manager.Create(ctx, NewSession{UserID: objectids.UserIDFromTestNumber(3), Provider: ProviderForm}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := manager.RevokeUser(ctx, 3); err != nil {
+	if _, err := manager.RevokeUser(ctx, objectids.UserIDFromTestNumber(3)); err != nil {
 		t.Fatal(err)
 	}
 	if err := manager.Revoke(ctx, logout); err != nil {
@@ -172,7 +173,7 @@ func TestPostgresLifecycleEventsNameThePlaneAndTheIdentityProvider(t *testing.T)
 			start: "provider=form", ended: "provider=form", action: AuditLogout},
 		{user: 12, request: NewSession{Email: "oidc@example.test", Provider: ProviderOIDC, IdentityProvider: "corporate_sso"},
 			end: func(string) error {
-				_, err := manager.RevokeUser(ctx, 12)
+				_, err := manager.RevokeUser(ctx, objectids.UserIDFromTestNumber(12))
 				return err
 			},
 			start: "provider=oidc idp=corporate_sso", ended: "provider=oidc idp=corporate_sso", action: AuditRevoke},
@@ -394,7 +395,7 @@ func TestPostgresLifecycleRecordsFormSignInSignOutAndExpiry(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if _, err := nativeauth.RevokeUserSessions(ctx, tx, 25, nativeauth.ReasonUserDeactivated, nil); err != nil {
+		if _, err := nativeauth.RevokeUserSessions(ctx, tx, objectids.UserIDFromTestNumber(25), nativeauth.ReasonUserDeactivated, nil); err != nil {
 			_ = tx.Rollback(ctx)
 			t.Fatalf("revoke the sessions of user 25: %v", err)
 		}
@@ -566,10 +567,10 @@ func TestPostgresLifecycleRevokesFormSessionsOfEveryRelease(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := nativeauth.RevokeUserSessions(ctx, tx, 99, nativeauth.ReasonUserDeactivated, nil); err != nil {
+	if _, err := nativeauth.RevokeUserSessions(ctx, tx, objectids.UserIDFromTestNumber(99), nativeauth.ReasonUserDeactivated, nil); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := nativeauth.RevokeUserSessions(ctx, tx, 41, nativeauth.ReasonUserDeactivated, nil); err != nil {
+	if _, err := nativeauth.RevokeUserSessions(ctx, tx, objectids.UserIDFromTestNumber(41), nativeauth.ReasonUserDeactivated, nil); err != nil {
 		t.Fatal(err)
 	}
 	if err := tx.Commit(ctx); err != nil {
@@ -603,7 +604,7 @@ func TestPostgresLifecycleRevokesFormSessionsOfEveryRelease(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := manager.RevokeUser(ctx, 42); err != nil {
+	if _, err := manager.RevokeUser(ctx, objectids.UserIDFromTestNumber(42)); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := forms.Read(ctx, live); !errors.Is(err, authsession.ErrNotFound) {

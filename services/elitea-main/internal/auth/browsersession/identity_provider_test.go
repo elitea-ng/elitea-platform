@@ -7,6 +7,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 // A session stores only a provider key in the form the idp_id column admits
@@ -52,7 +54,7 @@ func TestCreateDropsAnIdentityProviderKeyOutsideTheFormAndSaysSo(t *testing.T) {
 	}
 	ctx := context.Background()
 	for _, key := range []string{"Corp-SSO", "corporate_sso"} {
-		if _, err := manager.Create(ctx, NewSession{UserID: 4, Provider: ProviderOIDC, IdentityProvider: key}); err != nil {
+		if _, err := manager.Create(ctx, NewSession{UserID: objectids.UserIDFromTestNumber(4), Provider: ProviderOIDC, IdentityProvider: key}); err != nil {
 			t.Fatal(err)
 		}
 	}

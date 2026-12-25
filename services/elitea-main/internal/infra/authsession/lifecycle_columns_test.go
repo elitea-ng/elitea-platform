@@ -13,6 +13,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/authstatetest"
 )
 
@@ -88,7 +89,7 @@ func TestPostgresStoreWritesTheFormSessionLifecycle(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if consumed.UserID == nil || *consumed.UserID != 42 {
+	if consumed.UserID == nil || *consumed.UserID != objectids.UserIDFromTestNumber(42) {
 		t.Fatalf("logout state = %+v", consumed)
 	}
 	ended := readLifecycleRow(t, pool, reentered)
@@ -153,7 +154,7 @@ func TestPostgresStoreRefusesARotationThatChangesThePerson(t *testing.T) {
 	if _, err := store.RotateAndReplace(context.Background(), id, incompleteState()); !errors.Is(err, ErrRotationConflict) {
 		t.Fatalf("rotation to nobody = %v, want %v", err, ErrRotationConflict)
 	}
-	if state, err := store.Read(context.Background(), id); err != nil || state.UserID == nil || *state.UserID != 42 {
+	if state, err := store.Read(context.Background(), id); err != nil || state.UserID == nil || *state.UserID != objectids.UserIDFromTestNumber(42) {
 		t.Fatalf("the session after the refused rotations = %+v, %v", state, err)
 	}
 }

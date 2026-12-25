@@ -4,6 +4,7 @@ import (
 	"errors"
 	"testing"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/nativeauth"
 )
@@ -20,7 +21,7 @@ func TestTheAdmissionOpensNoResourceButTheAdministrationEndpoint(t *testing.T) {
 		if !ok {
 			t.Fatalf("%s is no resource", uri)
 		}
-		err := AdmitResource(t.Context(), nil, resource, nativeauth.ResourcePerson{UserID: 1, Email: "a@example.test"})
+		err := AdmitResource(t.Context(), nil, resource, nativeauth.ResourcePerson{UserID: objectids.UserIDFromTestNumber(1), Email: "a@example.test"})
 		if !errors.Is(err, nativeauth.ErrResourceDisabled) {
 			t.Errorf("AdmitResource(%s) = %v, want ErrResourceDisabled", uri, err)
 		}

@@ -14,6 +14,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/projectprovisioning"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/vectorclient"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/providerhost/platformops"
@@ -32,7 +33,7 @@ func TestTheVectorStepIsRecordedRunAndRetriedUntilReached(t *testing.T) {
 		t.Fatalf("ApplicationsWired = %v, want [vector]", wired)
 	}
 	created, err := deciding.Provision(ctx, projectprovisioning.Request{
-		Name: "Vectors Go With The Project", OwnerID: 1, Limits: projectprovisioning.DefaultLimits(),
+		Name: "Vectors Go With The Project", OwnerID: objectids.UserIDFromTestNumber(1), Limits: projectprovisioning.DefaultLimits(),
 	})
 	if err != nil {
 		t.Fatal(err)

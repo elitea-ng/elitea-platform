@@ -18,6 +18,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/identityrepo"
 )
 
@@ -72,7 +73,7 @@ func TestTheEnvironmentProviderBindsAnUnboundLink(t *testing.T) {
 
 	userID, err := resolveProvisionedUser(context.Background(), tx, environment,
 		"oidc:alice", "alice@corp.com", "Alice", nil, false)
-	if err != nil || userID != 7 {
+	if err != nil || userID != objectids.UserIDFromTestNumber(7) {
 		t.Fatalf("resolved %d, %v; want account 7", userID, err)
 	}
 	if statementIndex(t, tx, "INSERT INTO elitea_auth.identity_bindings") < 0 {

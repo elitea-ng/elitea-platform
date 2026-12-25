@@ -9,6 +9,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/db/sqlcgen"
 )
@@ -35,7 +36,7 @@ func TestCurrentUserResolverUsesOwningUserAndPreservesNullableFields(t *testing.
 				t.Fatalf("user ID = %d, want 7", userID)
 			}
 			return sqlcgen.AuthCoreUser{
-				ID:        7,
+				ID:        objectids.UserIDFromTestNumber(7),
 				Email:     stringPointer("owner@example.test"),
 				Name:      nil,
 				LastLogin: pgtype.Timestamp{Time: lastLogin, Valid: true},
@@ -54,7 +55,7 @@ func TestCurrentUserResolverUsesOwningUserAndPreservesNullableFields(t *testing.
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got.ID != 7 || got.Email == nil || *got.Email != "owner@example.test" || got.Name != nil {
+	if got.ID != objectids.UserIDFromTestNumber(7) || got.Email == nil || *got.Email != "owner@example.test" || got.Name != nil {
 		t.Fatalf("current user = %+v", got)
 	}
 	if got.LastLogin == nil || !got.LastLogin.Equal(lastLogin) {
@@ -65,7 +66,7 @@ func TestCurrentUserResolverUsesOwningUserAndPreservesNullableFields(t *testing.
 func TestCurrentUserResolverPreservesNullLastLogin(t *testing.T) {
 	resolver := &CurrentUserResolver{queries: currentUserQueriesStub{
 		get: func(context.Context, int32) (sqlcgen.AuthCoreUser, error) {
-			return sqlcgen.AuthCoreUser{ID: 7}, nil
+			return sqlcgen.AuthCoreUser{ID: objectids.UserIDFromTestNumber(7)}, nil
 		},
 	}}
 
@@ -109,8 +110,8 @@ func TestCurrentUserResolverRejectsMissingSuspendedOrMismatchedRows(t *testing.T
 		err  error
 	}{
 		{name: "missing", err: pgx.ErrNoRows},
-		{name: "suspended", row: sqlcgen.AuthCoreUser{ID: 7, Suspended: true}},
-		{name: "mismatched row", row: sqlcgen.AuthCoreUser{ID: 8}},
+		{name: "suspended", row: sqlcgen.AuthCoreUser{ID: objectids.UserIDFromTestNumber(7), Suspended: true}},
+		{name: "mismatched row", row: sqlcgen.AuthCoreUser{ID: objectids.UserIDFromTestNumber(8)}},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			resolver := &CurrentUserResolver{queries: currentUserQueriesStub{

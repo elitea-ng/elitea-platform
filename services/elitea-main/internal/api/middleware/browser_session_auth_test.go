@@ -32,6 +32,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth/browsersession"
 )
@@ -91,7 +92,7 @@ func serveWithCookie(t *testing.T, config AuthConfig, value string) (*httptest.R
 func liveSession() browsersession.Session {
 	now := time.Now().UTC()
 	return browsersession.Session{
-		ID: "identifier", UserID: 7, Email: "owner@example.test",
+		ID: "identifier", UserID: objectids.UserIDFromTestNumber(7), Email: "owner@example.test",
 		Provider:  browsersession.ProviderOIDC,
 		CreatedAt: now, LastSeenAt: now, ExpiresAt: now.Add(time.Hour),
 		IdleTimeout: time.Hour,

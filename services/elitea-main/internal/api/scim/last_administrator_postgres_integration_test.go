@@ -27,6 +27,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/scim"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth/browsersession"
@@ -97,10 +98,10 @@ func newCorpusPool(t *testing.T) *pgxpool.Pool {
 // lastAdministrator makes the deployment's only holder of super_admin, with a
 // live browser session and a personal access token. It returns the user id,
 // the session cookie value and the token uuid.
-func lastAdministrator(t *testing.T, pool *pgxpool.Pool, sessions *browsersession.Manager) (int, string, string) {
+func lastAdministrator(t *testing.T, pool *pgxpool.Pool, sessions *browsersession.Manager) (objectids.UserID, string, string) {
 	t.Helper()
 	ctx := t.Context()
-	var id int
+	var id objectids.UserID
 	if err := pool.QueryRow(ctx, `
 INSERT INTO public.auth_core__user (email, name) VALUES ('r011-scim-root@corp.example', 'Root') RETURNING id`).Scan(&id); err != nil {
 		t.Fatalf("create the administrator: %v", err)
@@ -111,7 +112,7 @@ SELECT $1, id FROM public.auth_core__role WHERE mode = 'administration' AND name
 		t.Fatalf("give super_admin: %v", err)
 	}
 	cookie, err := sessions.Create(ctx, browsersession.NewSession{
-		UserID: int64(id), Email: "r011-scim-root@corp.example", Provider: "oidc",
+		UserID: id, Email: "r011-scim-root@corp.example", Provider: "oidc",
 	})
 	if err != nil {
 		t.Fatalf("create the browser session: %v", err)
@@ -124,7 +125,7 @@ INSERT INTO public.auth_core__token (uuid, user_id, name) VALUES ($1, $2, 'ci')`
 	return id, cookie, token
 }
 
-func scimPatch(t *testing.T, router http.Handler, id int, operations ...map[string]any) *httptest.ResponseRecorder {
+func scimPatch(t *testing.T, router http.Handler, id objectids.UserID, operations ...map[string]any) *httptest.ResponseRecorder {
 	t.Helper()
 	body, err := json.Marshal(map[string]any{
 		"schemas":    []string{"urn:ietf:params:scim:api:messages:2.0:PatchOp"},
@@ -133,14 +134,14 @@ func scimPatch(t *testing.T, router http.Handler, id int, operations ...map[stri
 	if err != nil {
 		t.Fatalf("marshal: %v", err)
 	}
-	request := httptest.NewRequest(http.MethodPatch, fmt.Sprintf("/Users/%d", id), bytes.NewReader(body))
+	request := httptest.NewRequest(http.MethodPatch, fmt.Sprintf("/Users/%s", id), bytes.NewReader(body))
 	request.Header.Set("Content-Type", "application/scim+json")
 	recorder := httptest.NewRecorder()
 	router.ServeHTTP(recorder, request)
 	return recorder
 }
 
-func deprovisionEvents(t *testing.T, pool *pgxpool.Pool, userID int) []map[string]any {
+func deprovisionEvents(t *testing.T, pool *pgxpool.Pool, userID objectids.UserID) []map[string]any {
 	t.Helper()
 	rows, err := pool.Query(t.Context(), `
 SELECT event FROM elitea_runtime.security_audit_outbox
@@ -221,7 +222,7 @@ func TestASCIMDeactivationOfTheLastAdministratorEndsTheAccessAndKeepsTheAccount(
 
 	// SCIM DELETE is a deactivation, and is refused the same way. The retry
 	// finds nothing live left to end, so it writes no second critical event.
-	request := httptest.NewRequest(http.MethodDelete, fmt.Sprintf("/Users/%d", id), nil)
+	request := httptest.NewRequest(http.MethodDelete, fmt.Sprintf("/Users/%s", id), nil)
 	deleted := httptest.NewRecorder()
 	router.ServeHTTP(deleted, request)
 	if deleted.Code != http.StatusConflict {
@@ -233,7 +234,7 @@ func TestASCIMDeactivationOfTheLastAdministratorEndsTheAccessAndKeepsTheAccount(
 	// A new sign-in after the refusal is ended by the next retry, with a
 	// new event.
 	if _, err := sessions.Create(t.Context(), browsersession.NewSession{
-		UserID: int64(id), Email: "r011-scim-root@corp.example", Provider: "oidc",
+		UserID: id, Email: "r011-scim-root@corp.example", Provider: "oidc",
 	}); err != nil {
 		t.Fatal(err)
 	}
