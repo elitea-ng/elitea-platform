@@ -330,7 +330,7 @@ adminTest('J34: the activity drawer reads the audit trail scoped to one user', a
   // to a different account whose id merely starts with these digits.
   const userId = new URL(traceResponse.url()).searchParams.get('user_id');
   expect(userId, 'the listing must be scoped to the clicked user').toBe(String(expectedId));
-  await expect(page.getByText(`(ID: ${userId})`)).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByText(`(ID: ${String(userId).slice(0, 8)}…)`)).toBeVisible({ timeout: 15_000 });
 
   // The seeded member is an ordinary user, whose drawer is usually empty: it
   // records administrative and security actions, not chats or model calls. The

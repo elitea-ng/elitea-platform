@@ -69,7 +69,7 @@ function tableRows(page: Page) {
  * Trending instead of the private status tabs this route needs.
  */
 async function openAgentsList(page: Page): Promise<void> {
-  await page.goto(`${BASE_URL}/app/agents/all`);
+  await page.goto(`${BASE_URL}/app/agents/all`, { waitUntil: 'domcontentloaded' });
   await ensureProjectSelected(page, DEFAULT_PROJECT_NAME);
   await page.waitForURL('**/app/agents/all**', { timeout: 20_000 });
   await expect(searchBox(page), 'the agents list must render its search box').toBeVisible({ timeout: 30_000 });

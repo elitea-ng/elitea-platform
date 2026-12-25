@@ -284,7 +284,7 @@ adminTest('J31f: the activity drawer reads the audit trail scoped to one project
   expect(activityResponse.status(), 'per-user activity must be authorised server-side').toBe(200);
   expect(activityResponse.url()).toContain(`project_id=${TEAM_ACTIVE_ID}`);
 
-  await expect(page.getByText(`${SEEDED_TEAM_ACTIVE} (ID: ${TEAM_ACTIVE_ID})`)).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByText(`${SEEDED_TEAM_ACTIVE} (ID: ${TEAM_ACTIVE_ID.slice(0, 8)}…)`)).toBeVisible({ timeout: 15_000 });
 
   // The strip itself holds only unlabelled squares — the "N / M active" caption
   // is its sibling — so the count is asserted on the caption and the membership
