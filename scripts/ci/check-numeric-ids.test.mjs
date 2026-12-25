@@ -10,7 +10,7 @@ import path from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 
-import { advice, areaOf, BLOCKING, CLOSED, CLOSED_RUST, closedUses, EXCEPTIONS, compare, isObjectID, isProvisionalObjectID, languageOf, LIST_PATH, listedColumns, render, scan, scanTsParse } from './check-numeric-ids.mjs';
+import { advice, areaOf, BLOCKING, CLOSED, CLOSED_RUST, closedUses, EXCEPTIONS, compare, isObjectID, languageOf, LIST_PATH, listedColumns, render, scan, scanTsParse } from './check-numeric-ids.mjs';
 
 const SCRIPT = fileURLToPath(new URL('./check-numeric-ids.mjs', import.meta.url));
 const ROOT = path.resolve(path.dirname(SCRIPT), '../..');
@@ -26,11 +26,8 @@ const LISTED = listedColumns(JSON.stringify([
 ]));
 
 const ROOT_OF_REPO = (git) => git('rev-parse', '--show-toplevel').toString().trim();
-// The names of the objects of epic #4672 only warn: `names` and `grows` leave them out, and the
-// `provisional` helpers read only them.
-const names = (file, text) => scan(file, text, LISTED).filter((use) => !use.provisional).map((use) => use.name);
-const provisionalNames = (file, text) => scan(file, text, LISTED).filter((use) => use.provisional).map((use) => use.name);
-const grows = (file, base, head) => compare([{ file, base, head }], LISTED).filter((group) => !group.provisional).map((group) => group.kind);
+const names = (file, text) => scan(file, text, LISTED).map((use) => use.name);
+const grows = (file, base, head) => compare([{ file, base, head }], LISTED).map((group) => group.kind);
 
 test('an integer id column that is not in the list fails, and the message holds the entry', () => {
   const sql = 'CREATE TABLE IF NOT EXISTS elitea_x.runs (\n    id bigserial PRIMARY KEY,\n    application_id bigint NOT NULL,\n    note text\n);\n';
@@ -451,7 +448,7 @@ test('the checked-in list is complete in form', () => {
 });
 
 const WEB = 'apps/elitea-web/src/a.ts';
-const parsed = (file, text) => scan(file, text, LISTED).filter((use) => use.kind === 'tsparse' && !use.provisional).map((use) => use.name);
+const parsed = (file, text) => scan(file, text, LISTED).filter((use) => use.kind === 'tsparse').map((use) => use.name);
 
 test('Number(), parseInt() and parseFloat() on an id fail in the four TypeScript clients and libs/ts (#4469)', () => {
   const code = 'const a = Number(projectId);\nconst b = parseInt(row.agent_id, 10);\nconst c = Number.parseInt(versionId, 10);\nconst d = parseFloat(toolkitId);\n';
@@ -511,35 +508,20 @@ test('a number type of an id in the TypeScript clients fails (ts is blocking)', 
   assert.deepEqual(grows('apps/elitea-mobile/src/a.ts', '', 'export interface A {\n  agentId: number;\n}\n'), ['ts']);
 });
 
-test('the objects of epic #4672 are known by name and only warn', () => {
-  assert.equal(isObjectID('user_id'), false);
+test('every object of the platform is known by name, and a new number for it fails', () => {
   for (const name of ['user_id', 'userId', 'token_id', 'message_group_id', 'run_id', 'release_id', 'bucket_id', 'signal_id']) {
-    assert.equal(isProvisionalObjectID(name), true, name);
+    assert.equal(isObjectID(name), true, name);
   }
-  // A name that is blocking already is not provisional, and so are the other products and the listing versions.
-  assert.equal(isProvisionalObjectID('project_id'), false);
-  assert.equal(isProvisionalObjectID('jira_user_id'), false);
-  assert.equal(isProvisionalObjectID('listing_version_id'), false);
-  assert.equal(isProvisionalObjectID('object_id'), false);
+  // Ids of other products, the listing versions and names that are too general stay out.
+  for (const name of ['jira_user_id', 'listing_version_id', 'object_id']) assert.equal(isObjectID(name), false, name);
 
-  assert.deepEqual(names(GO, 'func f(userID int64) {}\n'), []);
-  assert.deepEqual(provisionalNames(GO, 'func f(userID int64, projectID int64) {}\n'), ['userID']);
-  assert.deepEqual(provisionalNames('services/elitea-main/internal/a/a.rs', 'fn f(token_id: i64) {}\n'), ['token_id']);
-  assert.deepEqual(provisionalNames('apps/elitea-web/src/a.ts', 'type A = { userId: number };\n'), ['userId']);
-
-  // A new use grows a group that warns: it does not fail the pull request.
+  assert.deepEqual(names(GO, 'func f(userID int64, projectID int64) {}\n'), ['userID', 'projectID']);
+  assert.deepEqual(names('services/elitea-main/internal/a/a.rs', 'fn f(token_id: i64) {}\n'), ['token_id']);
+  assert.deepEqual(names('apps/elitea-web/src/a.ts', 'type A = { userId: number };\n'), ['userId']);
   const [group] = compare([{ file: GO, base: '', head: 'func f(userID int64) {}\n' }]);
-  assert.equal(group.provisional, true);
-  assert.match(render([group]), /^warning, go \(an object of epic #4672, warning only for now\)/);
-  assert.deepEqual(grows(GO, '', 'func f(userID int64) {}\n'), []);
-  // An old use and a new one in the same file are two groups; only the old one fails.
-  const both = compare([{ file: GO, base: '', head: 'func f(userID, projectID int64) {}\n' }]);
-  assert.deepEqual(both.map((g) => [g.kind, g.provisional]).sort(), [['go', false], ['go', true]]);
+  assert.match(render([group]), /^FAILS, go/);
 });
 
-test('a new column of a kind of epic #4672 keeps the rule of the list, and the closed packages do not fail on a provisional name', () => {
+test('a new column that names a person keeps the rule of the list', () => {
   assert.deepEqual(scan(SHARED, 'CREATE TABLE elitea_x.t (id bigserial, user_id integer);\n', LISTED).map((use) => use.name), ['user_id']);
-  const root = ROOT;
-  const { groups } = closedUses(root, execFileSync('git', ['rev-parse', 'HEAD'], { cwd: root }).toString().trim());
-  assert.deepEqual(groups.filter((g) => g.added.some((use) => use.provisional)), []);
 });

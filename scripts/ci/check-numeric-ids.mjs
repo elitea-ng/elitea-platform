@@ -1,7 +1,7 @@
 #!/usr/bin/env node
-// No new numeric ids of projects, chats, agents, agent versions, toolkits,
-// skills, skill versions and agent teams (issue #4462). These objects move to
-// GUIDs (epic #4459); a number added now is one more place to convert.
+// No new numeric ids of any object of the platform (issues #4462 and #4687). Every
+// object is named by a GUID (ADR-0068): projects, chats, agents, users, tokens,
+// messages, runs, releases, configurations and all the others (OBJECT).
 //
 // It reports a pull request that adds:
 //
@@ -15,14 +15,6 @@
 //           libs/ts/client-core/src/ids and compare two ids with sameId;
 //   schema  a tenant schema name (`p_<id>`) built or parsed outside
 //           libs/go/tenantschema.
-//
-// `column`, `schema`, `go`, `rust`, `ts` and `tsparse` fail the pull request. The
-// other kinds only warn until the typed ids are on main: see BLOCKING.
-//
-// The objects of epic #4672 (users, tokens, messages, runs, releases, ...: NEW_OBJECT) are
-// known by name too, and a use of one of their names only warns, in every kind but `column`
-// (a column is checked against the list by the same rule as before). The story of each kind
-// moves its words from NEW_OBJECT to OBJECT when its typed id is on main.
 //
 // CLOSED lists the Go packages whose ids are typed (libs/go/objectids). The
 // baseline of a closed package is empty: any integer id in it fails, whether the
@@ -792,18 +784,14 @@ export const EXCEPTIONS = [
 
 // `ancestor` is the chain of agents that launched a delegated run (active_ancestor_ids): a list of agent ids.
 // `owner`, `parent`, `source`, `target` stay out: they name users, rows and counts as often as objects.
-const OBJECT = '(?:project|conversation|chat|application|agent|version|toolkit|skill|tool|entity|team|ancestor)';
+// `object`, `case`, `entry` and `change` stay out too: they are too general.
+const OBJECT = '(?:project|conversation|chat|application|agent|version|toolkit|skill|tool|entity|team|ancestor'
+  + '|user|actor|author|approver|reviewer|requester|recipient|person|attester|token|role|group|scope|message|participant|folder|canvas|frame|dataset|dimension|run|release|gate|listing|bucket|tag|template|webhook|trigger|schedule|rule|suspension|signal|route|notification|configuration|revision|proposal|server)';
 // A number that belongs to another product is not one of our ids. Its name must
 // say so, which is also the way out for a contributor who needs one.
 const OTHER_PRODUCT =
   /(?:ado|azure|bitbucket|carrier|confluence|devops|external|figma|github|gitlab|jira|mcp_?client|pull_?request|qtest|rally|salesforce|sentry|service_?now|sharepoint|slack|sonar|telegram|testio|testrail|xray|zephyr)/i;
 const ID_NAME = new RegExp(`(?:^|_|[a-z0-9])${OBJECT}_?ids?$`, 'i');
-// The objects of epic #4672 (ADR-0068: every object has a GUID): the identity objects and the
-// objects of chat, evaluation, configurations, releases, storage and signals. A name of them
-// only warns for now; the story of each kind turns it into a failure when its typed id is on
-// main. Words that are too general (object, case, entry, change) are not in it.
-const NEW_OBJECT = '(?:user|actor|author|approver|reviewer|requester|recipient|person|attester|token|role|group|scope|message|participant|folder|canvas|frame|dataset|dimension|run|release|gate|listing|bucket|tag|template|webhook|trigger|schedule|rule|suspension|signal|route|notification|configuration|revision|proposal|server)';
-const NEW_ID_NAME = new RegExp(`(?:^|_|[a-z0-9])${NEW_OBJECT}_?ids?$`, 'i');
 // A marketplace listing and its versions stay as they are (ADR-0068, decision 1):
 // `listing_version_id` ends in `version_id` and is not the version of an agent.
 // Only that name: a `listing_agent_id` is still the id of an agent.
@@ -813,14 +801,6 @@ const LISTING = /listing_?version_?ids?$/i;
 export function isObjectID(name) {
   return ID_NAME.test(name) && !OTHER_PRODUCT.test(name) && !LISTING.test(name);
 }
-
-/** isProvisionalObjectID: the name is an id of an object of epic #4672; it warns and does not fail. */
-export function isProvisionalObjectID(name) {
-  return !isObjectID(name) && NEW_ID_NAME.test(name) && !OTHER_PRODUCT.test(name) && !LISTING.test(name);
-}
-
-// What the scanners look for: both sets of names.
-const isTrackedID = (name) => isObjectID(name) || isProvisionalObjectID(name);
 
 // ---------------------------------------------------------------------------
 // Which files are read
@@ -935,30 +915,30 @@ export function scanTsParse(text) {
   const found = [];
   const add = (index, name) => {
     const line = lineAt(text, index);
-    found.push({ kind: 'tsparse', name, line, text: text.split('\n')[line - 1].trim(), ...(isProvisionalObjectID(name) ? { provisional: true } : {}) });
+    found.push({ kind: 'tsparse', name, line, text: text.split('\n')[line - 1].trim() });
   };
   for (const match of text.matchAll(CONVERSION)) {
     const argument = argumentOf(text, match.index + match[0].length - 1);
     // Number(a === b) and Number(set.has(id)) turn a yes or no into 1 or 0: no id is parsed.
     if (/===|!==|==|!=|&&|\|\||\.(?:has|includes|some|every)\(/.test(argument)) continue;
-    const name = (argument.match(/[A-Za-z_]\w*/g) ?? []).find((word) => isTrackedID(word));
+    const name = (argument.match(/[A-Za-z_]\w*/g) ?? []).find((word) => isObjectID(word));
     if (name) add(match.index, name);
   }
   for (const match of text.matchAll(TYPEOF_NUMBER)) {
     // typeof x === 'string' || typeof x === 'number' takes both forms of an id: that is the goal.
     const around = text.slice(Math.max(0, match.index - 160), match.index + match[0].length + 160);
     if (new RegExp(`typeof\\s+${match[1].replace(/[.?$\[\]]/g, '\\$&')}\\s*[!=]==?\\s*['"]string['"]`).test(around)) continue;
-    const name = (match[1].match(/[A-Za-z_]\w*/g) ?? []).find((word) => isTrackedID(word));
+    const name = (match[1].match(/[A-Za-z_]\w*/g) ?? []).find((word) => isObjectID(word));
     if (name) add(match.index, name);
   }
   for (const match of text.matchAll(GUARD_CALL)) {
     const argument = argumentOf(text, match.index + match[0].length - 1);
-    const name = (argument.match(/[A-Za-z_]\w*/g) ?? []).find((word) => isTrackedID(word));
+    const name = (argument.match(/[A-Za-z_]\w*/g) ?? []).find((word) => isObjectID(word));
     if (name) add(match.index, name);
   }
-  for (const match of text.matchAll(MAP_CONVERSION)) if (isTrackedID(match[1])) add(match.index, match[1]);
+  for (const match of text.matchAll(MAP_CONVERSION)) if (isObjectID(match[1])) add(match.index, match[1]);
   for (const pattern of ARITHMETIC) {
-    for (const match of text.matchAll(pattern)) if (isTrackedID(match[1])) add(match.index, match[1]);
+    for (const match of text.matchAll(pattern)) if (isObjectID(match[1])) add(match.index, match[1]);
   }
   return found;
 }
@@ -974,7 +954,7 @@ function scanTyped(text, kind, pattern, namesOf) {
   for (const [number, line] of lines(text)) {
     for (const match of line.matchAll(pattern)) {
       for (const name of namesOf(match)) {
-        if (isTrackedID(name)) found.push({ kind, name, line: number, text: line.trim() });
+        if (isObjectID(name)) found.push({ kind, name, line: number, text: line.trim() });
       }
     }
   }
@@ -1002,7 +982,7 @@ function scanOpenAPI(text) {
     const property = all[i].match(/^\s*(?:- )?['"]?(\w+)['"]?:\s*(\{.*\})?\s*$/);
     const parameter = all[i].match(/^\s*(?:- )?name:\s*['"]?(\w+)['"]?\s*$/);
     const name = parameter?.[1] ?? property?.[1];
-    if (!name || !isTrackedID(name)) continue;
+    if (!name || !isObjectID(name)) continue;
     let integer = Boolean(property?.[2] && INTEGER_TYPE.test(property[2]));
     const indent = all[i].search(/[\w'"]/);
     for (let j = i + 1; !integer && j < all.length; j += 1) {
@@ -1077,9 +1057,9 @@ export function isListed(listed, use) {
   return use.scope !== 'project' && !use.table.includes('.') && listed.has(`bare|${use.table}|${use.name}`);
 }
 
-/** scan returns every use in one file. A use of a name of epic #4672 is marked provisional. */
+/** scan returns every use in one file. */
 export function scan(file, text, listed = new Set()) {
-  return scanAll(file, text, listed).map((use) => (use.kind !== 'column' && isProvisionalObjectID(use.name) ? { ...use, provisional: true } : use));
+  return scanAll(file, text, listed);
 }
 
 function scanAll(file, text, listed) {
@@ -1109,7 +1089,7 @@ function scanAll(file, text, listed) {
     const found = [];
     for (const [number, line] of lines(code)) {
       const name = line.match(PROTO_TYPED)?.[1];
-      if (name && isTrackedID(name)) found.push({ kind: 'proto', name, line: number, text: line.trim() });
+      if (name && isObjectID(name)) found.push({ kind: 'proto', name, line: number, text: line.trim() });
     }
     return found;
   }
@@ -1138,8 +1118,8 @@ export function compare(files, listed = new Set()) {
   for (const { file, base, head } of files) {
     for (const [side, text] of [['base', base], ['head', head]]) {
       for (const use of scan(file, text, listed)) {
-        const key = `${use.kind}|${areaOf(file)}|${use.provisional ? 'provisional' : ''}`;
-        if (!groups.has(key)) groups.set(key, { kind: use.kind, area: areaOf(file), provisional: Boolean(use.provisional), base: [], head: [] });
+        const key = `${use.kind}|${areaOf(file)}`;
+        if (!groups.has(key)) groups.set(key, { kind: use.kind, area: areaOf(file), base: [], head: [] });
         groups.get(key)[side].push({ ...use, file });
       }
     }
@@ -1156,9 +1136,9 @@ export function compare(files, listed = new Set()) {
       if (left > 0) known.set(key, left - 1);
       return left === 0;
     });
-    grown.push({ kind: group.kind, area: group.area, provisional: group.provisional, base: group.base.length, head: group.head.length, added });
+    grown.push({ kind: group.kind, area: group.area, base: group.base.length, head: group.head.length, added });
   }
-  return grown.sort((a, b) => `${a.kind}|${a.area}|${a.provisional}`.localeCompare(`${b.kind}|${b.area}|${b.provisional}`));
+  return grown.sort((a, b) => `${a.kind}|${a.area}`.localeCompare(`${b.kind}|${b.area}`));
 }
 
 const CLOSED_ADVICE = [
@@ -1238,8 +1218,8 @@ export function render(grown) {
       out.push(...CLOSED_ADVICE.map((line) => `    ${line}`), '');
       continue;
     }
-    const blocking = BLOCKING[group.kind] && !group.provisional;
-    out.push(`${blocking ? 'FAILS' : 'warning'}, ${group.kind}${group.provisional ? ' (an object of epic #4672, warning only for now)' : ''}: ${group.area} goes from ${group.base} to ${group.head} use(s) in the changed files.`);
+    const blocking = BLOCKING[group.kind];
+    out.push(`${blocking ? 'FAILS' : 'warning'}, ${group.kind}: ${group.area} goes from ${group.base} to ${group.head} use(s) in the changed files.`);
     for (const use of group.added) out.push(`  ${use.file}:${use.line}  ${use.text.slice(0, 160)}`);
     out.push(...advice(group.kind, group.added).map((line) => `    ${line}`), '');
   }
@@ -1315,7 +1295,7 @@ export function closedUses(root, head, closed = CLOSED, exceptions = EXCEPTIONS,
     const blobs = readBlobs(root, names.map((file) => `${head}:${file}`));
     const added = names.flatMap((file) => {
       const text = blobs.get(`${head}:${file}`);
-      return scan(file, text).filter((use) => use.kind === language && !use.provisional && !excepted(file, use, exceptions)).map((use) => ({ ...use, file }));
+      return scan(file, text).filter((use) => use.kind === language && !excepted(file, use, exceptions)).map((use) => ({ ...use, file }));
     });
     if (added.length > 0) groups.push({ kind: language, area: dir, base: 0, head: added.length, added, closed: true });
   };
@@ -1386,12 +1366,12 @@ function main() {
   }
   console.error(render(grown));
   for (const group of grown) {
-    const level = group.closed || (BLOCKING[group.kind] && !group.provisional) ? 'error' : 'warning';
+    const level = group.closed || BLOCKING[group.kind] ? 'error' : 'warning';
     for (const use of group.added) {
       console.error(`::${level} file=${use.file},line=${use.line}::numeric ids (${group.kind}): ${use.name} — see the log of this step for what to do`);
     }
   }
-  return grown.some((group) => group.closed || (BLOCKING[group.kind] && !group.provisional)) ? 1 : 0;
+  return grown.some((group) => group.closed || BLOCKING[group.kind]) ? 1 : 0;
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
