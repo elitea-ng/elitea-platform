@@ -20,7 +20,7 @@
 // holds. merge_group stays hosted: its payload does not say who wrote the queued change, so a Dependabot bump
 // could reach the pool through it.
 //
-// Everything else runs on ubuntu-latest. This is routing, not security: a fork's pull request runs the fork's
+// Everything else runs on ubuntu-latest (ROUTED_RUNS_ON_2404: on ubuntu-24.04). This is routing, not security: a fork's pull request runs the fork's
 // own YAML. The guards for that are the runner group's repository list, fork-run approval, and the job-started
 // hook (deploy/ci-runners/job-started.sh).
 //
@@ -70,6 +70,8 @@ export const ROUTING_CONDITION =
 export const ROUTED_EVENTS = ["pull_request", "push", "schedule", "workflow_dispatch"];
 /** The only runs-on a job may use to reach the pool. */
 export const ROUTED_RUNS_ON = `\${{ (${ROUTING_CONDITION}) && 'eng-runner' || 'ubuntu-latest' }}`;
+/** The same condition for a job whose output needs the glibc of Ubuntu 24.04, wherever it runs (the Linux desktop package). */
+export const ROUTED_RUNS_ON_2404 = `\${{ (${ROUTING_CONDITION}) && 'eng-runner' || 'ubuntu-24.04' }}`;
 /** A step whose `if:` starts with this runs on GitHub-hosted runners only. */
 export const HOSTED_ONLY = "runner.environment == 'github-hosted'";
 /** Events a workflow with a routed job may start on. */
@@ -286,7 +288,7 @@ const mentionsRunner = (value) => JSON.stringify(value ?? null).toLowerCase().in
 /** How a job's runs-on can resolve: "routed", "hosted" (cannot reach the pool) or a problem. */
 export function classifyRunsOn(job) {
   const runsOn = job["runs-on"];
-  if (runsOn === ROUTED_RUNS_ON) return { kind: "routed" };
+  if (runsOn === ROUTED_RUNS_ON || runsOn === ROUTED_RUNS_ON_2404) return { kind: "routed" };
   if (typeof runsOn === "string" && !runsOn.includes("${{")) {
     return runsOn.toLowerCase().includes(RUNNER) ? { kind: "problem", why: `runs-on names ${RUNNER} without the routing condition` } : { kind: "hosted" };
   }
