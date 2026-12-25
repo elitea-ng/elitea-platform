@@ -1,0 +1,8 @@
+./internal/securitysignal/signalconfig
+./internal/transport/grpcauth
+./internal/transport/modelgrpc
+./internal/transport/runtimegrpc/vectorintrospection
+./internal/application/projectprovisioning
+./internal/vaultrotation
+./internal/application/indexschedule
+./internal/application/patexpiry
