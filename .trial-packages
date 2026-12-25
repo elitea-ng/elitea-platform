@@ -1,0 +1,12 @@
+./internal/runtimecomposition
+./internal/infra/storage
+./internal/infra/vectorclient
+./internal/api/v2/toolkits
+./internal/domain/agentmemory
+./internal/application/agentmemoryvector
+./internal/application/localturn
+./internal/application/agentexecution
+./internal/application/entitydiscovery
+./internal/infra/db/repos
+./internal/api/v2/pipelinetriggers
+./internal/api/v2/mcp
