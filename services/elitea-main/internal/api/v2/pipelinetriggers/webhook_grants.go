@@ -1,0 +1,211 @@
+package pipelinetriggers
+
+// The ends of a webhook grant (ADR-0069 decision 14; issue 4560): the lapse
+// that follows a change, the sweep that follows the clock and the platform
+// switch, and the project switch. The store (repos.WebhookGrantStore) writes
+// the rows; this file adds what every end must also do: write an audit row and
+// tell the owner. A lapse is always a pause-and-ask for the next run: the
+// webhook stays active, and its runs ask again as they did before the grant.
+//
+// THE RUN-TIME CHECK IS NOT HERE. Every delivery re-reads the grant row and
+// the switches before it hands a grant to the run (webhook_grant_admit.go), so a
+// run never relies on this file having run first. The lapse here makes the
+// STATE tell the truth, so a screen and the audit log agree with the check.
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"time"
+
+	"github.com/google/uuid"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/notifications"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/audit"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/repos"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/tenantschema"
+)
+
+// The audit actions of a grant.
+const (
+	webhookActionGrantCreated   = "inbound_webhook.grant_created"
+	webhookActionGrantRenewed   = "inbound_webhook.grant_renewed"
+	webhookActionGrantWithdrawn = "inbound_webhook.grant_withdrawn"
+	webhookActionGrantLapsed    = "inbound_webhook.grant_lapsed"
+	webhookActionGrantSwitch    = "inbound_webhook.grant_switch_changed"
+)
+
+// VoidWebhookGrants is the GrantVoider the handler composes: it lapses the
+// active grant of a webhook for reason, writes the audit row and tells the
+// owner. A webhook with no grant is not an error.
+func (h *Handler) VoidWebhookGrants(
+	ctx context.Context, projectID objectids.ProjectID, webhookID uuid.UUID, reason string,
+) error {
+	if h == nil || h.grantStore == nil {
+		return nil
+	}
+	grant, ended, err := h.grantStore.Lapse(ctx, projectID, webhookID, reason)
+	if err != nil {
+		return fmt.Errorf("pipelinetriggers: lapse the grant of a webhook: %w", err)
+	}
+	if ended {
+		h.afterGrantsEnded(ctx, []repos.LapsedWebhookGrant{{ProjectID: projectID, Grant: grant}})
+	}
+	return nil
+}
+
+// afterGrantsEnded writes the audit row of each lapsed grant and tells its
+// owner. A failure of either is logged: the grant has ended, and nothing here
+// may bring it back.
+func (h *Handler) afterGrantsEnded(ctx context.Context, lapsed []repos.LapsedWebhookGrant) {
+	ctx = context.WithoutCancel(ctx)
+	for _, item := range lapsed {
+		h.recordGrantEvent(ctx, webhookActionGrantLapsed, item.ProjectID, item.Grant)
+		h.notifyGrantEnded(ctx, item.ProjectID, item.Grant)
+	}
+}
+
+// recordGrantEvent writes the audit row of a grant event that has no request
+// of its own (a lapse the clock or a switch caused). The action says what
+// happened; the entity is the webhook; the person is the owner of the grant.
+func (h *Handler) recordGrantEvent(
+	ctx context.Context, action string, projectID objectids.ProjectID, grant repos.WebhookGrant,
+) {
+	if h.recorder == nil {
+		return
+	}
+	statusCode := int32(http.StatusOK)
+	event := audit.Event{
+		Timestamp:  time.Now().UTC(),
+		EventType:  audit.EventTypeAdminTask,
+		Action:     action,
+		StatusCode: &statusCode,
+		EntityType: "inbound_webhook",
+		EntityName: grant.WebhookID.String(),
+		ProjectID:  &projectID,
+		UserGUID:   audit.UserGUID(grant.OwnerID),
+	}
+	if grant.VersionID.Valid() {
+		event.EntityGUID = audit.GUID(grant.VersionID)
+	}
+	if grant.LapseReason != "" {
+		event.HTTPRoute = "grant:" + grant.LapseReason
+	}
+	h.recorder.Record(ctx, event)
+}
+
+// grantEndedMessage is what the owner reads.
+func grantEndedMessage(name, reason string) string {
+	text := map[string]string{
+		repos.WebhookGrantLapseOwnerChange:    "its owner changed",
+		repos.WebhookGrantLapseOwnerAccess:    "its owner has no access to the project any more",
+		repos.WebhookGrantLapseVersionMoved:   "the webhook now runs another version",
+		repos.WebhookGrantLapseToolsChanged:   "the tools of the agent version changed",
+		repos.WebhookGrantLapseSuspended:      "the webhook was suspended",
+		repos.WebhookGrantLapseRevoked:        "the webhook was revoked",
+		repos.WebhookGrantLapseSecretChanged:  "the secret of the webhook changed",
+		repos.WebhookGrantLapseAuthMode:       "the way the webhook is signed changed",
+		repos.WebhookGrantLapseExpired:        "it reached its end date",
+		repos.WebhookGrantLapsePlatformOff:    "an administrator turned webhook grants off for the platform",
+		repos.WebhookGrantLapseProjectOff:     "webhook grants were turned off in the project",
+		repos.WebhookGrantLapseAgentSuspended: "the agent was suspended",
+		repos.WebhookGrantLapseMandateEnded:   "the mandate of the webhook ended",
+	}[reason]
+	if text == "" {
+		text = "it was ended"
+	}
+	return "The webhook " + name + " no longer runs tools without asking: " + text +
+		". Its runs ask for approval again."
+}
+
+// notifyGrantEnded tells the owner of the grant that it ended. It never fails
+// the caller.
+func (h *Handler) notifyGrantEnded(ctx context.Context, projectID objectids.ProjectID, grant repos.WebhookGrant) {
+	schema, err := tenantschema.Quote(projectID.String())
+	if err != nil {
+		return
+	}
+	var name string
+	if err := h.pool.QueryRow(ctx, fmt.Sprintf(
+		`SELECT name FROM %s.inbound_webhooks WHERE id = $1::uuid`, schema), grant.WebhookID.String()).Scan(&name); err != nil {
+		h.log().Warn("pipelinetriggers: could not read a webhook for a grant notice", "err", err)
+		return
+	}
+	meta, err := json.Marshal(map[string]any{
+		"message":      grantEndedMessage(name, grant.LapseReason),
+		"webhook_id":   grant.WebhookID.String(),
+		"webhook_name": name,
+		"reason":       grantEndReason(grant),
+	})
+	if err != nil {
+		return
+	}
+	if _, err := h.pool.Exec(ctx, `
+INSERT INTO centry.notifications (id, is_seen, project_id, user_id, meta, event_type, created_at, updated_at)
+VALUES (gen_random_uuid(), FALSE, $1::uuid, $2, $3::jsonb, $4, now(), now())`,
+		projectID, grant.OwnerID, string(meta), string(notifications.EventTypeInboundWebhookGrantEnded)); err != nil {
+		h.log().Warn("pipelinetriggers: could not tell the owner a grant ended", "err", err)
+	}
+}
+
+// grantEndReason is the reason a grant shows: its lapse reason, or withdrawn.
+func grantEndReason(grant repos.WebhookGrant) string {
+	if grant.State == repos.WebhookGrantWithdrawn {
+		return "withdrawn"
+	}
+	return grant.LapseReason
+}
+
+// SweepWebhookGrants ends the grants whose end has passed and, when the
+// platform switch is not `allowed`, every grant. It returns how many ended.
+// The delivery path checks both again at every call, so a sweep that is late
+// changes what the screens show and never what a run may do.
+func (h *Handler) SweepWebhookGrants(ctx context.Context) (int, error) {
+	if h == nil || h.grantStore == nil {
+		return 0, nil
+	}
+	settings, err := h.grantStore.PlatformSettings(ctx)
+	if err != nil {
+		return 0, fmt.Errorf("pipelinetriggers: read the webhook grant settings: %w", err)
+	}
+	projects, err := h.grantStore.ProjectsWithWebhooks(ctx)
+	if err != nil {
+		return 0, fmt.Errorf("pipelinetriggers: list the projects with webhooks: %w", err)
+	}
+	ended := 0
+	for _, project := range projects {
+		if ctx.Err() != nil {
+			return ended, ctx.Err()
+		}
+		var lapsed []repos.LapsedWebhookGrant
+		var projectErr error
+		if settings.Allowed {
+			lapsed, projectErr = h.grantStore.LapseProjectExpired(ctx, project)
+		} else {
+			lapsed, projectErr = h.grantStore.LapseProjectForPlatform(ctx, project)
+		}
+		if projectErr != nil {
+			h.log().Error("pipelinetriggers: could not end the grants of a project", "err", projectErr)
+			continue
+		}
+		h.afterGrantsEnded(ctx, lapsed)
+		ended += len(lapsed)
+	}
+	return ended, nil
+}
+
+// SetWebhookGrantSwitch saves the project switch. Turning it off lapses every
+// active grant of the project in the same transaction; each is audited and
+// its owner told. It writes its own audit row for the change.
+func (h *Handler) SetWebhookGrantSwitch(
+	ctx context.Context, projectID objectids.ProjectID, on bool, by objectids.UserID,
+) error {
+	lapsed, err := h.grantStore.SetProjectSwitch(ctx, projectID, on, by)
+	if err != nil {
+		return err
+	}
+	h.afterGrantsEnded(ctx, lapsed)
+	return nil
+}

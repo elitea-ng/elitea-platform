@@ -286,6 +286,16 @@ A decline or a cancel returns the webhook to the state it had, when the former o
 
 Each step is in the audit log: asked, accepted, declined, cancelled, and the new secret.
 
+### Run without asking
+
+The owner of a webhook can let named tools run without asking, so that a run that nobody watches is not stopped at a step that needs an approval. This is a **grant**. It is off until two switches allow it: an administrator sets **Webhook Grants** to `allowed` in the approvals section of the agent policies, and the project turns webhook grants on for itself. The platform setting is `forbidden` on a new installation, so every grant is refused until an administrator changes it.
+
+A grant names at most 16 tools. It has an end date (30 days by default, 90 at most), and it has limits: runs started per hour, uses of the named tools per day, and spend per day. An owner can lower a limit and cannot raise it above the platform maximum. Each use of a named tool is a row in the approval ledger with the reason `webhook_grant`, the id of the webhook and the owner.
+
+**A grant ends** when a switch goes off, when its end date passes, when the owner withdraws it, and when what the owner accepted no longer holds: the owner changes, the owner loses access, the webhook moves to another version, the tools of the version change, the webhook is suspended or revoked, or its secret changes. The webhook goes on after a grant ends. Its runs ask for approval again, as they did before. The owner gets a notice and each end is in the audit log.
+
+The server checks the grant again at every delivery. A grant that is not active, is past its end, or whose switch is off is not used, even if it has not been marked as ended yet.
+
 ### Before a webhook is made
 
 The platform checks every connection of the version for the owner. A webhook run has nobody to sign in, so a toolkit that needs a person to sign in, or a credential that does not resolve for the owner, is refused with a list of those connections. Nothing is created.

@@ -590,6 +590,11 @@ func (job *WebhookSecretSweepJob) Execute(
 	if _, err := job.handler.SweepWebhookOverlaps(ctx); err != nil {
 		return "", err
 	}
+	// The grants: what has reached its end, and everything when the platform
+	// switch is off. A failure here must not hide the overlaps that ended.
+	if _, err := job.handler.SweepWebhookGrants(ctx); err != nil {
+		return "", err
+	}
 	return schedulingapp.OutcomeLocalCompleted, nil
 }
 
