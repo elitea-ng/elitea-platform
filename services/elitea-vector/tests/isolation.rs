@@ -303,11 +303,12 @@ fn service_grants(now: i64) -> Vec<(&'static str, TokenGrant)> {
 }
 
 /// The grants of the tokens that may use memory: who each one is, and whether
-/// its run may read personal memory.
+/// its run may read personal memory. Person 11 is [`ALICE`].
 fn memory_grants(now: i64) -> Vec<(&'static str, TokenGrant)> {
     let later = now + 3600;
     let person = |project: i64, user: i64, personal: bool| {
-        memory_grant(project, &format!("user:{}", guid(user)), personal, later)
+        let principal = format!("user:00000000-0000-0000-0000-{user:012}");
+        memory_grant(project, &principal, personal, later)
     };
     vec![
         (TOKEN_ALICE, person(PROJECT_A, 11, true)),
