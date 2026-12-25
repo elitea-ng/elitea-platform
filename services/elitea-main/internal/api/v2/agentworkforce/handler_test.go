@@ -249,4 +249,9 @@ func TestReadsNeedAManagerOrTheOwner(t *testing.T) {
 	if got.Code != http.StatusOK || view["scorecard"] != nil || len(stranger.read) != 0 {
 		t.Fatalf("a non-owner's agent view: %d %v %v", got.Code, view, stranger.read)
 	}
+	// An owner that is not there is null, not the nil GUID.
+	if technical, present := view["technical_owner_id"]; !present || technical != nil ||
+		view["business_owner_id"] != "00000000-0000-0000-0000-000000000005" {
+		t.Fatalf("the owners of the agent view = %v, %v", view["business_owner_id"], view["technical_owner_id"])
+	}
 }

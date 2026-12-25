@@ -75,21 +75,23 @@ func NewHandler(service Service) (*Handler, error) {
 
 // Suspension is the wire shape.
 type Suspension struct {
-	ID             int64                    `json:"id"`
-	Scope          string                   `json:"scope"`
-	ProjectID      *objectids.ProjectID     `json:"project_id"`
-	ApplicationID  *objectids.ApplicationID `json:"application_id"`
-	ToolkitType    *string                  `json:"toolkit_type"`
-	Reason         string                   `json:"reason"`
-	ActorID        objectids.UserID         `json:"actor_id"`
-	Source         string                   `json:"source"`
-	ResumeRequires string                   `json:"resume_requires"`
-	CreatedAt      time.Time                `json:"created_at"`
-	CancelledRuns  int                      `json:"cancelled_runs"`
-	Active         bool                     `json:"active"`
-	ResumedAt      *time.Time               `json:"resumed_at"`
-	ResumedBy      *objectids.UserID        `json:"resumed_by"`
-	ResumeReason   *string                  `json:"resume_reason"`
+	ID            int64                    `json:"id"`
+	Scope         string                   `json:"scope"`
+	ProjectID     *objectids.ProjectID     `json:"project_id"`
+	ApplicationID *objectids.ApplicationID `json:"application_id"`
+	ToolkitType   *string                  `json:"toolkit_type"`
+	Reason        string                   `json:"reason"`
+	// ActorID is null when the system made the stop: the circuit breaker or
+	// the scheduled self-test.
+	ActorID        *objectids.UserID `json:"actor_id"`
+	Source         string            `json:"source"`
+	ResumeRequires string            `json:"resume_requires"`
+	CreatedAt      time.Time         `json:"created_at"`
+	CancelledRuns  int               `json:"cancelled_runs"`
+	Active         bool              `json:"active"`
+	ResumedAt      *time.Time        `json:"resumed_at"`
+	ResumedBy      *objectids.UserID `json:"resumed_by"`
+	ResumeReason   *string           `json:"resume_reason"`
 	// Breaker is what the circuit breaker recorded about its trip (the
 	// rule and the observed values); null for every other source.
 	Breaker *BreakerDetail `json:"breaker"`
@@ -149,10 +151,14 @@ func breakerDetail(s safetyapp.Suspension) *BreakerDetail {
 
 func wire(s safetyapp.Suspension) Suspension {
 	out := Suspension{
-		ID: s.ID, Scope: string(s.Target.Scope), Reason: s.Reason, ActorID: s.ActorID,
+		ID: s.ID, Scope: string(s.Target.Scope), Reason: s.Reason,
 		Source: string(s.Source), ResumeRequires: string(s.ResumeRequires), CreatedAt: s.CreatedAt,
 		CancelledRuns: s.CancelledRuns, Active: s.Active(), ResumedAt: s.ResumedAt, ResumedBy: s.ResumedBy,
 		Breaker: breakerDetail(s), ResumeApprovedBy: s.ResumeApprovedBy, ResumeApprovedAt: s.ResumeApprovedAt,
+	}
+	if s.ActorID.Valid() {
+		actor := s.ActorID
+		out.ActorID = &actor
 	}
 	switch s.Target.Scope {
 	case safetyapp.ScopeProject:

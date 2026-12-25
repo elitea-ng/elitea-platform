@@ -261,6 +261,9 @@ func TestResumeOfASystemTwoPersonStop(t *testing.T) {
 		*body.Breaker.FailedRuns != 11 || body.ResumeApprovedBy == nil || *body.ResumeApprovedBy != objectids.UserIDFromTestNumber(42) {
 		t.Fatalf("body = %s", recorder.Body)
 	}
+	if !strings.Contains(recorder.Body.String(), `"actor_id":null`) {
+		t.Fatalf("a stop of the circuit breaker names a person: %s", recorder.Body)
+	}
 	recorder, annotation = do(t, router(t, &approvingService{err: safetyapp.ErrSecondPersonRequired}),
 		http.MethodPost, "/admin/execution_suspensions/9:resume", "")
 	if recorder.Code != http.StatusForbidden || !strings.Contains(recorder.Body.String(), `"code":"second_person_required"`) ||
