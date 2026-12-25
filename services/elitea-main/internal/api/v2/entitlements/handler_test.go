@@ -255,7 +255,7 @@ func TestAccessReviewJSONCarriesEverySetAndIsAudited(t *testing.T) {
 
 	require.Len(t, store.audits, 1)
 	audit := store.audits[0]
-	require.Equal(t, int64(9), audit.UserID)
+	require.Equal(t, objectids.UserIDFromTestNumber(9), audit.UserID)
 	require.Equal(t, "json", audit.Format)
 	require.Equal(t, domain.AccessReviewSets, audit.Sets)
 	require.Equal(t, body.Counts, audit.Counts)

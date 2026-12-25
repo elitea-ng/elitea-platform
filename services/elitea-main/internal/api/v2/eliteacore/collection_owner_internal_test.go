@@ -51,7 +51,7 @@ func TestImportSkillTakesAProjectAndAUserAndNotTwoInts(t *testing.T) {
 	if ownerParameter != reflect.TypeOf(ownership.ProjectID{}) {
 		t.Errorf("importSkill takes %s as the owner, want ownership.ProjectID", ownerParameter)
 	}
-	if authorParameter != reflect.TypeOf(objectids.UserID{}) {
+	if authorParameter != reflect.TypeOf(ownership.UserID{}) {
 		t.Errorf("importSkill takes %s as the author, want ownership.UserID", authorParameter)
 	}
 	if ownerParameter == authorParameter {
@@ -71,7 +71,7 @@ func TestTenantOwnerIDAnswersATypedProjectID(t *testing.T) {
 	if owner != ownership.ProjectID(objectids.ProjectIDFromTestNumber(42)) {
 		t.Errorf("tenantOwnerID(a project GUID) = %v, want project 42", owner)
 	}
-	if reflect.TypeOf(owner) == reflect.TypeOf(objectids.UserID{}) {
+	if reflect.TypeOf(owner) == reflect.TypeOf(ownership.UserID{}) {
 		t.Error("tenantOwnerID answers a UserID, so a project id can reach an author column")
 	}
 }

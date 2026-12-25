@@ -230,8 +230,8 @@ func newBudgetsEnvironment(t *testing.T) (*pgxpool.Pool, chi.Router) {
 			('00000000-0000-0000-0000-000000009102', '%s', 'editor') ON CONFLICT DO NOTHING`, budgetProjectID),
 		fmt.Sprintf(`INSERT INTO public.auth_core__project_user_role (project_id, user_id, role_id)
 			SELECT r.project_id, v.user_id, r.id
-			  FROM (VALUES ('%[1]s'::uuid, %[3]s, 'admin'), ('%[1]s'::uuid, %[4]s, 'editor'),
-			               ('%[1]s'::uuid, 9001, 'editor'), ('%[2]s'::uuid, %[4]s, 'admin')) AS v(project_id, user_id, role_name)
+			  FROM (VALUES ('%[1]s'::uuid, '%[3]s'::uuid, 'admin'), ('%[1]s'::uuid, '%[4]s'::uuid, 'editor'),
+			               ('%[1]s'::uuid, '00000000-0000-0000-0000-000000009001'::uuid, 'editor'), ('%[2]s'::uuid, '%[4]s'::uuid, 'admin')) AS v(project_id, user_id, role_name)
 			  JOIN public.auth_core__project_role r ON r.project_id = v.project_id AND r.name = v.role_name`,
 			budgetProjectID, budgetOtherID, budgetAdminUser, budgetMemberUser),
 	} {

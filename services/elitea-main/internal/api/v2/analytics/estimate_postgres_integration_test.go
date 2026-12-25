@@ -264,7 +264,9 @@ func TestEstimateBreaksDownByUserAndByDay(t *testing.T) {
 		t.Errorf("by_user[0].email = %v, want the resolved address", byUser[0]["email"])
 	}
 	// A caller with no identity row keeps its figures and loses only its name.
-	wantCostNumber(t, byUser[1], "user_id", "00000000-0000-0000-0000-000000000008")
+	if byUser[1]["user_id"] != "00000000-0000-0000-0000-000000000008" {
+		t.Errorf("by_user[1].user_id = %v, want user 8", byUser[1]["user_id"])
+	}
 	if byUser[1]["email"] != "" {
 		t.Errorf("by_user[1].email = %v, want empty", byUser[1]["email"])
 	}

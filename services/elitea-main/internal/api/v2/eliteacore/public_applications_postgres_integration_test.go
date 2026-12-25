@@ -335,7 +335,7 @@ func TestPublicCatalogueRowsCarryTagsAndLikes(t *testing.T) {
 	likePublicCatalogueAgent(t, pool, "p_00000000000000000000000000000001", ids["alpha"], objectids.UserIDFromTestNumber(7))
 	likePublicCatalogueAgent(t, pool, "p_00000000000000000000000000000001", ids["alpha"], objectids.UserIDFromTestNumber(8))
 
-	response, _ := readPublicCatalogue(t, router, "query=alpha", "7")
+	response, _ := readPublicCatalogue(t, router, "query=alpha", "00000000-0000-0000-0000-000000000007")
 	if len(response.Rows) != 1 {
 		t.Fatalf("returned %v", rowNames(response))
 	}
@@ -376,7 +376,7 @@ func TestPublicCatalogueMyLiked(t *testing.T) {
 	likePublicCatalogueAgent(t, pool, "p_00000000000000000000000000000001", ids["bravo"], objectids.UserIDFromTestNumber(7))
 	likePublicCatalogueAgent(t, pool, "p_00000000000000000000000000000001", ids["charlie"], objectids.UserIDFromTestNumber(8))
 
-	mine, _ := readPublicCatalogue(t, router, "my_liked=true", "7")
+	mine, _ := readPublicCatalogue(t, router, "my_liked=true", "00000000-0000-0000-0000-000000000007")
 	if got := rowNames(mine); len(got) != 1 || got[0] != "Bravo triage" {
 		t.Errorf("my_liked for user 7 returned %v", got)
 	}
@@ -384,7 +384,7 @@ func TestPublicCatalogueMyLiked(t *testing.T) {
 		t.Errorf("my_liked total = %d, want 1", mine.Total)
 	}
 
-	other, _ := readPublicCatalogue(t, router, "my_liked=true", "8")
+	other, _ := readPublicCatalogue(t, router, "my_liked=true", "00000000-0000-0000-0000-000000000008")
 	if got := rowNames(other); len(got) != 1 || got[0] != "Charlie helper" {
 		t.Errorf("my_liked for user 8 returned %v", got)
 	}

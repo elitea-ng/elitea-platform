@@ -48,7 +48,7 @@ func TestCurrentAuthorsProductionHTTPPostgresParityAndNegativeSecurity(t *testin
 		CurrentSocialAuthors: route,
 	})
 
-	const wantProjectSeven = `[{"id":11,"email":"admin@elitea.example","name":"Admin","last_login":"Mon, 27 Jul 2026 11:12:13 GMT","suspended":false,"avatar":"avatar-admin"},{"id":12,"email":"editor@elitea.example","name":"Editor","last_login":null,"suspended":false,"avatar":null},{"id":13,"email":"viewer@elitea.example","name":"Viewer","last_login":null,"suspended":false,"avatar":"avatar-viewer"},{"id":14,"email":"wrong-permission@elitea.example","name":"Wrong Permission","last_login":null,"suspended":false,"avatar":null},{"id":15,"email":"suspended@elitea.example","name":"Suspended Member","last_login":null,"suspended":true,"avatar":null},{"id":17,"email":null,"name":null,"last_login":null,"suspended":false,"avatar":null}]` + "\n"
+	const wantProjectSeven = `[{"id":"00000000-0000-0000-0000-000000000011","email":"admin@elitea.example","name":"Admin","last_login":"Mon, 27 Jul 2026 11:12:13 GMT","suspended":false,"avatar":"avatar-admin"},{"id":"00000000-0000-0000-0000-000000000012","email":"editor@elitea.example","name":"Editor","last_login":null,"suspended":false,"avatar":null},{"id":"00000000-0000-0000-0000-000000000013","email":"viewer@elitea.example","name":"Viewer","last_login":null,"suspended":false,"avatar":"avatar-viewer"},{"id":"00000000-0000-0000-0000-000000000014","email":"wrong-permission@elitea.example","name":"Wrong Permission","last_login":null,"suspended":false,"avatar":null},{"id":"00000000-0000-0000-0000-000000000015","email":"suspended@elitea.example","name":"Suspended Member","last_login":null,"suspended":true,"avatar":null},{"id":"00000000-0000-0000-0000-000000000017","email":null,"name":null,"last_login":null,"suspended":false,"avatar":null}]` + "\n"
 	for _, caller := range []struct {
 		role   string
 		userID string
@@ -77,7 +77,7 @@ func TestCurrentAuthorsProductionHTTPPostgresParityAndNegativeSecurity(t *testin
 			"00000000-0000-0000-0000-000000000018",
 			"10.0.0.8:43120",
 		))
-		const want = `[{"id":18,"email":"tenant-eight-canary@elitea.example","name":"Tenant Eight","last_login":null,"suspended":false,"avatar":"tenant-eight-avatar"}]` + "\n"
+		const want = `[{"id":"00000000-0000-0000-0000-000000000018","email":"tenant-eight-canary@elitea.example","name":"Tenant Eight","last_login":null,"suspended":false,"avatar":"tenant-eight-avatar"}]` + "\n"
 		if response.Code != http.StatusOK || response.Body.String() != want ||
 			strings.Contains(response.Body.String(), "admin@elitea.example") {
 			t.Fatalf("status=%d body=%q", response.Code, response.Body.String())

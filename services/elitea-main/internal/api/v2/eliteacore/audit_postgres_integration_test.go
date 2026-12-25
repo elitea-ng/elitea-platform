@@ -34,8 +34,6 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
-	"os"
-	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
@@ -1007,7 +1005,7 @@ func TestAuditReadsDefaultToThirtyDaysAndStateTheWindow(t *testing.T) {
 	}{{"recent", now.Add(-24 * time.Hour)}, {"old", now.Add(-40 * 24 * time.Hour)}} {
 		if _, err := pool.Exec(context.Background(), `
 INSERT INTO centry.audit_events (timestamp, user_guid, project_guid, event_type, action, is_error)
-VALUES ($1, 7, $3, 'api', $2, false)`, row.at, row.action, projectOf(8801)); err != nil {
+VALUES ($1, '00000000-0000-0000-0000-000000000007', $3, 'api', $2, false)`, row.at, row.action, projectOf(8801)); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -1135,13 +1133,6 @@ func explainIndexes(t *testing.T, pool *pgxpool.Pool, query recordedQuery) []str
 func TestTheActivityReadsUseTheCompositeIndexes(t *testing.T) {
 	pool := newAuditPool(t)
 	ctx := context.Background()
-	migration, err := os.ReadFile(filepath.Join("..", "..", "..", "..", "migrations", "shared", "0345_audit_events_erasure_and_indexes.sql"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := pool.Exec(ctx, string(migration)); err != nil {
-		t.Fatalf("apply 0345: %v", err)
-	}
 	// 200 000 rows over a year: 50 projects, 500 people. The rows are written with
 	// the triggers off (the chain and the clock probe would hash and check each
 	// one): the test reads plans, not the chain.
@@ -1208,13 +1199,6 @@ SELECT now() - (g % 365) * interval '1 day' - (g % 86400) * interval '1 second',
 func TestAuditReadsReturnNoEmailOfADeletedUser(t *testing.T) {
 	pool := newAuditPool(t)
 	ctx := context.Background()
-	migration, err := os.ReadFile(filepath.Join("..", "..", "..", "..", "migrations", "shared", "0345_audit_events_erasure_and_indexes.sql"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := pool.Exec(ctx, string(migration)); err != nil {
-		t.Fatalf("apply 0345: %v", err)
-	}
 	const email = "gone@autotest.local"
 	gone := seedAccount(t, pool, email)
 	keeper := seedAccount(t, pool, "keeper@autotest.local")
@@ -1223,16 +1207,16 @@ func TestAuditReadsReturnNoEmailOfADeletedUser(t *testing.T) {
 		userID     objectids.UserID
 		userEmail  string
 		entityType string
-		entityID   any
+		entityID   *objectids.UserID
 		entityName string
 	}{
 		{gone, email, "", nil, ""},
-		{gone, email, "project", int64(8801), "project 8801"},
-		{keeper, "keeper@autotest.local", "user", gone, email},
+		{gone, email, "project", nil, "project 8801"},
+		{keeper, "keeper@autotest.local", "user", &gone, email},
 	} {
 		if _, err := pool.Exec(ctx, `
 INSERT INTO centry.audit_events (timestamp, user_guid, user_email, project_guid, event_type, action, is_error,
-                                 entity_type, entity_id, entity_name, trace_id)
+                                 entity_type, entity_guid, entity_name, trace_id)
 VALUES ($1, $2, $3, '00000000-0000-0000-0000-000000008801', 'api', 'act', false, nullif($4, ''), $5, nullif($6, ''), $7)`,
 			now.Add(-time.Duration(i)*time.Minute), row.userID, row.userEmail, row.entityType, row.entityID,
 			row.entityName, fmt.Sprintf("%032d", i+1)); err != nil {
@@ -1391,7 +1375,7 @@ func TestAuditTrailTotalIsCapped(t *testing.T) {
 	router := auditRouter(eliteacore.NewHandler(pool))
 	if _, err := pool.Exec(context.Background(), `
 INSERT INTO centry.audit_events (timestamp, user_guid, event_type, action, http_method, status_code, duration_ms, is_error)
-SELECT $1::timestamptz + n * interval '1 millisecond', 7, 'api', 'capped_' || n, 'GET', 200, 1, false
+SELECT $1::timestamptz + n * interval '1 millisecond', '00000000-0000-0000-0000-000000000007', 'api', 'capped_' || n, 'GET', 200, 1, false
   FROM generate_series(1, 10005) AS n`, baseInstant); err != nil {
 		t.Fatal(err)
 	}

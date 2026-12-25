@@ -17,12 +17,9 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io/fs"
 	"net/http"
 	"net/http/httptest"
-	"os"
 	"sort"
-	"strings"
 	"testing"
 	"time"
 
@@ -33,10 +30,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/eliteacore"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
-	dbschema "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/db/schema"
-	infradb "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db"
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/testpg"
-	migrations "github.com/elitea-ng/elitea-platform/services/elitea-main/migrations"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/dbtest"
 )
 
 var usersWriteProjectID = projectOf(1)
@@ -682,7 +676,6 @@ func prepareUsersWriteFixture(t *testing.T, pool *pgxpool.Pool) {
 	defer cancel()
 
 	statements := []string{
-		`INSERT INTO public.auth_core__group (id, name) VALUES (1, 'Root')`,
 		`INSERT INTO public.auth_core__user (email, name) VALUES
 			('e2e-admin@autotest.local', 'E2E Admin'),
 			('e2e-member@autotest.local', 'E2E Member')`,
@@ -709,96 +702,7 @@ func prepareUsersWriteFixture(t *testing.T, pool *pgxpool.Pool) {
 
 func newUsersWritePostgresPool(t *testing.T) *pgxpool.Pool {
 	t.Helper()
-	const environment = "ELITEA_TEST_DATABASE_URL"
-	databaseURL := testpg.DSN(os.Getenv(environment))
-	if databaseURL == "" {
-		t.Skipf("set %s to run the PostgreSQL service-integration test", environment)
-	}
-
-	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
-	defer cancel()
-	adminConfig, err := pgxpool.ParseConfig(databaseURL)
-	if err != nil {
-		t.Fatalf("parse %s: %v", environment, err)
-	}
-	adminConfig.MaxConns = 2
-	adminPool, err := pgxpool.NewWithConfig(ctx, adminConfig)
-	if err != nil {
-		t.Fatalf("open PostgreSQL admin pool: %v", err)
-	}
-	if err := adminPool.Ping(ctx); err != nil {
-		adminPool.Close()
-		t.Fatalf("ping PostgreSQL: %v", err)
-	}
-
-	databaseName := fmt.Sprintf("elitea_users_write_it_%d_%d", os.Getpid(), time.Now().UnixNano())
-	quotedDatabase := pgx.Identifier{databaseName}.Sanitize()
-	if _, err := adminPool.Exec(ctx, "CREATE DATABASE "+quotedDatabase); err != nil {
-		adminPool.Close()
-		t.Fatalf("create isolated PostgreSQL integration database: %v", err)
-	}
-
-	testConfig := adminConfig.Copy()
-	testConfig.ConnConfig.Database = databaseName
-	testConfig.MaxConns = 4
-	pool, err := pgxpool.NewWithConfig(ctx, testConfig)
-	if err != nil {
-		if _, dropErr := adminPool.Exec(context.Background(), "DROP DATABASE "+quotedDatabase+" WITH (FORCE)"); dropErr != nil {
-			t.Errorf("drop database after pool open failure: %v", dropErr)
-		}
-		adminPool.Close()
-		t.Fatalf("open isolated PostgreSQL integration database: %v", err)
-	}
-	t.Cleanup(func() {
-		pool.Close()
-		// 120 s, not the old 20 s to 30 s. This DROP queues behind the
-		// CREATE DATABASE calls of every package that `go test ./...` runs at
-		// the same time, so the wait is server load and not a hang. Two full
-		// runs failed here with "drop isolated ... database: timeout" (#409).
-		dropCtx, dropCancel := context.WithTimeout(context.Background(), 120*time.Second)
-		defer dropCancel()
-		if _, err := adminPool.Exec(dropCtx, "DROP DATABASE "+quotedDatabase+" WITH (FORCE)"); err != nil {
-			t.Errorf("drop isolated PostgreSQL integration database: %v", err)
-		}
-		adminPool.Close()
-	})
-
-	if _, err := pool.Exec(ctx, dbschema.AuthCoreBaselineSQLCProjection); err != nil {
-		t.Fatalf("apply auth_core baseline projection: %v", err)
-	}
-
-	// The REAL migration, not a hand-written CREATE TABLE. UsersDelete revokes
-	// token bindings through this table on every removal, so a fixture shape
-	// that drifted from migrations/shared/0071 would let the revocation pass
-	// here and fail 42P01 in production. Reading the file means it cannot.
-	// The foreign key inside it is guarded by to_regclass and resolves, because
-	// the projection above created public.auth_core__token.
-	bindingSQL, err := infradb.TokenBindingMigrationSQL()
-	if err != nil {
-		t.Fatalf("read token binding migration: %v", err)
-	}
-	if _, err := pool.Exec(ctx, bindingSQL); err != nil {
-		t.Fatalf("apply token binding migration: %v", err)
-	}
-	// The converted catalogue holds the project of a binding as a GUID.
-	if _, err := pool.Exec(ctx, `ALTER TABLE elitea_identity.token_project_binding ALTER COLUMN project_id TYPE uuid USING NULL::uuid`); err != nil {
-		t.Fatalf("convert the token binding project to a GUID: %v", err)
-	}
-	// The security audit outbox (shared 0183): a central membership write
-	// appends its admin.access.changed event there and fails closed without
-	// it (ADR-0059 R1.5, issue 2994).
-	outboxSQL, err := fs.ReadFile(migrations.Files, "shared/0183_security_audit_outbox.sql")
-	if err != nil {
-		t.Fatalf("read the security audit outbox migration: %v", err)
-	}
-	if _, err := pool.Exec(ctx, string(outboxSQL)); err != nil {
-		t.Fatalf("apply the security audit outbox migration: %v", err)
-	}
-	// Shared 0432 lets the chains of the security audit run in the partition of
-	// a project GUID, and gives the heads their closed_to column. Only its first
-	// block is applied: the rest of the file reaches tables this harness lacks.
-	applyFirstBlock(t, pool, "shared/0432_audit_guid_chains.sql")
-	return pool
+	return dbtest.NewBare(t).Pool
 }
 
 /* ── token binding helpers (spec-llm-project-scope §7 invariant 3) ────────── */
@@ -857,63 +761,4 @@ func memberUserID(t *testing.T, listing usersListBody, email string) string {
 	}
 	t.Fatalf("precondition: %s is not in the member list %+v", email, listing.Rows)
 	return ""
-}
-
-// applyFirstBlock applies the first `DO $$ ... $$;` block of a shared
-// migration: the part that gives the chain heads of a harness their closed_to
-// column and a partition check that takes a project GUID.
-func applyFirstBlock(t *testing.T, pool *pgxpool.Pool, file string) {
-	t.Helper()
-	body, err := fs.ReadFile(migrations.Files, file)
-	if err != nil {
-		t.Fatalf("read %s: %v", file, err)
-	}
-	text := string(body)
-	first := strings.Index(text, "DO $$")
-	if first < 0 {
-		t.Fatalf("%s no longer holds a DO block", file)
-	}
-	length := strings.Index(text[first:], "\n$$;")
-	if length < 0 {
-		t.Fatalf("%s: the first DO block does not end", file)
-	}
-	if _, err := pool.Exec(context.Background(), text[first:first+length+len("\n$$;")]); err != nil {
-		t.Fatalf("apply the first block of %s: %v", file, err)
-	}
-}
-
-// applyTable applies the CREATE TABLE statement of a shared migration that
-// starts with prefix: the one table a harness needs from a file whose other
-// statements reach tables it lacks.
-func applyTable(t *testing.T, pool *pgxpool.Pool, file, prefix string) {
-	t.Helper()
-	body, err := fs.ReadFile(migrations.Files, file)
-	if err != nil {
-		t.Fatalf("read %s: %v", file, err)
-	}
-	text := string(body)
-	first := strings.Index(text, prefix)
-	if first < 0 {
-		t.Fatalf("%s no longer creates %s", file, prefix)
-	}
-	length := strings.Index(text[first:], "\n);")
-	if length < 0 {
-		t.Fatalf("%s: the statement of %s does not end", file, prefix)
-	}
-	if _, err := pool.Exec(context.Background(), text[first:first+length+len("\n);")]); err != nil {
-		t.Fatalf("apply %s of %s: %v", prefix, file, err)
-	}
-}
-
-// applyFile applies a whole shared migration; the ledger migrations skip the
-// tables a harness lacks.
-func applyFile(t *testing.T, pool *pgxpool.Pool, file string) {
-	t.Helper()
-	body, err := fs.ReadFile(migrations.Files, file)
-	if err != nil {
-		t.Fatalf("read %s: %v", file, err)
-	}
-	if _, err := pool.Exec(context.Background(), string(body)); err != nil {
-		t.Fatalf("apply %s: %v", file, err)
-	}
 }

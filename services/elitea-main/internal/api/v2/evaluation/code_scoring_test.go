@@ -521,7 +521,7 @@ func TestCodeValidationsAreBoundedInFlight(t *testing.T) {
 		group.Add(1)
 		go func() {
 			defer group.Done()
-			if _, _, err := orchestrator.runCode(context.Background(), RunRef{ProjectID: "1", RunID: "1"}, "7",
+			if _, _, err := orchestrator.runCode(context.Background(), RunRef{ProjectID: "1", RunID: "1"}, objectids.UserIDFromTestNumber(7).String(),
 				DatasetCase{ID: "11", Input: "q"}, SnapshotBinding{DimensionID: "8", Engine: EngineCode}, dimension, "answer"); err != nil {
 				failures.Add(1)
 			}

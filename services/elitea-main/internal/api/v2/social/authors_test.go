@@ -117,7 +117,7 @@ func TestCurrentAuthorsRoutePreservesPathsRBACAndPlainArrayDTO(t *testing.T) {
 			response := httptest.NewRecorder()
 			route.ServeHTTP(response, currentAuthorsRequest(target))
 
-			const want = `[{"id":41,"email":"member@example.test","name":"Member","last_login":"Mon, 27 Jul 2026 09:12:13 GMT","suspended":true,"avatar":"avatar-data"},{"id":42,"email":null,"name":null,"last_login":null,"suspended":false,"avatar":null}]` + "\n"
+			const want = `[{"id":"00000000-0000-0000-0000-000000000041","email":"member@example.test","name":"Member","last_login":"Mon, 27 Jul 2026 09:12:13 GMT","suspended":true,"avatar":"avatar-data"},{"id":"00000000-0000-0000-0000-000000000042","email":null,"name":null,"last_login":null,"suspended":false,"avatar":null}]` + "\n"
 			if response.Code != http.StatusOK || response.Body.String() != want ||
 				reader.calls != 1 || permissionCalls != 1 ||
 				response.Header().Get("Content-Type") != "application/json" {

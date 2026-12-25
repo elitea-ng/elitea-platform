@@ -254,7 +254,7 @@ func publishAttributionPublish(
 func publishedByOf(t *testing.T, ctx context.Context, pool *pgxpool.Pool, schema, versionID string) objectids.UserID {
 	t.Helper()
 	var stamped *objectids.UserID
-	query := fmt.Sprintf(`SELECT (meta->>'published_by')::int FROM %s.application_versions WHERE id = $1`, schema)
+	query := fmt.Sprintf(`SELECT (meta->>'published_by')::uuid FROM %s.application_versions WHERE id = $1`, schema)
 	if err := pool.QueryRow(ctx, query, versionID).Scan(&stamped); err != nil {
 		t.Fatalf("read %s published_by: %v", schema, err)
 	}

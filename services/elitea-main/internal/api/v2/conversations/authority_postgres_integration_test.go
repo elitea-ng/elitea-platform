@@ -118,7 +118,7 @@ func TestChatAuthorityAtomicCreationAndActor(t *testing.T) {
 	if author != objectids.UserIDFromTestNumber(7) || private || source != "elitea" || instructions != "Keep this" {
 		t.Fatalf("stored identity/settings: %s %v %s %s", author, private, source, instructions)
 	}
-	if err := pool.QueryRow(context.Background(), `SELECT count(*) FROM p_00000000000000000000000000000001.chat_participant_mapping m JOIN p_00000000000000000000000000000001.chat_participants p ON p.id=m.participant_id WHERE m.conversation_id=$1 AND ((p.entity_name='user' AND p.entity_meta->>'id'='7') OR p.entity_name='dummy' OR (p.entity_name='application' AND p.entity_meta->>'project_id'='00000000-0000-0000-0000-000000000001' AND m.entity_settings->>'version_id'='00000000-0000-0000-0000-000000000003'))`, created.ID).Scan(&count); err != nil {
+	if err := pool.QueryRow(context.Background(), `SELECT count(*) FROM p_00000000000000000000000000000001.chat_participant_mapping m JOIN p_00000000000000000000000000000001.chat_participants p ON p.id=m.participant_id WHERE m.conversation_id=$1 AND ((p.entity_name='user' AND p.entity_meta->>'id'='00000000-0000-0000-0000-000000000007') OR p.entity_name='dummy' OR (p.entity_name='application' AND p.entity_meta->>'project_id'='00000000-0000-0000-0000-000000000001' AND m.entity_settings->>'version_id'='00000000-0000-0000-0000-000000000003'))`, created.ID).Scan(&count); err != nil {
 		t.Fatal(err)
 	}
 	if count != 3 {
@@ -337,7 +337,7 @@ func TestChatAuthorityMessageCanvasAndTokenOwner(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if conversation.CreatedBy != "7" {
+	if conversation.CreatedBy != "00000000-0000-0000-0000-000000000007" {
 		t.Fatalf("token row became author: %s", conversation.CreatedBy)
 	}
 	var messageID, messageUUID, canvasID, canvasUUID string
@@ -457,7 +457,7 @@ CREATE TRIGGER refuse_dummy BEFORE INSERT ON p_00000000000000000000000000000001.
 	}
 	callChatAuthority(t, router, "00000000-0000-0000-0000-000000000008", "POST", "/00000000-0000-0000-0000-000000000001/conversations", `{"name":"Must rollback"}`, 500)
 	var conversationsCount, actorsCount int
-	if err := pool.QueryRow(ctx, `SELECT (SELECT count(*) FROM p_00000000000000000000000000000001.chat_conversations),(SELECT count(*) FROM p_00000000000000000000000000000001.chat_participants WHERE entity_name='user' AND entity_meta->>'id'='8')`).Scan(&conversationsCount, &actorsCount); err != nil {
+	if err := pool.QueryRow(ctx, `SELECT (SELECT count(*) FROM p_00000000000000000000000000000001.chat_conversations),(SELECT count(*) FROM p_00000000000000000000000000000001.chat_participants WHERE entity_name='user' AND entity_meta->>'id'='00000000-0000-0000-0000-000000000008')`).Scan(&conversationsCount, &actorsCount); err != nil {
 		t.Fatal(err)
 	}
 	if conversationsCount != 1 || actorsCount != 0 {
@@ -566,7 +566,7 @@ func TestChatAuthorityParticipantBatchRollsBack(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, err = pool.Exec(context.Background(), `CREATE FUNCTION p_00000000000000000000000000000001.fail_second_participant() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN IF NEW.entity_meta->>'id'='8' THEN RAISE EXCEPTION 'fixture failure'; END IF; RETURN NEW; END $$; CREATE TRIGGER fail_second BEFORE INSERT ON p_00000000000000000000000000000001.chat_participants FOR EACH ROW EXECUTE FUNCTION p_00000000000000000000000000000001.fail_second_participant();`)
+	_, err = pool.Exec(context.Background(), `CREATE FUNCTION p_00000000000000000000000000000001.fail_second_participant() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN IF NEW.entity_meta->>'id'='00000000-0000-0000-0000-000000000008' THEN RAISE EXCEPTION 'fixture failure'; END IF; RETURN NEW; END $$; CREATE TRIGGER fail_second BEFORE INSERT ON p_00000000000000000000000000000001.chat_participants FOR EACH ROW EXECUTE FUNCTION p_00000000000000000000000000000001.fail_second_participant();`)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -574,7 +574,7 @@ func TestChatAuthorityParticipantBatchRollsBack(t *testing.T) {
 	path := "/00000000-0000-0000-0000-000000000001/conversations/" + conv.ID + "/participants"
 	callChatAuthority(t, router, "00000000-0000-0000-0000-000000000007", "POST", path, `[{"entity_name":"user","entity_meta":{"id":"00000000-0000-0000-0000-000000000009"}},{"entity_name":"user","entity_meta":{"id":"00000000-0000-0000-0000-000000000008"}}]`, 500)
 	var leaked int
-	if err := pool.QueryRow(context.Background(), `SELECT count(*) FROM p_00000000000000000000000000000001.chat_participants WHERE entity_meta->>'id'='9'`).Scan(&leaked); err != nil || leaked != 0 {
+	if err := pool.QueryRow(context.Background(), `SELECT count(*) FROM p_00000000000000000000000000000001.chat_participants WHERE entity_meta->>'id'='00000000-0000-0000-0000-000000000009'`).Scan(&leaked); err != nil || leaked != 0 {
 		t.Fatalf("batch leaked first participant: %d %v", leaked, err)
 	}
 	callChatAuthority(t, router, "00000000-0000-0000-0000-000000000007", "POST", path, `{"entity_name":"user","entity_meta":{"id":"00000000-0000-0000-0000-000000000009"}}`, 200)

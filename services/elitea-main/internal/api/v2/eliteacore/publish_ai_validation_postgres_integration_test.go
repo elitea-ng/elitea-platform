@@ -30,16 +30,17 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/eliteacore"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 )
 
 const publishAIVersion = "00000000-0000-0000-0000-000000000091"
 
-const (
-	publishAIProjectID = 7301
-	publishAICallerID  = 7302
-)
+const publishAIProjectID = 7301
+
+// publishAICallerID is the person who asks for the validation.
+var publishAICallerID = objectids.UserIDFromTestNumber(7302)
 
 // fakePublishModel records what it was asked and answers what the test set.
 type fakePublishModel struct {
@@ -91,7 +92,7 @@ INSERT INTO %[1]s.application_versions
 VALUES ('00000000-0000-0000-0000-000000000091', '00000000-0000-0000-0000-000000000081', 'draft-1', 'draft',
         'Answer payroll questions for the finance team, citing the handbook section you used each time.',
         '["How do I read my payslip?"]'::jsonb,
-        '{"model_name":"premium-model","model_project_id":"00000000-0000-0000-0000-000000000001"}'::jsonb, 7302, now() AT TIME ZONE 'UTC');
+        '{"model_name":"premium-model","model_project_id":"00000000-0000-0000-0000-000000000001"}'::jsonb, '00000000-0000-0000-0000-000000007302', now() AT TIME ZONE 'UTC');
 INSERT INTO %[1]s.tags (id, name, data) VALUES (61, 'payroll', '{}'::jsonb);
 INSERT INTO %[1]s.application_version_tag_association (version_id, tag_id) VALUES ('00000000-0000-0000-0000-000000000091', 61);
 INSERT INTO %[1]s.configuration (project_id, label, elitea_title, type, section, data, status_ok, shared, created_at)
@@ -125,7 +126,7 @@ func validateForPublish(t *testing.T, router chi.Router, versionName string) pub
 		strings.NewReader(fmt.Sprintf(`{"version_name":%q}`, versionName)))
 	request.Header.Set("Content-Type", "application/json")
 	request = request.WithContext(auth.ContextWithUser(request.Context(),
-		auth.User{ID: fmt.Sprintf("%d", publishAICallerID)}))
+		auth.User{ID: publishAICallerID.String()}))
 
 	recorder := httptest.NewRecorder()
 	router.ServeHTTP(recorder, request)
@@ -169,7 +170,7 @@ func TestPublishValidationRunsTheAIStepOnTheProjectLowTierModel(t *testing.T) {
 		t.Errorf("validated on model %q, want the project's low-tier tiny-model", model.lastReq.Model)
 	}
 	// Billed to the caller who asked, and to their project.
-	if model.lastReq.UserID != fmt.Sprintf("%d", publishAICallerID) {
+	if model.lastReq.UserID != publishAICallerID.String() {
 		t.Errorf("turn attributed to user %q, want the calling principal", model.lastReq.UserID)
 	}
 	if model.lastReq.ProjectID != projectOf(publishAIProjectID).String() {

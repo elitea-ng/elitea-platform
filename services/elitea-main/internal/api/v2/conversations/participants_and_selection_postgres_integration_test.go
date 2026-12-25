@@ -109,7 +109,7 @@ func TestSelectConversationIsAtomicAndAnswers404ForADeletedConversation(t *testi
 		return count
 	}
 
-	if err := repo.SelectConversation(ctx, testProject, keep.ID, "7"); err != nil {
+	if err := repo.SelectConversation(ctx, testProject, keep.ID, "00000000-0000-0000-0000-000000000007"); err != nil {
 		t.Fatalf("select an existing conversation: %v", err)
 	}
 	if got := countSelections(); got != 1 {
@@ -132,7 +132,9 @@ func TestSelectConversationIsAtomicAndAnswers404ForADeletedConversation(t *testi
 	}
 
 	done := make(chan error, 1)
-	go func() { done <- repo.SelectConversation(ctx, testProject, doomed.ID, "7") }()
+	go func() {
+		done <- repo.SelectConversation(ctx, testProject, doomed.ID, "00000000-0000-0000-0000-000000000007")
+	}()
 	time.Sleep(500 * time.Millisecond)
 	if err := deleter.Commit(ctx); err != nil {
 		t.Fatal(err)
@@ -153,7 +155,7 @@ func TestSelectConversationIsAtomicAndAnswers404ForADeletedConversation(t *testi
 	}
 
 	// A conversation that is already gone answers 404 before any write.
-	if err := repo.SelectConversation(ctx, testProject, doomed.ID, "7"); !errors.As(err, &apiErr) || apiErr.Status != http.StatusNotFound {
+	if err := repo.SelectConversation(ctx, testProject, doomed.ID, "00000000-0000-0000-0000-000000000007"); !errors.As(err, &apiErr) || apiErr.Status != http.StatusNotFound {
 		t.Fatalf("select of a deleted conversation = %v, want a typed 404", err)
 	}
 }
@@ -196,8 +198,12 @@ func TestConcurrentSelectsLeaveOneSelectionRow(t *testing.T) {
 	}
 	selectBoth := func() <-chan error {
 		errs := make(chan error, 2)
-		go func() { errs <- repo.SelectConversation(ctx, testProject, first.ID, "7") }()
-		go func() { errs <- repo.SelectConversation(ctx, testProject, second.ID, "7") }()
+		go func() {
+			errs <- repo.SelectConversation(ctx, testProject, first.ID, "00000000-0000-0000-0000-000000000007")
+		}()
+		go func() {
+			errs <- repo.SelectConversation(ctx, testProject, second.ID, "00000000-0000-0000-0000-000000000007")
+		}()
 		return errs
 	}
 
@@ -205,7 +211,7 @@ func TestConcurrentSelectsLeaveOneSelectionRow(t *testing.T) {
 	// existing selection, so both selects reach their DELETE before either
 	// can insert. Without the advisory lock both DELETEs then skip the gone
 	// row and both INSERTs land.
-	if err := repo.SelectConversation(ctx, testProject, first.ID, "7"); err != nil {
+	if err := repo.SelectConversation(ctx, testProject, first.ID, "00000000-0000-0000-0000-000000000007"); err != nil {
 		t.Fatal(err)
 	}
 	holder, err := pool.Begin(ctx)
@@ -229,7 +235,7 @@ func TestConcurrentSelectsLeaveOneSelectionRow(t *testing.T) {
 	// No prior row: neither DELETE locks anything. Repeat to give the race
 	// room, with a deselect between rounds.
 	for round := range 20 {
-		if err := repo.DeselectConversation(ctx, testProject, "7"); err != nil {
+		if err := repo.DeselectConversation(ctx, testProject, "00000000-0000-0000-0000-000000000007"); err != nil {
 			t.Fatal(err)
 		}
 		waitBoth(selectBoth(), "concurrent select")

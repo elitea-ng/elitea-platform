@@ -776,13 +776,13 @@ func TestAGovernedThreadVersionSkipIsAudited(t *testing.T) {
 	}
 }
 
-// A run identity that is not a user (an autonomous mandate on a row with no
-// author) is refused before the start, so no turn runs with the previous
+// A run identity that is not a user (an autonomous mandate on a row with
+// no author) is refused before the start, so no turn runs with the previous
 // turn's policy row.
 func TestAThreadOccurrenceWithNoIdentityIsRefused(t *testing.T) {
 	g, threads, versionID := newGovernedThreadHarness(t)
 	if _, err := g.pool.Exec(context.Background(), fmt.Sprintf(
-		`UPDATE %s.pipeline_schedules SET author_id = 0 WHERE version_id = $1`, homeSchema), versionID); err != nil {
+		`UPDATE %s.pipeline_schedules SET author_id = NULL WHERE version_id = $1`, homeSchema), versionID); err != nil {
 		t.Fatal(err)
 	}
 	result, err := g.handler.RunDueSchedules(context.Background(), governedNow())

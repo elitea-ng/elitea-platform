@@ -159,8 +159,8 @@ func TestTheAgentFilterKeepsTheRowsAnAgentMade(t *testing.T) {
 	if _, err := pool.Exec(context.Background(), `
 INSERT INTO centry.audit_events
   (timestamp, user_guid, event_type, action, status_code, is_error, trace_id, span_id, via, mcp_client, tool, plan_id, approval_id, critical_apply)
-VALUES ($1, 7, 'api', 'by the client', 200, false, 'cccccccccccccccccccccccccccccccc', 'c1', 'mcp', '=Claude Code', 'plan_set_budget', 'plan-1', 'approval-1', 'console'),
-       ($1, 7, 'api', 'by the assistant', 200, false, 'dddddddddddddddddddddddddddddddd', 'd1', 'assistant', NULL, 'discard_plan', 'plan-2', NULL, NULL)`, at); err != nil {
+VALUES ($1, '00000000-0000-0000-0000-000000000007', 'api', 'by the client', 200, false, 'cccccccccccccccccccccccccccccccc', 'c1', 'mcp', '=Claude Code', 'plan_set_budget', 'plan-1', 'approval-1', 'console'),
+       ($1, '00000000-0000-0000-0000-000000000007', 'api', 'by the assistant', 200, false, 'dddddddddddddddddddddddddddddddd', 'd1', 'assistant', NULL, 'discard_plan', 'plan-2', NULL, NULL)`, at); err != nil {
 		t.Fatal(err)
 	}
 	router := exportRouter(eliteacore.NewHandler(pool))

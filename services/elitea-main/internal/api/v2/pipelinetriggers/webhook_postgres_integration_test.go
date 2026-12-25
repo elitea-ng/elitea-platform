@@ -37,16 +37,11 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 )
 
-const (
+var (
 	// The members of the notice test: an administrator by role, the owner of
-	// the project, a plain member and a system account with the admin role.
-	adminUserID  = int64(51)
-	projectOwner = int64(52)
-
-	systemUserID = int64(54)
-
-	// lostOwnerID is an owner who holds no permission in any project.
-
+	// the project. A plain member and a system account with the admin role get none.
+	adminUserID  = objectids.UserIDFromTestNumber(51)
+	projectOwner = objectids.UserIDFromTestNumber(52)
 )
 
 var plainMember = objectids.UserIDFromTestNumber(53)
@@ -685,7 +680,7 @@ func TestAnOwnerWhoLostAccessSuspendsTheWebhookOnceAndItStaysSuspended(t *testin
 	}
 	// One notice for each administrator of the project and for nobody else:
 	// the member who is no administrator and the system account get none.
-	if got, want := notices(t, h), map[int64]int{adminUserID: 1, projectOwner: 1}; !reflect.DeepEqual(got, want) {
+	if got, want := notices(t, h), map[objectids.UserID]int{adminUserID: 1, projectOwner: 1}; !reflect.DeepEqual(got, want) {
 		t.Fatalf("notices = %v, want %v", got, want)
 	}
 
@@ -696,7 +691,7 @@ func TestAnOwnerWhoLostAccessSuspendsTheWebhookOnceAndItStaysSuspended(t *testin
 			t.Fatalf("delivery %d: %d %s", i, again.Code, again.Body.String())
 		}
 	}
-	if got, want := notices(t, h), map[int64]int{adminUserID: 1, projectOwner: 1}; !reflect.DeepEqual(got, want) {
+	if got, want := notices(t, h), map[objectids.UserID]int{adminUserID: 1, projectOwner: 1}; !reflect.DeepEqual(got, want) {
 		t.Fatalf("notices after more deliveries = %v, want %v", got, want)
 	}
 
@@ -732,7 +727,7 @@ func TestDeliveriesAtTheSameInstantSuspendOnceAndNoticeOnce(t *testing.T) {
 		}()
 	}
 	wg.Wait()
-	if got, want := notices(t, h), map[int64]int{adminUserID: 1, projectOwner: 1}; !reflect.DeepEqual(got, want) {
+	if got, want := notices(t, h), map[objectids.UserID]int{adminUserID: 1, projectOwner: 1}; !reflect.DeepEqual(got, want) {
 		t.Fatalf("notices after 8 parallel deliveries = %v, want %v", got, want)
 	}
 }

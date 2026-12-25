@@ -147,20 +147,20 @@ func TestParticipantProjectIsAuthorizedBeforeItsCompositionIsRead(t *testing.T) 
 	}{
 		// The route's own answers, before any participant is read.
 		{"unauthenticated", "", body("1", 1, 1), http.StatusForbidden, ""},
-		{"another user, not in the conversation's project", "10", body("1", 1, 1), http.StatusNotFound, ""},
-		{"a project member who cannot see the private conversation", "8", body("1", 1, 1), http.StatusNotFound, ""},
-		{"a foreign project's agent", "7", body("3", 1, 1), http.StatusNotFound, ""},
-		{"a project that does not exist", "7", body("99", 1, 1), http.StatusNotFound, ""},
-		{"a malformed project", "7", body(`"x"`, 1, 1), http.StatusBadRequest, ""},
-		{"an unpublished catalogue version", "7", body("2", 51, 51), http.StatusNotFound, ""},
-		{"the conversation's own project", "7", body("1", 1, 1), http.StatusOK, ""},
-		{"no project: the conversation's own", "7", body("", 1, 1), http.StatusOK, ""},
-		{"a published catalogue version", "7", body("2", 50, 50), http.StatusOK, ""},
+		{"another user, not in the conversation's project", "00000000-0000-0000-0000-000000000010", body("1", 1, 1), http.StatusNotFound, ""},
+		{"a project member who cannot see the private conversation", "00000000-0000-0000-0000-000000000008", body("1", 1, 1), http.StatusNotFound, ""},
+		{"a foreign project's agent", "00000000-0000-0000-0000-000000000007", body("3", 1, 1), http.StatusNotFound, ""},
+		{"a project that does not exist", "00000000-0000-0000-0000-000000000007", body("99", 1, 1), http.StatusNotFound, ""},
+		{"a malformed project", "00000000-0000-0000-0000-000000000007", body(`"x"`, 1, 1), http.StatusBadRequest, ""},
+		{"an unpublished catalogue version", "00000000-0000-0000-0000-000000000007", body("2", 51, 51), http.StatusNotFound, ""},
+		{"the conversation's own project", "00000000-0000-0000-0000-000000000007", body("1", 1, 1), http.StatusOK, ""},
+		{"no project: the conversation's own", "00000000-0000-0000-0000-000000000007", body("", 1, 1), http.StatusOK, ""},
+		{"a published catalogue version", "00000000-0000-0000-0000-000000000007", body("2", 50, 50), http.StatusOK, ""},
 		// A member of the participant's project may use its unpublished agents,
 		// as on every other surface of that project; not another project's.
-		{"a member of the catalogue project: an unpublished version", "8", body("2", 51, 51), http.StatusOK, memberPath},
-		{"a member of the catalogue project: a project it is not in", "8", body("3", 1, 1), http.StatusNotFound, memberPath},
-		{"a platform administrator: a project that does not exist", "9", body("99", 1, 1), http.StatusNotFound, adminPath},
+		{"a member of the catalogue project: an unpublished version", "00000000-0000-0000-0000-000000000008", body("2", 51, 51), http.StatusOK, memberPath},
+		{"a member of the catalogue project: a project it is not in", "00000000-0000-0000-0000-000000000008", body("3", 1, 1), http.StatusNotFound, memberPath},
+		{"a platform administrator: a project that does not exist", "00000000-0000-0000-0000-000000000009", body("99", 1, 1), http.StatusNotFound, adminPath},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			target := path

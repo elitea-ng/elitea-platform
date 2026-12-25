@@ -122,7 +122,7 @@ INSERT INTO public.auth_core__project_user_role (id, project_id, user_id, role_i
 			userID: "00000000-0000-0000-0000-000000000007",
 			query:  "?check_public_role=true",
 			// The list sorts by name, then id: a project has no time column (ADR-0068).
-			want: `[{"id":"` + projectGUID(3) + `","name":"project_user_00000000-0000-0000-0000-000000000007","owner_id":7,"plugins":["configuration","models"],"keycloak_groups":{},"create_success":true,"suspended":false,"groups":[{"id":8,"name":"delivery"}]},{"id":"` + projectGUID(1) + `","name":"promptlib_public","owner_id":1,"plugins":["configuration","models"],"keycloak_groups":{},"create_success":true,"suspended":false,"groups":[]}]`,
+			want: `[{"id":"` + projectGUID(3) + `","name":"project_user_00000000-0000-0000-0000-000000000007","owner_id":"00000000-0000-0000-0000-000000000007","plugins":["configuration","models"],"keycloak_groups":{},"create_success":true,"suspended":false,"groups":[{"id":"00000000-0000-0000-0000-000000000008","name":"delivery"}]},{"id":"` + projectGUID(1) + `","name":"promptlib_public","owner_id":"00000000-0000-0000-0000-000000000001","plugins":["configuration","models"],"keycloak_groups":{},"create_success":true,"suspended":false,"groups":[]}]`,
 		},
 		{
 			name:   "non-admin public membership is hidden",
@@ -136,13 +136,13 @@ INSERT INTO public.auth_core__project_user_role (id, project_id, user_id, role_i
 			// Sorted by name the first two rows are inaccessible_between_page_rows and
 			// project_user_7: the page is cut before the membership filter.
 			query: "?limit=2&offset=0",
-			want:  `[{"id":"` + projectGUID(3) + `","name":"project_user_00000000-0000-0000-0000-000000000007","owner_id":7,"plugins":["configuration","models"],"keycloak_groups":{},"create_success":true,"suspended":false,"groups":[{"id":8,"name":"delivery"}]}]`,
+			want:  `[{"id":"` + projectGUID(3) + `","name":"project_user_00000000-0000-0000-0000-000000000007","owner_id":"00000000-0000-0000-0000-000000000007","plugins":["configuration","models"],"keycloak_groups":{},"create_success":true,"suspended":false,"groups":[{"id":"00000000-0000-0000-0000-000000000008","name":"delivery"}]}]`,
 		},
 		{
 			name:   "search uses current case-insensitive wildcard behavior",
 			userID: "00000000-0000-0000-0000-000000000007",
 			query:  "?search=PROJECT_USER",
-			want:   `[{"id":"` + projectGUID(3) + `","name":"project_user_00000000-0000-0000-0000-000000000007","owner_id":7,"plugins":["configuration","models"],"keycloak_groups":{},"create_success":true,"suspended":false,"groups":[{"id":8,"name":"delivery"}]}]`,
+			want:   `[{"id":"` + projectGUID(3) + `","name":"project_user_00000000-0000-0000-0000-000000000007","owner_id":"00000000-0000-0000-0000-000000000007","plugins":["configuration","models"],"keycloak_groups":{},"create_success":true,"suspended":false,"groups":[{"id":"00000000-0000-0000-0000-000000000008","name":"delivery"}]}]`,
 		},
 	} {
 		t.Run(test.name, func(t *testing.T) {

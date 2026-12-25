@@ -67,7 +67,7 @@ func TestMCPDCRSecretRemainsInMainAcrossBothGrants(t *testing.T) {
 	require.NotContains(t, result, "client_secret")
 	require.NotContains(t, result, "registration_access_token")
 	require.Equal(t, objectids.ProjectIDFromTestNumber(7), store.binding.ProjectID)
-	require.Equal(t, int32(11), store.binding.ActorID)
+	require.Equal(t, objectids.UserIDFromTestNumber(11), store.binding.ActorID)
 	require.True(t, store.expires.IsZero())
 
 	for _, grant := range []string{"authorization_code", "refresh_token"} {

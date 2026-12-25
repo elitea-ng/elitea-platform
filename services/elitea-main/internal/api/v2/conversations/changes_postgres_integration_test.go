@@ -306,7 +306,7 @@ func TestConversationDeltaTombstonesArePerCaller(t *testing.T) {
 		t.Fatal(err)
 	}
 	if _, err := pool.Exec(ctx, `DELETE FROM p_00000000000000000000000000000001.chat_participant_mapping m USING p_00000000000000000000000000000001.chat_participants p
-		WHERE m.participant_id = p.id AND m.conversation_id = $1 AND p.entity_meta->>'id' = '9'`, leftBy9); err != nil {
+		WHERE m.participant_id = p.id AND m.conversation_id = $1 AND p.entity_meta->>'id' = '00000000-0000-0000-0000-000000000009'`, leftBy9); err != nil {
 		t.Fatal(err)
 	}
 

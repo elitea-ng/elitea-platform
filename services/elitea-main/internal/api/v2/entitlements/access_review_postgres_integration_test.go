@@ -116,7 +116,7 @@ func seedAccessReview(t *testing.T, pool *pgxpool.Pool) {
 		`INSERT INTO auth_core__user_role (user_id, role_id)
 			SELECT '00000000-0000-0000-0000-000000000701', id FROM auth_core__role WHERE mode = 'administration' AND name = 'security_auditor'
 			UNION ALL
-			SELECT 702, id FROM auth_core__role WHERE mode = 'administration' AND name = 'admin'`,
+			SELECT '00000000-0000-0000-0000-000000000702', id FROM auth_core__role WHERE mode = 'administration' AND name = 'admin'`,
 		`INSERT INTO elitea_auth.admin_role_grants
 			(user_id, role_name, role_mode, action, actor_user_id, occurred_at, reason, source) VALUES
 			('00000000-0000-0000-0000-000000000702', 'admin', 'administration', 'granted', '00000000-0000-0000-0000-000000000703', '2025-06-01T00:00:00Z', NULL, 'console'),

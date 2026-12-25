@@ -137,7 +137,7 @@ func TestTheDrawersQueryReturnsThisToolkitsOwnConversations(t *testing.T) {
 	seedTheListingCorpus(t, pool)
 
 	got := listNames(t, pool,
-		"source=deepwiki&entity_name=toolkit&entity_meta_id="+toolkitText(42)+"&hidden=only&mine=true", "7")
+		"source=deepwiki&entity_name=toolkit&entity_meta_id="+toolkitText(42)+"&hidden=only&mine=true", "00000000-0000-0000-0000-000000000007")
 	if fmt.Sprint(got) != fmt.Sprint([]string{"my wiki chat"}) {
 		t.Fatalf("the drawer's query returned %v, want my wiki chat alone", got)
 	}
@@ -149,12 +149,12 @@ func TestMineExcludesAnotherMembersConversations(t *testing.T) {
 	seedTheListingCorpus(t, pool)
 
 	withoutMine := listNames(t, pool,
-		"source=deepwiki&entity_name=toolkit&entity_meta_id="+toolkitText(42)+"&hidden=only", "7")
+		"source=deepwiki&entity_name=toolkit&entity_meta_id="+toolkitText(42)+"&hidden=only", "00000000-0000-0000-0000-000000000007")
 	if len(withoutMine) != 1 {
 		t.Fatalf("without mine=true the listing returned %v, want only the caller's private chat", withoutMine)
 	}
 	withMine := listNames(t, pool,
-		"source=deepwiki&entity_name=toolkit&entity_meta_id="+toolkitText(42)+"&hidden=only&mine=true", "7")
+		"source=deepwiki&entity_name=toolkit&entity_meta_id="+toolkitText(42)+"&hidden=only&mine=true", "00000000-0000-0000-0000-000000000007")
 	for _, name := range withMine {
 		if name == "somebody else's wiki chat" {
 			t.Fatalf("mine=true returned another member's conversation: %v", withMine)

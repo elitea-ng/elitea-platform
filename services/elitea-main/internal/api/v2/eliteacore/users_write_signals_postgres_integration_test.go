@@ -21,10 +21,6 @@ import (
 func TestTheCentralMemberRoutesDeriveMembershipSignals(t *testing.T) {
 	pool := newUsersWritePostgresPool(t)
 	prepareUsersWriteFixture(t, pool)
-	signaltest.ApplyLedger(t, pool)
-	// The heads of the signal chains take a project GUID and carry closed_to.
-	applyFile(t, pool, "shared/0433_ledger_guid_chains.sql")
-	applyTable(t, pool, "shared/0432_audit_guid_chains.sql", "CREATE TABLE IF NOT EXISTS elitea_runtime.security_signal_chain_closures")
 	signaltest.Install(t)
 	router := usersWriteRouter(eliteacore.NewHandler(pool, eliteacore.WithPermissionResolver(superAdminCaller{})))
 	central := fmt.Sprintf("/admin/users/administration/%s", usersWriteProjectID)

@@ -21,7 +21,7 @@ func TestImportPrincipalUserIDRefusesAnIDThatIsNoGUID(t *testing.T) {
 		wantOK bool
 	}{
 		{name: "a GUID", userID: person.String(), wantOK: true},
-		{name: "an old number", userID: "00000000-0000-0000-0000-000000000042"},
+		{name: "an old number", userID: "42"},
 		{name: "the empty GUID", userID: objectids.UserID{}.String()},
 		{name: "upper case", userID: "0193A1C4-7A5E-7CC1-9A51-2F0E8C1D4B6A"},
 	} {

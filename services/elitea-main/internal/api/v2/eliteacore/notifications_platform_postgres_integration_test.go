@@ -10,8 +10,6 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
-	"os"
-	"path/filepath"
 	"testing"
 
 	"github.com/go-chi/chi/v5"
@@ -24,13 +22,6 @@ import (
 func TestCompositionNotificationsIncludeTheCallersPlatformRows(t *testing.T) {
 	pool := newAuditPool(t)
 	ctx := context.Background()
-	sql, err := os.ReadFile(filepath.Join("..", "..", "..", "..", "migrations", "shared", "0316_notifications_platform_scope.sql"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := pool.Exec(ctx, string(sql)); err != nil {
-		t.Fatalf("apply 0316: %v", err)
-	}
 	if _, err := pool.Exec(ctx, `
 INSERT INTO centry.notifications (uuid, is_seen, project_id, user_id, meta, event_type, created_at) VALUES
     ('40000000-0000-4000-8000-000000000001', FALSE, NULL, '00000000-0000-0000-0000-000000000007', '{}', 'personal_access_token_expiring', now() AT TIME ZONE 'UTC'),
@@ -86,10 +77,10 @@ INSERT INTO centry.notifications (uuid, is_seen, project_id, user_id, meta, even
 		t.Fatalf("mark all seen reached another user's or another project's row")
 	}
 	do(http.MethodDelete)
-	if got := count(`user_id = 7`); got != 1 {
+	if got := count(`user_id = '00000000-0000-0000-0000-000000000007'`); got != 1 {
 		t.Fatalf("delete all left %d of the caller's rows, want 1 (project 4)", got)
 	}
-	if got := count(`user_id = 8`); got != 1 {
+	if got := count(`user_id = '00000000-0000-0000-0000-000000000008'`); got != 1 {
 		t.Fatalf("delete all removed another user's platform row")
 	}
 }

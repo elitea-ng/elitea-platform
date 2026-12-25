@@ -19,14 +19,16 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/eliteacore"
 )
 
 const (
 	renameTeamProject     = 6201
 	renamePersonalProject = 6202
-	renameOwner           = 6299
 )
+
+var renameOwner = objectids.UserIDFromTestNumber(6299)
 
 func seedRenameProjects(t *testing.T, pool *pgxpool.Pool) {
 	t.Helper()
@@ -35,7 +37,7 @@ func seedRenameProjects(t *testing.T, pool *pgxpool.Pool) {
 	if _, err := pool.Exec(ctx, `
 INSERT INTO centry.project (id, name, owner_id, create_success)
 VALUES ($1, 'team project', $3, true),
-       ($2, 'project_user_' || $3::text, $3, true)
+       ($2, 'project_user_' || $3::uuid::text, $3, true)
 ON CONFLICT (id) DO NOTHING`, projectOf(renameTeamProject), projectOf(renamePersonalProject), renameOwner); err != nil {
 		t.Fatalf("seed the projects: %v", err)
 	}

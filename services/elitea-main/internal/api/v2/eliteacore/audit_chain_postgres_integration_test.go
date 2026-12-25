@@ -390,10 +390,22 @@ ALTER SEQUENCE centry.audit_events_id_seq AS bigint`); err != nil {
 
 // seedHistoryAuditEvents writes rows in the old column shape of the bootstrap
 // schema (project_id, no project_guid), as a deployment before the switch did.
+func seedHistoryAccount(t *testing.T, pool *pgxpool.Pool, email string) int64 {
+	t.Helper()
+	var number int64
+	if err := pool.QueryRow(context.Background(), `
+INSERT INTO public.auth_core__user (email, name) VALUES ($1, $1)
+ON CONFLICT (email) DO UPDATE SET email = EXCLUDED.email
+RETURNING id`, email).Scan(&number); err != nil {
+		t.Fatalf("seed account: %v", err)
+	}
+	return number
+}
+
 func seedHistoryAuditEvents(t *testing.T, pool *pgxpool.Pool, spans []seedSpan) {
 	t.Helper()
 	for _, span := range spans {
-		userID := seedAccount(t, pool, span.userEmail)
+		userID := seedHistoryAccount(t, pool, span.userEmail)
 		if _, err := pool.Exec(context.Background(), `
 INSERT INTO centry.audit_events
   (timestamp, user_id, user_email, event_type, action, http_method, status_code, duration_ms, is_error)

@@ -94,7 +94,7 @@ func TestEndAResponseOnceAndAnnotateIt(t *testing.T) {
 	path := "/security_signal_responses/41:end"
 	rec, annotation := serveRule(t, h, ruleCall{method: http.MethodPost, path: path, user: reviewerUser,
 		permissions: []string{PermissionReview}})
-	if rec.Code != http.StatusOK || len(store.ended) != 2 || store.ended[0] != "00000000-0000-0000-0000-000000000041" || store.ended[1] != objectids.UserIDFromTestNumber(42).String() {
+	if rec.Code != http.StatusOK || len(store.ended) != 2 || store.ended[0] != "41" || store.ended[1] != objectids.UserIDFromTestNumber(42).String() {
 		t.Fatalf("status %d (%s), ended %v", rec.Code, rec.Body, store.ended)
 	}
 	var view ResponseView
