@@ -61,7 +61,7 @@ describe('translated catalogues', () => {
     const en = FILES[source] ?? {};
     const labels = Object.entries(FILES[path] ?? {}).filter(([key]) => key.startsWith('desktop.nativeMenu.'));
     const names = (value: string): string => [...value.matchAll(/\{\w+\}/g)].map(([name]) => name).sort().join();
-    const broken = labels.filter(([key, value]) => [...value].length > MAX_MENU_LABEL || names(value) !== names(en[key] ?? ''));
+    const broken = labels.filter(([key, value]) => Array.from(value).length > MAX_MENU_LABEL || names(value) !== names(en[key] ?? ''));
     expect(broken).toEqual([]);
   });
 });
