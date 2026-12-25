@@ -70,6 +70,8 @@
   {"scope": "project", "table": "eval_dataset_cases", "column": "expected_path", "holds": "no object id", "reason": "The expected tool path of a test case: tool names and counts."},
   {"scope": "project", "table": "eval_dataset_cases", "column": "variables", "holds": "no object id", "reason": "Values for the inputs of a test case, as written by the author."},
   {"scope": "project", "table": "eval_results", "column": "verdict", "holds": "no object id", "reason": "Pass or fail with a reason."},
+  {"scope": "project", "table": "inbound_webhook_grants", "column": "confirmations", "holds": "no object id", "reason": "The confirmations the owner gave when making the grant: flags and the targets the tools may act on, as text."},
+  {"scope": "project", "table": "inbound_webhook_grants", "column": "tools", "holds": "no object id", "reason": "The names of the toolkits and tools the grant covers, their category and their targets, as text."},
   {"scope": "project", "table": "skill_versions", "column": "frontmatter_json", "holds": "no object id", "reason": "The front matter of a skill file: name, description and tool names."},
   {"scope": "project", "table": "skill_versions", "column": "run_settings", "holds": "no object id", "reason": "The run settings of a skill: limits and names."},
   {"scope": "project", "table": "social_feedbacks", "column": "meta", "holds": "no object id", "reason": "Free data that a reviewer attached to a rating."},

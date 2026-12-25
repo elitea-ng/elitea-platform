@@ -103,6 +103,10 @@ type triggerRow struct {
 	// Limits are the limits a webhook sets for itself; the zero value takes
 	// the platform defaults (ADR-0069 decision 11).
 	Limits platformconfig.WebhookOverrides
+	// KeysForSecretLife is true when the replay keys of this webhook are kept
+	// for as long as its secret is valid, not for 72 hours (ADR-0069 decision
+	// 14). It is set when the webhook is given a grant and it stays set.
+	KeysForSecretLife bool
 }
 
 // scheduleRow is one `pipeline_schedules` row.
