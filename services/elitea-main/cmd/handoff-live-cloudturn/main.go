@@ -532,6 +532,8 @@ func text(value any) string {
 		return v
 	case []byte:
 		return string(v)
+	case [16]byte: // a uuid column
+		return uuid.UUID(v).String()
 	case time.Time:
 		return v.UTC().Format(time.RFC3339Nano)
 	case bool, int16, int32, int64, float32, float64:
