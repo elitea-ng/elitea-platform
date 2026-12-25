@@ -32847,6 +32847,44 @@ components:
         on_approval_required:
           type: string
           description: The effective setting. `notify_and_wait` is the platform default.
+        max_in_flight:
+          type: integer
+          nullable: true
+          minimum: 1
+          description: >
+            Client contract 1.154. The most runs of this webhook that may run at
+            the same time. `null` takes the platform default (4). A call over
+            the limit is answered 429 with `Retry-After`. The check reads the
+            transcript of the runs and is not a lock.
+        max_per_window:
+          type: integer
+          nullable: true
+          minimum: 1
+          description: >
+            The most runs this webhook starts in 10 minutes. `null` takes the
+            platform default (30).
+        max_waiting_approval:
+          type: integer
+          nullable: true
+          minimum: 1
+          description: >
+            The most runs of this webhook that wait for an approval at the same
+            time. `null` takes the platform default (10). The next run that
+            would wait ends as failed, with a message that says why.
+        pending_owner_id:
+          type: string
+          format: uuid
+          description: >
+            Client contract 1.154. While the state is `pending_acceptance`, the
+            member who must accept to become the owner.
+        owner_change_requested_by:
+          type: string
+          format: uuid
+          description: Client contract 1.154. The administrator who asked for the change of owner.
+        owner_change_requested_at:
+          type: string
+          format: date-time
+          description: Client contract 1.154. When the change of owner was asked for. A request does not expire.
         created_by: { type: string, format: uuid }
         created_at: { type: string, format: date-time }
         rotated_at: { type: string, format: date-time }
@@ -32859,6 +32897,107 @@ components:
           description: While a rotation runs, when the previous secret stops working.
         secret: { type: string, description: "The secret, shown once." }
         secret_url: { type: string, description: "The address with the secret as `token`, for a bearer webhook. Shown once." }
+    InboundWebhookDeliveryList:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items: { $ref: '#/components/schemas/InboundWebhookDelivery' }
+    InboundWebhookDelivery:
+      type: object
+      description: >
+        Client contract 1.154. One delivery that showed the right secret: what
+        came of it, and nothing of its content.
+      required: [received_at, outcome, http_status, body_bytes, signature_result]
+      properties:
+        received_at: { type: string, format: date-time }
+        outcome:
+          type: string
+          enum: [accepted, duplicate, ignored, refused, refused_owner_access, too_many_runs, start_failed]
+        http_status: { type: integer }
+        event: { type: string, description: "The event name the sender gave, when it gave one." }
+        sender_delivery_id: { type: string, description: "The id the sender gave the delivery. A label, never a key." }
+        body_bytes: { type: integer, minimum: 0 }
+        execution_id: { type: string, description: The run the delivery started. }
+        signature_result: { type: string, enum: [verified, not_signed] }
+        version_id: { type: string, format: uuid, description: The version the run executed. }
+        release_id: { type: string, format: uuid, description: "The release the run executed, when it executed one." }
+    InboundWebhookOwnerChangeRequest:
+      type: object
+      description: Client contract 1.154. The member who is to own the webhook.
+      required: [owner_id]
+      additionalProperties: false
+      properties:
+        owner_id: { type: string, format: uuid }
+    InboundWebhookOwnerChange:
+      type: object
+      description: >
+        Client contract 1.154 (ADR-0069 decision 7a). What a change of owner
+        would hand over, for the member who must accept and for an
+        administrator: the agent or pipeline and its version, the toolkits it
+        can call, the connections of the new owner that do not work, the
+        filters and the last deliveries.
+      required: [webhook_id, webhook_name, target_kind, target_name, application_id, version_id, version_name, state, current_owner_id, toolkits, connection_problems, last_deliveries, on_approval_required_after]
+      properties:
+        webhook_id: { type: string, format: uuid }
+        webhook_name: { type: string }
+        target_kind: { type: string, enum: [pipeline, agent] }
+        target_name: { type: string }
+        application_id: { type: string, format: uuid }
+        version_id: { type: string, format: uuid }
+        version_name: { type: string }
+        state: { type: string }
+        current_owner_id: { type: string, format: uuid }
+        pending_owner_id: { type: string, format: uuid }
+        requested_by: { type: string, format: uuid }
+        requested_at: { type: string, format: date-time }
+        waited_seconds: { type: integer, minimum: 0, description: How long the request has waited. }
+        events: { type: array, items: { type: string } }
+        toolkits:
+          type: array
+          items:
+            type: object
+            required: [toolkit_id, name, toolkit_type]
+            properties:
+              toolkit_id: { type: string, format: uuid }
+              name: { type: string }
+              toolkit_type: { type: string }
+              selected_tools: { type: array, items: { type: string } }
+        connection_problems:
+          type: array
+          description: The connections of the new owner that would not work for a run without a person.
+          items:
+            type: object
+            required: [tool_id, toolkit_type, reason, message]
+            properties:
+              tool_id: { type: string, format: uuid }
+              toolkit_type: { type: string }
+              reason: { type: string }
+              message: { type: string }
+        last_deliveries:
+          type: array
+          items: { $ref: '#/components/schemas/InboundWebhookDelivery' }
+        on_approval_required_after:
+          type: string
+          description: What a step that needs an approval does after the change. Always `notify_and_wait`.
+    InboundWebhookSampleRequest:
+      type: object
+      description: >
+        Client contract 1.154. The body of a sample run: `body` is what a
+        sender would post, `event` the event name a provider would send in its
+        header, for a webhook that filters on events.
+      required: [body]
+      additionalProperties: false
+      properties:
+        event: { type: string, maxLength: 128 }
+        body:
+          description: The body a sender would post, as JSON. At most 512 KB for the whole request.
+          x-elitea-passthrough: >-
+            NOTE(W2): internal/api/v2/pipelinetriggers/webhook_sample.go:48 — the
+            body is held as json.RawMessage, the sender's own payload, so no fixed property
+            list exists; the run reads `input` and `variables` from it as it
+            does from a delivery.
     InboundWebhookList:
       type: object
       required: [items, truncated]
@@ -32905,6 +33044,26 @@ components:
         events: { type: array, items: { type: string } }
         allow_variable_overrides: { type: boolean }
         on_approval_required: { type: string }
+        max_in_flight:
+          type: integer
+          nullable: true
+          minimum: 1
+          description: >
+            Client contract 1.154. The webhook's own limit of runs at the same
+            time; `null` takes the platform default again. The owner may lower
+            it; a value above the platform default needs the permission to
+            manage every webhook of the project. No value passes the ceiling
+            the platform sets.
+        max_per_window:
+          type: integer
+          nullable: true
+          minimum: 1
+          description: The webhook's own limit of runs started in 10 minutes; the same rules.
+        max_waiting_approval:
+          type: integer
+          nullable: true
+          minimum: 1
+          description: The webhook's own limit of runs that wait for an approval; the same rules.
     MoveInboundWebhookRequest:
       type: object
       required: [version_id]
@@ -33015,7 +33174,16 @@ components:
           format: uuid
           description: The transcript the run is recorded in.
         project_id: { type: string, format: uuid }
-        version_id: { type: string, format: uuid }
+        version_id:
+          type: string
+          format: uuid
+          description: The version the run executes. For a release run, the version the release was published as.
+        release_id:
+          type: string
+          format: uuid
+          description: >
+            Client contract 1.154. The release the run executes. Present only
+            when the run executes a release.
         events_url:
           type: string
           description: >
@@ -70908,14 +71076,26 @@ paths:
       - $ref: '#/components/parameters/ProjectId'
     get:
       operationId: listProjectInboundWebhooks
-      summary: List the caller's own inbound webhooks in a project
+      summary: List the inbound webhooks of a project that the caller may see
       description: |
-        Client contract 1.153 (ADR-0069). The webhooks the caller owns, in this
-        project, newest first, at most 500; `truncated` is true when there are
-        more. A revoked webhook is not listed. The list never carries a secret.
+        Client contract 1.153 (ADR-0069). The webhooks the caller owns, and the
+        ones that wait for the caller to accept, in this project, newest first,
+        at most 500; `truncated` is true when there are more. A revoked webhook
+        is not listed. The list never carries a secret.
+
+        A caller who holds `models.applications.webhooks.manage` (a project
+        administrator by default; client contract 1.154) sees every webhook of
+        the project and may narrow the list with `owner_id`. For any other
+        caller `owner_id` is ignored.
 
         Gated on `models.applications.version.details` in the project.
       tags: [applications]
+      parameters:
+        - name: owner_id
+          in: query
+          required: false
+          description: Only the webhooks of this owner. Read for a caller who holds the manage permission.
+          schema: { type: string, format: uuid }
       responses:
         '200':
           description: The caller's webhooks
@@ -71412,6 +71592,335 @@ paths:
               schema: { $ref: '#/components/schemas/ErrorResponse' }
         '409':
           description: The webhook is revoked
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+
+  /projects/{project_id}/inbound_webhooks/{webhook_id}/deliveries:
+    parameters:
+      - $ref: '#/components/parameters/ProjectId'
+      - $ref: '#/components/parameters/InboundWebhookId'
+    get:
+      operationId: listInboundWebhookDeliveries
+      summary: List the recent deliveries of an inbound webhook
+      description: |
+        Client contract 1.154 (ADR-0069). The last 100 deliveries of the last
+        30 days, newest first. A row holds metadata only: no body and no
+        header is kept. Only a delivery that showed the right secret is listed,
+        so a wrong secret leaves no row.
+
+        Gated on `models.applications.version.details`. The caller sees the
+        deliveries of their own webhooks.
+      tags: [applications]
+      responses:
+        '200':
+          description: The deliveries
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/InboundWebhookDeliveryList' }
+        '401': { $ref: '#/components/responses/401' }
+        '403':
+          description: The caller lacks the permission in this project
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '404':
+          description: No such webhook in this project
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+
+  /projects/{project_id}/inbound_webhooks/{id}:run_with_sample:
+    parameters:
+      - $ref: '#/components/parameters/ProjectId'
+      - name: id
+        in: path
+        required: true
+        description: The webhook id (a uuid).
+        schema: { type: string, format: uuid }
+    post:
+      operationId: runInboundWebhookWithSample
+      summary: Run an inbound webhook once with a body the caller typed
+      description: |
+        Client contract 1.154 (ADR-0069 decision 9). The run goes through the
+        same admission as a delivery, with the same limits, and is labelled
+        "Webhook (sample)". It runs as the caller, who must hold the right to
+        run the agent. It never uses the identity of the owner and never uses
+        a grant. It is not a delivery: it needs no secret, writes no row of the
+        delivery list and does not touch the replay set. The body may hold at
+        most 512 KB.
+      tags: [applications]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/InboundWebhookSampleRequest' }
+      responses:
+        '202':
+          description: The run was admitted; follow it on the events URL
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PipelineInboundTriggerRunAccepted' }
+        '400':
+          description: The body is not a JSON object with a `body`
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '401': { $ref: '#/components/responses/401' }
+        '403':
+          description: The caller lacks a permission, or may not run the agent
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '404':
+          description: No such webhook in this project
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '409':
+          description: The webhook is revoked or waits for its new owner
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '413':
+          description: The sample is larger than 512 KB
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '422':
+          description: The event is not one the webhook admits, or the input is not valid
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '429':
+          description: The webhook has reached a limit; retry after the `Retry-After` seconds
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+
+  /projects/{project_id}/inbound_webhooks/{id}:change_owner:
+    parameters:
+      - $ref: '#/components/parameters/ProjectId'
+      - name: id
+        in: path
+        required: true
+        description: The webhook id (a uuid).
+        schema: { type: string, format: uuid }
+    post:
+      operationId: changeInboundWebhookOwner
+      summary: Ask for a new owner of an inbound webhook, or take it
+      description: |
+        Client contract 1.154 (ADR-0069 decision 7a). Needs
+        `models.applications.webhooks.manage`. The member in `owner_id` must hold the
+        right to run the agent. The state becomes `pending_acceptance` and the webhook
+        runs for nobody until the member accepts, declines, or the request is
+        cancelled. When the caller names themself, no acceptance is needed: the change
+        takes effect at once and the answer carries the new secret, shown once. When a
+        change takes effect the connections are checked against the new owner, the
+        approval setting becomes `notify_and_wait`, every grant of the webhook is void,
+        and the secret is regenerated with no overlap (the address stays).
+
+      tags: [applications]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/InboundWebhookOwnerChangeRequest' }
+      responses:
+        '200':
+          description: The webhook, pending acceptance, or (for an administrator who takes it) active WITH the new secret
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/InboundWebhook' }
+        '401': { $ref: '#/components/responses/401' }
+        '400':
+          description: "`owner_id` is missing or is not an id"
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '403':
+          description: The caller does not hold the manage permission
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '404':
+          description: No such webhook for this caller
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '409':
+          description: The webhook is revoked, already waits for an owner, or has this owner
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '422':
+          description: The new owner cannot run the agent, or a connection of the new owner does not work
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '503':
+          description: A permission, a grant or the credential store could not be reached; nothing changed
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+
+  /projects/{project_id}/inbound_webhooks/{id}:accept_owner:
+    parameters:
+      - $ref: '#/components/parameters/ProjectId'
+      - name: id
+        in: path
+        required: true
+        description: The webhook id (a uuid).
+        schema: { type: string, format: uuid }
+    post:
+      operationId: acceptInboundWebhookOwner
+      summary: Accept the ownership of an inbound webhook
+      description: |
+        Client contract 1.154. Only the member who was asked. The change takes effect
+        as described for `changeInboundWebhookOwner`; the answer carries the new secret,
+        shown once, to the new owner.
+
+      tags: [applications]
+      responses:
+        '200':
+          description: The webhook, active, WITH the new secret
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/InboundWebhook' }
+        '401': { $ref: '#/components/responses/401' }
+        '403':
+          description: The caller is not the member who was asked
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '404':
+          description: No such webhook for this caller
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '409':
+          description: The webhook has no request to change its owner
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '422':
+          description: A connection of the new owner does not work, or the caller cannot run the agent
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+
+  /projects/{project_id}/inbound_webhooks/{id}:decline_owner:
+    parameters:
+      - $ref: '#/components/parameters/ProjectId'
+      - name: id
+        in: path
+        required: true
+        description: The webhook id (a uuid).
+        schema: { type: string, format: uuid }
+    post:
+      operationId: declineInboundWebhookOwner
+      summary: Decline the ownership of an inbound webhook
+      description: |
+        Client contract 1.154. Only the member who was asked. The webhook goes back to
+        the state it had when its former owner still may run the agent, and to
+        `suspended` when not. Nothing is regenerated.
+
+      tags: [applications]
+      responses:
+        '200':
+          description: The webhook, back in its earlier state
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/InboundWebhook' }
+        '401': { $ref: '#/components/responses/401' }
+        '403':
+          description: The caller is not the member who was asked
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '404':
+          description: No such webhook for this caller
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '409':
+          description: The webhook has no request to change its owner
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+
+  /projects/{project_id}/inbound_webhooks/{id}:cancel_owner_change:
+    parameters:
+      - $ref: '#/components/parameters/ProjectId'
+      - name: id
+        in: path
+        required: true
+        description: The webhook id (a uuid).
+        schema: { type: string, format: uuid }
+    post:
+      operationId: cancelInboundWebhookOwnerChange
+      summary: Cancel a request to change the owner of an inbound webhook
+      description: |
+        Client contract 1.154. Needs `models.applications.webhooks.manage`. The
+        webhook goes back as for a decline. Nothing is regenerated.
+
+      tags: [applications]
+      responses:
+        '200':
+          description: The webhook, back in its earlier state
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/InboundWebhook' }
+        '401': { $ref: '#/components/responses/401' }
+        '403':
+          description: The caller does not hold the manage permission
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '404':
+          description: No such webhook for this caller
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '409':
+          description: The webhook has no request to change its owner
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+
+  /projects/{project_id}/inbound_webhooks/{webhook_id}/owner_change:
+    parameters:
+      - $ref: '#/components/parameters/ProjectId'
+      - $ref: '#/components/parameters/InboundWebhookId'
+    get:
+      operationId: getInboundWebhookOwnerChange
+      summary: Read what a change of owner would hand over
+      description: |
+        Client contract 1.154. For the member who must accept and for a holder
+        of `models.applications.webhooks.manage`: the agent or pipeline, its
+        version, the toolkits, the connections of the new owner that would not
+        work, the filters, the last deliveries, who asked and how long the
+        request has waited.
+      tags: [applications]
+      responses:
+        '200':
+          description: The request
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/InboundWebhookOwnerChange' }
+        '401': { $ref: '#/components/responses/401' }
+        '403':
+          description: The caller is not the member who was asked, and holds no manage permission
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '404':
+          description: No such webhook for this caller
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '409':
+          description: The webhook has no request to change its owner
           content:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorResponse' }

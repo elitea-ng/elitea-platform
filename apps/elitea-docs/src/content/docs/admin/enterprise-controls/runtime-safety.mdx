@@ -717,8 +717,15 @@ Open **Agent rules › Approvals** (permission `agents.governance.manage`):
 | **Waits for CI: Default (minutes)** | `approvals.external_wait_default_minutes` | 180 | 1 to the maximum |
 | **Waits for CI: Open Waits per Project** | `approvals.external_wait_max_parked_per_project` | 25 | 1 to 1000 |
 | **Waits for CI: Webhook Re-check** | `approvals.external_wait_webhook_recheck` | off | on or off |
+| **Webhooks: Runs in Flight per Webhook** | `approvals.webhook_max_in_flight` | 4 | 1 to 1000, at most the ceiling |
+| **Webhooks: Runs in Flight Ceiling** | `approvals.webhook_max_in_flight_ceiling` | 20 | 1 to 1000 |
+| **Webhooks: Runs Started in 10 Minutes** | `approvals.webhook_max_per_window` | 30 | 1 to 10000, at most the ceiling |
+| **Webhooks: Runs Started Ceiling** | `approvals.webhook_max_per_window_ceiling` | 300 | 1 to 10000 |
+| **Webhooks: Runs in Flight per Project** | `approvals.webhook_max_in_flight_per_project` | 10 | 1 to 10000 |
+| **Webhooks: Runs Waiting for Approval** | `approvals.webhook_max_waiting_approval` | 10 | 1 to 1000, at most the ceiling |
+| **Webhooks: Runs Waiting Ceiling** | `approvals.webhook_max_waiting_approval_ceiling` | 100 | 1 to 1000 |
 
-A default above its maximum is refused with HTTP 400. Turn **Unattended Grants** off to refuse every new grant and to stop every running chain at its next continuation (the chain ends as `cancelled`). Chains that already started keep their stored limits.
+The webhook fields set the limits of the runs that inbound webhooks start. Each webhook can set its own value up to the ceiling; see [Webhooks and pipeline triggers](/how-tos/credentials-toolkits/webhooks-and-triggers). A default above its maximum is refused with HTTP 400. Turn **Unattended Grants** off to refuse every new grant and to stop every running chain at its next continuation (the chain ends as `cancelled`). Chains that already started keep their stored limits.
 
 **Waits for CI.** A run can wait for a pull request's CI with the GitHub toolkit's `wait_for_ci` tool. While it waits it holds no worker and makes no model call: the run ends paused, and the main service polls GitHub with outbound calls only (see [GitHub toolkit](/integrations/toolkits/github_toolkit)). When CI finishes, the wait times out or the pull request gets a new commit, the run continues by itself in the same conversation. Turn **Waits for CI** off to refuse new waits; open waits run to their end. A `timeout_minutes` above the maximum is lowered to it, and the result says so. Over the project limit, the wait is refused with `too_many_waits` and the run goes on.
 

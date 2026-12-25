@@ -635,11 +635,17 @@ Panics and unexpected errors also carry a bounded stack (Go `stack`, Rust `backt
 | `webhook.connections_refused` | The owner's connections for this version are not ready for a run without a person. | Fix the connections named in the answer, then try again. | user | no | elitea-main |
 | `webhook.kind_differs` | The chosen version is not the same kind as the webhook was made for. | Choose a version of the same kind, or make a new webhook. | user | no | elitea-main |
 | `webhook.legacy_create_refused` | A new webhook cannot be made with the old trigger route. | Make the webhook with the webhook routes of the agent or pipeline version instead. | user | no | elitea-main |
+| `webhook.manage_required` | Only a project administrator may do this to a webhook. | Ask a project administrator. | user | no | elitea-main |
 | `webhook.name_taken` | A webhook of this version already has this name. | Choose another name, or revoke the webhook that has it. | user | no | elitea-main |
+| `webhook.new_owner_cannot_run` | The chosen member cannot run this agent or pipeline in this project. | Choose a member who may run it, or give the member the permission. | user | no | elitea-main |
+| `webhook.no_owner_change_pending` | The webhook has no request to change its owner. | Read the webhook to see its state. | user | no | elitea-main |
 | `webhook.not_owner` | Only the owner of a webhook may change it. | Ask the owner, or make a new webhook of your own. | user | no | elitea-main |
+| `webhook.owner_change_pending` | The webhook already waits for a new owner to accept. | Cancel the request, or wait for the answer of the new owner. | user | no | elitea-main |
+| `webhook.owner_unchanged` | The member is already the owner of the webhook. | Choose another member. | user | no | elitea-main |
 | `webhook.revoked` | The webhook is revoked and cannot be changed. | Make a new webhook. | user | no | elitea-main |
 | `webhook.rotation_in_progress` | A rotation of the secret of this webhook is still running. | Wait until the old secret has ended, or regenerate the secret to end it at once. | user | no | elitea-main |
 | `webhook.run_permission_required` | You may not make or change a webhook for this version because you cannot run it. | Ask for the permission to run the agent or pipeline in this project. | user | no | elitea-main |
+| `webhook.sample_event_ignored` | The event of the sample is not one the webhook admits. | Use an event from the filter of the webhook, or change the filter. | user | no | elitea-main |
 | `webhook.secret_required` | This webhook needs the new secret from the sender to be sent in the request. | Copy the new signing secret from the sender and send it in the request. | user | no | elitea-main |
 | `webhook.secret_unreadable` | The stored secret of this webhook could not be read. | Regenerate the secret. | user | no | elitea-main |
 | `webhook.state_conflict` | The webhook is not in a state that allows this change. | Read the webhook to see its state, then try again. | user | no | elitea-main |

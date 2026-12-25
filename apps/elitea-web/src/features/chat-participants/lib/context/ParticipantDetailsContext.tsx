@@ -117,12 +117,19 @@ export function ParticipantDetailsProvider({
     setStatusMap((prev) => ({ ...prev, [key]: status }));
   }, []);
 
-  // #4029: a toolkit participant whose credential is gone is marked with the
+  // #4029, #4044: a toolkit participant, or an agent with such a toolkit, whose credential is gone is marked with the
   // reason, merged over whatever a status runner reported for it.
   const credentialChecked = useMemo(
     () =>
       participants
-        .filter((p) => p.entity_name === ChatParticipantType.Toolkits && p.entity_meta?.id && p.entity_meta?.project_id)
+        .filter(
+          (p) =>
+            (p.entity_name === ChatParticipantType.Toolkits ||
+              p.entity_name === ChatParticipantType.Applications ||
+              p.entity_name === ChatParticipantType.Pipelines) &&
+            p.entity_meta?.id &&
+            p.entity_meta?.project_id,
+        )
         .map((p) => {
           const key = getCacheKey(String(p.entity_name), String(p.entity_meta.id), String(p.entity_meta.project_id));
           return { key, projectId: String(p.entity_meta.project_id), details: detailsMap[key], entityName: p.entity_name };

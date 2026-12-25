@@ -23,7 +23,8 @@
  * five listed behaviours), and depends on machinery (`refetchIndexesList`
  * returning the fresh list synchronously, an `onActiveIndexReattach`
  * confirmation callback) this app's port of the hook does not carry. Not
- * ported here.
+ * ported here. Reattaching after a reload (#1454) does not use session storage: the index row the server
+ * returns carries the running `task_id`, and `useToolkitChat` follows that run's event stream.
  */
 
 /**
