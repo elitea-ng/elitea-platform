@@ -1,0 +1,8 @@
+./internal/api/v2/admin
+./internal/api/v2/skillpublish
+./internal/api/v2/safety
+./internal/api/v2/security
+./internal/api/v2/moderation
+./cmd/elitea-main
+./internal/infra/storage
+./internal/api/v2/mcp
