@@ -63,7 +63,7 @@ func TestEachRolePolicyRefusalIsOneEscalationSignal(t *testing.T) {
 			}
 			r := sink.got[0]
 			if r.Kind != accesssignal.KindEscalationRefused || r.Code != code || r.Role != "editor" ||
-				!r.ProjectID.IsZero() || r.UserID != 5 || !slices.Equal(r.Permissions, []string{"admin.auth.users"}) {
+				!r.ProjectID.IsZero() || r.UserGUID != objectids.UserIDFromTestNumber(5) || !slices.Equal(r.Permissions, []string{"admin.auth.users"}) {
 				t.Fatalf("refusal = %+v", r)
 			}
 		})

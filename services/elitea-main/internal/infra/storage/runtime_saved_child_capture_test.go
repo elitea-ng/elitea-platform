@@ -47,7 +47,7 @@ func TestSavedChildProducerRetainsOriginalSourceBeforeFreezeAndCredentials(t *te
 					t.Fatal("source replaced before freeze")
 				}
 				return bytes.Clone(frozen), nil
-			}), definitionMaterializerFunc(func(_ context.Context, _ objectids.ProjectID, _ int32, _ objectids.ApplicationID, _ objectids.ApplicationVersionID, received json.RawMessage) (json.RawMessage, error) {
+			}), definitionMaterializerFunc(func(_ context.Context, _ objectids.ProjectID, _ objectids.UserID, _ objectids.ApplicationID, _ objectids.ApplicationVersionID, received json.RawMessage) (json.RawMessage, error) {
 				if !capture.called {
 					t.Fatal("credential redemption preceded source capture")
 				}
@@ -77,7 +77,7 @@ func TestSavedChildProducerRetainsOriginalSourceBeforeFreezeAndCredentials(t *te
 }
 func TestSavedChildProducerDisabledKeepsExistingFrozenBytes(t *testing.T) {
 	frozen := json.RawMessage(`{"agent_type":"agent","instructions":"Existing runtime version","tools":[]}`)
-	service := definitionServiceForTest(t, frozen, definitionMaterializerFunc(func(_ context.Context, _ objectids.ProjectID, _ int32, _ objectids.ApplicationID, _ objectids.ApplicationVersionID, received json.RawMessage) (json.RawMessage, error) {
+	service := definitionServiceForTest(t, frozen, definitionMaterializerFunc(func(_ context.Context, _ objectids.ProjectID, _ objectids.UserID, _ objectids.ApplicationID, _ objectids.ApplicationVersionID, received json.RawMessage) (json.RawMessage, error) {
 		return received, nil
 	}))
 	result, err := service.Resolve(t.Context(), ContentClaim{}, objectids.ApplicationIDFromTestNumber(31), objectids.ApplicationVersionIDFromTestNumber(41))

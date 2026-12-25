@@ -436,7 +436,7 @@ const sha256HexBytes = 64
 func dueCandidate(projectID, toolkitID uint64, index string) Candidate {
 	return Candidate{
 		ProjectID: objectids.ProjectIDFromTestNumber(projectID), ToolkitID: objectids.ToolkitIDFromTestNumber(toolkitID), ToolkitType: "github",
-		IndexMetaID: index, ScheduleUserID: -1,
+		IndexMetaID: index, ScheduleUserID: objectids.UserID{},
 		Schedule: Schedule{
 			Cron: "0 3 * * *", Enabled: true, CreatedBy: objectids.UserIDFromTestNumber(11),
 			Timezone: "UTC", LastRun: "2026-07-27T03:00:00+00:00",

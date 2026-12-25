@@ -239,10 +239,10 @@ func TestSocialPinAdmitsOnlyTheAdministrationModeSuperAdmin(t *testing.T) {
 	pins := NewCurrentSocialPinsRepository(pool)
 	appID := ids["application"].String()
 	// users 11 (administration), 12 (default), 13 (developer) hold super_admin.
-	for user := range map[int]bool{11: true, 12: true, 13: true} {
+	for user := range map[objectids.UserID]bool{objectids.UserIDFromTestNumber(11): true, objectids.UserIDFromTestNumber(12): true, objectids.UserIDFromTestNumber(13): true} {
 		ensurePinUser(t, pool, user)
 	}
-	for user, role := range map[int]int{11: superAdminRole(t, pool, "administration"), 12: superAdminRole(t, pool, "default"), 13: superAdminRole(t, pool, "developer")} {
+	for user, role := range map[objectids.UserID]int{objectids.UserIDFromTestNumber(11): superAdminRole(t, pool, "administration"), objectids.UserIDFromTestNumber(12): superAdminRole(t, pool, "default"), objectids.UserIDFromTestNumber(13): superAdminRole(t, pool, "developer")} {
 		if _, err := pool.Exec(context.Background(),
 			`INSERT INTO public.auth_core__user_role (user_id, role_id) VALUES ($1, $2)`, user, role); err != nil {
 			t.Fatal(err)
@@ -450,7 +450,9 @@ func TestSocialPinWriteStatementRefusesSuspensionOnItsOwn(t *testing.T) {
 
 	setPinUserSuspended(t, pool, 7, true)
 	requirePinStatus(t, write(objectids.UserIDFromTestNumber(7)), http.StatusForbidden, "statements for a suspended member")
-	err := pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error { return unpinEntity(ctx, tx, "application", pinP1, appID, objectids.UserIDFromTestNumber(7)) })
+	err := pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
+		return unpinEntity(ctx, tx, "application", pinP1, appID, objectids.UserIDFromTestNumber(7))
+	})
 	requirePinStatus(t, err, http.StatusForbidden, "unpin statement for a suspended member")
 	setPinUserSuspended(t, pool, 7, false)
 

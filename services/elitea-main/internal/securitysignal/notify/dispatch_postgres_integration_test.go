@@ -131,7 +131,7 @@ func recipientsOf(rows []bellRow) []objectids.UserID {
 	for _, r := range rows {
 		out = append(out, r.userID)
 	}
-	slices.Sort(out)
+	slices.SortFunc(out, objectids.UserID.Compare)
 	return out
 }
 
@@ -362,7 +362,7 @@ func TestAnErasedOrErasurePendingSubjectIsNeverNamed(t *testing.T) {
 	// The member may view project 7, where the signals are (scope.go).
 	grantProjectView(t, pool, member, 7)
 
-	people := map[string]int64{}
+	people := map[string]objectids.UserID{}
 	for _, name := range []string{"live", "pending", "erased"} {
 		people[name] = createUser(t, pool, fmt.Sprintf("bell-subject-%s@autotest.local", name), false)
 	}

@@ -90,7 +90,7 @@ func TestGovernedRunTokenIsARunToken(t *testing.T) {
 			require.Equal(t, runtoken.Binding{
 				ExecutionID: "execution-1", Generation: 1, ClaimID: "claim-1",
 				FenceToken: bytes.Repeat([]byte{1}, sha256.Size),
-				ProjectID:  objectids.ProjectIDFromTestNumber(42), UserID: objectids.UserIDFromTestNumber(900), TokenID: 901,
+				ProjectID:  objectids.ProjectIDFromTestNumber(42), UserID: objectids.UserIDFromTestNumber(900), TokenID: objectids.V4FromTestNumber[objectids.TokenID](901),
 			}, binding)
 		})
 	}
@@ -128,7 +128,7 @@ func TestGovernedRunTokenGrantsAudienceOrchestratorOnlyToOrchestratorRuns(t *tes
 					Orchestrator:      isOrchestrator,
 				}, nil
 			}),
-			actorTokenIssuerFunc(func(context.Context, int64) (string, error) {
+			actorTokenIssuerFunc(func(context.Context, objectids.UserID) (string, error) {
 				return "actor-pat", nil
 			}),
 			projectTokenValidatorFunc(func(context.Context, string) (auth.User, error) {

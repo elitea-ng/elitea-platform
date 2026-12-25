@@ -23,7 +23,7 @@ func TestGovernedScheduledRunNeverIssuesTheProjectToken(t *testing.T) {
 				ResourceProjectID: objectids.ProjectIDFromTestNumber(42), ActorID: "900", Initiator: runtimeContextInitiatorSchedule,
 			}, nil
 		}),
-		actorTokenIssuerFunc(func(context.Context, int64) (string, error) {
+		actorTokenIssuerFunc(func(context.Context, objectids.UserID) (string, error) {
 			actorIssueCalls++
 			return "", errors.New("actor issuer must not be used")
 		}),
@@ -64,7 +64,7 @@ func TestGovernedScheduledRunGetsARunTokenNotTheProjectToken(t *testing.T) {
 				ResourceProjectID: objectids.ProjectIDFromTestNumber(42), ActorID: "900", Initiator: runtimeContextInitiatorSchedule,
 			}, nil
 		}),
-		actorTokenIssuerFunc(func(_ context.Context, actorID int64) (string, error) {
+		actorTokenIssuerFunc(func(_ context.Context, actorID objectids.UserID) (string, error) {
 			actorIssueCalls++
 			require.Equal(t, int64(900), actorID)
 			return "actor.pat.signature", nil
@@ -98,7 +98,7 @@ func TestGovernedScheduledRunGetsARunTokenNotTheProjectToken(t *testing.T) {
 	require.Equal(t, 1, actorIssueCalls)
 	require.Equal(t, []runtoken.Binding{{
 		ExecutionID: "execution-1", Generation: 1, ClaimID: "claim-1", FenceToken: make([]byte, 32),
-		ProjectID: objectids.ProjectIDFromTestNumber(42), UserID: objectids.UserIDFromTestNumber(900), TokenID: 901,
+		ProjectID: objectids.ProjectIDFromTestNumber(42), UserID: objectids.UserIDFromTestNumber(900), TokenID: objectids.V4FromTestNumber[objectids.TokenID](901),
 	}}, issued)
 
 	// Flag off (no governed pin): the project system token, as before.

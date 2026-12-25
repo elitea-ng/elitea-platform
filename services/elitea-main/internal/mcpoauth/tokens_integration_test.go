@@ -37,7 +37,7 @@ func TestDelegatedTokenReferencesScopeExpiryRevocationAndReplacement(t *testing.
 	require.Equal(t, token, loaded)
 	for name, change := range map[string]func(*mcpoauth.TokenBinding){
 		"project":  func(b *mcpoauth.TokenBinding) { b.ProjectID = objectids.ProjectIDFromTestNumber(99) },
-		"actor":    func(b *mcpoauth.TokenBinding) { b.ActorID++ },
+		"actor":    func(b *mcpoauth.TokenBinding) { b.ActorID = objectids.UserIDFromTestNumber(987651) },
 		"toolkit":  func(b *mcpoauth.TokenBinding) { b.ToolkitID = objectids.ToolkitIDFromTestNumber(99) },
 		"resource": func(b *mcpoauth.TokenBinding) { b.Resource += "/foreign" },
 	} {

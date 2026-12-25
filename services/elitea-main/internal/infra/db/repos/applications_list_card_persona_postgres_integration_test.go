@@ -17,12 +17,12 @@ func TestApplicationsRepoPostgres_ListCarriesThePersonaRoleAndAvatarPack(t *test
 	ctx := testContext(t)
 	seedUser(t, pool, 41, "persona@elitea.ai")
 
-	withPersona := createTestApplication(t, repo, "card-with-a-persona", 41, &applications.Version{
+	withPersona := createTestApplication(t, repo, "card-with-a-persona", objectids.UserIDFromTestNumber(41), &applications.Version{
 		Name:       "base",
 		Soul:       json.RawMessage(`{"schema":"elitea.soul/v1","role":"  Code reviewer  "}`),
 		AvatarPack: json.RawMessage(`{"schema":"elitea.avatar_pack/v1","still":{"url":"/media/still.webp","content_type":"image/webp"}}`),
 	})
-	plain := createTestApplication(t, repo, "card-without-a-persona", 41, &applications.Version{Name: "base"})
+	plain := createTestApplication(t, repo, "card-without-a-persona", objectids.UserIDFromTestNumber(41), &applications.Version{Name: "base"})
 
 	list, err := repo.List(ctx, applications.ListRequest{ProjectID: testProjectID, Page: 1, PageSize: 50})
 	if err != nil {
@@ -56,7 +56,7 @@ func TestApplicationsRepoPostgres_ListTakesThePersonaFromTheDefaultVersion(t *te
 	ctx := testContext(t)
 	seedUser(t, pool, 42, "default@elitea.ai")
 
-	app := createTestApplication(t, repo, "persona-on-a-later-version", 42, &applications.Version{Name: "base"})
+	app := createTestApplication(t, repo, "persona-on-a-later-version", objectids.UserIDFromTestNumber(42), &applications.Version{Name: "base"})
 	later, err := repo.CreateVersion(ctx, testProjectID, app.ID, applications.Version{
 		Name:     "v2",
 		AuthorID: objectids.UserIDFromTestNumber(42),

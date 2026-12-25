@@ -4,10 +4,10 @@ package plans_test
 // 3823): the MCP endpoint, the plan store and the state rows over PostgreSQL.
 
 import (
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"context"
 	"encoding/json"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -243,7 +243,7 @@ func TestAStateHoldsForItsPlanPersonClientAndTokenOnceAndForAWhile(t *testing.T)
 	for name, change := range map[string]func(*elicitation.Binding){
 		"plan":         func(b *elicitation.Binding) { b.PlanID = other.ID },
 		"approval":     func(b *elicitation.Binding) { b.ApprovalID = "ap_1" },
-		"person":       func(b *elicitation.Binding) { b.PersonID++ },
+		"person":       func(b *elicitation.Binding) { b.PersonID = objectids.UserIDFromTestNumber(987651) },
 		"client":       func(b *elicitation.Binding) { b.ClientID = "another.client" },
 		"grant":        func(b *elicitation.Binding) { b.TokenID += "1" },
 		"access token": func(b *elicitation.Binding) { b.AccessToken = elicitation.AccessTokenRef("two") },

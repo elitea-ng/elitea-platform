@@ -422,16 +422,11 @@ func TestPostgresCurrentAgentCancelReplayAcceptsConversationAuthor(t *testing.T)
 		questionItem     = "40000000-0000-4000-8000-000000000171"
 		responseID       = "30000000-0000-4000-8000-000000000171"
 		executionID      = "execution-stop-by-conversation-author"
-		 // owns the conversation, did not ask
-		 // asked the question; the job's actor
-		
 	)
 
-var authorID = objectids.UserIDFromTestNumber(99)
-
-var askerID = objectids.UserIDFromTestNumber(11)
-
-var strangerID = objectids.UserIDFromTestNumber(12)
+	authorID := objectids.UserIDFromTestNumber(99)   // owns the conversation, did not ask
+	askerID := objectids.UserIDFromTestNumber(11)    // asked the question; the job's actor
+	strangerID := objectids.UserIDFromTestNumber(12) // did neither
 	tx, err := pool.BeginTx(t.Context(), pgx.TxOptions{})
 	if err != nil {
 		t.Fatal(err)
@@ -651,17 +646,12 @@ func TestPostgresCurrentAgentCancelReplayAdmitsTheQuestionAuthorOfARegeneration(
 
 	const (
 		conversationUUID = "10000000-0000-4000-8000-000000000031"
-		 // owns the conversation and regenerated the question
-		 // asked the question (its author participant)
-		
-		 // a job actor with no standing on the turn
 	)
 
-var memberID = objectids.UserIDFromTestNumber(11)
-
-var ownerID = objectids.UserIDFromTestNumber(99)
-
-var lapsedActorID = objectids.UserIDFromTestNumber(55)
+	memberID := objectids.UserIDFromTestNumber(11)
+	ownerID := objectids.UserIDFromTestNumber(99)
+	lapsedActorID := objectids.UserIDFromTestNumber(55)
+	strangerID := objectids.UserIDFromTestNumber(12) // no standing on the turn
 	repository, err := NewCurrentAgentCancelRepository(pool)
 	if err != nil {
 		t.Fatal(err)

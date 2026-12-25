@@ -80,7 +80,7 @@ func TestEveryFailedUnlockGivesOneSignalInItsPartition(t *testing.T) {
 			}
 			r := got[0]
 			if r.Kind != accesssignal.KindAuthnFailed || r.Reason != test.reason || r.Plane != sharedchat.SignalPlane ||
-				r.ProjectID != objectids.ProjectIDFromTestNumber(test.project) || r.ClientKey != unlockClientKey || r.UserID != 0 {
+				r.ProjectID != objectids.ProjectIDFromTestNumber(test.project) || r.ClientKey != unlockClientKey || r.UserGUID != (objectids.UserID{}) {
 				t.Fatalf("signal = %+v, want %s in project %d", r, test.reason, test.project)
 			}
 		})

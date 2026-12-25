@@ -275,7 +275,7 @@ func TestTheErasureRunsOnlyForADeletedAccount(t *testing.T) {
 	// A made-up deleted id with the living person's address: the address is
 	// a living account's, so it is not matched (0345), and nothing changes.
 	if err := erase(false, func(tx audit.ErasureDB) error {
-		_, err := audit.ErasePerson(ctx, tx, userID+100000, email)
+		_, err := audit.ErasePerson(ctx, tx, objectids.UserIDFromTestNumber(987651), email)
 		return err
 	}); err != nil {
 		t.Fatalf("erase another id with the living address: %v", err)

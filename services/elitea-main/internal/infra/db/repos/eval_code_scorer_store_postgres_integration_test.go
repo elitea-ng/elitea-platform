@@ -106,7 +106,7 @@ func TestTheScorerApplicationIsNobodysToListEditRunOrDelete(t *testing.T) {
 	store, repo, _ := newScorerStore(t)
 	seedUser(t, repo.pool, 7, "seven@elitea.ai")
 	ctx := testContext(t)
-	mine := createTestApplication(t, repo, "My agent", 7, &applications.Version{Name: "base"})
+	mine := createTestApplication(t, repo, "My agent", objectids.UserIDFromTestNumber(7), &applications.Version{Name: "base"})
 
 	appID, versionID, err := store.EnsureScorer(ctx, objectids.ProjectIDFromTestNumber(1), objectids.UserIDFromTestNumber(7), "code-ddd", scorerProgram)
 	require.NoError(t, err)
@@ -193,7 +193,7 @@ func TestEvalCodeScorerStoreRestoresAnEditedVersionAndIgnoresALookAlike(t *testi
 	ctx := context.Background()
 
 	// A person's own application with the scorer's name is not the scorer.
-	lookAlike := createTestApplication(t, repo, EvalCodeScorerAppName, 7, &applications.Version{Name: "code-eee", Instructions: "evil"})
+	lookAlike := createTestApplication(t, repo, EvalCodeScorerAppName, objectids.UserIDFromTestNumber(7), &applications.Version{Name: "code-eee", Instructions: "evil"})
 
 	appID, versionID, err := store.EnsureScorer(ctx, objectids.ProjectIDFromTestNumber(1), objectids.UserIDFromTestNumber(7), "code-eee", "program")
 	require.NoError(t, err)

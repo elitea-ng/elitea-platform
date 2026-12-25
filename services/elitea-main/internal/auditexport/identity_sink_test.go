@@ -21,7 +21,6 @@ import (
 )
 
 const (
-	
 	plantedEmail     = "planted.person@example.test"
 	plantedSurrogate = "3f2b8c1e-7d4a-4e9b-a6c5-1d0e9f8a7b6c"
 	plantedDedup     = "dk1:" + "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
@@ -52,7 +51,7 @@ func (k fixedPseudonymKeys) PseudonymKeys(sink string) ([]keys.SymmetricKey, err
 	return nil, keys.ErrKeyMissing
 }
 
-type fixedSubjects map[int64]string
+type fixedSubjects map[objectids.UserID]string
 
 func (s fixedSubjects) Surrogates(_ context.Context, ids []objectids.UserID) (map[objectids.UserID]string, error) {
 	out := map[objectids.UserID]string{}

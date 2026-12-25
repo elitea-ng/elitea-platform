@@ -53,7 +53,7 @@ func newDatabaseBefore0396(t *testing.T) *pgxpool.Pool {
 }
 
 // writeAccess sets the access of a token the way a token write does.
-func writeAccess(t *testing.T, pool *pgxpool.Pool, tokenID int32, access string, scopes ...string) {
+func writeAccess(t *testing.T, pool *pgxpool.Pool, tokenID objectids.TokenID, access string, scopes ...string) {
 	t.Helper()
 	if scopes == nil {
 		scopes = []string{}
@@ -64,11 +64,11 @@ func writeAccess(t *testing.T, pool *pgxpool.Pool, tokenID int32, access string,
 
 type inheritFixture struct {
 	administrator objectids.UserID
-	inherit       int32
-	inheritTwo    int32
-	scoped        int32
-	none          int32
-	deviceAnchor  int32
+	inherit       objectids.TokenID
+	inheritTwo    objectids.TokenID
+	scoped        objectids.TokenID
+	none          objectids.TokenID
+	deviceAnchor  objectids.TokenID
 }
 
 func seedInheritTokens(t *testing.T, pool *pgxpool.Pool) inheritFixture {
@@ -90,7 +90,7 @@ func seedInheritTokens(t *testing.T, pool *pgxpool.Pool) inheritFixture {
 
 func assertUntouchedAfterTheUpgrade(t *testing.T, pool *pgxpool.Pool, f inheritFixture) {
 	t.Helper()
-	for what, id := range map[string]int32{"the first inherit token": f.inherit, "the second inherit token": f.inheritTwo,
+	for what, id := range map[string]objectids.TokenID{"the first inherit token": f.inherit, "the second inherit token": f.inheritTwo,
 		"an anchor row that says inherit": f.deviceAnchor} {
 		if got := readAdminAccess(t, pool, id); got.access != "none" || len(got.scopes) != 0 {
 			t.Errorf("%s: admin_access %q, admin_scopes %v after the upgrade; want none and empty", what, got.access, got.scopes)

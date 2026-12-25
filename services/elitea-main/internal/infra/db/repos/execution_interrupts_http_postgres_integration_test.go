@@ -9,7 +9,6 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
-	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -138,17 +137,17 @@ func TestExecutionInterruptPublicRouteAuthorizationMatrix(t *testing.T) {
  (9007, gen_random_uuid()::text, 7, 'owner pat'), (9009, gen_random_uuid()::text, 9, 'outsider pat')`)
 	base := "/api/v2/elitea_core/task/prompt_lib/00000000-0000-4000-8000-000000000001/" + response + "/interrupts"
 	decision := base + "/" + key + "/decision"
-	call := func(authType string, actor int64, method, path string, body []byte) *httptest.ResponseRecorder {
+	call := func(authType string, actor objectids.UserID, method, path string, body []byte) *httptest.ResponseRecorder {
 		req := httptest.NewRequest(method, path, bytes.NewReader(body))
 		switch authType {
 		case "user":
-			authtest.SignIn(req, strconv.FormatInt(actor, 10))
+			authtest.SignIn(req, actor.String())
 		case "token":
 			// A personal access token: the token id differs from its owner.
-			authtest.BearerToken(req, "900"+strconv.FormatInt(actor, 10), strconv.FormatInt(actor, 10)) // the seeded token ids
+			authtest.BearerToken(req, "900"+actor.String(), actor.String()) // the seeded token ids
 		case "forged":
 			// The retired forward-auth identity headers, no credential.
-			authtest.ForgeXAuth(req, strconv.FormatInt(actor, 10))
+			authtest.ForgeXAuth(req, actor.String())
 		}
 		w := httptest.NewRecorder()
 		route.ServeHTTP(w, req)

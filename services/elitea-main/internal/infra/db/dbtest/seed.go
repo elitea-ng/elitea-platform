@@ -32,13 +32,12 @@ func seedContext() (context.Context, context.CancelFunc) {
 	return context.WithTimeout(context.Background(), time.Minute)
 }
 
-// SeedUser adds a user and returns the number of the user. Users, like
-// messages and participants, keep number ids.
+// SeedUser adds a user and returns the id of the user.
 func (d *Database) SeedUser(t testing.TB, email, name string) objectids.UserID {
 	t.Helper()
 	ctx, cancel := seedContext()
 	defer cancel()
-	var id int64
+	var id objectids.UserID
 	if err := d.Pool.QueryRow(ctx, `INSERT INTO public.auth_core__user (email, name) VALUES ($1, $2) RETURNING id`, email, name).Scan(&id); err != nil {
 		t.Fatalf("dbtest: seed user %s: %v", email, err)
 	}

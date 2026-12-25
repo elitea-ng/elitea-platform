@@ -33,7 +33,7 @@ func (s *forgeStore) SetForgeCredential(_ context.Context, _ Thread, _ objectids
 
 type forgeResolver struct {
 	calls []struct {
-		user     int64
+		user     objectids.UserID
 		unsecret bool
 	}
 	err error
@@ -91,7 +91,7 @@ func TestSetForgeCredentialChecksTheReferenceAndAuditsNoSecret(t *testing.T) {
 		t.Fatalf("set = %+v %v", updated, err)
 	}
 	// The reference is checked as the owner, without redeeming its secret.
-	if len(resolver.calls) != 1 || resolver.calls[0].user != 7 || resolver.calls[0].unsecret {
+	if len(resolver.calls) != 1 || resolver.calls[0].user != objectids.UserIDFromTestNumber(7) || resolver.calls[0].unsecret {
 		t.Fatalf("resolver calls = %+v", resolver.calls)
 	}
 	if len(recorder.actions) != 1 || !strings.Contains(recorder.actions[0], "gh-team (private)") ||
@@ -159,7 +159,7 @@ func TestForgeCredentialForTurnRedeemsAsTheOwnerUnderTheCurrentPolicy(t *testing
 	service, _, resolver, _ := forgeService(t, row, true, pullRequestsOn)
 	credential, err := service.ForgeCredentialForTurn(context.Background(), row)
 	if err != nil || credential.Configuration["access_token"] != "ghp_x" || credential.Type != "github" || len(resolver.calls) != 1 ||
-		resolver.calls[0].user != 7 || !resolver.calls[0].unsecret {
+		resolver.calls[0].user != objectids.UserIDFromTestNumber(7) || !resolver.calls[0].unsecret {
 		t.Fatalf("redeem = %v %v %+v", credential, err, resolver.calls)
 	}
 	if _, err := service.ForgeCredentialForTurn(context.Background(), cloudRow()); !errors.Is(err, ErrNoForgeCredential) {

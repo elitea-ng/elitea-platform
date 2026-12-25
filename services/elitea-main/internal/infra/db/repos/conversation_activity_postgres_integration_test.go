@@ -14,6 +14,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -39,7 +40,7 @@ type activityChat struct {
 	user7, user8, agent int64
 }
 
-func itoa(v objectids.UserID) string { return v.String() }
+func itoa(v int64) string { return strconv.FormatInt(v, 10) }
 
 func newActivityChat(t *testing.T, pool *pgxpool.Pool, private bool) *activityChat {
 	t.Helper()
@@ -68,9 +69,9 @@ func newActivityChat(t *testing.T, pool *pgxpool.Pool, private bool) *activityCh
 }
 
 // message adds a message group by author and answers its id.
-func (c *activityChat) message(t *testing.T, author int64, streaming bool) objectids.UserID {
+func (c *activityChat) message(t *testing.T, author int64, streaming bool) int64 {
 	t.Helper()
-	var id objectids.UserID
+	var id int64
 	if err := c.pool.QueryRow(context.Background(), `INSERT INTO p_00000000000000000000000000000001.chat_message_group
 		(uuid, author_participant_id, conversation_id, is_streaming, created_at)
 		VALUES (gen_random_uuid(), $1, $2, $3, clock_timestamp() AT TIME ZONE 'UTC') RETURNING id`,
@@ -454,8 +455,8 @@ func TestConversationActivityFramesReachTheMembersWhoCanSeeIt(t *testing.T) {
 	notifier.ConversationChanged(context.Background(), objectids.ProjectIDFromTestNumber(1), private.uuid)
 	got = bus.take(t)
 	users := slices.Clone(got.audience.Users)
-	slices.Sort(users)
-	if got.audience.Project || !slices.Equal(users, []int64{7, 8, 10}) {
+	slices.SortFunc(users, objectids.UserID.Compare)
+	if got.audience.Project || !slices.Equal(users, []objectids.UserID{objectids.UserIDFromTestNumber(7), objectids.UserIDFromTestNumber(8), objectids.UserIDFromTestNumber(10)}) {
 		t.Fatalf("the private frame's audience = %+v, want users 7, 8 and 10", got.audience)
 	}
 
@@ -472,7 +473,7 @@ func TestConversationActivityFramesReachTheMembersWhoCanSeeIt(t *testing.T) {
 	// A read reaches the reader's own devices only.
 	notifier.Read(context.Background(), objectids.ProjectIDFromTestNumber(1), objectids.UserIDFromTestNumber(8), public.id, public.uuid, "2026-10-20T00:00:00Z")
 	got = bus.take(t)
-	if got.audience.Project || !slices.Equal(got.audience.Users, []int64{8}) || got.frame.UnreadHint == nil || *got.frame.UnreadHint {
+	if got.audience.Project || !slices.Equal(got.audience.Users, []objectids.UserID{objectids.UserIDFromTestNumber(8)}) || got.frame.UnreadHint == nil || *got.frame.UnreadHint {
 		t.Fatalf("the read frame = %+v, want user 8 only with unread_hint false", got)
 	}
 }
@@ -486,7 +487,7 @@ type readEventsSpy struct {
 func (s *readEventsSpy) Read(_ context.Context, projectID objectids.ProjectID, readerID objectids.UserID, conversationID objectids.ConversationID, _ string, readAt string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.reads = append(s.reads, projectID.String()+"/"+itoa(readerID)+"/"+conversationID.String()+"@"+readAt)
+	s.reads = append(s.reads, projectID.String()+"/"+readerID.String()+"/"+conversationID.String()+"@"+readAt)
 }
 
 func TestMarkConversationReadRoute(t *testing.T) {

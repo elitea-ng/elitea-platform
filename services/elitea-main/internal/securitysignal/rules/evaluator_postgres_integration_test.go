@@ -418,8 +418,8 @@ func TestARuleFromAnotherPackageCountsOnTheSameCountersAndFiresOncePerActor(t *t
 	r := newReplica(t, setOf(t, spreadRule()), c, nil)
 	// Five grants by actor 21 and five by actor 22: never added together.
 	for p := int64(1); p <= 5; p++ {
-		ingest(t, pool, r, grant(objectids.UserIDFromTestNumber(21), 100+p, 500+p))
-		ingest(t, pool, r, grant(objectids.UserIDFromTestNumber(22), 200+p, 500+p))
+		ingest(t, pool, r, grant(objectids.UserIDFromTestNumber(21), 100+p, objectids.UserIDFromTestNumber(uint64(500+p))))
+		ingest(t, pool, r, grant(objectids.UserIDFromTestNumber(22), 200+p, objectids.UserIDFromTestNumber(uint64(500+p))))
 	}
 	if n := len(derivedSignals(t, pool, fixtureSpread)); n != 0 {
 		t.Fatalf("five grants each by two actors fired %d", n)

@@ -37,7 +37,7 @@ func (starter *contextStarter) StartScheduledIndexData(
 
 func governedExecutor(t *testing.T, attached string) (*CurrentExecutor, *currentExecutorDependencies, *contextStarter, *runmandatetest.Store) {
 	t.Helper()
-	candidate := scheduledExecutorCandidate(-1)
+	candidate := scheduledExecutorCandidate(objectids.UserID{})
 	executor, dependencies := validCurrentExecutor(t, candidate)
 	starter := &contextStarter{scheduledStarterStub: dependencies.start}
 	executor.start = starter
@@ -50,7 +50,7 @@ func governedExecutor(t *testing.T, attached string) (*CurrentExecutor, *current
 
 func TestGovernedIndexScheduleNeverIssuesTheProjectToken(t *testing.T) {
 	executor, dependencies, starter, _ := governedExecutor(t, "auto")
-	outcome, err := executor.ExecuteScheduled(context.Background(), scheduledExecutorCandidate(-1), time.Now(), "index-schedule-v1:governed")
+	outcome, err := executor.ExecuteScheduled(context.Background(), scheduledExecutorCandidate(objectids.UserID{}), time.Now(), "index-schedule-v1:governed")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -68,7 +68,7 @@ func TestGovernedIndexScheduleNeverIssuesTheProjectToken(t *testing.T) {
 
 func TestGovernedIndexScheduleWithoutAMandateIsRefused(t *testing.T) {
 	executor, dependencies, _, store := governedExecutor(t, "")
-	outcome, err := executor.ExecuteScheduled(context.Background(), scheduledExecutorCandidate(-1), time.Now(), "index-schedule-v1:none")
+	outcome, err := executor.ExecuteScheduled(context.Background(), scheduledExecutorCandidate(objectids.UserID{}), time.Now(), "index-schedule-v1:none")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -90,7 +90,7 @@ func TestGovernedIndexScheduleWithoutAMandateIsRefused(t *testing.T) {
 func TestGovernedIndexScheduleRevokedMandateIsRefused(t *testing.T) {
 	executor, dependencies, _, store := governedExecutor(t, "auto")
 	store.Update("auto", func(m *mandate.Mandate) { m.State = mandate.StateRevoked })
-	outcome, err := executor.ExecuteScheduled(context.Background(), scheduledExecutorCandidate(-1), time.Now(), "index-schedule-v1:revoked")
+	outcome, err := executor.ExecuteScheduled(context.Background(), scheduledExecutorCandidate(objectids.UserID{}), time.Now(), "index-schedule-v1:revoked")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -102,9 +102,9 @@ func TestGovernedIndexScheduleRevokedMandateIsRefused(t *testing.T) {
 }
 
 func TestWithMandatesNeedsBoth(t *testing.T) {
-	executor, dependencies := validCurrentExecutor(t, scheduledExecutorCandidate(-1))
+	executor, dependencies := validCurrentExecutor(t, scheduledExecutorCandidate(objectids.UserID{}))
 	executor.WithMandates(scheduleMandatesStub{}, nil)
-	if _, err := executor.ExecuteScheduled(context.Background(), scheduledExecutorCandidate(-1), time.Now(), "k"); err != nil {
+	if _, err := executor.ExecuteScheduled(context.Background(), scheduledExecutorCandidate(objectids.UserID{}), time.Now(), "k"); err != nil {
 		t.Fatal(err)
 	}
 	if dependencies.system.calls != 1 {
@@ -120,7 +120,7 @@ func (m fixedIndexMode) Resolve(context.Context) profile.Resolution {
 
 func modeExecutor(t *testing.T, mode profile.Mode, attached string) (*CurrentExecutor, *currentExecutorDependencies, *contextStarter, *runmandatetest.Store) {
 	t.Helper()
-	candidate := scheduledExecutorCandidate(-1)
+	candidate := scheduledExecutorCandidate(objectids.UserID{})
 	executor, dependencies := validCurrentExecutor(t, candidate)
 	starter := &contextStarter{scheduledStarterStub: dependencies.start}
 	executor.start = starter
@@ -137,7 +137,7 @@ func TestIndexScheduleWithoutAMandateIsLegacyInOffAndAuditOnly(t *testing.T) {
 	for _, mode := range []profile.Mode{profile.ModeOff, profile.ModeAudit} {
 		t.Run(string(mode), func(t *testing.T) {
 			executor, dependencies, starter, store := modeExecutor(t, mode, "")
-			outcome, err := executor.ExecuteScheduled(context.Background(), scheduledExecutorCandidate(-1), time.Now(), "index-schedule-v1:legacy")
+			outcome, err := executor.ExecuteScheduled(context.Background(), scheduledExecutorCandidate(objectids.UserID{}), time.Now(), "index-schedule-v1:legacy")
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -160,7 +160,7 @@ func TestIndexScheduleMandateGrantsNothingInOffAndAuditOnly(t *testing.T) {
 	for _, mode := range []profile.Mode{profile.ModeOff, profile.ModeAudit} {
 		t.Run(string(mode), func(t *testing.T) {
 			executor, dependencies, starter, _ := modeExecutor(t, mode, "auto")
-			outcome, err := executor.ExecuteScheduled(context.Background(), scheduledExecutorCandidate(-1), time.Now(), "index-schedule-v1:valid")
+			outcome, err := executor.ExecuteScheduled(context.Background(), scheduledExecutorCandidate(objectids.UserID{}), time.Now(), "index-schedule-v1:valid")
 			if err != nil || outcome.Disposition != ExecutionAdmitted {
 				t.Fatalf("outcome=%+v err=%v", outcome, err)
 			}
@@ -177,7 +177,7 @@ func TestIndexScheduleRevokedMandateRefusesInEveryMode(t *testing.T) {
 		t.Run(string(mode), func(t *testing.T) {
 			executor, dependencies, _, store := modeExecutor(t, mode, "auto")
 			store.Update("auto", func(m *mandate.Mandate) { m.State = mandate.StateRevoked })
-			outcome, err := executor.ExecuteScheduled(context.Background(), scheduledExecutorCandidate(-1), time.Now(), "index-schedule-v1:revoked")
+			outcome, err := executor.ExecuteScheduled(context.Background(), scheduledExecutorCandidate(objectids.UserID{}), time.Now(), "index-schedule-v1:revoked")
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -192,7 +192,7 @@ func TestIndexScheduleRevokedMandateRefusesInEveryMode(t *testing.T) {
 // Enforce is today's behaviour: no mandate, no run.
 func TestIndexScheduleWithoutAMandateIsRefusedInEnforce(t *testing.T) {
 	executor, dependencies, _, _ := modeExecutor(t, profile.ModeEnforce, "")
-	outcome, err := executor.ExecuteScheduled(context.Background(), scheduledExecutorCandidate(-1), time.Now(), "index-schedule-v1:enforce")
+	outcome, err := executor.ExecuteScheduled(context.Background(), scheduledExecutorCandidate(objectids.UserID{}), time.Now(), "index-schedule-v1:enforce")
 	if err != nil || outcome.Disposition != ExecutionInitializationFailed ||
 		!strings.HasPrefix(outcome.SafeReason, runmandate.CodeMandateRequired+":") || dependencies.start.calls != 0 {
 		t.Fatalf("outcome=%+v err=%v", outcome, err)

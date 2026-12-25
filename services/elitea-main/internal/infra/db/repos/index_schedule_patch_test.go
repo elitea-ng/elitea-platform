@@ -35,7 +35,7 @@ func TestCurrentIndexSchedulePatchRepositoryLocksAndMutatesOnlyTargetSchedule(t 
 
 	result, err := repository.Patch(context.Background(), indexscheduleapp.Mutation{
 		ProjectID: g7Project(7), ActorUserID: objectids.UserIDFromTestNumber(11), ToolkitID: g7Toolkit(19), IndexMetaID: "docs",
-		RequestedUserID: -1,
+		RequestedUserID: objectids.UserID{},
 		Schedule: indexscheduleapp.Schedule{
 			Cron: "0 3 * * *", Enabled: true,
 			Credentials: &indexscheduleapp.Credentials{
@@ -116,7 +116,7 @@ func TestCurrentIndexSchedulePatchRepositoryPreservesTeamAndCredentialRules(t *t
 			credentials: &indexscheduleapp.Credentials{
 				Private: boolPointer(false), EliteaTitle: "shared-github",
 			},
-			wantUser: -1,
+			wantUser: objectids.UserID{},
 		},
 		{
 			name:        "private toolkit maps project sentinel to actor",
@@ -131,7 +131,7 @@ func TestCurrentIndexSchedulePatchRepositoryPreservesTeamAndCredentialRules(t *t
 			credentials: &indexscheduleapp.Credentials{
 				Private: boolPointer(true), EliteaTitle: "personal-github",
 			},
-			wantUser: -1,
+			wantUser: objectids.UserID{},
 		},
 	} {
 		test := test
@@ -163,7 +163,7 @@ func TestCurrentIndexSchedulePatchRepositoryPreservesTeamAndCredentialRules(t *t
 			mutationSchedule.Credentials = test.credentials
 			result, err := repository.Patch(context.Background(), indexscheduleapp.Mutation{
 				ProjectID: g7Project(7), ActorUserID: objectids.UserIDFromTestNumber(11), ToolkitID: g7Toolkit(19), IndexMetaID: "docs",
-				RequestedUserID: -1, Schedule: mutationSchedule,
+				RequestedUserID: objectids.UserID{}, Schedule: mutationSchedule,
 			})
 			if err != nil {
 				t.Fatal(err)
@@ -244,7 +244,7 @@ func TestCurrentIndexSchedulePatchRepositoryBoundsAndRedactsFailures(t *testing.
 			}
 			_, err = repository.Patch(context.Background(), indexscheduleapp.Mutation{
 				ProjectID: g7Project(7), ActorUserID: objectids.UserIDFromTestNumber(11), ToolkitID: g7Toolkit(19), IndexMetaID: "docs",
-				RequestedUserID: -1,
+				RequestedUserID: objectids.UserID{},
 				Schedule: indexscheduleapp.Schedule{
 					Cron: "0 3 * * *", CreatedBy: objectids.UserIDFromTestNumber(11), Timezone: "UTC",
 					LastRun: "2026-07-27T09:34:56+00:00",
@@ -351,8 +351,8 @@ func TestRegistryScheduleEffectiveUserIgnoresTheRetiredPgvectorConfiguration(t *
 		"malformed reference": {"pgvector_configuration": map[string]any{"private": "yes"}},
 		"no reference":        {},
 	} {
-		got, err := currentScheduleEffectiveUser(settings, -1, objectids.UserIDFromTestNumber(42), true)
-		if err != nil || got != -1 {
+		got, err := currentScheduleEffectiveUser(settings, objectids.UserID{}, objectids.UserIDFromTestNumber(42), true)
+		if err != nil || !got.IsZero() {
 			t.Fatalf("%s: user=%s err=%v, want the requested -1", name, got, err)
 		}
 	}

@@ -77,8 +77,6 @@ import (
 // The journey's people, project, agent and attachment record: the values
 // the gateway half signed.
 const (
-	 // user A
-	 // user B
 	journeyProjectID int64 = 42
 	journeyAgentID         = "00000000-0000-0000-0000-000000009001"
 	journeyRecord          = "0193a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b"

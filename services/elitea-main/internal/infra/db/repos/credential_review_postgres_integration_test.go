@@ -182,7 +182,7 @@ func TestCredentialInventory_ListsCredentialsWithoutSecrets(t *testing.T) {
 		t.Fatalf("total = %d, rows = %+v", total, rows)
 	}
 	pat := findCredential(rows, credentialuse.KindPAT, "501")
-	if pat == nil || derefInt(pat.OwnerID) != 11 || pat.Name != "ci-token" || pat.CreatedAt == nil || pat.Stale || !pat.Revocable {
+	if pat == nil || pat.OwnerID == nil || *pat.OwnerID != objectids.UserIDFromTestNumber(11) || pat.Name != "ci-token" || pat.CreatedAt == nil || pat.Stale || !pat.Revocable {
 		t.Fatalf("pat 501 = %+v", pat)
 	}
 	old := findCredential(rows, credentialuse.KindPAT, "502")

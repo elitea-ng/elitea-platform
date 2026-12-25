@@ -21,7 +21,7 @@ import (
 // comes from the CLAIM and from nowhere else, and the request body carries only
 // content.
 
-type builderSkillSinkFunc func(context.Context, objectids.ProjectID, int64, string, string, string) (RuntimeSkillRecord, error)
+type builderSkillSinkFunc func(context.Context, objectids.ProjectID, objectids.UserID, string, string, string) (RuntimeSkillRecord, error)
 
 func (f builderSkillSinkFunc) UpsertRuntimeSkillByName(ctx context.Context, projectID objectids.ProjectID, actorID objectids.UserID, name string, description string, instructions string) (RuntimeSkillRecord, error) {
 	return f(ctx, projectID, actorID, name, description, instructions)
@@ -62,12 +62,12 @@ func TestSkillWriteRouteTakesTheProjectFromTheClaimNotTheRequest(t *testing.T) {
 	t.Parallel()
 
 	var sawProject objectids.ProjectID
-	var sawActor int64
+	var sawActor objectids.UserID
 	var sawName, sawDescription, sawInstructions string
 	server := newBuilderTestServer(
 		t,
 		builderAuthorizerForProject(4242),
-		builderSkillSinkFunc(func(_ context.Context, projectID objectids.ProjectID, actorID int64, name string, description string, instructions string) (RuntimeSkillRecord, error) {
+		builderSkillSinkFunc(func(_ context.Context, projectID objectids.ProjectID, actorID objectids.UserID, name string, description string, instructions string) (RuntimeSkillRecord, error) {
 			sawProject, sawActor = projectID, actorID
 			sawName, sawDescription, sawInstructions = name, description, instructions
 			return RuntimeSkillRecord{SkillID: "77", Name: name, Created: true}, nil
@@ -83,7 +83,7 @@ func TestSkillWriteRouteTakesTheProjectFromTheClaimNotTheRequest(t *testing.T) {
 
 	require.Equal(t, codes.OK, response.Code)
 	require.Equal(t, objectids.ProjectIDFromTestNumber(4242), sawProject)
-	require.Equal(t, int64(11), sawActor)
+	require.Equal(t, objectids.UserIDFromTestNumber(11), sawActor)
 	require.Equal(t, "Daily Standup Summarizer", sawName)
 	require.Equal(t, "Summarizes daily standup notes into action items", sawDescription)
 	require.Equal(t, "Extract blockers, decisions and action items.", sawInstructions)
@@ -108,7 +108,7 @@ func TestSkillWriteRouteRefusesARequestThatNamesAProject(t *testing.T) {
 	server := newBuilderTestServer(
 		t,
 		builderAuthorizerForProject(4242),
-		builderSkillSinkFunc(func(context.Context, objectids.ProjectID, int64, string, string, string) (RuntimeSkillRecord, error) {
+		builderSkillSinkFunc(func(context.Context, objectids.ProjectID, objectids.UserID, string, string, string) (RuntimeSkillRecord, error) {
 			t.Fatal("a request carrying an unknown field must not reach the sink")
 			return RuntimeSkillRecord{}, nil
 		}),
@@ -167,7 +167,7 @@ func TestSkillWriteRouteRefusesAnUnstorableDocumentWith422(t *testing.T) {
 			server := newBuilderTestServer(
 				t,
 				builderAuthorizerForProject(4242),
-				builderSkillSinkFunc(func(context.Context, objectids.ProjectID, int64, string, string, string) (RuntimeSkillRecord, error) {
+				builderSkillSinkFunc(func(context.Context, objectids.ProjectID, objectids.UserID, string, string, string) (RuntimeSkillRecord, error) {
 					t.Fatal("an unstorable document must not reach the sink")
 					return RuntimeSkillRecord{}, nil
 				}),
@@ -193,7 +193,7 @@ func TestBuilderRoutesRefuseAnUnauthorizedClaimBeforeWriting(t *testing.T) {
 		) (RuntimeContextAuthorization, error) {
 			return RuntimeContextAuthorization{}, ErrContentUnauthorized
 		}),
-		builderSkillSinkFunc(func(context.Context, objectids.ProjectID, int64, string, string, string) (RuntimeSkillRecord, error) {
+		builderSkillSinkFunc(func(context.Context, objectids.ProjectID, objectids.UserID, string, string, string) (RuntimeSkillRecord, error) {
 			t.Fatal("a refused claim must not reach the skill sink")
 			return RuntimeSkillRecord{}, nil
 		}),
@@ -315,7 +315,7 @@ func TestBuilderRoutesRefuseAnOversizedBody(t *testing.T) {
 	server := newBuilderTestServer(
 		t,
 		builderAuthorizerForProject(7),
-		builderSkillSinkFunc(func(context.Context, objectids.ProjectID, int64, string, string, string) (RuntimeSkillRecord, error) {
+		builderSkillSinkFunc(func(context.Context, objectids.ProjectID, objectids.UserID, string, string, string) (RuntimeSkillRecord, error) {
 			t.Fatal("an oversized body must not reach the sink")
 			return RuntimeSkillRecord{}, nil
 		}),
@@ -347,7 +347,7 @@ func newBuilderTestServer(
 ) *ContentServer {
 	t.Helper()
 	if skills == nil {
-		skills = builderSkillSinkFunc(func(context.Context, objectids.ProjectID, int64, string, string, string) (RuntimeSkillRecord, error) {
+		skills = builderSkillSinkFunc(func(context.Context, objectids.ProjectID, objectids.UserID, string, string, string) (RuntimeSkillRecord, error) {
 			t.Fatal("this test must not reach the skill sink")
 			return RuntimeSkillRecord{}, nil
 		})

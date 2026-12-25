@@ -34,7 +34,7 @@ func (f projectTokenValidatorFunc) ValidateToken(ctx context.Context, token stri
 	return f(ctx, token)
 }
 
-type actorTokenIssuerFunc func(context.Context, int64) (string, error)
+type actorTokenIssuerFunc func(context.Context, objectids.UserID) (string, error)
 
 func (f actorTokenIssuerFunc) MintActorToken(ctx context.Context, userID objectids.UserID) (string, error) {
 	return f(ctx, userID)
@@ -82,7 +82,7 @@ func TestIndexRuntimeContextReturnsOnlyClaimActorToken(t *testing.T) {
 				Initiator:         runtimeContextInitiatorUser,
 			}, nil
 		}),
-		actorTokenIssuerFunc(func(_ context.Context, actorID int64) (string, error) {
+		actorTokenIssuerFunc(func(_ context.Context, actorID objectids.UserID) (string, error) {
 			issueCalls++
 			require.EqualValues(t, 900, actorID)
 			return token, nil
@@ -126,7 +126,7 @@ func TestIndexRuntimeContextUsesProjectSystemPATForScheduledExecution(t *testing
 				Initiator:         runtimeContextInitiatorSchedule,
 			}, nil
 		}),
-		actorTokenIssuerFunc(func(context.Context, int64) (string, error) {
+		actorTokenIssuerFunc(func(context.Context, objectids.UserID) (string, error) {
 			actorIssueCalls++
 			return "", errors.New("actor issuer must not be used")
 		}),
@@ -255,7 +255,7 @@ func TestIndexRuntimeContextScheduledExecutionFailsClosed(t *testing.T) {
 						Initiator:         runtimeContextInitiatorSchedule,
 					}, nil
 				}),
-				actorTokenIssuerFunc(func(context.Context, int64) (string, error) {
+				actorTokenIssuerFunc(func(context.Context, objectids.UserID) (string, error) {
 					t.Fatal("actor issuer must not be called")
 					return "", nil
 				}),
@@ -347,7 +347,7 @@ func TestIndexRuntimeContextFailsClosedWithoutPrincipalFallback(t *testing.T) {
 				runtimeContextAuthorizerFunc(func(context.Context, ContentClaim) (RuntimeContextAuthorization, error) {
 					return test.authorization, nil
 				}),
-				actorTokenIssuerFunc(func(context.Context, int64) (string, error) {
+				actorTokenIssuerFunc(func(context.Context, objectids.UserID) (string, error) {
 					issueCalls++
 					return test.token, test.issue
 				}),
@@ -395,7 +395,7 @@ func TestIndexRuntimeContextDistinguishesClaimDenialFromDependencyFailure(t *tes
 				runtimeContextAuthorizerFunc(func(context.Context, ContentClaim) (RuntimeContextAuthorization, error) {
 					return RuntimeContextAuthorization{}, test.authorize
 				}),
-				actorTokenIssuerFunc(func(context.Context, int64) (string, error) {
+				actorTokenIssuerFunc(func(context.Context, objectids.UserID) (string, error) {
 					t.Fatal("issuer must not be called")
 					return "", nil
 				}),
@@ -423,7 +423,7 @@ func TestIndexRuntimeContextRouteRejectsUntrustedOrNonEmptyRequests(t *testing.T
 			calls++
 			return RuntimeContextAuthorization{}, ErrContentUnauthorized
 		}),
-		actorTokenIssuerFunc(func(context.Context, int64) (string, error) {
+		actorTokenIssuerFunc(func(context.Context, objectids.UserID) (string, error) {
 			t.Fatal("issuer must not be called")
 			return "", nil
 		}),
@@ -465,7 +465,7 @@ func TestIndexRuntimeContextRouteSharesContentCapacityAndIsNotMountedByDefault(t
 			t.Fatal("saturated request must not authorize")
 			return RuntimeContextAuthorization{}, nil
 		}),
-		actorTokenIssuerFunc(func(context.Context, int64) (string, error) {
+		actorTokenIssuerFunc(func(context.Context, objectids.UserID) (string, error) {
 			t.Fatal("saturated request must not issue")
 			return "", nil
 		}),
@@ -503,7 +503,7 @@ func TestIndexRuntimeContextFailureLogContainsOnlyOneBoundedStage(t *testing.T) 
 		runtimeContextAuthorizerFunc(func(context.Context, ContentClaim) (RuntimeContextAuthorization, error) {
 			return validRuntimeContextAuthorization(), nil
 		}),
-		actorTokenIssuerFunc(func(context.Context, int64) (string, error) {
+		actorTokenIssuerFunc(func(context.Context, objectids.UserID) (string, error) {
 			return "", errors.New("issuer-secret-canary")
 		}),
 		projectTokenValidatorFunc(func(context.Context, string) (auth.User, error) {

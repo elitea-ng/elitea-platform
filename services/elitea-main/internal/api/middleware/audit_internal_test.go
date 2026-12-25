@@ -164,8 +164,8 @@ func TestAuditEventCarriesTheColumnsTheAuditTrailReads(t *testing.T) {
 	if event.DurationMS == nil {
 		t.Error("duration_ms is nil; the heatmap would drop this row")
 	}
-	if event.UserID == nil || *event.UserID != 77 {
-		t.Errorf("user_id = %v, want 77", event.UserID)
+	if event.UserGUID == nil || *event.UserGUID != objectids.UserIDFromTestNumber(77) {
+		t.Errorf("user_id = %v, want 77", event.UserGUID)
 	}
 	// ADR-0058 E11.1b: a person is named by the id; the row stores no
 	// email and no label.
@@ -469,8 +469,8 @@ func TestAuditRecordsANonUserActorWhenNoUserIsPresent(t *testing.T) {
 	if len(events) != 1 {
 		t.Fatalf("recorded %d events, want 1", len(events))
 	}
-	if events[0].UserID != nil || events[0].ActorLabel != "scim:Entra ID" {
-		t.Fatalf("event actor = (%v, %q), want (nil, scim:Entra ID) in actor_label", events[0].UserID, events[0].ActorLabel)
+	if events[0].UserGUID != nil || events[0].ActorLabel != "scim:Entra ID" {
+		t.Fatalf("event actor = (%v, %q), want (nil, scim:Entra ID) in actor_label", events[0].UserGUID, events[0].ActorLabel)
 	}
 }
 
@@ -482,7 +482,7 @@ func TestAuditNeverReplacesAUserWithANonUserActor(t *testing.T) {
 	router.ServeHTTP(httptest.NewRecorder(), authenticatedRequest(http.MethodPost, "/api/v2/scim/v2/Users"))
 
 	events := recorder.all()
-	if len(events) != 1 || events[0].UserID == nil || events[0].ActorLabel != "" {
+	if len(events) != 1 || events[0].UserGUID == nil || events[0].ActorLabel != "" {
 		t.Fatalf("events = %+v, want the user's id and no actor label", events)
 	}
 }

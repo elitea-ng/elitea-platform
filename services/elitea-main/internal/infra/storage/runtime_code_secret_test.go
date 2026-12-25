@@ -38,10 +38,18 @@ func (p codeSecretPermissions) ResolvePermissions(_ context.Context, u auth.User
 	return auth.PermissionResolution{UserID: actor, Permissions: permissions}, p.err
 }
 
+// personalProjectOf is the personal project of a test person: the number
+// of the person plus 100.
+func personalProjectOf(actor objectids.UserID) objectids.ProjectID {
+	project := objectids.ProjectID(actor)
+	project[14]++
+	return project
+}
+
 type codeSecretScope struct{ err error }
 
 func (s codeSecretScope) PersonalProjectID(_ context.Context, actor objectids.UserID) (objectids.ProjectID, error) {
-	return objectids.ProjectIDFromTestNumber(uint64(actor) + 100), s.err
+	return personalProjectOf(actor), s.err
 }
 
 type codeSecretVault struct {

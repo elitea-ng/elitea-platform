@@ -176,7 +176,7 @@ func TestSubjectResolverGivesOneSurrogateAndNoneForADeletedAccount(t *testing.T)
 }
 
 // allowPermissions holds the permissions of each user.
-type allowPermissions map[int64][]string
+type allowPermissions map[objectids.UserID][]string
 
 func (a allowPermissions) HasPermission(_ context.Context, userID objectids.UserID, permission string) (bool, error) {
 	for _, p := range a[userID] {

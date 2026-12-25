@@ -29,7 +29,7 @@ func TestAuthnRefusalsBecomeRegisteredSignals(t *testing.T) {
 	}
 
 	suspended, ok := DeriveAccessRefusalSignal(accesssignal.Refusal{
-		Kind: accesssignal.KindAuthnFailed, Reason: "account_suspended", UserID: 42, AccountIdentifier: "ignored@example.test",
+		Kind: accesssignal.KindAuthnFailed, Reason: "account_suspended", UserGUID: objectids.UserIDFromTestNumber(42), AccountIdentifier: "ignored@example.test",
 	})
 	if !ok || suspended.Actor != (InputActor{Type: "user", UserID: objectids.UserIDFromTestNumber(42), Role: "subject"}) ||
 		suspended.AccountIdentifier != "" || suspended.AccountIsTarget {
@@ -70,9 +70,9 @@ func TestAuthnRefusalsTakeThePreAuthenticationBudget(t *testing.T) {
 		want    Budget
 	}{
 		{accesssignal.Refusal{Kind: accesssignal.KindAuthnFailed}, BudgetPreAuth},
-		{accesssignal.Refusal{Kind: accesssignal.KindAuthnFailed, UserID: 9}, BudgetPreAuth},
+		{accesssignal.Refusal{Kind: accesssignal.KindAuthnFailed, UserGUID: objectids.UserIDFromTestNumber(9)}, BudgetPreAuth},
 		{accesssignal.Refusal{Kind: accesssignal.KindAuthnThrottled}, BudgetPreAuth},
-		{accesssignal.Refusal{Kind: accesssignal.KindAuthnFailed, UserID: 9, Authenticated: true}, BudgetAuthenticated},
+		{accesssignal.Refusal{Kind: accesssignal.KindAuthnFailed, UserGUID: objectids.UserIDFromTestNumber(9), Authenticated: true}, BudgetAuthenticated},
 		{accesssignal.Refusal{Kind: accesssignal.KindAuthzDenied}, BudgetAuthenticated},
 	} {
 		if got := BudgetOfRefusal(testCase.refusal); got != testCase.want {

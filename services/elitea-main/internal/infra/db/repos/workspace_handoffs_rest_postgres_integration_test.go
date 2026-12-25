@@ -84,7 +84,7 @@ func TestPostgresWorkspaceHandoffRestTakeBack(t *testing.T) {
 	if _, err := h.service.Reclaim(ctx, workspacehandoff.ReclaimRequest{Thread: thread, ActorUserID: owner, Epoch: 6, Rest: true}); !errors.Is(err, workspacehandoff.ErrStaleEpoch) {
 		t.Fatalf("a rest take back with nothing left = %v, want ErrStaleEpoch", err)
 	}
-	if _, err := h.service.Reclaim(ctx, workspacehandoff.ReclaimRequest{Thread: thread, ActorUserID: owner + 1, Epoch: 6, Rest: true}); !errors.Is(err, workspacehandoff.ErrNotFound) {
+	if _, err := h.service.Reclaim(ctx, workspacehandoff.ReclaimRequest{Thread: thread, ActorUserID: objectids.UserIDFromTestNumber(987651), Epoch: 6, Rest: true}); !errors.Is(err, workspacehandoff.ErrNotFound) {
 		t.Fatalf("another user's rest take back = %v, want ErrNotFound", err)
 	}
 

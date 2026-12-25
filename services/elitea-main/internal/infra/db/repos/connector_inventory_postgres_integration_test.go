@@ -51,7 +51,7 @@ func TestConnectorInventory_CreatesAuditedRequestsOnceAndKeepsFourEyes(t *testin
 		t.Fatalf("inventory %+v, want jira and the custom MCP server, both unapproved", inventory)
 	}
 
-	const admin, otherApprover int64 = 12, 13
+	admin, otherApprover := objectids.UserIDFromTestNumber(12), objectids.UserIDFromTestNumber(13)
 	outcome, err := store.CreateInventoryRequests(t.Context(), admin)
 	if err != nil {
 		t.Fatalf("create: %v", err)

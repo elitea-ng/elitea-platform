@@ -183,7 +183,7 @@ func TestAnEntraAuthorizationReferenceResumesThePausedRun(t *testing.T) {
 	// Bound to the caller and the tenant project: refused before any
 	// identity provider call, and no state is issued.
 	for name, rec := range map[string]*httptest.ResponseRecorder{
-		"another user":    asBrowser(router, tUser+1, http.MethodPost, "/credential_consent/entra:start", body),
+		"another user":    asBrowser(router, objectids.UserIDFromTestNumber(987651), http.MethodPost, "/credential_consent/entra:start", body),
 		"another project": asBrowser(router, tUser, http.MethodPost, "/credential_consent/entra:start", fmt.Sprintf(`{"project_id":%q,"authorization_reference":%q}`, tenantGUID(tTenant+1), denial.AuthorizationReference)),
 		"binding ids":     asBrowser(router, tUser, http.MethodPost, "/credential_consent/entra:start", fmt.Sprintf(`{"project_id":%q,"authorization_reference":%q,"agent_binding_id":%q}`, tenantGUID(tTenant), denial.AuthorizationReference, tBinding)),
 	} {
@@ -222,7 +222,7 @@ func TestAnEntraAuthorizationReferenceResumesThePausedRun(t *testing.T) {
 	callback := "/credential_consent/entra:callback?" + target.RawQuery
 
 	// The callback of another user, or with another state, does nothing.
-	if rec := asBrowser(router, tUser+1, http.MethodGet, callback, "", cookie, sessionCookie); rec.Code != http.StatusBadRequest || len(custody.delegates) != 0 {
+	if rec := asBrowser(router, objectids.UserIDFromTestNumber(987651), http.MethodGet, callback, "", cookie, sessionCookie); rec.Code != http.StatusBadRequest || len(custody.delegates) != 0 {
 		t.Fatalf("another user's callback: %d %s", rec.Code, rec.Body)
 	}
 	if rec := asBrowser(router, tUser, http.MethodGet, "/credential_consent/entra:callback?state=forged", "", cookie, sessionCookie); rec.Code != http.StatusBadRequest || len(custody.delegates) != 0 {

@@ -11,21 +11,21 @@ import (
 func TestGroupIDRoundTrips(t *testing.T) {
 	for _, tc := range []struct {
 		scope string
-		role  int64
+		role  objectids.RoleID
 		id    string
-	}{{ScopePlatform, 5, "platform-role-5"}, {ScopeProject, 301, "project-role-301"}} {
+	}{{ScopePlatform, objectids.V4FromTestNumber[objectids.RoleID](5), "platform-role-" + objectids.V4FromTestNumber[objectids.RoleID](5).String()}, {ScopeProject, objectids.V4FromTestNumber[objectids.RoleID](301), "project-role-" + objectids.V4FromTestNumber[objectids.RoleID](301).String()}} {
 		if got := GroupID(tc.scope, tc.role); got != tc.id {
-			t.Fatalf("GroupID(%s, %d) = %q", tc.scope, tc.role, got)
+			t.Fatalf("GroupID(%s, %s) = %q", tc.scope, tc.role, got)
 		}
 		scope, role, ok := ParseGroupID(tc.id)
 		if !ok || scope != tc.scope || role != tc.role {
-			t.Fatalf("ParseGroupID(%q) = %s %d %v", tc.id, scope, role, ok)
+			t.Fatalf("ParseGroupID(%q) = %s %s %v", tc.id, scope, role, ok)
 		}
 	}
-	if GroupID(ScopeAgent, 3) != "" || GroupID(ScopeProject, 0) != "" {
+	if GroupID(ScopeAgent, objectids.V4FromTestNumber[objectids.RoleID](3)) != "" || GroupID(ScopeProject, objectids.RoleID{}) != "" {
 		t.Fatal("an agent ownership or a missing role has no group")
 	}
-	for _, bad := range []string{"project-role-", "project-role-01", "project-role--1", "role-1", "project-role-1x"} {
+	for _, bad := range []string{"project-role-", "project-role-1", "project-role-01", "project-role--1", "role-1", "project-role-1x"} {
 		if _, _, ok := ParseGroupID(bad); ok {
 			t.Fatalf("%q parsed", bad)
 		}

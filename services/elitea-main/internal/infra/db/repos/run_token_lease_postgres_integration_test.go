@@ -79,7 +79,7 @@ WHERE execution_id = $1 AND generation = $2`, frame.Fence.ExecutionID, int64(fra
 		FenceToken:  append([]byte(nil), decision.Lease.Fence.Token[:]...),
 		ProjectID:   projectID,
 		UserID:      actorID,
-		TokenID:     1,
+		TokenID:     objectids.V4FromTestNumber[objectids.TokenID](1),
 	}
 	live := func(b runtoken.Binding) bool {
 		t.Helper()
@@ -95,7 +95,7 @@ WHERE execution_id = $1 AND generation = $2`, frame.Fence.ExecutionID, int64(fra
 	for name, mutate := range map[string]func(*runtoken.Binding){
 		"another fence":   func(b *runtoken.Binding) { b.FenceToken = make([]byte, 32) },
 		"another project": func(b *runtoken.Binding) { b.ProjectID = objectids.ProjectIDFromTestNumber(999) },
-		"another actor":   func(b *runtoken.Binding) { b.UserID++ },
+		"another actor":   func(b *runtoken.Binding) { b.UserID = objectids.UserIDFromTestNumber(987651) },
 		"another claim":   func(b *runtoken.Binding) { b.ClaimID += "x" },
 	} {
 		other := binding

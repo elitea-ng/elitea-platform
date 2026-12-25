@@ -130,7 +130,7 @@ func TestCodeContentRefusesTamperingCrossOwnerAndCallSubstitution(t *testing.T) 
 	}
 	ref, _ := codeContentRef(binding.Job, reference)
 	original := append([]byte(nil), store.objects[ref]...)
-	changes := []func(*domain.ContentBinding){func(b *domain.ContentBinding) { b.Job.TenantID = "tenant-b" }, func(b *domain.ContentBinding) { b.Job.ActorID++ }, func(b *domain.ContentBinding) { b.Job.OriginalGeneration++ }, func(b *domain.ContentBinding) { b.Job.RuntimeID = strings.Repeat("9", 64) }, func(b *domain.ContentBinding) { b.Job.Activation[0]++ }, func(b *domain.ContentBinding) { b.Job.PreparedRequest[0]++ }, func(b *domain.ContentBinding) { b.Job.Policy[0]++ }, func(b *domain.ContentBinding) { b.Sequence++ }, func(b *domain.ContentBinding) { b.Operation = "toolkit_call" }, func(b *domain.ContentBinding) { b.Resource[0]++ }, func(b *domain.ContentBinding) { b.Request[0]++ }}
+	changes := []func(*domain.ContentBinding){func(b *domain.ContentBinding) { b.Job.TenantID = "tenant-b" }, func(b *domain.ContentBinding) { b.Job.ActorID = objectids.UserIDFromTestNumber(987651) }, func(b *domain.ContentBinding) { b.Job.OriginalGeneration++ }, func(b *domain.ContentBinding) { b.Job.RuntimeID = strings.Repeat("9", 64) }, func(b *domain.ContentBinding) { b.Job.Activation[0]++ }, func(b *domain.ContentBinding) { b.Job.PreparedRequest[0]++ }, func(b *domain.ContentBinding) { b.Job.Policy[0]++ }, func(b *domain.ContentBinding) { b.Sequence++ }, func(b *domain.ContentBinding) { b.Operation = "toolkit_call" }, func(b *domain.ContentBinding) { b.Resource[0]++ }, func(b *domain.ContentBinding) { b.Request[0]++ }}
 	for i, change := range changes {
 		candidate := binding
 		change(&candidate)

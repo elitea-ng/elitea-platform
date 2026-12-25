@@ -30,7 +30,7 @@ func TestCurrentIndexSchedulePatchRepositoryPostgresTenantAndConcurrentParity(t 
 	mutations := []indexscheduleapp.Mutation{
 		{
 			ProjectID: g7Project(1), ActorUserID: objectids.UserIDFromTestNumber(11), ToolkitID: g7Toolkit(1), IndexMetaID: "docs",
-			RequestedUserID: -1,
+			RequestedUserID: objectids.UserID{},
 			Schedule: indexscheduleapp.Schedule{
 				Cron: "0 3 * * *", Enabled: true, CreatedBy: objectids.UserIDFromTestNumber(11), Timezone: "UTC",
 				LastRun: "2026-07-27T09:34:56+00:00",
@@ -41,7 +41,7 @@ func TestCurrentIndexSchedulePatchRepositoryPostgresTenantAndConcurrentParity(t 
 		},
 		{
 			ProjectID: g7Project(1), ActorUserID: objectids.UserIDFromTestNumber(11), ToolkitID: g7Toolkit(1), IndexMetaID: "wiki",
-			RequestedUserID: -1,
+			RequestedUserID: objectids.UserID{},
 			Schedule: indexscheduleapp.Schedule{
 				Cron: "0 4 * * *", Enabled: false, CreatedBy: objectids.UserIDFromTestNumber(11), Timezone: "Europe/Kyiv",
 				LastRun: "2026-07-27T09:34:57+00:00",
@@ -68,7 +68,7 @@ func TestCurrentIndexSchedulePatchRepositoryPostgresTenantAndConcurrentParity(t 
 		if err != nil {
 			t.Fatalf("concurrent mutation %d: %v", index, err)
 		}
-		if results[index].EffectiveUserID != -1 {
+		if !results[index].EffectiveUserID.IsZero() {
 			t.Fatalf("public effective user %d=%s", index, results[index].EffectiveUserID)
 		}
 	}
@@ -91,7 +91,7 @@ func TestCurrentIndexSchedulePatchRepositoryPostgresTenantAndConcurrentParity(t 
 
 	projectTwoResult, err := repository.Patch(ctx, indexscheduleapp.Mutation{
 		ProjectID: g7Project(2), ActorUserID: objectids.UserIDFromTestNumber(12), ToolkitID: g7Toolkit(1), IndexMetaID: "docs",
-		RequestedUserID: -1,
+		RequestedUserID: objectids.UserID{},
 		Schedule: indexscheduleapp.Schedule{
 			Cron: "0 5 * * *", Enabled: true, CreatedBy: objectids.UserIDFromTestNumber(12), Timezone: "UTC",
 			LastRun: "2026-07-27T09:34:58+00:00",
@@ -125,7 +125,7 @@ func prepareCurrentIndexSchedulePatchProjects(t *testing.T, db *dbtest.Database)
 	db.CreateProject(t, g7Project(2), "Second")
 	for number, name := range map[uint64]string{1: "project-one", 2: "project-two"} {
 		db.SeedToolkit(t, g7Project(number), dbtest.ToolkitSeed{
-			ID: g7Toolkit(1), Name: name, AuthorID: int64(10 + number),
+			ID: g7Toolkit(1), Name: name, AuthorID: objectids.UserIDFromTestNumber(uint64(10 + number)),
 		})
 	}
 }

@@ -32,8 +32,8 @@ func TestExportedRecordsWriteIDsAsGUIDs(t *testing.T) {
 		}
 	})
 	t.Run("admin audit row", func(t *testing.T) {
-		guid, user, entity := uuid.UUID(project), int64(7), int64(9)
-		row := AuditRow{ID: 5, Timestamp: time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC), UserID: &user, ProjectGUID: &guid,
+		guid, user, entity := uuid.UUID(project), objectids.UserIDFromTestNumber(7), int64(9)
+		row := AuditRow{ID: 5, Timestamp: time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC), UserGUID: &user, ProjectGUID: &guid,
 			EventType: "api", Action: "PUT /x", EntityType: "toolkit", EntityID: &entity}
 		event := FromAuditRow(row)
 		raw, err := json.Marshal(event)

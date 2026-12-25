@@ -180,7 +180,7 @@ func TestCurrentExpansionScopeUsesInjectedPublicAndCurrentPersonalResolution(t *
 	if err != nil || personalProjectID != objectids.ProjectIDFromTestNumber(73) {
 		t.Fatalf("personal project=%s err=%v", personalProjectID, err)
 	}
-	if !reflect.DeepEqual(queries.userIDs, []int32{100}) {
+	if !reflect.DeepEqual(queries.userIDs, []objectids.UserID{objectids.UserIDFromTestNumber(100)}) {
 		t.Fatalf("personal lookup user IDs=%v", queries.userIDs)
 	}
 }
@@ -240,11 +240,11 @@ func TestCurrentExpansionScopeAbsenceFailureAndCancellation(t *testing.T) {
 type currentExpansionScopeQueriesStub struct {
 	projectID objectids.ProjectID
 	err       error
-	userIDs   []int32
+	userIDs   []objectids.UserID
 }
 
-func (s *currentExpansionScopeQueriesStub) ResolveCurrentPersonalProjectID(_ context.Context, userID int32) (pgtype.UUID, error) {
-	s.userIDs = append(s.userIDs, userID)
+func (s *currentExpansionScopeQueriesStub) ResolveCurrentPersonalProjectID(_ context.Context, params sqlcgen.ResolveCurrentPersonalProjectIDParams) (pgtype.UUID, error) {
+	s.userIDs = append(s.userIDs, *params.UserID)
 	if s.projectID.IsZero() {
 		return pgtype.UUID{}, s.err
 	}

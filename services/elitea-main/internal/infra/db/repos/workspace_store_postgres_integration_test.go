@@ -121,7 +121,7 @@ WHERE b.bucket_type = 'workspace' AND b.name = $1 AND g.key = $2 AND g.max_bytes
 			{"stale epoch", workspacestore.UploadRequest{Thread: fixture.thread, Caller: desktop, Epoch: 2, SHA256: sha, Bytes: 6}, workspacestore.ErrStaleEpoch},
 			{"too large", workspacestore.UploadRequest{Thread: fixture.thread, Caller: desktop, Epoch: 1, SHA256: sha, Bytes: 101}, workspacestore.ErrSegmentTooLarge},
 			{"quota", workspacestore.UploadRequest{Thread: fixture.thread, Caller: desktop, Epoch: 1, SHA256: sha, Bytes: 60}, workspacestore.ErrQuotaExceeded},
-			{"not the owner", workspacestore.UploadRequest{Thread: fixture.thread, Caller: workspacestore.Caller{Writer: workspacestore.WriterDesktop, UserID: owner + 1}, Epoch: 1, SHA256: sha, Bytes: 6}, workspacestore.ErrNotFound},
+			{"not the owner", workspacestore.UploadRequest{Thread: fixture.thread, Caller: workspacestore.Caller{Writer: workspacestore.WriterDesktop, UserID: objectids.UserIDFromTestNumber(987651)}, Epoch: 1, SHA256: sha, Bytes: 6}, workspacestore.ErrNotFound},
 			{"the executor outside CLOUD_RUNNING", workspacestore.UploadRequest{Thread: fixture.thread, Caller: workspacestore.Caller{Writer: workspacestore.WriterCloudExecutor, ExecutionID: "e"}, Epoch: 1, SHA256: sha, Bytes: 6}, workspacestore.ErrStaleEpoch},
 		} {
 			if _, err := service.RequestUpload(ctx, tc.request); !errors.Is(err, tc.want) {
@@ -181,7 +181,7 @@ func TestPostgresWorkspaceStorePublishFencesAndReplay(t *testing.T) {
 			workspacestore.RefUpdate{Name: workspacestore.RefCloud, New: base}), workspacestore.ErrRefNotAllowed},
 		{"upstream without an upstream", desktopPublish(thread, owner, 1, sha, int64(len(content)),
 			workspacestore.RefUpdate{Name: workspacestore.RefUpstream, New: base}), workspacestore.ErrRefNotAllowed},
-		{"another user's thread", desktopPublish(thread, owner+1, 1, sha, int64(len(content)), refs...), workspacestore.ErrNotFound},
+		{"another user's thread", desktopPublish(thread, objectids.UserIDFromTestNumber(987651), 1, sha, int64(len(content)), refs...), workspacestore.ErrNotFound},
 		{"an expected old value on an absent ref", desktopPublish(thread, owner, 1, sha, int64(len(content)),
 			workspacestore.RefUpdate{Name: workspacestore.RefBase, Old: ptr(base), New: base},
 			workspacestore.RefUpdate{Name: workspacestore.RefHandoff1, New: snapshot}), workspacestore.ErrRefConflict},

@@ -121,7 +121,7 @@ func TestTagsRepoPostgres_DeleteRemovesTheRowAndItsVersionLinks(t *testing.T) {
 	ctx := auth.ContextWithUser(testContext(t), auth.User{ID: "1", UserID: "1"})
 	seedUser(t, pool, 1, "one@elitea.ai")
 
-	app := createTestApplication(t, appsRepo, "autotest_tagged_agent", 1,
+	app := createTestApplication(t, appsRepo, "autotest_tagged_agent", objectids.UserIDFromTestNumber(1),
 		&applications.Version{Name: "base", AuthorID: objectids.UserIDFromTestNumber(1), AgentType: "openai"})
 	stored, err := repo.Create(ctx, testProjectID, tags.Tag{Name: "autotest_tag_deleted"})
 	if err != nil {
@@ -169,9 +169,9 @@ func TestTagsRepoPostgres_EntityCoverageNarrowsTheList(t *testing.T) {
 	ctx := auth.ContextWithUser(testContext(t), auth.User{ID: "1", UserID: "1"})
 	seedUser(t, pool, 1, "one@elitea.ai")
 
-	agent := createTestApplication(t, appsRepo, "autotest_coverage_agent", 1,
+	agent := createTestApplication(t, appsRepo, "autotest_coverage_agent", objectids.UserIDFromTestNumber(1),
 		&applications.Version{Name: "base", AuthorID: objectids.UserIDFromTestNumber(1), AgentType: "openai"})
-	pipeline := createTestApplication(t, appsRepo, "autotest_coverage_pipeline", 1,
+	pipeline := createTestApplication(t, appsRepo, "autotest_coverage_pipeline", objectids.UserIDFromTestNumber(1),
 		&applications.Version{Name: "base", AuthorID: objectids.UserIDFromTestNumber(1), AgentType: "pipeline"})
 
 	attach := func(versionID, name string) {

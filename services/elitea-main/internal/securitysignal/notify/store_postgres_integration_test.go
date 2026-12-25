@@ -258,14 +258,14 @@ func projectViews(pool *pgxpool.Pool) notify.ProjectViews {
 func administrationHolders(t *testing.T, pool *pgxpool.Pool) []objectids.UserID {
 	t.Helper()
 	rows, err := pool.Query(context.Background(), `
-SELECT DISTINCT ur.user_id::bigint FROM public.auth_core__user_role ur
+SELECT DISTINCT ur.user_id FROM public.auth_core__user_role ur
 JOIN public.auth_core__role r ON r.id = ur.role_id
 JOIN public.auth_core__user u ON u.id = ur.user_id
 WHERE r.mode = 'administration' AND r.name IN ('super_admin', 'admin') AND NOT u.suspended`)
 	if err != nil {
 		t.Fatal(err)
 	}
-	ids, err := pgx.CollectRows(rows, pgx.RowTo[int64])
+	ids, err := pgx.CollectRows(rows, pgx.RowTo[objectids.UserID])
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -277,7 +277,7 @@ func sorted(ids ...[]objectids.UserID) []objectids.UserID {
 	for _, list := range ids {
 		out = append(out, list...)
 	}
-	slices.Sort(out)
+	slices.SortFunc(out, objectids.UserID.Compare)
 	return slices.Compact(out)
 }
 
@@ -473,7 +473,7 @@ VALUES ($1, $2, date_trunc('hour', now() AT TIME ZONE 'UTC') AT TIME ZONE 'UTC',
 	if n := count(t, pool, `SELECT count(*) FROM elitea_runtime.security_signal_notification_routes WHERE $1 = ANY(recipient_user_ids)`, gone); n != 0 {
 		t.Fatalf("%d route(s) still name the deleted user", n)
 	}
-	want := map[int64][]int64{routeIDs[0]: {kept}, routeIDs[1]: {kept}, routeIDs[2]: {}}
+	want := map[int64][]objectids.UserID{routeIDs[0]: {kept}, routeIDs[1]: {kept}, routeIDs[2]: {}}
 	for id, users := range want {
 		r, err := store.GetRoute(ctx, id)
 		if err != nil {

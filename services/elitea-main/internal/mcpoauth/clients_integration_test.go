@@ -55,7 +55,7 @@ func TestConfidentialClientSurvivesReplacementAndRejectsSubstitution(t *testing.
 
 	for name, change := range map[string]func(*mcpoauth.Binding){
 		"project":  func(b *mcpoauth.Binding) { b.ProjectID = objectids.ProjectIDFromTestNumber(99) },
-		"actor":    func(b *mcpoauth.Binding) { b.ActorID++ },
+		"actor":    func(b *mcpoauth.Binding) { b.ActorID = objectids.UserIDFromTestNumber(987651) },
 		"client":   func(b *mcpoauth.Binding) { b.ClientID += "-other" },
 		"endpoint": func(b *mcpoauth.Binding) { b.TokenEndpoint += "/other" },
 		"resource": func(b *mcpoauth.Binding) { b.Resource += "/other" },

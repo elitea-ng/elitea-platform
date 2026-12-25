@@ -20,7 +20,6 @@ import (
 var errBackend = errors.New("backend unavailable")
 
 const (
-	
 	testBindingID  = "0192f5e2-7c3a-7b1e-8a9d-2b4c6d8e0f01"
 	testMandateID  = "0192f5e2-7c3a-7b1e-8a9d-2b4c6d8e0f02"
 	testCredential = "0192f5e2-7c3a-7b1e-8a9d-2b4c6d8e0f03"
@@ -59,7 +58,7 @@ func (f *fakeResolver) ResolvePermissions(_ context.Context, principal auth.User
 		return auth.PermissionResolution{}, auth.ErrPermissionDenied
 	}
 	id, _ := objectids.ParseUserID(principal.UserID)
-	return auth.PermissionResolution{UserID: objectids.UserIDFromTestNumber(uint64(id)), Permissions: f.perms[id]}, nil
+	return auth.PermissionResolution{UserID: id, Permissions: f.perms[id]}, nil
 }
 
 type fakeEntityAccess struct {

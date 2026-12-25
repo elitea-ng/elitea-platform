@@ -52,7 +52,7 @@ func TestApplicationsRepoPostgres_UpdatedAtMovesWithEveryWrite(t *testing.T) {
 	ctx := testContext(t)
 	seedUser(t, pool, 1, "one@elitea.ai")
 
-	app := createTestApplication(t, repo, "autotest_updated_at", 1,
+	app := createTestApplication(t, repo, "autotest_updated_at", objectids.UserIDFromTestNumber(1),
 		&applications.Version{Name: "base", AuthorID: objectids.UserIDFromTestNumber(1), AgentType: "openai"})
 
 	// A brand-new agent reports WHEN IT WAS MADE, not the zero time. This is
@@ -128,7 +128,7 @@ func TestApplicationsRepoPostgres_AnUpdateThatSetsNothingLeavesUpdatedAtAlone(t 
 	ctx := testContext(t)
 	seedUser(t, pool, 1, "one@elitea.ai")
 
-	app := createTestApplication(t, repo, "autotest_untouched", 1,
+	app := createTestApplication(t, repo, "autotest_untouched", objectids.UserIDFromTestNumber(1),
 		&applications.Version{Name: "base", AuthorID: objectids.UserIDFromTestNumber(1), AgentType: "openai"})
 
 	unchanged, err := repo.Update(ctx, applications.UpdateRequest{

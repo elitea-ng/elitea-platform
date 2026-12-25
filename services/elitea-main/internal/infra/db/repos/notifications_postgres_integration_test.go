@@ -88,7 +88,7 @@ func TestCurrentNotificationRepositoryPostgresReadsAPlatformNotification(t *test
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 
-	const auditor, member = 501, 502
+	auditor, member := objectids.UserIDFromTestNumber(501), objectids.UserIDFromTestNumber(502)
 	if _, err := pool.Exec(ctx, `
 INSERT INTO centry.notifications (uuid, is_seen, project_id, user_id, meta, event_type, created_at, updated_at) VALUES
     ('20000000-0000-4000-8000-000000000001', FALSE, NULL, $1, '{"message":"A platform notice"}', 'security_signal', now(), now()),

@@ -221,7 +221,7 @@ func TestKeyRotationIsAuditedAndChangesThePseudonym(t *testing.T) {
 		}
 	}
 	if len(admin.events) != 1 || !strings.Contains(admin.events[0].Action, "suspected key exposure") ||
-		admin.events[0].EntityType != sinkResourceType || admin.events[0].UserID == nil || *admin.events[0].UserID != 7 {
+		admin.events[0].EntityType != sinkResourceType || admin.events[0].UserGUID == nil || *admin.events[0].UserGUID != objectids.UserIDFromTestNumber(7) {
 		t.Fatalf("the admin audit row: %+v", admin.events)
 	}
 

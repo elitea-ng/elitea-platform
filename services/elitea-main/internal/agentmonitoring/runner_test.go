@@ -170,7 +170,7 @@ type runnerFixture struct {
 	actorCalls int
 }
 
-func (f *runnerFixture) actorOK(context.Context, objectids.ProjectID, int64) (bool, error) {
+func (f *runnerFixture) actorOK(context.Context, objectids.ProjectID, objectids.UserID) (bool, error) {
 	f.actorCalls++
 	return f.lost <= 0 || f.actorCalls < f.lost, nil
 }

@@ -6,7 +6,6 @@ import (
 	"errors"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
-	"math"
 	"reflect"
 	"strings"
 	"testing"
@@ -241,7 +240,7 @@ func TestCurrentAuthoritativeInputResolverRejectsDatabaseIdentityOverflowBeforeD
 ) {
 	for name, mutate := range map[string]func(*StartRequest){
 		"actor": func(request *StartRequest) {
-			request.ActorUserID = math.MaxInt32 + 1
+			request.ActorUserID = objectids.UserID{}
 		},
 	} {
 		t.Run(name, func(t *testing.T) {

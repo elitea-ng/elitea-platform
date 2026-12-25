@@ -731,7 +731,7 @@ func measureRefresh(t *testing.T, config *pgxpool.Config, f *Fixture, report *Re
 	provider.challenges["code-1"] = authorization.Query().Get("code_challenge")
 	provider.mu.Unlock()
 	_, err = consent.Callback(ctx, provideroauth.CallbackRequest{Provider: "jira", State: authorization.Query().Get("state"), Code: "code-1"},
-		func(context.Context, objectids.ProjectID) (int64, error) { return copied.SubjectUserID, nil })
+		func(context.Context, objectids.ProjectID) (objectids.UserID, error) { return copied.SubjectUserID, nil })
 	require.NoError(t, err)
 
 	secrets := &fakeSecrets{}

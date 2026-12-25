@@ -45,7 +45,6 @@ const (
 	oauthURLEnv    = "ELITEA_TEST_DATABASE_URL"
 	oauthBootstrap = "../infra/db/migrations/001_initial.sql"
 
-	
 	tBinding = "0192f5e2-7c3a-7b1e-8a9d-2b4c6d8e0f11"
 	tTarget  = "0192f5e2-7c3a-7b1e-8a9d-2b4c6d8e0f22"
 )
@@ -493,7 +492,7 @@ func newTestConsent(t *testing.T, pool *pgxpool.Pool, client *Client) *Consent {
 }
 
 func asUser(user objectids.UserID) Authorize {
-	return func(context.Context, objectids.ProjectID) (int64, error) { return user, nil }
+	return func(context.Context, objectids.ProjectID) (objectids.UserID, error) { return user, nil }
 }
 
 var tStart = StartRequest{UserID: tUser, Provider: "jira", TenantProjectID: tTenant, AgentBindingID: tBinding, TargetBindingID: tTarget}
@@ -580,7 +579,7 @@ func TestConsentFlow(t *testing.T) {
 		started, err := consent.Start(ctx, tStart)
 		require.NoError(t, err)
 		state := provider.authorize(t, started.AuthorizationURL, "code-3")
-		_, err = consent.Callback(ctx, CallbackRequest{Provider: "jira", State: state, Code: "code-3"}, asUser(tUser+1))
+		_, err = consent.Callback(ctx, CallbackRequest{Provider: "jira", State: state, Code: "code-3"}, asUser(objectids.UserIDFromTestNumber(987651)))
 		require.ErrorIs(t, note(err), ErrStateInvalid)
 		_, err = consent.Callback(ctx, CallbackRequest{Provider: "jira", State: state, Code: "code-3"}, asUser(tUser))
 		require.ErrorIs(t, note(err), ErrStateInvalid)
@@ -611,7 +610,9 @@ func TestConsentFlow(t *testing.T) {
 		state := provider.authorize(t, started.AuthorizationURL, "code-6")
 		denied := errors.New("insufficient permissions")
 		_, err = consent.Callback(ctx, CallbackRequest{Provider: "jira", State: state, Code: "code-6"},
-			func(context.Context, objectids.ProjectID) (int64, error) { return 0, denied })
+			func(context.Context, objectids.ProjectID) (objectids.UserID, error) {
+				return objectids.UserID{}, denied
+			})
 		require.ErrorIs(t, note(err), denied)
 		require.Equal(t, before, provider.exchanges.Load())
 	})

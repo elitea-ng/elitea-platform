@@ -221,7 +221,7 @@ func TestANewUnpublishedAgentIsScoredOnceItIsQuiet(t *testing.T) {
 	}
 	// Only the suites with a period run, as the user who saved it.
 	if len(h.starter.inputs) != 2 || h.starter.inputs[0].DatasetID != "4" || h.starter.inputs[1].DatasetID != "8" ||
-		!slices.Equal(h.starter.actors, []int{11, 11}) || !slices.Equal(h.store.runIDs, []int64{101, 102}) {
+		!slices.Equal(h.starter.actors, []objectids.UserID{objectids.UserIDFromTestNumber(11), objectids.UserIDFromTestNumber(11)}) || !slices.Equal(h.store.runIDs, []int64{101, 102}) {
 		t.Fatalf("inputs %+v, actors %v, runs %v", h.starter.inputs, h.starter.actors, h.store.runIDs)
 	}
 	input := h.starter.inputs[0]

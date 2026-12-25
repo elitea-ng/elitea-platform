@@ -480,8 +480,8 @@ func TestPostgresHandoffCompleteEndsTheStoppedChainAsWaiting(t *testing.T) {
 	}
 
 	// Another person's chain on another thread: not ended, the send completes.
-	other := newHandoffContinueFixture(t, pool, owner+1)
-	foreign := seedDesktopChain(t, pool, other, owner+1, 3)
+	other := newHandoffContinueFixture(t, pool, objectids.UserIDFromTestNumber(987651))
+	foreign := seedDesktopChain(t, pool, other, objectids.UserIDFromTestNumber(987651), 3)
 	g := newHandoffContinueFixture(t, pool, owner)
 	if got := g.completeStopped(t, owner, foreign.RootExecutionID); got.StoppedChainEnded {
 		t.Fatal("a complete ended another person's chain")

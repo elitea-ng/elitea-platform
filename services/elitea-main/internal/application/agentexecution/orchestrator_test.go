@@ -481,7 +481,7 @@ func TestOrchestratorIndexOffersSkillsOnlyForTheMandateHolder(t *testing.T) {
 	if !strings.Contains(own, "DeployCheck") || !strings.Contains(own, "Researcher") {
 		t.Fatalf("the holder's own run lost its catalogue: %s", own)
 	}
-	other := indexOf(securitycontext.WithRunAuthority(context.Background(), securitycontext.RunAuthority{MandateID: "m-other", SubjectUserID: req.ActorUserID + 1}))
+	other := indexOf(securitycontext.WithRunAuthority(context.Background(), securitycontext.RunAuthority{MandateID: "m-other", SubjectUserID: objectids.UserIDFromTestNumber(987651)}))
 	if strings.Contains(other, "DeployCheck") {
 		t.Fatalf("a skill read as the actor reached another holder's run: %s", other)
 	}

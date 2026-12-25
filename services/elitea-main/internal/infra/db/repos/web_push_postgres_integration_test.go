@@ -78,7 +78,7 @@ func TestPostgresWebPushSubscriptions(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	const user, other int64 = 4801, 4802
+	user, other := objectids.UserIDFromTestNumber(4801), objectids.UserIDFromTestNumber(4802)
 	first := pushSubscriptionFixture(t, user, "https://push.example.com/a")
 	id, created, err := repo.SaveSubscription(ctx, first)
 	if err != nil || !created {
@@ -196,7 +196,7 @@ func TestPostgresWebPushOutbox(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	const user, unsubscribed int64 = 4811, 4812
+	user, unsubscribed := objectids.UserIDFromTestNumber(4811), objectids.UserIDFromTestNumber(4812)
 	for _, endpoint := range []string{"https://push.example.com/one", "https://push.example.com/two"} {
 		if _, _, err := repo.SaveSubscription(ctx, pushSubscriptionFixture(t, user, endpoint)); err != nil {
 			t.Fatal(err)

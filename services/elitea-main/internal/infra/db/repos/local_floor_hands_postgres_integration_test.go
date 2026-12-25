@@ -221,7 +221,7 @@ func TestPostgresLocalFloorHandsQueueAdmitAndRefuse(t *testing.T) {
 		t.Fatalf("a committed turn's hand = %v, want ErrNotLive", err)
 	}
 	// Another user's or another credential's execution is not found.
-	if _, err := h.hands.Hand(ctx, localturn.HandRequest{ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: localHandsUser + 1, Credential: h.credential,
+	if _, err := h.hands.Hand(ctx, localturn.HandRequest{ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: objectids.UserIDFromTestNumber(987651), Credential: h.credential,
 		ExecutionID: first.ExecutionID, ParticipantIDs: []int64{doctor}, Message: "x"}); !errors.Is(err, localturn.ErrNotFound) {
 		t.Fatalf("a stranger's hand = %v, want ErrNotFound", err)
 	}
@@ -337,7 +337,7 @@ func TestPostgresLocalFloorHandsStopSkipAndConsults(t *testing.T) {
 	if err != nil || !slices.Equal(skipped, []string{handed.HandedTo[0].HandID}) {
 		t.Fatalf("skip = %v, %v", skipped, err)
 	}
-	if _, err := h.hands.Skip(ctx, objectids.ProjectIDFromTestNumber(1), localHandsUser+1, first.QuestionID, []string{handed.HandedTo[1].HandID},
+	if _, err := h.hands.Skip(ctx, objectids.ProjectIDFromTestNumber(1), objectids.UserIDFromTestNumber(987651), first.QuestionID, []string{handed.HandedTo[1].HandID},
 		localturn.SkipSkippedByPerson); !errors.Is(err, localturn.ErrNotFound) {
 		t.Fatalf("a stranger's skip = %v", err)
 	}

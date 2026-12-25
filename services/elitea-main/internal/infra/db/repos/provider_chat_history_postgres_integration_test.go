@@ -303,7 +303,7 @@ func TestAnAnswerIsNotWrittenIntoAnotherCallersConversation(t *testing.T) {
 	}
 
 	stranger := wikiAnswer("inv-1", "not yours", false)
-	stranger.UserID = wikiHistoryUser + 1
+	stranger.UserID = objectids.UserIDFromTestNumber(987651)
 	written, err := repo.RecordAnswer(ctx, stranger)
 	if err != nil {
 		t.Fatalf("record answer: %v", err)

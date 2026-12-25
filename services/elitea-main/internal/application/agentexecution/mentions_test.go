@@ -62,7 +62,7 @@ func TestMentionAudienceDropsNonPositiveIDs(t *testing.T) {
 
 	got := mentionAudience(CurrentApplicationStartRequest{
 		ActorUserID:      objectids.UserIDFromTestNumber(7),
-		MentionedUserIDs: []objectids.UserID{objectids.UserID{}, -3, objectids.UserIDFromTestNumber(11)},
+		MentionedUserIDs: []objectids.UserID{{}, {}, objectids.UserIDFromTestNumber(11)},
 	}, []objectids.UserID{objectids.UserIDFromTestNumber(7), objectids.UserIDFromTestNumber(11)})
 	if len(got) != 1 || got[0] != objectids.UserIDFromTestNumber(11) {
 		t.Fatalf("mentionAudience = %v, want [11]", got)

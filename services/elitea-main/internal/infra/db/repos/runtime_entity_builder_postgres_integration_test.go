@@ -71,7 +71,7 @@ func assertRuntimeSkillAuthor(
 
 func TestRuntimeEntityBuilderRejectsInvalidSkillAuthorBeforeOpeningStorage(t *testing.T) {
 	t.Parallel()
-	for _, actorID := range []objectids.UserID{objectids.UserID{}, -1, 1 << 31} {
+	for _, actorID := range []objectids.UserID{{}} {
 		t.Run(actorID.String(), func(t *testing.T) {
 			t.Parallel()
 			repo := &CurrentRuntimeEntityBuilderRepository{}

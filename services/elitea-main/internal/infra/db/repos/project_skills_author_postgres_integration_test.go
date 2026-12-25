@@ -27,11 +27,11 @@ func TestProjectSkillsReadReturnsTheBaseVersionsAuthor(t *testing.T) {
 	if err != nil || len(skills) != 2 {
 		t.Fatalf("skills=%+v err=%v", skills, err)
 	}
-	authors := map[objectids.SkillID]int64{}
+	authors := map[objectids.SkillID]objectids.UserID{}
 	for _, skill := range skills {
 		authors[skill.SkillID] = skill.AuthorID
 	}
-	if authors[objectids.SkillIDFromTestNumber(811)] != 7 || authors[objectids.SkillIDFromTestNumber(812)] != 9 {
+	if authors[objectids.SkillIDFromTestNumber(811)] != objectids.UserIDFromTestNumber(7) || authors[objectids.SkillIDFromTestNumber(812)] != objectids.UserIDFromTestNumber(9) {
 		t.Fatalf("authors = %v, want 811 by user 7 and 812 by user 9", authors)
 	}
 }

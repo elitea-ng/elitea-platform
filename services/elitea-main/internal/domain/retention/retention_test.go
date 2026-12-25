@@ -117,7 +117,7 @@ func TestValidateHold(t *testing.T) {
 	ok := []Hold{
 		{Scope: HoldProject, ProjectID: id(objectids.ProjectIDFromTestNumber(1)), Reason: "litigation"},
 		{Scope: HoldAgent, ProjectID: id(objectids.ProjectIDFromTestNumber(1)), AgentID: id(objectids.ApplicationIDFromTestNumber(2)), Reason: "model review"},
-		{Scope: HoldUser, UserID: id(int64(3)), Reason: "employment dispute"},
+		{Scope: HoldUser, UserID: id(objectids.UserIDFromTestNumber(3)), Reason: "employment dispute"},
 	}
 	for _, h := range ok {
 		if err := ValidateHold(h); err != nil {
@@ -127,7 +127,7 @@ func TestValidateHold(t *testing.T) {
 	bad := []Hold{
 		{Scope: HoldProject, ProjectID: id(objectids.ProjectIDFromTestNumber(1))},
 		{Scope: HoldAgent, ProjectID: id(objectids.ProjectIDFromTestNumber(1)), Reason: "x"},
-		{Scope: HoldUser, UserID: id(int64(3)), ProjectID: id(objectids.ProjectIDFromTestNumber(1)), Reason: "x"},
+		{Scope: HoldUser, UserID: id(objectids.UserIDFromTestNumber(3)), ProjectID: id(objectids.ProjectIDFromTestNumber(1)), Reason: "x"},
 		{Scope: "tenant", Reason: "x"},
 	}
 	for _, h := range bad {

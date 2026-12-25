@@ -149,7 +149,7 @@ func TestChatUserAddedNotifiesOnlyTheAddedMembers(t *testing.T) {
 		t.Errorf("meta.project_id = %v", got.meta["project_id"])
 	}
 	actor, _ := got.meta["actor"].(map[string]any)
-	if actor["id"] != float64(fixture.actor) || actor["name"] != "Alice Actor" {
+	if actor["id"] != fixture.actor.String() || actor["name"] != "Alice Actor" {
 		t.Errorf("meta.actor = %v", got.meta["actor"])
 	}
 }
@@ -186,7 +186,7 @@ func TestUserAddedToProjectNotifiesTheNewMember(t *testing.T) {
 		t.Errorf("meta = %v", got.meta)
 	}
 	actor, _ := got.meta["actor"].(map[string]any)
-	if actor["id"] != float64(fixture.actor) || actor["name"] != "Alice Actor" {
+	if actor["id"] != fixture.actor.String() || actor["name"] != "Alice Actor" {
 		t.Errorf("meta.actor = %v", got.meta["actor"])
 	}
 }

@@ -59,7 +59,7 @@ func tsRecipients(t *testing.T, f *tsFixture) []tsRecipient {
 		// Fixed ids next to the fixture's people (2093010001...): each seed
 		// gets a fresh database from LedgerPoolForTest, so they never
 		// collide.
-		r.userID = 2093020001 + int64(i)
+		r.userID = objectids.UserIDFromTestNumber(uint64(2093020001 + i))
 		if _, err := f.pool.Exec(ctx, `INSERT INTO public.auth_core__user (id, email, name) VALUES ($1, $2, $3)`,
 			r.userID, r.email, "Tenant scope "+p.name); err != nil {
 			t.Fatalf("create %s: %v", p.name, err)

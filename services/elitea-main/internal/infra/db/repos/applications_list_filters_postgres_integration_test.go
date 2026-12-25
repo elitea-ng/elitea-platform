@@ -25,9 +25,9 @@ func TestApplicationsRepoPostgres_ListOriginInstalledAndUpdateAvailable(t *testi
 		t.Fatalf("apply the shared migrations: %v", err)
 	}
 	seedUser(t, pool, 1, "first@example.com")
-	own := createTestApplication(t, repo, "Own", 1, &applications.Version{Name: "base", AgentType: "openai"})
-	installed := createTestApplication(t, repo, "Installed", 1, &applications.Version{Name: "base", AgentType: "openai"})
-	forked := createTestApplication(t, repo, "Forked", 1, &applications.Version{Name: "base", AgentType: "openai"})
+	own := createTestApplication(t, repo, "Own", objectids.UserIDFromTestNumber(1), &applications.Version{Name: "base", AgentType: "openai"})
+	installed := createTestApplication(t, repo, "Installed", objectids.UserIDFromTestNumber(1), &applications.Version{Name: "base", AgentType: "openai"})
+	forked := createTestApplication(t, repo, "Forked", objectids.UserIDFromTestNumber(1), &applications.Version{Name: "base", AgentType: "openai"})
 	_ = own
 
 	var listingID int64
@@ -132,7 +132,7 @@ func TestApplicationsRepoPostgres_ListExtendedFiltersAndFolderIsolation(t *testi
 	seedUser(t, pool, 2, "second@example.com")
 	alpha := tagTestApplication(t, repo, pool, "Alpha", "red")
 	beta := tagTestApplication(t, repo, pool, "Beta", "red")
-	gamma := createTestApplication(t, repo, "Gamma", 1, &applications.Version{Name: "base", AgentType: "openai"})
+	gamma := createTestApplication(t, repo, "Gamma", objectids.UserIDFromTestNumber(1), &applications.Version{Name: "base", AgentType: "openai"})
 	published, err := repo.CreateVersion(ctx, "00000000-0000-0000-0000-000000000001", alpha.ID, applications.Version{Name: "published", Status: "published", AuthorID: objectids.UserIDFromTestNumber(2), AgentType: "openai"})
 	if err != nil {
 		t.Fatal(err)

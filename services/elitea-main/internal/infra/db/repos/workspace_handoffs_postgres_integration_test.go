@@ -10,7 +10,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -143,7 +142,7 @@ ORDER BY g.created_at, g.id`, conversationID)
 func TestPostgresWorkspaceHandoffLifecycle(t *testing.T) {
 	pool := newMigratedPostgresIntegrationPool(t)
 	ctx := context.Background()
-	const owner, stranger int64 = 5201, 5202
+	owner, stranger := objectids.UserIDFromTestNumber(5201), objectids.UserIDFromTestNumber(5202)
 	h := newHandoffHarness(t, pool)
 	fixture := seedLocalWorkThread(t, pool, owner, "local_work")
 	thread := fixture.thread
@@ -181,7 +180,7 @@ func TestPostgresWorkspaceHandoffLifecycle(t *testing.T) {
 INSERT INTO elitea_runtime.local_turn_executions (execution_id, project_id, actor_id, token_id, native_client_id,
     conversation_uuid, question_id, response_message_id, target_participant_id, memories_used, expires_at)
 VALUES ('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', '00000000-0000-0000-0000-000000000001', $1::text, '91', 'ai.elitea.desktop', $2::uuid, gen_random_uuid(),
-        gen_random_uuid(), 1, 0, clock_timestamp() + interval '1 hour')`, strconv.FormatInt(owner, 10), thread.ConversationUUID); err != nil {
+        gen_random_uuid(), 1, 0, clock_timestamp() + interval '1 hour')`, owner.String(), thread.ConversationUUID); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := h.service.Begin(ctx, beginRequest(thread, owner)); !errors.Is(err, workspacehandoff.ErrLocalTurnInProgress) {
@@ -357,7 +356,7 @@ func TestPostgresWorkspaceHandoffConcurrentSendsOneWinner(t *testing.T) {
 func TestPostgresWorkspaceHandoffEraseCancelsRunningTurn(t *testing.T) {
 	pool := newMigratedPostgresIntegrationPool(t)
 	ctx := context.Background()
-	const owner, admin, stranger int64 = 5221, 5222, 5223
+	owner, admin, stranger := objectids.UserIDFromTestNumber(5221), objectids.UserIDFromTestNumber(5222), objectids.UserIDFromTestNumber(5223)
 	h := newHandoffHarness(t, pool)
 	fixture := seedLocalWorkThread(t, pool, owner, "local_work")
 	thread := fixture.thread
@@ -674,7 +673,7 @@ func TestPostgresWorkspaceHandoffSweeperErasesOnUserOffboarding(t *testing.T) {
 	ctx := context.Background()
 	withWorkspaceUsersTable(t, pool)
 	h := newHandoffHarness(t, pool)
-	const active, suspended, deleted int64 = 5291, 5292, 5293
+	active, suspended, deleted := objectids.UserIDFromTestNumber(5291), objectids.UserIDFromTestNumber(5292), objectids.UserIDFromTestNumber(5293)
 	kept := seedLocalWorkThread(t, pool, active, "local_work")
 	seedHandoffRow(t, pool, kept.thread, active, workspacestore.StateCloudIdle, 2, false, "")
 	running := seedLocalWorkThread(t, pool, suspended, "local_work")

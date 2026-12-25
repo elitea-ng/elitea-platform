@@ -415,7 +415,11 @@ func TestIngestChainVerifiesAfterMixedIngests(t *testing.T) {
 			in.Type, in.Disposition = "platform.signal_dropped", DispositionObserved
 			in.Actor = InputActor{Type: "system", ID: "elitea-main"}
 		}
-		in.Actor.UserID = map[bool]int64{true: int64(100 + n%7), false: 0}[personActor(in.Actor.Type)]
+		if personActor(in.Actor.Type) {
+			in.Actor.UserID = objectids.UserIDFromTestNumber(uint64(100 + n%7))
+		} else {
+			in.Actor.UserID = objectids.UserID{}
+		}
 		in.Labels = []string{fmt.Sprintf("n:%d", n)}
 		return in
 	}
@@ -587,11 +591,6 @@ type authorRecords struct {
 	otherAttachment, ownAttachment, agentMessage int64
 	skillVersion                                 string
 }
-
-const (
-	
-	
-)
 
 var authorActorUserID = objectids.UserIDFromTestNumber(11)
 
@@ -894,7 +893,7 @@ func TestTwoPeopleWhoAddEachOtherNeverDeadlock(t *testing.T) {
 		}
 	}
 	for round := range 40 {
-		a, b := int64(70000+2*round), int64(70001+2*round)
+		a, b := objectids.UserIDFromTestNumber(uint64(70000+2*round)), objectids.UserIDFromTestNumber(uint64(70001+2*round))
 		start := make(chan struct{})
 		errs := make(chan error, 2)
 		for _, pair := range [][2]objectids.UserID{{a, b}, {b, a}} {

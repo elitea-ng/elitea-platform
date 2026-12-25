@@ -578,7 +578,7 @@ func (s *currentMutationStoreStub) InsertConfiguration(
 		EliteaTitle: input.EliteaTitle, Type: input.Type, Section: input.Section,
 		Data: cloneCurrentJSONObject(input.Data), Meta: cloneCurrentJSONObject(input.Meta), Shared: input.Shared,
 		StatusOK: input.StatusOK, StatusLogs: cloneCurrentString(input.StatusLogs), Source: input.Source,
-		AuthorID: cloneCurrentInt32(input.AuthorID),
+		AuthorID: cloneCurrentUserID(input.AuthorID),
 	}
 	return row, nil
 }

@@ -757,7 +757,7 @@ func TestCoalesceWithheldSignalsKeepTheNoSubjectKey(t *testing.T) {
 	markErasurePending(t, pool, objectids.UserIDFromTestNumber(42))
 	for _, c := range []struct {
 		name string
-		in   func(user int64) Input
+		in   func(user objectids.UserID) Input
 	}{
 		{"dedup-keyed type", func(user objectids.UserID) Input {
 			in := validInput()
@@ -767,12 +767,12 @@ func TestCoalesceWithheldSignalsKeepTheNoSubjectKey(t *testing.T) {
 		{"subject-keyed type", func(user objectids.UserID) Input { return dailyInput(user, 7) }},
 	} {
 		t.Run(c.name, func(t *testing.T) {
-			_, a := mustIngest(t, pool, ing, c.in(41))
-			_, b := mustIngest(t, pool, ing, c.in(42))
+			_, a := mustIngest(t, pool, ing, c.in(objectids.UserIDFromTestNumber(41)))
+			_, b := mustIngest(t, pool, ing, c.in(objectids.UserIDFromTestNumber(42)))
 			if !a.Withheld || !b.Withheld || a.Coalesced || !b.Coalesced || a.WindowID != b.WindowID {
 				t.Fatalf("two withheld persons did not share one window: %+v %+v", a, b)
 			}
-			in := c.in(41)
+			in := c.in(objectids.UserIDFromTestNumber(41))
 			want, err := DedupKey(testKeys(), DedupFields{Type: in.Type, ProjectID: objectids.ProjectIDFromTestNumber(uint64(7)), Disposition: in.Disposition})
 			if err != nil {
 				t.Fatal(err)

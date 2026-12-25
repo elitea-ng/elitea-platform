@@ -21,10 +21,10 @@ func TestApplicationsRepoPostgres_ListReportsThePublishState(t *testing.T) {
 	repo, pool := newApplicationsTestRepo(t)
 	seedUser(t, pool, 1, "author@example.com")
 
-	createTestApplication(t, repo, "list-status-draft", 1, &applications.Version{
+	createTestApplication(t, repo, "list-status-draft", objectids.UserIDFromTestNumber(1), &applications.Version{
 		Name: "base", AuthorID: objectids.UserIDFromTestNumber(1), AgentType: "openai",
 	})
-	published := createTestApplication(t, repo, "list-status-published", 1, &applications.Version{
+	published := createTestApplication(t, repo, "list-status-published", objectids.UserIDFromTestNumber(1), &applications.Version{
 		Name: "base", AuthorID: objectids.UserIDFromTestNumber(1), AgentType: "openai",
 	})
 
@@ -62,7 +62,7 @@ func TestApplicationsRepoPostgres_ListDoesNotCallAnEmbeddedClonePublished(t *tes
 	repo, pool := newApplicationsTestRepo(t)
 	seedUser(t, pool, 1, "author@example.com")
 
-	embedded := createTestApplication(t, repo, "list-status-embedded", 1, &applications.Version{
+	embedded := createTestApplication(t, repo, "list-status-embedded", objectids.UserIDFromTestNumber(1), &applications.Version{
 		Name: "base", AuthorID: objectids.UserIDFromTestNumber(1), AgentType: "openai",
 	})
 	if _, err := pool.Exec(testContext(t), `

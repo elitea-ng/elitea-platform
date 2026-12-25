@@ -111,7 +111,7 @@ func TestCentralGateRefusalIsOneAuthzDeniedInThePlatformPartition(t *testing.T) 
 		t.Fatalf("answer = %d %q, want the unchanged 403", rec.Code, rec.Body.String())
 	}
 	r := onlyRefusal(t, sink)
-	if r.Kind != accesssignal.KindAuthzDenied || r.ProjectID.Valid() || r.UserID != 42 {
+	if r.Kind != accesssignal.KindAuthzDenied || r.ProjectID.Valid() || r.UserGUID != objectids.UserIDFromTestNumber(42) {
 		t.Fatalf("refusal = %+v, want authz_denied in the platform partition for user 42", r)
 	}
 	if r.Route != "/api/v2/admin/auth_users/{mode}" || r.Mode != auth.PermissionModeAdministration {
@@ -151,7 +151,7 @@ func TestResolverDenialIsOneAuthzDenied(t *testing.T) {
 		t.Fatalf("status = %d", rec.Code)
 	}
 	r := onlyRefusal(t, sink)
-	if r.ProjectID != pid(5) || r.Code != middleware.AuthzReasonPrincipalDenied || r.UserID != 42 {
+	if r.ProjectID != pid(5) || r.Code != middleware.AuthzReasonPrincipalDenied || r.UserGUID != objectids.UserIDFromTestNumber(42) {
 		t.Fatalf("refusal = %+v", r)
 	}
 }
@@ -268,7 +268,7 @@ func TestSignalAuthzDeniedForAnInHandlerRefusal(t *testing.T) {
 	req = req.WithContext(auth.ContextWithUser(req.Context(), auth.User{ID: objectids.UserIDFromTestNumber(7).String(), UserID: objectids.UserIDFromTestNumber(7).String()}))
 	router.ServeHTTP(httptest.NewRecorder(), req)
 	r := onlyRefusal(t, sink)
-	if r.Kind != accesssignal.KindAuthzDenied || r.ProjectID != pid(12) || r.UserID != 7 ||
+	if r.Kind != accesssignal.KindAuthzDenied || r.ProjectID != pid(12) || r.UserGUID != objectids.UserIDFromTestNumber(7) ||
 		r.Route != "/api/v2/admin/things/{projectID}" || !slices.Equal(r.Permissions, []string{"admin.things.manage"}) ||
 		r.Code != middleware.AuthzReasonInHandler {
 		t.Fatalf("refusal = %+v", r)

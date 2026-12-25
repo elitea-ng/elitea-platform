@@ -181,11 +181,14 @@ func TestAProducerNamesAPersonTargetByUserIDOnly(t *testing.T) {
 		}
 	}
 	for name, mutate := range map[string]func(*Input){
-		"user target by id":         func(in *Input) { in.Target = &Target{Type: "user", ID: "9"} },
-		"user target by email":      func(in *Input) { in.Target = &Target{Type: "user", ID: "alice@example.com"} },
-		"principal target":          func(in *Input) { in.Target = &Target{Type: "principal", ID: testSurrogate} },
-		"negative target user id":   func(in *Input) { in.TargetUserID = -9 },
-		"target user id and target": func(in *Input) { in.TargetUserID = objectids.UserIDFromTestNumber(9); in.Target = &Target{Type: "application", ID: "3"} },
+		"user target by id":       func(in *Input) { in.Target = &Target{Type: "user", ID: "9"} },
+		"user target by email":    func(in *Input) { in.Target = &Target{Type: "user", ID: "alice@example.com"} },
+		"principal target":        func(in *Input) { in.Target = &Target{Type: "principal", ID: testSurrogate} },
+		"negative target user id": func(in *Input) { in.TargetUserID = objectids.UserID{} },
+		"target user id and target": func(in *Input) {
+			in.TargetUserID = objectids.UserIDFromTestNumber(9)
+			in.Target = &Target{Type: "application", ID: "3"}
+		},
 	} {
 		in := base()
 		mutate(&in)

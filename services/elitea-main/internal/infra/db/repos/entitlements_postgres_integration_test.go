@@ -112,7 +112,7 @@ func streamCSV(t *testing.T, store *Entitlements, filter EntitlementFilter) (str
 		return err
 	}, func(grant entitlements.Grant) error {
 		// Only the fixture's accounts: the fresh install seeds its own.
-		if grant.UserID < 101 {
+		if grant.UserID.Compare(objectids.UserIDFromTestNumber(101)) < 0 || grant.UserID.Compare(objectids.UserIDFromTestNumber(999)) > 0 {
 			return nil
 		}
 		return writer.Write(grant)
@@ -161,7 +161,7 @@ func TestEntitlements_CSVRowsAreExact(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if total != 7 || len(page) != 3 || page[0].Capability != "approve_change_requests" || page[0].RoleID != 301 {
+	if total != 7 || len(page) != 3 || page[0].Capability != "approve_change_requests" || page[0].RoleID != objectids.V4FromTestNumber[objectids.RoleID](301) {
 		t.Fatalf("page: total=%d rows=%+v", total, page)
 	}
 }
@@ -178,9 +178,9 @@ func TestEntitlements_AgreeWithTheResolver(t *testing.T) {
 
 	_, _ = pool.Exec(ctx, `UPDATE centry.project SET suspended = false WHERE id = '00000000-0000-0000-0000-000000000202'`)
 	for _, check := range []struct {
-		user objectids.UserID
-project int64
-		mode          string
+		user    objectids.UserID
+		project int64
+		mode    string
 	}{{objectids.UserIDFromTestNumber(101), 201, auth.PermissionModeDefault}, {objectids.UserIDFromTestNumber(105), 202, auth.PermissionModeDefault}, {objectids.UserIDFromTestNumber(101), 0, auth.PermissionModeAdministration}} {
 		id := entitlementID(check.user)
 		resolution, err := resolver.ResolvePermissions(ctx, auth.User{ID: id, UserID: id, CredentialKind: auth.CredentialKindSession}, check.mode, entitlementProjectID(check.project))

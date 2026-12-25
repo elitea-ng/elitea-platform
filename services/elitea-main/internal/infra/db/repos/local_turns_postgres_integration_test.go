@@ -658,7 +658,7 @@ WHERE conversation_id = $1 AND participant_id = $2`, conversationID, participant
 			t.Fatalf("%s turn binding = %+v, %v; want no agent", name, binding, err)
 		}
 	}
-	if _, err := repo.ReadLocalTurnBinding(ctx, localTurnProject, user+1, agentTurn); !errors.Is(err, localturn.ErrNotFound) {
+	if _, err := repo.ReadLocalTurnBinding(ctx, localTurnProject, objectids.UserIDFromTestNumber(987651), agentTurn); !errors.Is(err, localturn.ErrNotFound) {
 		t.Fatalf("another caller's turn = %v, want ErrNotFound", err)
 	}
 	if _, err := repo.ReadLocalTurnBinding(ctx, objectids.ProjectIDFromTestNumber(2), user, agentTurn); err == nil {

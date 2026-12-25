@@ -527,7 +527,7 @@ func TestClientProvenanceIsClaimedAndNamesNoAuthor(t *testing.T) {
 }
 
 type fakeAccounts struct {
-	match map[string]int64
+	match map[string]objectids.UserID
 	err   error
 	seen  []string
 }
@@ -542,7 +542,7 @@ func (f *fakeAccounts) ResolveAccount(_ context.Context, _ pgx.Tx, identifier st
 }
 
 func TestAnAccountIdentifierThatMatchedNoAccountIsDropped(t *testing.T) {
-	accounts := &fakeAccounts{match: map[string]int64{"known@example.com": 11}}
+	accounts := &fakeAccounts{match: map[string]objectids.UserID{"known@example.com": objectids.UserIDFromTestNumber(11)}}
 	ing := NewIngester(IngesterConfig{Keys: testKeys(), Accounts: accounts})
 	in := validInput()
 	in.Type, in.Disposition, in.ProjectID = "access.authn_failed", DispositionRejected, objectids.ProjectIDFromTestNumber(uint64(0))
@@ -725,7 +725,7 @@ func TestLookupFailuresCostTheFieldNotTheSignal(t *testing.T) {
 }
 
 func TestAClientNeverNamesTheAccount(t *testing.T) {
-	accounts := &fakeAccounts{match: map[string]int64{"victim@example.com": 11}}
+	accounts := &fakeAccounts{match: map[string]objectids.UserID{"victim@example.com": objectids.UserIDFromTestNumber(11)}}
 	ing := NewIngester(IngesterConfig{Keys: testKeys(), Accounts: accounts})
 	for _, origin := range []string{OriginClient, OriginClientAttested} {
 		in := validInput()

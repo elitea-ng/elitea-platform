@@ -38,10 +38,10 @@ func (e *recordingEnsurer) EnsureAsync(userID objectids.UserID) {
 	e.askedFor = append(e.askedFor, userID)
 }
 
-func (e *recordingEnsurer) calls() []int64 {
+func (e *recordingEnsurer) calls() []objectids.UserID {
 	e.mu.Lock()
 	defer e.mu.Unlock()
-	return append([]int64(nil), e.askedFor...)
+	return append([]objectids.UserID(nil), e.askedFor...)
 }
 
 // callerContext is the principal shape the Project middleware puts on the
@@ -81,7 +81,7 @@ func TestPersonalProjectIDAsksForAPersonalProjectTheCallerDoesNotHave(t *testing
 	if id.Valid() {
 		t.Fatalf("got project %s, want 0 while provisioning is still in flight", id)
 	}
-	if calls := ensurer.calls(); len(calls) != 1 || calls[0] != 5 {
+	if calls := ensurer.calls(); len(calls) != 1 || calls[0] != objectids.UserIDFromTestNumber(5) {
 		t.Fatalf("ensurer asked for %v, want [5]", calls)
 	}
 }

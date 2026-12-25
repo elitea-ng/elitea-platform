@@ -246,7 +246,7 @@ func TestCurrentExecutorAcceptsNullableCredentialPrivateLikeCurrentRuntime(t *te
 }
 
 func TestCurrentExecutorUsesCreatorForTeamScheduleWithoutCredentialOverride(t *testing.T) {
-	candidate := scheduledExecutorCandidate(-1)
+	candidate := scheduledExecutorCandidate(objectids.UserID{})
 	executor, dependencies := validCurrentExecutor(t, candidate)
 	stored := dependencies.toolkits.toolkit.Settings["github_configuration"]
 
@@ -413,7 +413,7 @@ func TestCurrentExecutorCredentialAndSystemPATFailuresAreTypedForHistory(t *test
 }
 
 func TestCurrentExecutorPreservesExactIndexAndAdmissionDisposition(t *testing.T) {
-	candidate := scheduledExecutorCandidate(-1)
+	candidate := scheduledExecutorCandidate(objectids.UserID{})
 	tests := []struct {
 		name        string
 		index       ScheduledIndex
@@ -481,7 +481,7 @@ func TestCurrentExecutorPreservesExactIndexAndAdmissionDisposition(t *testing.T)
 // is skipped. It is not started, so the index keeps its state and data, and
 // it is not recorded as a failure of the schedule either.
 func TestCurrentExecutorSkipsWhenTheToolkitDoesNotSelectIndexData(t *testing.T) {
-	candidate := scheduledExecutorCandidate(-1)
+	candidate := scheduledExecutorCandidate(objectids.UserID{})
 	executor, dependencies := validCurrentExecutor(t, candidate)
 	dependencies.inputs.err = fmt.Errorf("resolve: %w", indexingapp.ErrIndexDataToolNotSelected)
 
@@ -503,7 +503,7 @@ func TestCurrentExecutorSkipsWhenTheToolkitDoesNotSelectIndexData(t *testing.T) 
 // index_data off whose credential preflight would fail is still a skip, not
 // an initialization failure that blames the credential.
 func TestCurrentExecutorSkipsIndexDataOffBeforeTheCredentialPreflight(t *testing.T) {
-	candidate := scheduledExecutorCandidate(-1)
+	candidate := scheduledExecutorCandidate(objectids.UserID{})
 	executor, dependencies := validCurrentExecutor(t, candidate)
 	dependencies.toolkits.toolkit.Settings["selected_tools"] = []any{"search_index"}
 	dependencies.settings.err = errors.New("credential rotated")

@@ -229,7 +229,7 @@ func newTenantScopeFixtureWith(t *testing.T, seed uint64, beforeIngest func(pool
 	// Eight accounts (int32 ids, the account table's key): two only in A,
 	// two only in B, two in both, two that only sign in.
 	for i := range 8 {
-		p := &tsPerson{userID: 2093010001 + int64(i), email: fmt.Sprintf("ts-person-%d-%d@tenant-scope.example", seed%100000, i)}
+		p := &tsPerson{userID: objectids.UserIDFromTestNumber(uint64(2093010001 + i)), email: fmt.Sprintf("ts-person-%d-%d@tenant-scope.example", seed%100000, i)}
 		if _, err := f.pool.Exec(ctx, `INSERT INTO public.auth_core__user (id, email) VALUES ($1, $2)`, p.userID, p.email); err != nil {
 			t.Fatalf("seed account %s: %v", p.userID, err)
 		}

@@ -569,7 +569,7 @@ func TestCurrentConfigurationsRepositorySendsTheViewerToBothProjectPageQueries(t
 	}{
 		"a browser user narrows the page": {viewerID: &viewer, want: 11},
 		"an absent viewer reads it whole": {want: 0},
-		"a non-positive id is not a user": {viewerID: func() *int32 { zero := int32(0); return &zero }(), want: 0},
+		"an empty id is not a user":       {viewerID: &objectids.UserID{}, want: 0},
 	} {
 		t.Run(name, func(t *testing.T) {
 			queries := &currentConfigurationQueriesStub{currentCount: 1}

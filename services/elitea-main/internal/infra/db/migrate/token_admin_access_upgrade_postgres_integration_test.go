@@ -23,7 +23,6 @@ import (
 	"io/fs"
 	"os"
 	"slices"
-	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -224,7 +223,6 @@ func assignAdminRole(t *testing.T, pool *pgxpool.Pool, userID objectids.UserID, 
 func createPAT(t *testing.T, pool *pgxpool.Pool, userID objectids.UserID, name string) sqlcgen.CreatePATForActiveUserRow {
 	t.Helper()
 	row, err := sqlcgen.New(pool).CreatePATForActiveUser(context.Background(), sqlcgen.CreatePATForActiveUserParams{
-		Uuid:   uuid.NewString(),
 		UserID: userID,
 		Name:   &name,
 	})
@@ -238,9 +236,9 @@ func createPAT(t *testing.T, pool *pgxpool.Pool, userID objectids.UserID, name s
 // release before 0265: CreatePATForActiveUser as it was, which names no
 // administration column and returns none (the current query returns them,
 // so it cannot run before the upgrade).
-func createPreviousReleasePAT(t *testing.T, pool *pgxpool.Pool, userID objectids.UserID, name string) int32 {
+func createPreviousReleasePAT(t *testing.T, pool *pgxpool.Pool, userID objectids.UserID, name string) objectids.TokenID {
 	t.Helper()
-	var id int32
+	var id objectids.TokenID
 	if err := pool.QueryRow(context.Background(), `
 		INSERT INTO public.auth_core__token (uuid, expires, user_id, name)
 		SELECT $1::varchar(36), NULL, owner.id, $3::text
@@ -255,9 +253,9 @@ func createPreviousReleasePAT(t *testing.T, pool *pgxpool.Pool, userID objectids
 // createPreviousReleaseNativeSession is the device anchor and session insert of
 // the releases before 0403, as they were: the current store writes columns that
 // 0403 adds, so it cannot run before the upgrade. It returns the anchor id.
-func createPreviousReleaseNativeSession(t *testing.T, pool *pgxpool.Pool, userID objectids.UserID) int32 {
+func createPreviousReleaseNativeSession(t *testing.T, pool *pgxpool.Pool, userID objectids.UserID) objectids.TokenID {
 	t.Helper()
-	var anchor int32
+	var anchor objectids.TokenID
 	if err := pool.QueryRow(context.Background(), `
 		WITH anchor AS (
 		    INSERT INTO public.auth_core__token (uuid, expires, user_id, name)
@@ -277,7 +275,7 @@ func createPreviousReleaseNativeSession(t *testing.T, pool *pgxpool.Pool, userID
 
 // createNativeSession runs the native authorization code flow (ADR-0025) and
 // returns the id of the device anchor row it wrote on auth_core__token.
-func createNativeSession(t *testing.T, pool *pgxpool.Pool, userID objectids.UserID) int32 {
+func createNativeSession(t *testing.T, pool *pgxpool.Pool, userID objectids.UserID) objectids.TokenID {
 	t.Helper()
 	ctx := context.Background()
 	store := nativeauth.NewStore(pool, nativeauth.Config{})
@@ -317,7 +315,7 @@ func createNativeSession(t *testing.T, pool *pgxpool.Pool, userID objectids.User
 	if err != nil {
 		t.Fatalf("exchange the native code: %v", err)
 	}
-	var anchor *int32
+	var anchor *objectids.TokenID
 	if err := pool.QueryRow(ctx,
 		`SELECT token_id FROM elitea_auth.native_sessions WHERE id::text = $1`, grant.DeviceID,
 	).Scan(&anchor); err != nil || anchor == nil {
@@ -331,7 +329,7 @@ type adminAccess struct {
 	scopes []string
 }
 
-func readAdminAccess(t *testing.T, pool *pgxpool.Pool, tokenID int32) adminAccess {
+func readAdminAccess(t *testing.T, pool *pgxpool.Pool, tokenID objectids.TokenID) adminAccess {
 	t.Helper()
 	var got adminAccess
 	if err := pool.QueryRow(context.Background(),
@@ -342,27 +340,27 @@ func readAdminAccess(t *testing.T, pool *pgxpool.Pool, tokenID int32) adminAcces
 	return got
 }
 
-func assertNone(t *testing.T, pool *pgxpool.Pool, what string, tokenID int32) {
+func assertNone(t *testing.T, pool *pgxpool.Pool, what string, tokenID objectids.TokenID) {
 	t.Helper()
 	got := readAdminAccess(t, pool, tokenID)
 	if got.access != "none" || len(got.scopes) != 0 {
-		t.Errorf("%s (token %d): admin_access %q, admin_scopes %v; want none and empty", what, tokenID, got.access, got.scopes)
+		t.Errorf("%s (token %s): admin_access %q, admin_scopes %v; want none and empty", what, tokenID, got.access, got.scopes)
 	}
 }
 
 // resolveAdministration is the resolver over a personal access token
 // principal (credential kind `token`, ADR-0059 R1.2a). It reads admin_access,
 // so it runs only after 0265.
-func resolveAdministration(t *testing.T, pool *pgxpool.Pool, tokenID int32, userID objectids.UserID) []string {
+func resolveAdministration(t *testing.T, pool *pgxpool.Pool, tokenID objectids.TokenID, userID objectids.UserID) []string {
 	t.Helper()
 	resolution, err := legacyrbac.NewPostgresResolver(pool).ResolvePermissions(context.Background(), auth.User{
-		TokenID:        strconv.Itoa(int(tokenID)),
+		TokenID:        tokenID.String(),
 		UserID:         userID.String(),
 		AuthType:       "token",
 		CredentialKind: auth.CredentialKindToken,
 	}, auth.PermissionModeAdministration, "")
 	if err != nil {
-		t.Fatalf("resolve the administration set of token %d: %v", tokenID, err)
+		t.Fatalf("resolve the administration set of token %s: %v", tokenID, err)
 	}
 	return resolution.Permissions
 }
@@ -398,7 +396,7 @@ func TestTokenAdminAccessBackfillKeepsWhatEveryTokenResolves(t *testing.T) {
 
 	type token struct {
 		what  string
-		id    int32
+		id    objectids.TokenID
 		owner objectids.UserID
 		want  string
 	}
@@ -408,7 +406,7 @@ func TestTokenAdminAccessBackfillKeepsWhatEveryTokenResolves(t *testing.T) {
 		{"the plain user's token", createPreviousReleasePAT(t, pool, plain, "ci"), plain, "none"},
 		{"the token of a role without permissions", createPreviousReleasePAT(t, pool, emptyRole, "ci"), emptyRole, "none"},
 	}
-	before := map[int32][]string{}
+	before := map[objectids.TokenID][]string{}
 	for _, tok := range tokens {
 		before[tok.id] = resolvePreviousRelease(t, pool, tok.owner)
 	}
@@ -512,11 +510,11 @@ func TestTokenAdminAccessNewRowsDefaultToNone(t *testing.T) {
 	if err != nil {
 		t.Fatalf("validate the system token of project %s: %v", result.ProjectID, err)
 	}
-	systemTokenID, err := strconv.Atoi(principal.TokenID)
+	systemTokenID, err := objectids.ParseTokenID(principal.TokenID)
 	if err != nil {
 		t.Fatal(err)
 	}
-	assertNone(t, pool, "the project system token minted after the upgrade", int32(systemTokenID))
+	assertNone(t, pool, "the project system token minted after the upgrade", systemTokenID)
 }
 
 /* ── re-run and guard ─────────────────────────────────────────────────── */

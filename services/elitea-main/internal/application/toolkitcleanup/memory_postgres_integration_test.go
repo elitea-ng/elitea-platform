@@ -29,7 +29,7 @@ type memoryCall struct {
 	kind    string // "toolkit" or "user"
 	project objectids.ProjectID
 	toolkit objectids.ToolkitID // set for "toolkit"
-	user    objectids.UserID               // set for "user"
+	user    objectids.UserID    // set for "user"
 }
 
 func toolkitCall(project, toolkit uint64) memoryCall {
@@ -146,7 +146,7 @@ func TestUsersMemoryCleanupIsOneStatementForManyUsersAndDrainsToEveryProject(t *
 	journal := toolkitcleanup.New(pool, quiet(), toolkitcleanup.WithMemory(memory, true))
 
 	// Deleted users: project 0 (every project). Non-positive ids are ignored.
-	if app := enqueueUsers(ctx, t, pool, journal, 0, objectids.UserIDFromTestNumber(10), objectids.UserIDFromTestNumber(11), objectids.UserIDFromTestNumber(12), objectids.UserID{}, -3); app != toolkitcleanup.AppMemoryUser {
+	if app := enqueueUsers(ctx, t, pool, journal, 0, objectids.UserIDFromTestNumber(10), objectids.UserIDFromTestNumber(11), objectids.UserIDFromTestNumber(12), objectids.UserID{}, objectids.UserID{}); app != toolkitcleanup.AppMemoryUser {
 		t.Fatalf("enqueued app = %q", app)
 	}
 	if rows := countRows(ctx, t, pool); rows != 3 {
@@ -168,7 +168,7 @@ func TestUsersMemoryCleanupIsOneStatementForManyUsersAndDrainsToEveryProject(t *
 		if c := a.project.Compare(b.project); c != 0 {
 			return c
 		}
-		return int(a.user - b.user)
+		return a.user.Compare(b.user)
 	})
 	want := []memoryCall{userCall(0, objectids.UserIDFromTestNumber(10)), userCall(0, objectids.UserIDFromTestNumber(11)), userCall(0, objectids.UserIDFromTestNumber(12)), userCall(7, objectids.UserIDFromTestNumber(10))}
 	if !slices.Equal(got, want) {
@@ -189,7 +189,7 @@ func TestUsersMemoryCleanupIsOneStatementForManyUsersAndDrainsToEveryProject(t *
 	if app := enqueueUsers(ctx, t, pool, journal, 0); app != "" {
 		t.Fatalf("an empty list enqueued %q", app)
 	}
-	if app := enqueueUsers(ctx, t, pool, journal, 0, objectids.UserID{}, -1); app != "" {
+	if app := enqueueUsers(ctx, t, pool, journal, 0, objectids.UserID{}, objectids.UserID{}); app != "" {
 		t.Fatalf("non-positive ids enqueued %q", app)
 	}
 }

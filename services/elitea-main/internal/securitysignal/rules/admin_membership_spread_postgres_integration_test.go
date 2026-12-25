@@ -29,9 +29,7 @@ const spreadType = securitysignal.TypeAdminMembershipSpread
 
 // Distinctive user ids, so a clear id is recognisable in any stored text.
 var (
-	
 	actorB = objectids.UserIDFromTestNumber(918273642)
-	
 )
 
 var actorA = objectids.UserIDFromTestNumber(918273641)
@@ -39,7 +37,7 @@ var actorA = objectids.UserIDFromTestNumber(918273641)
 var account1 = objectids.UserIDFromTestNumber(827364551)
 
 // accountN is a distinct receiving account per n.
-func accountN(n int) objectids.UserID { return 827364600 + int64(n) }
+func accountN(n int) objectids.UserID { return objectids.UserIDFromTestNumber(uint64(827364600 + n)) }
 
 // spreadReplica is one replica over Default (the registered rule).
 func spreadReplica(t *testing.T, c *clock) replica {

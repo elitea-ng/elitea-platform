@@ -47,7 +47,7 @@ func TestApplicationsRepoPostgres_UpdateVersionMergesMetaInsteadOfReplacingIt(t 
 	ctx := testContext(t)
 	seedUser(t, pool, 1, "one@elitea.ai")
 
-	app := createTestApplication(t, repo, "meta-merge", 1, &applications.Version{
+	app := createTestApplication(t, repo, "meta-merge", objectids.UserIDFromTestNumber(1), &applications.Version{
 		Name:     "base",
 		AuthorID: objectids.UserIDFromTestNumber(1),
 		Meta:     seedFullVersionMeta(),
@@ -108,7 +108,7 @@ func TestApplicationsRepoPostgres_UpdateVersionMetaStillOverwritesTheKeysItCarri
 	ctx := testContext(t)
 	seedUser(t, pool, 1, "one@elitea.ai")
 
-	app := createTestApplication(t, repo, "meta-overwrite", 1, &applications.Version{
+	app := createTestApplication(t, repo, "meta-overwrite", objectids.UserIDFromTestNumber(1), &applications.Version{
 		Name:     "base",
 		AuthorID: objectids.UserIDFromTestNumber(1),
 		Meta:     seedFullVersionMeta(),

@@ -51,7 +51,7 @@ func newEditorLifecycleFixture(t *testing.T, pool *pgxpool.Pool) editorLifecycle
 	appRepo := NewApplicationsRepo(pool)
 	ctx := editorLifecycleContext(t.Context(), "1")
 	app, err := appRepo.Create(ctx, applications.CreateRequest{
-		ProjectID: editorProject, Name: prefix, Type: "pipeline", AuthorID: ownership.NewUserID(objectids.UserIDFromTestNumber(1)),
+		ProjectID: editorProject, Name: prefix, Type: "pipeline", AuthorID: ownership.UserID(objectids.UserIDFromTestNumber(1)),
 		InitialVersion: &applications.Version{Name: "saved-first", AuthorID: objectids.UserIDFromTestNumber(1), AgentType: "pipeline", Instructions: "version one", LLMSettings: map[string]any{}},
 	})
 	if err != nil {

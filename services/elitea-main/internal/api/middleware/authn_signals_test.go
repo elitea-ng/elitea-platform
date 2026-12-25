@@ -131,7 +131,7 @@ type authnCase struct {
 	path    string
 	// want is the signalled reason; "" means no signal.
 	want              string
-	wantUser          int64
+	wantUser          objectids.UserID
 	wantAuthenticated bool
 	status            int
 }
@@ -188,7 +188,7 @@ func authnCases() map[string]authnCase {
 			c.Resources = resourceTokens(auth.User{ID: objectids.UserIDFromTestNumber(31).String(), UserID: objectids.UserIDFromTestNumber(31).String(), NativeClientID: "c", CredentialKind: auth.CredentialKindMCP,
 				CredentialScopes: []string{"project.mcp.agents"}}, nil, []string{"project.mcp.tools"})
 			return c
-		}, request: resourceBearer, want: reasonResourceScopeMissing, wantUser: 31, wantAuthenticated: true, status: 403},
+		}, request: resourceBearer, want: reasonResourceScopeMissing, wantUser: objectids.UserIDFromTestNumber(31), wantAuthenticated: true, status: 403},
 		"resource token on a route that is not the resource's": {cfg: func() AuthConfig {
 			c := base()
 			c.Resources = resourceTokens(auth.User{ID: objectids.UserIDFromTestNumber(31).String(), UserID: objectids.UserIDFromTestNumber(31).String(), NativeClientID: "c", CredentialKind: auth.CredentialKindMCP,
@@ -231,8 +231,8 @@ func authnCases() map[string]authnCase {
 			return c
 		}, want: reasonFormSessionRejected, status: 401},
 		"form session store down":    {cfg: func() AuthConfig { c := base(); c.FormSessions = sigFormSessions{err: errors.New("down")}; return c }, status: 503},
-		"principal inactive":         {cfg: func() AuthConfig { c := base(); c.Validator = tokenUser; c.PrincipalValidator = inactive; return c }, request: bearer("Bearer " + sigToken()), want: reasonPrincipalInactive, wantUser: 31, status: 401},
-		"principal validator none":   {cfg: func() AuthConfig { return AuthConfig{Validator: tokenUser} }, request: bearer("Bearer " + sigToken()), want: reasonValidatorAbsent, wantUser: 31, status: 401},
+		"principal inactive":         {cfg: func() AuthConfig { c := base(); c.Validator = tokenUser; c.PrincipalValidator = inactive; return c }, request: bearer("Bearer " + sigToken()), want: reasonPrincipalInactive, wantUser: objectids.UserIDFromTestNumber(31), status: 401},
+		"principal validator none":   {cfg: func() AuthConfig { return AuthConfig{Validator: tokenUser} }, request: bearer("Bearer " + sigToken()), want: reasonValidatorAbsent, wantUser: objectids.UserIDFromTestNumber(31), status: 401},
 		"principal store down":       {cfg: func() AuthConfig { c := base(); c.Validator = tokenUser; c.PrincipalValidator = unavailable; return c }, request: bearer("Bearer " + sigToken()), status: 503},
 		"run token off its audience": {cfg: base, request: runBearer, want: reasonRunTokenAudience, status: 403},
 		"run token rejected": {cfg: func() AuthConfig {
@@ -243,12 +243,12 @@ func authnCases() map[string]authnCase {
 		}, request: runBearer, status: 503},
 		"run token outside its scope is an authenticated refusal": {cfg: func() AuthConfig {
 			return runToken(base(), sigRunTokens{user: runUser, binding: runtoken.Binding{ProjectID: sigOtherProject, ExecutionID: "exec-1"}})
-		}, request: runBearer, want: reasonRunTokenScope, wantUser: 9, wantAuthenticated: true, status: 403},
+		}, request: runBearer, want: reasonRunTokenScope, wantUser: objectids.UserIDFromTestNumber(9), wantAuthenticated: true, status: 403},
 		"run token refused by the principal check": {cfg: func() AuthConfig {
 			c := runToken(base(), sigRunTokens{user: runUser, binding: runtoken.Binding{ProjectID: sigProject, ExecutionID: "exec-1"}})
 			c.PrincipalValidator = inactive
 			return c
-		}, request: runBearer, want: reasonPrincipalInactive, wantUser: 9, status: 401},
+		}, request: runBearer, want: reasonPrincipalInactive, wantUser: objectids.UserIDFromTestNumber(9), status: 401},
 		"internal OBO off its audience": {cfg: base, request: oboBearer, want: reasonInternalOBOAudience, status: 403},
 		"internal OBO invalid project scope": {cfg: func() AuthConfig {
 			return internalOBO(base(), "bad", sigInternalOBOTokens{})
@@ -293,9 +293,9 @@ func TestEveryAuthenticationRefusalGivesExactlyOneSignal(t *testing.T) {
 			}
 			refusal := got[0]
 			if refusal.Kind != accesssignal.KindAuthnFailed || refusal.Reason != testCase.want ||
-				refusal.UserID != testCase.wantUser || refusal.Authenticated != testCase.wantAuthenticated ||
+				refusal.UserGUID != testCase.wantUser || refusal.Authenticated != testCase.wantAuthenticated ||
 				refusal.ClientKey != sigClientKey || refusal.Plane == "" || refusal.Route != "/api/v2/things/{id}" {
-				t.Fatalf("signal = %+v, want reason %q user %d authenticated %v", refusal, testCase.want, testCase.wantUser, testCase.wantAuthenticated)
+				t.Fatalf("signal = %+v, want reason %q user %s authenticated %v", refusal, testCase.want, testCase.wantUser, testCase.wantAuthenticated)
 			}
 			if !authnSignalled[refusal.Reason] {
 				t.Fatalf("reason %q signalled but its table row says no", refusal.Reason)
@@ -541,7 +541,7 @@ func TestARunTokenScopeRefusalWithoutAUserIsPreAuthentication(t *testing.T) {
 	recorder, reached := serveWithSink(cfg, sink, request)
 	got := sink.Refusals()
 	if reached || recorder.Code != http.StatusForbidden || len(got) != 1 || got[0].Reason != reasonRunTokenScope ||
-		got[0].UserID != 0 || got[0].Authenticated {
+		got[0].UserGUID != (objectids.UserID{}) || got[0].Authenticated {
 		t.Fatalf("status %d signals %+v, want one pre-authentication run_token_scope without a user", recorder.Code, got)
 	}
 }

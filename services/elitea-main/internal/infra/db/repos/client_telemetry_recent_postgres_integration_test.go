@@ -106,7 +106,7 @@ func TestClientTelemetryRecentConcurrentInsertsKeepTheCap(t *testing.T) {
 			if _, err := store.Insert(ctx, clientTelemetryEntry(user)); err != nil {
 				errs <- err
 			}
-		}(int64(100 + i))
+		}(objectids.UserIDFromTestNumber(uint64(100 + i)))
 	}
 	wg.Wait()
 	close(errs)
@@ -160,7 +160,7 @@ func TestClientTelemetryRecentClearUsersRemovesOnlyThoseUsers(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer func() { _ = tx.Rollback(context.WithoutCancel(t.Context())) }()
-	if err := store.ClearUsers(ctx, tx, []objectids.UserID{objectids.UserIDFromTestNumber(1), objectids.UserIDFromTestNumber(3), objectids.UserID{}, -4}); err != nil {
+	if err := store.ClearUsers(ctx, tx, []objectids.UserID{objectids.UserIDFromTestNumber(1), objectids.UserIDFromTestNumber(3), {}, {}}); err != nil {
 		_ = tx.Rollback(ctx)
 		t.Fatalf("clear: %v", err)
 	}

@@ -196,18 +196,16 @@ func TestRuntimeArtifactRoutesAgainstPostgres(t *testing.T) {
 	project := pn(90411)
 	otherProject := pn(90412)
 	const (
-		actor        = int64(4711)
-		blockedActor = int64(4712)
-		adminActor   = int64(4713)
-		bucketName   = "agent-artifacts"
+		bucketName = "agent-artifacts"
 	)
+	blockedActor, adminActor := objectids.UserIDFromTestNumber(4712), objectids.UserIDFromTestNumber(4713)
 
 	// The project-admin bypass reads the auth tables, which this service does
 	// not own and the migration corpus therefore does not create.
 	seedAuthCoreTables(t, pool)
 	dbtest.On(pool).CreateProject(t, project, "artifact project")
 	dbtest.On(pool).CreateProject(t, otherProject, "other artifact project")
-	ensurePinUser(t, pool, int(adminActor))
+	ensurePinUser(t, pool, adminActor)
 	seedProjectAdmin(t, pool, project, adminActor)
 
 	buckets, err := NewArtifactBucketsRepository(pool)
@@ -233,7 +231,7 @@ func TestRuntimeArtifactRoutesAgainstPostgres(t *testing.T) {
 	}
 	// The access list: one member explicitly blocked on this bucket ([] means
 	// "no access", which is NOT the same as having no row at all).
-	for _, blocked := range []int64{blockedActor, adminActor} {
+	for _, blocked := range []objectids.UserID{blockedActor, adminActor} {
 		if _, err := pool.Exec(ctx, `
 INSERT INTO elitea_storage.bucket_permissions (project_id, user_id, bucket, permissions)
 VALUES ($1, $2, $3, '{}'::text[])`, project, blocked, bucketName); err != nil {

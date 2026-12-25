@@ -56,7 +56,7 @@ func TestRecoverableKeySeparatesOwnershipAndKeepsInputConflictIdentity(t *testin
 		case "project":
 			changed.ProjectID = objectids.ProjectIDFromTestNumber(900)
 		case "actor":
-			changed.ActorUserID++
+			changed.ActorUserID = objectids.UserIDFromTestNumber(987651)
 		case "toolkit":
 			changed.ToolkitID = objectids.ToolkitIDFromTestNumber(900)
 		case "key":

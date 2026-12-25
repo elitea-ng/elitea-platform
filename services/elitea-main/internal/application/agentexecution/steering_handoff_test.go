@@ -59,11 +59,11 @@ func TestSteeringHandOffRoutineStartsDropsAndRetries(t *testing.T) {
 		"transient": errors.New("dispatch unavailable"),
 		"invalid":   ErrInvalidCurrentAgentStart,
 	}}
-	mayStart := func(_ context.Context, projectID objectids.ProjectID, userID int64) (bool, error) {
+	mayStart := func(_ context.Context, projectID objectids.ProjectID, userID objectids.UserID) (bool, error) {
 		if projectID == objectids.ProjectIDFromTestNumber(8) {
 			return false, errors.New("permission store unavailable")
 		}
-		return userID == 11, nil
+		return userID == objectids.UserIDFromTestNumber(11), nil
 	}
 	store.effects = []SteeringEffect{{ProjectID: objectids.ProjectIDFromTestNumber(7), ExecutionID: "newer", Cursor: 9}}
 	var woken []SteeringEffect

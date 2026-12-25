@@ -572,9 +572,9 @@ ON CONFLICT (section, key) DO UPDATE SET value = EXCLUDED.value`); err != nil {
 }
 
 // permissionFunc is a PermissionChecker over a function.
-type permissionFunc func(userID int64, permission string) bool
+type permissionFunc func(userID objectids.UserID, permission string) bool
 
-func (f permissionFunc) HasPermission(_ context.Context, userID int64, permission string) (bool, error) {
+func (f permissionFunc) HasPermission(_ context.Context, userID objectids.UserID, permission string) (bool, error) {
 	return f(userID, permission), nil
 }
 

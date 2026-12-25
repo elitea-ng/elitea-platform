@@ -25,7 +25,7 @@ import (
 // named tags on that version, as the version editor's tag control does.
 func tagTestApplication(t *testing.T, repo *ApplicationsRepo, pool *pgxpool.Pool, name string, tags ...string) applications.Application {
 	t.Helper()
-	app := createTestApplication(t, repo, name, 1, &applications.Version{
+	app := createTestApplication(t, repo, name, objectids.UserIDFromTestNumber(1), &applications.Version{
 		Name: "base", AuthorID: objectids.UserIDFromTestNumber(1), AgentType: "openai",
 	})
 	for _, tag := range tags {

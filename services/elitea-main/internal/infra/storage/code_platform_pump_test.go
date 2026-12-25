@@ -409,7 +409,7 @@ func TestCodePlatformPumpCompletedRefusesPostIOClaimLossAndSnapshotDrift(t *test
 				case "binding drift":
 					mutate = func() { f.intent.BindingSHA256 = strings.Repeat("e", 64) }
 				case "parent drift":
-					mutate = func() { f.intent.Original.ActorID++ }
+					mutate = func() { f.intent.Original.ActorID = objectids.UserIDFromTestNumber(987651) }
 				case "compiled drift":
 					mutate = func() { f.intent.CompiledExecute.DescriptorSHA256 = strings.Repeat("f", 64) }
 				case "broker drift":
@@ -497,7 +497,7 @@ func TestCodePlatformPumpCompletingRefusesPostIOClaimLossAndSnapshotDrift(t *tes
 				case "binding drift":
 					mutate = func() { f.intent.BindingSHA256 = strings.Repeat("e", 64) }
 				case "parent drift":
-					mutate = func() { f.intent.Original.ActorID++ }
+					mutate = func() { f.intent.Original.ActorID = objectids.UserIDFromTestNumber(987651) }
 				case "compiled drift":
 					mutate = func() { f.intent.CompiledExecute.DescriptorSHA256 = strings.Repeat("f", 64) }
 				case "broker drift":

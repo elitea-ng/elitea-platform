@@ -113,7 +113,7 @@ func TestAnMCPAuthorizationReferenceStartsTheConsentItNames(t *testing.T) {
 	router := consentRoutes(t, flow, refs)
 	body := fmt.Sprintf(`{"project_id":%q,"authorization_reference":%q}`, objectids.V4FromTestNumber[objectids.ProjectID](uint64(tTenant)).String(), denial.AuthorizationReference)
 
-	if rec := asCaller(router, tUser+1, http.MethodPost, "/credential_consent/mcp:start", body); rec.Code != http.StatusBadRequest || flow.starts != 0 {
+	if rec := asCaller(router, objectids.UserIDFromTestNumber(987651), http.MethodPost, "/credential_consent/mcp:start", body); rec.Code != http.StatusBadRequest || flow.starts != 0 {
 		t.Fatalf("another user's start: status %d, starts %d", rec.Code, flow.starts)
 	}
 	for name, refused := range map[string]string{

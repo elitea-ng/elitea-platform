@@ -16,7 +16,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-type definitionMaterializerFunc func(context.Context, objectids.ProjectID, int32, objectids.ApplicationID, objectids.ApplicationVersionID, json.RawMessage) (json.RawMessage, error)
+type definitionMaterializerFunc func(context.Context, objectids.ProjectID, objectids.UserID, objectids.ApplicationID, objectids.ApplicationVersionID, json.RawMessage) (json.RawMessage, error)
 
 func (function definitionMaterializerFunc) MaterializeCurrentApplicationVersion(ctx context.Context, projectID objectids.ProjectID, actorID objectids.UserID, applicationID objectids.ApplicationID, versionID objectids.ApplicationVersionID, frozen json.RawMessage) (json.RawMessage, error) {
 	return function(ctx, projectID, actorID, applicationID, versionID, frozen)
@@ -103,7 +103,7 @@ func TestRuntimeApplicationDefinitionProducerHashesBeforeCredentialRedemption(t 
 	require.NoError(t, err)
 	var previousDetails json.RawMessage
 	for _, secret := range []string{"synthetic-credential-one", "synthetic-credential-two"} {
-		materializer := definitionMaterializerFunc(func(_ context.Context, project objectids.ProjectID, actor int32, appID objectids.ApplicationID, verID objectids.ApplicationVersionID, received json.RawMessage) (json.RawMessage, error) {
+		materializer := definitionMaterializerFunc(func(_ context.Context, project objectids.ProjectID, actor objectids.UserID, appID objectids.ApplicationID, verID objectids.ApplicationVersionID, received json.RawMessage) (json.RawMessage, error) {
 			require.Equal(t, objectids.ProjectIDFromTestNumber(17), project)
 			require.EqualValues(t, 11, actor)
 			require.Equal(t, objectids.ApplicationIDFromTestNumber(31), appID)
@@ -134,7 +134,7 @@ func TestRuntimeApplicationDefinitionProducerNeverSelectsEditableDigestMetadata(
 	require.NoError(t, err)
 	expected, err := runtimeApplicationDefinitionSHA256(objectids.ProjectIDFromTestNumber(17), objectids.ApplicationIDFromTestNumber(31), objectids.ApplicationVersionIDFromTestNumber(41), frozen)
 	require.NoError(t, err)
-	service := definitionServiceForTest(t, frozen, definitionMaterializerFunc(func(_ context.Context, _ objectids.ProjectID, _ int32, _ objectids.ApplicationID, _ objectids.ApplicationVersionID, received json.RawMessage) (json.RawMessage, error) {
+	service := definitionServiceForTest(t, frozen, definitionMaterializerFunc(func(_ context.Context, _ objectids.ProjectID, _ objectids.UserID, _ objectids.ApplicationID, _ objectids.ApplicationVersionID, received json.RawMessage) (json.RawMessage, error) {
 		return received, nil
 	}))
 	result, err := service.Resolve(t.Context(), ContentClaim{}, objectids.ApplicationIDFromTestNumber(31), objectids.ApplicationVersionIDFromTestNumber(41))
@@ -147,7 +147,7 @@ func TestRuntimeApplicationDefinitionProducerRejectsBeforeRedemption(t *testing.
 	t.Parallel()
 	for _, frozen := range []json.RawMessage{nil, json.RawMessage(`null`), json.RawMessage(`{"broken":`), json.RawMessage(`[]`), json.RawMessage(`{"value":"` + strings.Repeat("a", maxRuntimeApplicationVersionResponseBytes) + `"}`)} {
 		calls := 0
-		service := definitionServiceForTest(t, frozen, definitionMaterializerFunc(func(context.Context, objectids.ProjectID, int32, objectids.ApplicationID, objectids.ApplicationVersionID, json.RawMessage) (json.RawMessage, error) {
+		service := definitionServiceForTest(t, frozen, definitionMaterializerFunc(func(context.Context, objectids.ProjectID, objectids.UserID, objectids.ApplicationID, objectids.ApplicationVersionID, json.RawMessage) (json.RawMessage, error) {
 			calls++
 			return json.RawMessage(`{"ok":true}`), nil
 		}))
@@ -163,7 +163,7 @@ func TestRuntimeApplicationDefinitionProducerRetainsMaterializerCancellation(t *
 	t.Parallel()
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
-	service := definitionServiceForTest(t, json.RawMessage(`{"tools":[]}`), definitionMaterializerFunc(func(context.Context, objectids.ProjectID, int32, objectids.ApplicationID, objectids.ApplicationVersionID, json.RawMessage) (json.RawMessage, error) {
+	service := definitionServiceForTest(t, json.RawMessage(`{"tools":[]}`), definitionMaterializerFunc(func(context.Context, objectids.ProjectID, objectids.UserID, objectids.ApplicationID, objectids.ApplicationVersionID, json.RawMessage) (json.RawMessage, error) {
 		cancel()
 		return nil, context.Canceled
 	}))

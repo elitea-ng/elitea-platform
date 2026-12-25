@@ -350,7 +350,7 @@ func TestEveryGateOfTheAdmissionFunctionRefusesAStepOfTheRunner(t *testing.T) {
 				t.Fatalf("audit rows = %+v", r.audit.events)
 			}
 			if len(r.sink.refusals) != 1 || r.sink.refusals[0].Kind != accesssignal.KindAgentAdminRefused ||
-				r.sink.refusals[0].Reason != tc.wantReason || r.sink.refusals[0].UserID != 7 {
+				r.sink.refusals[0].Reason != tc.wantReason || r.sink.refusals[0].UserGUID != objectids.UserIDFromTestNumber(7) {
 				t.Fatalf("signals = %+v", r.sink.refusals)
 			}
 		})
@@ -375,7 +375,7 @@ func TestAnAdmittedReadRunsAndLeavesOneAuditRowWithNoBody(t *testing.T) {
 		t.Fatalf("row = %+v detail = %+v", row, detail)
 	}
 	if row.HTTPRoute != readRoute || row.HTTPMethod != http.MethodGet || row.IsError || *row.StatusCode != http.StatusOK ||
-		row.MCPClient != "test.agent" || row.Via != audit.ViaMCP || row.UserID == nil || *row.UserID != 7 {
+		row.MCPClient != "test.agent" || row.Via != audit.ViaMCP || row.UserGUID == nil || *row.UserGUID != objectids.UserIDFromTestNumber(7) {
 		t.Fatalf("row = %+v", row)
 	}
 	if !slices.Equal(row.ActingRoles, []string{}) && row.ActingRoles != nil {
@@ -508,7 +508,7 @@ func TestTheReadLimitTripsAtTheConfiguredValue(t *testing.T) {
 		t.Fatalf("signals = %v", got)
 	}
 	for _, signal := range r.sink.refusals {
-		if signal.Reason != steprunner.ReasonRateLimited || signal.EntityID != "test.agent" || signal.UserID != 7 {
+		if signal.Reason != steprunner.ReasonRateLimited || signal.EntityID != "test.agent" || signal.UserGUID != objectids.UserIDFromTestNumber(7) {
 			t.Fatalf("signal = %+v", signal)
 		}
 	}

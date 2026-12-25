@@ -188,7 +188,7 @@ func TestCredentialGrantEntityAccessRequiresMembershipAndTheApplication(t *testi
 	db.SeedAgent(t, identityTenant(7), dbtest.AgentSeed{ID: objectids.ApplicationIDFromTestNumber(3)})
 	_, err := pool.Exec(t.Context(), `INSERT INTO public.auth_core__user (id, email) VALUES (41, 'member@example.test'), (42, 'other@example.test') ON CONFLICT DO NOTHING`)
 	require.NoError(t, err)
-	seedProjectAdmin(t, pool, identityTenant(7), 41)
+	seedProjectAdmin(t, pool, identityTenant(7), objectids.UserIDFromTestNumber(41))
 
 	access := NewCredentialGrantEntityAccess(pool)
 	for _, tc := range []struct {

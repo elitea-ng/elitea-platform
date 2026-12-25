@@ -424,7 +424,7 @@ func TestDeletingAUserClearsThemAsRuleOverrideAuthor(t *testing.T) {
 	ctx := context.Background()
 	victim := createUser(t, pool, "rule-author-victim@example.com")
 	other := createUser(t, pool, "rule-author-other@example.com")
-	for rule, author := range map[string]int64{"derived.erasure_fixture_a": victim, "derived.erasure_fixture_b": other} {
+	for rule, author := range map[string]objectids.UserID{"derived.erasure_fixture_a": victim, "derived.erasure_fixture_b": other} {
 		if _, err := pool.Exec(ctx, `
 INSERT INTO elitea_runtime.security_signal_rules (rule_id, enabled, updated_by) VALUES ($1, false, $2)`, rule, author); err != nil {
 			t.Fatal(err)
@@ -441,14 +441,14 @@ INSERT INTO elitea_runtime.security_signal_rules (rule_id, enabled, updated_by) 
 	if got.RuleAuthorsCleared != 1 {
 		t.Fatalf("erasure %+v, want one rule author cleared", got)
 	}
-	authors := map[string]*int64{}
+	authors := map[string]*objectids.UserID{}
 	rows, err := pool.Query(ctx, `SELECT rule_id, updated_by FROM elitea_runtime.security_signal_rules`)
 	if err != nil {
 		t.Fatal(err)
 	}
 	for rows.Next() {
 		var id string
-		var by *int64
+		var by *objectids.UserID
 		if err := rows.Scan(&id, &by); err != nil {
 			t.Fatal(err)
 		}

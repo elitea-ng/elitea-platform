@@ -171,8 +171,8 @@ RETURNING id`, projectID).Scan(&roleID); err != nil {
 	// Two real accounts and one platform system user. `@everyone` that
 	// notified the system user would write a row nobody can see or clear.
 	var humanA objectids.UserID
-var humanB objectids.UserID
-var system objectids.UserID
+	var humanB objectids.UserID
+	var system objectids.UserID
 	for _, seed := range []struct {
 		email string
 		into  *objectids.UserID
@@ -244,8 +244,8 @@ RETURNING id`, projectID).Scan(&roleID); err != nil {
 		}
 		return roleID
 	}
-	userOf := func(email string) int64 {
-		var userID int64
+	userOf := func(email string) objectids.UserID {
+		var userID objectids.UserID
 		if err := pool.QueryRow(ctx, `
 INSERT INTO public.auth_core__user (email, name)
 VALUES ($1, $1)
@@ -260,7 +260,7 @@ RETURNING id`, email).Scan(&userID); err != nil {
 	outsider := userOf("mention-outsider@example.test")
 	for _, seed := range []struct {
 		projectID objectids.ProjectID
-		userID    int64
+		userID    objectids.UserID
 	}{
 		{homeProject, insider},
 		{otherProject, outsider},
@@ -335,7 +335,7 @@ RETURNING id`).Scan(&sender); err != nil {
 		t.Fatalf("meta keys = %s, want exactly conversation_id,message_id,project_id,sender,sender_user_id (%s)", got, metaText)
 	}
 	senderMeta, _ := meta["sender"].(map[string]any)
-	if len(senderMeta) != 2 || senderMeta["name"] != "Alice Sender" || senderMeta["id"] != float64(sender) {
+	if len(senderMeta) != 2 || senderMeta["name"] != "Alice Sender" || senderMeta["id"] != sender.String() {
 		t.Fatalf("meta.sender = %v, want {id: %s, name: Alice Sender}", meta["sender"], sender)
 	}
 	if meta["conversation_id"] != "33333333-3333-3333-3333-333333333333" || meta["message_id"] != "44444444-4444-4444-4444-444444444444" {

@@ -25,10 +25,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal/rules"
 )
 
-const (
-	
-	authorPID int64 = 7
-)
+const authorPID int64 = 7
 
 var uploader = objectids.UserIDFromTestNumber(736251421)
 
@@ -37,7 +34,7 @@ var authorProject = objectids.ProjectIDFromTestNumber(uint64(authorPID))
 // authorTenant seeds project 7's tenant schema with one participant per
 // person and returns a function that adds a message group (an upload) sent
 // by a person and answers its uuid.
-func authorTenant(t *testing.T, pool *pgxpool.Pool, people ...objectids.UserID) func(userID int64) string {
+func authorTenant(t *testing.T, pool *pgxpool.Pool, people ...objectids.UserID) func(userID objectids.UserID) string {
 	t.Helper()
 	ctx := context.Background()
 	db := dbtest.On(pool)
@@ -47,7 +44,7 @@ func authorTenant(t *testing.T, pool *pgxpool.Pool, people ...objectids.UserID) 
 	for _, p := range people {
 		var id int64
 		if err := pool.QueryRow(ctx, fmt.Sprintf(`INSERT INTO %s.chat_participants (entity_name, entity_meta) VALUES ('user', $1::jsonb) RETURNING id`, schema),
-			fmt.Sprintf(`{"id": %s}`, p)).Scan(&id); err != nil {
+			fmt.Sprintf(`{"id": %q}`, p)).Scan(&id); err != nil {
 			t.Fatalf("seed participant: %v", err)
 		}
 		participants[p] = id

@@ -86,7 +86,8 @@ func TestADryRunFindsTheLiveFiresAndWritesNothing(t *testing.T) {
 	c := newClock(nine)
 	f := uncoalescedFixture(t, c)
 	ctx := context.Background()
-	for user := objectids.UserIDFromTestNumber(11); user <= 14; user++ {
+	for number := uint64(11); number <= 14; number++ {
+		user := objectids.UserIDFromTestNumber(number)
 		for _, run := range []string{"a", "b", "c"} {
 			ingest(t, f.pool, f.replica, runOf(user, run))
 		}

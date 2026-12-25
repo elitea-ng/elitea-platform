@@ -129,7 +129,7 @@ func TestCurrentToolkitScheduleCandidatesAreDeterministicAndPreserveInvalidRows(
 		t.Fatalf("candidate order drifted:\n%s\n%s", firstJSON, secondJSON)
 	}
 	if len(first) != 3 ||
-		first[0].IndexMetaID != "docs" || first[0].ScheduleUserID != -1 ||
+		first[0].IndexMetaID != "docs" || !first[0].ScheduleUserID.IsZero() ||
 		first[1].IndexMetaID != "docs" || !first[1].ScheduleUserID.IsZero() ||
 		first[2].IndexMetaID != "wiki" || first[2].ScheduleUserID != objectids.UserIDFromTestNumber(12) {
 		t.Fatalf("unexpected candidates: %+v", first)
@@ -221,7 +221,7 @@ func TestStoredScheduleWithATextCreatorIsRunnable(t *testing.T) {
 	if err != nil || len(candidates) != 1 {
 		t.Fatalf("candidates=%+v err=%v", candidates, err)
 	}
-	if candidates[0].Schedule.CreatedBy != objectids.UserIDFromTestNumber(35) || candidates[0].ScheduleUserID != -1 {
+	if candidates[0].Schedule.CreatedBy != objectids.UserIDFromTestNumber(35) || !candidates[0].ScheduleUserID.IsZero() {
 		t.Fatalf("candidate=%+v", candidates[0])
 	}
 	// 13:32 in Kyiv is 11:32 UTC in winter.

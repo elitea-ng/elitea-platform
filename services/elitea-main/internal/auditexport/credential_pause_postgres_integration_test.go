@@ -22,6 +22,7 @@ import (
 
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auditexport/exporttest"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth/userref"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal/signaltest"
 )
@@ -568,7 +569,7 @@ func TestARedriveDeliversTheDeadLettersOnceAndOnlyTheRange(t *testing.T) {
 		t.Fatalf("a re-drive of the range = %+v, %v; want 1 marked", got, err)
 	}
 	if len(recorder.events) != 1 || !strings.Contains(recorder.events[0].Action, "1 dead letters of export sink siem") ||
-		!strings.Contains(recorder.events[0].Action, "from 2026-11-30T23:00:00Z to 2026-12-01T01:00:00Z") || recorder.events[0].UserID == nil {
+		!strings.Contains(recorder.events[0].Action, "from 2026-11-30T23:00:00Z to 2026-12-01T01:00:00Z") || recorder.events[0].UserGUID == nil {
 		t.Fatalf("admin audit rows = %+v; want who, sink, range and how many", recorder.events)
 	}
 	if len(appender.events) != 1 || appender.events[0].Action != ActionSinkRedriveRequested || appender.events[0].ResourceID != sinkID {
@@ -644,7 +645,7 @@ func TestARedriveToAPseudonymousSinkCarriesNoUserIdentity(t *testing.T) {
 	raw := pauseWebhook(t, "pseudo", intake.URL(), key, nil)
 	modes := fixedModes{"pseudo": {Mode: IdentityPseudonymous, KeyID: "k1"}}
 	pkeys := fixedPseudonymKeys{"pseudo": sinkKey("k1", "p")}
-	sink := h.wrap(NewIdentitySink(raw, "pseudo", modes, pkeys, fixedSubjects{7: plantedSurrogate}), DefaultSinkMaxBackoff)
+	sink := h.wrap(NewIdentitySink(raw, "pseudo", modes, pkeys, fixedSubjects{objectids.UserIDFromTestNumber(7): plantedSurrogate}), DefaultSinkMaxBackoff)
 	relay := h.relay(t, sink)
 	pass(relay)
 
@@ -652,10 +653,10 @@ func TestARedriveToAPseudonymousSinkCarriesNoUserIdentity(t *testing.T) {
 	// e-mail address. Its row id is one the relay never reads, so only the
 	// re-drive sends it.
 	const row = int64(900000001)
-	uid := int64(7)
-	identified := FromAuditRow(AuditRow{ID: row, Timestamp: time.Now(), UserID: &uid, EventType: "api", Action: "GET /x"})
+	uid := objectids.UserIDFromTestNumber(7)
+	identified := FromAuditRow(AuditRow{ID: row, Timestamp: time.Now(), UserGUID: &uid, EventType: "api", Action: "GET /x"})
 	identified.Actor.Email = "person@example.com" // the relay's prepare pass sets the current e-mail
-	if identified.Actor.ID != "7" || identified.Actor.Email == "" {
+	if identified.Actor.ID != uid.String() || identified.Actor.Email == "" {
 		t.Fatalf("the stored envelope is not identified: %+v", identified.Actor)
 	}
 	if err := h.dead.RecordDeadLetters(ctx, "pseudo", []Event{identified}, "permanent rejection: receiver answered 400", 5); err != nil {
@@ -675,7 +676,7 @@ func TestARedriveToAPseudonymousSinkCarriesNoUserIdentity(t *testing.T) {
 	}
 	for _, body := range intake.AllBodies() {
 		text := string(body)
-		if strings.Contains(text, "person@example.com") || strings.Contains(text, `"id":"7"`) || strings.Contains(text, `"user:7"`) {
+		if strings.Contains(text, "person@example.com") || strings.Contains(text, `"id":"`+uid.String()+`"`) || strings.Contains(text, `"`+userref.Ref(uid)+`"`) {
 			t.Fatalf("a re-drive to a pseudonymous sink carried the user's identity: %s", text)
 		}
 	}

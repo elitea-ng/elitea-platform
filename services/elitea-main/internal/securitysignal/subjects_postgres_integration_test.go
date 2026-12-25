@@ -76,7 +76,7 @@ func TestSurrogateForIsStableUnderConcurrencyAndDistinctPerUser(t *testing.T) {
 		`SELECT count(*) FROM elitea_runtime.security_signal_subjects WHERE user_id IN (1001, 1002)`).Scan(&rows); err != nil || rows != 2 {
 		t.Fatalf("mapping rows: %d %v", rows, err)
 	}
-	for _, id := range []objectids.UserID{objectids.UserID{}, -1} {
+	for _, id := range []objectids.UserID{{}, {}} {
 		if err := pgx.BeginFunc(context.Background(), pool, func(tx pgx.Tx) error {
 			_, err := SurrogateFor(context.Background(), tx, id)
 			return err
@@ -172,7 +172,10 @@ func TestAnErasurePendingSubjectServesTheHoldOnly(t *testing.T) {
 	if _, err := UserFor(ctx, pool, s); !errors.Is(err, ErrSubjectNotFound) {
 		t.Fatalf("UserFor of an erasure-pending subject: %v", err)
 	}
-	if err := pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error { _, err := SurrogateFor(ctx, tx, objectids.UserIDFromTestNumber(3001)); return err }); !errors.Is(err, ErrSubjectErasurePending) {
+	if err := pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
+		_, err := SurrogateFor(ctx, tx, objectids.UserIDFromTestNumber(3001))
+		return err
+	}); !errors.Is(err, ErrSubjectErasurePending) {
 		t.Fatalf("SurrogateFor of an erasure-pending subject: %v", err)
 	}
 	appender := NewAppender(nil)

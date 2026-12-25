@@ -133,8 +133,8 @@ func TestEntityFoldersRepoPostgres_MoveValidatesKindAndDeleteReturnsItemsToRoot(
 	ctx := testContext(t)
 	seedUser(t, pool, 1, "first@example.com")
 
-	agent := createTestApplication(t, apps, "Helper", 1, &applications.Version{Name: "base", AgentType: "openai"})
-	pipe := createTestApplication(t, apps, "Flow", 1, &applications.Version{Name: "base", AgentType: "pipeline"})
+	agent := createTestApplication(t, apps, "Helper", objectids.UserIDFromTestNumber(1), &applications.Version{Name: "base", AgentType: "openai"})
+	pipe := createTestApplication(t, apps, "Flow", objectids.UserIDFromTestNumber(1), &applications.Version{Name: "base", AgentType: "pipeline"})
 	exec := func(q string) {
 		t.Helper()
 		if _, err := pool.Exec(ctx, q); err != nil {
@@ -257,10 +257,10 @@ func TestApplicationsRepoPostgres_ListFiltersByProjectFolder(t *testing.T) {
 	ctx := testContext(t)
 	seedUser(t, pool, 1, "first@example.com")
 
-	a := createTestApplication(t, apps, "Alpha", 1, &applications.Version{Name: "base", AgentType: "openai"})
-	b := createTestApplication(t, apps, "Beta", 1, &applications.Version{Name: "base", AgentType: "openai"})
-	createTestApplication(t, apps, "Gamma", 1, &applications.Version{Name: "base", AgentType: "openai"})
-	p := createTestApplication(t, apps, "Flow", 1, &applications.Version{Name: "base", AgentType: "pipeline"})
+	a := createTestApplication(t, apps, "Alpha", objectids.UserIDFromTestNumber(1), &applications.Version{Name: "base", AgentType: "openai"})
+	b := createTestApplication(t, apps, "Beta", objectids.UserIDFromTestNumber(1), &applications.Version{Name: "base", AgentType: "openai"})
+	createTestApplication(t, apps, "Gamma", objectids.UserIDFromTestNumber(1), &applications.Version{Name: "base", AgentType: "openai"})
+	p := createTestApplication(t, apps, "Flow", objectids.UserIDFromTestNumber(1), &applications.Version{Name: "base", AgentType: "pipeline"})
 	agents, err := repo.Create(ctx, entityTestProject, entityfolders.KindAgent, "Mine", nil)
 	if err != nil {
 		t.Fatal(err)
@@ -317,9 +317,9 @@ func TestEntityFoldersRepoPostgres_ItemIDsDropDeletedAndRekindedEntities(t *test
 	apps, repo, pool := newEntityFoldersFixture(t)
 	ctx := testContext(t)
 	seedUser(t, pool, 1, "first@example.com")
-	gone := createTestApplication(t, apps, "Goner", 1, &applications.Version{Name: "base", AgentType: "openai"})
-	stays := createTestApplication(t, apps, "Stays", 1, &applications.Version{Name: "base", AgentType: "openai"})
-	becomes := createTestApplication(t, apps, "Becomes", 1, &applications.Version{Name: "base", AgentType: "openai"})
+	gone := createTestApplication(t, apps, "Goner", objectids.UserIDFromTestNumber(1), &applications.Version{Name: "base", AgentType: "openai"})
+	stays := createTestApplication(t, apps, "Stays", objectids.UserIDFromTestNumber(1), &applications.Version{Name: "base", AgentType: "openai"})
+	becomes := createTestApplication(t, apps, "Becomes", objectids.UserIDFromTestNumber(1), &applications.Version{Name: "base", AgentType: "openai"})
 	folder, err := repo.Create(ctx, entityTestProject, entityfolders.KindAgent, "Mine", nil)
 	if err != nil {
 		t.Fatal(err)
@@ -367,8 +367,8 @@ func TestApplicationKindClassificationAgreesBetweenListsAndFolders(t *testing.T)
 	apps, repo, pool := newEntityFoldersFixture(t)
 	ctx := testContext(t)
 	seedUser(t, pool, 1, "first@example.com")
-	a := createTestApplication(t, apps, "Plain", 1, &applications.Version{Name: "base", AgentType: "openai"})
-	p := createTestApplication(t, apps, "Flow", 1, &applications.Version{Name: "base", AgentType: "pipeline"})
+	a := createTestApplication(t, apps, "Plain", objectids.UserIDFromTestNumber(1), &applications.Version{Name: "base", AgentType: "openai"})
+	p := createTestApplication(t, apps, "Flow", objectids.UserIDFromTestNumber(1), &applications.Version{Name: "base", AgentType: "pipeline"})
 	n := entityOID
 	fa, _ := repo.Create(ctx, entityTestProject, entityfolders.KindAgent, "A", nil)
 	fp, _ := repo.Create(ctx, entityTestProject, entityfolders.KindPipeline, "P", nil)
@@ -528,8 +528,8 @@ func TestEntityFoldersRepoPostgres_ApplicationsListNarrowsToTheCallersPins(t *te
 	apps, repo, pool := newEntityFoldersFixture(t)
 	ctx := testContext(t)
 	seedUser(t, pool, 1, "first@example.com")
-	a := createTestApplication(t, apps, "Alpha", 1, &applications.Version{Name: "base", AgentType: "openai"})
-	createTestApplication(t, apps, "Beta", 1, &applications.Version{Name: "base", AgentType: "openai"})
+	a := createTestApplication(t, apps, "Alpha", objectids.UserIDFromTestNumber(1), &applications.Version{Name: "base", AgentType: "openai"})
+	createTestApplication(t, apps, "Beta", objectids.UserIDFromTestNumber(1), &applications.Version{Name: "base", AgentType: "openai"})
 	id := entityOID(a.ID)
 	if err := repo.SetPin(ctx, entityTestProject, entityfolders.KindAgent, id, true); err != nil {
 		t.Fatal(err)
@@ -549,9 +549,9 @@ func TestEntityFoldersRepoPostgres_ApplicationsListPutsTheCallersPinsFirst(t *te
 	apps, repo, pool := newEntityFoldersFixture(t)
 	ctx := testContext(t)
 	seedUser(t, pool, 1, "first@example.com")
-	createTestApplication(t, apps, "Alpha", 1, &applications.Version{Name: "base", AgentType: "openai"})
-	createTestApplication(t, apps, "Beta", 1, &applications.Version{Name: "base", AgentType: "openai"})
-	gamma := createTestApplication(t, apps, "Gamma", 1, &applications.Version{Name: "base", AgentType: "openai"})
+	createTestApplication(t, apps, "Alpha", objectids.UserIDFromTestNumber(1), &applications.Version{Name: "base", AgentType: "openai"})
+	createTestApplication(t, apps, "Beta", objectids.UserIDFromTestNumber(1), &applications.Version{Name: "base", AgentType: "openai"})
+	gamma := createTestApplication(t, apps, "Gamma", objectids.UserIDFromTestNumber(1), &applications.Version{Name: "base", AgentType: "openai"})
 	id := entityOID(gamma.ID)
 	if err := repo.SetPin(ctx, entityTestProject, entityfolders.KindAgent, id, true); err != nil {
 		t.Fatal(err)

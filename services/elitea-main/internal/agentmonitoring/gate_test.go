@@ -83,7 +83,7 @@ func TestGateFailsClosedWhenASourceCannotBeRead(t *testing.T) {
 		if !errors.Is(err, ErrUnavailable) || consent.Allows() == nil {
 			t.Errorf("%s: err = %v, allowed = %v", name, err, consent.Allows() == nil)
 		}
-		src := turnsFixture(objectids.UserIDFromTestNumber(5), func(i int) rawTurn { return rawTurn{question: "q", answer: "a"} })
+		src := turnsFixture(5, func(i int) rawTurn { return rawTurn{question: "q", answer: "a"} })
 		reader := newTestReader(src, nil)
 		if _, err := reader.Read(t.Context(), consent, request(DefaultCaps())); err == nil || reader.TextRows() != 0 || src.calls != 0 {
 			t.Errorf("%s: a read ran: err = %v calls = %d", name, err, src.calls)
@@ -106,7 +106,7 @@ func TestGateFailsClosedWhenASourceCannotBeRead(t *testing.T) {
 func TestWithdrawingTheConsentStopsTheNextRead(t *testing.T) {
 	consents := &stubConsents{found: true, record: ConsentRecord{ID: 3, State: "granted", DecidedAt: testNow.Add(-time.Hour)}}
 	gate, _ := NewGate(onSettings(), consents)
-	src := turnsFixture(objectids.UserIDFromTestNumber(5), func(i int) rawTurn { return rawTurn{question: "q", answer: "a"} })
+	src := turnsFixture(5, func(i int) rawTurn { return rawTurn{question: "q", answer: "a"} })
 	reader := newTestReader(src, nil)
 	read := func() error {
 		consent, _, err := gate.Open(t.Context(), objectids.ProjectIDFromTestNumber(1))

@@ -75,12 +75,12 @@ VALUES ($1::uuid, 'bare ' || $1::text, 1, TRUE, FALSE) ON CONFLICT (id) DO NOTHI
 }
 
 // seedProjectAdmin makes userID an `admin` of projectID.
-func seedProjectAdmin(t *testing.T, pool *pgxpool.Pool, projectID objectids.ProjectID, userID int64) {
+func seedProjectAdmin(t *testing.T, pool *pgxpool.Pool, projectID objectids.ProjectID, userID objectids.UserID) {
 	t.Helper()
 	var roleID int64
 	// The member is a user of the platform: the assignment points at one.
 	if _, err := pool.Exec(t.Context(), `
-INSERT INTO public.auth_core__user (id, email, name) VALUES ($1, 'bucket-admin-' || $1::int || '@example.test', 'Admin')
+INSERT INTO public.auth_core__user (id, email, name) VALUES ($1, 'bucket-admin-' || $1::uuid || '@example.test', 'Admin')
 ON CONFLICT (id) DO NOTHING`, userID); err != nil {
 		t.Fatalf("seed the member: %v", err)
 	}
@@ -165,8 +165,10 @@ func TestArtifactBucketPermissions_ReplaceDeletesTheEntriesItOmits(t *testing.T)
 func TestArtifactBucketPermissions_ReplaceIsScopedToOneMemberInOneProject(t *testing.T) {
 	repo, _ := newBucketPermissionsRepo(t)
 	seed := map[string][]string{"reports": {"read"}}
-	for _, member := range []struct{ projectID int64
-userID objectids.UserID }{{1, objectids.UserIDFromTestNumber(7)}, {1, objectids.UserIDFromTestNumber(8)}, {2, objectids.UserIDFromTestNumber(7)}} {
+	for _, member := range []struct {
+		projectID int64
+		userID    objectids.UserID
+	}{{1, objectids.UserIDFromTestNumber(7)}, {1, objectids.UserIDFromTestNumber(8)}, {2, objectids.UserIDFromTestNumber(7)}} {
 		if err := repo.ReplaceUserBucketPermissions(t.Context(), objectids.ProjectIDFromTestNumber(uint64(member.projectID)), member.userID, seed); err != nil {
 			t.Fatalf("seed ReplaceUserBucketPermissions: %v", err)
 		}
@@ -175,8 +177,10 @@ userID objectids.UserID }{{1, objectids.UserIDFromTestNumber(7)}, {1, objectids.
 		t.Fatalf("ReplaceUserBucketPermissions: %v", err)
 	}
 
-	for _, member := range []struct{ projectID int64
-userID objectids.UserID }{{1, objectids.UserIDFromTestNumber(8)}, {2, objectids.UserIDFromTestNumber(7)}} {
+	for _, member := range []struct {
+		projectID int64
+		userID    objectids.UserID
+	}{{1, objectids.UserIDFromTestNumber(8)}, {2, objectids.UserIDFromTestNumber(7)}} {
 		_, found, err := repo.GetBucketPermission(t.Context(), objectids.ProjectIDFromTestNumber(uint64(member.projectID)), member.userID, "reports")
 		if err != nil {
 			t.Fatalf("GetBucketPermission: %v", err)
@@ -273,7 +277,7 @@ func TestArtifactBucketPermissions_IsProjectAdminReadsTheProjectRole(t *testing.
 		t.Fatal("a member with no role reported as a project admin")
 	}
 
-	seedProjectAdmin(t, pool, objectids.ProjectIDFromTestNumber(1), 7)
+	seedProjectAdmin(t, pool, objectids.ProjectIDFromTestNumber(1), objectids.UserIDFromTestNumber(7))
 	if isAdmin, err = repo.IsProjectAdmin(t.Context(), objectids.ProjectIDFromTestNumber(1), objectids.UserIDFromTestNumber(7)); err != nil {
 		t.Fatalf("IsProjectAdmin: %v", err)
 	} else if !isAdmin {

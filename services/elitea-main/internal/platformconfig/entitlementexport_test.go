@@ -31,7 +31,7 @@ func TestEntitlementExportSettingsFromValues(t *testing.T) {
 	if DefaultEntitlementExportSettings().AllowsSCIMClient(objectids.ScimClientIDFromTestNumber(1)) {
 		t.Fatal("the default lists a client")
 	}
-	if !(EntitlementExportSettings{SCIMClientIDs: []int64{2, 5}}).AllowsSCIMClient(objectids.ScimClientIDFromTestNumber(5)) {
+	if !(EntitlementExportSettings{SCIMClientIDs: []objectids.ScimClientID{objectids.ScimClientIDFromTestNumber(2), objectids.ScimClientIDFromTestNumber(5)}}).AllowsSCIMClient(objectids.ScimClientIDFromTestNumber(5)) {
 		t.Fatal("a listed client is refused")
 	}
 }

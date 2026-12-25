@@ -204,8 +204,8 @@ SELECT count(*) FROM centry.audit_events WHERE event_type = 'api' AND http_route
 	sink := &teeSink{next: securitysignal.AccessRefusalSignals{Buffer: buffer}}
 	served := accesssignal.Middleware(sink, nil)(router)
 
-	serve := func(caller int64, path string) (*httptest.ResponseRecorder, []string) {
-		request := httptest.NewRequest(http.MethodGet, path, nil).WithContext(chatActor(strconv.FormatInt(caller, 10)))
+	serve := func(caller objectids.UserID, path string) (*httptest.ResponseRecorder, []string) {
+		request := httptest.NewRequest(http.MethodGet, path, nil).WithContext(chatActor(caller.String()))
 		response := httptest.NewRecorder()
 		recorder.take()
 		served.ServeHTTP(response, request)
@@ -216,7 +216,7 @@ SELECT count(*) FROM centry.audit_events WHERE event_type = 'api' AND http_route
 	}
 	for _, probe := range []struct {
 		name           string
-		caller         int64
+		caller         objectids.UserID
 		foreign, route string
 		entity         string
 		unknown        string
@@ -249,7 +249,7 @@ SELECT count(*) FROM centry.audit_events WHERE event_type = 'api' AND http_route
 				}
 			}
 			candidates := sink.taken()[before:]
-			if len(candidates) != 1 || candidates[0].Kind != accesssignal.KindCrossTenant || candidates[0].UserID != probe.caller ||
+			if len(candidates) != 1 || candidates[0].Kind != accesssignal.KindCrossTenant || candidates[0].UserGUID != probe.caller ||
 				candidates[0].EntityKind != accesssignal.EntityConversation || candidates[0].EntityID != probe.entity ||
 				candidates[0].Route != probe.route {
 				t.Fatalf("candidates = %+v, want one for %s on %s", candidates, probe.entity, probe.route)
