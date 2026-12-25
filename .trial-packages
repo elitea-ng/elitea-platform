@@ -1,0 +1,13 @@
+./internal/api/v2/pipelinetriggers
+./internal/infra/db/repos
+./internal/api/v2/admin
+./internal/platformconfig
+./internal/infra/db/migrate
+./migrations
+./internal/application/agentexecution
+./internal/application/unattended
+./internal/domain/webhookgrant
+./internal/runtimecomposition
+./internal/api
+./internal/api/clientcontract
+./internal/application/notifications
