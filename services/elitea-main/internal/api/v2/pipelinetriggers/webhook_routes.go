@@ -408,7 +408,7 @@ func (h *Handler) PatchWebhook(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusRequestEntityTooLarge, "the request body is too large")
 		return
 	}
-	changes, ok := h.parseWebhookChanges(w, hook, raw)
+	changes, ok := h.parseWebhookChanges(w, r, hook, raw, h.maySetWebhookLimitsUp(r, route))
 	if !ok {
 		return
 	}
@@ -422,7 +422,9 @@ func (h *Handler) PatchWebhook(w http.ResponseWriter, r *http.Request) {
 }
 
 // parseWebhookChanges reads a change. It answers the refusal itself.
-func (h *Handler) parseWebhookChanges(w http.ResponseWriter, hook webhookRow, raw []byte) (webhookChanges, bool) {
+func (h *Handler) parseWebhookChanges(
+	w http.ResponseWriter, r *http.Request, hook webhookRow, raw []byte, maySetUp bool,
+) (webhookChanges, bool) {
 	var body patchWebhookBody
 	if len(raw) == 0 || json.Unmarshal(raw, &body) != nil {
 		writeError(w, http.StatusBadRequest, "the body must be a JSON object")
@@ -470,6 +472,9 @@ func (h *Handler) parseWebhookChanges(w http.ResponseWriter, hook webhookRow, ra
 	}
 	if changes.OnApprovalRequired, err = parseOnApprovalRequired(raw); err != nil {
 		writeError(w, http.StatusBadRequest, onApprovalRequiredMessage)
+		return webhookChanges{}, false
+	}
+	if !h.parseWebhookLimits(w, r, raw, &changes, maySetUp) {
 		return webhookChanges{}, false
 	}
 	return changes, true

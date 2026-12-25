@@ -105,6 +105,9 @@ type webhookRow struct {
 	PreviousSecretName *string
 	PreviousSecretHash []byte
 	PreviousValidUntil *time.Time
+	// The limits this webhook sets for itself (ADR-0069 decision 11); nil
+	// takes the platform default.
+	Limits platformconfig.WebhookOverrides
 }
 
 const webhookColumns = `id::text, name, description, application_id, version_id, target_kind,
@@ -112,7 +115,8 @@ const webhookColumns = `id::text, name, description, application_id, version_id,
 	auth_mode, provider, signature_header, secret_name, secret_hash,
 	event_filter, allow_variable_overrides, mandate_id, on_approval_required,
 	created_by, created_at, rotated_at, revoked_at, last_used_at, last_execution_id,
-	suspended_reason, previous_secret_name, previous_secret_hash, previous_valid_until`
+	suspended_reason, previous_secret_name, previous_secret_hash, previous_valid_until,
+	max_in_flight, max_per_window, max_waiting_approval`
 
 func scanWebhook(row pgx.Row) (webhookRow, error) {
 	var hook webhookRow
@@ -124,6 +128,7 @@ func scanWebhook(row pgx.Row) (webhookRow, error) {
 		&hook.EventFilter, &hook.AllowVariableOverrides, &hook.MandateID, &hook.OnApprovalRequired,
 		&hook.CreatedBy, &hook.CreatedAt, &hook.RotatedAt, &hook.RevokedAt, &hook.LastUsedAt, &hook.LastExecutionID,
 		&hook.SuspendedReason, &hook.PreviousSecretName, &hook.PreviousSecretHash, &hook.PreviousValidUntil,
+		&hook.Limits.InFlight, &hook.Limits.PerWindow, &hook.Limits.WaitingApproval,
 	); err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return webhookRow{}, ErrNotFound
@@ -166,6 +171,7 @@ func (hook webhookRow) asTrigger() triggerRow {
 		State:                  hook.State,
 		PreviousTokenHash:      hook.PreviousSecretHash,
 		PreviousValidUntil:     hook.PreviousValidUntil,
+		Limits:                 hook.Limits,
 	}
 	if hook.PreviousSecretName != nil {
 		trigger.PreviousSecretName = *hook.PreviousSecretName
@@ -425,7 +431,11 @@ type webhookDelivery struct {
 	SenderDeliveryID string
 	BodyBytes        int
 	ExecutionID      string
-	Signed           bool
+	// VersionID and ReleaseID are the version and the release the run
+	// executed; zero for a delivery that started no run.
+	VersionID objectids.ApplicationVersionID
+	ReleaseID objectids.ReleaseID
+	Signed    bool
 }
 
 // recordWebhookDelivery writes one row of the list and trims it to the last
@@ -441,10 +451,12 @@ func (h *Handler) recordWebhookDelivery(ctx context.Context, schema string, id u
 	err := pgx.BeginFunc(ctx, h.pool, func(tx pgx.Tx) error {
 		if _, err := tx.Exec(ctx, fmt.Sprintf(`
 INSERT INTO %s.inbound_webhook_deliveries
-	(webhook_id, outcome, http_status, event, sender_delivery_id, body_bytes, execution_id, signature_result)
-VALUES ($1::uuid, $2, $3, NULLIF($4, ''), NULLIF($5, ''), $6, NULLIF($7, ''), $8)`, schema),
+	(webhook_id, outcome, http_status, event, sender_delivery_id, body_bytes, execution_id, signature_result,
+	 version_id, release_id)
+VALUES ($1::uuid, $2, $3, NULLIF($4, ''), NULLIF($5, ''), $6, NULLIF($7, ''), $8, $9, $10)`, schema),
 			id.String(), d.Outcome, d.HTTPStatus, truncateText(d.Event, 128), truncateText(d.SenderDeliveryID, 128),
-			d.BodyBytes, truncateText(d.ExecutionID, 64), signature); err != nil {
+			d.BodyBytes, truncateText(d.ExecutionID, 64), signature,
+			versionOrNil(d.VersionID), releaseOrNil(d.ReleaseID)); err != nil {
 			return err
 		}
 		_, err := tx.Exec(ctx, fmt.Sprintf(`
@@ -459,6 +471,21 @@ DELETE FROM %[1]s.inbound_webhook_deliveries
 	if err != nil {
 		h.log().Warn("pipelinetriggers: could not record a webhook delivery", "err", err)
 	}
+}
+
+// versionOrNil and releaseOrNil write "no object" as NULL, never as the nil id.
+func versionOrNil(id objectids.ApplicationVersionID) *objectids.ApplicationVersionID {
+	if !id.Valid() {
+		return nil
+	}
+	return &id
+}
+
+func releaseOrNil(id objectids.ReleaseID) *objectids.ReleaseID {
+	if !id.Valid() {
+		return nil
+	}
+	return &id
 }
 
 // truncateText cuts text to at most limit bytes without splitting a character.

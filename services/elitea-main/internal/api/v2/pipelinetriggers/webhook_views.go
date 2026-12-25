@@ -66,7 +66,13 @@ type webhookView struct {
 	AllowVariableOverrides bool     `json:"allow_variable_overrides"`
 	// OnApprovalRequired is what a run does at a step that needs an approval:
 	// the webhook's own value, else the platform default.
-	OnApprovalRequired       string           `json:"on_approval_required"`
+	OnApprovalRequired string `json:"on_approval_required"`
+	// MaxInFlight, MaxPerWindow and MaxWaitingApproval are the limits this
+	// webhook sets for itself; null takes the platform default
+	// (webhook_limits.go).
+	MaxInFlight              *int             `json:"max_in_flight"`
+	MaxPerWindow             *int             `json:"max_per_window"`
+	MaxWaitingApproval       *int             `json:"max_waiting_approval"`
 	CreatedBy                objectids.UserID `json:"created_by"`
 	CreatedAt                time.Time        `json:"created_at"`
 	RotatedAt                *time.Time       `json:"rotated_at,omitempty"`
@@ -109,6 +115,8 @@ func (h *Handler) webhookViewOf(ctx context.Context, hook webhookRow, now time.T
 		AllowVariableOverrides: hook.AllowVariableOverrides, OnApprovalRequired: string(action),
 		CreatedBy: hook.CreatedBy, CreatedAt: hook.CreatedAt, RotatedAt: hook.RotatedAt,
 		RevokedAt: hook.RevokedAt, LastUsedAt: hook.LastUsedAt,
+		MaxInFlight: hook.Limits.InFlight, MaxPerWindow: hook.Limits.PerWindow,
+		MaxWaitingApproval: hook.Limits.WaitingApproval,
 	}
 	if hook.SuspendedReason != nil {
 		view.SuspendedReason = *hook.SuspendedReason

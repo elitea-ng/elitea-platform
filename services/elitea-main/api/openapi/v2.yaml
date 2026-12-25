@@ -32847,6 +32847,30 @@ components:
         on_approval_required:
           type: string
           description: The effective setting. `notify_and_wait` is the platform default.
+        max_in_flight:
+          type: integer
+          nullable: true
+          minimum: 1
+          description: >
+            Client contract 1.154. The most runs of this webhook that may run at
+            the same time. `null` takes the platform default (4). A call over
+            the limit is answered 429 with `Retry-After`. The check reads the
+            transcript of the runs and is not a lock.
+        max_per_window:
+          type: integer
+          nullable: true
+          minimum: 1
+          description: >
+            The most runs this webhook starts in 10 minutes. `null` takes the
+            platform default (30).
+        max_waiting_approval:
+          type: integer
+          nullable: true
+          minimum: 1
+          description: >
+            The most runs of this webhook that wait for an approval at the same
+            time. `null` takes the platform default (10). The next run that
+            would wait ends as failed, with a message that says why.
         created_by: { type: string, format: uuid }
         created_at: { type: string, format: date-time }
         rotated_at: { type: string, format: date-time }
@@ -32905,6 +32929,26 @@ components:
         events: { type: array, items: { type: string } }
         allow_variable_overrides: { type: boolean }
         on_approval_required: { type: string }
+        max_in_flight:
+          type: integer
+          nullable: true
+          minimum: 1
+          description: >
+            Client contract 1.154. The webhook's own limit of runs at the same
+            time; `null` takes the platform default again. The owner may lower
+            it; a value above the platform default needs the permission to
+            manage every webhook of the project. No value passes the ceiling
+            the platform sets.
+        max_per_window:
+          type: integer
+          nullable: true
+          minimum: 1
+          description: The webhook's own limit of runs started in 10 minutes; the same rules.
+        max_waiting_approval:
+          type: integer
+          nullable: true
+          minimum: 1
+          description: The webhook's own limit of runs that wait for an approval; the same rules.
     MoveInboundWebhookRequest:
       type: object
       required: [version_id]
@@ -33015,7 +33059,16 @@ components:
           format: uuid
           description: The transcript the run is recorded in.
         project_id: { type: string, format: uuid }
-        version_id: { type: string, format: uuid }
+        version_id:
+          type: string
+          format: uuid
+          description: The version the run executes. For a release run, the version the release was published as.
+        release_id:
+          type: string
+          format: uuid
+          description: >
+            Client contract 1.154. The release the run executes. Present only
+            when the run executes a release.
         events_url:
           type: string
           description: >

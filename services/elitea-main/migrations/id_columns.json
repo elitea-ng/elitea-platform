@@ -1145,6 +1145,8 @@
   {"scope": "project", "table": "eval_suites", "column": "excluded_case_ids", "path": "$[*]", "type": "jsonb", "object": "eval_dataset_case", "decision": "moves", "on_deleted": "remove-element"},
   {"scope": "project", "table": "eval_suites", "column": "id", "type": "integer", "object": "eval_suite", "decision": "moves", "on_deleted": "remove-row"},
   {"scope": "project", "table": "inbound_webhook_deliveries", "column": "id", "type": "bigint", "object": "webhook_delivery", "decision": "moves", "on_deleted": "none"},
+  {"scope": "project", "table": "inbound_webhook_deliveries", "column": "release_id", "type": "bigint", "object": "release", "decision": "moves", "on_deleted": "set-empty", "note": "The release the run of the delivery executed. A delivery is a record of what happened and stays when the release goes."},
+  {"scope": "project", "table": "inbound_webhook_deliveries", "column": "version_id", "type": "integer", "object": "agent_version", "decision": "moves", "on_deleted": "set-empty", "note": "The version the run of the delivery executed."},
   {"scope": "project", "table": "inbound_webhooks", "column": "application_id", "type": "integer", "object": "agent", "decision": "moves", "on_deleted": "remove-row", "note": "No foreign key: a revoked webhook stays as evidence. A webhook whose agent is gone can never run."},
   {"scope": "project", "table": "inbound_webhooks", "column": "created_by", "type": "integer", "object": "user", "decision": "moves", "on_deleted": "set-empty", "note": "The user that did it (a column of a name that ends in _by)."},
   {"scope": "project", "table": "inbound_webhooks", "column": "owner_id", "type": "integer", "object": "user", "decision": "moves", "on_deleted": "set-empty"},

@@ -103,6 +103,7 @@ type webhookChanges struct {
 	EventFilter            *[]string // a non-nil pointer to nil is "every event"
 	AllowVariableOverrides *bool
 	OnApprovalRequired     platformconfig.OnApprovalRequired
+	Limits                 limitChanges
 }
 
 // changeWebhook writes the changes of a webhook that is not revoked.
@@ -120,11 +121,17 @@ UPDATE %s.inbound_webhooks
        description = COALESCE($3, description),
        event_filter = CASE WHEN $4 THEN $5::text[] ELSE event_filter END,
        allow_variable_overrides = COALESCE($6, allow_variable_overrides),
-       on_approval_required = COALESCE(NULLIF($7, ''), on_approval_required)
+       on_approval_required = COALESCE(NULLIF($7, ''), on_approval_required),
+       max_in_flight = CASE WHEN $8 THEN $9 ELSE max_in_flight END,
+       max_per_window = CASE WHEN $10 THEN $11 ELSE max_per_window END,
+       max_waiting_approval = CASE WHEN $12 THEN $13 ELSE max_waiting_approval END
  WHERE id = $1::uuid AND state <> 'revoked'
 RETURNING %s`, schema, webhookColumns),
 		id.String(), changes.Name, changes.Description, eventsNamed, events,
-		changes.AllowVariableOverrides, string(changes.OnApprovalRequired)))
+		changes.AllowVariableOverrides, string(changes.OnApprovalRequired),
+		changes.Limits.InFlight.Named, changes.Limits.InFlight.Value,
+		changes.Limits.PerWindow.Named, changes.Limits.PerWindow.Value,
+		changes.Limits.WaitingApproval.Named, changes.Limits.WaitingApproval.Value))
 	return h.afterGuardedWrite(ctx, schema, id, hook, err)
 }
 

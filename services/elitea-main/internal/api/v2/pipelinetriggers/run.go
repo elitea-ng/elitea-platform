@@ -42,6 +42,7 @@ import (
 	executiondomain "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/execution"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/runtime/securitycontext"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/repos"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/platformconfig"
 )
 
 // TriggerConversationSource marks the conversations this package creates.
@@ -87,7 +88,8 @@ var (
 	// answers it with the one 401 refusal; a rotation re-issues the trigger.
 	ErrTriggerKindChanged = errors.New("pipelinetriggers: the version changed kind since the trigger was issued")
 	// ErrRunLimited is an AGENT trigger that already has too many runs in
-	// flight, or started too many in the recent window (agentTriggerAdmissible).
+	// flight, or started too many in the recent window (agentTriggerAdmissible),
+	// and a webhook that has reached one of its limits (webhook_limits.go).
 	ErrRunLimited = errors.New("pipelinetriggers: the trigger has reached its run limit")
 	// ErrInputTooLarge is a body this package refuses before touching storage.
 	ErrInputTooLarge = errors.New("pipelinetriggers: run input is too large")
@@ -265,7 +267,10 @@ type runOutcome struct {
 	ConversationUUID  string
 	ResponseMessageID string
 	ApplicationID     objectids.ApplicationID
-	VersionID         objectids.ApplicationVersionID
+	// VersionID is the version the run executed, and ReleaseID the release,
+	// zero when the run executed none (ADR-0069 decision 8).
+	VersionID objectids.ApplicationVersionID
+	ReleaseID objectids.ReleaseID
 	// InputSource is `input` or `payload` for an agent run, and empty for a
 	// pipeline run. The inbound audit row records it.
 	InputSource string
@@ -306,6 +311,9 @@ type runRequest struct {
 	// is empty for a legacy trigger and for a schedule. It takes the place of
 	// TriggerID in the conversation meta and in the run limit.
 	WebhookID string
+	// WebhookOverrides are the limits the webhook sets for itself; the zero
+	// value takes the platform defaults (webhook_limits.go).
+	WebhookOverrides platformconfig.WebhookOverrides
 	// OnApprovalRequired is the webhook's own action at an approval; empty
 	// takes the platform default. A legacy trigger and a schedule leave it
 	// empty and are read from elitea_runtime.unattended_approval_settings.
@@ -378,6 +386,12 @@ func (h *Handler) admit(ctx context.Context, schema string, request runRequest) 
 	if request.TriggerKind != "" && request.TriggerKind != targetKindOf(target) {
 		return runOutcome{}, ErrTriggerKindChanged
 	}
+	// The limits of a webhook (webhook_limits.go): a pipeline has them too.
+	if request.WebhookID != "" {
+		if err := h.webhookAdmissible(ctx, schema, request); err != nil {
+			return runOutcome{}, err
+		}
+	}
 	var variables []agentVariable
 	inputSource := ""
 	if !target.IsPipeline {
@@ -394,7 +408,9 @@ func (h *Handler) admit(ctx context.Context, schema string, request runRequest) 
 			inputSource = inputSourcePayload
 		}
 		variables = agentVariables(target.DeclaredVariables, request.Variables)
-		if ref := request.triggerRef(); ref != "" {
+		// A webhook has its own limits, for both kinds (below); the limit of an
+		// agent trigger stays for the old triggers.
+		if ref := request.triggerRef(); ref != "" && request.WebhookID == "" {
 			if err := h.agentTriggerAdmissible(ctx, schema, ref); err != nil {
 				return runOutcome{}, err
 			}
@@ -517,12 +533,20 @@ func (h *Handler) admit(ctx context.Context, schema string, request runRequest) 
 		}
 	}
 
+	// The version the run executed: the start says so, and the target is what
+	// the caller asked for when it does not (a rollback to an earlier release
+	// makes the two differ).
+	executed := outcome.VersionID
+	if !executed.Valid() {
+		executed = target.VersionID
+	}
 	return runOutcome{
 		ExecutionID:       outcome.ExecutionID,
 		ConversationUUID:  conversationUUID,
 		ResponseMessageID: outcome.ResponseMessageID,
 		ApplicationID:     target.ApplicationID,
-		VersionID:         target.VersionID,
+		VersionID:         executed,
+		ReleaseID:         outcome.ReleaseID,
 		InputSource:       inputSource,
 	}, nil
 }

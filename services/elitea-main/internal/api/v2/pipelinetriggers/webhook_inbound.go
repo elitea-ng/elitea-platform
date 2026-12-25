@@ -184,6 +184,8 @@ type webhookDeliveryNote struct {
 	senderID        string
 	event           string
 	executionID     string
+	versionID       objectids.ApplicationVersionID
+	releaseID       objectids.ReleaseID
 	repeat          bool
 	ownerAccessLost bool
 }
@@ -224,9 +226,11 @@ func (n *webhookDeliveryNote) ownerAccess() {
 	}
 }
 
-func (n *webhookDeliveryNote) ranAs(executionID string) {
+// ranAs notes the run the call started: its execution, the version it
+// executed and the release, when it executed one (ADR-0069 decision 8).
+func (n *webhookDeliveryNote) ranAs(outcome runOutcome) {
 	if n != nil {
-		n.executionID = executionID
+		n.executionID, n.versionID, n.releaseID = outcome.ExecutionID, outcome.VersionID, outcome.ReleaseID
 	}
 }
 
@@ -242,6 +246,8 @@ func (n *webhookDeliveryNote) written(ctx context.Context, status int, _ string)
 		SenderDeliveryID: n.senderID,
 		BodyBytes:        n.bodyBytes,
 		ExecutionID:      n.executionID,
+		VersionID:        n.versionID,
+		ReleaseID:        n.releaseID,
 		Signed:           n.signed,
 	})
 }

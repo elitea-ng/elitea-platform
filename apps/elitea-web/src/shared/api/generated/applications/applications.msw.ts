@@ -17788,6 +17788,18 @@ export const getListProjectInboundWebhooksResponseMock = (
       undefined,
     ]),
     on_approval_required: faker.string.alpha({ length: { min: 10, max: 20 } }),
+    max_in_flight: faker.helpers.arrayElement([
+      faker.helpers.arrayElement([faker.number.int({ min: 1 }), null]),
+      undefined,
+    ]),
+    max_per_window: faker.helpers.arrayElement([
+      faker.helpers.arrayElement([faker.number.int({ min: 1 }), null]),
+      undefined,
+    ]),
+    max_waiting_approval: faker.helpers.arrayElement([
+      faker.helpers.arrayElement([faker.number.int({ min: 1 }), null]),
+      undefined,
+    ]),
     created_by: faker.string.uuid(),
     created_at: faker.date.past().toISOString().slice(0, 19) + "Z",
     rotated_at: faker.helpers.arrayElement([
@@ -17878,6 +17890,18 @@ export const getListVersionInboundWebhooksResponseMock = (
       undefined,
     ]),
     on_approval_required: faker.string.alpha({ length: { min: 10, max: 20 } }),
+    max_in_flight: faker.helpers.arrayElement([
+      faker.helpers.arrayElement([faker.number.int({ min: 1 }), null]),
+      undefined,
+    ]),
+    max_per_window: faker.helpers.arrayElement([
+      faker.helpers.arrayElement([faker.number.int({ min: 1 }), null]),
+      undefined,
+    ]),
+    max_waiting_approval: faker.helpers.arrayElement([
+      faker.helpers.arrayElement([faker.number.int({ min: 1 }), null]),
+      undefined,
+    ]),
     created_by: faker.string.uuid(),
     created_at: faker.date.past().toISOString().slice(0, 19) + "Z",
     rotated_at: faker.helpers.arrayElement([
@@ -17979,6 +18003,18 @@ export const getGetInboundWebhookResponseMock = (
     undefined,
   ]),
   on_approval_required: faker.string.alpha({ length: { min: 10, max: 20 } }),
+  max_in_flight: faker.helpers.arrayElement([
+    faker.helpers.arrayElement([faker.number.int({ min: 1 }), null]),
+    undefined,
+  ]),
+  max_per_window: faker.helpers.arrayElement([
+    faker.helpers.arrayElement([faker.number.int({ min: 1 }), null]),
+    undefined,
+  ]),
+  max_waiting_approval: faker.helpers.arrayElement([
+    faker.helpers.arrayElement([faker.number.int({ min: 1 }), null]),
+    undefined,
+  ]),
   created_by: faker.string.uuid(),
   created_at: faker.date.past().toISOString().slice(0, 19) + "Z",
   rotated_at: faker.helpers.arrayElement([
@@ -18059,6 +18095,18 @@ export const getUpdateInboundWebhookResponseMock = (
     undefined,
   ]),
   on_approval_required: faker.string.alpha({ length: { min: 10, max: 20 } }),
+  max_in_flight: faker.helpers.arrayElement([
+    faker.helpers.arrayElement([faker.number.int({ min: 1 }), null]),
+    undefined,
+  ]),
+  max_per_window: faker.helpers.arrayElement([
+    faker.helpers.arrayElement([faker.number.int({ min: 1 }), null]),
+    undefined,
+  ]),
+  max_waiting_approval: faker.helpers.arrayElement([
+    faker.helpers.arrayElement([faker.number.int({ min: 1 }), null]),
+    undefined,
+  ]),
   created_by: faker.string.uuid(),
   created_at: faker.date.past().toISOString().slice(0, 19) + "Z",
   rotated_at: faker.helpers.arrayElement([
@@ -18139,6 +18187,18 @@ export const getRevokeInboundWebhookResponseMock = (
     undefined,
   ]),
   on_approval_required: faker.string.alpha({ length: { min: 10, max: 20 } }),
+  max_in_flight: faker.helpers.arrayElement([
+    faker.helpers.arrayElement([faker.number.int({ min: 1 }), null]),
+    undefined,
+  ]),
+  max_per_window: faker.helpers.arrayElement([
+    faker.helpers.arrayElement([faker.number.int({ min: 1 }), null]),
+    undefined,
+  ]),
+  max_waiting_approval: faker.helpers.arrayElement([
+    faker.helpers.arrayElement([faker.number.int({ min: 1 }), null]),
+    undefined,
+  ]),
   created_by: faker.string.uuid(),
   created_at: faker.date.past().toISOString().slice(0, 19) + "Z",
   rotated_at: faker.helpers.arrayElement([
@@ -18219,6 +18279,18 @@ export const getPauseInboundWebhookResponseMock = (
     undefined,
   ]),
   on_approval_required: faker.string.alpha({ length: { min: 10, max: 20 } }),
+  max_in_flight: faker.helpers.arrayElement([
+    faker.helpers.arrayElement([faker.number.int({ min: 1 }), null]),
+    undefined,
+  ]),
+  max_per_window: faker.helpers.arrayElement([
+    faker.helpers.arrayElement([faker.number.int({ min: 1 }), null]),
+    undefined,
+  ]),
+  max_waiting_approval: faker.helpers.arrayElement([
+    faker.helpers.arrayElement([faker.number.int({ min: 1 }), null]),
+    undefined,
+  ]),
   created_by: faker.string.uuid(),
   created_at: faker.date.past().toISOString().slice(0, 19) + "Z",
   rotated_at: faker.helpers.arrayElement([
@@ -18299,6 +18371,18 @@ export const getResumeInboundWebhookResponseMock = (
     undefined,
   ]),
   on_approval_required: faker.string.alpha({ length: { min: 10, max: 20 } }),
+  max_in_flight: faker.helpers.arrayElement([
+    faker.helpers.arrayElement([faker.number.int({ min: 1 }), null]),
+    undefined,
+  ]),
+  max_per_window: faker.helpers.arrayElement([
+    faker.helpers.arrayElement([faker.number.int({ min: 1 }), null]),
+    undefined,
+  ]),
+  max_waiting_approval: faker.helpers.arrayElement([
+    faker.helpers.arrayElement([faker.number.int({ min: 1 }), null]),
+    undefined,
+  ]),
   created_by: faker.string.uuid(),
   created_at: faker.date.past().toISOString().slice(0, 19) + "Z",
   rotated_at: faker.helpers.arrayElement([
@@ -18379,6 +18463,18 @@ export const getMoveInboundWebhookToVersionResponseMock = (
     undefined,
   ]),
   on_approval_required: faker.string.alpha({ length: { min: 10, max: 20 } }),
+  max_in_flight: faker.helpers.arrayElement([
+    faker.helpers.arrayElement([faker.number.int({ min: 1 }), null]),
+    undefined,
+  ]),
+  max_per_window: faker.helpers.arrayElement([
+    faker.helpers.arrayElement([faker.number.int({ min: 1 }), null]),
+    undefined,
+  ]),
+  max_waiting_approval: faker.helpers.arrayElement([
+    faker.helpers.arrayElement([faker.number.int({ min: 1 }), null]),
+    undefined,
+  ]),
   created_by: faker.string.uuid(),
   created_at: faker.date.past().toISOString().slice(0, 19) + "Z",
   rotated_at: faker.helpers.arrayElement([
@@ -18459,6 +18555,18 @@ export const getRotateInboundWebhookSecretResponseMock = (
     undefined,
   ]),
   on_approval_required: faker.string.alpha({ length: { min: 10, max: 20 } }),
+  max_in_flight: faker.helpers.arrayElement([
+    faker.helpers.arrayElement([faker.number.int({ min: 1 }), null]),
+    undefined,
+  ]),
+  max_per_window: faker.helpers.arrayElement([
+    faker.helpers.arrayElement([faker.number.int({ min: 1 }), null]),
+    undefined,
+  ]),
+  max_waiting_approval: faker.helpers.arrayElement([
+    faker.helpers.arrayElement([faker.number.int({ min: 1 }), null]),
+    undefined,
+  ]),
   created_by: faker.string.uuid(),
   created_at: faker.date.past().toISOString().slice(0, 19) + "Z",
   rotated_at: faker.helpers.arrayElement([
@@ -18539,6 +18647,18 @@ export const getRegenerateInboundWebhookSecretResponseMock = (
     undefined,
   ]),
   on_approval_required: faker.string.alpha({ length: { min: 10, max: 20 } }),
+  max_in_flight: faker.helpers.arrayElement([
+    faker.helpers.arrayElement([faker.number.int({ min: 1 }), null]),
+    undefined,
+  ]),
+  max_per_window: faker.helpers.arrayElement([
+    faker.helpers.arrayElement([faker.number.int({ min: 1 }), null]),
+    undefined,
+  ]),
+  max_waiting_approval: faker.helpers.arrayElement([
+    faker.helpers.arrayElement([faker.number.int({ min: 1 }), null]),
+    undefined,
+  ]),
   created_by: faker.string.uuid(),
   created_at: faker.date.past().toISOString().slice(0, 19) + "Z",
   rotated_at: faker.helpers.arrayElement([
@@ -18581,6 +18701,7 @@ export const getReceiveInboundWebhookResponseMock = (
   conversation_id: faker.string.uuid(),
   project_id: faker.string.uuid(),
   version_id: faker.string.uuid(),
+  release_id: faker.helpers.arrayElement([faker.string.uuid(), undefined]),
   events_url: faker.string.alpha({ length: { min: 10, max: 20 } }),
   ...overrideResponse,
 });
@@ -18594,6 +18715,7 @@ export const getReceiveInboundWebhookForProviderResponseMock = (
   conversation_id: faker.string.uuid(),
   project_id: faker.string.uuid(),
   version_id: faker.string.uuid(),
+  release_id: faker.helpers.arrayElement([faker.string.uuid(), undefined]),
   events_url: faker.string.alpha({ length: { min: 10, max: 20 } }),
   ...overrideResponse,
 });

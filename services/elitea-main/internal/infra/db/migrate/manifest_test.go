@@ -2477,7 +2477,11 @@ func TestEmbeddedHistoriesHaveExpectedHeads(t *testing.T) {
 	// 276: tenant/0276_index_guid_and_evaluation_order.sql, the uuid column
 	// of index_meta and seq of eval_human_scores and monitoring_turn_results
 	// (ADR-0068, issues 4681 and 4680). No permission.
-	require.EqualValues(t, 276, Head(tenant))
+	//
+	// 277: tenant/0277_inbound_webhook_limits_and_run_version.sql, the limit
+	// of runs that wait for an approval on a webhook, and the version and the
+	// release of each delivery's run (ADR-0069, issue 4557). No permission.
+	require.EqualValues(t, 277, Head(tenant))
 
 	// The agentstate scope is this branch's, and it is counted separately: the
 	// native runtime's ADK sessions and graph checkpoints live in their own

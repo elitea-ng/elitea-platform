@@ -196,6 +196,31 @@ An inbound webhook is a named address that runs one agent version when a sender 
 
 Routes, all under `/api/v2/projects/{project_id}`: `POST application_versions/{version_id}/inbound_webhooks` to create, `GET` on the same path to list a version, `GET inbound_webhooks` for your own, and `GET`, `PATCH` and `DELETE inbound_webhooks/{id}`. The actions are `POST inbound_webhooks/{id}:pause`, `:resume`, `:move_to_version`, `:rotate` and `:regenerate`.
 
+### Limits on the runs of a webhook
+
+A webhook, for an agent or for a pipeline, has four limits. A call over a limit is not run.
+
+| Limit | Default | What happens past it |
+| --- | --- | --- |
+| Runs in flight, per webhook | 4 | `429` with `Retry-After` |
+| Runs started in 10 minutes, per webhook | 30 | `429` with `Retry-After` |
+| Runs in flight, per project (all its webhooks) | 10 | `429` with `Retry-After` |
+| Runs that wait for an approval, per webhook | 10 | The next run that would wait ends as failed, with a message that says why |
+
+A run that waits for an approval is not a run in flight: it counts against the fourth limit only. The sender gets `Retry-After` of 60 seconds with each `429`, and a `429` is a normal answer that a sender can retry, so it is not an error of the webhook.
+
+The first, second and fourth limits have a default and a ceiling that an administrator sets (see the approvals section in [Runtime safety](/admin/enterprise-controls/runtime-safety)). The owner can lower any of them for one webhook: send `max_in_flight`, `max_per_window` or `max_waiting_approval` in the `PATCH`, and send `null` to take the default again. The read of a webhook shows its own values, and `null` means the default. A value never passes the ceiling.
+
+Two webhooks on one version can have different limits, because each limit belongs to one webhook.
+
+**The check is not a lock.** It reads the transcript of the runs, so it needs no counter that can drift. Deliveries that arrive in the same instant can each pass it, and a webhook can briefly go a little over its limit. Use the limits to keep a sender from filling the project, not as an exact count.
+
+A pipeline webhook had no limit before. A sender that called a pipeline webhook more than 4 times in a row while the runs were still going, or more than 30 times in 10 minutes, now gets `429`.
+
+### The version and the release of a run
+
+The `202` answer of a call names the `version_id` the run executes. When the run executes a release, it also has a `release_id`. The same two values are in the delivery record of the call.
+
 ### Before a webhook is made
 
 The platform checks every connection of the version for the owner. A webhook run has nobody to sign in, so a toolkit that needs a person to sign in, or a credential that does not resolve for the owner, is refused with a list of those connections. Nothing is created.
